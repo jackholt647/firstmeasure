@@ -147,6 +147,29 @@ test('Texts and Calls share one not-set-up panel and Calls has no extra wrapper'
   assert.match(css, /\.fmco-content>\.fmcm>\.fmcm-view\{padding:16px\}/);
 });
 
+// GP-201: the Overview's Texts and Calls cards say where phone setup stands (as their tabs do) and offer Continue setup.
+test('the overview Texts and Calls cards show phone setup with a Continue setup button', () => {
+  const body = source.slice(source.indexOf('  function overviewSetupHtml(card){'), source.indexOf('  function renderOverview(root){'));
+  const make = (channels, comms = true) => new Function('state', 'can', 'rootWindow', 'clean', 'object', 'esc',
+    `const phoneChannel = (channel) => clean(object(state.phone?.channels)[channel]) || 'ready';\n${body}\nreturn overviewSetupHtml;`)(
+    { phone: { channels } }, (key) => key !== 'comms.sms' || comms, { FirstMateGuides: { play() {} } },
+    (value) => String(value ?? '').trim(), (value) => (value && typeof value === 'object' ? value : {}), (value) => String(value));
+  const html = make({ texts: 'setup', calls: 'pending' });
+  assert.match(html({ id: 'sms' }), /data-co-card-setup="setup".*Texts are not set up yet.*data-co-setup="phone">Continue setup/s);
+  assert.match(html({ id: 'call' }), /Calls are pending approval/);
+  assert.doesNotMatch(html({ id: 'call' }), /data-co-setup=/, 'nothing to continue while carriers review');
+  assert.match(make({ texts: 'attention' })({ id: 'sms' }), /Texting registration needs changes.*Continue setup/s);
+  assert.equal(make({ texts: 'ready', calls: 'ready' })({ id: 'sms' }), '');
+  assert.equal(make({})({ id: 'call' }), '', 'no status: the card is as before');
+  assert.equal(make({ texts: 'setup' })({ id: 'email' }), '');
+  assert.equal(make({ texts: 'setup' }, false)({ id: 'sms' }), '', 'with comms.sms off the Texts and calls setup card offers it');
+  const load = source.slice(source.indexOf('  async function loadView(){'), source.indexOf("      } else if (state.view === 'email') {"));
+  assert.match(load, /loadPhoneStatus\(\)/, 'the overview loads the phone status');
+  assert.match(source, /\['sms', 'overview'\]\.includes\(state\.view\)\) loadView\(\)/, 'after setup the overview shows where it stands');
+  // On a phone the whole card opens its tab (.fmco-card-open::after); the button sits above that.
+  assert.match(css, /\.fmco-card-setup-btn\{position:relative;z-index:1;/);
+});
+
 // GP-10: an email row keeps no empty gutter on its left for the unread dot; the dot sits before
 // the name, so a read row lines up with the New email button like a text thread row.
 test('email rows have no left gutter for the unread dot', () => {

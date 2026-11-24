@@ -207,6 +207,10 @@
       .fmco-card-sub{font-size:11.5px;color:#667085;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .fmco-card-open{border:0;background:transparent;color:#667085;font-size:12px;cursor:pointer;padding:4px}
       .fmco-card-open:hover{color:var(--primary-readable,var(--primary,#d93025))}
+      .fmco-card-unready{border-style:dashed;background:#fcfcfd}
+      .fmco-card-state{display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:1.35;font-weight:700;color:#101828}.fmco-card-state>i{color:#667085;margin-top:2px}
+      .fmco-card-state[data-co-card-setup=pending]>i{color:#dc6803}.fmco-card-state[data-co-card-setup=attention]>i{color:#d92d20}
+      .fmco-card-setup-btn{justify-self:start;margin-top:4px}.fmco-card-note{font-size:11.5px;color:#667085}.fmco-card-note:empty{display:none}
       .fmco-section-title{font-size:10.5px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;color:#98a2b3;margin:0 0 8px}
       .fmco-feed{display:grid;gap:6px}
       .fmco-feed-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:9px 12px;cursor:pointer}
@@ -504,6 +508,8 @@
         .fmco-card-count{font-size:20px}
         .fmco-card-sub{font-size:11px}
         .fmco-card:not(.fmco-setup-card) .fmco-card-sub{display:none}
+        .fmco-card-state{font-size:11.5px;gap:5px}.fmco-cards[data-co-channels="4"] .fmco-card-state>i{display:none}
+        .fmco-card-setup-btn{position:relative;z-index:1;justify-self:stretch;justify-content:center;white-space:normal;text-align:center;line-height:1.2;padding:6px 8px;font-size:11.5px}
         .fmco-feed-row{grid-template-columns:32px minmax(0,1fr) auto;padding:10px 12px}
         .fmco-feed-ico{width:32px;height:32px;border-radius:9px}
         .fmco-draft-actions .fmco-btn{min-height:36px}
@@ -617,7 +623,8 @@
     render();
     try {
       if (state.view === 'overview') {
-        const result = await api2().overview(orgId(), projectId());
+        // GP-201: the Texts and Calls cards say where phone setup stands, as the tabs do.
+        const [result] = await Promise.all([api2().overview(orgId(), projectId()), can('comms.sms') ? loadPhoneStatus() : null]);
         setOverview(result);
       } else if (state.view === 'email') {
         const [result, overviewResult] = await Promise.all([
@@ -1230,8 +1237,27 @@
       windows.forEach((win) => { win.__fmCommsSetupStart = ''; });
       if (button.isConnected) button.disabled = false;
     }
-    // FM-588: Texts show where setup stands now.
-    if (channel === 'phone' && state.mounted && state.view === 'sms') loadView().catch(() => null);
+    // FM-588, GP-201: Texts and the Overview show where setup stands now.
+    if (channel === 'phone' && state.mounted && ['sms', 'overview'].includes(state.view)) loadView().catch(() => null);
+  }
+
+  // GP-201: a Texts or Calls card whose channel is not ready says so (the same copy as the tab's setup panel) and offers
+  // Continue setup, so nobody has to open the tab to find out. With comms.sms off the 'Texts and calls' setup card does.
+  function overviewSetupHtml(card){
+    const channel = card.id === 'sms' ? 'texts' : card.id === 'call' ? 'calls' : '';
+    if (!channel || !can('comms.sms')) return '';
+    const status = phoneChannel(channel);
+    if (status === 'ready') return '';
+    const texts = channel === 'texts';
+    const copy = status === 'pending'
+      ? { icon:'fa-hourglass-half', title: texts ? `${(globalThis.PlatformLanguage?.htmlText("comms","m_2285049db07c36","Texts are pending approval") ?? "Texts are pending approval")}` : `${(globalThis.PlatformLanguage?.htmlText("comms","m_748e352ef077a9","Calls are pending approval") ?? "Calls are pending approval")}` }
+      : status === 'attention'
+        ? { icon:'fa-triangle-exclamation', title: texts ? `${(globalThis.PlatformLanguage?.htmlText("comms","m_856e6f0aa78a99","Texting registration needs changes") ?? "Texting registration needs changes")}` : `${(globalThis.PlatformLanguage?.htmlText("comms","m_c86359d50b2274","Phone registration needs changes") ?? "Phone registration needs changes")}` }
+        : { icon:'fa-circle-info', title: texts ? `${(globalThis.PlatformLanguage?.htmlText("comms","m_976928725a48f4","Texts are not set up yet") ?? "Texts are not set up yet")}` : `${(globalThis.PlatformLanguage?.htmlText("comms","m_cf18ee3aa79b4e","Calls are not set up yet") ?? "Calls are not set up yet")}` };
+    const setUp = status !== 'pending' && typeof rootWindow.FirstMateGuides?.play === 'function';
+    return `
+      <div class="fmco-card-state" data-co-card-setup="${esc(status)}"><i class="fa-solid ${copy.icon}"></i><span>${copy.title}</span></div>
+      ${String(setUp ? `<button type="button" class="fmco-btn primary fmco-card-setup-btn" data-co-setup="phone">${(globalThis.PlatformLanguage?.htmlText("comms","m_00f67583b123a0","Continue setup") ?? "Continue setup")}</button><div class="fmco-card-note" data-co-setup-note role="status"></div>` : '')}`;
   }
 
   function renderOverview(root){
@@ -1252,14 +1278,16 @@
         ${String(cards.map((card) => {
           const bucket = object(channels[card.id]);
           const last = object(bucket.last_message);
+          const setup = overviewSetupHtml(card);
           return `
-            <div class="fmco-card">
+            <div class="fmco-card${setup ? ' fmco-card-unready' : ''}">
               <div class="fmco-card-top">
                 <span class="fmco-card-title"><i class="fa-solid ${card.icon}"></i><span>${esc(card.label)}</span></span>
                 <button type="button" class="fmco-card-open" data-co-open="${card.tab || card.id}" title="${(globalThis.PlatformLanguage?.htmlText("comms","m_c25cc66b28cc9d","Open") ?? "Open")}"><i class="fa-solid fa-arrow-right"></i></button>
               </div>
-              <div class="fmco-card-count">${Number(bucket.total || 0)}</div>
+              ${String(setup && !bucket.total ? '' : `<div class="fmco-card-count">${Number(bucket.total || 0)}</div>`)}
               ${bucket.total ? `<div class="fmco-card-sub">${Number(bucket.inbound || 0)} received · last ${esc(timeLabel(last.created_at) || '—')}</div>` : ''}
+              ${String(setup)}
             </div>
           `;
         }).join(''))}
