@@ -1420,7 +1420,7 @@ const definitions: CapabilityDefinition[] = [
     kind: "setting",
     category: "Storage",
     label: "Storage Limits",
-    description: "Shows storage usage and enforces media upload limits."
+    description: "Storage usage and the free storage allowance; on for every organization by default."
   },
   {
     key: "platform.free_storage_gb",
@@ -1428,7 +1428,7 @@ const definitions: CapabilityDefinition[] = [
     parent: "platform.storage_limits",
     type: "number",
     label: "Free Storage GB",
-    description: "Included media storage in gigabytes before upload limits apply.",
+    description: "Free storage in gigabytes before paid storage applies. Photos, videos, documents and data all count.",
     min: 0,
     step: 0.25
   },

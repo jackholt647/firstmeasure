@@ -467,6 +467,10 @@
             main.appendChild(renderAppsPanel(workflow));
             return;
         }
+        if (state.mainView === 'basics') {
+            main.appendChild(renderBasicsPanel(workflow));
+            return;
+        }
 
         const metaRow = el('div', 'sbx-wf-meta-row');
         const idNode = el('span', 'sbx-wf-id', workflow.id);
@@ -506,7 +510,7 @@
     // ---- Views of the open workflow: Apps (default) and Sign-up flow -----
 
     function renderViewTabs(workflow) {
-        const views = [{ id: 'apps', label: 'Apps', icon: 'fa-table-cells-large' }, { id: 'flow', label: 'Sign-up flow', icon: 'fa-diagram-project' }];
+        const views = [{ id: 'apps', label: 'Apps', icon: 'fa-table-cells-large' }, { id: 'basics', label: 'Basics', icon: 'fa-sliders' }, { id: 'flow', label: 'Sign-up flow', icon: 'fa-diagram-project' }];
         const bar = el('div', 'sbx-view-tabs');
         bar.setAttribute('role', 'tablist');
         bar.setAttribute('aria-label', 'Workflow views');
@@ -537,6 +541,71 @@
     function focusViewTab() {
         const tab = document.getElementById(`sbx-view-${state.mainView}`);
         if (tab) tab.focus();
+    }
+
+    // ---- Basics tab --------------------------------------------------------
+    // Plain settings every new organization of this configuration starts with. Each is an ordinary
+    // organization setting written into the configuration's default app flags; nothing here is
+    // specific to one configuration.
+
+    const BASIC_SETTINGS = [
+        {
+            key: 'platform.free_storage_gb',
+            label: 'Free storage',
+            unit: 'GB',
+            min: 0,
+            step: 0.25,
+            platformDefault: 2,
+            hint: 'Storage included before paid storage starts. Photos, videos, documents and data all count.'
+        }
+    ];
+
+    function renderBasicsPanel(workflow) {
+        const panel = el('section', 'sbx-basics');
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', 'sbx-view-basics');
+        const defaults = workflow.defaults || {};
+        const flags = defaults.app_flags || {};
+        panel.appendChild(el('p', 'sbx-basics-intro', 'What every organization that signs up through this configuration starts with. Leave a value empty to use the platform default.'));
+        for (const setting of BASIC_SETTINGS) {
+            const row = el('label', 'sbx-basics-row');
+            const text = el('div', 'sbx-basics-text');
+            text.appendChild(el('strong', '', setting.label));
+            text.appendChild(el('span', '', `${setting.hint} Platform default: ${setting.platformDefault} ${setting.unit}.`));
+            row.appendChild(text);
+            const field = el('div', 'sbx-basics-field');
+            const input = el('input', 'sbx-basics-input');
+            input.type = 'number';
+            input.min = String(setting.min);
+            input.step = String(setting.step);
+            input.placeholder = String(setting.platformDefault);
+            input.dataset.key = setting.key;
+            input.value = Object.prototype.hasOwnProperty.call(flags, setting.key) ? String(flags[setting.key]) : '';
+            input.setAttribute('aria-label', `${setting.label} (${setting.unit})`);
+            field.appendChild(input);
+            field.appendChild(el('span', 'sbx-basics-unit', setting.unit));
+            row.appendChild(field);
+            input.addEventListener('change', () => guarded(async () => {
+                const raw = input.value.trim();
+                const next = { ...(workflow.defaults?.app_flags || {}) };
+                if (raw === '') delete next[setting.key];
+                else {
+                    const value = Number(raw);
+                    if (!Number.isFinite(value) || value < setting.min) throw new Error(`${setting.label} must be ${setting.min} or more.`);
+                    next[setting.key] = value;
+                }
+                await patchWorkflow(workflow, {
+                    defaults: {
+                        app_flags: next,
+                        settings: (workflow.defaults && workflow.defaults.settings) || {},
+                        scope_flags: (workflow.defaults && workflow.defaults.scope_flags) || {}
+                    }
+                });
+                toast(`${setting.label} saved`);
+            }));
+            panel.appendChild(row);
+        }
+        return panel;
     }
 
     // ---- Apps tab ----------------------------------------------------------

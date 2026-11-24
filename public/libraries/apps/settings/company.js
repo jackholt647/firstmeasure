@@ -1248,7 +1248,7 @@
   }
   function storageLimitsEnabled(){ return appFlag('platform', 'storage_limits'); }
   function purchasableStorageEnabled(){ return appFlag('platform', 'purchasable_storage'); }
-  function freeStorageGB(){ return Math.max(0, Number(appFlagValue('platform', 'free_storage_gb', 1) || 1)); }
+  function freeStorageGB(){ return Math.max(0, Number(appFlagValue('platform', 'free_storage_gb', 2) ?? 2)); }
   function storageLimitBytes(){ return window.PlatformAPI?.mediaStorage?.bytesFromGB?.(freeStorageGB()) || freeStorageGB() * 1024 * 1024 * 1024; }
   function formatStorageBytes(bytes){ return window.PlatformAPI?.mediaStorage?.formatBytes?.(bytes) || `${Math.round(Number(bytes || 0) / (1024 * 1024))} MB`; }
   function leadImportFlagState(){
@@ -1417,7 +1417,7 @@
       { id:'configuration', allowed:canConfiguration, icon:'fas fa-sliders', term:'settings.configuration_tab', title:(globalThis.PlatformLanguage?.text("settings","m_ef47bee58d2566","Configuration") ?? "Configuration"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_7087081b1308e1","Manage shared settings, insights, and app access.") ?? "Manage shared settings, insights, and app access."), tabId:'csTabConfiguration', paneId:'csPaneConfiguration' },
       { id:'scheduling', allowed:canScheduling, icon:'fas fa-calendar-days', term:'scheduling.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_4249990706c50e","Scheduling") ?? "Scheduling"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_25f4aecc27c9a1","Appointment confirmations, availability, and assignment rules.") ?? "Appointment confirmations, availability, and assignment rules."), tabId:'csTabScheduling', paneId:'csPaneScheduling' },
       { id:'project_scopes', allowed:canScopeTemplates, parent:canConfiguration ? 'configuration' : '', icon:'fas fa-layer-group', title:(globalThis.PlatformLanguage?.text("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_eeffd1a4887236","Choose project scopes and configure each scope’s workflow, fields, resources, and automations.") ?? "Choose project scopes and configure each scope’s workflow, fields, resources, and automations."), tabId:'csTabScopeTemplates', paneId:'csPaneScopeTemplates' },
-      { id:'storage', allowed:canStorage, icon:'fas fa-hard-drive', term:'settings.storage_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4926f46a0a9736","Review media usage and storage limits.") ?? "Review media usage and storage limits."), tabId:'csTabStorage', paneId:'csPaneStorage' },
+      { id:'storage', allowed:false, icon:'fas fa-hard-drive', term:'settings.storage_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4926f46a0a9736","Review media usage and storage limits.") ?? "Review media usage and storage limits."), tabId:'csTabStorage', paneId:'csPaneStorage' },
       { id:'sms', allowed:canSmsSettings, icon:'fas fa-message', title:(globalThis.PlatformLanguage?.text("settings","phone_settings_title","Phone Settings") ?? "Phone Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_db381c7db3160e","Manage phone lines, voicemail, routing, messaging, and tracking numbers.") ?? "Manage phone lines, voicemail, routing, messaging, and tracking numbers."), tabId:'csTabSms', paneId:'csPaneSms' },
       { id:'domains', allowed:canDomains, icon:'fas fa-globe', term:'settings.domains_tab', title:(globalThis.PlatformLanguage?.text("settings","m_7e6427ce4061f4","Domains & Hosting") ?? "Domains & Hosting"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c02d45f8191c42","Register, connect, and manage website domains.") ?? "Register, connect, and manage website domains."), tabId:'csTabDomains', paneId:'csPaneDomains' },
       { id:'app_flags', allowed:canAppFlags, icon:'fas fa-code', term:'settings.developer_settings_tab', title:(globalThis.PlatformLanguage?.text("settings","developer_settings_title","Developer Settings") ?? "Developer Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","developer_settings_subtitle","Developer tools, feature flags, and app configuration.") ?? "Developer tools, feature flags, and app configuration."), tabId:'csTabAppFlags', paneId:'csPaneAppFlags' },
@@ -1437,6 +1437,7 @@
     const defaultActiveTab = sectionFor('my_settings')?.id || availableSettingsSections[0]?.id || 'my_settings';
     if (viewState.activeTab === 'lead_import') viewState.activeTab = 'forms';
     if (viewState.activeTab === 'platform_billing') viewState.activeTab = 'billing';
+    if (viewState.activeTab === 'storage') { viewState.activeTab = 'billing'; viewState.billingView = 'storage'; }
     if (viewState.activeTab === 'crm' || viewState.activeTab === 'custom_fields' || viewState.activeTab === 'terminology') viewState.activeTab = 'configuration';
     if (['automations', 'scope_templates', 'scope_flags'].includes(viewState.activeTab)) viewState.activeTab = 'project_scopes';
     if (viewState.activeTab === 'call_workflows') viewState.activeTab = 'calls';
@@ -1445,6 +1446,7 @@
     const normalizeSettingsLocation = (location = {}) => {
       const normalized = { ...location };
       if (normalized.sub === 'platform_billing') normalized.sub = 'billing';
+      if (normalized.sub === 'storage') { normalized.sub = 'billing'; normalized.settingsView = 'storage'; }
       if (normalized.sub === 'call_workflows') { normalized.sub = 'calls'; normalized.settingsView = ''; }
       if (normalized.sub === 'crm') {
         if (normalized.settingsView === 'calls') { normalized.sub = 'calls'; normalized.settingsView = ''; }
@@ -3798,13 +3800,43 @@
     const paneScopeTemplates = $('#csPaneScopeTemplates', panel);
     const paneScopeFlags = $('#csPaneScopeFlags', panel);
     const paneCallWorkflows = null;
-    const paneStorage = $('#csPaneStorage', panel);
     const paneSms = $('#csPaneSms', panel);
     const paneDomains = $('#csPaneDomains', panel);
     const paneAppFlags = $('#csPaneAppFlags', panel);
     const panePricebook = $('#csPanePricebook', panel);
     const paneForms = $('#csPaneForms', panel);
-    const billingPane = $('#csPaneBilling', panel);
+    // Billing has two views: Overview (credits, subscriptions, statement) and Storage (what is stored and what it costs).
+    const billingRoot = $('#csPaneBilling', panel);
+    let billingPane = billingRoot;
+    let paneStorage = null;
+    if (billingRoot) {
+      const label = (key, fallback) => escapeHtml(globalThis.PlatformLanguage?.text("settings", key, fallback) ?? fallback);
+      billingRoot.innerHTML = `<nav class="fm-settings-subtabs" role="tablist" aria-label="${label('bst_billing_views', 'Billing views')}"><button class="fm-settings-subtab" type="button" role="tab" data-billing-view="overview">${label('bst_overview', 'Overview')}</button><button class="fm-settings-subtab" type="button" role="tab" data-billing-view="storage">${label('bst_storage', 'Storage')}</button></nav><div data-billing-storage-strip hidden></div><div data-billing-view-pane="overview"></div><div data-billing-view-pane="storage" hidden></div>`;
+      billingPane = billingRoot.querySelector('[data-billing-view-pane="overview"]');
+      paneStorage = billingRoot.querySelector('[data-billing-view-pane="storage"]');
+      billingRoot.querySelectorAll('[data-billing-view]').forEach((button) => button.addEventListener('click', () => {
+        showBillingView(button.dataset.billingView, { route:true });
+      }));
+    }
+    function showBillingView(view, options = {}){
+      if (!billingRoot) return;
+      const next = view === 'storage' ? 'storage' : 'overview';
+      viewState.billingView = next;
+      billingRoot.querySelectorAll('[data-billing-view]').forEach((button) => {
+        const selected = button.dataset.billingView === next;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-selected', String(selected));
+      });
+      billingRoot.querySelectorAll('[data-billing-view-pane]').forEach((pane) => { pane.hidden = pane.dataset.billingViewPane !== next; });
+      const strip = billingRoot.querySelector('[data-billing-storage-strip]');
+      if (strip && next === 'storage') strip.hidden = true;
+      if (next === 'overview') void refreshBillingStorageStrip();
+      billingRoot.classList.toggle('billing-view-storage', next === 'storage');
+      if (next === 'storage') void renderStorage();
+      if (options.route && !window.Portal?.navigation?.applying) {
+        try { writeSettingsRoute({ sub:'billing', settingsView:next === 'storage' ? 'storage' : '', settingsEntity:'' }, { history:'push', source:'billing-view', ownedKeys:['settingsView', 'settingsEntity'] }); } catch (_) {}
+      }
+    }
     if (billingPane && canPlatformBilling) {
       billingPane.innerHTML = '<div data-billing-legacy data-settings-autosave="off" hidden></div><section data-billing-workspace></section>';
     }
@@ -7858,64 +7890,154 @@
       try { if(await billing.choose({orgId:currentOrgId(),productId:'storage'}))await renderStorage(); }
       catch(error){ window.alert(error.message || 'Could not load storage plans.'); }
     }
-    async function renderStorage(){
+    // Billing > Storage: everything the organization stores, by kind, against its free storage and storage plan.
+    const STORAGE_CATEGORY_COLORS = { photos:'#2563eb', videos:'#7c3aed', audio:'#0e9f9a', documents:'#d97706', data:'#64748b' };
+    const storageText = (key, fallback, values) => globalThis.PlatformLanguage?.text("settings", key, fallback, values) ?? fallback;
+    const storageHtml = (key, fallback, values) => escapeHtml(storageText(key, fallback, values));
+    function storageMoney(minor, currency, digits){
+      try { return new Intl.NumberFormat(undefined, { style:'currency', currency:currency || 'USD' }).format(Number(minor || 0) / 10 ** (digits ?? 2)); }
+      catch (_) { return `${(Number(minor || 0) / 100).toFixed(2)} ${currency || 'USD'}`; }
+    }
+    async function loadStorageSummary(fresh){
+      const orgId = currentOrgId();
+      const base = String(window.PlatformAPI?.baseUrl?.() || '/v1/platform').replace(/\/platform\/?$/, '/platform-billing');
+      const result = await window.PlatformAPI.request(`${base}/organizations/${encodeURIComponent(orgId)}/storage${fresh ? '?fresh=1' : ''}`);
+      return result.storage;
+    }
+    function storageBar(summary){
+      const scale = Math.max(summary.allowance_bytes || 0, summary.used_bytes || 0, 1);
+      const parts = summary.categories.filter((c) => c.bytes > 0).map((c) => `<span style="width:${String(Math.max(0.6, (c.bytes / scale) * 100))}%;background:${STORAGE_CATEGORY_COLORS[c.id] || '#98a2b3'}" title="${escapeHtml(`${c.label}: ${formatStorageBytes(c.bytes)}`)}"></span>`).join('');
+      const limitMark = summary.used_bytes > summary.allowance_bytes && summary.allowance_bytes > 0 ? `<i class="sto-bar-limit" style="left:${String((summary.allowance_bytes / scale) * 100)}%"></i>` : '';
+      return `<div class="sto-bar" role="img" aria-label="${storageHtml('bst_bar_label', 'Storage used by kind')}">${parts}${limitMark}</div>`;
+    }
+    function storageCostText(summary){
+      return summary.monthly_cents > 0
+        ? storageMoney(summary.monthly_cents, summary.currency, summary.minor_digits) + storageText('bst_per_month', ' / month')
+        : storageText('bst_free', 'Free');
+    }
+    function renderBillingStorageStrip(summary){
+      const strip = billingRoot?.querySelector('[data-billing-storage-strip]');
+      if (!strip) return;
+      if (!summary || viewState.billingView === 'storage') { strip.hidden = true; return; }
+      const usedText = storageText('bst_strip_used', `${formatStorageBytes(summary.used_bytes)} of ${formatStorageBytes(summary.allowance_bytes)} used`, { used:formatStorageBytes(summary.used_bytes), limit:formatStorageBytes(summary.allowance_bytes) });
+      strip.hidden = false;
+      strip.innerHTML = `<div class="sto-strip"><div class="sto-strip-text"><strong>${storageHtml('bst_storage', 'Storage')}</strong><span>${escapeHtml(usedText)} · ${escapeHtml(storageCostText(summary))}</span></div>${storageBar(summary)}<button class="cs-btn ghost" type="button" data-open-storage>${storageHtml('bst_view_storage', 'View storage')} <i class="fas fa-chevron-right"></i></button></div>`;
+      strip.querySelector('[data-open-storage]')?.addEventListener('click', () => showBillingView('storage', { route:true }));
+    }
+    function storageStyles(){
+      injectCSS('billing_storage_view', `
+    .sto{display:grid;gap:18px;max-width:980px;color:#101828}
+    .sto-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.sto-head h3{margin:0;font-size:20px;font-weight:900}.sto-head p{margin:4px 0 0;color:#667085;font-size:13px}
+    .sto-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .sto-hero{border:1px solid #eaecf0;border-radius:14px;background:#fff;padding:18px;display:grid;gap:12px}
+    .sto-total{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.sto-total strong{font-size:30px;font-weight:950;letter-spacing:-.03em;line-height:1}.sto-total span{color:#667085;font-size:14px;font-weight:700}
+    .sto-bar{position:relative;display:flex;height:14px;border-radius:999px;background:#eef2f7;overflow:hidden;border:1px solid #e4e7ec;min-width:120px}.sto-bar>span{display:block;height:100%}.sto-bar>span+span{box-shadow:inset 1px 0 0 rgba(255,255,255,.7)}
+    .sto-bar-limit{position:absolute;top:-2px;bottom:-2px;width:2px;background:#101828}
+    .sto-meta{display:flex;justify-content:space-between;gap:12px;color:#667085;font-size:12px;font-weight:700;flex-wrap:wrap}.sto-over{color:#b42318}
+    .sto-cost{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #eaecf0;border-bottom:1px solid #eaecf0}
+    .sto-cost>div{padding:16px 18px;border-left:1px solid #eaecf0;display:grid;gap:3px;min-width:0}.sto-cost>div:first-child{border-left:0;padding-left:0}
+    .sto-cost small{color:#667085;font-size:12px;font-weight:700}.sto-cost strong{font-size:20px;font-weight:900;overflow-wrap:anywhere}.sto-cost span{color:#667085;font-size:12px}
+    .sto-breakdown h4{margin:0 0 10px;font-size:15px;font-weight:900}
+    .sto-breakdown>ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+    .sto-breakdown>ul>li{display:grid;grid-template-columns:12px minmax(130px,1.2fr) minmax(80px,2fr) 84px 48px;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f2f4f7}
+    .sto-swatch{width:12px;height:12px;border-radius:3px}
+    .sto-cat{display:grid;min-width:0}.sto-cat strong{font-size:13px}.sto-cat small{color:#667085;font-size:11px}
+    .sto-cat-bar{height:8px;border-radius:999px;background:#f2f4f7;overflow:hidden}.sto-cat-bar>span{display:block;height:100%;border-radius:999px}
+    .sto-cat-size{text-align:right;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}.sto-cat-pct{text-align:right;color:#667085;font-size:12px;font-variant-numeric:tabular-nums}
+    .sto-sources{margin-top:12px}.sto-sources summary{cursor:pointer;font-size:12px;font-weight:800;color:#475467}
+    .sto-sources ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}.sto-sources li{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#475467;padding:4px 0}
+    .sto-warn{margin:10px 0 0;color:#b54708;font-size:12px;font-weight:700}.sto-note{margin:10px 0 0;color:#98a2b3;font-size:11px}
+    .sto-error{color:#b42318;font-weight:700;font-size:13px}
+    .sto-trash{border:1px solid #eaecf0;border-radius:14px;background:#f8fafc;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sto-trash strong{display:block;font-size:14px}.sto-trash span{display:block;margin-top:3px;color:#667085;font-size:12px}
+    .sto-strip{display:grid;grid-template-columns:minmax(0,auto) minmax(120px,1fr) auto;align-items:center;gap:16px;border:1px solid #eaecf0;border-radius:12px;background:#fff;padding:10px 14px;margin:0 0 16px}
+    .sto-strip-text{display:grid;gap:2px}.sto-strip-text strong{font-size:13px}.sto-strip-text span{font-size:12px;color:#667085}
+    @container (max-width:640px){.sto-cost{grid-template-columns:1fr}.sto-cost>div{border-left:0;padding-left:0;border-bottom:1px solid #eaecf0}.sto-cost>div:last-child{border-bottom:0}.sto-breakdown>ul>li{grid-template-columns:12px minmax(0,1fr) 76px 44px}.sto-cat-bar{display:none}.sto-strip{grid-template-columns:1fr}}
+    #csPaneBilling{container-type:inline-size}
+  `);
+    }
+    async function refreshBillingStorageStrip(){
+      storageStyles();
+      try { renderBillingStorageStrip(await loadStorageSummary(false)); } catch (_) { renderBillingStorageStrip(null); }
+    }
+    async function renderStorage(options = {}){
       if (!paneStorage) return;
-      const orgId = String(window.__APP?.userOrgId || '').trim();
-      const limitBytes = storageLimitBytes();
-      const purchasable = purchasableStorageEnabled() || window.FirstMatePlatformBilling?.configured('platform','purchasable_storage');
-      paneStorage.innerHTML = `<div class="cs-section"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage")}</h3><p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_8ab7baf4c8b004","Loading media storage usage...") ?? "Loading media storage usage...")}</p></div>`;
-      let usage = null;
-      try {
-        usage = await window.PlatformAPI?.mediaStorage?.get?.(orgId, { refresh: true });
-      } catch (_) {
-        usage = window.PlatformAPI?.mediaStorage?.current?.(orgId) || { used_bytes: 0 };
+      storageStyles();
+      const purchasableFlag = purchasableStorageEnabled() || window.FirstMatePlatformBilling?.configured('platform','purchasable_storage');
+      if (!paneStorage.querySelector('.sto')) paneStorage.innerHTML = `<div class="sto"><p class="cs-note">${storageHtml('bst_loading', 'Measuring storage…')}</p></div>`;
+      let summary = null;
+      try { summary = await loadStorageSummary(options.fresh === true); }
+      catch (error) {
+        paneStorage.innerHTML = `<div class="sto"><div class="sto-error">${storageHtml('bst_load_error', 'Storage could not be measured.')} ${escapeHtml(error?.message || '')}</div><div><button class="cs-btn ghost" type="button" data-storage-retry><i class="fas fa-rotate"></i> ${storageHtml('bst_retry', 'Try again')}</button></div></div>`;
+        paneStorage.querySelector('[data-storage-retry]')?.addEventListener('click', () => renderStorage({ fresh:true }));
+        return;
       }
-      const usedBytes = Number(usage?.used_bytes || 0);
       const trash = window.Portal?.PhotoFeed?.trashStats
         ? await window.Portal.PhotoFeed.trashStats().catch(() => ({ count: 0, bytes: 0 }))
         : { count: 0, bytes: 0 };
-      const pctRaw = limitBytes > 0 ? (usedBytes / limitBytes) * 100 : 0;
-      const pct = Math.max(0, Math.min(100, pctRaw));
+      const used = Number(summary.used_bytes || 0);
+      const limit = Number(summary.allowance_bytes || 0);
+      const pctRaw = limit > 0 ? (used / limit) * 100 : 0;
+      const pctText = pctRaw.toFixed(pctRaw >= 10 ? 0 : 1);
+      const purchasable = summary.purchasable && purchasableFlag;
+      const money = (minor) => storageMoney(minor, summary.currency, summary.minor_digits);
+      const categories = summary.categories.slice().sort((a, b) => b.bytes - a.bytes);
+      const failed = summary.sources.filter((source) => source.error);
+      const color = (id) => STORAGE_CATEGORY_COLORS[id] || '#98a2b3';
+      const share = (bytes) => used > 0 ? (bytes / used) * 100 : 0;
+      const plan = summary.plan;
+      const planDetail = plan
+        ? `${formatStorageBytes(plan.storage_bytes)} · ${money(plan.monthly_cents)}${storageText('bst_per_month', ' / month')}${plan.ends_at ? ` · ${storageText('bst_ends', 'ends')} ${new Date(plan.ends_at).toLocaleDateString()}` : ''}`
+        : storageText('bst_no_plan_detail', 'Only free storage');
+      const remaining = summary.over_bytes > 0
+        ? `<span class="sto-over">${escapeHtml(storageText('bst_over', `${formatStorageBytes(summary.over_bytes)} over your storage`, { over:formatStorageBytes(summary.over_bytes) }))}</span>`
+        : `<span>${escapeHtml(storageText('bst_available', `${formatStorageBytes(summary.available_bytes)} available`, { available:formatStorageBytes(summary.available_bytes) }))}</span>`;
+      const rows = categories.map((c) => {
+        const pct = share(c.bytes);
+        const items = c.count ? storageText('bst_items', `${c.count.toLocaleString()} items`, { count:c.count.toLocaleString() }) : '';
+        return `<li><span class="sto-swatch" style="background:${color(c.id)}"></span><span class="sto-cat"><strong>${storageHtml('bst_cat_' + c.id, c.label)}</strong><small>${escapeHtml(items)}</small></span><span class="sto-cat-bar"><span style="width:${String(pct)}%;background:${color(c.id)}"></span></span><span class="sto-cat-size">${escapeHtml(formatStorageBytes(c.bytes))}</span><span class="sto-cat-pct">${escapeHtml(`${pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%`)}</span></li>`;
+      }).join('');
+      const sources = summary.sources.map((source) => `<li><span>${escapeHtml(source.label)}</span><span>${source.error ? `<em>${storageHtml('bst_not_measured', 'Not measured')}</em>` : escapeHtml(formatStorageBytes(source.bytes))}</span></li>`).join('');
       paneStorage.innerHTML = `
-        <div class="cs-section storage-card">
-          <div>
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage")}</h3>
-          </div>
-          <div class="storage-hero">
-            <div class="storage-row">
-              <div>
-                <div class="storage-total">${String(escapeHtml(formatStorageBytes(usedBytes)))} <span>${(globalThis.PlatformLanguage?.htmlText("settings","m_577ab4f8255e6a","used") ?? "used")}</span></div>
-                <div class="cs-note">${((v1,v2) => globalThis.PlatformLanguage?.htmlText("settings","m_4f874892073fba",`Limit: ${v1} (${v2} GB included)`,{v1,v2}) ?? `Limit: ${v1} (${v2} GB included)`)(escapeHtml(formatStorageBytes(limitBytes)),escapeHtml(String(freeStorageGB())))}</div>
-              </div>
-              <div class="li-actions" style="margin-top:0">
-                <button class="cs-btn ghost" id="storageRefresh" type="button"><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4f524800833039"," Refresh") ?? " Refresh")}</button>
-                ${String(purchasable ? `<button class="cs-btn primary" id="storageBuy" type="button"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_78bdab1b2bb741"," Get More Storage") ?? " Get More Storage")}</button>` : '')}
-              </div>
+        <div class="sto">
+          <header class="sto-head">
+            <div><h3>${storageHtml('bst_storage', 'Storage')}</h3><p>${storageHtml('bst_intro', 'Everything your organization stores: photos, videos, recordings, documents and records.')}</p></div>
+            <div class="sto-actions">
+              <button class="cs-btn ghost" id="storageRefresh" type="button"><i class="fas fa-rotate"></i> ${storageHtml('bst_refresh', 'Refresh')}</button>
+              ${purchasable ? `<button class="cs-btn primary" id="storageBuy" type="button"><i class="fas fa-plus"></i> ${storageHtml('bst_get_more', 'Get more storage')}</button>` : ''}
             </div>
-            <div class="storage-bar" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_7207c1637ea6c1","Storage usage") ?? "Storage usage")}"><div class="storage-bar-fill" style="width:${String(pct)}%"></div></div>
-            <div class="storage-meta">
-              <span>${((v5) => globalThis.PlatformLanguage?.htmlText("settings","m_307a17987b1328",`${v5}% used`,{v5}) ?? `${v5}% used`)(escapeHtml(pctRaw.toFixed(pctRaw >= 10 ? 0 : 1)))}</span>
-              <span>${((v6) => globalThis.PlatformLanguage?.htmlText("settings","m_cfa1e5e88545b7",`${v6} available`,{v6}) ?? `${v6} available`)(escapeHtml(formatStorageBytes(Math.max(0, limitBytes - usedBytes))))}</span>
+          </header>
+          <section class="sto-hero">
+            <div class="sto-total"><strong>${escapeHtml(formatStorageBytes(used))}</strong><span>${escapeHtml(storageText('bst_of_limit', `of ${formatStorageBytes(limit)}`, { limit:formatStorageBytes(limit) }))}</span></div>
+            ${storageBar(summary)}
+            <div class="sto-meta"><span>${escapeHtml(storageText('bst_pct_used', `${pctText}% used`, { pct:pctText }))}</span>${remaining}</div>
+          </section>
+          <section class="sto-cost" aria-label="${storageHtml('bst_cost_label', 'What storage costs')}">
+            <div><small>${storageHtml('bst_free_included', 'Free storage')}</small><strong>${escapeHtml(formatStorageBytes(summary.free_bytes))}</strong><span>${storageHtml('bst_included_every', 'Included with your account')}</span></div>
+            <div><small>${storageHtml('bst_plan', 'Storage plan')}</small><strong>${plan ? escapeHtml(plan.name) : storageHtml('bst_no_plan', 'None')}</strong><span>${escapeHtml(planDetail)}</span></div>
+            <div><small>${storageHtml('bst_paying', 'You pay for storage')}</small><strong>${escapeHtml(storageCostText(summary))}</strong><span>${summary.monthly_cents > 0 ? storageHtml('bst_billed_monthly', 'Billed monthly') : storageHtml('bst_within_free', 'Within your free storage')}</span></div>
+          </section>
+          <section class="sto-breakdown">
+            <h4>${storageHtml('bst_breakdown', 'What is using your storage')}</h4>
+            <ul>${rows}</ul>
+            <details class="sto-sources"><summary>${storageHtml('bst_where', 'Where it is stored')}</summary><ul>${sources}</ul></details>
+            ${failed.length ? `<p class="sto-warn">${storageHtml('bst_incomplete', 'Some storage could not be measured just now, so the total may be low. Refresh to try again.')}</p>` : ''}
+            <p class="sto-note">${escapeHtml(storageText('bst_measured', `Measured ${new Date(summary.measured_at).toLocaleString()}`, { at:new Date(summary.measured_at).toLocaleString() }))}</p>
+          </section>
+          <section class="sto-trash">
+            <div><strong>${storageHtml('bst_trash', 'Trash')}</strong><span>${escapeHtml(storageText('bst_trash_detail', `${trash.count || 0} media item${Number(trash.count || 0) === 1 ? '' : 's'} still using ${formatStorageBytes(trash.bytes || 0)}`, { count:trash.count || 0, size:formatStorageBytes(trash.bytes || 0) }))}</span></div>
+            <div class="sto-actions">
+              <button class="cs-btn ghost" id="storageOpenTrash" type="button"><i class="fas fa-trash"></i> ${storageHtml('bst_go_trash', 'Go to Trash')}</button>
+              <button class="cs-btn danger" id="storageEmptyTrash" type="button"><i class="fas fa-trash-can"></i> ${storageHtml('bst_empty_trash', 'Empty Trash')}</button>
             </div>
-            <div class="storage-trash">
-              <div>
-                <strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_2d388bb64c08d8","Trash") ?? "Trash")}</strong>
-                <span>${((v7,v8,v9) => globalThis.PlatformLanguage?.htmlText("settings","m_28971edd836b10",`${v7} media item${v8} still using ${v9}`,{v7,v8,v9}) ?? `${v7} media item${v8} still using ${v9}`)(escapeHtml(String(trash.count || 0)),Number(trash.count || 0) === 1 ? '' : 's',escapeHtml(formatStorageBytes(trash.bytes || 0)))}</span>
-              </div>
-              <div class="li-actions" style="margin-top:0">
-                <button class="cs-btn ghost" id="storageOpenTrash" type="button"><i class="fas fa-trash"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_7fb50b2303347b"," Go to Trash") ?? " Go to Trash")}</button>
-                <button class="cs-btn danger" id="storageEmptyTrash" type="button"><i class="fas fa-trash-can"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_fe9f87c79c5388"," Empty Trash") ?? " Empty Trash")}</button>
-              </div>
-            </div>
-          </div>
+          </section>
         </div>
       `;
-      $('#storageRefresh', paneStorage)?.addEventListener('click', () => renderStorage());
+      $('#storageRefresh', paneStorage)?.addEventListener('click', () => renderStorage({ fresh:true }));
       $('#storageBuy', paneStorage)?.addEventListener('click', openStorageCheckoutModal);
       $('#storageOpenTrash', paneStorage)?.addEventListener('click', () => window.Portal?.PhotoFeed?.openTrash?.());
       $('#storageEmptyTrash', paneStorage)?.addEventListener('click', async () => {
         await window.Portal?.PhotoFeed?.emptyTrash?.();
-        renderStorage();
+        renderStorage({ fresh:true });
       });
     }
     async function renderScopeTemplates(){
@@ -9773,6 +9895,7 @@
       if (which === 'materials' && canMaterials) renderMaterialsSettings();
       if (which === 'forms' && canForms) renderForms();
       if (which === 'billing' && canBilling) renderBilling();
+      if (which === 'billing') showBillingView(readSettingsRoute().settingsView === 'storage' ? 'storage' : (options.settingsView === 'storage' ? 'storage' : 'overview'));
       if (which === 'billing') renderPlatformBilling();
       scheduleSettingsSubtabsSync();
     }
@@ -11150,11 +11273,14 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
     }
     // The FirstMeasure workspace has one scroll owner: its history list.
     if (canBilling && !canPlatformBilling && paneBilling) {
-      paneBilling.classList.add('fm-credit-fit');
+      (billingRoot || paneBilling).classList.add('fm-credit-fit');
       injectCSS('billing_viewport_fit', `
         #tab_company_settings:has(.fm-credit-fit.active),.cs-wrap:has(.fm-credit-fit.active),.cs-layout:has(.fm-credit-fit.active),.cs-main:has(.fm-credit-fit.active){height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
         .cs-main>.cs-card:has(.fm-credit-fit.active){height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
         #csPaneBilling.fm-credit-fit.active{height:100%;min-height:0;overflow:hidden}
+        #csPaneBilling.fm-credit-fit.active{display:flex;flex-direction:column}
+        #csPaneBilling.fm-credit-fit>[data-billing-view-pane]{flex:1;min-height:0}
+        #csPaneBilling.fm-credit-fit>[data-billing-view-pane="storage"]{overflow:auto}
         #csPaneBilling.fm-credit-fit .bl-wrap{height:100%;max-width:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;min-height:0}
         #csPaneBilling.fm-credit-fit .bl-wrap>.bl-card{margin:0!important;padding:10px 14px}
         #csPaneBilling.fm-credit-fit .bl-wrap>.bl-card .bl-row{margin:0}
@@ -13178,6 +13304,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canForms && activeTab === 'forms') renderForms();
       if (canBilling) renderBilling();
       if (activeTab === 'billing') renderPlatformBilling();
+      if (activeTab === 'billing') showBillingView(readSettingsRoute().settingsView === 'storage' || viewState.billingView === 'storage' ? 'storage' : 'overview');
     })();
   }
   // --- TAB REGISTRATION & VISIBILITY CONTROL ---

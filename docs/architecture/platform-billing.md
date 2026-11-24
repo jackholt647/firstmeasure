@@ -71,9 +71,27 @@ instead of changing evidence. Record-based meters count events during the active
 subscription. Agent run counts include recorded attempts; token meters retain
 the measured consumption, including consumption from failed attempts.
 
-Storage measures retained platform media originals and generated renditions.
-It does not claim to measure every report artifact, database, backup or provider
-recording. Hourly snapshots integrate bytes over elapsed time and divide by the
+Storage measures everything an organization keeps, by kind (photos, videos,
+audio, documents and files, text and records): `platform-billing/storage-usage.ts`
+has one source per store. Media (originals and renditions of every upload,
+including document PDFs, attachments, receipts and logos), FirstMeasure report
+artifacts from the artifact catalog, call recordings and voicemail, payroll
+exports, document version history, email and text message bodies, and platform
+records (`pg_column_size` of the organization's documents). Records that only
+point at media are not counted again. Not counted: catalogue-less nested report
+files (Google 3D tiles, PDF sync chunks), price book assets, session replay
+(a platform tool, not customer data) and backups. A source that fails is
+reported as not measured, never as zero. Every organization gets free storage
+(`platform.free_storage_gb`, a config library default of 2 GB that a signup
+configuration can set in its Basics view); a storage plan raises the allowance.
+The allowance check on uploads and the hourly snapshot use this total. Settings ›
+Billing has an Overview and a Storage view: Storage shows the total against the
+allowance, the breakdown by kind and by store, the storage plan and what storage
+costs per month (`GET /v1/platform-billing/organizations/:orgId/storage`, open to
+anyone who may see billing, with or without platform billing). The old Settings ›
+Storage tab is an alias of Billing › Storage. Measuring scans each store per
+request; see the [optimization backlog](../optimization-backlog.md#storage-totals-measure-every-store-on-request).
+Hourly snapshots integrate bytes over elapsed time and divide by the
 calendar month's duration. Set units per price to 1073741824 for GiB-month pricing.
 Included storage is prorated to the active portion of the month. Before the first
 snapshot there is no inferred historical usage; during gaps the last measured

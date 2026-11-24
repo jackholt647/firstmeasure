@@ -905,3 +905,14 @@ button { font-family: inherit; }
 .sbx-adv-desc { font-size: 11px; color: var(--sbx-muted); line-height: 1.35; }
 .sbx-adv-check { width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--primary); }
 .sbx-adv-select, .sbx-adv-input { flex: 0 0 auto; max-width: 128px; font: inherit; font-size: 12px; border: 1px solid var(--sbx-border); border-radius: 6px; padding: 4px 6px; background: #fff; }
+
+/* Basics view: plain starting settings of a configuration. */
+.sbx-basics { display: grid; gap: 12px; max-width: 720px; padding: 16px 0; }
+.sbx-basics-intro { margin: 0; color: var(--muted, #667085); font-size: 13px; }
+.sbx-basics-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--border, #e4e7ec); border-radius: 12px; background: #fff; }
+.sbx-basics-text { display: grid; gap: 3px; min-width: 0; }
+.sbx-basics-text strong { font-size: 14px; }
+.sbx-basics-text span { font-size: 12px; color: var(--muted, #667085); }
+.sbx-basics-field { display: flex; align-items: center; gap: 6px; flex: none; }
+.sbx-basics-input { width: 96px; padding: 7px 9px; border: 1px solid var(--border, #d0d5dd); border-radius: 8px; font: inherit; text-align: right; }
+.sbx-basics-unit { font-size: 12px; font-weight: 700; color: var(--muted, #667085); }

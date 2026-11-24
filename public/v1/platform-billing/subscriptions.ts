@@ -78,8 +78,8 @@ export async function quoteSubscription(org:string, priceId:string) {
   if(replacing?.price.id===price.id) throw conflict("billing_subscription_exists");
   if(replacing && (!replacing.stripe_item_id || replacing.ends_at)) throw conflict("billing_resume_required","Resume this subscription before changing its plan.");
   if(price.allowances?.storage_bytes && replacing && price.allowances.storage_bytes<(replacing.price.allowances?.storage_bytes||0)) {
-    const usage=await (await import("../platform/storage.js")).mediaStorageUsage(org);
-    if(usage.used_bytes>price.allowances.storage_bytes)throw conflict("billing_storage_too_large","Your stored media exceeds this plan. Remove files or choose a larger plan before downgrading.");
+    const usage=await (await import("./storage-usage.js")).organizationStorageUsage(org);
+    if(usage.used_bytes>price.allowances.storage_bytes)throw conflict("billing_storage_too_large","Your stored data exceeds this plan. Remove files or choose a larger plan before downgrading.");
   }
   readyForChange(current.sub);
   if(current.subscriptions.some(s=>s.price.currency!==price.currency))throw conflict("billing_currency_mismatch","Existing subscriptions use another billing currency. Contact support before changing currency.");

@@ -68,3 +68,18 @@ export async function reconcileArtifactCatalog(projectId: string, before: State 
         VALUES($1,$2,$3::jsonb,true) ON CONFLICT DO NOTHING`, [namespace(), projectId.toLowerCase(), JSON.stringify(files)]);
   return result.rowCount === 1;
 }
+
+/** Bytes of FirstMeasure project artifacts per organization, by file extension, from the catalog.
+ * Files in nested folders (Google 3D tiles, PDF sync chunks) are not catalogued and are not counted. */
+export async function organizationArtifactBytes(orgId: string): Promise<Array<{ ext: string; bytes: number; files: number }>> {
+  if (!catalogEnabled()) return [];
+  await ensure();
+  const result = await queryPostgres<{ ext: string; bytes: string; files: string }>(`SELECT lower(substring(f->>'name' from '\\.([A-Za-z0-9]+)$')) AS ext,
+      COALESCE(SUM((f->>'size')::bigint),0)::text AS bytes, COUNT(*)::text AS files
+    FROM firstmeasure_artifact_catalog c
+    JOIN projects p ON lower(p.id)=c.project_id
+    CROSS JOIN LATERAL jsonb_array_elements(c.files) f
+    WHERE c.namespace=$1 AND p.organization_id=$2
+    GROUP BY 1`, [namespace(), orgId]);
+  return result.rows.map(row => ({ ext: String(row.ext || ''), bytes: Number(row.bytes || 0), files: Number(row.files || 0) }));
+}
