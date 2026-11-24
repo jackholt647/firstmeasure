@@ -260,7 +260,7 @@ export function mountMeasurementStart(node,{canOrder=false,pending=false,canEnte
   node.querySelector('[data-scope-enter]')?.addEventListener('click',()=>onEnter?.());
 }
 // Resolved when first needed: a test may load this module from a data: URL, against which nothing resolves.
-const manualEditorUrl=()=>new URL('./manual-measurements.js?v=20261124-gp206-scroll',import.meta.url).href;
+const manualEditorUrl=()=>new URL('./manual-measurements.js?v=20261124-gp216-dense',import.meta.url).href;
 function drawManual(root,state,contextKey){
   const doc=(state.documents||[]).find(d=>d.source==='manual');
   const mode=manualMeasurementMode(doc?.form,doc?.reportReady);
