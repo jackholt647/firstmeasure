@@ -401,9 +401,9 @@ test('Back on the first page of a setup opened from another one returns to that 
     await page.addScriptTag({url:'https://operations.test/libraries/guided-experiences/guided-setup.js'});
     await page.evaluate(()=>{
       window.results=[];
-      FirstMateGuidedSetup.registerWidget('test-parent',{handlesNavigation:true,render(el,ctx){el.innerHTML='<p>The finish page</p><button id="child">Set up crews</button>';el.querySelector('#child').onclick=async()=>{results.push(await ctx.runGuide('child'));};return {};}});
+      FirstMateGuidedSetup.registerWidget('test-parent',{handlesNavigation:true,render(el,ctx){el.innerHTML='<p>The finish page</p><button id="child">Set up crews</button>';el.querySelector('#child').onclick=async()=>{const played=await ctx.runGuide('child',{onward:true});results.push(played);if(played.status!=='back')await ctx.complete();ctx.reveal();};return {};}});
       FirstMateGuidedSetup.registerWidget('test-child',{render(el,ctx){el.innerHTML=`<p class="seen">${ctx.step.id}</p>`;return {valid:()=>true};}});
-      FirstMateGuides.play('parent');
+      window.parentOutcome=FirstMateGuides.play('parent');
     });
     await page.locator('#child').click();
     await page.waitForSelector('[data-gx-setup=child] .seen');
@@ -430,6 +430,17 @@ test('Back on the first page of a setup opened from another one returns to that 
     assert.ok(childEvents.some(e=>e.type==='back'&&e.properties.to==='parent'),'leaving back to the parent is recorded');
     const runs=new Set(childEvents.map(e=>e.properties.run));
     assert.equal(runs.size,2,'each opening is a run of its own');
+    // Finished (with onward), it goes straight on: the parent's page is never shown again and the parent finishes.
+    await page.evaluate(()=>{const host=document.querySelector('[data-gx-setup=parent]');window.parentShown=0;new MutationObserver(()=>{if(host.isConnected&&!host.hidden)parentShown++;}).observe(host,{attributes:true,attributeFilter:['hidden']});});
+    await page.locator('[data-gx-setup=child] [data-gxs=next]').click();
+    await page.getByText('names',{exact:true}).waitFor();
+    await page.waitForTimeout(700);
+    await page.locator('[data-gx-setup=child] [data-gxs=next]').click();
+    await page.evaluate(()=>{parentOutcome.then(outcome=>{window.parentStatus=outcome.status;});});
+    await page.waitForFunction(()=>window.parentStatus||window.debugState,null,{timeout:8000}).catch(async()=>{throw Error('parent did not finish: '+JSON.stringify(await page.evaluate(()=>({results,sheets:[...document.querySelectorAll('.gxs')].map(h=>[h.dataset.gxSetup,h.hidden,h.textContent.slice(0,80)]),events:guideEvents.map(e=>e.experience+':'+e.type)}))));});
+    assert.equal(await page.evaluate(()=>window.parentStatus),'completed');
+    assert.equal(await page.evaluate(()=>parentShown),0,'the parent page did not show again');
+    assert.equal(await page.locator('.gxs').count(),0);
   }finally{await browser.close();}
 });
 
