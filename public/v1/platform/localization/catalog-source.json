@@ -125,12 +125,9 @@
       "message": "{amount} credits added to your FirstMate balance. Roof reports come out of this balance; you won't be charged again until you reload.",
       "format": "icu"
     },
-    "stripe_line_credits": "Roof Measurement Credits",
-    "stripe_line_credits_bonus": "Roof Measurement Credits With Limited-Time Bonus",
-    "stripe_line_added": {
-      "message": "{amount} added to your FirstMate account",
-      "format": "icu"
-    },
+    "stripe_line_credits": "FirstMate Credit",
+    "stripe_line_credits_bonus": "FirstMate Credits With Limited-Time Bonus",
+    "stripe_line_description": "FirstMate Credits",
     "stripe_line_bonus": {
       "message": "{paid} purchased + {bonus} limited-time bonus ({percent}% bonus) = {total} added to your account",
       "format": "icu"
@@ -3160,7 +3157,8 @@
     "m_475a1617189b85": "Loading documents…",
     "m_ef39ad5e614a24": "Try again",
     "m_dc002b01a36e6f": "Created",
-    "m_f162cb9b555415": "How you write proposals: set them up once, then every proposal starts from your own."
+    "m_f162cb9b555415": "How you write proposals: set them up once, then every proposal starts from your own.",
+    "m_609452a0d531ff": "Open this document in the document editor to change it by hand"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -3869,7 +3867,34 @@
     "m_ffb8bbcff5dbaa": "Receipts uploaded without a project. Select to list only these.",
     "m_2b4a23c409d1fa": "All receipts",
     "m_1848bec687539e": "Every receipt your organization has uploaded. Select to list them all.",
-    "m_ab3df34a8730df": "Receipt"
+    "m_ab3df34a8730df": "Receipt",
+    "m_7d461dc7d355cc": "Settings",
+    "m_b127f44d8459cd": {
+      "message": "Previous {v1}",
+      "format": "icu"
+    },
+    "m_f0b380d8f08c31": {
+      "message": "Next {v4}",
+      "format": "icu"
+    },
+    "m_82faa7a1f4eb2f": {
+      "message": "{v9} margin",
+      "format": "icu"
+    },
+    "m_7d8cb31d454ee1": {
+      "message": "By {v11} end",
+      "format": "icu"
+    },
+    "m_5f59818bf1cb7d": "Owed",
+    "m_ab0d5cb8a59853": {
+      "message": "Open {v1}",
+      "format": "icu"
+    },
+    "m_cc1ac92bdd5465": {
+      "message": "Revenue {v7} · Expenses {v8}",
+      "format": "icu"
+    },
+    "m_809336f401de50": "Not read"
   },
   "firstmate-apps-manifest": {
     "m_1a8d3340c06415": "My Projects",
@@ -14361,7 +14386,13 @@
     "m_8fcb38ab3c0148": "Opening...",
     "m_fa17078ebbd4a8": "Response saved",
     "m_1c61ab24998ad2": "Upload the requested documents in your application to resubmit it.",
-    "m_62e9e699c43e64": "Take card and bank payments from customers, paid out to your bank account."
+    "m_62e9e699c43e64": "Take card and bank payments from customers, paid out to your bank account.",
+    "m_0a76fff69a49d0": {
+      "message": "All test calls route to {v1}. These are simulated registrations, not carrier approvals.",
+      "format": "icu"
+    },
+    "m_8388a5f9075dae": "Set up your business phone",
+    "m_f21129170e28f8": "Texts and calls · carrier registration"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -14557,7 +14588,9 @@
     "m_f7ea21584677a4": "Show me around Stats",
     "m_7fafc54bd306ae": "Views",
     "m_f66119d9db579e": "Add a view",
-    "m_3f24a2b5f81e1b": "New view…"
+    "m_3f24a2b5f81e1b": "New view…",
+    "m_df799861006cb9": "Ask about your stats…",
+    "m_c23a056552a09f": "Send"
   },
   "tab-promos": {
     "m_5c4fb8df281140": "FirstMate",
@@ -17590,7 +17623,30 @@
     "m_80ad5d823ed757": "Skip for now",
     "m_27821870188424": "Show the live preview",
     "m_b1a2b7079dc54f": "Get paid when they sign ",
-    "m_08151075f68fbb": "About online payments"
+    "m_08151075f68fbb": "About online payments",
+    "m_63004597a74916": "Modifiers on this line",
+    "m_510d950619c4d1": "Letter",
+    "m_a89e40daf4ba1b": "Change the badge's letter or colour",
+    "m_2f002ec9b91b6a": "Name, such as Steep",
+    "m_b6c577f39274e2": "Badge colour",
+    "m_03aab93ffa4ec7": "How it changes the quantity",
+    "m_5831902b3484f9": "Change the badge",
+    "m_e26d7b46df3b4b": {
+      "message": "Edit {v9}",
+      "format": "icu"
+    },
+    "m_3d26473a3f7731": {
+      "message": "10 becomes {v0}",
+      "format": "icu"
+    },
+    "m_7176a33e5c7daf": {
+      "message": "{v0}: {v1}{v2} becomes {v3}{v4}",
+      "format": "icu"
+    },
+    "m_ee4881acd73e59": {
+      "message": "Delete \"{v0}\" and take it off {v1} line{v2}?",
+      "format": "icu"
+    }
   },
   "insights": {
     "m_89b8c4efe6661d": "Insight",
@@ -21145,7 +21201,33 @@
     "automations_setup_person": "The automations setup is saved by a person.",
     "receipt_purchase_date_required": "Enter the purchase date before applying this receipt.",
     "receipt_purchase_time_required": "Enter the purchase time before applying this receipt.",
-    "document_setup_styles": "There are no document styles to choose from."
+    "document_setup_styles": "There are no document styles to choose from.",
+    "team_department_missing": "That department is not in this branch any more.",
+    "sales_team_setup_person": "The salesperson setup is answered by a person.",
+    "call_script_unavailable": "Device checks have no script.",
+    "flow_run_mismatch": "This run is for another lead.",
+    "flow_run_denied": "This run belongs to someone else.",
+    "flow_required": "Choose a script.",
+    "flows_edit_denied": "Editing flows needs company settings or communications access.",
+    "flows_play_denied": "Playing a flow needs project access.",
+    "flow_not_found": "This flow does not exist.",
+    "flow_not_published": "This flow has not been published yet.",
+    "flow_id_invalid": "A flow id uses letters, numbers, dots, dashes and underscores.",
+    "flow_changed": "This flow changed since you opened it. Reload it before saving.",
+    "flow_contact_not_found": "No contact has that email or phone.",
+    "flow_contact_create_denied": "Making a contact needs project access.",
+    "flow_project_not_found": "This run has no project to work on.",
+    "flow_project_create_denied": "Making a project needs project access.",
+    "flow_run_finished": "This run has already finished.",
+    "flow_run_cannot_back": "There is no step to go back to.",
+    "guided_place_step": "A setup's place names its step.",
+    "guided_pause_unavailable": "Only a tour pauses at a step.",
+    "guided_pause_step": "A paused tour names the step it was on.",
+    "guided_place_missing": "Say where the setup is.",
+    "lead_setup_denied": "Company settings access is required to set up leads.",
+    "payments_setup_denied": "Company settings access is required to set up payments.",
+    "report_not_ready": "This report is not ready yet.",
+    "automations_setup_pipeline_missing": "The MVP platform's pipeline is not in the config library."
   },
   "notifications": {
     "document_greeting": {
@@ -21442,7 +21524,8 @@
       "format": "icu"
     },
     "m_5d78aa9d5de77b": "Type name",
-    "m_88a8f4911ba635": "e.g. Roof inspection"
+    "m_88a8f4911ba635": "e.g. Roof inspection",
+    "m_79eb39b98d3474": "Add users"
   },
   "partners": {
     "m_a5cfb1805161b3": "Partner workspace",
@@ -22999,5 +23082,17 @@
   },
   "select-list": {
     "m_55524759bb89e3": "Search"
+  },
+  "flows": {
+    "m_62ddd6ffde1445": "fa-diagram-project",
+    "m_a08935cd5f52b4": {
+      "message": "answers.{v4}",
+      "format": "icu"
+    },
+    "m_7ef75b5f5685d2": "project.cf.roof_age",
+    "m_3456c8edf4637f": "crm",
+    "m_7e784f9b5540ab": "error",
+    "m_549ccd0e27a3d4": "Yes",
+    "m_2f0222913078f4": "No"
   }
 }
