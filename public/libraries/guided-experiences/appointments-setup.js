@@ -232,8 +232,8 @@ export function mount(el, ctx){
     el.querySelector('[data-gxa-finish]').addEventListener('click', (event) => finish(event.currentTarget));
     el.querySelector('[data-gxa-teams]')?.addEventListener('click', (event) => finish(event.currentTarget, true));
   }
-  // With `teams`, the workforce setup plays first (the appointment setup waits, hidden), then the setup finishes and
-  // goes on to scheduling as usual, whether or not that one was finished.
+  // With `teams`, the workforce setup plays first (in this sheet, which waits hidden), then the setup finishes and goes on
+  // to scheduling as usual, whether or not that one was finished; Back out of it returns to this page instead.
   // The pressed button spins while the setup finishes (and while the workforce setup hands the sheet back, GP-173).
   async function finish(button, teams = false){
     if (busy) return; busy = true;
@@ -243,7 +243,9 @@ export function mount(el, ctx){
     const icon = button.querySelector('i'); if (icon) icon.hidden = true; button.prepend(spin); button.setAttribute('aria-busy', 'true');
     report();
     try {
-      if (teams) await ctx.runGuide?.('operations.workforce.setup', { replay: true });
+      // Back from its first page (GP-173) is back here, on this page, and nothing finishes.
+      const played = teams ? await ctx.runGuide?.('operations.workforce.setup', { replay: true }) : null;
+      if (played?.status === 'back') return;
       if (alive) await ctx.complete?.();
     } catch (error) { fail(error); } finally {
       busy = false; spin.remove(); if (icon) icon.hidden = false; button.removeAttribute('aria-busy');
