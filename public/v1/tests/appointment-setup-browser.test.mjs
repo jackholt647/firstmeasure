@@ -179,6 +179,12 @@ test('each kind, texting through the shared flow, then the finish with the answe
     await page.getByRole('button',{name:'Continue'}).click();
     // A text was asked for and texting is not set up: offered, the same flow as the Communications setup.
     await page.getByRole('button',{name:'Set up phone'}).click();
+    // GP-189: it starts on what carrier registration (10DLC) is, as in Communications; Back there is the offer again.
+    await page.locator('[data-gxt-register]').waitFor();
+    assert.equal(await page.evaluate(()=>handle.backDepth())>=2,true,'the phone back leaves the explanation, then walks the kinds');
+    await page.getByRole('button',{name:'Back'}).click();
+    await page.getByRole('button',{name:'Set up phone'}).click();
+    await page.getByRole('button',{name:'Register for texting'}).click();
     await page.waitForFunction(()=>calls.includes('registration.open'));
     // Registration is more pages of the setup (GP-138): it opens inside the step, and the sheet stays.
     assert.equal(await page.evaluate(()=>window.registrationInside),true,'registration opens inside the setup step');

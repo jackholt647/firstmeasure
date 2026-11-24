@@ -1,7 +1,8 @@
 // GP-138: setting up the business phone from a setup (the appointment setup, the Communications setup) runs carrier
 // registration as more steps of that setup's tray, not as a full-screen wizard of its own: drawn in the setup's step
-// with no head, step rail or step count, each step named in the setup's title, and Back on its first step returning
-// to the page it was started from. The phone's back walks its steps (depth). Settings still opens the full-screen one.
+// with no head, step rail or step count, each step named in the setup's title. GP-189: it starts on the page that says
+// what registration (10DLC) is: Back on registration's first step returns there, and Back there to the page it was
+// started from. The phone's back walks its steps (depth). Settings still opens the full-screen one.
 // Runs the real texting-setup.js, setup-wizard.js and sms-registration.js in Chromium; the API answers are stubs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,12 +51,42 @@ async function open(viewport){
   return { browser, page };
 }
 // Starts the phone setup in #step as a setup does; window.__run is its promise, __titles what it named the steps.
-const start = (page) => page.evaluate(() => {
+// `explain: false` where the setup has just shown the explanation itself (the Call center).
+const start = (page, { explain = true } = {}) => page.evaluate((explain) => {
   window.__titles = []; window.__steps = 0; window.__handle = null; window.__left = null;
   const host = document.getElementById('step');
-  window.__run = window.texting.setUpTexting({ orgId: 'org_1', status: { done: { phone: true }, phone: { registration: 'none' } }, host,
+  window.__run = window.texting.setUpTexting({ orgId: 'org_1', status: { done: { phone: true }, phone: { registration: 'none' } }, host, explain,
     setTitle: (text) => window.__titles.push(text), onStep: () => { window.__steps += 1; },
     onRegistering: (handle) => { window.__handle = handle || null; } }).then((result) => { window.__left = result.left; return result; });
+}, explain);
+
+test('every way into registration starts on what it is (10DLC): Back on its first step returns there, Back there leaves (GP-189)', async () => {
+  const { browser, page } = await open({ width: 433, height: 870 });
+  try {
+    await start(page);
+    await page.waitForSelector('#step [data-gxt-register]');
+    const shown = await page.evaluate(() => ({ title: window.__titles.at(-1), depth: window.__handle?.depth(), steps: window.__steps, wizard: document.querySelectorAll('.fm-wizard-inline').length,
+      items: [...document.querySelectorAll('#step .gxt-steps strong')].map((node) => node.textContent), start: document.querySelector('[data-gxt-start]')?.textContent, back: !!document.querySelector('[data-gxt-back]') }));
+    assert.deepEqual(shown, { title: 'Register your business for texting', depth: 1, steps: 1, wizard: 0, items: ['Tell us about your business', 'Carriers review it', 'Text and call customers'], start: 'Register for texting', back: true });
+    await page.click('[data-gxt-start]');
+    await page.waitForSelector('#step > .fm-wizard-inline [data-sms-field]');
+    assert.equal(await page.evaluate(() => window.__handle?.depth()), 2, 'one Back to the explanation, one more out');
+    await page.click('#step [data-fm-actions] #smsPrev');
+    await page.waitForSelector('#step [data-gxt-register]');
+    assert.equal(await page.evaluate(() => window.__left), null, 'still in the setup\'s phone flow');
+    // The phone's back from the explanation leaves, with nothing read.
+    assert.equal(await page.evaluate(() => window.__handle.back()), true);
+    await page.waitForFunction(() => window.__left !== null);
+    assert.deepEqual(await page.evaluate(() => ({ left: window.__left, handle: window.__handle, actions: window.__actions })), { left: 'back', handle: null, actions: [] });
+    // Closing the setup on the explanation settles it.
+    await start(page);
+    await page.waitForSelector('#step [data-gxt-register]');
+    await page.evaluate(() => window.__handle.close());
+    await page.waitForFunction(() => window.__left !== null);
+    assert.equal(await page.evaluate(() => window.__left), 'host');
+  } finally {
+    await browser.close();
+  }
 });
 
 test('both setups that offer the business phone load (the step shows "didn’t load" otherwise)', async () => {
@@ -72,7 +103,7 @@ test('both setups that offer the business phone load (the step shows "didn’t l
 test('carrier registration from a setup is more steps of its tray, and Back returns to the setup', async () => {
   const { browser, page } = await open({ width: 433, height: 870 });
   try {
-    await start(page);
+    await start(page, { explain: false });
     await page.waitForSelector('#step > .fm-wizard-inline[data-fm-wizard="sms-workflow"] [data-sms-field]');
     const shown = await page.evaluate(() => ({
       overPage: document.querySelectorAll('.fm-wizard-backdrop').length,
@@ -96,7 +127,7 @@ test('carrier registration from a setup is more steps of its tray, and Back retu
     assert.deepEqual(after, { left: 'back', handle: null, inline: 0, actions: [] }, 'Back on its first step leaves it, back to the setup, without reading anything more');
 
     // Closing the setup (its X) takes registration down with it.
-    await start(page);
+    await start(page, { explain: false });
     await page.waitForFunction(() => window.__handle?.depth() === 1);
     await page.evaluate(() => window.__handle.close());
     await page.waitForFunction(() => window.__left !== null);
