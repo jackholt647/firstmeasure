@@ -208,7 +208,7 @@ test('a script change that cannot be swapped in place never reloads: it refetche
     assert.equal(live.pendingRefresh().frames, 1);
     assert.deepEqual(live.pendingRefresh().names, ['app.js']);
     assert.equal(appended.length, 1, 'one pill');
-    assert.equal(appended[0].firstChild.textContent, 'Update ready: app.js');
+    assert.equal(appended[0].title, 'Update ready: app.js', 'what is waiting is the tooltip, not visible text');
   } finally {
     globalThis.fetch = realFetch;
     if (realWindow === undefined) delete globalThis.window; else globalThis.window = realWindow;
@@ -235,7 +235,7 @@ test('a script a hot handler can swap in place (a setup step module) is applied 
     assert.deepEqual(calls, ['libraries/guided-experiences/appointments-setup.js']);
     assert.deepEqual(done.swapped, ['libraries/guided-experiences/appointments-setup.js']);
     assert.deepEqual(done.needsRefresh, [], 'no refresh is offered for a hot-swapped module');
-    assert.equal(appended.filter((node) => String(node.firstChild?.textContent || '').includes('appointments-setup.js')).length, 0);
+    assert.equal(appended.filter((node) => String(node.title || '').includes('appointments-setup.js')).length, 0);
     // A handler that declines leaves the old behaviour: refresh offered.
     win.__fmHotHandlers = [async () => false];
     version = 'export function mount(){ return 2; }\n';

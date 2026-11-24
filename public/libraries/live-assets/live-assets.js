@@ -169,18 +169,20 @@ function drawRefresh() {
       pill.id = 'fm-live-assets-refresh';
       pill.setAttribute('data-fmr-ignore', '');
       pill.setAttribute('role', 'status');
-      pill.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:2147483600;display:flex;align-items:center;gap:4px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:4px 4px 4px 14px;border-radius:999px;background:#111827;color:#fff;font:600 12px/1.4 system-ui,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.25)';
-      const label = doc.createElement('span');
-      label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-      const button = (text, title) => {
+      // A small dark capsule in the bottom-left corner: a round refresh icon and a small ×. What is waiting is
+      // its tooltip and accessible name, never visible text, so it covers as little of the page as possible.
+      pill.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483600;display:flex;align-items:center;gap:0;padding:2px;border-radius:999px;background:#111827;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.9';
+      const button = (title, size) => {
         const b = doc.createElement('button');
-        b.type = 'button'; b.textContent = text; b.title = title;
-        b.style.cssText = 'border:0;border-radius:999px;padding:6px 12px;font:inherit;cursor:pointer;background:#fff;color:#111827;flex:none';
+        b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
+        b.style.cssText = `display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border:0;border-radius:999px;padding:0;margin:0;cursor:pointer;background:transparent;color:#fff;flex:none`;
         return b;
       };
-      const refresh = button('Refresh', 'Load the update now');
-      const close = button('×', 'Not now: refresh yourself whenever you like');
-      close.style.background = 'transparent'; close.style.color = '#fff'; close.style.padding = '6px 10px';
+      const refresh = button('Refresh', 24);
+      refresh.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+      const close = button('Not now: refresh yourself whenever you like', 18);
+      close.innerHTML = '<svg width="8" height="8" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M1 1l8 8M9 1l-8 8"/></svg>';
+      close.style.color = '#9ca3af'; close.style.marginRight = '2px';
       refresh.addEventListener('click', () => {
         const targets = refreshTargets();
         waiting.frames.clear(); waiting.release = ''; waiting.names.clear();
@@ -188,10 +190,12 @@ function drawRefresh() {
         for (const win of targets) { try { win.location.reload(); } catch { /* gone */ } }
       });
       close.addEventListener('click', () => { pill.remove(); });
-      pill.append(label, refresh, close);
+      pill.append(refresh, close);
       doc.body.append(pill);
     }
-    pill.firstChild.textContent = refreshLabel();
+    pill.title = refreshLabel();
+    pill.firstChild.title = refreshLabel() + ': tap to refresh';
+    pill.firstChild.setAttribute('aria-label', pill.firstChild.title);
   } catch { /* a foreign top window */ }
 }
 
