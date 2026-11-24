@@ -705,6 +705,9 @@ export function mount(el, ctx){
     if (rect.left < box.left) track.scrollLeft -= box.left - rect.left + 2;
     else if (rect.right > box.right) track.scrollLeft += rect.right - box.right + 2;
   }
+  // What a click just opened (a menu, a form, a card's piece rate) is brought into view in the step's scroll (GP-179,
+  // guided-setup.js ctx.bringIntoView); a click that opens nothing calls nothing, and the step stays where it was scrolled.
+  const reveal = (selector) => { const node = selector && el.querySelector(selector); if (node) ctx.bringIntoView?.(node); };
   const kindTag = (row) => `<span class="gxw-kind" data-kind="${row.kind}">${esc(kindWord(row.kind))}</span>`;
   const head = (row) => `<header><strong title="${esc(row.name)}">${esc(row.name)}</strong>${kindTag(row)}</header>`;
 
@@ -808,7 +811,8 @@ export function mount(el, ctx){
     const track = el.querySelector('.gxw-track'); if (track && focus !== undefined) track.scrollLeft = left;
     offerTour();
     const rowOf = (node) => rows.find((row) => row.key === node.closest('[data-gxw-card]')?.dataset.gxwCard);
-    const redraw = (row, selector) => { drawWork(selector ? `[data-gxw-card="${CSS.escape(row.key)}"] ${selector}` : ''); };
+    const card = (row) => `[data-gxw-card="${CSS.escape(row.key)}"]`;
+    const redraw = (row, selector, opened) => { drawWork(selector ? `${card(row)} ${selector}` : ''); if (opened) reveal(`${card(row)} ${opened}`); };
     el.querySelectorAll('[data-gxw-name]').forEach((input) => input.addEventListener('input', () => { const row = rowOf(input); if (row && !row.existing) { row.name = input.value; row.auto = false; report(); } }));
     el.querySelectorAll('[data-gxw-service]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button), id = button.dataset.gxwService; if (!row) return;
@@ -819,8 +823,8 @@ export function mount(el, ctx){
     el.querySelectorAll('[data-gxw-other]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button); if (!row) return;
       menu = menu?.row === row.key && menu.kind === 'other' ? null : { row: row.key, kind: 'other', query: '' };
-      if (menu && !catalog) loadCatalog().then(() => { if (alive && menu?.kind === 'other' && pages[page] === 'work') redraw(row, '[data-gxw-find]'); });
-      redraw(row, menu ? '[data-gxw-find]' : '[data-gxw-other]');
+      if (menu && !catalog) loadCatalog().then(() => { if (alive && menu?.row === row.key && menu.kind === 'other' && pages[page] === 'work') redraw(row, '[data-gxw-find]', '[data-gxw-menu]'); });
+      redraw(row, menu ? '[data-gxw-find]' : '[data-gxw-other]', menu && '[data-gxw-menu]');
     }));
     el.querySelectorAll('[data-gxw-service-add]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button), entry = catalogService(button.dataset.gxwServiceAdd); if (!row || !entry) return;
@@ -841,7 +845,7 @@ export function mount(el, ctx){
       // One open at a time on a card, so it stays short.
       for (const other of [...kindsOpen]) if (other.startsWith(`${row.key}|`)) kindsOpen.delete(other);
       if (opening) kindsOpen.add(id);
-      redraw(row, `[data-gxw-kinds="${CSS.escape(service)}"] [data-gxw-kinds-open]`);
+      redraw(row, `[data-gxw-kinds="${CSS.escape(service)}"] [data-gxw-kinds-open]`, opening && `[data-gxw-kinds="${CSS.escape(service)}"] .gxw-suggest`);
     }));
     el.querySelectorAll('[data-gxw-tag-new]').forEach((input) => {
       const add = () => {
@@ -858,7 +862,7 @@ export function mount(el, ctx){
     el.querySelectorAll('[data-gxw-pick]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button); if (!row) return;
       menu = menu?.row === row.key && menu.kind === 'people' ? null : { row: row.key, kind: 'people', query: '' };
-      redraw(row, menu ? '[data-gxw-find],[data-gxw-member]' : '[data-gxw-pick]');
+      redraw(row, menu ? '[data-gxw-find],[data-gxw-member]' : '[data-gxw-pick]', menu && '[data-gxw-menu]');
     }));
     el.querySelectorAll('[data-gxw-find]').forEach((input) => input.addEventListener('input', () => {
       const row = rowOf(input); if (!row || !menu) return;
@@ -877,9 +881,9 @@ export function mount(el, ctx){
     el.querySelectorAll('[data-gxw-newperson]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button); if (!row) return;
       menu = { row: row.key, kind: 'people', mode: 'new', draft: { name: clean(menu?.query) } };
-      redraw(row, '[data-gxw-newform] [name=name]');
+      redraw(row, '[data-gxw-newform] [name=name]', '[data-gxw-menu]');
     }));
-    el.querySelectorAll('[data-gxw-newcancel]').forEach((button) => button.addEventListener('click', () => { const row = rowOf(button); if (!row) return; menu = { row: row.key, kind: 'people', query: '' }; redraw(row, '[data-gxw-pick]'); }));
+    el.querySelectorAll('[data-gxw-newcancel]').forEach((button) => button.addEventListener('click', () => { const row = rowOf(button); if (!row) return; menu = { row: row.key, kind: 'people', query: '' }; redraw(row, '[data-gxw-pick]', '[data-gxw-menu]'); }));
     el.querySelectorAll('[data-gxw-newform]').forEach((form) => {
       form.addEventListener('input', () => { if (menu) menu.draft = { name: form.elements.name.value, email: form.elements.email.value }; });
       form.addEventListener('submit', (event) => {
@@ -1030,16 +1034,16 @@ export function mount(el, ctx){
       <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${last ? saveButton() : nextButton()}</div>
     </div>`;
     const rowOf = (node) => rows.find((row) => row.key === node.closest('[data-gxw-card]')?.dataset.gxwCard);
-    const redraw = (focus) => { const left = el.querySelector('.gxw-track')?.scrollLeft || 0; drawPay(); const track = el.querySelector('.gxw-track'); if (track) track.scrollLeft = left; if (focus) el.querySelector(focus)?.focus({ preventScroll: true }); };
+    const redraw = (focus, opened) => { const left = el.querySelector('.gxw-track')?.scrollLeft || 0; drawPay(); const track = el.querySelector('.gxw-track'); if (track) track.scrollLeft = left; if (focus) el.querySelector(focus)?.focus({ preventScroll: true }); reveal(opened); };
     el.querySelectorAll('[data-gxw-method]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button), method = button.dataset.gxwMethod; if (!row || row.pay?.method === method) return;
       // A piece rate starts from the step's default items (library data): one rate for each pitch range.
       row.pay = method === 'per_measurement' ? defaultPiece(options, profile, row.kind) : { method, rate: 0 };
-      report(); redraw(`[data-gxw-card="${CSS.escape(row.key)}"] ${method === 'per_measurement' ? '[data-gxw-item]' : '[data-gxw-rate]'}`);
+      report(); redraw(`[data-gxw-card="${CSS.escape(row.key)}"] ${method === 'per_measurement' ? '[data-gxw-item]' : '[data-gxw-rate]'}`, method === 'per_measurement' && `[data-gxw-card="${CSS.escape(row.key)}"] .gxw-piece`);
     }));
     // A piece rate's items: everything changes row.pay.items, and the cards that copy this one say it.
     const sameNotes = (row) => list.filter((other) => other.same === row.key).forEach((other) => { const note = el.querySelector(`[data-gxw-card="${CSS.escape(other.key)}"] .gxw-same`); if (note) note.textContent = `${L('gx_wfs_same_as', 'Paid the same as {name}', { name: clean(row.name) })}${payText(payOf(list, other)) ? ` · ${payText(payOf(list, other))}` : ''}`; });
-    const setItems = (row, items, focus) => { row.pay = { ...row.pay, method: 'per_measurement', rate: 0, items }; delete row.pay.measurement; report(); redraw(focus && `[data-gxw-card="${CSS.escape(row.key)}"] ${focus}`); };
+    const setItems = (row, items, focus, opened) => { row.pay = { ...row.pay, method: 'per_measurement', rate: 0, items }; delete row.pay.measurement; report(); redraw(focus && `[data-gxw-card="${CSS.escape(row.key)}"] ${focus}`, opened && `[data-gxw-card="${CSS.escape(row.key)}"] ${opened}`); };
     el.querySelectorAll('[data-gxw-squares]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button), mode = button.dataset.gxwSquares; if (!row) return;
       const items = pieceItems(row.pay); if (squaresMode(items) === mode) return;
@@ -1049,7 +1053,7 @@ export function mount(el, ctx){
       const carried = mode === 'one' ? (ranges.length && ranges.every((item) => Number(item.rate) === Number(ranges[0].rate)) ? Number(ranges[0].rate) || 0 : 0) : Number(single?.rate) || 0;
       const fresh = mode === 'one' ? [{ type: 'measurement', measurement: SQUARES, rate: carried }]
         : (() => { const start = pieceItems(defaultPiece(options, profile, row.kind)).filter((item) => item.type === 'pitch_range'); const breaks = start.length ? start.map((item) => item.up_to).filter((value) => value !== null) : pitchEdges().slice(0, 1); return rangesAt(breaks).map((item) => ({ ...item, rate: carried })); })();
-      setItems(row, [...fresh, ...rest], '[data-gxw-item]');
+      setItems(row, [...fresh, ...rest], '[data-gxw-item]', '[data-gxw-squares-part]');
     }));
     el.querySelectorAll('[data-gxw-break]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button), edge = Number(button.dataset.gxwBreak); if (!row) return;
@@ -1087,7 +1091,7 @@ export function mount(el, ctx){
       // A bonus starts over 8/12, where roofs usually start to count as steep; its pitch is picked on the line.
       const above = edges.includes(8) ? 8 : edges[edges.length - 1];
       items.push(value === 'bonus' ? { type: 'pitch_bonus', above, up_to: null, rate: 0 } : { type: 'measurement', measurement: value, rate: 0 });
-      setItems(row, items, `[data-gxw-item="${items.length - 1}"]`);
+      setItems(row, items, `[data-gxw-item="${items.length - 1}"]`, `[data-gxw-extra="${items.length - 1}"]`);
     }));
     el.querySelectorAll('[data-gxw-rate]').forEach((input) => input.addEventListener('input', () => {
       const row = rowOf(input); if (!row?.pay) return;
@@ -1106,7 +1110,7 @@ export function mount(el, ctx){
       for (const row of open) pieceItems(row.pay).forEach((item, at) => { if (item.type === 'pitch_range' && !(Number(item.rate) > 0)) el.querySelector(`[data-gxw-card="${CSS.escape(row.key)}"] [data-gxw-range="${at}"]`)?.setAttribute('data-missing', ''); });
       fail({ message: L('gx_wfs_pp_ranges_required', 'Give every pitch range of {name} a rate, or leave them all empty to set later.', { name: clean(open[0].name) }) });
       const input = el.querySelector(`[data-gxw-card="${CSS.escape(open[0].key)}"] [data-gxw-range][data-missing] input`);
-      if (input) { input.focus({ preventScroll: true }); bringIn(el.querySelector('.gxw-track'), input.closest('.gxw-card')); }
+      if (input) { input.focus({ preventScroll: true }); bringIn(el.querySelector('.gxw-track'), input.closest('.gxw-card')); ctx.bringIntoView?.(input.closest('.gxw-pr') || input); }
       return false;
     };
     el.querySelector('[data-gxw-apply]')?.addEventListener('click', (event) => { if (finished()) apply(event.currentTarget); });
