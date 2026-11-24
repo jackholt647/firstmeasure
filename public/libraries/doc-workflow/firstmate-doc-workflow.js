@@ -2606,11 +2606,13 @@
         }));
         pop.querySelector('[data-fmdw-mod-cancel]')?.addEventListener('click', () => { editing = null; draft = null; draw(); });
         pop.querySelector('[data-fmdw-mod-save]')?.addEventListener('click', save);
-        pop.querySelector('[data-fmdw-mod-delete]')?.addEventListener('click', () => {
-          const modifier = modifierById(editing);
-          const count = affectedBy(editing);
-          if (count && !root.confirm(`Delete "${firstText(modifier?.label, 'this modifier')}" and take it off ${count} line${count === 1 ? '' : 's'}?`)) return;
-          removeModifier(editing);
+        pop.querySelector('[data-fmdw-mod-delete]')?.addEventListener('click', async () => {
+          const modifierId = editing;
+          const modifier = modifierById(modifierId);
+          const count = affectedBy(modifierId);
+          // The portal's confirm answers with a promise (PlatformUI), a plain page's synchronously: await both.
+          if (count && !(await root.confirm(`Delete "${firstText(modifier?.label, 'this modifier')}" and take it off ${count} line${count === 1 ? '' : 's'}?`))) return;
+          removeModifier(modifierId);
           editing = null;
           draft = null;
           render();
