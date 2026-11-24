@@ -7,9 +7,12 @@ import { SURFACE_KINDS, fileChangeSchema } from "./contracts.js";
 import { runtimeApps, runtimeBundle, runtimeRead, runtimeSession, runtimeWrite, type Channel } from "./gateway.js";
 import { currentKitVersion, kitVersions } from "./kit.js";
 import { exportPackage, importPackage } from "./package.js";
-import { BUILD_PERMISSION, MANAGE_PERMISSION, STUDIO_CAPABILITY, appOperationCatalog, listGrants, manifestRequirements, publisherIssues, setGrant } from "./permissions.js";
+import { BUILD_PERMISSION, MANAGE_PERMISSION, STUDIO_CAPABILITY, appOperationCatalog, listGrants, manifestRequirements, permissionLabel, publisherIssues, setGrant } from "./permissions.js";
 import { commitChanges, diffCommits, listCommits, readFile, readTree, restoreCommit } from "./repository.js";
 import { registerAppStudioExtensions } from "./extensions.js";
+import { invokeAction } from "../platform/publication/actions.js";
+import { userPublicationContext } from "../platform/publication/context.js";
+import { listAccessRoles } from "../workforce/access.js";
 import { announceHead, announcePublished } from "./live.js";
 
 /**
@@ -123,7 +126,8 @@ export const registerAppStudioApi: FastifyPluginAsync = async (app) => {
     const catalog = build.requirements ? new Map(appOperationCatalog().map((operation) => [`${operation.kind}:${operation.id}`, operation])) : new Map();
     return { ok: true, commit_id: commit, built: build.ok, diagnostics: build.diagnostics, bundle: build.bundle ? { hash: build.bundle.hash, bytes: build.bundle.bytes, kit: build.bundle.kit, entries: build.bundle.entries } : null,
       requirements: build.requirements, publish_issues: build.requirements ? await publisherIssues(ctx, build.requirements) : [],
-      operations: (build.requirements?.operations || []).map((operation) => ({ ...operation, description: catalog.get(`${operation.kind}:${operation.id}`)?.description || "" })) };
+      operations: (build.requirements?.operations || []).map((operation) => ({ ...operation, description: catalog.get(`${operation.kind}:${operation.id}`)?.description || "" })),
+      permission_labels: Object.fromEntries((build.requirements?.permissions || []).map((key) => [key, permissionLabel(key)])) };
   });
   app.post("/organizations/:orgId/apps/:appId/publish", async (request) => {
     const body = z.object({ commit_id: z.string().max(40).optional(), notes: z.string().max(600).optional() }).strict().parse(request.body ?? {});
@@ -164,9 +168,19 @@ export const registerAppStudioApi: FastifyPluginAsync = async (app) => {
     const ctx = await auth(request);
     await requireManager(ctx);
     const { record, requirements, source } = await publishedRequirements(ctx.orgId, appId(request));
+    // Who can be chosen. Roles are names only. People come from the directory as this manager may see it: without that
+    // access the list is empty and they give permissions to roles instead.
+    const roles = (await listAccessRoles(ctx.orgId)).map((role) => ({ id: String(role.id), name: String(role.name || role.id) }));
+    let users: { id: string; name: string; email: string }[] = [], usersUnavailable = false;
+    try {
+      const listed = await invokeAction(userPublicationContext(ctx), { action: "workforce.users.list", target: { scope: "organization", organizationId: ctx.orgId } }, {});
+      users = (Array.isArray(listed.value) ? listed.value : []).map((user) => { const item = user as Record<string, unknown>; return { id: String(item.id || ""), name: String(item.name || item.email || item.id || ""), email: String(item.email || "") }; }).filter((user) => user.id);
+    } catch { usersUnavailable = true; }
     return { ok: true, visibility: record.visibility, source, requirements, grants: await listGrants(ctx.orgId, record.id),
       // What this manager may hand out: only what they hold.
-      grantable: requirements.permissions.filter((permission) => hasPermission(ctx, permission)) };
+      grantable: requirements.permissions.filter((permission) => hasPermission(ctx, permission)),
+      permission_labels: Object.fromEntries(requirements.permissions.map((key) => [key, permissionLabel(key)])),
+      subjects: { roles, users, users_unavailable: usersUnavailable } };
   });
   app.put("/organizations/:orgId/apps/:appId/grants", async (request) => {
     const ctx = await auth(request);

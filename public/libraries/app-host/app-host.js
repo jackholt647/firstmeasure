@@ -271,7 +271,8 @@
         frame.setAttribute('sandbox', SANDBOX);
         frame.setAttribute('referrerpolicy', 'no-referrer');
         frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; display-capture 'none'");
-        frame.setAttribute('title', clean(session.app?.title) || 'App');
+        // An accessible name, not a title: the portal turns titles into hover tooltips.
+        frame.setAttribute('aria-label', clean(session.app?.title) || 'App');
         frame.dataset.fmApp = appId;
         frame.addEventListener('load', () => {
           if (generation !== state.generation || state.port) return;

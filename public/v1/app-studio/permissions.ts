@@ -1,4 +1,5 @@
 import { backgroundAuthContext, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { capabilityDefinitions } from "../platform/capabilities.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { describeAction, listActions } from "../platform/publication/actions.js";
 import { authorizePublicationDiscovery, userPublicationContext } from "../platform/publication/context.js";
@@ -25,6 +26,13 @@ export const BUILD_PERMISSION = "build_custom_apps";
 export const MANAGE_PERMISSION = "manage_custom_apps";
 export const STUDIO_CAPABILITY = "apps.studio";
 export const CUSTOM_PREFIX = "custom:";
+
+/** The words an administrator knows a permission by (People, Roles & access), for showing beside its key. */
+let labels: Map<string, { label: string; description: string }> | undefined;
+export function permissionLabel(key: string): { label: string; description: string } {
+  labels ??= new Map(capabilityDefinitions().filter((node) => node.kind === "permission" && node.permission_key).map((node) => [String(node.permission_key), { label: node.label, description: node.description }]));
+  return labels.get(key) || { label: key, description: "" };
+}
 
 export type OperationKind = "data" | "action";
 export type OperationInfo = {

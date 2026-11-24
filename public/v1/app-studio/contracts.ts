@@ -130,5 +130,20 @@ export const fileChangeSchema = z.union([
 ]);
 export type FileChange = z.infer<typeof fileChangeSchema>;
 
-/** The words shown for the disclosure a person accepts before their first app. A reworded text gets a new version. */
+/**
+ * What a person accepts, by typing their name, before their first app. The version names these exact words: a
+ * reworded text gets a new version and is asked again. Kept here, not in the page, so what was accepted is on record.
+ */
 export const DISCLOSURE_VERSION = "2026-11-24";
+export const DISCLOSURE = {
+  version: DISCLOSURE_VERSION,
+  title: "Before you build",
+  paragraphs: [
+    "App Studio lets your organization write and run its own apps inside FirstMate. These apps are code, usually written by an AI assistant or by a coding tool you connect.",
+    "An app you build is yours. FirstMate does not review, test or approve custom apps, and does not promise that code written by its assistant, by any other AI model or tool, or by anyone else is correct, secure or fit for any purpose.",
+    "You are responsible for what your apps do: for checking them before you publish, for what they show to the people you share them with, and for any change they make to your organization's records. Any loss, corruption or disclosure of data, or other harm, caused by a custom app is your organization's responsibility and not FirstMate's.",
+    "FirstMate limits every app to the permissions of the person using it, and you can take an app down at any time. Those limits reduce risk. They do not remove your responsibility.",
+    "Custom apps are used at your own risk. By typing your name below you accept this for yourself and, where you have the authority, for your organization."
+  ],
+  accept: "I have read this and accept it."
+} as const;

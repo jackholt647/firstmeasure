@@ -426,6 +426,27 @@
       ]
     },
     {
+      // docs/architecture/app-studio.md: where an organization builds its own apps. The apps it publishes are not
+      // listed here: libraries/app-host adds each person's own at runtime.
+      id: 'portal.app_studio',
+      package: 'app-studio',
+      title: 'App Studio',
+      icon: 'fa-cubes',
+      kind: 'portal_tab',
+      surfaces: ['portal_tab'],
+      portalTabId: 'app_studio',
+      order: 61,
+      placement: 'more',
+      placementWithoutAppsMenu: 'sidebar',
+      fullBleed: true,
+      params: { studioApp: { history: 'push' }, studioThread: { history: 'replace' }, studioPanel: { history: 'replace' } },
+      bundles: [
+        versionedBundle('app-studio/styles.js', '20261124-app-studio-1'),
+        versionedBundle('app-studio/panels.js', '20261124-app-studio-1'),
+        versionedBundle('app-studio/studio.js', '20261124-app-studio-1')
+      ]
+    },
+    {
       id: 'portal.equipment',
       package: 'equipment',
       title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_2813f320a63b94","Equipment") ?? "Equipment"),
@@ -959,6 +980,7 @@
     'project.feedback': { visible:true },
     // Listed before its bundle loads; the bundle loads when the tab first opens.
     'portal.crm': { visible:true, fullBleed:true },
+    'portal.app_studio': { visible:true, fullBleed:true },
     'portal.pricebook': { visible:true, fullBleed:true },
     'portal.automations_hub': { visible:true, fullBleed:true },
     'portal.documents': { visible:true, fullBleed:true },
@@ -1069,6 +1091,7 @@
     'portal.scheduling': 'platform.scheduling',
     'portal.training': 'apps.training',
     'portal.training_studio': 'training.studio',
+    'portal.app_studio': 'apps.studio',
     'portal.equipment': 'apps.equipment',
     'portal.financials': 'money.profitability',
     'portal.invoices': 'money.invoices',

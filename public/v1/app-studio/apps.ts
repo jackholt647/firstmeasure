@@ -4,7 +4,7 @@ import { registerOrganizationAppSource, type AppDefinition, type AppSurface } fr
 import { deviceTypeIds } from "../platform/app-experience/devices.js";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { buildApp, type Bundle } from "./bundle.js";
-import { DISCLOSURE_VERSION, LIMITS, SURFACE_KINDS, appDetailsSchema, type AppDetails, type AppManifest, type CommitAuthor, type Diagnostic, type SurfaceKind } from "./contracts.js";
+import { DISCLOSURE, DISCLOSURE_VERSION, LIMITS, SURFACE_KINDS, appDetailsSchema, type AppDetails, type AppManifest, type CommitAuthor, type Diagnostic, type SurfaceKind } from "./contracts.js";
 import { currentKitVersion } from "./kit.js";
 import { BUILD_PERMISSION, MANAGE_PERMISSION, STUDIO_CAPABILITY, manifestRequirements, publisherIssues, type AppRequirements } from "./permissions.js";
 import { commitChanges, readFiles } from "./repository.js";
@@ -51,7 +51,7 @@ export async function requireManager(auth: PlatformAuthContext) {
 // --- The disclosure: accepted once per person and wording, before their first app.
 export async function disclosureState(auth: PlatformAuthContext) {
   const row = await appStudioStore().prepare("SELECT accepted_at FROM app_studio_disclosures WHERE organization_id=? AND user_id=? AND version=?").get(auth.orgId, auth.userId, DISCLOSURE_VERSION);
-  return { version: DISCLOSURE_VERSION, accepted: !!row, accepted_at: num(row?.accepted_at) };
+  return { version: DISCLOSURE_VERSION, accepted: !!row, accepted_at: num(row?.accepted_at), title: DISCLOSURE.title, paragraphs: [...DISCLOSURE.paragraphs], accept: DISCLOSURE.accept };
 }
 export async function acceptDisclosure(auth: PlatformAuthContext, name: string) {
   await requireBuilder(auth);

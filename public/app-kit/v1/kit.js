@@ -415,6 +415,8 @@
     format: format,
     /** A line in the development console (the person building, and the assistant, can read it). */
     log: function () { report('info', Array.prototype.slice.call(arguments).map(function (part) { return typeof part === 'object' ? safeJson(part) : String(part); }).join(' ')); },
+    /** A new random id: for an idempotency key, or a key in fm.storage. */
+    uid: function () { var bytes = new Uint8Array(16); crypto.getRandomValues(bytes); return Array.prototype.map.call(bytes, function (byte) { return (byte + 256).toString(16).slice(1); }).join(''); },
     Error: FmError,
     kit: 1
   };

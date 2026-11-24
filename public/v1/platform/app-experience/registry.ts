@@ -130,6 +130,8 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.equipment", "Equipment", "fa-truck-pickup", 57, { terminology_key: "equipment.portal_tab", description: "Equipment, its use and its upkeep.", capabilities: ["apps.equipment"] }),
   tab("portal.training", "Training", "fa-graduation-cap", 58, { terminology_key: "training.portal_tab", description: "Courses assigned to you.", capabilities: ["apps.training"] }),
   tab("portal.training_studio", "Training Studio", "fa-chalkboard-user", 59, { terminology_key: "training.studio_portal_tab", description: "Build and assign training courses.", capabilities: ["training.studio"], devices: DESKTOP_ONLY }),
+  // docs/architecture/app-studio.md. Building needs the Build custom apps permission, which the app checks itself.
+  tab("portal.app_studio", "App Studio", "fa-cubes", 61, { description: "Build and publish your organization's own apps with an AI coding assistant.", capabilities: ["apps.studio"], devices: DESKTOP_ONLY }),
   tab("portal.pricebook", "Pricebook", "fa-book", 61, { terminology_key: "pricebook.pricebook", description: "The organization price book, full screen. It is also in Settings.", capabilities: ["platform.pricebook"] }),
   // Every automation by pipeline and stage, one big settings page (GP-72: a placeholder for now). In More apps, not
   // pinned to the left column (its manifest placement); Checklist settings' "See Advanced Controls" opens it.

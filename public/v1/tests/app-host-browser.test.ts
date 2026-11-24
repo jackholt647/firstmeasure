@@ -198,3 +198,30 @@ test("a published app offers its new version; a development frame follows the fi
   assert.deepEqual([...new Set(development.seen.reads.map((read) => read.channel))], ["development"]);
   await development.page.close();
 });
+
+test("the kit's documents name everything the kit gives an app", async () => {
+  // The models that write apps only know what the documents say. Anything the kit exposes and the documents do not
+  // mention would never be used; anything the documents name that the kit does not have would be used wrongly.
+  const { page } = await open(browser, FILES);
+  const frame = page.frameLocator(`iframe[data-fm-app="${APP}"]`);
+  await frame.locator("#done").waitFor({ timeout: 20000 });
+  // Passed as text: a function declared here would be compiled with a helper the frame does not have.
+  const exposed = await frame.locator("body").evaluate(`(() => {
+    const keys = (value) => value && typeof value === "object" ? Object.keys(value) : [];
+    return { fm: [...keys(window.fm), "context", "online"], data: keys(window.fm.data), actions: keys(window.fm.actions), storage: keys(window.fm.storage), fmUi: keys(window.fm.ui), media: keys(window.fm.media),
+      permissions: keys(window.fm.permissions), format: keys(window.fm.format), ui: keys(window.ui) };
+  })()`) as { fm: string[]; data: string[]; actions: string[]; storage: string[]; fmUi: string[]; media: string[]; permissions: string[]; format: string[]; ui: string[] };
+  const sdk = await publicFile("app-kit/v1/docs/sdk.md"), uiDoc = await publicFile("app-kit/v1/docs/ui.md");
+  const groups: Record<string, string[]> = { data: exposed.data, actions: exposed.actions, storage: exposed.storage, ui: exposed.fmUi, media: exposed.media, permissions: exposed.permissions, format: exposed.format };
+  const missing: string[] = [];
+  for (const key of exposed.fm) if (!sdk.includes(`fm.${key}`)) missing.push(`fm.${key}`);
+  for (const [group, keys] of Object.entries(groups)) for (const key of keys) if (!sdk.includes(`fm.${group}.${key}`)) missing.push(`fm.${group}.${key}`);
+  for (const key of exposed.ui) if (!uiDoc.includes(`ui.${key}`)) missing.push(`ui.${key}`);
+  assert.deepEqual(missing, [], "every kit function is in sdk.md or ui.md");
+  const named = [...new Set([...uiDoc.matchAll(/(?<!fm\.)\bui\.([a-zA-Z]+)\b/g)].map((match) => match[1]!))].filter((name) => !exposed.ui.includes(name));
+  assert.deepEqual(named, [], "ui.md names only builders the kit has");
+  const fmNamed = [...new Set([...sdk.matchAll(/\bfm\.(data|actions|storage|ui|media|permissions|format)\.([a-zA-Z]+)\b/g)].map((match) => `${match[1]}.${match[2]}`))]
+    .filter((name) => { const [group, key] = name.split(".") as [string, string]; return !groups[group]!.includes(key); });
+  assert.deepEqual(fmNamed, [], "sdk.md names only calls the kit has");
+  await page.close();
+});

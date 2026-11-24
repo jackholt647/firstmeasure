@@ -14,11 +14,6 @@ Object.assign(process.env, {
   FIRSTMEASURE_INDEX_DB_PATH: path.join(root, "firstmeasure.sqlite"), INTERNAL_STORAGE_ROOT: path.join(root, "internal"), CRM_STORAGE_ROOT: path.join(root, "crm"),
   PRICEBOOK_STORAGE_ROOT: path.join(root, "pricebook"), PLATFORM_HEARTBEAT_DISABLED: "1", WORK_SCHEDULER_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0", EMAIL_OUTBOUND_DISABLED: "1", OPENAI_API_KEY: "", V1_LOG_LEVEL: "error"
 });
-after(async () => {
-  const { closePlatformFixtureStores } = await import("./helpers/platform-fixture.js");
-  await closePlatformFixtureStores();
-  await rm(root, { recursive: true, force: true }).catch(() => {});
-});
 
 const storage = await import("../platform/storage.js");
 const { env } = await import("../src/config/env.js");
@@ -33,7 +28,13 @@ const { backgroundAuthContext } = await import("../platform/auth.js");
 
 const app = await buildServer();
 await app.ready();
-after(async () => { await app.close(); });
+// The server first, then the stores it was using, then the folder they were in.
+after(async () => {
+  await app.close();
+  const { closePlatformFixtureStores } = await import("./helpers/platform-fixture.js");
+  await closePlatformFixtureStores();
+  await rm(root, { recursive: true, force: true }).catch(() => {});
+});
 
 type Person = { userId: string; call: (method: string, url: string, payload?: unknown) => Promise<{ statusCode: number; json: () => any }> };
 async function person(orgId: string, name: string, permissions: Record<string, boolean> | "owner"): Promise<Person> {
@@ -271,4 +272,29 @@ test("an app grant cannot be forged, and it only ever removes", async () => {
   await assert.rejects(() => authorizePublication({ ...appPublicationContext(auth, { appId: "capp_aaaaaaaaaaaa", operations: ["projects.record"] }), executionKind: "api" }, target, policy, "contacts.settings"), /needs its app grant/,
     "a grant is never dropped by changing the kind");
   assert.throws(() => appPublicationContext(auth, { appId: "capp_aaaaaaaaaaaa", operations: ["projects.*"] }), /explicit operations/);
+});
+
+test("the documents' example apps build, and use only operations that exist", async () => {
+  // The examples are what a model copies first. If FirstMate changes under them (an operation renamed or removed, a
+  // kit rule tightened) this fails, and the document is corrected before any model learns something untrue.
+  const { readFile } = await import("node:fs/promises");
+  const { initializePublication } = await import("../platform/publication/bootstrap.js");
+  const { manifestRequirements } = await import("../app-studio/permissions.js");
+  await initializePublication();
+  const text = (await readFile(new URL("../../app-kit/v1/docs/examples.md", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  const sections = text.split(/^## /m).slice(1).filter((section) => /^\d/.test(section));
+  assert.equal(sections.length, 3);
+  for (const section of sections) {
+    const title = section.split("\n")[0]!;
+    const files = [...section.matchAll(/^`([^`\n]+)`\n```[a-z]*\n([\s\S]*?)\n```/gm)].map((match) => ({ path: match[1]!, encoding: "utf8" as const, content: match[2]! + "\n" }));
+    assert.ok(files.some((file) => file.path === "app.json"), `${title}: has its manifest`);
+    const built = await buildApp(files);
+    assert.deepEqual(built.diagnostics, [], `${title}: builds with no errors or warnings`);
+    assert.deepEqual(manifestRequirements(built.bundle!.manifest).diagnostics, [], `${title}: every operation it declares is published and open to apps`);
+    // Everything the code calls is declared: an example that forgets one would teach apps that fail at run time.
+    const code = files.filter((file) => file.path.endsWith(".js")).map((file) => file.content).join("\n");
+    const used = [...code.matchAll(/fm\.(?:data\.(?:read|list|select)|actions\.run|can)\("([^"]+)"/g)].map((match) => match[1]!);
+    const declared = new Set([...built.bundle!.manifest.data, ...built.bundle!.manifest.actions]);
+    assert.deepEqual([...new Set(used)].filter((id) => !declared.has(id)), [], `${title}: declares what it uses`);
+  }
 });
