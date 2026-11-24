@@ -185,6 +185,12 @@
     return sent;
   }
   let eventChain = Promise.resolve();
+  /**
+   * The order a person went through setups in (GP-173): every play is a run, and every event it records names it; a
+   * setup opened from another one's step also names that run, setup and step, so the event log chains one to the other.
+   */
+  const runId = () => { try { return root.crypto.randomUUID(); } catch (_) { return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`; } };
+  const inRun = (send, link) => (type, extra = {}) => send(type, { ...extra, properties: { ...object(extra.properties), ...link } });
 
   // ── Playing ────────────────────────────────────────────────────────────
   /**
@@ -272,15 +278,17 @@
       const control = {};
       if (options.signal?.aborted) return { status: 'ended' };
       options.signal?.addEventListener?.('abort', () => control.end?.(), { once: true });
-      state.current = { experience, control };
+      const run = runId();
+      state.current = { experience, control, run };
       started(experience);
       root.dispatchEvent?.(new CustomEvent('fm:guides:playing', { detail: { id: experience.id } }));
-      track(experience, options.replay ? 'replay' : 'exposure');
-      if (!options.replay) track(experience, 'start');
+      const record = inRun((type, extra) => track(experience, type, extra), { run });
+      record(options.replay ? 'replay' : 'exposure');
+      if (!options.replay) record('start');
       // Started by a tab trigger that puts a skip off for later: a skip is recorded as `defer`, not `dismiss`, and the
       // experience stays to do for its other triggers once this session is over (service.ts deferral).
       const later = !options.replay && options.trigger?.kind === 'tab_opened' && options.trigger?.skip === 'later';
-      const send = (type, extra) => track(experience, later && type === 'dismiss' ? 'defer' : type, extra);
+      const send = (type, extra) => record(later && type === 'dismiss' ? 'defer' : type, extra);
       outcome = await player({ experience, api, track: send, where, L, esc, reducedMotion, options, control, playChild });
       if (later && outcome?.status === 'dismissed') outcome = { ...outcome, status: 'deferred' };
       return outcome || { status: 'ended' };
@@ -363,15 +371,16 @@
     if (signal?.aborted) return { status:'ended' };
     const control = {}, stop = () => control.end?.();
     signal?.addEventListener?.('abort', stop, { once:true });
-    state.current = { experience, control }; state.playing = experience.id;
+    const run = runId(), record = inRun((type, extra) => track(experience, type, extra), { run, ...(parent.run ? { parent_run: parent.run } : {}), parent_experience: parent.experience.id, ...(childOptions.from ? { parent_step: clean(childOptions.from) } : {}) });
+    state.current = { experience, control, run }; state.playing = experience.id;
     // A setup sheet carries on in the parent's place (`continues`, GP-173); anything else (a tour) has the parent's
     // sheet go now, as it plays over the page.
     const continues = childOptions.continues && typeof childOptions.continues === 'object' ? childOptions.continues : null;
     const carries = !!continues && (experience.kind === 'modal' || experience.kind === 'agentic');
     if (continues && !carries) { try { continues.take?.(); } catch (_) {} }
     try {
-      track(experience, replay?'replay':'exposure'); if(!replay)track(experience, 'start');
-      const outcome = await player({ experience, api, track:(type, extra)=>track(experience,type,extra), where, L, esc, reducedMotion, options:{ nested:true,replay,...(childOptions.selections?{selections:childOptions.selections}:{}),...(childOptions.start?{start:childOptions.start}:{}),...(childOptions.container?{container:childOptions.container,signal:childOptions.signal}:{}),...(carries?{continues}:{}) }, control, playChild });
+      record(replay?'replay':'exposure'); if(!replay)record('start');
+      const outcome = await player({ experience, api, track:record, where, L, esc, reducedMotion, options:{ nested:true,replay,...(childOptions.selections?{selections:childOptions.selections}:{}),...(childOptions.start?{start:childOptions.start}:{}),...(childOptions.container?{container:childOptions.container,signal:childOptions.signal}:{}),...(carries?{continues}:{}) }, control, playChild });
       if (['completed','dismissed'].includes(outcome?.status)) markFinished(experience.id,outcome.status);
       return outcome || { status:'ended' };
     } finally {
