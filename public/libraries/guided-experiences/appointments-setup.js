@@ -67,6 +67,8 @@ const css = `
 .gxa-who button[aria-checked=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828;box-shadow:0 0 0 1px var(--primary,#d93025)}
 .gxa-who button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .gxa-rows{display:flex;flex-direction:column;gap:8px}
+/* The finish's list goes to two columns when one would not fit the sheet without scrolling (GP-178). */
+.gxa-rows[data-cols="2"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .gxa-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #e4e7ec;border-radius:13px;background:#fff}
 .gxa-row div{flex:1 1 auto;min-width:0}
 .gxa-row strong{display:block;font-size:14px}
@@ -114,7 +116,7 @@ export function mount(el, ctx){
   const orgId = String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ctx.orgId || '');
   // Where this setup is, for a live redraw and for an issue filed from it (guided-setup.js ctx.place).
   ctx.place?.keep?.(() => ({ page: pages()[page], kinds }));
-  let alive = true, busy = false, page = 0, kinds = [], every = [], labels = {}, categories = {}, comms = null, textingOffered = false, noSales = false, registration = null;
+  let alive = true, busy = false, page = 0, kinds = [], every = [], labels = {}, categories = {}, comms = null, textingOffered = false, noSales = false, registration = null, workforce = '';
   // Crews and subcontractors are named by the terminology system ("crew" is not a platform word).
   const word = (path, fallback) => clean(window.PlatformTerminology?.get?.(path, fallback) || window.Portal?.terminology?.get?.(path, fallback)) || fallback;
   const crewsWord = word('workforce.resource_group_plural', 'Crews'), subsWord = word('workforce.organization_connection_plural', 'Subcontractors');
@@ -149,6 +151,10 @@ export function mount(el, ctx){
   const timingText = (timing) => !timing ? '' : timing.mode === 'days' ? L('gx_appt_done_days', 'By the day, {days}', { days: days(timing.duration_days) })
     : timing.exact ? L('gx_appt_done_exact', 'At an exact time') : L('gx_appt_done_window', 'Arrival window of {hours}', { hours: hours(timing.window_minutes) });
   const answerTiming = (timing) => timing && { mode: timing.mode, exact: timing.mode === 'timed' && !!timing.exact, ...(timing.mode === 'days' ? { duration_days: timing.duration_days } : timing.exact ? {} : { window_minutes: timing.window_minutes }) };
+  // The teams the company said it has (the company profile's `workforce`, GP-178): crews, subcontractors or both. A team
+  // it does not have is not offered for who goes. Nothing answered yet offers both.
+  const hasTeam = (id) => id === 'crews' ? !workforce || workforce === 'crews' || workforce === 'crews_and_subs'
+    : id === 'subcontractors' ? !workforce || workforce === 'subcontractors' || workforce === 'crews_and_subs' : true;
 
   function drawKind(at){
     const kind = kinds[at];
@@ -280,6 +286,10 @@ export function mount(el, ctx){
     const goes = (kind) => !kind.attendees.length ? L('gx_appt_done_nobody', 'Nobody goes') : kind.attendees.map(who).map((text, at) => at ? text.charAt(0).toLowerCase() + text.slice(1) : text).join(L('gx_appt_done_or', ' or '));
     // Before scheduling, an optional detour: set up who does the work, when any kind sends crews or subcontractors.
     const offerTeams = workforceSetup() && kinds.some((kind) => kind.attendees.includes('crews') || kind.attendees.includes('subcontractors') || kind.attendees.includes('technician'));
+    // It names only the teams the company has (GP-178): "Set up crews", not crews and subcontractors.
+    const teams = ['crews', 'subcontractors'].filter((id) => workforce ? hasTeam(id) : kinds.some((kind) => kind.attendees.includes(id)));
+    const teamsLabel = teams.length === 2 ? L('gx_appt_done_teams', 'Set up {crews} and {subcontractors}', { crews: crewsWord.toLowerCase(), subcontractors: subsWord.toLowerCase() })
+      : teams.length ? L('gx_appt_done_teams_one', 'Set up {teams}', { teams: who(teams[0]).toLowerCase() }) : L('gx_appt_done_teams_who', 'Set up who does the work');
     const textingNote = wantsTexts() && textingOffered && !textingReady(comms) ? `<p>${esc(L('gx_appt_done_phone_later', 'Texts start once your business phone is set up in Settings › Phone.'))}</p>` : '';
     el.innerHTML = `<div class="gxa">
       <div class="gxa-rows">${kinds.map((kind) => `<div class="gxa-row" data-gxa-type="${esc(kind.id)}">${icon('fa-calendar-check')}<div><strong>${esc(kind.label)} ${category(kind.category)}</strong><small>${[goes(kind), timingText(kind.timing), texts(kind)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`).join('')}</div>
@@ -288,13 +298,36 @@ export function mount(el, ctx){
       <div class="gxa-actions">
         <button type="button" class="gxa-btn" data-gxa-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>
         <span class="gxa-spacer"></span>
-        ${offerTeams ? `<button type="button" class="gxa-btn" data-gxa-teams><i class="fas fa-users" aria-hidden="true"></i>${esc(L('gx_appt_done_teams', 'Set up {crews} and {subcontractors}', { crews: crewsWord.toLowerCase(), subcontractors: subsWord.toLowerCase() }))}</button>` : ''}
+        ${offerTeams ? `<button type="button" class="gxa-btn" data-gxa-teams><i class="fas fa-users" aria-hidden="true"></i>${esc(teamsLabel)}</button>` : ''}
         <button type="button" class="gxa-btn primary" data-gxa-finish>${esc(L('gx_appt_done', 'Book an appointment'))}</button>
       </div>
     </div>`;
     el.querySelector('[data-gxa-back]').addEventListener('click', () => go(page - 1));
     el.querySelector('[data-gxa-finish]').addEventListener('click', (event) => finish(event.currentTarget));
+    fitColumns();
     el.querySelector('[data-gxa-teams]')?.addEventListener('click', (event) => finish(event.currentTarget, true));
+  }
+  /**
+   * The finish's list in two columns when one column would make the page scroll even on the tallest sheet the window
+   * allows (GP-178), looked at again when the sheet changes size. The sheet's height follows the page, so it is the
+   * window's room that decides, not the sheet's height of the moment (which a second column would shrink).
+   */
+  let fitting = null;
+  function fitColumns(){
+    const list = el.querySelector('.gxa-rows'), step = el.closest('.gxs-step'), sheet = el.closest('.gxs-sheet');
+    fitting?.disconnect(); fitting = null;
+    if (!list || !step || list.children.length < 4) return;
+    const fit = () => {
+      if (!list.isConnected) { fitting?.disconnect(); return; }
+      list.removeAttribute('data-cols');
+      if (matchMedia('(max-width: 560px)').matches) return;
+      // What the sheet shows besides the step (its head and foot), and the most the step can have under the sheet's cap.
+      const chrome = sheet ? sheet.getBoundingClientRect().height - step.clientHeight : 0;
+      const room = (window.visualViewport?.height || window.innerHeight) - 32 - chrome;
+      if (step.scrollHeight > room + 2) list.dataset.cols = '2';
+    };
+    fit();
+    if (typeof ResizeObserver === 'function') { fitting = new ResizeObserver(fit); fitting.observe(step); }
   }
   // With `teams`, the workforce setup plays first (in this sheet, which waits hidden), then the setup finishes and goes on
   // to scheduling as usual, whether or not that one was finished, without this page showing again; Back out of it
@@ -350,10 +383,13 @@ export function mount(el, ctx){
     const names = new Map(array(catalog.kinds).map((entry) => [entry.id, ctx.L(object(entry.label).key, clean(object(entry.label).text))]));
     every = array(catalog.attendees).map((entry) => entry.id);
     noSales = status.no_sales === true;
+    workforce = clean(status.workforce);
+    every = every.filter(hasTeam);
     const offerOf = new Map(array(catalog.kinds).map((entry) => [entry.id, array(entry.offer)]));
     kinds = array(status.kinds).map((kind) => {
       // An empty list is nobody going (GP-136), not a missing answer.
-      const picked = array(kind.attendees).filter((id) => every.includes(id));
+      // A team the company does not have is kept only where the person picked it themselves (GP-178).
+      const picked = array(kind.attendees).filter((id) => every.includes(id) || (kind.answered && ['crews', 'subcontractors'].includes(id)));
       const offered = array(kind.offered).length ? array(kind.offered) : offerOf.get(kind.id) || [];
       return { id: kind.id, label: kind.custom ? clean(kind.label) : names.get(kind.id) || clean(kind.label), category: kind.category, reminder: !!kind.reminder, on_my_way: !!kind.on_my_way, offered: offered.filter((id) => every.includes(id)), attendees: picked, more: false, timing: timingOf(kind.timing) };
     });
@@ -364,6 +400,6 @@ export function mount(el, ctx){
     if (pages().includes(was.page)) page = pages().indexOf(was.page);
     report(); draw();
   }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxa">${errorLine}</div>`; fail(error); } });
-  return { valid: () => true, escape: () => busy && !registration, back, backDepth: () => page + (registration ? registration.depth() : 0), destroy(){ alive = false; registration?.close?.(); } };
+  return { valid: () => true, escape: () => busy && !registration, back, backDepth: () => page + (registration ? registration.depth() : 0), destroy(){ alive = false; fitting?.disconnect(); registration?.close?.(); } };
 }
 export default mount;
