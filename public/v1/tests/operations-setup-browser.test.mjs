@@ -321,12 +321,15 @@ test('a nested setup opened with an answer starts after its question and Back st
     await page.locator('#child').click();
     await page.waitForSelector('[data-gx-setup=child] .seen');
     assert.equal(await page.locator('[data-gx-setup=child] .seen').innerText(),'presentation:proposal','the answered question is not asked');
-    assert.equal(await page.locator('[data-gx-setup=child] [data-gxs=back]').isHidden(),true,'Back does not return to the answered question');
     await page.locator('[data-gx-setup=child] [data-gxs=next]').click();
     await page.getByText('style:proposal',{exact:true}).waitFor();
     await page.locator('[data-gx-setup=child] [data-gxs=back]').click();
     await page.getByText('presentation:proposal',{exact:true}).waitFor();
-    assert.equal(await page.locator('[data-gx-setup=child] [data-gxs=back]').isHidden(),true);
+    // Back from there does not return to the answered question: the page before it is the parent's (GP-173).
+    await page.locator('[data-gx-setup=child] [data-gxs=back]').click();
+    await page.waitForSelector('[data-gx-setup=child]',{state:'detached'});
+    assert.equal(await page.locator('[data-gx-setup=parent] #child').isVisible(),true);
+    assert.equal(await page.getByText('kind:proposal',{exact:true}).count(),0);
   }finally{await browser.close();}
 });
 
@@ -376,6 +379,57 @@ test('a nested setup retains the page lock and returns to the same checklist',as
     assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('[data-gx-setup=parent] .gxs-sheet')).animationName),'none','shown again, it does not rise again');
     await page.locator('#finish').click();
     await page.waitForSelector('[data-gx-setup=queued]');
+  }finally{await browser.close();}
+});
+
+test('Back on the first page of a setup opened from another one returns to that page, and the events chain the two (GP-173)',async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try{
+    const page=await open(browser);
+    await page.evaluate(()=>{
+      const text=value=>({key:value,text:value});
+      const definition=(id,steps)=>({id,version:1,kind:'modal',scope:'organization',replayable:true,title:text(id),steps,variant:{id:'default'},completion:{}});
+      window.guideEvents=[];
+      window.fetch=async(url,options={})=>{
+        const path=String(url),body=options.body?JSON.parse(options.body):{};
+        if(path.endsWith('/events'))guideEvents.push({experience:path.split('/experiences/')[1].split('/')[0],...body});
+        const value=path.includes('/experiences?')?{experiences:[definition('parent',[{id:'finish',widget:'test-parent',title:text('Finish')}]),definition('child',[{id:'count',widget:'test-child',title:text('How many')},{id:'names',widget:'test-child',title:text('Names')}])],reveals:[]}:{};
+        return {ok:true,status:200,text:async()=>JSON.stringify({ok:true,...value})};
+      };
+    });
+    await page.addScriptTag({url:'https://operations.test/libraries/guided-experiences/guided-experiences.js'});
+    await page.addScriptTag({url:'https://operations.test/libraries/guided-experiences/guided-setup.js'});
+    await page.evaluate(()=>{
+      window.results=[];
+      FirstMateGuidedSetup.registerWidget('test-parent',{handlesNavigation:true,render(el,ctx){el.innerHTML='<p>The finish page</p><button id="child">Set up crews</button>';el.querySelector('#child').onclick=async()=>{results.push(await ctx.runGuide('child'));};return {};}});
+      FirstMateGuidedSetup.registerWidget('test-child',{render(el,ctx){el.innerHTML=`<p class="seen">${ctx.step.id}</p>`;return {valid:()=>true};}});
+      FirstMateGuides.play('parent');
+    });
+    await page.locator('#child').click();
+    await page.waitForSelector('[data-gx-setup=child] .seen');
+    // Its first page has a Back: the page before it is the parent's.
+    await page.locator('[data-gx-setup=child] [data-gxs=next]').click();
+    await page.getByText('names',{exact:true}).waitFor();
+    await page.locator('[data-gx-setup=child] [data-gxs=back]').click();
+    await page.getByText('count',{exact:true}).waitFor();
+    assert.equal(await page.locator('[data-gx-setup=child] [data-gxs=back]').isVisible(),true);
+    await page.locator('[data-gx-setup=child] [data-gxs=back]').click();
+    await page.waitForFunction(()=>results.length===1);
+    assert.deepEqual(await page.evaluate(()=>results),[{status:'back'}]);
+    assert.equal(await page.locator('[data-gx-setup=child]').count(),0);
+    assert.equal(await page.getByText('The finish page',{exact:true}).isVisible(),true,'the parent shows the page it was on');
+    // Forward again opens it in the same sheet once more.
+    await page.locator('#child').click();
+    await page.waitForSelector('[data-gx-setup=child] .seen');
+    const events=await page.evaluate(()=>guideEvents);
+    const parentRun=events.find(e=>e.experience==='parent')?.properties?.run;
+    assert.ok(parentRun,'the parent run is named');
+    const childEvents=events.filter(e=>e.experience==='child');
+    assert.ok(childEvents.length>=4);
+    for(const event of childEvents)assert.deepEqual({parent_run:event.properties.parent_run,parent_experience:event.properties.parent_experience,parent_step:event.properties.parent_step},{parent_run:parentRun,parent_experience:'parent',parent_step:'finish'});
+    assert.ok(childEvents.some(e=>e.type==='back'&&e.properties.to==='parent'),'leaving back to the parent is recorded');
+    const runs=new Set(childEvents.map(e=>e.properties.run));
+    assert.equal(runs.size,2,'each opening is a run of its own');
   }finally{await browser.close();}
 });
 

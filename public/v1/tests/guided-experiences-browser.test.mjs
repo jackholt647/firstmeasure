@@ -738,6 +738,30 @@ test('a tour step follows its target when the page moves it, and becomes a centr
   } finally { await browser.close(); }
 });
 
+test('a target the page draws anew while it was measured gone gets the spotlight and card again (GP-174)',async()=>{
+  const browser=await launch();
+  try{
+    const {page,errors}=await load(browser);
+    await page.evaluate(()=>{window.FirstMateGuides.play('materials.tab_tutorial',{replay:true});});
+    await page.waitForSelector('.gx-pop');
+    await page.click('.gx-pop [data-gx=next]');
+    await page.waitForFunction(()=>document.querySelector('.gx-pop h3')?.textContent==='Generate');
+    await page.waitForTimeout(600);
+    const at=()=>page.evaluate(()=>{const ring=document.querySelector('.gx-ov-ring').getBoundingClientRect(),target=document.querySelector('[data-mt-generate-materials]').getBoundingClientRect(),pop=document.querySelector('.gx-pop').getBoundingClientRect();return {ringTop:ring.top,ringLeft:ring.left,targetTop:target.top,targetLeft:target.left,popTop:pop.top,popLeft:pop.left};});
+    const before=await at();
+    // The page draws the target anew (Scheduling reloads when its browser tab comes back): while the old one is gone the
+    // tour measures it (a scroll), an empty box in the top left corner; then the new one stands where the old one stood.
+    await page.evaluate(()=>{const old=document.querySelector('[data-mt-generate-materials]'),fresh=old.cloneNode(true),parent=old.parentNode,next=old.nextSibling;old.remove();window.dispatchEvent(new Event('scroll'));parent.insertBefore(fresh,next);});
+    await page.waitForTimeout(400);
+    const after=await at();
+    assert.ok(Math.abs(after.ringTop-(after.targetTop-6))<2&&Math.abs(after.ringLeft-(after.targetLeft-6))<2,`the spotlight is on the new target (${JSON.stringify(after)})`);
+    assert.ok(Math.abs(after.popTop-before.popTop)<2&&Math.abs(after.popLeft-before.popLeft)<2,`the card is back beside it (${JSON.stringify({before,after})})`);
+    assert.equal(await page.locator('.gx-pop .gx-arrow').count(),1);
+    await page.click('.gx-pop [data-gx=close]');
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+});
+
 test('the Materials settings mount: saved suppliers as columns, saved through the suppliers writer, with a price sheet each',async()=>{
   const browser=await launch();
   try{
