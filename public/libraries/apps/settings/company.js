@@ -7887,7 +7887,7 @@
     async function openStorageCheckoutModal(){
       const billing=window.FirstMatePlatformBilling;
       if(!billing?.isEnabled() || !canPlatformBilling){ window.alert((globalThis.PlatformLanguage?.text("settings","m_335dad2bd6cab9","Ask a billing administrator to enable storage subscriptions for your organization.") ?? "Ask a billing administrator to enable storage subscriptions for your organization."));return; }
-      try { if(await billing.choose({orgId:currentOrgId(),productId:'storage'}))await renderStorage(); }
+      try { if(await billing.choose({orgId:currentOrgId(),productId:'storage',title:storageText('bst_get_more','Get more storage'),icon:'fa-hard-drive'}))await renderStorage(); }
       catch(error){ window.alert(error.message || 'Could not load storage plans.'); }
     }
     // Billing > Storage: everything the organization stores, by kind, against its free storage and storage plan.

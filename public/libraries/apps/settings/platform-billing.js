@@ -27,40 +27,85 @@
       d.type==='boolean' && d.key!=='platform.platform_billing' && d.key!=='platform.expanded_access' &&
       d.requires?.includes('platform.expanded_access') && (has(d.group,d.flag)||configured(d.group,d.flag)));
   }
+  // GP-218: the plan picker and the review step share one look with the setup wizards (FirstMateSetupWizard): the
+  // picker is a two-step wizard, review() on its own is a sheet with the wizard's head and foot (a bottom sheet on a
+  // phone). Nothing here sets a font family: the platform font comes from the element rules in /fonts.css.
+  const isCurrentPlan=(data,p)=>data.subscriptions.some(s=>s.price.id===p.id&&(!s.ends_at||s.ends_at>new Date().toISOString()));
+  const amountText=(c,currency='USD',digits=2)=>new Intl.NumberFormat('en-US',{style:'currency',currency}).format(Number(c)/10**digits);
+  function productPlans(data,productId){
+    const latest=new Map();for(const p of data.prices)if(p.published&&p.product_id===productId&&(!latest.has(planKey(p))||latest.get(planKey(p)).version<p.version))latest.set(planKey(p),p);
+    return [...latest.values()].sort((a,b)=>a.monthly_cents-b.monthly_cents);
+  }
+  // What every plan says is listed once under the plans; each plan keeps only what sets it apart.
+  const sharedHighlights=plans=>plans.length<2?[]:(plans[0].highlights||[]).filter(h=>plans.every(p=>(p.highlights||[]).includes(h)));
+  function plansHtml(data,plans,selected){
+    const shared=sharedHighlights(plans);
+    return `<div class="pbx"><div class="pbx-intro"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_43e7f4383c5542","Choose a plan") ?? "Choose a plan")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_e2ba2502af1eaa","Pick the plan that fits. You can change or cancel it any time from Billing.") ?? "Pick the plan that fits. You can change or cancel it any time from Billing.")}</p></div>
+      ${plans.length?`<div class="pbx-plans" role="radiogroup" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_c4e00a356e9faa","Plans") ?? "Plans")}">${plans.map(p=>{const current=isCurrentPlan(data,p),own=(p.highlights||[]).filter(h=>!shared.includes(h));return `<label class="pbx-plan${p.id===selected?' selected':''}${current?' current':''}"><input type="radio" name="pbx-plan" value="${esc(p.id)}" ${p.id===selected?'checked':''} ${current||!data.can_manage?'disabled':''}><span class="pbx-radio" aria-hidden="true"></span><span class="pbx-plan-main"><span class="pbx-plan-name">${esc(p.name)}${current?`<span class="pbx-badge">${(globalThis.PlatformLanguage?.htmlText("settings","m_4dd0cd91ec78fa","Current plan") ?? "Current plan")}</span>`:''}</span>${p.description?`<span class="pbx-plan-desc">${esc(p.description)}</span>`:''}${own.length?`<span class="pbx-points">${own.map(h=>`<span><i class="fas fa-check" aria-hidden="true"></i>${esc(h)}</span>`).join('')}</span>`:''}</span><span class="pbx-price"><strong>${esc(amountText(p.monthly_cents,p.currency,p.minor_digits))}</strong><small>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_ed4e2bf8cfc39e",`${v0} / month`,{v0}) ?? `${v0} / month`)(esc(p.currency||'USD'))}${p.rates.length?(globalThis.PlatformLanguage?.htmlText("settings","m_4e21b794828edf"," + usage") ?? " + usage"):''}</small>${fxText(p.monthly_cents,{...p,exchange:data.exchange})?`<small>${esc(fxText(p.monthly_cents,{...p,exchange:data.exchange}))}</small>`:''}</span></label>`;}).join('')}</div>`:`<div class="pbx-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_88b6fb7b2f6258","No plans are available yet.") ?? "No plans are available yet.")}</div>`}
+      ${shared.length?`<div class="pbx-included"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_a1dee24e6554c4","Every plan includes") ?? "Every plan includes")}</h4>${shared.map(h=>`<div><i class="fas fa-check" aria-hidden="true"></i>${esc(h)}</div>`).join('')}</div>`:''}
+      ${!data.can_manage?`<div class="pbx-note"><i class="fas fa-lock" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_52528484a2cb0a","Ask a billing administrator to change your plan.") ?? "Ask a billing administrator to change your plan.")}</div>`:''}</div>`;
+  }
+  function bindPlans(container,onSelect){
+    container.querySelectorAll('input[name="pbx-plan"]').forEach(input=>input.addEventListener('change',()=>{
+      container.querySelectorAll('.pbx-plan').forEach(label=>label.classList.toggle('selected',label.contains(input)));onSelect(input.value);
+    }));
+  }
+  function quoteHtml(q,icon){
+    const money=c=>currencyMoney(c,q.price.currency,q.price.minor_digits);
+    return `<div class="pbx"><div class="pbx-intro"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_09f7bd2e5f2a19","Review and pay") ?? "Review and pay")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_4d324e6445d162","Check what changes, then confirm.") ?? "Check what changes, then confirm.")}</p></div>
+      <div class="pbx-summary"><div class="pbx-summary-head"><span class="pbx-icon"><i class="fas ${esc(icon||'fa-receipt')}" aria-hidden="true"></i></span><div><strong>${q.replaces_id?'Change to':'Add'} ${esc(q.price.name)}</strong>${q.price.description?`<small>${esc(q.price.description)}</small>`:''}</div></div>
+        <div class="pbx-lines">${q.items.map(item=>`<div class="pbx-line"><span>${esc(item.name)}${item.added?`<span class="pbx-badge green">${(globalThis.PlatformLanguage?.htmlText("settings","m_7d171830df3356","Adding") ?? "Adding")}</span>`:''}</span><span>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_e416185c2f3c2d",`${v2} / mo`,{v2}) ?? `${v2} / mo`)(money(item.monthly_cents))}</span></div>`).join('')}
+        <div class="pbx-line muted"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_334bbeef8983a4","Current monthly total") ?? "Current monthly total")}</span><span>${money(q.current_monthly_cents)}</span></div>
+        <div class="pbx-line total"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_c9fdb9f6691261","New monthly total") ?? "New monthly total")}</span><span>${money(q.new_monthly_cents)}</span></div>
+        ${q.credit_cents?`<div class="pbx-line muted"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_317fc5761f1086","Account credit applied") ?? "Account credit applied")}</span><span>−${money(q.credit_cents)}</span></div>`:''}</div></div>
+      <div class="pbx-due"><div><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_cdfc8d57323e8a","Due today") ?? "Due today")}</h4><small>${q.subscription_id?`Prorated difference through ${esc(new Date(q.renewal_at).toLocaleDateString())}. Your existing paid subscription is credited in this calculation.`:q.price.monthly_cents?'Your first month, charged at checkout. Renews monthly from today.':'No subscription payment is due today.'}</small></div><strong>${money(q.due_now_cents)}</strong></div>
+      ${fxText(q.due_now_cents,{...q.price,exchange:q.exchange})?`<p class="pbx-fine">${esc(fxText(q.due_now_cents,{...q.price,exchange:q.exchange}))}</p>`:''}
+      ${q.future_credit_cents?`<p class="pbx-fine">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_b92d0e5b299359",`${v0} credit will apply to future automatic charges.`,{v0}) ?? `${v0} credit will apply to future automatic charges.`)(money(q.future_credit_cents))}</p>`:''}
+      ${q.price.rates.length?`<details class="pbx-details"><summary>${(globalThis.PlatformLanguage?.htmlText("settings","m_754dd129516941","Included usage & additional charges") ?? "Included usage & additional charges")}</summary>${q.price.rates.map(r=>`<p>${((v0,v1,v2,v3) => globalThis.PlatformLanguage?.htmlText("settings","m_451fd3e6236867",`${v0}: ${v1} included; ${v2} per ${v3}.`,{v0,v1,v2,v3}) ?? `${v0}: ${v1} included; ${v2} per ${v3}.`)(esc(r.meter),esc(r.included.toLocaleString()),esc(rateText(r,q.price)),esc(r.unit_quantity.toLocaleString()))}</p>`).join('')}<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_892ed269e11560","Usage is billed separately after each calendar month.") ?? "Usage is billed separately after each calendar month.")}</p></details>`:''}
+      <div class="pbx-secure"><i class="fas fa-lock" aria-hidden="true"></i><span>${((v13) => globalThis.PlatformLanguage?.text("settings","m_0d0374e3402907",`Renews until cancelled. ${v13}`,{v13}) ?? `Renews until cancelled. ${v13}`)(q.subscription_id?'Confirming charges your saved payment method.':'Payment is handled securely by Stripe.')}</span></div>
+      <div class="pbx-status" role="status" aria-live="polite" data-pbx-status></div></div>`;
+  }
+  const acceptLabel=q=>q.subscription_id?(q.due_now_cents?'Pay '+currencyMoney(q.due_now_cents,q.price.currency,q.price.minor_digits)+' & confirm':'Confirm change'):q.price.monthly_cents?'Continue to checkout':'Confirm & add';
+  // Resolves true once the plan is paid; a new subscription leaves for Stripe's checkout instead.
+  async function acceptQuote(api,q,orgId){
+    const result=await api('/subscription-checkouts','POST',{quote_id:q.id,accept_terms:true});
+    if(result.paid){await root.PlatformAPI.appFlags?.load?.(orgId,{refresh:true});return true;}
+    if(result.url){root.location.assign(stripeUrl(result.url));return new Promise(()=>{});}
+    throw new Error('Payment is processing. Check its status in Billing.');
+  }
+  // A modal sheet in the setup wizard's look: head (icon, title, close), a scrolling body and a foot of actions.
+  function sheet({title,icon,busy=()=>false,onClose}){
+    styles();
+    const dialog=document.createElement('dialog');dialog.className='pbs';dialog.setAttribute('aria-label',title);dialog.setAttribute('data-settings-autosave','off');
+    dialog.innerHTML=`<div class="pbs-head"><span class="pbs-icon"><i class="fas ${esc(icon)}" aria-hidden="true"></i></span><div class="pbs-title">${esc(title)}</div><button type="button" class="pbs-close" data-pbs-close aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="pbs-body" data-pbs-body></div><div class="pbs-foot" data-pbs-foot></div>`;
+    document.body.appendChild(dialog);
+    let open=true;const close=value=>{if(!open)return;open=false;dialog.close();dialog.remove();onClose?.(value);};
+    dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy())close(false);});
+    dialog.addEventListener('click',event=>{if(event.target===dialog&&!busy())close(false);});
+    dialog.querySelector('[data-pbs-close]').onclick=()=>{if(!busy())close(false);};
+    dialog.showModal();
+    return {dialog,body:dialog.querySelector('[data-pbs-body]'),foot:dialog.querySelector('[data-pbs-foot]'),close};
+  }
   async function review(options){
     styles();const api=apiFor(options.orgId);
-    const wrapper=document.createElement('div');wrapper.className='pb';wrapper.setAttribute('data-settings-autosave','off');
-    const dialog=document.createElement('dialog');wrapper.appendChild(dialog);document.body.appendChild(wrapper);
-    dialog.innerHTML=`<h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_d415cf4e344c03","Review subscription") ?? "Review subscription")}</h3><p role="status">${(globalThis.PlatformLanguage?.htmlText("settings","m_75b110aecca554","Loading your totals…") ?? "Loading your totals…")}</p><button data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>`;dialog.showModal();
     return new Promise(resolve=>{
-      let busy=false;const close=value=>{wrapper.remove();resolve(value);};
-      dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)close(false);});
-      dialog.querySelector('[data-back]').onclick=()=>close(false);
+      let busy=false;
+      const view=sheet({title:options.title||(globalThis.PlatformLanguage?.text("settings","m_d415cf4e344c03","Review subscription") ?? "Review subscription"),icon:options.icon||'fa-receipt',busy:()=>busy,onClose:resolve});
+      const back=`<button type="button" class="pbs-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>`;
+      view.body.innerHTML=`<div class="pbx-loading" role="status"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_75b110aecca554","Loading your totals…") ?? "Loading your totals…")}</div>`;
+      view.foot.innerHTML=back;view.foot.querySelector('[data-back]').onclick=()=>view.close(false);
       void api('/subscription-quotes','POST',{price_id:options.priceId}).then(({quote:q})=>{
-        if(!wrapper.isConnected)return;
-        const money=c=>currencyMoney(c,q.price.currency,q.price.minor_digits);
-        dialog.innerHTML=`<h3>${q.replaces_id?'Change to':'Add'} ${esc(q.price.name)}</h3><p>${esc(q.price.description)}</p>${highlights(q.price)}
-          <div class="pb-card">${q.items.map(item=>`<div class="pb-row"><span>${esc(item.name)} ${item.added?`<span class="pb-tag green">${(globalThis.PlatformLanguage?.htmlText("settings","m_7d171830df3356","Adding") ?? "Adding")}</span>`:''}</span><strong>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_e416185c2f3c2d",`${v2} / mo`,{v2}) ?? `${v2} / mo`)(money(item.monthly_cents))}</strong></div>`).join('')}</div>
-          <div class="pb-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_334bbeef8983a4","Current monthly total") ?? "Current monthly total")}</span><span>${money(q.current_monthly_cents)}</span></div>
-          <div class="pb-row"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_c9fdb9f6691261","New monthly total") ?? "New monthly total")}</strong><strong>${money(q.new_monthly_cents)}</strong></div>
-          <hr style="border:0;border-top:1px solid #eaecf0;margin:16px 0">
-          ${q.credit_cents?`<div class="pb-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_317fc5761f1086","Account credit applied") ?? "Account credit applied")}</span><span>−${money(q.credit_cents)}</span></div>`:''}
-          ${q.future_credit_cents?`<p>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_b92d0e5b299359",`${v0} credit will apply to future automatic charges.`,{v0}) ?? `${v0} credit will apply to future automatic charges.`)(money(q.future_credit_cents))}</p>`:''}<div class="pb-row"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_cdfc8d57323e8a","Due today") ?? "Due today")}</h3><h3>${money(q.due_now_cents)}</h3></div>
-          <p>${esc(fxText(q.due_now_cents,{...q.price,exchange:q.exchange}))}</p><p>${q.subscription_id?`Prorated difference through ${esc(new Date(q.renewal_at).toLocaleDateString())}. Your existing paid subscription is credited in this calculation.`:q.price.monthly_cents?'Your first month, charged at checkout. Renews monthly from today.':'No subscription payment is due today.'}</p>
-          ${q.price.rates.length?`<details><summary>${(globalThis.PlatformLanguage?.htmlText("settings","m_754dd129516941","Included usage & additional charges") ?? "Included usage & additional charges")}</summary>${q.price.rates.map(r=>`<p>${((v0,v1,v2,v3) => globalThis.PlatformLanguage?.htmlText("settings","m_451fd3e6236867",`${v0}: ${v1} included; ${v2} per ${v3}.`,{v0,v1,v2,v3}) ?? `${v0}: ${v1} included; ${v2} per ${v3}.`)(esc(r.meter),esc(r.included.toLocaleString()),esc(rateText(r,q.price)),esc(r.unit_quantity.toLocaleString()))}</p>`).join('')}<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_892ed269e11560","Usage is billed separately after each calendar month.") ?? "Usage is billed separately after each calendar month.")}</p></details>`:''}
-          <p><small>${((v13) => globalThis.PlatformLanguage?.htmlText("settings","m_0d0374e3402907",`Renews until cancelled. ${v13}`,{v13}) ?? `Renews until cancelled. ${v13}`)(q.subscription_id?'Confirming charges your saved payment method.':'Payment is handled securely by Stripe.')}</small></p>
-          <div role="status" aria-live="polite" class="pb-status"></div><div class="pb-actions"><button data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button><button class="primary" data-accept>${q.subscription_id?(q.due_now_cents?'Pay '+money(q.due_now_cents)+' & confirm':'Confirm change'):q.price.monthly_cents?'Continue to checkout':'Confirm & add'}</button></div>`;
-        dialog.querySelector('[data-back]').onclick=()=>close(false);
-        dialog.querySelector('[data-accept]').onclick=async()=>{
-          if(busy)return;busy=true;dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
-          try{const result=await api('/subscription-checkouts','POST',{quote_id:q.id,accept_terms:true});
-            if(result.paid){await root.PlatformAPI.appFlags?.load?.(options.orgId,{refresh:true});close(true);return;}
-            if(result.url){root.location.assign(stripeUrl(result.url));return;}
-            throw new Error('Payment is processing. Check its status in Billing.');
-          }catch(error){dialog.querySelector('[role=status]').textContent=error.message||'Could not complete checkout.';}
-          finally{busy=false;if(wrapper.isConnected)dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}
+        if(!view.dialog.isConnected)return;
+        view.body.innerHTML=quoteHtml(q,options.icon);
+        view.foot.innerHTML=`${back}<button type="button" class="pbs-btn primary" data-accept>${esc(acceptLabel(q))}</button>`;
+        view.foot.querySelector('[data-back]').onclick=()=>view.close(false);
+        view.foot.querySelector('[data-accept]').onclick=async()=>{
+          if(busy)return;busy=true;view.dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
+          try{if(await acceptQuote(api,q,options.orgId)){busy=false;view.close(true);}}
+          catch(error){view.body.querySelector('[data-pbx-status]').textContent=error.message||'Could not complete checkout.';}
+          finally{busy=false;if(view.dialog.isConnected)view.dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}
         };
-      }).catch(error=>{if(wrapper.isConnected)dialog.querySelector('[role=status]').textContent=error.message||'Could not load checkout.';});
+      }).catch(error=>{if(view.dialog.isConnected)view.body.innerHTML=`<div class="pbx-status" role="status">${esc(error.message||'Could not load checkout.')}</div>`;});
     });
   }
   // Reusable entry point for app setup. Adding a catalog product automatically
@@ -79,21 +124,146 @@
     host.querySelector('[data-setup-checkout]')?.addEventListener('click',async event=>{event.currentTarget.disabled=true;try{if(await review({orgId:options.orgId,priceId:required.id}))await options.onReady?.();}finally{if(host.isConnected)host.querySelector('[data-setup-checkout]')?.removeAttribute('disabled');}});
     return true;
   }
+  // Settings › Billing › Storage › Get more storage (and any other product's plans): choose a plan, then review and pay.
   async function choose(options){
-    styles();const data=await apiFor(options.orgId)();
-    const latest=new Map();for(const p of data.prices)if(p.published&&p.product_id===options.productId&&(!latest.has(planKey(p))||latest.get(planKey(p)).version<p.version))latest.set(planKey(p),p);
-    const wrapper=document.createElement('div');wrapper.className='pb';wrapper.setAttribute('data-settings-autosave','off');
-    const dialog=document.createElement('dialog');wrapper.appendChild(dialog);document.body.appendChild(wrapper);
-    dialog.innerHTML=`<h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_43e7f4383c5542","Choose a plan") ?? "Choose a plan")}</h3>${[...latest.values()].sort((a,b)=>a.monthly_cents-b.monthly_cents).map(p=>{const current=data.subscriptions.some(s=>s.price.id===p.id&&(!s.ends_at||s.ends_at>new Date().toISOString()));return `<div class="pb-card"><h4>${esc(p.name)}</h4><p>${esc(p.description)}</p>${highlights(p)}<div class="pb-row"><strong>${esc(priceText(p))}</strong><small>${esc(fxText(p.monthly_cents,{...p,exchange:data.exchange}))}</small><button data-plan="${esc(p.id)}" ${current||!data.can_manage?'disabled':''}>${current?'Current plan':'Review plan'}</button></div></div>`;}).join('')||`<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_88b6fb7b2f6258","No plans are available yet.") ?? "No plans are available yet.")}</p>`}${!data.can_manage?`<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_52528484a2cb0a","Ask a billing administrator to change your plan.") ?? "Ask a billing administrator to change your plan.")}</p>`:''}<button data-close>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>`;dialog.showModal();
+    styles();const api=apiFor(options.orgId),data=await api();
+    const plans=productPlans(data,options.productId),title=options.title||(globalThis.PlatformLanguage?.text("settings","m_43e7f4383c5542","Choose a plan") ?? "Choose a plan"),icon=options.icon||'fa-credit-card';
+    const selectable=plans.filter(p=>!isCurrentPlan(data,p));
+    const state={priceId:data.can_manage?(selectable[0]?.id||''):'',quote:null,acceptError:'',busy:false,result:false};
+    if(!root.FirstMateSetupWizard?.open)return new Promise(resolve=>{
+      const view=sheet({title,icon,onClose:value=>resolve(value===true)});
+      view.body.innerHTML=plansHtml(data,plans,state.priceId);
+      view.foot.innerHTML=`<button type="button" class="pbs-btn primary" data-pbx-next ${state.priceId?'':'disabled'}>${(globalThis.PlatformLanguage?.htmlText("settings","m_5ca097b55b40ec","Review plan") ?? "Review plan")}</button>`;
+      bindPlans(view.body,id=>{state.priceId=id;view.foot.querySelector('[data-pbx-next]').disabled=false;});
+      view.foot.querySelector('[data-pbx-next]').onclick=async()=>{view.close('next');resolve(await review({orgId:options.orgId,priceId:state.priceId,icon}));};
+    });
+    const loadQuote=ctx=>{
+      const priceId=state.priceId;state.quote={priceId,q:null,error:''};
+      api('/subscription-quotes','POST',{price_id:priceId}).then(({quote})=>{if(state.quote?.priceId===priceId)state.quote.q=quote;},error=>{if(state.quote?.priceId===priceId)state.quote.error=error.message||'Could not load checkout.';}).finally(()=>{if(state.quote?.priceId===priceId&&ctx.stepId==='review')ctx.refresh();});
+    };
     return new Promise(resolve=>{
-      const close=()=>{wrapper.remove();resolve(false);};dialog.querySelector('[data-close]').onclick=close;dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
-      dialog.querySelectorAll('[data-plan]').forEach(button=>button.onclick=async()=>{wrapper.remove();resolve(await review({orgId:options.orgId,priceId:button.dataset.plan}));});
+      root.FirstMateSetupWizard.open({
+        id:'platform-billing-plans',title,icon,
+        subtitle:ctx=>ctx.stepId==='review'?(globalThis.PlatformLanguage?.text("settings","m_09f7bd2e5f2a19","Review and pay") ?? "Review and pay"):(globalThis.PlatformLanguage?.text("settings","m_43e7f4383c5542","Choose a plan") ?? "Choose a plan"),
+        closeRoute:()=>{},
+        canClose:()=>!state.busy,
+        stepNavigable:id=>id==='plan'||!!state.priceId,
+        railNote:'<i class="fas fa-lock"></i> '+(globalThis.PlatformLanguage?.htmlText("settings","m_347a1f3e7b5234","Payments are handled securely by Stripe. Plans renew monthly until cancelled.") ?? "Payments are handled securely by Stripe. Plans renew monthly until cancelled."),
+        onClose:()=>resolve(state.result),
+        steps:[
+          {id:'plan',label:(globalThis.PlatformLanguage?.text("settings","m_43e7f4383c5542","Choose a plan") ?? "Choose a plan"),status:()=>state.priceId?'done':null,
+            render:(container)=>{container.innerHTML=plansHtml(data,plans,state.priceId);bindPlans(container,id=>{state.priceId=id;const next=container.closest('.fm-wizard')?.querySelector('[data-pbx-next]');if(next)next.disabled=false;});},
+            renderFooter:(actions,ctx)=>{actions.innerHTML=`<button type="button" class="fm-wizard-btn primary" data-pbx-next ${state.priceId?'':'disabled'}>${(globalThis.PlatformLanguage?.htmlText("settings","m_b402e11eed74c1","Review plan ") ?? "Review plan ")}<i class="fas fa-arrow-right" aria-hidden="true"></i></button>`;actions.querySelector('[data-pbx-next]').onclick=()=>{if(state.quote?.error)state.quote=null;state.acceptError='';ctx.goTo('review');};}},
+          {id:'review',label:(globalThis.PlatformLanguage?.text("settings","m_3d94747cd1fad9","Review & pay") ?? "Review & pay"),
+            render:(container,ctx)=>{
+              if(state.quote?.priceId!==state.priceId)loadQuote(ctx);
+              const {q,error}=state.quote;
+              container.innerHTML=q?quoteHtml(q,icon):error?`<div class="pbx"><div class="pbx-status" role="status">${esc(error)}</div></div>`:`<div class="pbx-loading" role="status"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_75b110aecca554","Loading your totals…") ?? "Loading your totals…")}</div>`;
+              const status=container.querySelector('[data-pbx-status]');if(status&&q)status.textContent=state.acceptError||'';
+            },
+            renderFooter:(actions,ctx)=>{
+              const q=state.quote?.q;
+              actions.innerHTML=`<button type="button" class="fm-wizard-btn" data-pbx-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>${q?`<button type="button" class="fm-wizard-btn primary" data-pbx-accept>${esc(acceptLabel(q))} <i class="fas fa-arrow-right" aria-hidden="true"></i></button>`:''}`;
+              actions.querySelector('[data-pbx-back]').onclick=()=>ctx.goTo('plan');
+              actions.querySelector('[data-pbx-accept]')?.addEventListener('click',async()=>{
+                if(state.busy)return;state.busy=true;ctx.root.querySelectorAll('button').forEach(b=>b.disabled=true);
+                state.acceptError='';
+                try{if(await acceptQuote(api,q,options.orgId)){state.result=true;state.busy=false;ctx.close({reason:'button',force:true});return;}}
+                catch(error){state.acceptError=error.message||'Could not complete checkout.';}
+                state.busy=false;ctx.refresh();
+              });
+            }}
+        ]
+      });
     });
   }
   function styles(){
     if(document.getElementById('platform-billing-css'))return;
     const style=document.createElement('style');style.id='platform-billing-css';style.textContent=`
-      .pb{color:#182230;font-family:inherit;font-size:13px;line-height:1.5;max-width:1240px;margin:auto}.pb *{box-sizing:border-box;font-family:inherit}.pb h2,.pb h3,.pb h4{margin:0 0 6px}.pb p{margin:4px 0 14px;color:#667085}.pb-head,.pb-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.pb-head{margin-bottom:20px}.pb nav{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0}.pb button{border:1px solid #d0d5dd;border-radius:8px;background:white;color:#344054;padding:9px 13px;font:600 12px inherit;cursor:pointer}.pb button.active,.pb button.primary{background:#182230;color:white;border-color:#182230}.pb button:disabled{opacity:.45;cursor:default}.pb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.pb-card{border:1px solid #e4e7ec;background:#fff;border-radius:12px;padding:20px;margin-bottom:14px}.pb-card strong.total{display:block;font-size:28px;letter-spacing:-.03em}.pb small{color:#667085}.pb-tag{display:inline-block;border-radius:20px;padding:3px 9px;background:#f2f4f7;font-size:11px}.pb-tag.green{background:#ecfdf3;color:#067647}.pb-table{overflow:auto}.pb table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}.pb th{color:#667085;font-weight:600;background:#f9fafb}.pb td,.pb th{padding:12px;border-bottom:1px solid #eaecf0;vertical-align:top}.pb label{display:grid;gap:5px;font-size:12px;color:#475467}.pb input,.pb select,.pb textarea{width:100%;padding:10px;border:1px solid #d0d5dd;border-radius:7px;background:white;color:#182230;font:inherit}.pb input[type=checkbox]{width:auto}.pb-form{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pb-wide{grid-column:1/-1}.pb-rate{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;margin:12px 0;align-items:end}.pb-empty{padding:36px;text-align:center;border:1px dashed #d0d5dd;border-radius:12px;color:#667085}.pb-status{min-height:22px;color:#b42318}.pb-note{padding:12px 16px;border-radius:9px;background:#f8fafc;margin-bottom:14px}.pb dialog{border:1px solid #d0d5dd;border-radius:14px;max-width:600px;width:calc(100% - 24px);padding:24px}.pb dialog::backdrop{background:#10182888}.pb details{margin-top:12px}.pb summary{cursor:pointer;font-weight:600}.pb-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.pb progress{width:100%;accent-color:#344054}@media(max-width:700px){.pb-grid,.pb-form{grid-template-columns:1fr}.pb-rate{grid-template-columns:1fr 1fr}.pb-rate label:first-child{grid-column:1/-1}.pb-card{padding:15px}.pb-head h2{font-size:20px}}
+      .pb{color:#182230;font-family:inherit;font-size:13px;line-height:1.5;max-width:1240px;margin:auto}.pb *{box-sizing:border-box;font-family:inherit}.pb h2,.pb h3,.pb h4{margin:0 0 6px}.pb p{margin:4px 0 14px;color:#667085}.pb-head,.pb-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.pb-head{margin-bottom:20px}.pb nav{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0}.pb button{border:1px solid #d0d5dd;border-radius:8px;background:white;color:#344054;padding:9px 13px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.pb button.active,.pb button.primary{background:#182230;color:white;border-color:#182230}.pb button:disabled{opacity:.45;cursor:default}.pb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.pb-card{border:1px solid #e4e7ec;background:#fff;border-radius:12px;padding:20px;margin-bottom:14px}.pb-card strong.total{display:block;font-size:28px;letter-spacing:-.03em}.pb small{color:#667085}.pb-tag{display:inline-block;border-radius:20px;padding:3px 9px;background:#f2f4f7;font-size:11px}.pb-tag.green{background:#ecfdf3;color:#067647}.pb-table{overflow:auto}.pb table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}.pb th{color:#667085;font-weight:600;background:#f9fafb}.pb td,.pb th{padding:12px;border-bottom:1px solid #eaecf0;vertical-align:top}.pb label{display:grid;gap:5px;font-size:12px;color:#475467}.pb input,.pb select,.pb textarea{width:100%;padding:10px;border:1px solid #d0d5dd;border-radius:7px;background:white;color:#182230;font:inherit}.pb input[type=checkbox]{width:auto}.pb-form{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pb-wide{grid-column:1/-1}.pb-rate{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;margin:12px 0;align-items:end}.pb-empty{padding:36px;text-align:center;border:1px dashed #d0d5dd;border-radius:12px;color:#667085}.pb-status{min-height:22px;color:#b42318}.pb-note{padding:12px 16px;border-radius:9px;background:#f8fafc;margin-bottom:14px}.pb dialog{border:1px solid #d0d5dd;border-radius:14px;max-width:600px;width:calc(100% - 24px);padding:24px}.pb dialog::backdrop{background:#10182888}.pb details{margin-top:12px}.pb summary{cursor:pointer;font-weight:600}.pb-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.pb progress{width:100%;accent-color:#344054}@media(max-width:700px){.pb-grid,.pb-form{grid-template-columns:1fr}.pb-rate{grid-template-columns:1fr 1fr}.pb-rate label:first-child{grid-column:1/-1}.pb-card{padding:15px}.pb-head h2{font-size:20px}}
+      .pbx{display:grid;gap:16px;color:#101828;font-size:13px;line-height:1.5}.pbx *{box-sizing:border-box}
+      .pbx-intro h3{margin:0;color:#101828;font-size:20px;font-weight:800;letter-spacing:-.01em}.pbx-intro p{margin:4px 0 0;color:#667085;font-size:13px}
+      .pbx-plans{display:grid;gap:10px}
+      .pbx-plan{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:14px;border:1.5px solid #e4e7ec;border-radius:14px;background:#fff;padding:16px 18px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+      .pbx-plan:hover{border-color:#d0d5dd;box-shadow:0 4px 14px rgba(15,23,42,.06)}
+      .pbx-plan.selected{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.1)}
+      .pbx-plan.current{cursor:default;background:#f8fafc}.pbx-plan:has(input:disabled):not(.current){cursor:default}
+      .pbx-plan input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+      .pbx-plan:has(input:focus-visible){outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
+      .pbx-radio{display:grid;place-items:center;width:20px;height:20px;margin-top:2px;border:1.5px solid #d0d5dd;border-radius:999px;background:#fff}
+      .pbx-plan.selected .pbx-radio{border-color:var(--primary-readable,var(--primary,#d93025))}
+      .pbx-plan.selected .pbx-radio::after{content:"";width:10px;height:10px;border-radius:999px;background:var(--primary-readable,var(--primary,#d93025))}
+      .pbx-plan.current .pbx-radio{border-color:#86efac;background:#dcfce7}
+      .pbx-plan-main{display:grid;gap:4px;min-width:0}
+      .pbx-plan-name{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#101828;font-size:15px;font-weight:800}
+      .pbx-plan-desc{color:#667085;font-size:12px;line-height:1.45}
+      .pbx-points{display:grid;gap:3px;margin-top:4px;color:#344054;font-size:12px}
+      .pbx-points span,.pbx-included div{display:flex;align-items:baseline;gap:8px}
+      .pbx-points i,.pbx-included i{flex:0 0 auto;color:var(--primary-readable,var(--primary,#d93025));font-size:10px}
+      .pbx-price{display:grid;justify-items:end;gap:1px;text-align:right;white-space:nowrap}
+      .pbx-price strong{color:#101828;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+      .pbx-price small{color:#667085;font-size:11px;white-space:normal;max-width:180px}
+      .pbx-badge{display:inline-flex;align-items:center;border-radius:999px;background:#f2f4f7;padding:2px 8px;color:#344054;font-size:10px;font-weight:800;letter-spacing:.02em}
+      .pbx-plan.current .pbx-badge,.pbx-badge.green{background:#ecfdf3;color:#067647}
+      .pbx-included{display:grid;gap:6px;border-radius:12px;background:#f8fafc;border:1px solid #eaecf0;padding:14px 16px;color:#344054;font-size:12px}
+      .pbx-included h4{margin:0 0 2px;color:#101828;font-size:12px;font-weight:800}
+      .pbx-note,.pbx-secure{display:flex;align-items:baseline;gap:9px;color:#667085;font-size:12px}
+      .pbx-note{border-radius:12px;background:#fffaeb;border:1px solid #fedf89;padding:12px 14px;color:#93370d}
+      .pbx-empty{border:1px dashed #d0d5dd;border-radius:14px;padding:32px;text-align:center;color:#667085}
+      .pbx-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:200px;color:#667085;font-size:13px}
+      .pbx-summary{border:1px solid #e4e7ec;border-radius:14px;background:#fff;overflow:hidden}
+      .pbx-summary-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid #eaecf0}
+      .pbx-summary-head>div{display:grid;gap:3px;min-width:0}.pbx-summary-head strong{color:#101828;font-size:15px;font-weight:800}.pbx-summary-head small{color:#667085;font-size:12px;line-height:1.45}
+      .pbx-icon,.pbs-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
+      .pbx-lines{display:grid;gap:8px;padding:14px 18px}
+      .pbx-line{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#344054;font-size:13px}.pbx-line>span:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.pbx-line>span:last-child{white-space:nowrap}
+      .pbx-line.muted{color:#667085}.pbx-line.total{padding-top:8px;border-top:1px dashed #e4e7ec;color:#101828;font-weight:800}
+      .pbx-due{display:flex;align-items:center;justify-content:space-between;gap:16px;border-radius:14px;background:rgba(var(--primary-rgb,217,48,37),.06);border:1px solid rgba(var(--primary-rgb,217,48,37),.18);padding:16px 18px}
+      .pbx-due>div{display:grid;gap:3px}.pbx-due h4{margin:0;color:#101828;font-size:14px;font-weight:800}.pbx-due small{color:#667085;font-size:12px;line-height:1.45}
+      .pbx-due strong{color:#101828;font-size:24px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+      .pbx-fine{margin:0;color:#667085;font-size:12px}
+      .pbx-details{border:1px solid #eaecf0;border-radius:12px;padding:12px 14px;color:#344054;font-size:12px}.pbx-details summary{cursor:pointer;font-weight:800}.pbx-details p{margin:6px 0 0;color:#667085}
+      .pbx-secure i{color:#12b76a}
+      .pbx-status{color:#b42318;font-size:12px;font-weight:700}.pbx-status:empty{display:none}
+      [data-fm-wizard="platform-billing-plans"].fm-wizard-backdrop{align-items:center}
+      [data-fm-wizard="platform-billing-plans"] .fm-wizard{box-sizing:border-box;width:min(1000px,100%);height:min(760px,100%)}
+      [data-fm-wizard="platform-billing-plans"] .fm-wizard-pane{padding:24px 28px}
+      [data-fm-wizard="platform-billing-plans"] .fm-wizard-rail-foot{font-size:11px}
+      .pbs{box-sizing:border-box;width:min(620px,calc(100% - 32px));max-width:none;max-height:min(760px,calc(100% - 32px));margin:auto;padding:0;border:1px solid rgba(15,23,42,.12);border-radius:18px;background:#fff;box-shadow:0 28px 90px rgba(15,23,42,.3);color:#101828;overflow:hidden}
+      .pbs[open]{display:flex;flex-direction:column}.pbs *{box-sizing:border-box}
+      .pbs::backdrop{background:rgba(15,23,42,.46);backdrop-filter:blur(5px)}
+      .pbs-head{display:flex;align-items:center;gap:11px;flex:0 0 auto;min-height:66px;padding:0 18px;border-bottom:3px solid var(--primary-readable,var(--primary,#d93025))}
+      .pbs-title{flex:1;min-width:0;color:#101828;font-size:17px;font-weight:800}
+      .pbs-close{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#344054;cursor:pointer}
+      .pbs-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 22px}
+      .pbs-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;padding:12px 18px;border-top:1px solid #eaecf0;background:#fff}
+      .pbs-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 16px;color:#344054;font-size:13px;font-weight:700;cursor:pointer}
+      .pbs-btn.primary{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));color:#fff}
+      .pbs-btn:disabled{opacity:.5;cursor:default}
+      @media(max-width:860px){
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard{width:100%;height:100%;border:0;padding-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px))}
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard-pane{padding:18px 16px}
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard-foot{padding:10px 14px calc(10px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)))}
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard-foot-note:empty{display:none}
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard-foot-actions{flex:1 1 auto;flex-wrap:nowrap}
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard-foot-actions>button{flex:1 1 0;min-width:0;min-height:48px;border-radius:12px;font-size:14px}
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard-foot-actions>button.primary{flex-grow:2}
+      }
+      @media(max-width:640px){
+        .pbx-intro h3{font-size:18px}
+        .pbx-plan{grid-template-columns:22px minmax(0,1fr);gap:10px 12px;padding:14px}
+        .pbx-price{grid-column:2;justify-items:start;text-align:left;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+        .pbx-price small{max-width:none}
+        .pbx-due{padding:14px}.pbx-due strong{font-size:21px}
+        .pbs{width:100%;max-width:100%;max-height:calc(100% - 24px - var(--fm-window-safe-top,env(safe-area-inset-top,0px)));margin:auto 0 0;border-radius:20px 20px 0 0;border-bottom:0}
+        .pbs[open]{animation:pbs-up .22s ease-out}
+        .pbs-head{position:relative;min-height:62px;padding-top:8px}
+        .pbs-head::before{content:"";position:absolute;top:6px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:999px;background:#d0d5dd}
+        .pbs-body{padding:16px}
+        .pbs-foot{padding:10px 14px calc(10px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)))}
+        .pbs-btn{flex:1 1 0;min-width:0;min-height:48px;border-radius:12px;font-size:14px}.pbs-btn.primary{flex-grow:2}
+      }
+      @keyframes pbs-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
     `;document.head.appendChild(style);
   }
   async function mount(host,options={}){
