@@ -199,6 +199,11 @@ export const experienceSchema = z.object({
   variants: z.array(variant).min(1).max(12),
   /** Setup steps (setup-steps.ts) the whole experience needs: each unanswered one is asked before its first step. */
   requires: z.array(id).max(8).default([]),
+  /**
+   * While any required step is unanswered, the answered ones come too (with their answers): the setup starts at the
+   * first unanswered one and Back reaches the ones before it (the leads setup: back from the script to the questions).
+   */
+  review_answered: z.boolean().optional(),
   steps: z.array(z.union([overlayStep, setupStep])).max(40),
   completion: z.object({
     /** A published action (platform/publication/actions.ts) run as the person with the selections as input. */

@@ -289,6 +289,9 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
       let welcome = !ctx.options?.replay && !ctx.options?.nested && ctx.options?.trigger?.kind === 'tab_opened' && ctx.options.trigger.welcome?.title ? ctx.options.trigger.welcome : null;
       const start = clean(ctx.options?.start) ? indexOf(clean(ctx.options.start)) : -1;
       if (start >= 0) index = start;
+      // A setup that brings its answered steps (review_answered) starts at the first one still to answer; Back goes
+      // to the answered ones before it.
+      else { const open = steps.findIndex((step) => !step.setup_step?.answered); if (open > 0) index = open; }
       index = entryOf(index);
       const first = start >= 0 ? index : 0;
 
