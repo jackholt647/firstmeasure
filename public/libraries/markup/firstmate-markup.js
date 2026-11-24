@@ -3293,8 +3293,11 @@
       if (this.modalHandle && !this.modalHandle.isTop?.()) return;
       if (!this.el || this.el.contains(event.target)) return;
       // Layout controls around the viewer (the project window's details tray and its toggle) change its room, not what
-      // it shows: a click there leaves it open (GP-215).
-      if (event.target?.closest?.('[data-media-viewer-keep]')) return;
+      // it shows: a click there leaves it open, and above the window, which raises itself on the press (GP-215).
+      if (event.target?.closest?.('[data-media-viewer-keep]')) {
+        if (phase === 'down') setTimeout(() => { if (!this.closed) this.modalHandle?.bringToFront?.(); }, 0);
+        return;
+      }
       const rect = this.el.getBoundingClientRect();
       const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
       if (!outside) return;
