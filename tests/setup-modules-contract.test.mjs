@@ -47,3 +47,17 @@ test('nested steps go through the same loader, never their own import of a step 
     }
   }
 });
+
+test('a reload reopens a setup where it was: the place is saved with progress and handed back (GP-203)', () => {
+  // The player saves what ctx.place.keep returns whenever it changes, and with each step view...
+  assert.match(player, /track\('place', \{ step_id: [^}]*place: value \}\)/, 'a page change inside a step is saved as a `place` event');
+  assert.match(player, /track\('step_view', \{ step_id: step\.id, selections, place: placed \}\)/, 'a step view says where the step starts');
+  assert.match(player, /new root\.MutationObserver\(placeSoon\)/, 'what a step draws is watched for a new place');
+  // ...and hands it back as ctx.place.restored on the step it was saved for, after a reload too, not only a live redraw.
+  assert.match(player, /experience\.progress\?\.place/, 'the saved place is read from progress');
+  assert.match(player, /const carried = hot \? hotCarry : resumePlace/, 'a reopened setup gets the saved place as ctx.place.restored');
+  // The Communications setup names the business phone's flow in its place and goes back into it.
+  const comms = readFileSync(new URL('comms-setup.js', dir), 'utf8');
+  assert.match(comms, /phone: phoneFlow\.at\?\.\(\)/, 'comms keeps whether the phone flow is open');
+  assert.match(comms, /startPhone\(null, \{ explained: only === 'phone', resume: was\.phone \}\)/, 'comms reopens the phone flow');
+});

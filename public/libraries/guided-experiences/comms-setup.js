@@ -19,7 +19,7 @@
 // also when the Call center asked for the phone (GP-189); it finishes once registration is submitted. Where the
 // business phone is already set up (there, in Phone Settings or another setup) and email is not, Communications opens on
 // "Your phones are already set up": set up email, or skip it and use Communications with texts and calls.
-import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowWindow } from './texting-setup.js?v=20261124-gp189';
+import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowWindow } from './texting-setup.js?v=20261124-gp203';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
@@ -120,9 +120,11 @@ export function mount(el, ctx){
   const first = only || (options.first === 'email' ? 'email' : 'phone');
   const finishLabel = () => text(options.finish, L('gx_comms_go', 'Go to Communications'));
   let alive = true, busy = false, watcher = null, page = 'intro', status = { phone: {}, email: {}, done: {} }, billing = null, domains = null, registering = false, phoneFlow = null, openedReady = false;
-  // Where this setup is, for a live redraw and for an issue filed from it (guided-setup.js ctx.place). Carrier
-  // registration is its own flow: a redraw comes back to the page that opened it.
-  ctx.place?.keep?.(() => ({ page: registering ? `${page}:registration` : page, openedReady }));
+  // Where this setup is, for a live redraw, a reload and an issue filed from it (guided-setup.js ctx.place). The domain
+  // workflow is its own window: a redraw comes back to the page that opened it. The business phone's flow (its
+  // explanation, then carrier registration) is drawn here: the place names which, so a reload reopens on it (GP-203)
+  // instead of the start, and Back still returns to the page that opened it.
+  ctx.place?.keep?.(() => ({ page: registering ? `${page}:registration` : phoneFlow ? `${page}:phone` : page, ...(phoneFlow ? { phone: phoneFlow.at?.() || 'explain' } : {}), openedReady }));
   const was = object(ctx.place?.restored);
   const PAGES = ['intro', 'email', 'billing', 'phones', 'done'];
 
@@ -405,12 +407,12 @@ export function mount(el, ctx){
   // returns to the page it was started from; left any other way without submitting, the done page. The Call center's
   // setup (phone only) is finished once registration is submitted.
   // Registration starts on its explanation (GP-189), unless the page that started it was that explanation (`explained`).
-  async function startPhone(button, { explained = false } = {}){
+  async function startPhone(button, { explained = false, resume = '' } = {}){
     if (busy) return; busy = true; if (button) button.disabled = true;
     const wasRegistered = registered(), from = page;
     let next = '';
     try {
-      const result = await setUpTexting({ orgId, status, host: el, setTitle: title, alive: () => alive, explain: !explained, L, esc,
+      const result = await setUpTexting({ orgId, status, host: el, setTitle: title, alive: () => alive, explain: !explained, resume, L, esc,
         onStep: () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); },
         onStatus: (value) => { status = value; report('phone'); },
         onRegistering: (handle) => {
@@ -451,7 +453,11 @@ export function mount(el, ctx){
   invoke('comms.setup.status').then((value) => {
     status = value; draw();
     const back = clean(was.page).split(':')[0];
-    if (PAGES.includes(back)) { openedReady = was.openedReady === true; show(back); }
+    if (PAGES.includes(back)) {
+      openedReady = was.openedReady === true; show(back);
+      // It was in the business phone's flow (GP-203): back into it, on the explanation or in registration.
+      if (['explain', 'registration'].includes(was.phone)) void startPhone(null, { explained: only === 'phone', resume: was.phone });
+    }
     else if (start === 'email') show(object(status.done).email ? 'done' : 'email');
     // The Call center opens on its explanation already, so a phone start there is just its start (GP-189).
     else if (start === 'phone' && only !== 'phone') void (object(status.done).phone && registered() ? show('done') : startPhone());

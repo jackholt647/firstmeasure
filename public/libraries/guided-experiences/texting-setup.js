@@ -126,9 +126,11 @@ export function drawRegistrationIntro(host, { L = (key, fallback) => fallback, e
  * every answer; `onRegistering(handle | false)` brackets the registration, `handle.back()` stepping back through it
  * (from its first step out of it) and `handle.depth()` saying how many steps that is. Returns
  * `{ status, left }`: `left` is 'back' when the person went Back out of registration (nothing more was read), else how it
- * ended ('submitted', 'done', 'host', ...). Throws what failed.
+ * ended ('submitted', 'done', 'host', ...). Throws what failed. `resume: 'registration'` (a setup reopened where it was,
+ * GP-203) goes straight into registration the first time round; its Back still returns to the explanation. The handle's
+ * `at()` says which of the two is on screen.
  */
-export async function setUpTexting({ orgId, status = {}, host = null, setTitle, onStep, alive = () => true, onStatus, onRegistering, explain = true, L, esc }){
+export async function setUpTexting({ orgId, status = {}, host = null, setTitle, onStep, alive = () => true, onStatus, onRegistering, explain = true, resume = '', L, esc }){
   let current = status;
   const turnOn = async () => { current = await commsAction(orgId, 'comms.setup.start', { channel: 'phone' }); await onStatus?.(current); await syncSessions(orgId); };
   // Registered already, or nowhere to draw: on, and nothing more to ask.
@@ -136,10 +138,11 @@ export async function setUpTexting({ orgId, status = {}, host = null, setTitle, 
   if (!alive()) return { status: current, left: '' };
   explain = explain !== false;
   // `intro` is the explanation on screen (its back() and close() settle it), `workflow` registration's controller.
-  let intro = null, workflow = null, left = '', ran = false;
+  let intro = null, workflow = null, left = '', ran = false, skipIntro = explain && resume === 'registration';
   const handle = {
     back: () => intro ? intro.back() : workflow?.back?.() === true,
     depth: () => intro ? 1 : (explain ? 1 : 0) + Math.max(0, Number(workflow?.depth?.()) || 0),
+    at: () => intro ? 'explain' : 'registration',
     close: () => { intro?.close(); void workflow?.close?.({ reason: 'host', force: true }); },
   };
   const ask = () => new Promise((resolve) => {
@@ -151,11 +154,12 @@ export async function setUpTexting({ orgId, status = {}, host = null, setTitle, 
   onRegistering?.(handle);
   try {
     for (;;) {
-      if (explain) {
+      if (explain && !skipIntro) {
         const answer = await ask();
         if (answer !== 'start' || !alive()) { left = answer === 'start' ? '' : answer; break; }
         host.querySelector('[data-gxt-start]')?.setAttribute('disabled', '');
       }
+      skipIntro = false;
       if (!object(current.done).phone) await turnOn();
       if (isRegistered(current) || !alive()) break;
       await registrationHere();

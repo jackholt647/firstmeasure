@@ -117,6 +117,39 @@ test("progress: exposure once, step navigation and branches, skip, dismiss, repl
   assert.ok((await listEvents(ORG, "test.tour")).every((event) => ["a", "b"].includes(event.variant_id)), "every event carries its variant");
 });
 
+test("a setup's place inside a step is kept with progress and handed back while it is started (GP-203)", async () => {
+  const { registerExperienceForTests: registerExperience } = await import("../guided-experiences/registry.js");
+  const service = await import("../guided-experiences/service.js");
+  const { listEvents } = await import("../guided-experiences/store.js");
+  registerExperience({ ...TOUR, id: "test.place" } as any);
+  const cy = person("cy");
+  const listed = async () => (await service.availableExperiences(cy, {})).experiences.find((entry) => entry.id === "test.place")!;
+  await service.recordGuidedEvent(cy, "test.place", { type: "start" });
+  await service.recordGuidedEvent(cy, "test.place", { type: "step_view", step_id: "two", selections: { skip_three: "no" }, place: null });
+  const events = (await listEvents(ORG, "test.place")).length;
+  const saved = await service.recordGuidedEvent(cy, "test.place", { type: "place", step_id: "two", place: { page: "intro:phone", phone: "explain" } });
+  assert.equal(saved.recorded, false, "a page change is progress, not an event");
+  assert.equal((await listEvents(ORG, "test.place")).length, events);
+  let progress = (await listed()).progress as any;
+  assert.deepEqual(progress.place, { page: "intro:phone", phone: "explain", step: "two" }, "the place names its step");
+  assert.deepEqual(progress.data, { skip_three: "no" }, "the place is never part of the selections");
+  await service.recordGuidedEvent(cy, "test.place", { type: "step_view", step_id: "two", selections: { skip_three: "yes" } });
+  await service.recordGuidedEvent(cy, "test.place", { type: "start" });
+  progress = (await listed()).progress as any;
+  assert.equal(progress.place?.page, "intro:phone", "selections and a reopened setup keep the place");
+  assert.equal(progress.data.skip_three, "yes");
+  await assert.rejects(() => service.recordGuidedEvent(cy, "test.place", { type: "place", step_id: "two", place: { page: "<b>" } }), /plain values/);
+  await assert.rejects(() => service.recordGuidedEvent(cy, "test.place", { type: "place", step_id: "two", place: { page: "x".repeat(5000) } }), /4 KB/);
+  await assert.rejects(() => service.recordGuidedEvent(cy, "test.place", { type: "place", step_id: "nope", place: { page: "a" } }), /not part of this experience/);
+  await service.recordGuidedEvent(cy, "test.place", { type: "step_view", step_id: "three", place: null });
+  assert.equal(((await listed()).progress as any).place, undefined, "a new step starts with no place");
+  await service.recordGuidedEvent(cy, "test.place", { type: "place", step_id: "three", place: { page: "b" } });
+  await service.recordGuidedEvent(cy, "test.place", { type: "complete", step_id: "four" });
+  assert.equal(((await listed()).progress as any).place, undefined, "a finished setup has no place");
+  await service.recordGuidedEvent(cy, "test.place", { type: "replay" });
+  assert.equal(((await listed()).progress as any).place, undefined, "and a replay starts without one");
+});
+
 test("the historical pricebook setup remains manually replayable and Operations owns first-use", async () => {
   const service = await import("../guided-experiences/service.js"), { experience, tabFaqs } = await import("../guided-experiences/registry.js");
   service.ensureGuidedDefinitions();

@@ -300,6 +300,12 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
       else { const open = steps.findIndex((step) => !step.setup_step?.answered); if (open > 0) index = open; }
       index = entryOf(index);
       const first = start >= 0 ? index : 0;
+      // Reopened after a reload (GP-203), the setup opens where it was inside its step: the place its module kept
+      // (ctx.place.keep) is saved with progress whenever it changes, and handed back as ctx.place.restored the first time
+      // that step is drawn. Not on a replay or a start asked for, and only for the step it was saved on.
+      const savedPlace = object(experience.progress?.place);
+      let resumePlace = experience.progress?.status === 'started' && !ctx.options?.replay && !ctx.options?.preview && start < 0 && clean(savedPlace.step) && clean(savedPlace.step) === clean(steps[index]?.id)
+        ? Object.fromEntries(Object.entries(savedPlace).filter(([key]) => key !== 'step')) : null;
 
       // Played with a `container` (an element in this page, GP-78), the sheet is drawn inside it instead of over the page:
       // a setup started from a settings pane plays in that pane. `signal` aborting (the pane went away) ends it.
@@ -576,6 +582,32 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
       // from the dev tray names its page (FirstMateGuidedSetup.where).
       let hotCarry, keeper = null;
       const placeNow = () => { try { const value = keeper?.(); return value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : null; } catch (_) { return null; } };
+      /**
+       * The place goes to the server with progress (GP-203) so a reload reopens on the same page: with each step view, and
+       * as a `place` event whenever what the module keeps changes (checked a moment after the step's content changes or
+       * the person types, and when the page goes away). A place the server would refuse (over 4 KB, markup) is cut to its
+       * page. While a module is still drawing the place it was handed back, nothing else it reports is saved over it
+       * until it reaches that place or the person does something.
+       */
+      const placeKey = (value) => JSON.stringify(value ?? null);
+      const sendable = (value) => {
+        if (!value) return null;
+        const ok = (candidate) => { const text = JSON.stringify(candidate); return text.length <= 4000 && !/[<>]|data:/i.test(text); };
+        if (ok(value)) return value;
+        const page = { page: clean(value.page) };
+        return page.page && ok(page) ? page : null;
+      };
+      let savedKey = 'null', placeGuard = '', placeTimer = 0;
+      function savePlace(){
+        clearTimeout(placeTimer); placeTimer = 0;
+        if (closed || !keeper || !currentPane?.isConnected || ctx.options?.preview) return;
+        const value = sendable(placeNow()), key = placeKey(value);
+        if (placeGuard) { if (key !== placeGuard) return; placeGuard = ''; }
+        if (key === savedKey) return;
+        savedKey = key;
+        track('place', { step_id: clean(steps[index]?.id), place: value });
+      }
+      const placeSoon = () => { if (!closed && !placeTimer) placeTimer = setTimeout(savePlace, 400); };
       function show(to, direction = 1, hot = false){
         const step = steps[to];
         const generation = ++paneGeneration;
@@ -604,7 +636,10 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         // goes into the selections the completion reads.
         const global = step.setup_step || null;
         if (global && !answers[step.id]) answers[step.id] = {};
-        const carried = hot ? hotCarry : undefined; hotCarry = undefined; keeper = null;
+        const carried = hot ? hotCarry : resumePlace && !visited.length ? resumePlace : undefined; hotCarry = undefined; resumePlace = null; keeper = null;
+        clearTimeout(placeTimer); placeTimer = 0; placeGuard = carried ? placeKey(sendable(carried)) : '';
+        // A module that cannot get back there (what it was waiting for has happened meanwhile) lets go after a moment.
+        if (placeGuard) setTimeout(() => { if (currentPane === el && placeGuard) { placeGuard = ''; placeSoon(); } }, 8000);
         const place = { restored: carried ?? null, keep(getter){ if (currentPane === el && typeof getter === 'function') keeper = getter; } };
         mounted = widget ? widget.render(el.querySelector('.gxs-body'), { step, options: object(step.options), selections, answer: global ? answers[step.id] : null, place, L, H, esc, money, where:here, orgId, read: readData, actions: el.querySelector('.gxs-title-actions'), priceSheet: assistant ? supplierPriceSheet : null, paySheet: assistant || canAgent ? laborPaySheet : null,
           advance:()=>next(false), complete:completeDirectly, nested:!!ctx.options?.nested,
@@ -655,7 +690,9 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         syncBack();
         if (hot) { if (scrolled) requestAnimationFrame(() => { el.scrollTop = scrolled; }); return; }
         setTimeout(() => { if (generation === paneGeneration) el.querySelector('button,input')?.focus?.({ preventScroll: true }); }, reduced() ? 0 : 450);
-        track('step_view', { step_id: step.id, selections });
+        // A new step starts with no place of its own; a step reopened after a reload keeps the one it was handed back.
+        const placed = sendable(carried ?? null); savedKey = placeKey(placed);
+        track('step_view', { step_id: step.id, selections, place: placed });
       }
       /** Redraws the step on screen in place after a live edit, handing the module back its place (ctx.place.restored). */
       function redraw(){
@@ -722,6 +759,12 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
       let movingUntil = 0;
       // Working in the step between two presses makes the second one deliberate.
       ['input', 'change', 'pointerdown'].forEach((name) => stage.addEventListener(name, () => { movingUntil = 0; }, true));
+      // What the person does in a step, and what the step draws, may move its place (GP-203): saved a moment later.
+      ['input', 'change', 'pointerdown', 'keydown'].forEach((name) => stage.addEventListener(name, () => { placeGuard = ''; placeSoon(); }, true));
+      const placeWatch = root.MutationObserver ? new root.MutationObserver(placeSoon) : null;
+      placeWatch?.observe(stage, { childList: true, subtree: true, characterData: true });
+      const placeFlush = () => { if (placeTimer) savePlace(); };
+      root.addEventListener('pagehide', placeFlush);
       async function next(skip = false){
         if (busy || closed || Date.now() < movingUntil) return;
         // A second press within a moment of the first is the same press: a burst never skips a step.
@@ -976,6 +1019,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
       async function close(mode){
         closed = true;
         livePlayers.delete(hotPlayer); stopHotEdits(); clearTimeout(hotTimer);
+        clearTimeout(placeTimer); placeWatch?.disconnect(); root.removeEventListener('pagehide', placeFlush);
         // The sheet's history entries come off first, so whatever opens next adds its own after the page's.
         const unwound = backHistory?.release() || Promise.resolve();
         fitSize?.disconnect(); fitFill?.disconnect();
@@ -1156,8 +1200,8 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'operations-path': { path: './operations-setup.js?v=20261123-places', fill: false },
     'operations-document': { path: './operations-setup.js?v=20261123-places', fill: true },
     'operations-ready': { path: './operations-setup.js?v=20261123-places', fill: true },
-    'comms-setup': { path: './comms-setup.js?v=20261124-gp189' },
-    'appointments-setup': { path: './appointments-setup.js?v=20261124-gp189' },
+    'comms-setup': { path: './comms-setup.js?v=20261124-gp203' },
+    'appointments-setup': { path: './appointments-setup.js?v=20261124-gp203' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
     'workforce-setup': { path: './workforce-setup.js?v=20261124-gp179' },
     'sales-team-setup': { path: './sales-team-setup.js?v=20261124-roles' },

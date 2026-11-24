@@ -41,14 +41,24 @@ export async function closeGuidedStore() { const old = database; database = unde
 const now = () => new Date().toISOString();
 const parse = (value: unknown) => { try { const parsed = JSON.parse(String(value ?? "{}")); return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}; } catch { return {}; } };
 
+/**
+ * Where a setup is inside its step (GP-203): the step module's `ctx.place.keep` snapshot ({ page, ... }) and the step it
+ * belongs to, so a setup reopened after a reload opens on that page. Kept in `data_json` under `__place`, never part of
+ * the selections; dropped once the setup is finished or dismissed.
+ */
+export type ProgressPlace = { step: string } & Record<string, unknown>;
+const PLACE_KEY = "__place";
 export type Progress = {
   experience_id: string; experience_version: number; variant_id: string; bucket: number; status: GuidedStatus; step_id: string;
-  data: Record<string, unknown>; thread_subject: string; revision: number; started_at: string; updated_at: string; finished_at: string; finished_by: string;
+  data: Record<string, unknown>; place: ProgressPlace | null; thread_subject: string; revision: number; started_at: string; updated_at: string; finished_at: string; finished_by: string;
 };
+const placeOf = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) && typeof (value as ProgressPlace).step === "string" ? value as ProgressPlace : null;
+const stored = (data: Record<string, unknown>, place: ProgressPlace | null) => { const { [PLACE_KEY]: _, ...rest } = data; return JSON.stringify(place ? { ...rest, [PLACE_KEY]: place } : rest); };
 function fromRow(row: Record<string, unknown>): Progress {
+  const { [PLACE_KEY]: place, ...data } = parse(row.data_json);
   return {
     experience_id: String(row.experience_id), experience_version: Number(row.experience_version || 1), variant_id: String(row.variant_id || ""),
-    bucket: Number(row.bucket || 0), status: String(row.status || "started") as GuidedStatus, step_id: String(row.step_id || ""), data: parse(row.data_json),
+    bucket: Number(row.bucket || 0), status: String(row.status || "started") as GuidedStatus, step_id: String(row.step_id || ""), data, place: placeOf(place),
     thread_subject: String(row.thread_subject || ""), revision: Number(row.revision || 1), started_at: String(row.started_at || ""), updated_at: String(row.updated_at || ""),
     finished_at: String(row.finished_at || ""), finished_by: String(row.finished_by || "")
   };
@@ -70,8 +80,11 @@ export async function listProgress(orgId: string, subjectIds: string[]) {
   return rows.map((row) => ({ subject_id: String(row.subject_id), ...fromRow(row) }));
 }
 
-/** Creates or updates a progress row. A finished row stays finished unless `restart` (a replay) is passed. */
-export async function writeProgress(orgId: string, subjectId: string, experienceId: string, patch: Partial<Pick<Progress, "experience_version" | "variant_id" | "bucket" | "status" | "step_id" | "data" | "thread_subject">> & { restart?: boolean; userId?: string }) {
+/**
+ * Creates or updates a progress row. A finished row stays finished unless `restart` (a replay) is passed. `place`
+ * replaces where the setup is inside its step (null forgets it; left out, it stays); finishing forgets it.
+ */
+export async function writeProgress(orgId: string, subjectId: string, experienceId: string, patch: Partial<Pick<Progress, "experience_version" | "variant_id" | "bucket" | "status" | "step_id" | "data" | "place" | "thread_subject">> & { restart?: boolean; userId?: string }) {
   const db = guidedStore();
   return db.transaction(async (tx) => {
     const current = await tx.prepare("SELECT * FROM guided_progress WHERE organization_id=? AND subject_id=? AND experience_id=?").get(orgId, subjectId, experienceId);
@@ -80,7 +93,7 @@ export async function writeProgress(orgId: string, subjectId: string, experience
       const status = patch.status || "started";
       await tx.prepare(`INSERT INTO guided_progress(organization_id,subject_id,experience_id,experience_version,variant_id,bucket,status,step_id,data_json,thread_subject,revision,started_at,updated_at,finished_at,finished_by)
         VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)`).run(orgId, subjectId, experienceId, patch.experience_version || 1, patch.variant_id || "", patch.bucket || 0, status, patch.step_id || "",
-        JSON.stringify(patch.data || {}), patch.thread_subject || "", at, at, status === "started" ? "" : at, status === "started" ? "" : patch.userId || "");
+        stored(patch.data || {}, status === "started" ? patch.place || null : null), patch.thread_subject || "", at, at, status === "started" ? "" : at, status === "started" ? "" : patch.userId || "");
     } else {
       const was = fromRow(current);
       const finished = was.status !== "started";
@@ -89,7 +102,7 @@ export async function writeProgress(orgId: string, subjectId: string, experience
       const finishing = status !== "started" && was.status === "started";
       await tx.prepare(`UPDATE guided_progress SET experience_version=?,variant_id=?,bucket=?,status=?,step_id=?,data_json=?,thread_subject=?,revision=revision+1,updated_at=?,finished_at=?,finished_by=?
         WHERE organization_id=? AND subject_id=? AND experience_id=?`).run(patch.experience_version || was.experience_version, patch.variant_id || was.variant_id,
-        patch.bucket ?? was.bucket, status, patch.step_id ?? was.step_id, JSON.stringify(patch.data ? { ...was.data, ...patch.data } : was.data),
+        patch.bucket ?? was.bucket, status, patch.step_id ?? was.step_id, stored(patch.data ? { ...was.data, ...patch.data } : was.data, status !== "started" ? null : patch.place !== undefined ? patch.place : was.place),
         patch.thread_subject ?? was.thread_subject, at, finishing ? at : status === "started" ? "" : was.finished_at, finishing ? patch.userId || "" : status === "started" ? "" : was.finished_by,
         orgId, subjectId, experienceId);
     }
@@ -137,7 +150,7 @@ export async function replaceProgress(orgId: string, subjectId: string, experien
   if (!progress) return;
   await db.prepare(`INSERT INTO guided_progress(organization_id,subject_id,experience_id,experience_version,variant_id,bucket,status,step_id,data_json,thread_subject,revision,started_at,updated_at,finished_at,finished_by)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(orgId, subjectId, experienceId, progress.experience_version, progress.variant_id, progress.bucket, progress.status, progress.step_id,
-    JSON.stringify(progress.data || {}), progress.thread_subject, progress.revision, progress.started_at, progress.updated_at, progress.finished_at, progress.finished_by);
+    stored(progress.data || {}, placeOf(progress.place)), progress.thread_subject, progress.revision, progress.started_at, progress.updated_at, progress.finished_at, progress.finished_by);
 }
 /** Development: forgets an experience's events since a moment (a rolled-back Setup test). */
 export async function deleteEventsSince(orgId: string, experienceId: string, since: string) {

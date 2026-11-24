@@ -842,11 +842,17 @@ setup module, whichever page or app it plays on, uses the same contract:
 
 - **`ctx.place.keep(() => ({ page, ... }))`**, called once in `mount`: a getter of a JSON-safe snapshot of where the
   setup is. `page` names the page (`'kind:1'`, `'units'`, `'workflow:2'`); anything else is what the setup needs to
-  draw that page again (answers being typed, rows added). The player calls it when a live edit redraws the step and
-  when an issue is filed from the dev tray (`FirstMateGuidedSetup.where()` returns `{ experience, step, page }`).
-- **`ctx.place.restored`**: that snapshot, after a live redraw (null otherwise). A module with pages of its own reads
-  it once its data has loaded and opens on that page with that state. A one-page step needs nothing: its answers are
-  the player's selections, which a redraw keeps.
+  draw that page again (answers being typed, rows added, a flow it opened such as carrier registration). The player
+  calls it when a live edit redraws the step, when an issue is filed from the dev tray (`FirstMateGuidedSetup.where()`
+  returns `{ experience, step, page }`), and to save it: with each step view and, as a `place` event, a moment after
+  the step's content changes or the person types, and when the page goes away (GP-203). The server keeps it with the
+  progress (`progress.place`, its step named, never part of the selections, at most 4 KB of plain values) and forgets
+  it when the setup is finished or dismissed or a new step shows.
+- **`ctx.place.restored`**: that snapshot, after a live redraw, and when the setup is reopened after a reload on the
+  step it was saved for (not on a replay or a start asked for); null otherwise. A module with pages of its own reads
+  it once its data has loaded and opens on that page with that state; anything that decided where it opened (an
+  Overview button's channel) must be in the snapshot, because a reload does not ask again. A one-page step needs
+  nothing: its answers are the player's selections, which progress keeps.
 - **`ctx.mountStep(el, path, context)`**: mounts another step module inside this one (the workforce setup's "who does
   the work" page is the company profile step) through the same loader, so a live edit to it redraws too. Give the
   inner step `place: null` so the outer setup keeps the place.

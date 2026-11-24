@@ -178,7 +178,8 @@
   function track(experience, type, extra = {}){
     const here = where();
     const body = { type, tab: here.tab, project_id: here.projectId, ...extra };
-    root.FirstMateStatsig?.track?.('guided_experience', { experience: experience.id, version: experience.version, variant: experience.variant?.id, bucket: experience.variant?.bucket, type, step: extra.step_id || '' });
+    // Where a setup is inside a step (`place`, GP-203) is progress, not something that happened.
+    if (type !== 'place') root.FirstMateStatsig?.track?.('guided_experience', { experience: experience.id, version: experience.version, variant: experience.variant?.id, bucket: experience.variant?.bucket, type, step: extra.step_id || '' });
     // Sent in order in the background: nothing on screen waits for the server.
     const sent = eventChain.then(() => api.event(experience.id, body)).catch((error) => { console.warn('Guided experience event not saved.', error); return null; });
     eventChain = sent;
