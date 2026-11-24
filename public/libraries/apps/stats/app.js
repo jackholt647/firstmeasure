@@ -148,16 +148,18 @@
       .st-empty-view h3{margin:0 0 6px;color:#344054;}
       /* Chat drawer: width is user-resizable (inline flex-basis) and the
          open/close slide animates on flex-basis. */
-      .st-chat{flex:0 0 460px;max-width:70%;display:flex;flex-direction:column;border-left:1px solid #e4e7ec;background:#fff;min-height:0;position:relative;overflow:hidden;transition:flex-basis .32s cubic-bezier(.4,0,.2,1),opacity .24s ease,border-color .32s ease;}
+      .st-chat{flex:0 0 460px;max-width:70%;display:flex;flex-direction:column;border-left:1px solid #e4e7ec;background:#fff;color:#101828;font-size:14px;min-height:0;position:relative;overflow:hidden;transition:flex-basis .32s cubic-bezier(.4,0,.2,1),opacity .24s ease,border-color .32s ease;}
       .st-chat.st-closed{flex-basis:0 !important;opacity:0;pointer-events:none;border-left-color:transparent;}
       .st-chat.st-resizing{transition:none;}
       .st-chat-grip{position:absolute;left:0;top:0;bottom:0;width:7px;cursor:col-resize;z-index:30;touch-action:none;}
       .st-chat-grip::after{content:'';position:absolute;left:2px;top:0;bottom:0;width:3px;border-radius:2px;background:transparent;transition:background .15s ease;}
       .st-chat-grip:hover::after,.st-chat-grip.dragging::after{background:var(--primary-readable, var(--primary, #175cd3));opacity:.55;}
-      .st-chat-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:11px 13px;border-bottom:1px solid #e4e7ec;flex-wrap:nowrap;}
-      .st-chat-head .title{font-weight:800;color:#101828;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-      .st-chat-head .sub{display:block;font-size:11.5px;color:#98a2b3;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-      .st-chat-head .st-btn.icon{padding:7px 9px;flex:0 0 auto;}
+      /* The chat itself wears the FirstMate assistant's fma- classes and stylesheet (PlatformAssistant.injectStyles,
+         GP-191); only what the assistant has no counterpart for is styled here. */
+      .st-chat-id{flex:1;min-width:0;display:flex;align-items:center;gap:8px;}
+      .st-chat-id .fma-logo{flex:0 0 auto;width:20px;height:20px;}
+      .st-chat-id .title{min-width:0;font-weight:700;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .st-chat-id .sub{display:block;font-size:11.5px;color:#98a2b3;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       .st-menu{position:relative;flex:0 0 auto;}
       .st-menu-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:#fff;border:1px solid #e4e7ec;border-radius:10px;box-shadow:0 8px 24px rgba(16,24,40,.14);min-width:210px;padding:6px;display:flex;flex-direction:column;animation:stPop .16s ease both;transform-origin:top right;}
       .st-menu-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;cursor:pointer;font-weight:600;color:#344054;border:none;background:none;text-align:left;font:inherit;font-size:13px;}
@@ -165,41 +167,23 @@
       .st-menu-item.disabled{opacity:.45;cursor:default;}
       .st-menu-item.disabled:hover{background:none;}
       .st-menu-item i{width:16px;text-align:center;color:#667085;}
-      .st-chat-msgs{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;}
-      /* Children of a scrollable column flex container must not shrink —
-         otherwise tall items (chart renders) collapse instead of scrolling. */
-      .st-chat-msgs > *{flex:0 0 auto;}
-      .st-msg{max-width:92%;border-radius:12px;padding:9px 12px;font-size:13.5px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;}
-      .st-msg.user{align-self:flex-end;background:var(--primary-readable, var(--primary, #175cd3));color:#fff;border-bottom-right-radius:4px;}
-      .st-msg.assistant{align-self:flex-start;background:#f2f4f7;color:#101828;border-bottom-left-radius:4px;white-space:normal;}
-      .st-msg.assistant ul,.st-msg.assistant ol{margin:4px 0;padding-left:20px;display:flex;flex-direction:column;gap:2px;}
-      .st-msg.assistant code{background:#e7ebf0;border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}
-      .st-msg.assistant.failed code{background:#fdead7;}
-      .st-msg.assistant a{color:var(--primary-readable, var(--primary, #175cd3));font-weight:600;}
-      .st-md-h{font-weight:800;margin:5px 0 2px;}
-      .st-md-gap{height:7px;}
-      .st-msg.assistant.failed{background:#fffaeb;border:1px solid #fedf89;color:#93370d;}
-      .st-msg .st-msg-note{margin-top:7px;font-size:11.5px;color:#93370d;font-weight:700;}
-      .st-msg-changes{margin-top:8px;border-top:1px solid #e4e7ec;padding-top:7px;font-size:12px;color:#475467;}
-      .st-msg-changes div{display:flex;gap:6px;align-items:baseline;}
+      .fma-msg.assistant.failed code{background:#fdead7;}
+      .st-msg-note{margin-top:7px;font-size:11.5px;color:#93370d;font-weight:700;}
       .st-msg-render{align-self:stretch;max-width:100%;background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:10px 12px;overflow:hidden;box-sizing:border-box;}
       @keyframes stRise{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
       .st-anim{animation:stRise .28s cubic-bezier(.4,0,.2,1) both;}
       @keyframes stPop{from{opacity:0;transform:scale(.95) translateY(-4px);}to{opacity:1;transform:none;}}
       @keyframes stFadeIn{from{opacity:0;}to{opacity:1;}}
-      .st-pending{align-self:flex-start;color:#667085;font-size:13px;display:flex;align-items:center;gap:8px;padding:4px 2px;}
-      .st-pending .dots span{animation:stPulse 1.2s infinite;display:inline-block;}
-      .st-pending .dots span:nth-child(2){animation-delay:.2s}.st-pending .dots span:nth-child(3){animation-delay:.4s}
-      @keyframes stPulse{0%,80%,100%{opacity:.25}40%{opacity:1}}
       .st-history-head{font-size:12px;font-weight:800;color:#667085;text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px;}
       .st-history-item{border:1px solid #e4e7ec;border-radius:10px;padding:9px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;transition:background .15s ease,border-color .15s ease,transform .15s ease;}
       .st-history-item:hover{background:#f9fafb;border-color:#98a2b3;transform:translateX(2px);}
       .st-history-item .name{font-weight:700;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       .st-history-item .meta{font-size:11.5px;color:#98a2b3;font-weight:600;display:flex;gap:6px;flex-wrap:wrap;}
       .st-history-item .meta .view-badge{color:#475467;}
-      .st-composer{flex:0 0 auto;display:flex;gap:8px;padding:11px 13px;border-top:1px solid #e4e7ec;}
-      .st-composer textarea{flex:1;resize:none;border:1px solid #d0d5dd;border-radius:9px;padding:9px 11px;font:inherit;min-height:74px;max-height:190px;}
-      .st-composer button{align-self:flex-end;}
+      /* No dictation or voice here, so Send always shows (the tour's last step waits on it), faint until there is text. */
+      .st-composer .fma-compose-shell{padding-left:12px;}
+      .st-composer .fma-compose-shell textarea{max-height:160px;}
+      .st-composer textarea:placeholder-shown ~ .fma-send{opacity:.45;}
       /* Modal */
       .st-overlay{position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:1200;display:flex;align-items:center;justify-content:center;padding:18px;animation:stFadeIn .18s ease both;}
       .st-modal{background:#fff;border-radius:14px;width:min(480px,100%);max-height:92vh;overflow:auto;padding:20px;animation:stPop .2s ease both;transform-origin:center;}
@@ -515,9 +499,11 @@
       sync: null,
       loading: false,
       loadToken: 0,
-      chatOpen: localStorage.getItem('fm_stats_chat') === '1',
+      // Open until the person closes it, so Stats starts with its assistant (GP-191).
+      chatOpen: localStorage.getItem('fm_stats_chat') !== '0',
       chatWidth: Math.min(760, Math.max(360, Number(localStorage.getItem('fm_stats_chat_width')) || 460)),
       chat: { mode: 'chat', menuOpen: false, threadId: '', messages: [], sending: false, viewId: null, threads: [] },
+      faqs: null,
       pendingThreadId: routeThreadId.startsWith('stats_thread_') ? routeThreadId : '',
       modal: null,
       viewsOpen: false,
@@ -626,15 +612,7 @@
       renderMain();
       renderChat();
       // Toggling animates the drawer via class, without rebuilding the shell.
-      root.querySelector('[data-st="chat-toggle"]')?.addEventListener('click', (event) => {
-        state.chatOpen = !state.chatOpen;
-        localStorage.setItem('fm_stats_chat', state.chatOpen ? '1' : '0');
-        root.querySelector('[data-st="chat"]')?.classList.toggle('st-closed', !state.chatOpen);
-        event.currentTarget?.classList.toggle('primary', !state.chatOpen);
-        event.currentTarget?.setAttribute('aria-pressed', String(state.chatOpen));
-        if (state.chatOpen) ensureChatThread();
-        else if (state.chat.menuOpen) { state.chat.menuOpen = false; renderChat(); }
-      });
+      root.querySelector('[data-st="chat-toggle"]')?.addEventListener('click', () => setChatOpen(!state.chatOpen));
       root.querySelector('[data-st="edit-view"]')?.addEventListener('click', () => openViewModal(activeView()));
       root.querySelector('[data-st="range"]')?.addEventListener('change', (event) => {
         state.range = clean(event.target.value);
@@ -934,15 +912,46 @@
 
     // ── Chat ───────────────────────────────────────────────────────────────
 
+    function setChatOpen(open){
+      state.chatOpen = open;
+      localStorage.setItem('fm_stats_chat', open ? '1' : '0');
+      root.querySelector('[data-st="chat"]')?.classList.toggle('st-closed', !open);
+      const toggle = root.querySelector('[data-st="chat-toggle"]');
+      toggle?.classList.toggle('primary', !open);
+      toggle?.setAttribute('aria-pressed', String(open));
+      if (open) ensureChatThread();
+      else if (state.chat.menuOpen) { state.chat.menuOpen = false; renderChat(); }
+    }
+
     function welcomeMessage(){
       const view = activeView();
-      return {
-        role: 'assistant',
-        content: view
-          ? `Hi! I'm your stats assistant. Ask me anything — "how many leads did we get last month?", "who sold the most this quarter?" — or tell me to change the "${view.title}" dashboard and I'll do it.`
-          : `Hi! I'm your stats assistant. Ask me anything about your numbers, or ask me to build you a dashboard.`,
-        data: { welcome: true }
-      };
+      const hi = `Hi! I'm your stats assistant.`;
+      const hint = view
+        ? `Ask me anything about your numbers, or tell me to change the “${view.title}” view and I'll do it.`
+        : `Ask me anything about your numbers, or ask me to build you a dashboard.`;
+      return { role: 'assistant', content: `${hi} ${hint}`, data: { welcome: true, hi, hint } };
+    }
+
+    // Sample questions under the welcome, like the FirstMate assistant's; one sends it.
+    function sampleQuestions(){
+      const view = activeView();
+      return [
+        'How many leads did we get last month?',
+        'Who sold the most this quarter?',
+        'Show revenue by salesperson this year as a chart',
+        view ? `Add a close rate card to “${clean(view.title)}”` : 'Build me a dashboard for my sales team'
+      ];
+    }
+
+    // The welcome is the FirstMate assistant's: until the first question, the opener and the samples; then the conversation.
+    function welcomeHtml(message){
+      const data = object(message.data);
+      return `<div class="fma-welcome fma-anim" data-c="welcome">
+        <span class="fma-logo" aria-hidden="true"></span>
+        <div class="hi">${esc(data.hi)}</div>
+        <div class="hint">${esc(data.hint)}</div>
+        <div class="fma-suggests">${sampleQuestions().map((entry) => `<button type="button" class="fma-suggest" data-c="sample">${esc(entry)}</button>`).join('')}</div>
+      </div>`;
     }
 
     function mapThreadMessages(messages){
@@ -1101,16 +1110,16 @@
     }
 
     function messageHtml(message, animate){
-      const anim = animate ? ' st-anim' : '';
-      if (message.role === 'user') return `<div class="st-msg user${anim}">${esc(message.content)}</div>`;
+      const anim = animate ? ' fma-anim' : '';
+      if (message.role === 'user') return `<div class="fma-msg user${anim}">${esc(message.content)}</div>`;
       const data = object(message.data);
       const failed = clean(data.status) === 'failed';
       const reverted = array(data.reverted_views).length > 0;
       const changes = array(data.changes);
-      let html = `<div class="st-msg assistant${anim} ${failed ? 'failed' : ''}">${renderMarkdown(message.content)}`;
+      let html = `<div class="fma-msg assistant${anim}${failed ? ' failed' : ''}">${renderMarkdown(message.content)}`;
       if (failed && reverted) html += `<div class="st-msg-note"><i class="fas fa-rotate-left"></i>${(globalThis.PlatformLanguage?.htmlText("stats","m_949b863139b69d"," Changes were rolled back") ?? " Changes were rolled back")}</div>`;
       if (!failed && changes.length) {
-        html += `<div class="st-msg-changes"><strong>${(globalThis.PlatformLanguage?.htmlText("stats","m_c46a636ed38aee","What changed") ?? "What changed")}</strong>${String(changes.map((change) => `<div><i class="fas fa-check" style="color:#12b76a;font-size:10px;"></i><span>${esc(change)}</span></div>`).join(''))}</div>`;
+        html += `<div class="fma-msg-changes"><div class="label">${(globalThis.PlatformLanguage?.htmlText("stats","m_c46a636ed38aee","What changed") ?? "What changed")}</div>${String(changes.map((change) => `<div class="row"><i class="fas fa-check" style="color:#12b76a;font-size:10px;"></i><span>${esc(change)}</span></div>`).join(''))}</div>`;
       }
       html += `</div>`;
       html += window.FirstMateWidgets?.presentationHtml?.(data.renders) || '';
@@ -1125,12 +1134,15 @@
     function renderChat(){
       const chat = root.querySelector('[data-st="chat"]');
       if (!chat) return;
+      window.PlatformAssistant?.injectStyles?.();
       const view = activeView();
       const history = state.chat.mode === 'history';
       const focusTitle = viewTitleFor(state.chat.viewId) || (view ? clean(view.title) : '');
-      const hasConversation = state.chat.threadId && state.chat.messages.some((message) => message.role === 'user');
+      const asked = state.chat.messages.some((message) => message.role === 'user');
+      const hasConversation = state.chat.threadId && asked;
+      const shown = state.chat.messages.filter((message) => asked ? !object(message.data).welcome : true);
       const body = history
-        ? `<div class="st-chat-msgs" data-c="msgs" style="gap:8px;">
+        ? `<div class="fma-msgs" data-c="msgs" style="gap:8px;">
             <div class="st-history-head">${(globalThis.PlatformLanguage?.htmlText("stats","m_6cd0ffdbdacd6f","Past conversations") ?? "Past conversations")}</div>
             ${String(state.chat.threads.length ? state.chat.threads.map((thread) => {
               const item = object(thread);
@@ -1141,35 +1153,44 @@
               </div>`;
             }).join('') : `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_872b5ed945ab78","No conversations yet") ?? "No conversations yet")}</div>`)}
           </div>`
-        : `<div class="st-chat-msgs" data-c="msgs">
-            ${String(state.chat.messages.map((message, index) => messageHtml(message, index === state.chat.messages.length - 1)).join(''))}
-            ${String(state.chat.sending ? `<div class="st-pending st-anim"><span>${(globalThis.PlatformLanguage?.htmlText("stats","m_d8d206799cb842","Working on it") ?? "Working on it")}</span><span class="dots"><span>•</span><span>•</span><span>•</span></span></div>` : '')}
+        : `<div class="fma-msgs" data-c="msgs">
+            ${String(shown.map((message, index) => object(message.data).welcome ? welcomeHtml(message) : messageHtml(message, index === shown.length - 1)).join(''))}
+            ${String(state.chat.sending ? `<div class="fma-pending fma-anim"><i class="fas fa-wand-magic-sparkles"></i><span>${(globalThis.PlatformLanguage?.htmlText("stats","m_d8d206799cb842","Working on it") ?? "Working on it")}<span class="dots"><span>.</span><span>.</span><span>.</span></span></span></div>` : '')}
           </div>
-          <div class="st-composer">
-            <textarea data-c="input" rows="3" placeholder="${(globalThis.PlatformLanguage?.htmlText("stats","m_990c63d35bf9fb","Ask about your stats, or describe a dashboard change…") ?? "Ask about your stats, or describe a dashboard change…")}" ${String(state.chat.sending ? 'disabled' : '')}></textarea>
-            <button class="st-btn primary icon" data-c="send" ${String(state.chat.sending ? 'disabled' : '')}><i class="fas fa-paper-plane"></i></button>
+          <div class="fma-composer st-composer" data-fma="composer" data-can-send="true">
+            <div class="fma-compose-shell">
+              <textarea data-c="input" rows="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" placeholder="Ask about your stats…" ${String(state.chat.sending ? 'disabled' : '')}></textarea>
+              <button type="button" class="fma-send" data-c="send" data-st="chat-send" title="Send" aria-label="Send" ${String(state.chat.sending ? 'disabled' : '')}><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
+            </div>
           </div>`;
       const menuItem = (action, icon, label, enabled) =>
         `<button class="st-menu-item ${enabled ? '' : 'disabled'}" data-c="${action}" ${enabled ? '' : `title="Start a conversation first"`}><i class="fas ${icon}"></i>${label}</button>`;
       chat.innerHTML = `
         <div class="st-chat-grip" data-c="grip" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_262ffc4610efbc","Drag to resize") ?? "Drag to resize")}"></div>
-        <div class="st-chat-head">
-          <i class="fas fa-wand-magic-sparkles" style="color:var(--primary-readable, var(--primary, #175cd3));"></i>
-          <span class="title">${(globalThis.PlatformLanguage?.htmlText("stats","m_f5ffc0afa0f574","Stats assistant") ?? "Stats assistant")}<span class="sub">${String(history ? 'Conversation history' : focusTitle ? `Focused on “${esc(focusTitle)}”` : 'General questions')}</span></span>
+        <div class="fma-head">
           ${String(history
-            ? `<button class="st-btn icon" data-c="back" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_74d08a454b2676","Back to conversation") ?? "Back to conversation")}"><i class="fas fa-arrow-left"></i></button>`
-            : `<span class="st-menu">
-                <button class="st-btn icon" data-c="menu" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_a2d1808c7ed0ea","More options") ?? "More options")}"><i class="fas fa-ellipsis-vertical"></i></button>
+            ? `<button type="button" class="fma-icon-btn" data-c="back" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_74d08a454b2676","Back to conversation") ?? "Back to conversation")}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>`
+            : `<button type="button" class="fma-icon-btn" data-c="history" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_6cd0ffdbdacd6f","Past conversations") ?? "Past conversations")}"><i class="fas fa-bars-staggered" aria-hidden="true"></i></button>`)}
+          <div class="st-chat-id"><span class="fma-logo" aria-hidden="true"></span><span class="title">${(globalThis.PlatformLanguage?.htmlText("stats","m_f5ffc0afa0f574","Stats assistant") ?? "Stats assistant")}<span class="sub">${String(history ? 'Conversation history' : focusTitle ? `Focused on “${esc(focusTitle)}”` : 'General questions')}</span></span></div>
+          ${String(history ? '' : `<span class="st-menu">
+                <button type="button" class="fma-icon-btn ghost" data-c="menu" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_a2d1808c7ed0ea","More options") ?? "More options")}"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>
                 ${state.chat.menuOpen ? `<div class="st-menu-pop">
                   ${menuItem('share', 'fa-link', 'Copy share link', hasConversation)}
                   ${menuItem('export', 'fa-download', 'Export as Markdown', hasConversation)}
-                  ${menuItem('history', 'fa-clock-rotate-left', 'Past conversations', true)}
                 </div>` : ''}
               </span>
-              <button class="st-btn icon" data-c="new" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_84e4d3109d655d","New conversation") ?? "New conversation")}"><i class="fas fa-plus"></i></button>`)}
-          <button class="st-btn icon" data-c="close" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button>
+              <button type="button" class="fma-icon-btn ghost" data-c="new" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_84e4d3109d655d","New conversation") ?? "New conversation")}"><i class="fas fa-plus" aria-hidden="true"></i></button>`)}
+          <button type="button" class="fma-icon-btn ghost" data-c="close" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </div>
         ${String(body)}`;
+      // The tab's suggested questions above the composer, as on the FirstMate assistant: attached once, the same strip
+      // put back after every redraw (the history list has no composer).
+      const shell = chat.querySelector('.fma-compose-shell');
+      if (shell && state.faqs) shell.before(state.faqs.el);
+      else if (shell && window.FirstMateGuides?.attachAssistant) {
+        const handle = window.FirstMateGuides.attachAssistant(chat, { ask: (text) => askSample(text) });
+        if (handle) state.faqs = { handle, el: chat.querySelector('.gx-faqs-wrap') };
+      }
       const msgs = chat.querySelector('[data-c="msgs"]');
       if (msgs && !history) msgs.scrollTop = msgs.scrollHeight;
       const grip = chat.querySelector('[data-c="grip"]');
@@ -1233,14 +1254,30 @@
         renderChat();
       });
       const input = chat.querySelector('[data-c="input"]');
+      // Every way of asking presses Send, so the tour's "Try it out" step (which waits on Send) sees it.
+      const send = chat.querySelector('[data-c="send"]');
       input?.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault();
-          sendMessage();
+          send?.click();
         }
       });
-      chat.querySelector('[data-c="send"]')?.addEventListener('click', sendMessage);
+      input?.addEventListener('input', () => {
+        input.style.height = '';
+        input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+        input.style.overflowY = input.scrollHeight > 160 ? 'auto' : 'hidden';
+      });
+      chat.querySelectorAll('[data-c="sample"]').forEach((button) => button.addEventListener('click', () => askSample(button.textContent)));
+      send?.addEventListener('click', sendMessage);
       if (!state.chat.sending) input?.focus();
+    }
+
+    function askSample(text){
+      const chat = root.querySelector('[data-st="chat"]');
+      const input = chat?.querySelector('[data-c="input"]');
+      if (!input || state.chat.sending) return;
+      input.value = clean(text);
+      chat.querySelector('[data-c="send"]')?.click();
     }
 
     async function sendMessage(){
@@ -1323,6 +1360,9 @@
       root.querySelector('[data-st="view-pick"]')?.focus?.();
     };
     document.addEventListener('keydown', onKeyDown, true);
+    // The Stats tour shows the assistant tray and ends in it ("Try it out"), so the tray opens when the tour plays.
+    const onGuidePlaying = (event) => { if (clean(event?.detail?.id) === 'stats.tab_tutorial' && !state.chatOpen) setChatOpen(true); };
+    window.addEventListener('fm:guides:playing', onGuidePlaying);
 
     state.active = true;
     reloadAll().then(() => {
@@ -1346,7 +1386,9 @@
         refreshEvents.forEach((name) => window.removeEventListener(name, onExternalRefresh));
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onKeyDown, true);
+        window.removeEventListener('fm:guides:playing', onGuidePlaying);
         closeModal();
+        state.faqs?.handle?.destroy?.();
         root.innerHTML = '';
       },
       setActive(active){
