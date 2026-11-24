@@ -43,6 +43,13 @@ const css = `
 .gxl-goes{display:flex;flex-wrap:wrap;gap:6px}
 .gxl-goes span{font-size:12px;font-weight:750;padding:3px 9px;border-radius:999px;background:#f2f4f7;color:#344054}
 .gxl-goes span.out{color:#fff}
+.gxl-pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.gxl-page{border:1px solid #e4e7ec;border-radius:14px;padding:14px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.gxl-page h4{margin:0 0 2px;font-size:14px;font-weight:900;display:flex;align-items:center;gap:8px}
+.gxl-page h4 span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#f2f4f7;color:#475467;font-size:11px}
+.gxl-q{display:flex;flex-direction:column;gap:1px;font-weight:700;color:#344054;line-height:1.35}
+.gxl-q small{color:#98a2b3;font-weight:650;font-size:11.5px}
+.gxs:has(.gxl-form-preview) [data-gxs=skip]{display:none!important}
 .gxl-try{border:1px dashed #d0d5dd;border-radius:14px;padding:14px}
 .gxl-menu{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px;align-items:start}
 .gxl-mock{border-radius:14px;background:#f8fafc;border:1px solid #e4e7ec;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -193,8 +200,24 @@ export function mount(el, ctx){
     });
     return load('flow-player.js', 'FirstMateFlows').then(() => Promise.all([load('flow-editor.js', 'FirstMateFlowEditor'), load('flow-script-editor.js', 'FirstMateFlowScriptEditor')]));
   }
+  /**
+   * No script: the questions are already saved for them, so this is only a look at them, page by page. Nothing to
+   * edit here (they can in CRM settings › Flows), no tutorial, no skip.
+   */
+  function drawFormPreview(flow){
+    const heading = el.closest('.gxs-step')?.querySelector('.gxs-titlebar h2');
+    const copy = heading?.querySelector('.gx-copy');
+    if (copy) { copy.removeAttribute('data-gx-copy'); copy.textContent = L('gx_leads_questions_title', 'New lead questions'); }
+    const kinds = { text: 'Short answer', paragraph: 'Longer answer', number: 'Number', money: 'Amount', select: 'Pick one', multi: 'Pick any', yes_no: 'Yes or no', date: 'Date', phone: 'Phone', email: 'Email', address: 'Address' };
+    const pages = array(flow.steps).filter((step) => array(step.blocks).some((block) => block.kind === 'ask'));
+    const last = array(flow.steps).find((step) => array(step.blocks).some((block) => block.kind === 'choice'));
+    el.innerHTML = `<div class="gxl gxl-form-preview"><p class="gxl-lead">${T('form_preview_lead', 'Here’s what you’ll fill in for each new lead. Change it any time in CRM settings › Flows.')}</p>
+      <div class="gxl-pages">${pages.map((step, index) => `<div class="gxl-page"><h4><span>${index + 1}</span>${esc(step.title)}</h4>${array(step.blocks).filter((block) => block.kind === 'ask').map((block) => `<div class="gxl-q">${esc(block.label)}<small>${esc(L(`gx_leads_kind_${block.input}`, kinds[block.input] || block.input))}</small></div>`).join('')}</div>`).join('')}
+      ${last ? `<div class="gxl-page"><h4><span>${pages.length + 1}</span>${esc(last.title)}</h4><div class="gxl-goes">${array(array(last.blocks).find((block) => block.kind === 'choice')?.options).map((option) => `<span>${esc(option.label)}</span>`).join('')}</div></div>` : ''}</div></div>`;
+  }
   function drawScript(){
     const flow = object(state.definition);
+    if (flow.steps && flow.kind !== 'call' && object(flow.metadata).style === 'form') return drawFormPreview(flow);
     if (!flow.steps) { el.innerHTML = `<div class="gxl"><p class="gxl-lead">${T('script_none', 'You treat new leads like any project, so there’s no script to set up.')}</p></div>`; return; }
     // The script editor (a prototype beside the map editor): the flow as the script itself, in the wide sheet. What the
     // step is about is its title's tooltip, so nothing above the editor takes height.
