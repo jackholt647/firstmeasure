@@ -373,6 +373,7 @@ test('a nested setup retains the page lock and returns to the same checklist',as
     assert.equal(await page.locator('[data-gx-setup=queued]').count(),0,'unrelated guides stay queued while parent holds the lock');
     assert.equal(await page.locator('.gxs:not([hidden])').count(),1);
     assert.deepEqual(await shown(),['parent'],'the parent takes the sheet back');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('[data-gx-setup=parent] .gxs-sheet')).animationName),'none','shown again, it does not rise again');
     await page.locator('#finish').click();
     await page.waitForSelector('[data-gx-setup=queued]');
   }finally{await browser.close();}

@@ -595,7 +595,8 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
           async runGuide(id,options={}){
             const hide=!options.keepVisible; let taken=false;
             const take=()=>{ if(taken||closed)return; taken=true; host.hidden=true; host.inert=true; };
-            const give=(rect)=>{ if(!taken)return; taken=false; if(closed)return; host.hidden=false; host.inert=false; resumeFrom(rect); };
+            // Shown again, the sheet does not rise again as if new (a display change replays its CSS animations).
+            const give=(rect)=>{ if(!taken)return; taken=false; if(closed)return; host.classList.add('gxs-continued'); host.hidden=false; host.inert=false; resumeFrom(rect); };
             const at=hide&&!container?sheet.getBoundingClientRect():null;
             if(hide&&container)take();
             try{return await ctx.playChild?.(id,{...options,...(container?{container,signal:ctx.options?.signal}:{}),...(at?{continues:{width:at.width,height:at.height,take,give}}:{})});}
