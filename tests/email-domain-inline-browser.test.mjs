@@ -24,10 +24,11 @@ const STUBS = `
   window.__APP = { userOrgId: 'org_1', userId: 'user_1' };
   window.__calls = [];
   window.__domains = [];
+  window.__dnsHost = { id: 'godaddy', name: 'GoDaddy', url: 'https://dcc.godaddy.com/control/portfolio/acmeroofing.com/settings?tab=dns', nameservers: ['ns1.domaincontrol.com'] };
   window.__stubDomains = {
     config: async () => ({ configured: true, encryption_configured: true, billing_enabled: false }),
     list: async () => ({ domains: window.__domains }),
-    connect: async (orgId, domain) => { window.__calls.push(['connect', domain]); return { registration: { domain, acquisition_type: 'existing', status: 'dns_verification_pending', verification: { host: '_firstmate-verification.' + domain, value: 'token123' } } }; },
+    connect: async (orgId, domain) => { window.__calls.push(['connect', domain]); return { registration: { domain, acquisition_type: 'existing', status: 'dns_verification_pending', verification: { host: '_firstmate-verification.' + domain, value: 'token123' }, dns_host: window.__dnsHost } }; },
     attachResources: async (orgId, domain, body) => { window.__calls.push(['attach', domain, body.default_email_local_part]); return { registration: { domain, status: 'active' } }; },
   };
   window.DomainsAPI = window.__stubDomains;
@@ -90,8 +91,17 @@ test('connecting your own domain is more pages of the setup: no rail or subtitle
     assert.equal(verify.title, 'Verify the domain');
     assert.equal(verify.depth, 2);
     assert.equal(verify.chrome, 0);
-    assert.equal(verify.tips.length, 1);
-    assert.match(await page.locator('#step .dm-summary').textContent(), /_firstmate-verification\.acmeroofing\.com.*token123/);
+    // GP-210: the steps for the domain's DNS host (GoDaddy here), a link to its DNS page, and copyable values named as
+    // GoDaddy names its fields; the record's name without the domain GoDaddy adds itself (the full one in a tooltip).
+    assert.equal(verify.tips.length, 2);
+    assert.match(await page.locator('#step .dm-label').textContent(), /Add this TXT record at GoDaddy/);
+    assert.equal(await page.locator('#step .dm-guide li').count(), 3);
+    assert.equal(await page.locator('#step .dm-guide a').getAttribute('href'), 'https://dcc.godaddy.com/control/portfolio/acmeroofing.com/settings?tab=dns');
+    assert.match(await page.locator('#step .dm-guide').textContent(), /Add New Record/);
+    assert.deepEqual(await page.locator('#step .dm-summary [data-copy]').evaluateAll((nodes) => nodes.map((node) => node.dataset.copy)), ['_firstmate-verification', 'token123']);
+    assert.match(await page.locator('#step .dm-summary').textContent(), /Name_firstmate-verification\s+Valuetoken123/);
+    assert.ok(verify.tips.some((text) => text.includes('_firstmate-verification.acmeroofing.com')));
+    assert.equal(await page.locator('#step [data-fm-actions] [data-resend]').count(), 0, 'values are copied from their rows');
     assert.deepEqual(await page.evaluate(() => window.__calls), [['connect', 'acmeroofing.com']]);
 
     // Back walks its pages, then out of it, as the phone's back does.
@@ -101,6 +111,28 @@ test('connecting your own domain is more pages of the setup: no rail or subtitle
     assert.equal(await page.evaluate(() => window.__flow.back()), true);
     await page.waitForFunction(() => window.__ended !== null);
     assert.deepEqual(await page.evaluate(() => ({ reason: window.__ended.reason, left: document.querySelectorAll('#step .fm-wizard-inline').length })), { reason: 'back', left: 0 });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a domain whose DNS host is unknown gets general steps and its nameserver (GP-210)', async () => {
+  const { browser, page } = await open({ width: 433, height: 870 });
+  try {
+    await page.evaluate(() => { window.__dnsHost = { id: null, name: '', url: '', nameservers: ['ns1.smallhost.example'] }; });
+    await start(page);
+    await page.waitForSelector('#step input[name="domain"]');
+    await page.fill('#step input[name="domain"]', 'acmeroofing.com');
+    await page.click('#step [data-fm-actions] [data-next]');
+    await page.waitForSelector('#step .dm-guide');
+    assert.match(await page.locator('#step .dm-label').textContent(), /^Add this TXT record$/);
+    const steps = await page.locator('#step .dm-guide li').allTextContents();
+    assert.match(steps[0], /where you bought the domain/);
+    assert.ok((await page.locator('#step .dm-guide .dm-tip').getAttribute('data-fm-tooltip')).includes('ns1.smallhost.example'), 'its nameserver is in a tooltip');
+    assert.match(steps[1], /Add a new TXT record/);
+    assert.equal(await page.locator('#step .dm-guide a').count(), 0);
+    const fits = await page.evaluate(() => document.querySelector('#step .dm-summary').scrollWidth <= document.querySelector('#step .dm-summary').clientWidth);
+    assert.ok(fits, 'the record fits the phone tray');
   } finally {
     await browser.close();
   }

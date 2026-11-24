@@ -180,3 +180,34 @@ test('a new FirstMate Mail inbox leaves a sending domain the default, and a simu
   assert.deepEqual(identities.filter((identity) => identity.is_default).map((identity) => identity.address), ['info@sim-roofing.test']);
   assert.equal((await engine.resolveOrgEmailSender(orgId)).address, 'info@sim-roofing.test');
 });
+
+// GP-210: where a connected domain's DNS is managed, read from its nameservers, so the verify step can say how.
+test('a connected domain names its DNS host from its nameservers, and the verification check follows a move', async () => {
+  const { identifyDnsHost, detectDnsHost } = await import('../domains/dns-host.js');
+  assert.equal(identifyDnsHost(['ns51.domaincontrol.com.', 'NS52.DomainControl.com'])?.id, 'godaddy');
+  assert.equal(identifyDnsHost(['ns-1203.awsdns-22.org', 'ns-61.awsdns-07.com'])?.id, 'route53');
+  assert.equal(identifyDnsHost(['dns1.registrar-servers.com', 'dns2.registrar-servers.com'])?.id, 'namecheap');
+  assert.equal(identifyDnsHost(['ns1.domaincontrol.com', 'abby.ns.cloudflare.com']), null, 'nameservers of two hosts name neither');
+  assert.equal(identifyDnsHost(['ns1.notname.com']), null, 'a suffix matches whole labels only');
+  assert.equal(identifyDnsHost([]), null);
+  const ns = (hosts: string[]) => resolver({ mx: {}, txt: {}, ns: { 'acme.test': hosts } });
+  const assigned = await detectDnsHost('acme.test', { resolver: ns(['abby.ns.cloudflare.com', 'mark.ns.cloudflare.com']), assigned: ['abby.ns.cloudflare.com', 'mark.ns.cloudflare.com'] });
+  assert.equal(assigned.id, 'firstmate', 'the zone FirstMate assigned is not the customer\'s host');
+  const unknown = await detectDnsHost('acme.test', { resolver: ns(['ns2.smallhost.example', 'ns1.smallhost.example']) });
+  assert.deepEqual([unknown.id, unknown.url, unknown.nameservers], [null, '', ['ns1.smallhost.example', 'ns2.smallhost.example']]);
+  const hung = await detectDnsHost('acme.test', { resolver: { resolveNs: () => new Promise<string[]>(() => {}) }, timeoutMs: 20 });
+  assert.deepEqual([hung.id, hung.nameservers], [null, []], 'a lookup that never answers gives up');
+
+  const storage = await import('../platform/storage.js');
+  const domains = await import('../domains/service.js');
+  const orgId = 'org_domain_dns_host';
+  await storage.createOrganization({ id: orgId, name: 'DNS Host Co' });
+  const connected = await domains.connectExistingDomain({ orgId, domain: 'acme.test', actorUserId: 'owner', resolver: ns(['ns51.domaincontrol.com', 'ns52.domaincontrol.com']) });
+  const host = (connected.registration as any).dns_host;
+  assert.equal(host.id, 'godaddy');
+  assert.equal(host.name, 'GoDaddy');
+  assert.match(host.url, /^https:\/\/dcc\.godaddy\.com\/.*acme\.test/);
+  const moved = await domains.refreshDomainVerification(orgId, 'acme.test', { resolver: ns(['abby.ns.cloudflare.com', 'mark.ns.cloudflare.com']) });
+  assert.equal((moved as any).status, 'dns_verification_pending');
+  assert.equal((moved as any).dns_host.id, 'cloudflare');
+});
