@@ -9,7 +9,7 @@ const dir = new URL('../public/libraries/guided-experiences/', import.meta.url);
 const stepsDir = new URL('../public/libraries/setup-steps/', import.meta.url);
 const player = readFileSync(new URL('guided-setup.js', dir), 'utf8');
 // Libraries a setup module uses, not setups themselves.
-const HELPERS = new Set(['guided-experiences.js', 'guided-setup.js', 'guided-announcement.js', 'texting-setup.js', 'supplier-columns.js']);
+const HELPERS = new Set(['guided-experiences.js', 'guided-setup.js', 'guided-announcement.js', 'texting-setup.js', 'supplier-columns.js', 'proposal-setup.js']);
 const flowModules = () => {
   const block = player.slice(player.indexOf('const FLOW_MODULES = {'), player.indexOf('};', player.indexOf('const FLOW_MODULES = {')));
   return [...block.matchAll(/'([a-z-]+)': \{ path: '\.\/([a-z-]+\.js)\?v=[^']+'([^}]*)\}/g)].map(([, id, file, rest]) => ({ id, file, pages: !/pages: false/.test(rest) }));

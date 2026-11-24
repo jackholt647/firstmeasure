@@ -166,7 +166,7 @@ test('the checklist refreshes saved completion after an optional setup and gener
 
 // FM-607: one proposal setup. The Proposals card opens the Docs tab's document setup already answered for a proposal,
 // at its first proposal question, and a card done anywhere in the app shows its tick.
-test('the Proposals card opens the document setup for a proposal and ticks when proposals are set up elsewhere',async()=>{
+test('the Proposals card opens the shared proposal setup (GP-221) and ticks when proposals are set up elsewhere',async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true});
   try{
     const page=await open(browser);
@@ -181,8 +181,64 @@ test('the Proposals card opens the document setup for a proposal and ticks when 
     assert.equal(await page.locator('[data-setup=proposals] .ops-check').count(),0);
     await page.locator('[data-setup=proposals]').click();
     await page.waitForSelector('[data-setup=proposals] .ops-check');
-    assert.deepEqual(await page.evaluate(()=>guideCalls),[{id:'documents.setup',options:{selections:{document_kind:'proposal'},start:'presentation'}}]);
+    // The one proposal setup the Docs tab and Create a proposal play: at its first proposal question, whatever the card names.
+    assert.equal(await page.evaluate(()=>JSON.stringify(guideCalls)),JSON.stringify([{id:'documents.setup',options:{replay:true,start:'proposal_kinds',selections:{document_kind:'proposal'}}}]));
     assert.deepEqual(await page.evaluate(()=>activations),['/organizations/org1/app-offers/project.docs/start'],'Docs is started before its setup');
+  }finally{await browser.close();}
+});
+
+// GP-221: Create a proposal runs the proposal setup the Docs tab runs before a first proposal (proposal-setup.js): the
+// document setup at its proposal questions, in this sheet's place, then on to the proposal; set up, straight on.
+async function proposalSetupStep(page,{templates=[],status='completed',listed=true}={}){
+  await page.evaluate(({templates,status,listed})=>{
+    window.guideCalls=[];window.backs=0;
+    window.FirstMateGuides={experience:id=>listed&&id==='documents.setup'?{id}:null};
+    window.DocumentsAPI={templates:{list:async()=>({templates})}};
+    const ctx={...widgetContext,back:()=>{backs++;},runGuide:async(id,options)=>{guideCalls.push({id,options});return {status};}};
+    operations.mountWidget('operations-proposal-setup',document.getElementById('host'),ctx);
+  },{templates,status,listed});
+}
+test('Create a proposal plays the proposal setup first, then goes on to the proposal (GP-221)',async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try{
+    const page=await open(browser,'proposal');
+    // Only library copies and an upload: proposals are not set up yet.
+    await proposalSetupStep(page,{templates:[{id:'tpl_lib',document_type:'proposal',metadata:{preset:true}},{id:'tpl_up',document_type:'proposal',metadata:{intake:'upload'}}]});
+    await page.waitForFunction(()=>advanced===1);
+    assert.equal(await page.evaluate(()=>JSON.stringify(guideCalls)),JSON.stringify([{id:'documents.setup',options:{replay:true,start:'proposal_kinds',selections:{document_kind:'proposal'}}}]));
+    assert.equal(await page.evaluate(()=>selections.operations_proposal_setup),true);
+    // Back from the proposal passes this step the other way, without asking again.
+    await proposalSetupStep(page);
+    await page.waitForFunction(()=>backs===1);
+    assert.equal(await page.evaluate(()=>guideCalls.length),0);
+  }finally{await browser.close();}
+});
+test('set up proposals, someone who may not run the setup, and the quick scope go straight on (GP-221)',async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try{
+    for(const [path,options] of [['proposal',{templates:[{id:'tpl_setup_proposal',document_type:'proposal',metadata:{}}]}],['proposal',{listed:false}],['scope',{}]]){
+      const page=await open(browser,path);
+      await proposalSetupStep(page,options);
+      await page.waitForFunction(()=>advanced===1);
+      assert.equal(await page.evaluate(()=>guideCalls.length),0,path);
+      await page.close();
+    }
+  }finally{await browser.close();}
+});
+test('Back out of the proposal setup returns to the choice; closed, the step asks for it again (GP-221)',async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try{
+    let page=await open(browser,'proposal');
+    await proposalSetupStep(page,{status:'back'});
+    await page.waitForFunction(()=>backs===1);
+    assert.equal(await page.evaluate(()=>advanced),0);
+    await page.close();
+    page=await open(browser,'proposal');
+    await proposalSetupStep(page,{status:'dismissed'});
+    await page.waitForSelector('[data-proposal-setup]');
+    assert.equal(await page.evaluate(()=>advanced),0);
+    await page.locator('[data-proposal-setup]').click();
+    await page.waitForFunction(()=>guideCalls.length===2);
   }finally{await browser.close();}
 });
 
