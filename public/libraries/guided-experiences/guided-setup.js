@@ -38,8 +38,10 @@
        --gxs-n, how many there are; each choice is a .gxs-choice holding its .gxs-choice-icon, its .gxs-choice-text (a
        title and a line) and its .gxs-choice-tick. A desktop shows tall, near-square tiles side by side, evenly spaced
        (the room either side is the gap), narrower and shorter the more there are; a phone shows full-width rectangles,
-       one above the other, sharing the sheet's height evenly. The setup keeps its own border, colours and ticked look. */
-    .gxs-choices{--gxs-n:2;--gxs-gap:calc(10px + 24px / var(--gxs-n));display:grid;grid-template-columns:repeat(var(--gxs-n),minmax(0,calc(130px + 320px / var(--gxs-n))));justify-content:space-evenly;gap:var(--gxs-gap);padding:30px var(--gxs-gap) 8px}
+       one above the other, sharing the sheet's height evenly. The setup keeps its own border, colours and ticked look.
+       The row has as much room under it as over it (GP-220): above is the intro's 14px and the row's top, below the
+       row's bottom and the step's 24px, so the tiles never sit tight on the footer or the sheet's edge. */
+    .gxs-choices{--gxs-n:2;--gxs-gap:calc(10px + 24px / var(--gxs-n));display:grid;grid-template-columns:repeat(var(--gxs-n),minmax(0,calc(130px + 320px / var(--gxs-n))));justify-content:space-evenly;gap:var(--gxs-gap);padding:24px var(--gxs-gap) 16px}
     .gxs-choices>.gxs-choice{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:16px;min-width:0;min-height:calc(170px + 160px / var(--gxs-n));padding:46px 22px 30px;text-align:center}
     .gxs-choices>.gxs-choice>.gxs-choice-icon{flex:none;width:64px;height:64px;margin:0;border-radius:18px;display:grid;place-items:center;font-size:27px}
     .gxs-choices>.gxs-choice>.gxs-choice-text{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
