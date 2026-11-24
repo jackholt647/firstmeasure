@@ -951,11 +951,18 @@ window.PlatformCommerce.onReady(async function(){
     #rOverlay .r-details-tray .r-scroll>*{flex:none}
     #rOverlay .r-details-tray .r-scroll>.r-tray-measurements{flex:1 1 0;min-height:max-content;display:flex;flex-direction:column;margin-bottom:10px}
     .r-tray-measure-root{position:relative;display:flex;flex-direction:column;flex:1 1 0;height:auto;min-height:280px;border:1px solid #eaecf0;border-radius:12px;overflow:hidden;background:#f8fafc}
-    .r-tray-measurements.is-start .r-tray-measure-root{flex:none;height:auto;min-height:220px;background:#fff}
-    #rOverlay .r-details-tray .r-scroll>.r-tray-measurements.is-start{flex:none}
+    /* The start (order or enter by hand) and a draft's empty state are as tall as their content. Read from what the
+       widget shows, not a class set when it mounted: "Add measurements manually" swaps the start for the editor. */
+    .r-tray-measurements:has([data-scope-measurement-start]:not([hidden]),[data-scope-draft-empty]) .r-tray-measure-root{flex:none;height:auto;min-height:220px;background:#fff}
+    #rOverlay .r-details-tray .r-scroll>.r-tray-measurements:has([data-scope-measurement-start]:not([hidden]),[data-scope-draft-empty]){flex:none}
     .r-tray-measure-root .sw-viewport{position:relative;flex:1;min-height:0;overflow:hidden}
     .r-tray-measure-root .sw-panel{position:absolute;inset:0;overflow:hidden}.r-tray-measure-root .sw-panel[hidden]{display:none}
-    .r-tray-measurements.is-start .sw-viewport{overflow:visible}.r-tray-measurements.is-start [data-scope-measurement-start]{position:relative;inset:auto}
+    .r-tray-measure-root .sw-viewport:has(>[data-scope-measurement-start]:not([hidden])){overflow:visible}.r-tray-measure-root [data-scope-measurement-start]{position:relative;inset:auto}
+    /* Measurements entered by hand are part of the tray's column (GP-206): every field is laid out, the box fills the
+       space left below them, and the tray scrolls; no second scroll box inside it. */
+    .r-tray-measure-root:has(>.sw-viewport>.sw-manual:not([hidden])){flex:1 0 auto}
+    .r-tray-measure-root .sw-viewport:has(>.sw-manual:not([hidden])){flex:1 0 auto;display:flex;flex-direction:column;overflow:visible}
+    .r-tray-measure-root .sw-viewport>.sw-panel.sw-manual{position:relative;inset:auto;flex:1 0 auto;overflow:visible}
     .r-tray-measure-root .sw-viewport>.sw-panel.fm-widget{position:absolute;inset:0;height:100%;min-height:0;aspect-ratio:auto}
     .r-tray-measure-root .sw-doc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:#667085;font-size:12px}
     .r-tray-measure-root .sw-doc-empty i{font-size:24px;color:#c0c8d4}.r-tray-measure-root .sw-doc-empty strong{font-size:13px;color:#475467}
@@ -5202,8 +5209,6 @@ window.PlatformCommerce.onReady(async function(){
           reportPending:reportOrderIsActivelyPending(),onOrderMeasurements:()=>startMeasurementOrder(),
           widgetContext:{surface:'project',target:{scope:'project',organizationId:orgId,projectId},...(publishedData?{}:{read:async()=>({status:'missing',message:''})})},
           measurementOverrides:trayMeasurements.overrides,onMeasurementChange:(name,value)=>{trayMeasurements.overrides={...trayMeasurements.overrides,[name]:value};}});
-        const startShown=!!root.querySelector('[data-scope-measurement-start]:not([hidden])') || !!root.querySelector('[data-scope-draft-empty]');
-        section.classList.toggle('is-start',startShown);
       };
       // Until the project's first read finishes, the widget is a skeleton, not an empty or "no report" state.
       if(loadDocs && !trayMeasurements.loadedAt)mount(false);
