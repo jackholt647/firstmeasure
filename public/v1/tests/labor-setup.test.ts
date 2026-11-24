@@ -182,3 +182,28 @@ test("a piece rate is one rate for each pitch range with bonuses on top, read ba
   const kept = await run([{ ref: done.value.assignees[0].ref, kind: "resource_group", name: "Pitch crew", pay: { method: "per_measurement", items } }], "pitch-3");
   assert.equal(kept.value.assignees[0].pay, "kept");
 });
+
+test("someone put in a crew who has not joined yet starts as a Crew Member with the crew's apps, not every app (GP-188)", async () => {
+  const CREW = "org_labor_invites";
+  const s = await import("../platform/storage.js");
+  await s.createOrganization({ id: CREW, name: "Labor Setup Invites" });
+  await enableExpandedPlatformFixture(CREW, flags);
+  const { invokeAction } = await import("../platform/publication/actions.js"), { userPublicationContext } = await import("../platform/publication/context.js");
+  const target = { scope: "organization" as const, organizationId: CREW };
+  const run = (action: string, input: unknown, key: string) => invokeAction(userPublicationContext(owner(CREW), { mode: "command" }), { action, target }, input, { idempotencyKey: key }) as Promise<any>;
+  const newcomer = (await run("workforce.users.add", { name: "Franklin", email: "franklin@example.com" }, "add-franklin")).value.user.id;
+  // Someone who has joined keeps the roles the organization gave them, crew or not.
+  const joined = (await s.upsertDocument(CREW, "users", { data: { name: "Mia Manager", email: "mia@example.com", status: "active", access_role_ids: ["manager"] } })).id;
+  const access = await import("../workforce/access.js");
+  const profile = async (userId: string) => access.resolveAccessProfile(CREW, await s.readDocument(CREW, "users", userId));
+  assert.ok(!(await profile(newcomer)).access_role_ids.includes("crew_member"), "added from People's way: no crew role yet");
+
+  await run("labor.setup.apply", { assignees: [{ kind: "resource_group", name: "North crew", member_user_ids: [newcomer, joined], apps: { "portal.crew_payouts": { visible: false }, "portal.crew_schedule": { visible: true } } }] }, "crew-invites");
+  const invited = await profile(newcomer);
+  assert.deepEqual(invited.access_role_ids, ["crew_member"]);
+  const shown = (id: string) => invited.app_entitlements_by_id[id]?.allowed === true;
+  assert.ok(shown("portal.crew_overview") && shown("portal.crew_schedule"), "their Today and schedule");
+  assert.ok(!shown("portal.crew_payouts"), "an app the setup turned off stays off");
+  for (const office of ["portal.viewer", "portal.crm", "portal.company_settings", "portal.scheduling", "portal.stats"]) assert.ok(!shown(office), `${office} is not a crew app`);
+  assert.deepEqual((await profile(joined)).access_role_ids, ["manager"], "someone who has joined is left alone");
+});

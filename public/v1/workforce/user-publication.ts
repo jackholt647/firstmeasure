@@ -11,7 +11,8 @@ import { env } from "../src/config/env.js";
  * where they are needed (the workforce setup's "New crew member" and its invite to the crew app). They run the same
  * writers as People's Invite and Resend invitation (`createPlatformOrgUser`, `sendPlatformOrgUserInvite`), as the
  * person, with People's permission and branch rules. A person added here starts as People adds one (viewer, invited)
- * and is not emailed until they are invited; joining a group gives them that group type's roles.
+ * and is not emailed until they are invited; joining a group gives them that group type's roles, and the setup that
+ * added them gives them the roles of the work it added them for (`startInvitedPeopleAs`, GP-188).
  */
 const text = (value: unknown) => String(value ?? "").trim();
 const PEOPLE = "manage_company_users|manage_users";
@@ -23,6 +24,44 @@ const addInput = z.object({
 const inviteInput = z.object({ user_ids: z.array(z.string().trim().min(1).max(200)).min(1).max(100) }).strict();
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none" }) as Record<string, unknown>;
 const person = (document: Record<string, unknown>) => { const data = (document.data || {}) as Record<string, unknown>; return { id: text(document.id), name: text(data.name) || text(data.email), email: text(data.email).toLowerCase(), status: text(data.status) || "active" }; };
+
+/**
+ * What a setup brings someone in as (GP-188): a person a setup puts somewhere (a crew, the Sales department) who has not
+ * joined yet starts with the roles for it instead of the starting one People gives (none, or Viewer), so they see the
+ * apps of that work and not every app. Someone who has joined is left alone: their roles are the organization's to
+ * set. Other roles they were given are kept, and only roles the organization has active, whose apps it has on (a
+ * factory role's capability requirements), are given; with none of those, nothing changes. Returns who changed.
+ */
+const STARTING_ROLE_IDS = new Set(["viewer"]);
+export async function startInvitedPeopleAs(orgId: string, userIds: string[], roleIds: string[]) {
+  const ids = [...new Set(userIds.map(text).filter(Boolean))];
+  if (!ids.length || !roleIds.length) return [];
+  const access = await import("./access.js");
+  const { isCapabilityEnabled } = await import("../platform/capabilities.js");
+  const active = new Set((await access.listAccessRoles(orgId)).map((role) => text(role.id)));
+  const factory = new Map(access.factoryPersonaDefinitions().map((definition) => [definition.id, definition.capability_requirements]));
+  const wanted: string[] = [];
+  for (const roleId of [...new Set(roleIds.map(text))]) {
+    if (!active.has(roleId)) continue;
+    const requires = factory.get(roleId) || [];
+    if ((await Promise.all(requires.map((key) => isCapabilityEnabled(orgId, key)))).every(Boolean)) wanted.push(roleId);
+  }
+  if (!wanted.length) return [];
+  const { upsertDocument } = await import("../platform/storage.js");
+  const changed: { user_id: string; role_ids: string[] }[] = [];
+  for (const userId of ids) {
+    const document = await readDocument(orgId, "users", userId).catch(() => null);
+    if (!document) continue;
+    const data = (document.data || {}) as Record<string, unknown>;
+    if (!["invited", "pending"].includes(text(data.status))) continue;
+    const current = (await access.resolveAccessProfile(orgId, document)).access_role_ids.map(text);
+    const next = [...new Set([...current.filter((roleId) => !STARTING_ROLE_IDS.has(roleId)), ...wanted])];
+    if (next.length === current.length && next.every((roleId) => current.includes(roleId))) continue;
+    await upsertDocument(orgId, "users", { id: userId, data: { access_role_ids: next } }, { replace: false });
+    changed.push({ user_id: userId, role_ids: next });
+  }
+  return changed;
+}
 
 let registered = false;
 export function registerWorkforceUserPublication() {

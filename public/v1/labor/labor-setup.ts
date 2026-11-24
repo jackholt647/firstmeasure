@@ -11,7 +11,9 @@ import type { PublicationContext } from "../platform/publication/contracts.js";
 import { backendImplementationDigest } from "../platform/publication/implementation.js";
 import { listMeasurementDefinitions, listMeasurementSchemas, measurementBase } from "../platform/publication/measurement-schemas.js";
 import { createOrganizationConnection, listOrganizationConnections } from "../connections/storage.js";
-import { createResourceGroup, listResourceGroups, patchResourceGroup, putResourceGroupMember, readResourceGroup, readWorkforceConfiguration } from "../workforce/storage.js";
+import { createResourceGroup, listResourceGroups, patchResourceGroup, putResourceGroupMember, readResourceGroup, readWorkforceConfiguration, readWorkforceDefinitions } from "../workforce/storage.js";
+import { DEFAULT_ACCESS_ROLE_IDS } from "../workforce/access.js";
+import { startInvitedPeopleAs } from "../workforce/user-publication.js";
 import { listDocuments } from "../platform/storage.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { WORKFORCES, industrySetsFor } from "../company-profile/catalog.js";
@@ -356,9 +358,17 @@ export async function applyLaborSetup(ctx: PublicationContext, value: unknown) {
   const added = [...new Set(input.assignees.flatMap((entry) => entry.service_ids || []))].filter((id) => !offered.includes(id));
   if (added.length) await invokeAction(command, { action: "company-profile.save", target }, { services: [...offered, ...added] }, { idempotencyKey: `labor-setup:profile-services:${[...offered, ...added].join(",")}:${Date.now()}` });
   const results: { ref: { type: string; id: string }; name: string; kind: string; created: boolean; pay: "saved" | "kept" | "none"; service_ids?: string[]; members?: number; lead_user_id?: string }[] = [];
+  // Someone put in a crew who has not joined yet starts as a member of it (GP-188): the crew type's roles, or Crew
+  // Member when the type gives none, so they see the crew's apps and not every app.
+  const kinds = (await readWorkforceDefinitions(orgId)).resource_group_kinds;
+  const crewRoles = (kindId: string) => { const roles = (kinds.find((kind) => text(kind.id) === kindId)?.member_role_ids || []) as string[]; return roles.length ? roles : [DEFAULT_ACCESS_ROLE_IDS.crew_member]; };
   for (const entry of input.assignees) {
     let ref = entry.ref;
     let created = false;
+    if (entry.kind === "resource_group" && entry.member_user_ids?.length) {
+      const existing = ref ? groups.find((row) => text(row.id) === ref!.id) : groups.find((row) => text(row.name).toLowerCase() === entry.name.toLowerCase());
+      await startInvitedPeopleAs(orgId, entry.member_user_ids, crewRoles(entry.type_id || text(existing?.kind_id) || "crew"));
+    }
     // A new one, unless one of that kind already has the name (a draft saved before a pay sheet upload, saved again).
     if (!ref) {
       const same = (entry.kind === "resource_group" ? groups : companies).find((row) => text(row.name).toLowerCase() === entry.name.toLowerCase());

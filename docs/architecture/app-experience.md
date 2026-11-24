@@ -79,6 +79,14 @@ Group types do not hold app settings of their own. A group type gives roles
 on joining (`member_role_ids`), and those roles bring their apps
 ([assignee base](assignee-base.md)).
 
+A person People adds starts with no role (or Viewer), so every app falls back
+to its `default_visible`: every office app. A setup that adds someone for a
+kind of work gives them that work's role while they have not joined yet
+(`startInvitedPeopleAs` in `workforce/user-publication.ts`, GP-188), in place of
+the starting one: the workforce setup the crew type's roles or Crew Member, the
+salesperson setup Salesperson, the team setup Repairman. A role is given only
+where the organization has its apps on; someone who has joined is left alone.
+
 ## The browser
 
 ### Offered apps
