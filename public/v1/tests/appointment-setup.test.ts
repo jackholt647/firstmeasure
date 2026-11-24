@@ -269,3 +269,36 @@ test("an appointment type can turn the on-my-way text off", async () => {
   assert.equal(appointmentConfigurationSchema.parse({}).customer_texts, undefined, "an older type keeps the old behaviour");
   assert.deepEqual(appointmentConfigurationSchema.parse({ customer_texts: {} }).customer_texts, { reminder: false, on_my_way: true });
 });
+
+test("each kind says how it is booked: by the hour at an exact time or in an arrival window, or by the day (GP-177)", async () => {
+  await setup();
+  const { readAppointmentCatalog } = await import("../appointments/planning.js");
+  const saved = await invoke(owner, "appointments.kinds.save", { kinds: [{ id: "sales" }, { id: "roof_repair" }, { id: "roof_installation" }, { id: "delivery" }] }, "kinds-gp177");
+  const timing = (status: any, id: string) => status.kinds.find((entry: any) => entry.id === id).timing;
+  assert.deepEqual(timing(saved, "roof_repair"), { mode: "timed", exact: false, window_minutes: 240, duration_minutes: 60, duration_days: 2 }, "a repair starts with a 4-hour arrival window");
+  assert.deepEqual([timing(saved, "sales").mode, timing(saved, "sales").exact], ["timed", true], "a sales appointment's window is as long as it is: an exact time");
+  assert.deepEqual([timing(saved, "roof_installation").mode, timing(saved, "roof_installation").duration_days], ["days", 1], "an installation is booked by the day");
+  assert.deepEqual([timing(saved, "delivery").window_minutes, timing(saved, "delivery").exact], [240, false]);
+
+  const answer = (id: string, timing?: Record<string, unknown>) => ({ id, reminder: true, on_my_way: true, attendees: ["me"], ...(timing ? { timing } : {}) });
+  const applied = await invoke(owner, "appointments.setup.apply", { appointment_types: [
+    answer("sales", { mode: "timed", exact: false, window_minutes: 120 }),
+    answer("roof_repair", { mode: "timed", exact: true }),
+    answer("roof_installation", { mode: "days", duration_days: 3 }),
+    answer("delivery", { mode: "days" })
+  ] }, "apply-gp177");
+  const byId = new Map((await readAppointmentCatalog(owner)).catalog.presets.map((preset: any) => [preset.id, preset.configuration]));
+  const shape = (id: string) => { const c = byId.get(id)!; return [c.timing_mode, c.window_minutes, c.duration_minutes, c.duration_days]; };
+  assert.deepEqual(shape("sales"), ["timed", 120, 60, 2], "a 2-hour arrival window");
+  assert.deepEqual(shape("roof_repair"), ["timed", 60, 60, 2], "an exact time is a window as long as the appointment");
+  assert.deepEqual(shape("roof_installation"), ["days", 60, 60, 3]);
+  assert.equal(byId.get("delivery")!.timing_mode, "days", "by the day keeps its days when none are given");
+  assert.deepEqual([timing(applied, "sales").exact, timing(applied, "roof_repair").exact, timing(applied, "roof_installation").duration_days], [false, true, 3], "the status reads it back from the types");
+
+  // A kind given without timing keeps how it is booked; a window shorter than the appointment is the appointment's length.
+  await invoke(owner, "appointments.setup.apply", { appointment_types: [answer("sales"), answer("roof_repair", { mode: "timed", exact: false, window_minutes: 30 })] }, "apply-gp177-2");
+  const again = new Map((await readAppointmentCatalog(owner)).catalog.presets.map((preset: any) => [preset.id, preset.configuration]));
+  assert.equal(again.get("sales")!.window_minutes, 120);
+  assert.equal(again.get("roof_repair")!.window_minutes, 60);
+  await assert.rejects(() => invoke(owner, "appointments.setup.apply", { appointment_types: [answer("sales", { mode: "weeks" })] }, "apply-gp177-bad"));
+});
