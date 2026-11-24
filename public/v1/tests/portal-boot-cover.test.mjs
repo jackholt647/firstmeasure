@@ -20,3 +20,13 @@ test('the balance and permissions read runs beside the other boot reads, not aft
  assert.ok(boot.indexOf('readCredits(orgId)')<boot.indexOf('await Promise.all(['),'credits read starts before the boot reads are awaited');
  assert.match(boot,/await refreshCredits\(\{ reads:creditReads \}\)[\s\S]{0,120}classList\.remove\('platform-booting'\)/);
 });
+// GP-200: a failed boot read is retried by itself behind a "still trying" cover, never a billing dead end.
+test('the boot retries the commerce read with backoff and never shows a billing error',()=>{
+ const boot=core.slice(core.indexOf('const BOOT_RETRY_DELAYS='),core.indexOf("document.addEventListener('DOMContentLoaded', async ()=>{"));
+ assert.match(boot,/for\(let attempt=0;;attempt\+\+\)/,'retries until it succeeds');
+ assert.match(boot,/catch\(error\)[\s\S]*showBootCoverSlow\(\)[\s\S]*setTimeout\(wake,/,'a failure says it is taking longer and waits before trying again');
+ assert.match(boot,/addEventListener\('online',wake\)/,'coming back online retries at once');
+ assert.doesNotMatch(core,/showBootCoverProblem|Billing settings could not be loaded/);
+ assert.doesNotMatch(page,/data-state="error"/);
+ assert.doesNotMatch(page,/\[data-state="slow"\] \.fm-boot-bar/,'the bar keeps moving while it retries');
+});
