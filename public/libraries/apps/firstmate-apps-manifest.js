@@ -40,7 +40,7 @@
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
     versionedBundle('photos/feed.js', '20261120-gp127-thumb-size'),
-    versionedBundle('../markup/firstmate-markup.js', '20261124-gp215-viewer-top'),
+    versionedBundle('../markup/firstmate-markup.js', '20261124-gp214-markup-polish'),
     versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
     versionedBundle('../project-trays/activity-presenter.js', '20261012-notes-separation-v1'),
@@ -191,7 +191,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('docs/project.js', '20261119-gp38-document-filter-order')]
+      bundles: [versionedBundle('docs/project.js', '20261124-gp214-cover-markup')]
     },
     {
       id: 'project.documents',
@@ -268,7 +268,7 @@
         versionedBundle('../web-widgets/firstmate-web-widgets.js', '20260728-web-editor-v1'),
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261119-gp96-styles-2'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20260813-modes-in-toolbar'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261124-gp214-markup-styles'),
         versionedBundle('settings/domains.js', '20261124-gp217'),
         versionedBundle('web-editor/app.js', '20260930-app-groups-v1')
       ]
@@ -571,7 +571,7 @@
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
         versionedBundle('photos/feed.js', '20261120-gp127-thumb-size'),
-    versionedBundle('../markup/firstmate-markup.js', '20261124-gp215-viewer-top'),
+    versionedBundle('../markup/firstmate-markup.js', '20261124-gp214-markup-polish'),
     versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
