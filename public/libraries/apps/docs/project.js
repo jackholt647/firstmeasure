@@ -1206,6 +1206,9 @@
 
   let previewCleanup = () => {};
   let pdfPreviewLibrary;
+  // Markup saved on this page, by document id and media id, so a cover redrawn right after a save shows it
+  // even before the saved copy can be read back.
+  const savedCoverMarkup = new Map();
   function loadPdfPreviewLibrary(){
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     return pdfPreviewLibrary ||= new Promise((resolve,reject) => {
@@ -1227,6 +1230,43 @@
     const lookup=typeof options.lookup==='function' ? options.lookup : (id)=>galleryEntries().find(entry=>docId(entry)===id);
     const organization=options.orgId || orgId(), seen=new WeakSet(), queue=[], cleanups=new Map();
     let disposed=false, running=0;
+    const coverProject=(doc)=>options.project || (doc.project && typeof doc.project==='object' ? doc.project : null) || (own ? project() : null);
+    // A PDF's cover shows the markup drawn on its first page in the viewer (GP-214). The page as drawn is kept
+    // so the markup can be drawn again over it when it changes.
+    const paintCoverMarkup=async(node,doc,canvas,pages=null)=>{
+      const lib=window.FirstMateMarkup;
+      if(!lib?.drawMarkupItems || !lib?.loadDocumentMarkupPages)return;
+      const mediaId=firstText(doc.media_id,doc.mediaId);
+      const all=pages || savedCoverMarkup.get(docId(doc)) || (mediaId && savedCoverMarkup.get(`media:${mediaId}`))
+        || await lib.loadDocumentMarkupPages(documentPhoto(doc),{ project:coverProject(doc), orgId:organization });
+      if(disposed || !node.isConnected || !canvas.isConnected)return;
+      const items=Array.isArray(all?.['1']) ? all['1'] : [];
+      if(!items.length && !canvas.__fmCoverBase)return;
+      if(!canvas.__fmCoverBase){
+        const base=document.createElement('canvas');base.width=canvas.width;base.height=canvas.height;
+        base.getContext('2d').drawImage(canvas,0,0);canvas.__fmCoverBase=base;
+      }
+      if(items.length)await lib.markupFontsReady?.();
+      if(disposed || !canvas.isConnected)return;
+      const ctx=canvas.getContext('2d');
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(canvas.__fmCoverBase,0,0);
+      lib.drawMarkupItems(ctx,items,canvas.width,canvas.height,{ refWidth:1000 });
+    };
+    const onMarkupSaved=(event)=>{
+      const detail=event.detail || {};
+      if(detail.id)savedCoverMarkup.set(detail.id,detail.pages || {});
+      if(detail.mediaId)savedCoverMarkup.set(`media:${detail.mediaId}`,detail.pages || {});
+      gallery.querySelectorAll('[data-doc-preview-id]').forEach((node)=>{
+        const doc=lookup(node.dataset.docPreviewId);
+        const canvas=node.querySelector(':scope>canvas');
+        if(!doc || !canvas)return;
+        const mediaId=firstText(doc.media_id,doc.mediaId);
+        if(![detail.id,detail.documentId].includes(docId(doc)) && !(detail.mediaId && detail.mediaId===mediaId))return;
+        paintCoverMarkup(node,doc,canvas,detail.pages || {}).catch(()=>{});
+      });
+    };
+    window.addEventListener('fm:document-markup-saved',onMarkupSaved);
     const release=(node)=>{try{cleanups.get(node)?.();}catch{}cleanups.delete(node);};
     const renderCover=async(node)=>{
       if(disposed || !node.isConnected)return;
@@ -1249,6 +1289,7 @@
           const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
           await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
           if(!disposed && node.isConnected){node.appendChild(canvas);node.classList.add('has-preview');}
+          if(!pdfMedia)await paintCoverMarkup(node,doc,canvas).catch(()=>{});
         } finally {release(node);}
         return;
       }
@@ -1278,7 +1319,7 @@
       gallery.querySelectorAll('[data-doc-preview-id]').forEach(node=>{if(!seen.has(node)){seen.add(node);visible.observe(node);}});
     };
     const mutations=new MutationObserver(scan);mutations.observe(gallery,{childList:true,subtree:true});scan();
-    const dispose=()=>{disposed=true;queue.length=0;visible.disconnect();mutations.disconnect();for(const node of cleanups.keys())release(node);};
+    const dispose=()=>{disposed=true;queue.length=0;visible.disconnect();mutations.disconnect();window.removeEventListener('fm:document-markup-saved',onMarkupSaved);for(const node of cleanups.keys())release(node);};
     if (own) previewCleanup=dispose;
     return dispose;
   }
@@ -1366,7 +1407,7 @@
       onUpload:options.onUpload,
       onDensityChange:(mode) => { try { localStorage.setItem(densityPreferenceKey(), mode); } catch {} }
     });
-    const destroy = mountDocumentPreviews(panel, { gallery, lookup });
+    const destroy = mountDocumentPreviews(panel, { gallery, lookup, project: options.project || null });
     panel.__fmDocPreviews = destroy;
     return { destroy };
   }

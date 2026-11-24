@@ -161,6 +161,16 @@ test('pdf viewer renders, navigates, zooms, saves page-keyed markup and download
     await page.locator('.fm-pdf-mtool[data-act="redo"]').click();
     await page.waitForFunction(() => window.events.saves.at(-1)?.['2']?.length === 1);
     assert.equal(await page.evaluate(() => document.querySelectorAll('.fm-pdf-page[data-page="2"] .fm-photo-markup-path').length), 1);
+    // GP-214: the page's thumbnail shows its markup, and the text controls come from the markup library's own styles
+    // (the viewer's svg rules no longer reach into the formatting bar).
+    await page.waitForFunction(() => {
+      const ink = document.querySelector('.fm-pdf-thumb[data-thumb="2"] .fm-pdf-thumb-ink');
+      if (!ink || !ink.width) return false;
+      const data = ink.getContext('2d').getImageData(0, 0, ink.width, ink.height).data;
+      for (let i = 3; i < data.length; i += 4) if (data[i]) return true;
+      return false;
+    });
+    assert.equal(await page.evaluate(() => !!document.getElementById('fm-markup-layer-style')), true);
 
     // Download: the original bytes, and a copy with the markup drawn into the pages.
     const [plain] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => window.viewer.download({ withMarkup: false }))]);
