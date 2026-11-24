@@ -1934,7 +1934,16 @@ session_write_close();
   <script>
     // Keep a failed bundle or network request recoverable without showing tabs
     // before account permissions have loaded. core.js retries its boot reads by
-    // itself; reloading the whole page stays the person's choice.
+    // itself and reports each step with window.fmBootProgress().
+    //
+    // A request that never answers (a connection starved or left dead, a
+    // server replaced mid-request) cannot be fixed by waiting: the page's own
+    // pending requests are what is stuck, and a reload drops them (GP-202).
+    // So when the boot has not moved for a while, the tab is shown and online,
+    // and the server answers a direct check (or that check is stuck too), the
+    // cover reloads the page by itself, at most once every two minutes per
+    // tab. Nothing is lost: the cover hides the page until the boot is done.
+    // A server that is down is left to core.js's retries and the button.
     (function () {
       var cover = document.getElementById('fmPlatformBootCover');
       if (!cover) return;
@@ -1942,6 +1951,36 @@ session_write_close();
       setTimeout(function () {
         if (cover.isConnected && cover.dataset.state === 'loading') cover.dataset.state = 'slow';
       }, 20000);
+      var started = Date.now(), moved = started, checkedAt = 0, checking = false;
+      var STUCK_AFTER_MS = 30000, STILL_FOR_MS = 15000, CHECK_EVERY_MS = 15000, CHECK_WAIT_MS = 8000;
+      var SELF_RELOAD_KEY = 'fm:boot-self-reload', SELF_RELOAD_GAP_MS = 120000;
+      window.fmBootProgress = function () { moved = Date.now(); };
+      function selfReloadedRecently() {
+        try { return Date.now() - Number(sessionStorage.getItem(SELF_RELOAD_KEY) || 0) < SELF_RELOAD_GAP_MS; } catch (e) { return true; }
+      }
+      // A HEAD the service worker leaves to the network (docs/architecture/offline.md): what a reload would meet.
+      function serverState(done) {
+        var abort = typeof AbortController === 'function' ? new AbortController() : null;
+        var timer = setTimeout(function () { if (abort) abort.abort(); else done('stalled'); }, CHECK_WAIT_MS);
+        fetch('/v1/health/ready', { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal: abort ? abort.signal : undefined })
+          .then(function (response) { clearTimeout(timer); done(response.ok ? 'up' : 'down'); },
+            function () { clearTimeout(timer); done(abort && abort.signal.aborted ? 'stalled' : 'down'); });
+      }
+      var watch = setInterval(function () {
+        var now = Date.now();
+        if (!cover.isConnected || cover.classList.contains('is-leaving')) { clearInterval(watch); return; }
+        if (checking || now - started < STUCK_AFTER_MS || now - moved < STILL_FOR_MS || now - checkedAt < CHECK_EVERY_MS) return;
+        if (document.visibilityState !== 'visible' || navigator.onLine === false || selfReloadedRecently()) return;
+        checking = true;
+        checkedAt = now;
+        serverState(function (state) {
+          checking = false;
+          if (state === 'down' || !cover.isConnected || cover.classList.contains('is-leaving') || Date.now() - moved < STILL_FOR_MS) return;
+          try { sessionStorage.setItem(SELF_RELOAD_KEY, String(Date.now())); } catch (e) { return; }
+          clearInterval(watch);
+          window.location.reload();
+        });
+      }, 5000);
     })();
   </script>
   <?php if ($showOnboarding || $paidFlag === '1'): ?>
