@@ -66,7 +66,12 @@ test('the Review step lists missing fields only after a failed submit, with the 
     assert.ok(now.number.right <= now.program.left && Math.abs(now.number.top - now.program.top) < 1, 'number and Texting program share a row');
     assert.ok(now.number.width <= 260 && now.number.width < now.program.width / 2, `the number column is narrow (${now.number.width}px)`);
 
-    await wizard.locator('#smsSubmitMock').click();
+    // GP-187: Submit looks unavailable while something is missing, but stays clickable so the click can say what.
+    const gate = await wizard.locator('#smsSubmitMock').evaluate((el) => ({ disabled: el.disabled, aria: el.getAttribute('aria-disabled'), opacity: getComputedStyle(el).opacity }));
+    assert.deepEqual({ disabled: gate.disabled, aria: gate.aria }, { disabled: false, aria: 'true' });
+    assert.ok(Number(gate.opacity) < 1, `Submit is grayed out (opacity ${gate.opacity})`);
+
+    await wizard.locator('#smsSubmitMock').click({ force: true }); // aria-disabled reads as "not enabled" to Playwright
     await wizard.locator('[data-sms-summary-checklist]').waitFor();
     now = await review(page);
     assert.match(now.checklist, /missing field/, 'a failed submit lists what is missing');
@@ -77,6 +82,57 @@ test('the Review step lists missing fields only after a failed submit, with the 
     await page.setViewportSize({ width: 600, height: 900 });
     now = await review(page);
     assert.ok(now.program.top > now.number.top, 'on a narrow screen Texting program goes under the number');
+  } finally {
+    await browser.close();
+  }
+});
+
+// GP-187: a state saved as a name ("Texas", from the company's address) became stateFormat at submit. The wizard turns
+// it into the code, offers a list, catches a bad ZIP on the Contact page, and ungrays Submit once the review is complete.
+test('State is a list of codes, formats are checked on Contact, and Submit ungrays when the review is complete', async () => {
+  const full = { ...PROFILE, brand: { ...PROFILE.brand, ein: '12-3456789', street: '600 Congress Avenue', city: 'Austin', state: 'Texas', postalCode: '78701', email: 'office@example.com', phone: '+12345678900' }, hosted_policy_pages: { privacy: 'https://example.com/privacy', terms: 'https://example.com/terms' } };
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const saved = [];
+    await page.route(`${ORIGIN}/**`, async (route) => {
+      const request = route.request(), url = new URL(request.url()), method = request.method();
+      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head></head><body></body></html>' });
+      if (url.pathname.endsWith('/sms/setup')) return route.fulfill({ json: { profiles: [full], telnyx: {} } });
+      if (/submit-(brand|campaign)/.test(url.pathname)) return route.fulfill({ status: 500, json: {} });
+      if (/\/sms\/compliance-profiles(\/[^/]+)?$/.test(url.pathname) && method !== 'GET') {
+        const body = JSON.parse(request.postData() || '{}');
+        saved.push(body);
+        return route.fulfill({ status: method === 'POST' ? 201 : 200, json: { profile: { ...full, ...body, id: full.id } } });
+      }
+      return route.fulfill({ json: {} });
+    });
+    await page.goto(`${ORIGIN}/`);
+    await page.addScriptTag({ content: lib('setup-wizard/setup-wizard.js') });
+    await page.addScriptTag({ content: lib('apps/settings/sms-registration.js') });
+    await page.evaluate(() => { window.FirstMateSmsRegistration.open({ orgId: 'org_test' }); });
+    const wizard = page.locator('[data-fm-wizard="sms-workflow"]');
+    await wizard.locator('[data-fm-step="contact"]').click();
+    const state = wizard.locator('select[data-sms-field="brand.state"]');
+    await state.waitFor();
+    assert.equal(await state.inputValue(), 'TX', '"Texas" shows as Texas (TX) in the state list');
+
+    const zip = wizard.locator('[data-sms-field="brand.postalCode"]');
+    await zip.fill('7870');
+    await zip.dispatchEvent('change');
+    await wizard.locator('#smsNext').click();
+    assert.match(await wizard.locator('[data-sms-step-errors]').textContent(), /ZIP code/, 'a short ZIP stops the Contact page');
+    await zip.fill('78701');
+    await zip.dispatchEvent('change');
+
+    await wizard.locator('[data-fm-step="summary"]').click();
+    const submit = wizard.locator('#smsSubmitMock');
+    await submit.waitFor();
+    assert.equal(await submit.getAttribute('aria-disabled'), 'true', 'grayed until the consent box is ticked');
+    await wizard.locator('[data-sms-flow-ack]').check();
+    await page.waitForFunction(() => !document.querySelector('#smsSubmitMock')?.hasAttribute('aria-disabled'));
+    assert.equal(await submit.evaluate((el) => getComputedStyle(el).opacity), '1');
+    assert.ok(saved.length === 0 || saved.every((body) => !body.brand || body.brand.state === 'TX'), 'every save sends the code');
   } finally {
     await browser.close();
   }
