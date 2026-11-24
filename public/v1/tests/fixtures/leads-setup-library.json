@@ -18,7 +18,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "sources"
@@ -58,7 +58,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "contact"
@@ -100,7 +100,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "answering"
@@ -142,7 +142,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "no_answer"
@@ -184,7 +184,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "approach"
@@ -226,7 +226,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "questions"
@@ -268,7 +268,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "script"
@@ -293,8 +293,8 @@
       },
       "skip": {
         "label": {
-          "key": "gx_step_leads_script_skip",
-          "text": "Skip the script for now"
+          "key": "gx_step_leads_script_skip_v2",
+          "text": "Skip this for now"
         },
         "answer": {
           "part": "script",
@@ -320,7 +320,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "phone"
@@ -362,7 +362,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-11"
       },
       "options": {
         "part": "new_menu"
