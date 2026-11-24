@@ -3432,6 +3432,8 @@
   let advancedAppMenuOrder = null;
   let advancedAppMenuPopped = '';
   let moreAppsTourAsked = false;
+  // Aborted when More apps closes: its tour ends, or never draws if it had not yet (GP-209).
+  let moreAppsTourAbort = null;
   let advancedAppMenuQuietClicksUntil = 0;
 
   // Once the left column has an order (GP-52), a newly pinned app joins it
@@ -3458,6 +3460,8 @@
     advancedAppMenuOrder = null;
     advancedAppMenuAbort?.abort?.();
     advancedAppMenuAbort = null;
+    moreAppsTourAbort?.abort?.();
+    moreAppsTourAbort = null;
     const overlay = advancedAppMenuOverlay;
     advancedAppMenuOverlay = null;
     const launcher = advancedAppMenuLauncher;
@@ -4001,12 +4005,22 @@
   // platform.more_apps_tour (config library) shows what it is for (GP-52):
   // every app, pins, the left column's order and home app, thin or wide, and
   // its sections. The guides runtime keeps who has seen it. Asked once per page.
+  // The tour belongs to this opening of the menu (GP-209): closing it, even
+  // while the runtime still waits on the server, ends the tour or keeps it from
+  // drawing, and the next opening asks again.
   function offerMoreAppsTour(){
     if (moreAppsTourAsked || typeof window.FirstMateGuides?.play !== 'function') return;
     moreAppsTourAsked = true;
+    const abort = new AbortController();
+    moreAppsTourAbort?.abort?.();
+    moreAppsTourAbort = abort;
+    const showing = () => advancedAppMenuOpen && moreAppsTourAbort === abort && !abort.signal.aborted;
     window.setTimeout(() => {
-      if (!advancedAppMenuOpen) { moreAppsTourAsked = false; return; }
-      Promise.resolve(window.FirstMateGuides.play('platform.more_apps_tour')).catch(() => {});
+      if (!showing()) { moreAppsTourAsked = false; return; }
+      Promise.resolve(window.FirstMateGuides.play('platform.more_apps_tour', { showing, signal: abort.signal }))
+        .then((outcome) => { if (['dropped', 'ended'].includes(outcome?.status)) moreAppsTourAsked = false; })
+        .catch(() => { moreAppsTourAsked = false; })
+        .finally(() => { if (moreAppsTourAbort === abort) moreAppsTourAbort = null; });
     }, 450);
   }
 

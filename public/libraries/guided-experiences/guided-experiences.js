@@ -228,6 +228,34 @@
     }
   }
   /**
+   * Whether what a play was asked for is no longer on screen (GP-209): its caller's `signal` aborted (More apps closed)
+   * or its `showing()` says so (a workflow covered or gone). Asked at every wait before anything is drawn (the queue,
+   * an app welcome, the server's answer), so a tour never draws over something the person already closed.
+   */
+  function offScreen(options){
+    if (options?.signal?.aborted) return true;
+    if (typeof options?.showing !== 'function') return false;
+    try { return !options.showing(); } catch (_) { return true; }
+  }
+  /** `signal` aborting ends the experience playing under `control` (the overlay's control.end): nothing is recorded. */
+  const enders = new WeakMap();
+  function endWith(signal, control){
+    if (!signal?.addEventListener) return;
+    const stop = () => {
+      if (!control.end || control.status) return;
+      try { console.info('Guided tour stopped: what it explains went away. It plays again the next time it is asked for.'); } catch (_) {}
+      control.end();
+    };
+    enders.set(signal, stop);
+    signal.addEventListener('abort', stop, { once: true });
+  }
+  function stopEnding(signal){
+    const stop = signal && enders.get(signal);
+    if (!stop) return;
+    enders.delete(signal);
+    signal.removeEventListener?.('abort', stop);
+  }
+  /**
    * Plays one experience, then what its completion says to do next whatever started it: let a held click through
    * (`options.held`, `options.selector`) and play the next experience.
    */
@@ -235,7 +263,7 @@
     // `over`: a tour of something inside the setup playing in this frame (the document workflow it embeds) plays over
     // that setup now, as its sub-guide, instead of waiting for the setup to end.
     // `signal`: whoever started it can end it (the script editor ends its tour when it goes away: Back, a closed window).
-    if (options.over && shared.active?.frame === root && state.current && state.current.experience?.kind !== 'overlay') return playChild(id, { replay: false, ...(options.signal ? { signal: options.signal } : {}) });
+    if (options.over && shared.active?.frame === root && state.current && state.current.experience?.kind !== 'overlay') return playChild(id, { replay: false, ...(options.signal ? { signal: options.signal } : {}), ...(options.showing ? { showing: options.showing } : {}) });
     let ran = null;
     const outcome = await playOne(id, options, (experience) => { ran = experience; });
     if (ran || options.held) await follow(ran || { completion: {} }, outcome || {}, options.held, options.selector);
@@ -245,9 +273,18 @@
     // The same experience asked for again (a second trigger, a double click) is ignored, never stacked.
     releaseGone();
     if (shared.active?.id === id || shared.queue.some((entry) => entry.id === id)) return { status: 'busy' };
+    // What it was asked for is already gone (a menu closed during its caller's delay): nothing to explain (GP-209).
+    if (offScreen(options)) return { status: 'dropped' };
     if (shared.active) {
-      // A play bound to a tab visit (`options.bound`) is taken off the queue when this frame leaves that tab (leave()).
-      return new Promise((resolve) => shared.queue.push({ id, frame: root, bound: !!options.bound, drop: () => resolve({ status: 'dropped' }), run: () => { playOne(id, options, started).then(resolve, () => resolve({ status: 'failed' })); } }));
+      // A play bound to a tab visit (`options.bound`) is taken off the queue when this frame leaves that tab (leave()),
+      // and one tied to something on screen (`options.signal`) when that goes (GP-209).
+      return new Promise((resolve) => {
+        const entry = { id, frame: root, bound: !!options.bound, drop: () => resolve({ status: 'dropped' }), run: () => { stopWaiting(); playOne(id, options, started).then(resolve, () => resolve({ status: 'failed' })); } };
+        const onAbort = () => { const at = shared.queue.indexOf(entry); if (at >= 0) { shared.queue.splice(at, 1); entry.drop(); } };
+        const stopWaiting = () => options.signal?.removeEventListener?.('abort', onAbort);
+        options.signal?.addEventListener?.('abort', onAbort, { once: true });
+        shared.queue.push(entry);
+      });
     }
     const token = { id, frame: root };
     shared.active = token;
@@ -258,6 +295,7 @@
       if (welcomePending()) {
         await welcomeSettled();
         if (options.bound && options.bound.generation !== state.visit.generation) return { status: 'dropped' };
+        if (offScreen(options)) return { status: 'dropped' };
       }
       // A tab's tour from the preload draws at once; the server confirms it in the background (playInstant).
       const preloaded = options.instant ? instantCandidate(id, options.bound) : null;
@@ -273,18 +311,19 @@
       if (experience.progress && experience.progress.status !== 'started' && !options.replay && !options.force) return { status: 'done' };
       // Asked again after the server answered: the person may have changed tab while the delay ran or this loaded.
       if (!onItsTab(experience, options.bound)) return { status: 'dropped' };
-      // A play tied to something on screen (a workflow that opened) is dropped once that is gone.
-      if (options.showing && !options.showing()) return { status: 'dropped' };
+      // A play tied to something on screen (a workflow that opened, More apps) is dropped once that is gone: asked
+      // again here, after the server's answer, since the person may have closed it while this waited (GP-209).
+      if (offScreen(options)) return { status: 'dropped' };
       // A tour its trigger started while another surface shows (the report order over the window it explains) waits
       // for its own surface (GP-204).
       if (elsewhere(experience, options)) { holdForSurface(experience, options); experience = null; return { status: 'paused' }; }
       const player = kinds.get(experience.kind);
       if (!player) return { status: 'unavailable' };
       state.playing = experience.id;
-      // A player that can stop quietly sets control.end (the overlay); leave() calls it when the tab changes.
+      // A player that can stop quietly sets control.end (the overlay); leave() calls it when the tab changes, and so
+      // does `signal` aborting: what the tour explains went away while it plays (More apps closed, GP-209).
       const control = {};
-      if (options.signal?.aborted) return { status: 'ended' };
-      options.signal?.addEventListener?.('abort', () => control.end?.(), { once: true });
+      endWith(options.signal, control);
       const run = runId();
       state.current = { experience, control, run, bound: options.bound || null, options, surface: currentSurface() };
       started(experience);
@@ -302,6 +341,7 @@
     } finally {
       state.playing = null;
       state.current = null;
+      stopEnding(options.signal);
       // Finished here: the preload says so at once, so a quick return to the tab does not start it again.
       if (experience && ['completed', 'dismissed'].includes(outcome?.status) && !options.replay) markFinished(experience.id, outcome.status);
       // Put off: nothing but a manual play starts it again from this page before the server's list says otherwise.
@@ -368,6 +408,8 @@
     if (!shared.active || shared.active.frame !== root || !state.current) return { status:'unavailable' };
     const parent = state.current, parentPlaying = state.playing;
     await refresh(true);
+    // What it explains went while the list was read (GP-209).
+    if (offScreen({ showing: childOptions.showing })) return { status:'dropped' };
     const experience = state.experiences.get(clean(id));
     if (!experience || experience.id === parent.experience.id) return { status:'unavailable' };
     const replay=!!experience.progress && experience.progress.status !== 'started';
@@ -434,6 +476,8 @@
    */
   async function playInstant(experience, options, started){
     const control = {};
+    if (offScreen(options)) return { status: 'dropped' };
+    endWith(options.signal, control);
     state.playing = experience.id;
     state.current = { experience, control, bound: options.bound || null, options, surface: currentSurface() };
     started(experience);
