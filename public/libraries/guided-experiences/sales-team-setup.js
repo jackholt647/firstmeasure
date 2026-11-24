@@ -94,7 +94,7 @@ const css = `
 .gxp-pick{display:flex;align-items:center;gap:12px;width:100%;min-width:0;padding:0;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .gxp-pick:disabled{cursor:default}
 .gxp-pick:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:3px;border-radius:8px}
-.gxp-pick>span:not(.gxp-avatar):not(.gxp-check){flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.gxp-pick>span:not(.gxp-avatar):not(.gxp-check):not(.gxp-team-mark){flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
 .gxp-pick strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gxp-pick small{font-size:12px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gxp-check{flex:none;width:22px;height:22px;border:1.5px solid #d0d5dd;border-radius:7px;background:#fff;display:grid;place-items:center;color:#fff;font-size:11px;transition:background .15s,border-color .15s}
@@ -148,7 +148,8 @@ export function mount(el, ctx){
   const personOf = (id) => people.find((entry) => entry.id === id);
   const rowOf = (id) => rows.find((entry) => entry.user_id === id);
   const serviceLabel = (id) => services.find((entry) => entry.id === id)?.label || id;
-  const typeLabel = () => clean(status.type?.label) || L('gx_team_these', 'these');
+  // The type's name inside a sentence: "roof repair appointments" (a name that starts with an acronym is kept).
+  const typeLabel = () => { const label = clean(status.type?.label); return !label ? L('gx_team_these', 'these') : /^[A-Z][a-z]/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label; };
   const technician = () => status.role === 'technician' || need.role === 'technician';
   // The work a newly ticked person does to start with: the type's work (a roof repair), or all of it.
   const startWork = () => { const work = array(status.type?.work).filter((id) => services.some((service) => service.id === id)); return work.length ? [...work] : services.map((service) => service.id); };
@@ -176,7 +177,7 @@ export function mount(el, ctx){
   }
   function teamItem(entry){
     const on = able.includes(entry.key);
-    return `<div class="gxp-item" data-gxp-team="${esc(entry.key)}" data-on="${on}"><button type="button" class="gxp-pick" role="checkbox" data-gxp-pick aria-checked="${on}"><span class="gxp-check" aria-hidden="true"><i class="fas fa-check"></i></span><span class="gxp-team-mark" aria-hidden="true"><i class="fas ${entry.type === 'resource_group' ? 'fa-people-group' : 'fa-building'}"></i></span><span><strong>${esc(entry.name)}</strong><small>${esc(entry.type === 'resource_group' ? term('workforce.resource_group_singular', 'Crew') : term('workforce.organization_connection_singular', 'Subcontractor'))}</small></span></button></div>`;
+    return `<div class="gxp-item" data-gxp-team="${esc(entry.key)}" data-on="${on}"><button type="button" class="gxp-pick" role="checkbox" data-gxp-pick aria-checked="${on}"><span class="gxp-check" aria-hidden="true"><i class="fas fa-check"></i></span><span class="gxp-team-mark" aria-hidden="true"><i class="fas ${entry.type === 'resource_group' ? 'fa-users' : 'fa-building'}"></i></span><span><strong>${esc(entry.name)}</strong><small>${esc(entry.type === 'resource_group' ? term('workforce.resource_group_singular', 'Crew') : term('workforce.organization_connection_singular', 'Subcontractor'))}</small></span></button></div>`;
   }
   function newForm(){
     return `<div class="gxp-menu" data-gxp-menu><form class="gxp-newform" data-gxp-newform novalidate><strong>${esc(L('gx_sales_new_title', 'Someone new'))}</strong>
@@ -188,9 +189,9 @@ export function mount(el, ctx){
   }
   function drawPeople(focus = ''){
     title(!team ? '' : technician() ? L('gx_team_title_technician', 'Which of your users are repair technicians?') : L('gx_team_title', 'Who goes to {type}?', { type: typeLabel() }));
-    const lead = !team ? L('gx_sales_lead_users', 'Tick everyone who goes to sales appointments. Add someone new if they aren’t one of your users yet.')
-      : technician() ? L('gx_team_lead_technician', 'Tick everyone who goes to {type} appointments. Add someone new if they aren’t one of your users yet.', { type: typeLabel() })
-      : L('gx_team_lead', 'Tick everyone who can go to {type} appointments. Add someone new if they aren’t one of your users yet.', { type: typeLabel() });
+    const lead = !team ? L('gx_sales_lead_users', 'Check everyone who goes to sales appointments. Add someone new if they aren’t one of your users yet.')
+      : technician() ? L('gx_team_lead_technician', 'Check everyone who goes to {type} appointments. Add someone new if they aren’t one of your users yet.', { type: typeLabel() })
+      : L('gx_team_lead', 'Check everyone who can go to {type} appointments. Add someone new if they aren’t one of your users yet.', { type: typeLabel() });
     // You first, then everyone else as the server sorted them; someone new last.
     const ordered = [...people.filter((person) => person.id === status.you), ...people.filter((person) => person.id !== status.you)];
     el.innerHTML = `<div class="gxp" data-gxp-page="people">
@@ -235,7 +236,7 @@ export function mount(el, ctx){
       const problem = el.querySelector('[data-gxp-new-error]');
       if (!name) { problem.textContent = L('gx_sales_new_need_name', 'Give their name.'); el.querySelector('[data-gxp-new-name]').focus(); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { problem.textContent = L('gx_sales_new_need_email', 'Give an email we can send their invite to.'); el.querySelector('[data-gxp-new-email]').focus(); return; }
-      if (people.some((person) => person.email === email)) { problem.textContent = L('gx_sales_new_taken_tick', 'Someone here already has that email. Tick them in the list.'); return; }
+      if (people.some((person) => person.email === email)) { problem.textContent = L('gx_sales_new_taken_tick', 'Someone here already has that email. Check them in the list.'); return; }
       const id = `${PENDING}${crypto.randomUUID().slice(0, 12)}`;
       people.push({ id, name, email, status: 'invited' });
       rows.push({ user_id: id, name, email, via: 'direct', service_ids: startWork() });
@@ -248,7 +249,7 @@ export function mount(el, ctx){
 
   async function save(button){
     if (busy) return;
-    if (!rows.length && !able.length) { fail({ message: team ? L('gx_team_none', 'Tick at least one person.') : L('gx_sales_none', 'Add at least one salesperson.') }); return; }
+    if (!rows.length && !able.length) { fail({ message: team ? L('gx_team_none', 'Check at least one person.') : L('gx_sales_none', 'Add at least one salesperson.') }); return; }
     if (services.length && rows.some((row) => !row.service_ids.length)) { fail({ message: team ? L('gx_team_does_none', 'Pick at least one kind of work {name} does.', { name: rows.find((row) => !row.service_ids.length).name }) : L('gx_sales_sells_none', 'Pick at least one kind of work {name} sells.', { name: rows.find((row) => !row.service_ids.length).name }) }); return; }
     busy = true; button.disabled = true;
     try {
@@ -295,7 +296,7 @@ export function mount(el, ctx){
     el.innerHTML = `<div class="gxp" data-gxp-page="done">
       <div class="gxp-done" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i><p>${esc(body.charAt(0).toUpperCase() + body.slice(1))}${invited?.sent ? ` ${esc(invited.sent === 1 ? L('gx_sales_done_invited_one', 'We emailed 1 invite to the app.') : L('gx_sales_done_invited', 'We emailed {n} invites to the app.', { n: invited.sent }))}` : ''}</p></div>
       ${invited?.failed?.length ? `<p class="gxp-error" role="alert">${esc(L('gx_sales_done_invite_failed', 'These invites didn’t go out: {names}. Send them from People.', { names: invited.failed.join(', ') }))}</p>` : ''}
-      <div class="gxp-rows">${rows.map((row) => `<div class="gxp-row" data-gxp-done="${esc(row.user_id)}"><span class="gxp-avatar" aria-hidden="true">${esc(initials(row.name))}</span><div><strong>${esc(row.name)}</strong>${does(row) ? `<small>${esc(does(row))}</small>` : ''}</div></div>`).join('')}${marked.map((entry) => `<div class="gxp-row" data-gxp-done="${esc(entry.key)}"><span class="gxp-team-mark" aria-hidden="true"><i class="fas ${entry.type === 'resource_group' ? 'fa-people-group' : 'fa-building'}"></i></span><div><strong>${esc(entry.name)}</strong></div></div>`).join('')}</div>
+      <div class="gxp-rows">${rows.map((row) => `<div class="gxp-row" data-gxp-done="${esc(row.user_id)}"><span class="gxp-avatar" aria-hidden="true">${esc(initials(row.name))}</span><div><strong>${esc(row.name)}</strong>${does(row) ? `<small>${esc(does(row))}</small>` : ''}</div></div>`).join('')}${marked.map((entry) => `<div class="gxp-row" data-gxp-done="${esc(entry.key)}"><span class="gxp-team-mark" aria-hidden="true"><i class="fas ${entry.type === 'resource_group' ? 'fa-users' : 'fa-building'}"></i></span><div><strong>${esc(entry.name)}</strong></div></div>`).join('')}</div>
       ${errorLine}
       <div class="gxp-actions"><button type="button" class="gxp-btn" data-gxp-edit><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button><span class="gxp-spacer"></span><button type="button" class="gxp-btn primary" data-gxp-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
     </div>`;
@@ -325,7 +326,8 @@ export function mount(el, ctx){
     status = object(value);
     services = array(status.services).map((entry) => ({ id: clean(entry.id), label: copy(entry.label) })).filter((entry) => entry.id);
     people = array(status.people).map((entry) => ({ id: clean(entry.id), name: clean(entry.name), email: clean(entry.email).toLowerCase(), status: clean(entry.status) }));
-    teams = array(status.teams).map((entry) => ({ type: clean(entry.type), id: clean(entry.id), key: `${clean(entry.type)}:${clean(entry.id)}`, name: clean(entry.name) || clean(entry.id), able: entry.able === true }));
+    // Crews first, then outside companies.
+    teams = array(status.teams).sort((a, b) => (a.type === 'resource_group' ? 0 : 1) - (b.type === 'resource_group' ? 0 : 1)).map((entry) => ({ type: clean(entry.type), id: clean(entry.id), key: `${clean(entry.type)}:${clean(entry.id)}`, name: clean(entry.name) || clean(entry.id), able: entry.able === true }));
     able = teams.filter((entry) => entry.able).map((entry) => entry.key);
     const all = services.map((service) => service.id);
     // Nothing said yet about what someone does: everything the company does, until the person says otherwise.
