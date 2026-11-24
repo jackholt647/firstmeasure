@@ -2178,7 +2178,8 @@
   // checkbox. Amounts use the same rule as the server (scopeItemAmount), so
   // the total here is the document total. Lines that a quantity modifier
   // touched (waste) carry its badge in a pill that turns modifiers on or off
-  // for the line; the Modifiers panel adds modifiers (Steep +50%) and edits
+  // for the line; the settings button opens the modifiers (beside what the
+  // list shows: prices, costs, margin), where one adds modifiers (Steep +50%) and edits
   // one (badge, percent / multiplier / add, value) for every line it applies to.
   // Writes the scope-item tree (params.scope_items). An item with
   // generate:false has nothing to generate from (a change order's added
@@ -2189,6 +2190,8 @@
   // once; the guided experiences runtime keeps who has seen it.
   const COMPARE_TOUR = 'documents.compare_tutorial';
   let compareTourAsked = false;
+  // What the list shows (prices, costs, margin) is the person's, per browser.
+  const LINE_ITEMS_VIEW_KEY = 'fmdw:line-items-view';
   registerKind('line_items_review', (el, ctx) => {
     const services = obj(ctx.services);
     const generates = ctx.item.generate !== false;
@@ -2256,6 +2259,121 @@
     const isPackage = (item) => !!(choiceGroupOf(item) || isOptional(item)) && arr(item.children).length > 0;
     const rowAmount = (item) => (isPackage(item) ? scopeItemAmountIfSelected(item) : lineAmount(item));
     const formatNumber = (value) => String(Math.round((Number(value) || 0) * 100) / 100);
+
+    // ------------------------------------------------------ what is shown
+    // The settings button (GP-222) holds the modifiers and, beside them, what
+    // the list shows: prices (on unless the workflow item says
+    // show_prices: false, as a scope of work does: each line is then an item
+    // and its count), and the organization's own costs, split into materials
+    // and labor, with the margin. It is a view, kept per browser apart for
+    // priced and unpriced lists; nothing here is written to the document, so
+    // costs never reach what the customer sees.
+    const pricedByDefault = ctx.item.show_prices !== false;
+    const viewKey = `${LINE_ITEMS_VIEW_KEY}:${pricedByDefault ? 'priced' : 'unpriced'}`;
+    const view = (() => {
+      let saved = {};
+      try { saved = obj(JSON.parse(root.localStorage?.getItem(viewKey) || '{}')); } catch (e) { saved = {}; }
+      const flag = (key, fallback) => (typeof saved[key] === 'boolean' ? saved[key] : fallback);
+      return { prices: flag('prices', pricedByDefault), costs: flag('costs', false), split: flag('split', false), margin: flag('margin', false) };
+    })();
+    function setView(key, on){
+      view[key] = on;
+      try { root.localStorage?.setItem(viewKey, JSON.stringify(view)); } catch (e) { /* storage unavailable */ }
+      if (view.costs) loadCostKinds();
+      render();
+    }
+    // A line's cost is its price book cost per unit (internal_cost, kept on
+    // the line when it was priced) times its quantity. A line or its price
+    // book item may say how much of that is materials and how much labor
+    // (material_cost, labor_cost per unit); otherwise all of it is labor for
+    // a labor item (by its type) and materials for anything else.
+    let costKinds = null;
+    let costKindsLoading = false;
+    const pricebookIdOf = (item) => firstText(obj(item.pricebook_ref).item_id, obj(item.pricebook_ref).catalog_item_id);
+    function loadCostKinds(){
+      if (costKinds || costKindsLoading) return;
+      costKindsLoading = true;
+      loadPricebookItems().then((list) => {
+        costKinds = new Map(list.map((entry) => [cleanText(entry.id), {
+          kind: /labou?r/i.test([entry.type, entry.product_type, entry.itemTypeId, entry.item_type_id, entry.category].map(cleanText).join(' ')) ? 'labor' : 'material',
+          material: entry.material_cost, labor: entry.labor_cost
+        }]));
+      }).catch(() => { costKinds = new Map(); }).finally(() => {
+        costKindsLoading = false;
+        if (el.isConnected && view.costs) refreshCosts();
+      });
+    }
+    const costNumber = (value) => (value === null || value === undefined || value === '' ? NaN : Number(value));
+    /** What one line costs at its quantity, { material, labor }; null when it has no cost. */
+    function ownCost(item){
+      const quantity = Math.max(0, Number(item.quantity || 0) || 0);
+      const book = costKinds?.get(pricebookIdOf(item)) || null;
+      const material = costNumber(item.material_cost ?? book?.material);
+      const labor = costNumber(item.labor_cost ?? book?.labor);
+      if (Number.isFinite(material) || Number.isFinite(labor)) {
+        const parts = { material: quantity * (Number.isFinite(material) ? material : 0), labor: quantity * (Number.isFinite(labor) ? labor : 0) };
+        return parts.material + parts.labor > 0 || quantity === 0 ? parts : null;
+      }
+      const unit = costNumber(item.internal_cost ?? obj(item.pricebook_snapshot).internal_cost);
+      if (!(unit > 0)) return null;
+      return firstText(item.cost_kind, book?.kind) === 'labor' ? { material: 0, labor: quantity * unit } : { material: quantity * unit, labor: 0 };
+    }
+    /** A line and the lines under it, counted like its amount; `whole` counts
+     *  it whether or not it is selected. Lines with no cost are counted apart,
+     *  and the margin is read from what the lines with a cost are charged. */
+    function costOf(item, whole = false){
+      const total = { material: 0, labor: 0, price: 0, known: 0, unknown: 0 };
+      const walk = (line, force) => {
+        if (!force && !scopeItemSelected(line)) return;
+        const own = ownCost(line);
+        if (own) { total.material += own.material; total.labor += own.labor; total.price += lineAmount(line); total.known += 1; }
+        else if (!arr(line.children).length) total.unknown += 1;
+        arr(line.children).forEach((child) => walk(child, false));
+      };
+      walk(item, whole);
+      return total;
+    }
+    const percentText = (value) => `${Math.round(value * 10) / 10}%`;
+    function costLineHtml(cost){
+      if (!cost.known) return `<span class="fmdw-lir-cost-none">${cost.unknown > 1 ? 'No costs in the price book' : 'No cost in the price book'}</span>`;
+      const sum = cost.material + cost.labor;
+      const parts = [];
+      if (view.split) parts.push(`<span>Materials <b>${esc(moneyFromDollars(cost.material))}</b></span>`, `<span>Labor <b>${esc(moneyFromDollars(cost.labor))}</b></span>`);
+      parts.push(`<span>Cost <b>${esc(moneyFromDollars(sum))}</b></span>`);
+      if (view.margin) {
+        const margin = cost.price - sum;
+        parts.push(cost.price > 0
+          ? `<span class="fmdw-lir-margin ${margin < 0 ? 'loss' : ''}" title="${cost.unknown ? 'What the lines with a cost are charged, less what they cost' : 'What is charged less what it costs'}">Margin <b>${esc(moneyFromDollars(margin))}</b> <em>${esc(percentText((margin / cost.price) * 100))}</em></span>`
+          : `<span class="fmdw-lir-margin">Margin <b>—</b></span>`);
+      }
+      if (cost.unknown) parts.unshift(`<span class="fmdw-lir-cost-none" title="These lines have no cost in the price book, so neither their cost nor their price is counted here">${cost.unknown} without a cost</span>`);
+      return parts.join('');
+    }
+    /** The cost subline under a row (`of`: row, base or group). */
+    function costHtml(item, of = 'row'){
+      if (!view.costs) return '';
+      return `<div class="fmdw-lir-cost" data-fmdw-lir-cost="${esc(item.id)}" data-fmdw-cost-of="${of}">${costHtmlFor(item, of)}</div>`;
+    }
+    function costHtmlFor(item, of){
+      if (of === 'group') return costLineHtml(costOf(item));
+      return costLineHtml(costOf(of === 'base' ? { ...item, children: [] } : item, true));
+    }
+    function totalCostHtml(){
+      const total = { material: 0, labor: 0, price: 0, known: 0, unknown: 0 };
+      items.forEach((rootItem) => {
+        const cost = costOf(rootItem);
+        Object.keys(total).forEach((key) => { total[key] += cost[key]; });
+      });
+      return costLineHtml(total);
+    }
+    function refreshCosts(){
+      el.querySelectorAll('[data-fmdw-lir-cost]').forEach((node) => {
+        const found = findItem(items, node.dataset.fmdwLirCost);
+        if (found) node.innerHTML = costHtmlFor(found.item, node.dataset.fmdwCostOf);
+      });
+      const total = el.querySelector('[data-fmdw-lir-cost-total]');
+      if (total) total.innerHTML = totalCostHtml();
+    }
 
     // ------------------------------------------------------------ modifiers
     // A modifier adjusts a line's quantity: waste from the price book, or one
@@ -2441,15 +2559,17 @@
       commit();
       ctx.requestPreview();
     }
-    /** The Modifiers popover. From the toolbar it lists every modifier; from a
-     *  line's pill (lineId) each has a checkbox that applies it to that line.
-     *  A modifier opens in an edit view (name, badge letter and colour,
-     *  percent / multiplier / add, value); + Add modifier makes a new one. */
+    /** The Modifiers popover. From the toolbar it is the list's settings:
+     *  every modifier on the left, what the list shows on the right. From a
+     *  line's pill (lineId) each modifier has a checkbox that applies it to
+     *  that line. A modifier opens in an edit view (name, badge letter and
+     *  colour, percent / multiplier / add, value); + Add modifier makes a new one. */
     function openModifiers(anchor, options = {}){
       document.querySelectorAll('.fmdw-mod-pop').forEach((existing) => existing.remove());
       const lineId = cleanText(options.lineId);
+      const settings = !lineId;
       const pop = document.createElement('div');
-      pop.className = 'fmdw-attach-pop fmdw-mod-pop';
+      pop.className = `fmdw-attach-pop fmdw-mod-pop${settings ? ' fmdw-set-pop' : ''}`;
       if (lineId) pop.dataset.fmdwModLine = lineId;
       let editing = null;
       let draft = null;
@@ -2501,16 +2621,36 @@
             <button type="button" class="fmdw-icon-btn fmdw-mod-pen" data-fmdw-mod-open="${esc(modifier.id)}" title="Edit ${esc(firstText(modifier.label, 'this modifier'))}"><i class="fas fa-pen"></i></button>
           </div>`;
       };
+      const switchHtml = (key, title, note, off = false) => `
+        <button type="button" class="fmdw-set-switch" role="switch" data-fmdw-view="${key}" aria-checked="${view[key] && !off}" ${off ? 'disabled' : ''}>
+          <span class="fmdw-toggle ${view[key] && !off ? 'on' : ''}"><i></i></span>
+          <span class="fmdw-set-copy"><strong>${esc(title)}</strong><small>${esc(note)}</small></span>
+        </button>`;
+      const showHtml = () => `
+        ${switchHtml('prices', 'Show prices', 'Unit prices, amounts and the total.')}
+        ${switchHtml('costs', 'Show costs', 'What each line costs you, from your price book. Never on the document.')}
+        <div class="fmdw-set-sub" ${view.costs ? '' : 'data-off'}>
+          ${switchHtml('split', 'Materials and labor', 'Split each cost in two.', !view.costs)}
+          ${switchHtml('margin', 'Show margin', 'The price less the cost.', !view.costs)}
+        </div>`;
+      const closeHtml = `<button type="button" class="fmdw-attach-x" data-fmdw-mod-close title="Close"><i class="fas fa-xmark"></i></button>`;
+      const infoHtml = `<i class="fas fa-circle-info fmdw-mod-info" title="A modifier adjusts the quantity of every line it applies to, such as waste. Lines it touched show its badge."></i>`;
       const draw = () => {
         const list = modifiers();
         const item = line();
         const typed = !!item && item.manual_quantity === true;
-        pop.innerHTML = `
-          <div class="fmdw-attach-head"><span><i class="fas fa-sliders"></i> ${lineId ? 'Modifiers on this line' : 'Modifiers'} <i class="fas fa-circle-info fmdw-mod-info" title="A modifier adjusts the quantity of every line it applies to. Lines it touched show its badge."></i></span><button type="button" class="fmdw-attach-x" data-fmdw-mod-close title="Close"><i class="fas fa-xmark"></i></button></div>
-          ${editing ? editHtml() : `
+        const modifiersHtml = editing ? editHtml() : `
             ${list.length ? list.map(rowHtmlFor).join('') : `<p class="fmdw-hint" style="margin:0">No modifiers yet. Lines generated from the price book carry the ones it defines, such as waste; add your own, such as Steep +50%.</p>`}
             ${typed ? `<p class="fmdw-hint fmdw-mod-note">This quantity was typed. A change here applies the modifiers to ${esc(formatNumber(item.quantity))} ${esc(item.unit || '')}.</p>` : ''}
-            ${items.length ? `<button type="button" class="fmdw-mod-add" data-fmdw-mod-new><i class="fas fa-plus"></i> Add modifier</button>` : ''}`}`;
+            ${items.length ? `<button type="button" class="fmdw-mod-add" data-fmdw-mod-new><i class="fas fa-plus"></i> Add modifier</button>` : ''}`;
+        pop.innerHTML = settings ? `
+          <div class="fmdw-attach-head"><span><i class="fas fa-sliders"></i> Settings</span>${closeHtml}</div>
+          <div class="fmdw-set-cols">
+            <section class="fmdw-set-col" data-fmdw-set-modifiers><h4>Modifiers ${infoHtml}</h4>${modifiersHtml}</section>
+            <section class="fmdw-set-col fmdw-set-show" data-fmdw-set-show><h4>Show</h4>${showHtml()}</section>
+          </div>` : `
+          <div class="fmdw-attach-head"><span><i class="fas fa-sliders"></i> Modifiers on this line ${infoHtml}</span>${closeHtml}</div>
+          ${modifiersHtml}`;
         wire();
         refreshExample();
       };
@@ -2546,6 +2686,11 @@
       };
       const wire = () => {
         pop.querySelector('[data-fmdw-mod-close]')?.addEventListener('click', close);
+        pop.querySelectorAll('[data-fmdw-view]').forEach((button) => button.addEventListener('click', () => {
+          setView(button.dataset.fmdwView, !view[button.dataset.fmdwView]);
+          draw();
+          pop.querySelector(`[data-fmdw-view="${button.dataset.fmdwView}"]`)?.focus();
+        }));
         pop.querySelector('[data-fmdw-mod-new]')?.addEventListener('click', () => startEdit(null));
         pop.querySelectorAll('[data-fmdw-mod-open]').forEach((target) => target.addEventListener('click', () => startEdit(target.dataset.fmdwModOpen, target.hasAttribute('data-fmdw-mod-open-look'))));
         const toggle = (modifierId, on) => {
@@ -2639,7 +2784,7 @@
       };
       draw();
       document.body.appendChild(pop);
-      placePopover(pop, anchor, 340);
+      placePopover(pop, anchor, settings ? 620 : 340);
       window.addEventListener('keydown', onEscape, true);
       setTimeout(() => document.addEventListener('mousedown', onDown, true), 0);
       if (options.create) startEdit(null);
@@ -2911,8 +3056,10 @@
     const hasAttachment = (item) => arr(item.media).length > 0 || !!firstText(obj(item.video).url);
 
     /** One editable line. `pick` adds the radio/checkbox that decides whether
-     *  the line is priced. The description shows on hover or focus. */
-    function rowHtml(item, pick){
+     *  the line is priced. The description shows on hover or focus. With
+     *  prices hidden a line is its quantity; with costs shown a subline says
+     *  what it costs (`of`: base for a group's own price). */
+    function rowHtml(item, pick, of = 'row'){
       const on = scopeItemSelected(item);
       const control = pick === 'choice'
         ? `<input type="radio" name="fmdw-lir-${esc(choiceGroupOf(item))}" data-fmdw-lir-choose ${on ? 'checked' : ''} ${ctx.readonly ? 'disabled' : ''} title="Price and print this option">`
@@ -2926,14 +3073,15 @@
           </div>
           <div class="fmdw-lir-nums">
             ${isPackage(item) ? '' : `<label class="fmdw-lir-num" title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9c689ddee2f502","Quantity") ?? "Quantity")}"><input type="number" step="any" min="0" data-fmdw-lir-qty value="${esc(formatNumber(item.quantity))}" ${ctx.readonly ? 'disabled' : ''}><i>${esc(item.unit || 'ea')}</i></label>
-            <span class="fmdw-lir-x">×</span>
-            <label class="fmdw-lir-num price" title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_c68827ddeaf565","Unit price ($)") ?? "Unit price ($)")}"><i>$</i><input type="number" step="0.01" min="0" data-fmdw-lir-price value="${esc(Number(item.unit_price || 0).toFixed(2))}" ${ctx.readonly ? 'disabled' : ''}></label>`}
-            <b class="fmdw-lir-amount" data-fmdw-lir-amount="${esc(item.id)}" ${on ? '' : `title="Not selected — this is what ${isPackage(item) ? 'this option costs' : 'it would add'}"`}>${esc(moneyFromDollars(rowAmount(item)))}</b>
+            ${view.prices ? `<span class="fmdw-lir-x">×</span>
+            <label class="fmdw-lir-num price" title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_c68827ddeaf565","Unit price ($)") ?? "Unit price ($)")}"><i>$</i><input type="number" step="0.01" min="0" data-fmdw-lir-price value="${esc(Number(item.unit_price || 0).toFixed(2))}" ${ctx.readonly ? 'disabled' : ''}></label>` : ''}`}
+            ${view.prices ? `<b class="fmdw-lir-amount" data-fmdw-lir-amount="${esc(item.id)}" ${on ? '' : `title="Not selected — this is what ${isPackage(item) ? 'this option costs' : 'it would add'}"`}>${esc(moneyFromDollars(rowAmount(item)))}</b>` : ''}
           </div>
           ${ctx.readonly ? '' : `<div class="fmdw-lir-actions">
             <button type="button" class="fmdw-icon-btn ${hasAttachment(item) ? 'has-media' : ''}" data-fmdw-lir-attach title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_74c8aa88118d1c","Attach photo or video") ?? "Attach photo or video")}"><i class="fas fa-camera"></i></button>
             <button type="button" class="fmdw-icon-btn danger" data-fmdw-lir-remove title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_f643f568915438","Remove") ?? "Remove")}"><i class="fas fa-xmark"></i></button>
           </div>`}
+          ${costHtml(item, of)}
           ${variantPanelHtml(item)}
         </div>`;
     }
@@ -3004,14 +3152,14 @@
           const off = scopeItemSelected(line) || !cleanText(obj(line.selection).mode) || cleanText(obj(line.selection).mode) === 'fixed' ? '' : 'off';
           const name = firstText(line.display_name, line.name);
           const attrs = `data-fmdw-cmp-line="${esc(line.id)}" data-fmdw-cmp-key="${esc(compareKey(line))}"`;
-          if (!editing) return `<li class="${off}" ${attrs}><span>${esc(name)}</span><b>${esc(moneyFromDollars(lineAmount(line)))}</b></li>`;
+          if (!editing) return `<li class="${off}" ${attrs}><span>${esc(name)}</span>${view.prices ? `<b>${esc(moneyFromDollars(lineAmount(line)))}</b>` : ''}</li>`;
           const quantity = Number(line.quantity || 0) || 0;
           // A measured line says how its price is made up.
           const per = quantity !== 1 && line.price_driving !== false ? `${formatNumber(quantity)} ${line.unit || 'ea'} × ${moneyFromDollars(line.unit_price)}` : '';
           return `
             <li class="${off} edit" ${attrs}>
               <input type="text" class="fmdw-cmp-name" data-fmdw-cmp-name value="${esc(name)}" maxlength="160" aria-label="Name on this estimate">
-              <label class="fmdw-cmp-price" ${per ? `title="${esc(per)}"` : ''}><i>$</i><input type="text" inputmode="decimal" data-fmdw-cmp-price value="${esc(amountText(lineAmount(line)))}" aria-label="Price of ${esc(name)}" ${line.price_driving === false ? 'disabled' : ''}></label>
+              ${view.prices ? `<label class="fmdw-cmp-price" ${per ? `title="${esc(per)}"` : ''}><i>$</i><input type="text" inputmode="decimal" data-fmdw-cmp-price value="${esc(amountText(lineAmount(line)))}" aria-label="Price of ${esc(name)}" ${line.price_driving === false ? 'disabled' : ''}></label>` : ''}
               <button type="button" class="fmdw-cmp-remove" data-fmdw-cmp-remove title="Take this line off" aria-label="Take ${esc(name)} off"><i class="fas fa-xmark"></i></button>
             </li>`;
         };
@@ -3021,7 +3169,8 @@
               <input type="radio" name="fmdw-lir-${esc(group)}" data-fmdw-lir-choose ${on ? 'checked' : ''} ${ctx.readonly ? 'disabled' : ''} title="Price and print this option">
               <span class="fmdw-lir-name">${nameHtml(option, 'Option')}${descHtml(option)}</span>
             </label>
-            <b class="fmdw-lir-col-total" data-fmdw-lir-amount="${esc(option.id)}">${esc(moneyFromDollars(rowAmount(option)))}</b>
+            ${view.prices ? `<b class="fmdw-lir-col-total" data-fmdw-lir-amount="${esc(option.id)}">${esc(moneyFromDollars(rowAmount(option)))}</b>` : ''}
+            ${costHtml(option)}
             ${lines.length ? `<ul class="fmdw-lir-col-lines">${lines.map(lineHtml).join('')}</ul>` : (cleanText(option.description) && !editing ? '' : '<p class="fmdw-lir-col-empty">No lines under this option.</p>')}
             ${editing ? `<div class="fmdw-cmp-add" data-fmdw-cmp-add="${esc(option.id)}"><button type="button" class="fmdw-cmp-add-open" data-fmdw-cmp-add-open title="Add a line to ${esc(firstText(option.display_name, option.name, 'this option'))}"><i class="fas fa-plus"></i> Add line</button></div>` : ''}
           </div>`;
@@ -3029,11 +3178,15 @@
       return `<div class="fmdw-lir-compare" data-fmdw-cmp-group="${esc(group)}" style="--fmdw-cols:${options.length};--fmdw-cmp-cols:${compareColumns(options)}">${options.map(column).join('')}</div>`;
     }
 
+    /** The tour waits for a compare view with a chosen option; a list with no
+     *  choices to compare (a scope of work) gets it as soon as it has lines,
+     *  for its settings step. */
+    const tourReady = () => !!el.querySelector('.fmdw-lir-compare .fmdw-lir-col.on') || (countScopeItems(items) > 0 && !el.querySelector('.fmdw-lir-choice'));
     function offerCompareTour(){
       const guides = root.FirstMateGuides;
       if (compareTourAsked || typeof guides?.play !== 'function') return;
       compareTourAsked = true;
-      const showing = () => el.isConnected && el.getClientRects().length > 0 && !!el.querySelector('.fmdw-lir-compare .fmdw-lir-col.on');
+      const showing = () => el.isConnected && el.getClientRects().length > 0 && tourReady();
       // After the step has laid out; inside a setup it plays over the setup (`over`).
       setTimeout(() => { if (showing()) Promise.resolve(guides.play(COMPARE_TOUR, { over: true, showing })).catch(() => {}); }, 700);
     }
@@ -3166,11 +3319,12 @@
         <section class="fmdw-lir-group" data-fmdw-lir-group="${esc(item.id)}">
           <header class="fmdw-lir-row fmdw-lir-group-head">
             <div class="fmdw-lir-name" data-fmdw-rename-item="${esc(item.id)}"><span class="fmdw-lir-name-line">${foldHtml(item)}${nameHtml(item, 'Scope')}${foldCountHtml(item)}</span>${descHtml(item)}</div>
-            <b class="fmdw-lir-amount" data-fmdw-lir-subtotal="${esc(item.id)}">${esc(moneyFromDollars(scopeItemAmount(item)))}</b>
+            ${view.prices ? `<b class="fmdw-lir-amount" data-fmdw-lir-subtotal="${esc(item.id)}">${esc(moneyFromDollars(scopeItemAmount(item)))}</b>` : '<span></span>'}
             ${ctx.readonly ? '' : `<div class="fmdw-lir-actions"><button type="button" class="fmdw-icon-btn danger" data-fmdw-lir-remove-group="${esc(item.id)}" title="Remove this whole group"><i class="fas fa-xmark"></i></button></div>`}
+            ${costHtml(item, 'group')}
           </header>
           <div class="fmdw-lir-fold-body ${folded.has(item.id) ? 'folded' : ''}" data-fmdw-fold-body="${esc(item.id)}"><div class="fmdw-lir-children">
-            ${Number(item.unit_price || 0) > 0 ? rowHtml({ ...item, display_name: 'Base price', description: '', children: [] }, '') : ''}
+            ${Number(item.unit_price || 0) > 0 && view.prices ? rowHtml({ ...item, display_name: 'Base price', description: '', children: [] }, '', 'base') : ''}
             ${childrenHtml(item.children)}
           </div></div>
         </section>`;
@@ -3188,6 +3342,7 @@
       });
       const total = el.querySelector('[data-fmdw-lir-total]');
       if (total) total.textContent = moneyFromDollars(scopeItemsTotal(items));
+      refreshCosts();
     }
 
     // The step's own header carries the actions when this list is the step.
@@ -3197,7 +3352,7 @@
     const render = () => {
       const count = countScopeItems(items);
       const toolbar = ctx.readonly ? '' : `
-        ${count || modifiers().length ? `<button type="button" class="fmdw-btn" data-fmdw-lir-modifiers title="Rules that adjust quantities, such as waste or steepness"><i class="fas fa-sliders"></i> Modifiers</button>` : ''}
+        ${count || modifiers().length ? `<button type="button" class="fmdw-btn fmdw-lir-settings-btn" data-fmdw-lir-settings data-fmdw-lir-modifiers title="Settings: modifiers such as waste, and whether prices and costs show" aria-label="Settings"><i class="fas fa-sliders"></i></button>` : ''}
         ${generates ? `<button type="button" class="fmdw-btn ${count ? '' : 'primary'}" data-fmdw-lir-generate ${generating ? 'disabled' : ''} title="Rebuild every line from the roof measurements and price book">
           <i class="fas ${generating ? 'fa-circle-notch fa-spin' : 'fa-rotate'}"></i> ${generating ? 'Generating…' : (count ? 'Regenerate' : 'Generate lines')}
         </button>` : ''}
@@ -3215,7 +3370,8 @@
             <div class="fmdw-lir-list">
               ${count ? items.map(rootHtml).join('') : (generating ? `<p class="fmdw-hint"><i class="fas fa-circle-notch fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2b766d3ceb94da"," Generating line items…") ?? " Generating line items…")}</p>` : `<p class="fmdw-hint">${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_0b854052709977","No line items yet.") ?? "No line items yet.")}</p>`)}
             </div>
-            ${count ? `<div class="fmdw-lir-total"><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9403c7637d4905","Total") ?? "Total")}</span><b data-fmdw-lir-total>${esc(moneyFromDollars(scopeItemsTotal(items)))}</b></div>` : ''}
+            ${count && view.prices ? `<div class="fmdw-lir-total"><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9403c7637d4905","Total") ?? "Total")}</span><b data-fmdw-lir-total>${esc(moneyFromDollars(scopeItemsTotal(items)))}</b></div>` : ''}
+            ${count && view.costs ? `<div class="fmdw-lir-cost total" data-fmdw-lir-cost-total>${totalCostHtml()}</div>` : ''}
           </div>
           <span class="fmdw-field-error" data-fmdw-error hidden></span>
         </div>`;
@@ -3307,7 +3463,7 @@
         event.stopPropagation();
         openCompareAdd(button.closest('[data-fmdw-cmp-add]'));
       }));
-      if (!ctx.readonly && el.querySelector('.fmdw-lir-compare .fmdw-lir-col.on')) offerCompareTour();
+      if (!ctx.readonly && tourReady()) offerCompareTour();
       el.querySelectorAll('[data-fmdw-lir-view]').forEach((button) => button.addEventListener('click', () => {
         compared.set(button.dataset.fmdwLirViewGroup, button.dataset.fmdwLirView === 'compare');
         render();
@@ -3534,6 +3690,7 @@
     };
 
     render();
+    if (view.costs) loadCostKinds();
     // Auto-generate on entry when nothing has been generated yet, and again
     // when the measurements (or the structures in the estimate) changed under
     // lines nobody has edited since they were generated.
@@ -5486,6 +5643,33 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
 .fmdw-mod-pop .fmdw-btn.danger{color:#b42318}
 .fmdw-mod-copy strong{font-size:12.5px;font-weight:1000}
 .fmdw-mod-copy small{font-size:10.5px;font-weight:800;color:#667085;line-height:1.35}
+/* settings: modifiers on the left, what the list shows on the right; stacked when narrow */
+.fmdw-lir-settings-btn{width:36px;padding:0}
+.fmdw-set-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,230px);gap:16px}
+.fmdw-set-col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fmdw-set-show{border-left:1px solid #f0f2f7;padding-left:16px;gap:4px}
+.fmdw-set-col h4{margin:0 0 2px;font-size:11px;font-weight:1000;color:#344054;display:flex;align-items:center}
+.fmdw-set-switch{display:flex;align-items:flex-start;gap:10px;width:100%;border:0;border-radius:9px;background:transparent;padding:7px 6px;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.fmdw-set-switch:hover,.fmdw-set-switch:focus-visible{background:#f6f7fb;outline:0}
+.fmdw-set-switch:disabled{cursor:default;opacity:.45;background:transparent}
+.fmdw-set-switch .fmdw-toggle{width:32px;height:19px;margin-top:1px}
+.fmdw-set-switch .fmdw-toggle i{width:14px;height:14px;top:2.5px;left:3px}
+.fmdw-set-switch .fmdw-toggle.on i{left:15px}
+.fmdw-set-copy{display:flex;flex-direction:column;gap:1px;min-width:0}
+.fmdw-set-copy strong{font-size:12px;font-weight:1000}
+.fmdw-set-copy small{font-size:10.5px;font-weight:800;color:#667085;line-height:1.35}
+.fmdw-set-sub{display:flex;flex-direction:column;gap:2px;margin-left:16px;padding-left:8px;border-left:2px solid #f0f2f7}
+@media (max-width:600px){.fmdw-set-cols{grid-template-columns:minmax(0,1fr)}.fmdw-set-show{border-left:0;padding-left:0;border-top:1px solid #f0f2f7;padding-top:10px}}
+/* costs: a subline under a line, its group and the total; never on the document */
+.fmdw-lir-cost{grid-column:1 / -1;display:flex;justify-content:flex-end;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin-top:4px;padding-top:5px;border-top:1px dashed #eaecf0;font-size:10.5px;font-weight:800;color:var(--fmdw-muted);font-variant-numeric:tabular-nums}
+.fmdw-lir-cost b{font-weight:1000;color:#344054}
+.fmdw-lir-cost em{font-style:normal;font-weight:1000}
+.fmdw-lir-margin b,.fmdw-lir-margin em{color:#067647}
+.fmdw-lir-margin.loss b,.fmdw-lir-margin.loss em{color:#b42318}
+.fmdw-lir-cost-none{color:#98a2b3;font-style:italic}
+.fmdw-lir-row.off .fmdw-lir-cost{opacity:.6}
+.fmdw-lir-col .fmdw-lir-cost{justify-content:flex-start;border-top:0;margin-top:0;padding-top:0}
+.fmdw-lir-cost.total{border-top:0;margin-top:0;padding:0 12px 4px;font-size:11.5px}
 /* payment schedule */
 .fmdw-sched{container-type:inline-size}
 .fmdw-sched-row{position:relative;display:grid;grid-template-columns:auto minmax(0,1.3fr) auto minmax(0,1fr) auto auto;align-items:center;gap:8px;min-width:0}
