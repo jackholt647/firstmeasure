@@ -41,7 +41,7 @@
     versionedBundle('../platform-assistant/platform-assistant.js', '20261118-fm551-reply'),
     versionedBundle('photos/feed.js', '20261120-gp127-thumb-size'),
     versionedBundle('../markup/firstmate-markup.js', '20261118-fm617-editdock'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261116-directory-topic'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
     versionedBundle('../project-trays/activity-presenter.js', '20261012-notes-separation-v1'),
     versionedBundle('../project-trays/project-trays.js', '20261123-gp155-call-tray')
@@ -132,7 +132,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261116-directory-topic'), versionedBundle('photos/feed.js', '20261120-gp127-thumb-size')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'), versionedBundle('photos/feed.js', '20261120-gp127-thumb-size')]
     },
     {
       id: 'portal.receipts',
@@ -569,7 +569,7 @@
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261118-fm551-reply'),
         versionedBundle('photos/feed.js', '20261120-gp127-thumb-size'),
     versionedBundle('../markup/firstmate-markup.js', '20261118-fm617-editdock'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261116-directory-topic'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')
