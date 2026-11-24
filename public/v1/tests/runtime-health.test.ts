@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildApp } from "../src/app.js";
-import { createArtifactStorageProbe } from "../src/runtime_health.js";
+import { configDigest, createArtifactStorageProbe } from "../src/runtime_health.js";
 
 test("load-balancer liveness and readiness endpoints identify the instance", async () => {
   const app = await buildApp();
@@ -16,9 +16,21 @@ test("load-balancer liveness and readiness endpoints identify the instance", asy
     assert.equal(ready.statusCode, 200);
     assert.equal(ready.json().state, "ready");
     assert.equal(ready.json().checks.accepting_traffic, true);
+    assert.match(ready.json().config_digest, /^[0-9a-f]{16}$/);
   } finally {
     await app.close();
   }
+});
+
+// GP-208: a dev pool node built from an old image lacked the domains settings; the router compares these digests.
+test("the settings digest follows which variables are set, never their values", () => {
+  const base = { DOMAINS_DELIVERY_MODE: "live", OPENSRS_LIVE_API_KEY: "secret-a", V1_PORT: "3201" };
+  const digest = configDigest(base);
+  assert.equal(configDigest({ ...base, OPENSRS_LIVE_API_KEY: "secret-b", V1_PORT: "3202" }), digest, "values do not count");
+  assert.equal(configDigest({ ...base, INVOCATION_ID: "x", JOURNAL_STREAM: "y", PWD: "/" }), digest, "per-process names do not count");
+  assert.equal(configDigest({ ...base, DOMAINS_ENCRYPTION_KEY: "" }), digest, "an empty variable is not set");
+  assert.notEqual(configDigest({ V1_PORT: "3201" }), digest, "a node missing settings differs");
+  assert.ok(!digest.includes("secret"));
 });
 
 // FM-500: one hung Spaces request no longer makes a node not ready (and the load balancer take dev's only node out).

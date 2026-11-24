@@ -6,7 +6,8 @@
 //   - brings any web node that fell behind (left out of a release while it did not answer) up to date;
 //   - promotes a healthy member when the primary web node stops answering, and drops members that stay gone;
 //   - copies the primary's live layer to every other web node, so a save is served whichever node answers;
-//   - samples dev.1m8.ai's public health and flags any instance serving a release that is not its own.
+//   - samples dev.1m8.ai's public health and flags any instance serving a release that is not its own, or started with
+//     different settings than the others (a node from an old pool image lacks /etc/firstmeasure files added since, GP-208).
 // Role "web" is the primary web node (where lanes stage first, the live layer's export and the receiver live-sync
 // clients without a fan-out use); `server.mjs primary <role|ip>` moves it by hand after baking the live overlays.
 import fs from "node:fs";
@@ -19,6 +20,21 @@ const PRIMARY_DOWN_CHECKS = 3; // consecutive failed checks (10 s apart while it
 const LIVE_SETTLE_S = 30; // a live file a member has and the primary lacks is removed only once it is this old
 
 const ipOf = (address) => String(address || "").split("@").pop();
+
+/**
+ * What the public health sample says is wrong: an instance serving another release than `expected`, and instances
+ * started with different settings (`config_digest`, a digest of their environment's names). `sampled` is
+ * { instance_id: { release, config } }; an instance that reports no digest (an older release) is not compared.
+ */
+export function sampleProblems(sampled, expected) {
+  const problems = [];
+  for (const [instance, { release }] of Object.entries(sampled)) if (release !== expected) problems.push(`ALERT: ${instance} behind the load balancer serves ${release}, not ${expected}`);
+  const configs = Object.entries(sampled).filter(([, { config }]) => config);
+  if (new Set(configs.map(([, { config }]) => config)).size > 1) {
+    problems.push(`ALERT: instances behind the load balancer run with different settings (${configs.map(([instance, { config }]) => `${instance} ${config}`).join(", ")}): a node built from an old pool image lacks /etc/firstmeasure settings added since; refresh the pool image from the primary (docs/architecture/dev-lanes.md, "New web nodes")`);
+  }
+  return problems;
+}
 
 /** `receiver(ip)` returns a request function for that node's live receiver (live.mjs receiverClient). */
 export function makeFleet({ router, hosts, receiver = null, log = () => {} }) {
@@ -56,14 +72,14 @@ export function makeFleet({ router, hosts, receiver = null, log = () => {} }) {
     return { target: targets[0].target, host_key: targets[0].host_key, targets };
   }
 
-  /** Which release each instance behind the load balancer serves: { instance_id: release_id }. */
+  /** Which release and settings each instance behind the load balancer serves: { instance_id: { release, config } }. */
   async function sample(times = 12) {
     const seen = {};
     for (let i = 0; i < times; i++) {
       try {
         const response = await fetch(`${PUBLIC_URL}/v1/health/ready`, { signal: AbortSignal.timeout(8000), headers: { "cache-control": "no-cache" } });
         const data = await response.json().catch(() => ({}));
-        if (data.instance_id) seen[data.instance_id] = data.release_id || null;
+        if (data.instance_id) seen[data.instance_id] = { release: data.release_id || null, config: data.config_digest || null };
       } catch {}
     }
     return seen;
@@ -226,8 +242,10 @@ export function makeFleet({ router, hosts, receiver = null, log = () => {} }) {
     await replicateLive(problems);
 
     const sampled = await sample();
-    for (const [instance, release] of Object.entries(sampled)) if (release !== expected) problems.push(`ALERT: ${instance} behind the load balancer serves ${release}, not ${expected}`);
-    const fleet = { checked_at: new Date().toISOString(), primary: hosts.addresses().web || null, members: { ...state.adopted }, unreachable: Object.keys(state.unreachable), instances: sampled, problems };
+    problems.push(...sampleProblems(sampled, expected));
+    const instances = Object.fromEntries(Object.entries(sampled).map(([instance, { release }]) => [instance, release]));
+    const configs = Object.fromEntries(Object.entries(sampled).map(([instance, { config }]) => [instance, config]));
+    const fleet = { checked_at: new Date().toISOString(), primary: hosts.addresses().web || null, members: { ...state.adopted }, unreachable: Object.keys(state.unreachable), instances, configs, problems };
     if (JSON.stringify(problems) !== JSON.stringify(router.fleet?.problems || [])) for (const problem of problems) log(`FLEET: ${problem}`);
     router.fleet = fleet;
     router.live = await liveInfo().catch(() => null);
