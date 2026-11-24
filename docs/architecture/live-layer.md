@@ -90,7 +90,8 @@ overlay survived while its host callbacks disappeared. See the
    edit touched only that CSS (the template's `${...}` values are kept; the swap survives the app's re-renders).
    A small "Live: …" pill shows what was swapped. For anything else a frame loaded it refetches those URLs past
    the browser cache (so the next refresh runs the new copy) and shows the **refresh pill** (`offerRefresh`):
-   "Update ready: <file>", with Refresh and ×. It stays until tapped; Refresh reloads that frame (the whole page
+   a small round refresh icon and a ×, alone in the bottom-left corner, with no visible text ("Update ready:
+   <file>" is its tooltip). It stays until tapped; Refresh reloads that frame (the whole page
    only when the page itself ran it), × hides it until the next update. On connect (`hello`) a frame that ran a
    cached older copy of a layer file gets the same offer.
 
@@ -101,7 +102,7 @@ The same channel tells each page which platform release its host serves: the dir
 as a `release` frame when `fm-release activate` switches it. It cannot be the server's `RELEASE_ID`, because a
 browser-only release keeps the server running (`activate --keep-server`). A page keeps the release of its first
 `hello`; when its host reports a different one (`createReleaseWatch` in `live-assets.js`) the refresh pill
-says "New release ready" and the page reloads only when the person taps Refresh. A reconnect that reports the
+appears (tooltip "New release ready") and the page reloads only when the person taps Refresh. A reconnect that reports the
 page's own release again withdraws the offer. This replaced FM-294's reload at the first quiet moment, which
 still landed mid-test. Measure-internal lane releases do not switch `current` and offer nothing.
 
