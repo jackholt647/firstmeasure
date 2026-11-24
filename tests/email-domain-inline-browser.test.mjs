@@ -243,8 +243,13 @@ test('searching a domain keeps the search bar, then offers more options; registr
     await page.evaluate(() => window.__release());
     await page.waitForSelector('#step [data-found] .dm-more-head');
     assert.equal(await page.locator('#step [data-found] .dm-more-head').textContent(), 'Available instead', 'the name searched is taken');
-    const offered = await page.locator('#step [data-found] [data-cart-toggle]').evaluateAll((nodes) => nodes.map((node) => node.dataset.cartToggle));
-    assert.deepEqual(offered.slice(0, 3), ['acmeroofing.net', 'acmeroofing.co', 'acmeroofing.org']);
+    const toggles = () => page.locator('#step [data-found] [data-cart-toggle]').evaluateAll((nodes) => nodes.map((node) => node.dataset.cartToggle));
+    assert.deepEqual(await toggles(), ['acmeroofing.net', 'acmeroofing.co', 'acmeroofing.org'], 'three show at first');
+    assert.match(await page.locator('#step [data-see-more]').textContent(), /See 3 more/);
+    await page.click('#step [data-see-more]');
+    assert.equal(await page.locator('#step [data-see-more]').count(), 0);
+    const offered = await toggles();
+    assert.equal(offered.length, 6);
     assert.ok(offered.includes('getacmeroofing.com') && offered.includes('acmeroofingaustin.com'), offered.join(', '));
     assert.ok(!offered.includes('theacmeroofing.com'), 'premium names are not suggested');
     assert.equal(await page.evaluate(() => document.querySelector('#step [data-search-button]').disabled), false);

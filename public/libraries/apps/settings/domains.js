@@ -155,9 +155,10 @@
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success h3{font-size:18px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success p{font-size:13px}
       /* GP-217: a search keeps the search bar and cart; only the results wait. */
-      .dm-searching{display:flex;align-items:center;justify-content:center;gap:8px;min-height:62px;border:1.5px dashed #e4e7ec;border-radius:11px;color:#667085;font-size:11px;font-weight:750}.dm-searching.more{min-height:46px}.dm-more-head{margin-top:6px;color:#475467;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
+      .dm-searching{display:flex;align-items:center;justify-content:center;gap:8px;min-height:62px;border:1.5px dashed #e4e7ec;border-radius:11px;color:#667085;font-size:11px;font-weight:750}.dm-searching.more{min-height:46px}.dm-more-head{margin-top:6px;color:#475467;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase}.dm-see-more{justify-self:start;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:4px 2px;color:var(--primary-readable,var(--primary,#d93025));font:800 11px/1.4 inherit;cursor:pointer}.dm-see-more:hover{text-decoration:underline}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-searching{border-radius:14px;font-size:14px;font-weight:500}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-more-head{font-size:12px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-see-more{font-size:14px;font-weight:600}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-loading{min-height:160px;font-size:14px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-loading i{margin-right:8px}
       @media(max-width:560px){.fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-grid{grid-template-columns:minmax(0,1fr)}}
@@ -377,6 +378,8 @@
       searching: false,
       suggesting: false,
       suggestions: [],
+      // Three suggestions show until "See more" (GP-217).
+      moreShown: false,
       error: '',
       sites: [],
       websiteMode: '',
@@ -490,7 +493,7 @@
       const anyAvailable = items.some((item) => item.available);
       const more = state.suggesting
         ? '<div class="dm-searching more" role="status"><i class="fas fa-circle-notch fa-spin"></i>Finding more options…</div>'
-        : state.suggestions.length ? `<span class="dm-more-head">${anyAvailable ? 'More options' : 'Available instead'}</span>${state.suggestions.map(resultHtml).join('')}` : '';
+        : state.suggestions.length ? `<span class="dm-more-head">${anyAvailable ? 'More options' : 'Available instead'}</span>${state.suggestions.slice(0, state.moreShown ? undefined : 3).map(resultHtml).join('')}${!state.moreShown && state.suggestions.length > 3 ? `<button type="button" class="dm-see-more" data-see-more>See ${state.suggestions.length - 3} more <i class="fas fa-chevron-down"></i></button>` : ''}` : '';
       return `${items.map(resultHtml).join('')}${more}`;
     }
     // Redraws only the results (and the search button) so typing in the search bar is never interrupted.
@@ -507,7 +510,7 @@
       const names = searchNames(text);
       if (!names.length) return;
       const run = ++searchRun;
-      Object.assign(state, { domain:text, quote:null, item:null, searching:true, suggesting:false, suggestions:[], error:'' });
+      Object.assign(state, { domain:text, quote:null, item:null, searching:true, suggesting:false, suggestions:[], moreShown:false, error:'' });
       render();
       try {
         const response = await window.DomainsAPI.quote(orgId, names, 1, 'register');
@@ -532,6 +535,7 @@
       paintFound();
     }
     function wireResults(scope){
+      scope.querySelector('[data-see-more]')?.addEventListener('click', () => { state.moreShown = true; paintFound(); });
       scope.querySelectorAll('[data-cart-toggle]').forEach((button)=>button.addEventListener('click',()=>{
         const domain=clean(button.dataset.cartToggle);
         const item=quotedItems().find((entry)=>entry.domain===domain&&entry.available);
