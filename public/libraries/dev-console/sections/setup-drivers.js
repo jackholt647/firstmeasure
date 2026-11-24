@@ -27,7 +27,8 @@ const OPS = { equals: ['dc_setup_map_op_is', 'is'], not_equals: ['dc_setup_map_o
   contains: ['dc_setup_map_op_contains', 'includes'], not_contains: ['dc_setup_map_op_not_contains', 'does not include'], is_missing: ['dc_setup_map_op_missing', 'is empty'], is_present: ['dc_setup_map_op_present', 'is set'] };
 const TRIGGERS = { tab_opened: ['dc_setup_map_t_tab', 'Opens with the tab', 'fa-table-columns'], before_action: ['dc_setup_map_t_action', 'Before the button', 'fa-hand-pointer'],
   after_experience: ['dc_setup_map_t_after', 'After', 'fa-forward-step'], app_loaded: ['dc_setup_map_t_app', 'When the app loads', 'fa-bolt'], workflow_opened: ['dc_setup_map_t_workflow', 'When a document workflow opens', 'fa-file-lines'],
-  panel_opened: ['dc_setup_map_t_panel', 'When a panel opens', 'fa-table-cells'], panel_closed: ['dc_setup_map_t_panel_closed', 'When a panel closes', 'fa-table-cells'], manual: ['dc_setup_map_t_manual', 'Started by a button', 'fa-play'] };
+  panel_opened: ['dc_setup_map_t_panel', 'When a panel opens', 'fa-table-cells'], panel_closed: ['dc_setup_map_t_panel_closed', 'When a panel closes', 'fa-table-cells'],
+  surface_opened: ['dc_setup_map_t_surface', 'When the page shows', 'fa-layer-group'], manual: ['dc_setup_map_t_manual', 'Started by a button', 'fa-play'] };
 let shown = 'actual', view = 'diagram';
 /** Setups whose pages are open; every other one is folded (GP-30). Kept while the page is open. */
 const unfolded = new Set();

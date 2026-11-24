@@ -25,7 +25,9 @@
  * off: its other triggers wait out the session it was skipped in, FM-553); `after_experience` follows another experience;
  * `app_loaded` plays once when the portal loads, for announcements; `workflow_opened` plays when a document workflow
  * opens for a kind of document (`document_type`); `panel_opened` and `panel_closed` play when a project window panel
- * that is not a tab (the details tray, `project.details`) opens or the person closes it. While such a panel covers the
+ * that is not a tab (the details tray, `project.details`) opens or the person closes it; `surface_opened` plays when the
+ * page shows a surface inside a tab (the report order, `project.report_order`): every tour belongs to one surface, and
+ * one that finds itself on another pauses at its step and carries on there later (GP-204, "Surfaces" below). While such a panel covers the
  * page (the tray on a phone) a tab's tour waits, and plays when it closes. Where the panel is a column beside the tab
  * (the tray on a desktop), a tour of it still to play (`covering: false`) goes first and the tab's tour follows it
  * (GP-88). A tab's tour closed before it was used
@@ -121,7 +123,7 @@
   // ── State ──────────────────────────────────────────────────────────────
   // `visit`: the project tab this frame shows now (see onTabOpened); `current`: the experience playing in this frame.
   const state = { reveals: null, experiences: new Map(), faqs: new Map(), loaded: '', loading: null, playing: null, bypass: new WeakSet(), tabTimers: new Set(), windowTourHold: null, columnless: false,
-    visit: { key: '', tab: '', projectId: '', generation: 0, armed: false, isActive: null }, current: null, skipped: null };
+    visit: { key: '', tab: '', projectId: '', generation: 0, armed: false, isActive: null }, current: null, skipped: null, paused: [] };
   const kinds = new Map();
 
   /*
@@ -260,6 +262,7 @@
       // A tab's tour from the preload draws at once; the server confirms it in the background (playInstant).
       const preloaded = options.instant ? instantCandidate(id, options.bound) : null;
       if (options.instant && !preloaded) return { status: 'dropped' };
+      if (preloaded && elsewhere(preloaded, options)) { holdForSurface(preloaded, options); return { status: 'paused' }; }
       if (preloaded) { experience = preloaded; outcome = await playInstant(preloaded, options, started); return outcome; }
       // Always from the server: another frame or tab may have finished it a moment ago.
       await refresh(true);
@@ -272,6 +275,9 @@
       if (!onItsTab(experience, options.bound)) return { status: 'dropped' };
       // A play tied to something on screen (a workflow that opened) is dropped once that is gone.
       if (options.showing && !options.showing()) return { status: 'dropped' };
+      // A tour its trigger started while another surface shows (the report order over the window it explains) waits
+      // for its own surface (GP-204).
+      if (elsewhere(experience, options)) { holdForSurface(experience, options); experience = null; return { status: 'paused' }; }
       const player = kinds.get(experience.kind);
       if (!player) return { status: 'unavailable' };
       state.playing = experience.id;
@@ -280,7 +286,7 @@
       if (options.signal?.aborted) return { status: 'ended' };
       options.signal?.addEventListener?.('abort', () => control.end?.(), { once: true });
       const run = runId();
-      state.current = { experience, control, run, bound: options.bound || null };
+      state.current = { experience, control, run, bound: options.bound || null, options, surface: currentSurface() };
       started(experience);
       root.dispatchEvent?.(new CustomEvent('fm:guides:playing', { detail: { id: experience.id } }));
       const record = inRun((type, extra) => track(experience, type, extra), { run });
@@ -301,6 +307,8 @@
       // Put off: nothing but a manual play starts it again from this page before the server's list says otherwise.
       if (experience && outcome?.status === 'deferred') markDeferred(experience.id);
       if (experience && outcome?.status === 'skipped') holdSkip(experience, outcome.commit);
+      // Paused at a step (GP-204): the preload says where, so its next start here carries on from that step.
+      if (experience && outcome?.status === 'paused' && outcome.last) markPaused(experience.id, outcome.last);
       if (shared.active === token) shared.active = null;
       if (experience) root.dispatchEvent?.(new CustomEvent('fm:guides:ended', { detail: { id: experience.id } }));
       refresh(true).finally(nextInQueue);
@@ -404,6 +412,12 @@
       if (entry) entry.triggers = array(entry.triggers).filter((trigger) => trigger.kind === 'manual');
     }
   }
+  function markPaused(id, step){
+    for (const map of new Set([state.experiences, ...[...snapshots.values()].map((snapshot) => snapshot.experiences)])) {
+      const entry = map.get(id);
+      if (entry && (!entry.progress || entry.progress.status === 'started')) entry.progress = { ...object(entry.progress), status: 'started', place: { step, paused: true } };
+    }
+  }
   function markFinished(id, status){
     for (const map of new Set([state.experiences, ...[...snapshots.values()].map((snapshot) => snapshot.experiences)])) {
       const entry = map.get(id);
@@ -421,14 +435,15 @@
   async function playInstant(experience, options, started){
     const control = {};
     state.playing = experience.id;
-    state.current = { experience, control, bound: options.bound || null };
+    state.current = { experience, control, bound: options.bound || null, options, surface: currentSurface() };
     started(experience);
     root.dispatchEvent?.(new CustomEvent('fm:guides:playing', { detail: { id: experience.id } }));
     let release;
     const confirmed = new Promise((resolve) => { release = resolve; });
     const record = async (type, extra) => (await confirmed) ? track(experience, type, extra) : null;
     refresh(true).then((loaded) => {
-      const quiet = control.status === 'ended' || control.status === 'withdrawn';
+      // Paused before the answer (its surface went, GP-204) is as quiet: it carries on later and records then.
+      const quiet = control.status === 'ended' || control.status === 'withdrawn' || control.status === 'paused';
       if (!loaded) { if (!quiet) { track(experience, 'exposure'); track(experience, 'start'); } release(!quiet); return; }
       const fresh = state.experiences.get(experience.id);
       const pending = !!fresh && (!fresh.progress || fresh.progress.status === 'started');
@@ -526,6 +541,7 @@
   function onTabOpened(event){
     const tab = clean(event?.detail?.appId);
     if (!tab) return;
+    settleSurfaces();
     const projectId = where().projectId, key = `${projectId}|${tab}`;
     const isActive = typeof event.detail?.isActive === 'function' ? event.detail.isActive : null;
     if (state.visit.key !== key) { leave(tab, projectId); Object.assign(state.visit, { key, tab, projectId, isActive }); }
@@ -620,12 +636,15 @@
       const entry = shared.queue[i];
       if (entry.frame === root && entry.bound) { shared.queue.splice(i, 1); try { entry.drop?.(); } catch (_) {} }
     }
+    // Tours paused for a surface (GP-204) that belong to the tab just left are over for this visit: progress keeps their
+    // step for the tab's next visit. A window's tours (no tab) stay unless the window now shows another project.
+    state.paused = state.paused.filter((entry) => !entry.visitKey && (!entry.projectId || !nextProject || entry.projectId === nextProject));
     const playingTab = clean(state.current?.experience?.tab);
     const stays = !!nextTab && playingTab === nextTab && (!previous.projectId || previous.projectId === nextProject);
     // Still on its tab (the same tab announced again for the project it now knows, GP-194): the tour belongs to the
     // new visit, so the server's answer it may still be waiting for (playInstant) finds it on its tab, not withdrawn.
     if (stays && state.current.bound) Object.assign(state.current.bound, { generation: state.visit.generation, projectId: nextProject });
-    if (playingTab && !stays) { takenOff(state.current.experience, reason || (nextTab ? `${nextTab} opened` : 'its tab is no longer showing')); state.current.control?.end?.(); }
+    if (playingTab && !stays && !state.current.control?.status) { takenOff(state.current.experience, reason || (nextTab ? `${nextTab} opened` : 'its tab is no longer showing')); state.current.control?.end?.(); }
   }
   /** Says in the console why a tab's tour went away without the person closing it: nothing is recorded for it. */
   function takenOff(experience, reason){ try { console.info(`Guided tour ${clean(experience?.id)} stopped: ${reason}. It plays again on the tab's next visit.`); } catch (_) {} }
@@ -686,17 +705,20 @@
    */
   const panels = new Map();
   function covered(){
+    // A surface inside the tab (GP-204) stands in for it as a covering panel does: the tab's tour waits for it to close.
+    if (currentSurface()) return true;
     for (const panel of panels.values()) { try { if (panel.covering?.()) return true; } catch (_) {} }
     return false;
   }
-  function suspendVisit(){
+  function suspendVisit(reason = 'a panel covers its tab'){
     if (!state.visit.key || !state.visit.armed) return;
-    const { key, tab, projectId, isActive } = state.visit, skipped = state.skipped;
-    leave('', '', 'a panel covers its tab');
+    const { key, tab, projectId, isActive } = state.visit, skipped = state.skipped, paused = state.paused;
+    leave('', '', reason);
     // A panel over the tab does not end the visit: a close waiting on it still waits (and the panel was opened by
-    // something the person did).
+    // something the person did), and a tour paused for a surface still carries on when it closes.
     Object.assign(state.visit, { key, tab, projectId, isActive });
     state.skipped = skipped;
+    state.paused = paused;
   }
   function playPanelTrigger(kind, detail, showing){
     const start = () => {
@@ -739,6 +761,119 @@
     if (state.visit.key && state.visit.isActive) { let showing = true; try { showing = !!state.visit.isActive(); } catch (_) { showing = false; } if (!showing) leave('', '', 'the host says its tab is no longer showing'); }
     refresh();
   });
+
+  /*
+   * Surfaces (GP-204): what the page shows inside a tab or window, when that is not the tab itself. A click can turn the
+   * project's Overview into the report order without any tab, project or panel changing, and a tour of what was there
+   * before then explains a page that is gone. The host names what it shows: `fm:surface:opened` with { surface,
+   * isOpen() } when it shows one (the report order, `project.report_order`) and `fm:surface:closed` with { surface }
+   * when it goes; with none open the frame shows its tab or window itself (surface '').
+   *
+   * Every tour belongs to one surface: a `surface_opened` trigger's surface, else the tab or window itself. A tour that
+   * plays where its surface is not showing is out of context:
+   *   - one playing when another surface opens, or when its own surface closes, pauses at its step (`pause`, kept in
+   *     progress as `place: { step, paused }`) and carries on from that step when its surface shows again, in this page
+   *     (state.paused) or, with the page gone, the next time its trigger plays it;
+   *   - the opened surface's own tour, if there is one still to play (`surface_opened`), plays in its place: the hand-off;
+   *   - with none, nothing plays there: the default, so a surface nobody wrote a tour for simply ends the tour on screen
+   *     until the person is back.
+   * A tour its trigger starts while another surface shows (the window's column tour on a window that opens straight
+   * into the report order) waits the same way. While a surface shows, the tab's own triggers wait as they do under a
+   * covering panel. Replays and tours played by name follow the person wherever they are started. A host that names no
+   * surfaces still gets the fallback in the overlay itself: an off-script click that takes the step's targets away
+   * pauses the tour (overlay.run, `lost`).
+   */
+  const surfaces = [];
+  const surfaceOpen = (entry) => { try { return entry.isOpen ? !!entry.isOpen() : true; } catch (_) { return false; } };
+  /** The surface this frame shows now ('' for its tab or window itself): the last one opened that is still open. */
+  function currentSurface(){
+    for (let i = surfaces.length - 1; i >= 0; i--) if (surfaceOpen(surfaces[i])) return surfaces[i].key;
+    return '';
+  }
+  /**
+   * A surface its host says is gone (isOpen) is closed now, before what the same change announces next: a tab opened
+   * by leaving the report order is announced before the order's close, and the window's paused tour goes first.
+   */
+  function settleSurfaces(){
+    for (const entry of surfaces.slice().reverse()) if (!surfaceOpen(entry)) closeSurface(entry.key);
+  }
+  /** The surface a tour explains: its `surface_opened` trigger's, else '' (its tab or window). */
+  function tourSurface(experience){
+    return clean(array(experience?.triggers).find((entry) => entry.kind === 'surface_opened')?.surface);
+  }
+  /** A tour a trigger started (not a replay or a play by name) whose surface is not the one showing. */
+  function elsewhere(experience, options){
+    if (experience?.kind !== 'overlay' || options.replay || options.preview || options.nested || options.resumed) return false;
+    if (!options.trigger && !options.bound) return false;
+    return tourSurface(experience) !== currentSurface();
+  }
+  /** Keeps a tour to carry on (from `step`, or its start) when its surface shows again in this frame. */
+  function holdForSurface(experience, options, step = ''){
+    const id = clean(experience?.id);
+    if (!id || state.paused.some((entry) => entry.id === id)) return;
+    const { instant: _instant, start: _start, surface: _surface, resumed: _resumed, ...rest } = object(options);
+    state.paused.push({ id, step: clean(step), surface: options.surface ?? tourSurface(experience), visitKey: options.bound ? state.visit.key : '', projectId: where().projectId || state.visit.projectId, options: rest });
+  }
+  /** The tour playing in this frame pauses at its step when `next` is not its surface. */
+  function interrupt(next, reason){
+    const current = state.current;
+    if (!current || current.experience?.kind !== 'overlay' || !current.control?.pause || current.control.status) return;
+    if ((current.surface ?? '') === next) return;
+    const step = current.control.step?.() || '';
+    holdForSurface(current.experience, { ...object(current.options), surface: current.surface ?? '', bound: current.bound || current.options?.bound || null }, step);
+    try { console.info(`Guided tour ${current.experience.id} paused at ${step || 'its start'}: ${reason}. It carries on when its surface shows again.`); } catch (_) {}
+    current.control.pause();
+  }
+  /** Carries on the tours paused for `surface`, each from its step; returns their ids. */
+  function resumePaused(surface){
+    const ids = new Set();
+    for (const entry of state.paused.filter((item) => item.surface === surface)) {
+      state.paused.splice(state.paused.indexOf(entry), 1);
+      // A tab's tour carries on only on the visit it was paused in; a window's only on the same project.
+      if (entry.visitKey && entry.visitKey !== state.visit.key) continue;
+      if (entry.projectId && where().projectId && entry.projectId !== where().projectId) continue;
+      if (entry.options.showing && !entry.options.showing()) continue;
+      ids.add(entry.id);
+      const options = { ...entry.options, resumed: true, ...(entry.step ? { start: entry.step } : {}) };
+      if (entry.visitKey) options.bound = { generation: state.visit.generation, isActive: state.visit.isActive, projectId: state.visit.projectId };
+      play(entry.id, options);
+    }
+    return ids;
+  }
+  /** Plays the opened surface's own tour, if one is still to play there (`surface_opened`), unless it already carried on. */
+  function playSurfaceTrigger(surface, skip){
+    const start = () => {
+      if (currentSurface() !== surface) return;
+      for (const experience of state.experiences.values()) {
+        const trigger = array(experience.triggers).find((entry) => entry.kind === 'surface_opened' && entry.surface === surface);
+        if (!trigger || skip.has(experience.id) || (experience.progress && experience.progress.status !== 'started')) continue;
+        const showing = () => currentSurface() === surface;
+        setTimeout(() => { if (showing()) play(experience.id, { trigger, showing }); }, Number(trigger.delay_ms ?? 400));
+        return;
+      }
+    };
+    if (state.loaded) start(); else refresh().then((loaded) => { if (loaded) start(); });
+  }
+  root.addEventListener?.('fm:surface:opened', (event) => {
+    const detail = object(event?.detail), surface = clean(detail.surface);
+    if (!surface) return;
+    const at = surfaces.findIndex((entry) => entry.key === surface);
+    if (at >= 0) surfaces.splice(at, 1);
+    surfaces.push({ key: surface, isOpen: typeof detail.isOpen === 'function' ? detail.isOpen : null });
+    interrupt(surface, `${surface} opened`);
+    suspendVisit(`${surface} opened over its tab`);
+    playSurfaceTrigger(surface, resumePaused(surface));
+  });
+  function closeSurface(surface){
+    const at = surfaces.findIndex((entry) => entry.key === surface);
+    if (at < 0) return;
+    surfaces.splice(at, 1);
+    const now = currentSurface();
+    interrupt(now, `${surface} closed`);
+    const resumed = resumePaused(now);
+    if (now) playSurfaceTrigger(now, resumed); else armVisit();
+  }
+  root.addEventListener?.('fm:surface:closed', (event) => closeSurface(clean(object(event?.detail).surface)));
 
   /*
    * app_loaded: once per page load, in the top window only (project windows are frames of the portal), after the first
@@ -916,9 +1051,15 @@
     /**
      * Plays overlay steps: { id, title, body, targets[], placement, advance, wait_ms, action }. Every target found is left
      * undimmed; the first is highlighted with the popover beside it. A step whose targets never appear is skipped.
-     * Resolves { status: 'completed' | 'dismissed' | 'ended', shown, last }; 'ended' is `options.control.end()`, the
-     * runtime stopping it (the tab changed), which is neither done nor dismissed. A step with an `action` offers it in
-     * place of Next where the page can run it (an app's setup): pressing it completes the tour, then starts the setup.
+     * Resolves { status: 'completed' | 'dismissed' | 'ended' | 'paused', shown, last }; 'ended' is
+     * `options.control.end()`, the runtime stopping it (the tab changed), which is neither done nor dismissed. A step
+     * with an `action` offers it in place of Next where the page can run it (an app's setup): pressing it completes the
+     * tour, then starts the setup. `options.start` (a step id) starts there, carrying on a paused tour (GP-204).
+     *
+     * 'paused' is the tour losing its context (GP-204): `options.control.pause()` (the runtime: another surface opened)
+     * or, with no host to say so, a click of the person's that was not the step's (it can only land in a lit target)
+     * after which the step's targets are gone from the page (Order measurement report inside the column tour's
+     * Measurements step). `last` is the step it was on, to carry on from; `lost` says the tour saw it itself.
      */
     run(steps, options = {}){
       injectCss('gx-overlay-css', overlayCss);
@@ -931,20 +1072,22 @@
         pop.hidden = true;
         document.body.append(host, pop);
         const path = host.querySelector('path'), ring = host.querySelector('.gx-ov-ring');
-        let index = -1, shown = 0, ended = false, current = null, targets = [], holes = [], animation = 0, clickTarget = null, waitedForPage = false;
+        let index = -1, shown = 0, ended = false, current = null, targets = [], holes = [], animation = 0, clickTarget = null, waitedForPage = false, lostTimer = 0, lost = false;
         // end(): the runtime stops it at once (the tab changed). withdraw(): the server said it is not to play; it fades.
-        if (options.control) { options.control.end = () => finish('ended'); options.control.withdraw = () => finish('withdrawn', true); }
+        // pause(): its context went (another surface opened); it goes at once and carries on later from `step()`.
+        if (options.control) { options.control.end = () => finish('ended'); options.control.withdraw = () => finish('withdrawn', true); options.control.pause = () => finish('paused'); options.control.step = () => clean(list[index]?.id); }
         const finish = (status, fade = false) => {
           if (ended) return; ended = true;
           if (options.control) options.control.status = status;
           cancelAnimationFrame(animation); cancelAnimationFrame(trackFrame); root.removeEventListener('resize', redraw); root.removeEventListener('scroll', redraw, true); document.removeEventListener('keydown', key, true);
+          document.removeEventListener('click', offScript, true); clearTimeout(lostTimer);
           clickTarget?.removeEventListener('click', onTargetClick, true);
           if (fade && !reducedMotion()) {
             path.style.pointerEvents = 'none'; pop.style.pointerEvents = 'none';
             host.style.transition = pop.style.transition = 'opacity .24s ease'; host.style.opacity = '0'; pop.style.opacity = '0';
             setTimeout(() => { host.remove(); pop.remove(); }, 260);
           } else { host.remove(); pop.remove(); }
-          resolve({ status, shown, last: list[index]?.id || '' });
+          resolve({ status, shown, last: list[index]?.id || '', ...(lost ? { lost: true } : {}) });
         };
         /**
          * The spotlight and ring around a target: 6px out from it, kept inside the page by the ring's 3px so none of it
@@ -1084,6 +1227,27 @@
           if (key !== trackedKey) { if (trackedKey) { cancelAnimationFrame(animation); ring.style.transition = 'none'; pop.style.transition = 'none'; redraw(); requestAnimationFrame(() => { ring.style.transition = ''; pop.style.transition = ''; }); } trackedKey = key; }
         }
         function onTargetClick(){ setTimeout(() => go(index + 1, 1), 60); }
+        /**
+         * A click of the person's that is not the step's (GP-204): everything but the lit targets is under the scrim, so
+         * it pressed something inside them (Order measurement report inside the Measurements step). If that took the
+         * step's targets off the page and nothing brought them back once the page settled, the tour no longer
+         * describes what is on screen: it pauses at this step rather than stay as a card over a page it does not
+         * explain. A host that names its surfaces says so at once (fm:surface:opened); this is the fallback.
+         */
+        const LOST_SETTLE_MS = 1500;
+        function stepSelectors(step){ const cases = array(step?.cases); return cases.length ? cases.flatMap((entry) => array(entry.targets)) : array(step?.targets); }
+        function offScript(event){
+          if (ended || held || event.isTrusted === false || !targets.length || event.target?.closest?.('[data-gx-overlay]')) return;
+          if (clickTarget && (clickTarget === event.target || clickTarget.contains?.(event.target))) return;
+          const at = index, mine = move;
+          clearTimeout(lostTimer);
+          lostTimer = setTimeout(() => {
+            if (ended || held || index !== at || mine !== move) return;
+            if (found(stepSelectors(list[index])).length) return;
+            lost = true;
+            finish('paused');
+          }, LOST_SETTLE_MS);
+        }
         function render(step){
           const total = list.length, position = index + 1, last = position >= total;
           // A step that waits for a click on its target has no Next, so it always offers Skip step, even last (FM-445).
@@ -1174,9 +1338,11 @@
           else if (action === 'close') { options.onStep?.({ type: 'dismiss', step: current?.id }); finish('dismissed'); }
         });
         root.addEventListener('resize', redraw); root.addEventListener('scroll', redraw, true); document.addEventListener('keydown', key, true);
+        document.addEventListener('click', offScript, true);
         trackFrame = requestAnimationFrame(follow);
         draw([]);
-        go(0, 1);
+        const from = options.start ? list.findIndex((step) => step.id === options.start) : -1;
+        go(Math.max(0, from), 1);
       });
     }
   };
@@ -1185,13 +1351,17 @@
     // Whether the person used the tour (Next, Back, skipping a step) before closing it. A step skipped because its
     // target is not on the page is not theirs.
     let engaged = false;
-    const result = await overlay.run(experience.steps, { experienceId: experience.id, control, onStep: ({ type, step, missing }) => {
+    // Carried on where it was paused (GP-204): the runtime names the step, or progress kept it from an earlier page.
+    const start = clean(options.start) || pausedStep(experience, options);
+    const result = await overlay.run(experience.steps, { experienceId: experience.id, control, ...(start ? { start } : {}), onStep: ({ type, step, missing }) => {
       if (['step_done', 'step_skip', 'back'].includes(type) && !missing) engaged = true;
       if (type !== 'dismiss') record(type, { step_id: step });
     } });
     // Stopped because the tab changed, or withdrawn because the server said it is not to play: nothing is recorded,
     // and progress stays as it was, so the tab's next visit plays it again when it is still to play.
     if (result.status === 'ended' || result.status === 'withdrawn') return result;
+    // Paused at a step (GP-204): progress keeps the step, so it carries on from there, here or on a later visit.
+    if (result.status === 'paused') { if (result.last) record('pause', { step_id: result.last, properties: { reason: result.lost ? 'lost' : 'surface' } }); return result; }
     if (result.status === 'completed') await record('complete', { step_id: result.last, properties: { shown: result.shown } });
     else if (!engaged && heldSkip(experience, options)) {
       // A tab's tour closed before it was used (GP-36) is not done yet: the close counts once the person does something
@@ -1201,6 +1371,13 @@
     else await record('dismiss', { step_id: result.last, properties: { shown: result.shown } });
     return result;
   });
+  /** The step a tour paused at on an earlier page (progress `place`, GP-204), to carry on from; '' for a replay. */
+  function pausedStep(experience, options){
+    const place = object(experience?.progress?.place);
+    if (options.replay || options.preview || experience?.progress?.status !== 'started' || !place.paused) return '';
+    const step = clean(place.step);
+    return array(experience.steps).some((entry) => entry.id === step) ? step : '';
+  }
   /** A tour its tab's visit started (not a replay, not a skip its trigger puts off for later), so its close may wait. */
   function heldSkip(experience, options){
     return !options.replay && !options.preview && !options.nested && !!options.bound && !!clean(experience.tab) && options.trigger?.skip !== 'later';

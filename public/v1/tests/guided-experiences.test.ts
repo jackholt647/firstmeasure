@@ -150,6 +150,33 @@ test("a setup's place inside a step is kept with progress and handed back while 
   assert.equal(((await listed()).progress as any).place, undefined, "and a replay starts without one");
 });
 
+test("a tour paused at a step for another surface carries on from it, once (GP-204)", async () => {
+  const { registerExperienceForTests: registerExperience } = await import("../guided-experiences/registry.js");
+  const service = await import("../guided-experiences/service.js");
+  const { listEvents } = await import("../guided-experiences/store.js");
+  registerExperience({ ...TOUR, id: "test.paused" } as any);
+  const di = person("di");
+  const listed = async () => (await service.availableExperiences(di, {})).experiences.find((entry) => entry.id === "test.paused")!;
+  await service.recordGuidedEvent(di, "test.paused", { type: "start" });
+  await service.recordGuidedEvent(di, "test.paused", { type: "step_view", step_id: "two" });
+  const paused = await service.recordGuidedEvent(di, "test.paused", { type: "pause", step_id: "two", properties: { reason: "surface" } });
+  assert.equal(paused.recorded, true, "a pause is an event, for analysis");
+  assert.ok((await listEvents(ORG, "test.paused")).some((event) => event.type === "pause" && event.step_id === "two"));
+  let entry = await listed();
+  assert.equal(entry.progress!.status, "started", "a paused tour is still to do");
+  assert.deepEqual((entry.progress as any).place, { step: "two", paused: true }, "it carries on from the step it was on");
+  assert.ok(entry.triggers.some((trigger: any) => trigger.kind === "tab_opened"), "its triggers still play it");
+  // Carried on: the next start uses the place up, so a later stop on a tab change starts it from the top again.
+  await service.recordGuidedEvent(di, "test.paused", { type: "start" });
+  entry = await listed();
+  assert.equal((entry.progress as any).place, undefined);
+  await assert.rejects(() => service.recordGuidedEvent(di, "test.paused", { type: "pause" }), /names the step/);
+  await assert.rejects(() => service.recordGuidedEvent(di, "test.paused", { type: "pause", step_id: "nope" }), /not part of this experience/);
+  registerExperience({ id: "test.setup_pause", version: 1, kind: "modal", scope: "organization", title: t("gx_test_sp", "Setup"), variants: [{ id: "a", weight: 1 }],
+    steps: [{ id: "only", widget: "choice", title: t("gx_test_sp1", "Only") }] } as any);
+  await assert.rejects(() => service.recordGuidedEvent(di, "test.setup_pause", { type: "pause", step_id: "only" }), /Only a tour/);
+});
+
 test("the historical pricebook setup remains manually replayable and Operations owns first-use", async () => {
   const service = await import("../guided-experiences/service.js"), { experience, tabFaqs } = await import("../guided-experiences/registry.js");
   service.ensureGuidedDefinitions();
@@ -235,6 +262,9 @@ test("Operations uses the shared document workflow and optional setup hub before
  assert.deepEqual(experienceSchema.parse(panelTour).triggers,[{kind:'panel_opened',panel:'project.details',covering:true,once:true},{kind:'panel_closed',panel:'project.details',once:true}]);
  assert.equal(experienceSchema.safeParse({...proposal,triggers:[{kind:'panel_closed'}]}).success,false,'a panel trigger names the panel');
  assert.equal(experienceSchema.safeParse({...proposal,triggers:[{kind:'panel_opened',panel:'project.details',delay_ms:100}]}).success,false,'a panel trigger plays at once');
+ // Surface triggers (GP-204): the page shows a surface inside a tab (the report order), named by its host.
+ assert.deepEqual(experienceSchema.parse({...proposal,triggers:[{kind:'surface_opened',surface:'project.report_order'}]}).triggers,[{kind:'surface_opened',surface:'project.report_order',once:true,delay_ms:400}]);
+ assert.equal(experienceSchema.safeParse({...proposal,triggers:[{kind:'surface_opened'}]}).success,false,'a surface trigger names the surface');
  const operator=person('operations-editor',{permissions:{manage_projects:true}});
  const listed=await service.availableExperiences(operator,{tab:'project.materials'});
  assert.ok(listed.experiences.some(item=>item.id==='operations.setup'),'a project editor does not need company-settings permission to build a scope');

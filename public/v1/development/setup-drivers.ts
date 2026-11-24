@@ -80,7 +80,8 @@ function evaluate(definition: ExperienceDefinition, context: ChooserContext, app
 
 const triggerLabel = (trigger: ExperienceDefinition["triggers"][number]) =>
   trigger.kind === "tab_opened" ? trigger.tab : trigger.kind === "before_action" ? trigger.action : trigger.kind === "after_experience" ? trigger.experience
-    : trigger.kind === "workflow_opened" ? trigger.document_type : trigger.kind === "panel_opened" || trigger.kind === "panel_closed" ? trigger.panel : "";
+    : trigger.kind === "workflow_opened" ? trigger.document_type : trigger.kind === "panel_opened" || trigger.kind === "panel_closed" ? trigger.panel
+    : trigger.kind === "surface_opened" ? trigger.surface : "";
 
 /**
  * The setups a page opens: the Operations setup's cards name theirs (`options.setups[].experience`). With

@@ -4981,7 +4981,7 @@ window.PlatformCommerce.onReady(async function(){
     win.append(scrim,tray);
     // The window showing or hiding, or turning into a phone layout, changes what the tray does to the page.
     const overlay=document.getElementById('rOverlay');
-    if(overlay)new MutationObserver(()=>announceDetailsTray()).observe(overlay,{attributes:true,attributeFilter:['class']});
+    if(overlay)new MutationObserver(()=>{announceDetailsTray();announceSurface();}).observe(overlay,{attributes:true,attributeFilter:['class']});
     syncDetailsTrayTitle();
     const title=document.getElementById('rWindowProjectTitle');
     if(title)new MutationObserver(syncDetailsTrayTitle).observe(title,{childList:true,subtree:true,characterData:true});
@@ -5049,6 +5049,23 @@ window.PlatformCommerce.onReady(async function(){
     const tray=document.getElementById('rDetailsTray');
     const closeControl=()=>tray?.querySelector('[data-details-tray-close]'),close=()=>setDetailsTrayOpen(false,{user:true});
     window.dispatchEvent(new CustomEvent(open?'fm:project-panel:opened':'fm:project-panel:closed',{detail:{panel:'project.details',covers:open?covers:was.covers,user:!!options.user,isOpen,covering,element:tray,closeControl,close}}));
+  }
+  // Guided experiences hear what the window shows inside its Overview tab (GP-204, docs/architecture/guided-experiences.md
+  // "Surfaces"): the report order is the surface `project.report_order`, or `project.report_order_phone` as the phone's
+  // paged order. A tour of the window or the tab under it pauses at its step while it shows and carries on once it
+  // closes; the order's own tour (`surface_opened`) plays in its place.
+  let surfaceAnnounced='';
+  function windowSurface(){
+    const overlay=document.getElementById('rOverlay');
+    if(!overlay?.classList.contains('active') || projectShellLoading || activePreviewTab!=='map' || !reportOrderOpen())return '';
+    return shouldUseMobileOrderPagination()?'project.report_order_phone':'project.report_order';
+  }
+  function announceSurface(){
+    const surface=windowSurface(),was=surfaceAnnounced;
+    if(surface===was)return;
+    surfaceAnnounced=surface;
+    if(was)window.dispatchEvent(new CustomEvent('fm:surface:closed',{detail:{surface:was}}));
+    if(surface)window.dispatchEvent(new CustomEvent('fm:surface:opened',{detail:{surface,isOpen:()=>windowSurface()===surface}}));
   }
   // Runs with the Overview workflow render: applies the default for a project the window has just shown.
   function syncDetailsTray(){
@@ -7776,6 +7793,7 @@ window.PlatformCommerce.onReady(async function(){
         ...(activePreviewTab === 'schedule' ? {} : { projectScheduleView:null, projectScheduleTarget:null })
       }, options);
     }
+    announceSurface();
   }
 
   function projectModalTabContext(){
@@ -10458,6 +10476,7 @@ window.PlatformCommerce.onReady(async function(){
     } finally {
       workflowRenderInProgress = false;
     }
+    announceSurface();
   }
 
   // Both Overview and the Operations measurements rail enter the same order

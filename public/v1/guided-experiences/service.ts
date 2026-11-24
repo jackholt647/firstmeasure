@@ -318,7 +318,17 @@ export async function recordGuidedEvent(ctx: PlatformAuthContext, experienceId: 
   if (type === "exposure") {
     if (await wasExposed(ctx.orgId, definition.id, choice.unit)) return { progress: await readProgress(ctx.orgId, subject, definition.id), recorded: false };
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started" });
-  } else if (type === "start" || type === "replay") progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started", restart: true, step_id: stepId });
+  } else if (type === "start" || type === "replay") {
+    // A tour starting again has carried on from where it was paused (GP-204): that place is used up.
+    const paused = definition.kind === "overlay" && (await readProgress(ctx.orgId, subject, definition.id))?.place?.paused === true;
+    progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started", restart: true, step_id: stepId, ...(paused ? { place: null } : {}) });
+  }
+  else if (type === "pause") {
+    // A tour whose surface went away mid-step (GP-204): it stays to do and carries on from this step next time.
+    if (definition.kind !== "overlay") throw badRequest("guided_pause_unavailable", "Only a tour pauses at a step.");
+    if (!own) throw badRequest("guided_pause_step", "A paused tour names the step it was on.");
+    progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, step_id: stepId, place: { step: stepId, paused: true } });
+  }
   else if (type === "step_view" || type === "step_done" || type === "step_skip" || type === "back") progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, step_id: stepId, ...(data ? { data } : {}), ...(place !== undefined ? { place } : {}) });
   else if (type === "place") {
     // A page change inside a step: progress only, no event row (it is not a step view).

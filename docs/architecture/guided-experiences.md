@@ -52,7 +52,9 @@ An **experience** (`experienceSchema`):
   workflow opened for that kind of document), `panel_opened` and `panel_closed` (a
   project window `panel` that is not a tab, `project.details` for the details tray,
   opened, or closed by the person; optional `covering`: only where it does, or does
-  not, cover the page), `manual`. Each has `once` and optional `when`.
+  not, cover the page), `surface_opened` (a `surface` the page shows inside a tab,
+  such as the report order, `project.report_order`; below, "Surfaces"), `manual`.
+  Each has `once` and optional `when`.
 - `variants`: `id`, `weight`, `when`, optional `kind` (a modal where the assistant
   is off), `steps` (an order or a subset) and `content` (options merged per step).
 - `steps`. Overlay steps: `title`, `body`, `targets` (selectors left undimmed;
@@ -122,7 +124,8 @@ bound to. A finished row stays finished; only a `replay` restarts it.
 `guided_events` is append-only: `exposure` (once per unit), `start`,
 `step_view`, `step_done`, `step_skip`, `back`, `dismiss`, `complete`, `replay`,
 `question` (the person typed to the agent), `faq`, `defer` (a skip put off for
-later, below).
+later, below), `pause` (a tour whose surface went, at the step it was on; below,
+"Surfaces").
 
 **Skipping for later** (FM-553). A setup can be offered before it is needed: the
 appointments setup plays the first time someone opens the Scheduling tab
@@ -751,6 +754,46 @@ the trays at the top right. The window announces its first tab a moment before t
 (at most 1 s, `WINDOW_TOUR_WAIT_MS`) while such a tour is still to play, then queues behind it: on a new project
 the column tour plays first and hands off to the Photos tour. A frame whose tray covers the page (a phone), or that
 waited once for a column that did not open, does not wait again.
+
+## Surfaces: tours tied to what the page shows (GP-204)
+
+A click can change what a tab shows without any tab, project or panel changing: Order measurement report turns the
+project window's Overview into the report order. Before, the window's column tour stayed up over it, explaining a page
+that was gone. Nothing per tour handles this; the runtime ties every tour to the **surface** it explains and acts when
+the surface showing is not the tour's.
+
+- **The host names the surface.** `fm:surface:opened` with `{ surface, isOpen() }` when the frame shows one, and
+  `fm:surface:closed` with `{ surface }` when it goes; with none open the frame shows its tab or window itself (surface
+  `''`). `project-request/app.js` (`announceSurface`, run with every workflow render, tab change and window show/hide)
+  names the report order `project.report_order`, or `project.report_order_phone` in the phone's paged order, while the
+  Overview tab shows an order not yet placed. Another host names its own surfaces the same way; there is no list.
+- **A tour's surface** is its `surface_opened` trigger's surface, else its tab or window itself. A tour that plays where
+  its surface is not showing is out of context:
+  - one playing when another surface opens, or when its own closes, **pauses** at its step: the `pause` event keeps the
+    step in progress (`place: { step, paused: true }`, the place GP-203 keeps for setups) and the tour carries on from
+    that step when its surface shows again, in this page, or, the page gone, the next time its trigger plays it (that
+    `start` uses the place up);
+  - the opened surface's own tour, if there is one still to play (`surface_opened`), plays in its place: the hand-off;
+  - with none, nothing plays there. That is the default: a surface nobody wrote a tour for ends the tour on screen
+    until the person is back.
+  - A tour its trigger starts while another surface shows (the column tour on a window that opens straight into the
+    report order, New › Report) waits for its own surface the same way. While a surface shows, the tab's own triggers
+    wait as they do under a covering panel. Replays and tours played by name follow the person wherever they started.
+- **Without a host.** The overlay notices it by itself: a click of the person's that is not the step's (it can only land
+  inside a lit target) after which none of the step's targets is on the page once it settles (1.5 s) pauses the tour
+  at that step (`pause` with `reason: lost`). A target the page only draws anew comes back within that time and the
+  tour stays; a target that goes without a click still leaves the step as a centred card, as before.
+
+**The first instance: ordering a report.** `project.report_order_tutorial` (overlay, person, replayable, a config
+library entry with its copy, `gx_rot_*`) plays the first time the report order shows on a desktop (`surface_opened`
+`project.report_order`): the address, the kind of property and what to measure (a step with cases: the type picker, the
+Roof/Full Exterior choice, or the chosen pills), a pin on every building, then the box to tick and ordering. Pressing
+Order measurement report during the column tour pauses that tour at Measurements and plays this one; when the order
+goes (placed, or the person leaves it) the column tour carries on from Measurements. The phone's paged order has no
+tour yet: there a tour on screen simply goes until the order closes.
+
+Tests: `tests/guided-experiences-browser.test.mjs` (the hand-off and carrying on, a surface with no tour, a window tour
+started over a surface, the off-script click), `tests/guided-experiences.test.ts` (`pause`, the trigger schema).
 
 ## Schedule: the delivery tour
 
