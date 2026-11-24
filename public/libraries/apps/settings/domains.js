@@ -1,6 +1,10 @@
-/* FirstMate domain onboarding for Company Settings and Web Editor. */
+/* FirstMate domain onboarding for Company Settings and Web Editor.
+ * GP-207: the email path (openForEmail, the Communications setup) is drawn in the setup's tray as more of its pages, like
+ * carrier registration (GP-138): no head, step rail or subtitles, the tray names each step, short tooltips instead of
+ * explanations, and Back on its first page returns to the setup's email choices. Settings › Domains keeps the full-screen
+ * workflow. An older copy already on the page (without `inline`) is replaced when this one loads. */
 (function(){
-  if (window.FirstMateDomainsSettings) return;
+  if (window.FirstMateDomainsSettings?.inline) return;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const clean = (value) => String(value ?? '').trim();
   const money = (value) => Number(value || 0).toLocaleString(undefined, { style:'currency', currency:'USD' });
@@ -19,6 +23,8 @@
     }
     return '';
   };
+  // A short explanation behind an (i), in place of a subtitle or a note (GP-207).
+  const tip = (text) => `<span class="dm-tip" tabindex="0" role="img" aria-label="${esc(text)}" data-fm-tooltip="${esc(text)}"><i class="fas fa-circle-info" aria-hidden="true"></i></span>`;
   let cssReady = false;
 
   function ensureCss(){
@@ -35,6 +41,32 @@
       .dm-cart{display:grid;gap:1px;border:1px solid #eaecf0;border-radius:11px;overflow:hidden;background:#eaecf0}.dm-cart-head{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f9fafb;padding:10px 12px;font-size:11px}.dm-cart-row{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:10px;background:#fff;padding:9px 12px;font-size:11px}.dm-cart-row>span:first-child{overflow-wrap:anywhere;font-weight:800}.dm-cart-total{font-size:12px}.dm-cart-remove{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}.dm-cart-remove:hover{background:#f2f4f7;color:#b42318}
       @media(max-width:860px){.dm-search-row{grid-template-columns:minmax(0,1fr) auto}.dm-result{grid-template-columns:1fr}.dm-result-buy{justify-content:space-between}}
       @media(max-width:860px){.dm-site-grid{grid-template-columns:1fr}.dm-email-builder{grid-template-columns:minmax(100px,1fr) auto}}
+      /* GP-207: in a setup's tray, in the tray's sizes (the full-screen workflow's are smaller). */
+      .dm-tip{display:inline-grid;place-items:center;width:20px;height:20px;margin-left:4px;border-radius:50%;color:#98a2b3;font-size:13px;vertical-align:middle;cursor:help}
+      .dm-tip:hover,.dm-tip:focus-visible{color:#475467;background:#f2f4f7;outline:none}
+      .dm-label{display:block;color:#344054;font-size:13px;font-weight:600;line-height:1.5}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-stack{gap:16px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-field{gap:7px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-field>span{display:flex;align-items:center;color:#344054;font-size:13px;font-weight:600}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-input{height:44px;border-radius:10px;font-size:14px;font-weight:400}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-email-domain{height:44px;border-radius:0 10px 10px 0;font-size:14px;font-weight:600}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-email-builder .dm-input{border-radius:10px 0 0 10px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-email-builder{max-width:none}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] [data-fm-step-body] .dm-btn{min-height:44px;border-radius:10px;padding:0 16px;font-size:14px;font-weight:650}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] [data-fm-step-body] .dm-result-buy .dm-btn{min-height:36px;padding:0 12px;font-size:13px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] :is(.dm-callout,.dm-note,.dm-check,.dm-summary-row,.dm-error-panel,.dm-cart-head,.dm-cart-row){font-size:13px;font-weight:400}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-error-panel{font-weight:600}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-field-error{font-size:12px;font-weight:600}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-result{border-radius:14px;padding:12px 14px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-result strong{font-size:14px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-result small{font-size:12px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-summary-row strong{font-weight:600;overflow-wrap:anywhere}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success{padding:18px 0}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success h3{font-size:18px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success p{font-size:13px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-loading{min-height:160px;font-size:14px}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-loading i{margin-right:8px}
+      @media(max-width:560px){.fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-grid{grid-template-columns:minmax(0,1fr)}}
     `;
     document.head.appendChild(style);
   }
@@ -212,7 +244,11 @@
     const orderTestMode = options.config?.order_test_mode === true;
     // Email only (the Communications setup, FM-513): no path choice, no website, and closing hands back to the setup.
     const forEmail = options.purpose === 'email';
+    // GP-207: drawn in a setup's tray ({ container, setTitle, onStep, onOpen }). There it has no Review where nothing is
+    // bought (Continue connects the domain) and no Complete page (the setup says where email stands once it closes).
+    const inline = forEmail && options.inline?.container instanceof Element ? options.inline : null;
     const stepsFor = (path) => domainSteps(path).filter((entry) => !forEmail || entry.id !== 'choose')
+      .filter((entry) => !inline || (entry.id !== 'done' && !(path === 'existing' && entry.id === 'review')))
       .map((entry) => forEmail && entry.id === 'resources' ? { ...entry, label:'Email address' } : entry);
     const state = {
       path: initialPath,
@@ -338,8 +374,9 @@
           ${state.cart.map((item) => `<div class="dm-cart-row"><span>${esc(item.domain)}</span><span>${money(item.price)} / year</span><button type="button" class="dm-cart-remove" data-cart-remove="${esc(item.domain)}" aria-label="${esc(`Remove ${item.domain}`)}"><i class="fas fa-xmark"></i></button></div>`).join('')}
           <div class="dm-cart-row dm-cart-total"><span>Due today</span><strong>${money(cartTotal())}</strong><span></span></div></div>` : '';
         return `<div class="dm-stack">
+        ${inline ? `<span class="dm-label">Search for a name${tip('Yearly price, privacy included. Add as many as you like and pay once.')}</span>` : ''}
         <form class="dm-search-row" data-search><input class="dm-input" name="domain" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_992a2b48510215","yourcompany.com") ?? "yourcompany.com")}" value="${esc(state.domain)}" aria-label="Domain name" required><button class="dm-btn primary" type="submit"><i class="fas fa-magnifying-glass"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_df7ced82563784"," Search") ?? " Search")}</button></form>
-        <p class="dm-note">Prices are per year and include privacy at no charge. Add as many domains as you like; you pay for them all at once.</p>
+        ${inline ? '' : '<p class="dm-note">Prices are per year and include privacy at no charge. Add as many domains as you like; you pay for them all at once.</p>'}
         <div class="dm-results">${results}</div>
         ${cart}
       </div>`;
@@ -351,10 +388,10 @@
         return `<div class="dm-stack"><div class="dm-summary">
           ${state.cart.map((item) => `<div class="dm-summary-row"><span>${esc(item.domain)}</span><strong>${money(item.price)} / year</strong></div>`).join('')}
           <div class="dm-summary-row"><span>Privacy</span><strong>Free</strong></div>
-          <div class="dm-summary-row"><span>Due today</span><strong>${money(cartTotal())} USD</strong></div>
+          <div class="dm-summary-row"><span>Due today${inline ? tip('Each domain renews every year, charged to this card a month before it expires. Turn renewal off any time in Settings › Domains.') : ''}</span><strong>${money(cartTotal())} USD</strong></div>
         </div>
-        <div class="dm-callout">Each domain renews every year at ${state.cart.every((item) => !item.renewal_price || item.renewal_price === item.price) ? 'the same price' : 'its renewal price'}, charged to the card you pay with a month before it expires. You can turn renewal off for any domain in Settings › Domains.</div>
-        ${orderTestMode ? `<div class="dm-callout warn"><strong>Test mode.</strong> Pay with Stripe's test card 4242 4242 4242 4242. The registry order is simulated.</div>` : ''}
+        ${inline ? '' : `<div class="dm-callout">Each domain renews every year at ${state.cart.every((item) => !item.renewal_price || item.renewal_price === item.price) ? 'the same price' : 'its renewal price'}, charged to the card you pay with a month before it expires. You can turn renewal off for any domain in Settings › Domains.</div>`}
+        ${orderTestMode ? inline ? `<div class="dm-callout warn"><strong>Test mode.</strong> Pay with card 4242 4242 4242 4242.</div>` : `<div class="dm-callout warn"><strong>Test mode.</strong> Pay with Stripe's test card 4242 4242 4242 4242. The registry order is simulated.</div>` : ''}
         ${open ? `<div class="dm-callout" data-pay-waiting><i class="fas fa-circle-notch fa-spin"></i> Finish paying on the Stripe page. This continues by itself once the payment goes through.</div>` : ''}
         ${paid ? `<div class="dm-callout"><i class="fas fa-circle-notch fa-spin"></i> Payment received. Registering your domains…</div>` : ''}
         <label class="dm-check"><input type="checkbox" data-attest ${state.attested ? 'checked' : ''} ${open || paid ? 'disabled' : ''}> <span>I confirm the registrant information is accurate, accept the domain registration terms, and authorize this payment and the yearly renewals.</span></label>
@@ -366,6 +403,7 @@
         <div class="dm-callout"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_55276993d9d6f3","Before continuing:") ?? "Before continuing:")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_64d5141284d640"," unlock the domain at its current provider and request its transfer authorization code. Most transfers take several days after approval.") ?? " unlock the domain at its current provider and request its transfer authorization code. Most transfers take several days after approval.")}</div>
         ${String(state.item ? `<div class="dm-summary"><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_4cf18dcb73c18f","Transfer price") ?? "Transfer price")}</span><strong>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_4d60013fef9dbb",`${v0} USD`,{v0}) ?? `${v0} USD`)(money(state.item.price))}</strong></div><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_0dbf10eeda5484","Term") ?? "Term")}</span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_4b231e0cddf70e","1 year") ?? "1 year")}</strong></div></div>` : '')}
       </div>`;
+      if (state.step === 'domain' && inline) return `<div class="dm-stack"><label class="dm-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_0583d77b73123f","Domain") ?? "Domain")}${tip('It stays where it is now. You’ll add one DNS record to show it’s yours.')}</span><input class="dm-input" name="domain" value="${esc(state.domain)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_992a2b48510215","yourcompany.com") ?? "yourcompany.com")}" autocomplete="off" required></label></div>`;
       if (state.step === 'domain') return `<div class="dm-stack"><label class="dm-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_0583d77b73123f","Domain") ?? "Domain")}</span><input class="dm-input" name="domain" value="${String(esc(state.domain))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_992a2b48510215","yourcompany.com") ?? "yourcompany.com")}" required></label><div class="dm-callout">${(globalThis.PlatformLanguage?.htmlText("settings","m_0c5ea6ccc9c380","The domain stays with its current provider. After review, we’ll give you one TXT record to add so FirstMate can verify ownership.") ?? "The domain stays with its current provider. After review, we’ll give you one TXT record to add so FirstMate can verify ownership.")}</div></div>`;
       if (state.step === 'contact') return contactFields(state.contact, state.fieldErrors);
       if (state.step === 'billing') return `<div class="dm-stack"><div class="dm-callout warn"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_8f6d475b4c012b","Billing is not connected yet.") ?? "Billing is not connected yet.")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_8503c67dd86572"," This onboarding flow includes the billing checkpoint, but no card is collected and no payment is processed by FirstMate in this version.") ?? " This onboarding flow includes the billing checkpoint, but no card is collected and no payment is processed by FirstMate in this version.")}</div><div class="dm-summary"><div class="dm-summary-row"><span>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_b8751f2d4f8ddb",`${v0} total`,{v0}) ?? `${v0} total`)(state.path==='transfer'?'Transfer':'Registration')}</span><strong>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_d4f554dfb70d83",`${v1} USD`,{v1}) ?? `${v1} USD`)(money(state.item?.price))}</strong></div><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5a3350b9db25e3","Payment status") ?? "Payment status")}</span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_f56737918370dc","Deferred for this test workflow") ?? "Deferred for this test workflow")}</strong></div><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_003d0cd4d5dd21","Renewal") ?? "Renewal")}</span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_13fce6e531a8b0","Automatic renewal enabled") ?? "Automatic renewal enabled")}</strong></div></div></div>`;
@@ -380,13 +418,18 @@
       if (state.step === 'verify') {
         const verification = obj(state.registration?.verification);
         if (state.registration?.status === 'ready_to_connect' || state.registration?.verified_at) return `<div class="dm-success"><div class="icon"><i class="fas fa-check"></i></div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_3e37522560abc5","Verification complete") ?? "Verification complete")}</h3>${forEmail?'':`<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_a34714579052b0","Continue to choose the website and default email address for this domain.") ?? "Continue to choose the website and default email address for this domain.")}</p>`}</div>`;
+        if (inline) return state.path === 'existing'
+          ? `<div class="dm-stack"><span class="dm-label">Add this TXT record where your domain’s DNS is managed${tip('DNS changes can take a while to show. You can leave and come back to check.')}</span><div class="dm-summary"><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_523563ae2fd488","Host") ?? "Host")}</span><strong>${esc(verification.host||'')}</strong></div><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ec6b76d100b0ec","Value") ?? "Value")}</span><strong style="word-break:break-all">${esc(verification.value||'')}</strong></div></div></div>`
+          : state.registration?.simulated
+            ? `<div class="dm-stack"><div class="dm-callout warn"><strong>Test mode.</strong> Confirm the registration below.</div></div>`
+            : `<div class="dm-stack"><span class="dm-label">Waiting for the registrar to confirm the owner${tip('We keep checking. You can leave and come back.')}</span></div>`;
         return state.path === 'existing'
           ? `<div class="dm-stack"><div class="dm-callout"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_15d09fc348b12e","Add this TXT record in your DNS:") ?? "Add this TXT record in your DNS:")}</strong></div><div class="dm-summary"><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_523563ae2fd488","Host") ?? "Host")}</span><strong>${String(esc(verification.host||''))}</strong></div><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ec6b76d100b0ec","Value") ?? "Value")}</span><strong style="word-break:break-all">${String(esc(verification.value||''))}</strong></div></div><p class="dm-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_2316222487e5d5","DNS changes can take time to appear. You can close this workflow and return later.") ?? "DNS changes can take time to appear. You can close this workflow and return later.")}</p></div>`
           : state.registration?.simulated
             ? `<div class="dm-stack"><div class="dm-callout warn"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_8b24faed53b69a","Test verification is pending.") ?? "Test verification is pending.")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_74c889fbc5e08d"," In live mode FirstMate waits for the registrar to confirm the registrant. Use the test control below to simulate that confirmation and inspect the end-user experience.") ?? " In live mode FirstMate waits for the registrar to confirm the registrant. Use the test control below to simulate that confirmation and inspect the end-user experience.")}</div><p class="dm-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ced1188e01de2","No verification or reminder email is sent by this test workflow.") ?? "No verification or reminder email is sent by this test workflow.")}</p></div>`
             : `<div class="dm-stack"><div class="dm-callout"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_93a318cf3fe7c1","Waiting for registrar confirmation.") ?? "Waiting for registrar confirmation.")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_62a9f6ffb8e41b"," FirstMate will keep checking the registrant verification status. A reminder option becomes available only if it is still incomplete after one hour.") ?? " FirstMate will keep checking the registrant verification status. A reminder option becomes available only if it is still incomplete after one hour.")}</div><p class="dm-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_b4e522c39f6665","You can close this workflow and return later without losing progress.") ?? "You can close this workflow and return later without losing progress.")}</p></div>`;
       }
-      if (state.step === 'resources' && forEmail) return `<div class="dm-stack"><label class="dm-field"><span>${esc('Email address')}</span><div class="dm-email-builder"><input class="dm-input" name="default_email_local_part" value="${esc(state.defaultEmailLocalPart)}" aria-label="${esc('Email name')}" required><span class="dm-email-domain">@${esc(state.domain)}</span></div></label></div>`;
+      if (state.step === 'resources' && forEmail) return `<div class="dm-stack"><label class="dm-field"><span>${esc('Email address')}${inline ? tip('The name before the @, like info or office.') : ''}</span><div class="dm-email-builder"><input class="dm-input" name="default_email_local_part" value="${esc(state.defaultEmailLocalPart)}" aria-label="${esc('Email name')}" required><span class="dm-email-domain">@${esc(state.domain)}</span></div></label></div>`;
       if (state.step === 'resources') {
         const sites = state.sites.filter((site)=>clean(site.site_kind)!=='customer_portal'&&clean(site.status)!=='archived');
         return `<div class="dm-stack"><div><h4 style="margin:0 0 5px;font-size:13px">${(globalThis.PlatformLanguage?.htmlText("settings","m_9dc897dcba7a79","Choose a website") ?? "Choose a website")}</h4><p class="dm-note" style="margin-bottom:10px">${(globalThis.PlatformLanguage?.htmlText("settings","m_d9cc78af9742bf","This domain will become the selected website’s primary domain.") ?? "This domain will become the selected website’s primary domain.")}</p><div class="dm-site-grid">${String(sites.map((site)=>`<button type="button" class="dm-site-tile ${state.websiteMode===`existing:${site.id}`?'selected':''}" data-website-choice="existing:${esc(site.id)}"><span class="icon"><i class="fas fa-window-maximize"></i></span><strong>${esc(site.name||'Website')}</strong><small>${esc(clean(site.status||'draft').replace(/_/g,' '))}</small></button>`).join(''))}<button type="button" class="dm-site-tile ${String(state.websiteMode==='create'?'selected':'')}" data-website-choice="create"><span class="icon"><i class="fas fa-plus"></i></span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_a7b6365a404298","Create a new website") ?? "Create a new website")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_30e9f05dba7fa9","Start a fresh hosted website for this domain.") ?? "Start a fresh hosted website for this domain.")}</small></button></div></div>
@@ -415,13 +458,15 @@
         if (state.registration?.simulated) return `<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button><button class="dm-btn primary" data-check><i class="fas fa-flask"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_357b27f0dd099b"," Complete test verification") ?? " Complete test verification")}</button>`;
         return `<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>${String(state.path==='existing'?`<button class="dm-btn" data-resend>${(globalThis.PlatformLanguage?.htmlText("settings","m_0007afaec666fd","Copy DNS values") ?? "Copy DNS values")}</button>`:reminderReady?`<button class="dm-btn" data-resend>${(globalThis.PlatformLanguage?.htmlText("settings","m_4ce77002a418e4","Send reminder email") ?? "Send reminder email")}</button>`:'')}<button class="dm-btn primary" data-check><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_ffb92d3f243a29"," Check status") ?? " Check status")}</button>`;
       }
-      return `${state.step==='choose'||(forEmail&&state.step==='domain')?'':`<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>`}<button class="dm-btn primary" data-next>${state.step==='review'?(state.path==='existing'?'Create connection':state.path==='transfer'?'Start transfer':'Register domain'):'Continue'} <i class="fas fa-arrow-right"></i></button>`;
+      return `${state.step==='choose'||(forEmail&&!inline&&state.step==='domain')?'':`<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>`}<button class="dm-btn primary" data-next>${state.step==='review'?(state.path==='existing'?'Create connection':state.path==='transfer'?'Start transfer':'Register domain'):'Continue'} <i class="fas fa-arrow-right"></i></button>`;
     }
 
     function renderStep(container){
       const [title,subtitle] = headerCopy();
       const bought = state.step === 'verify' && state.purchased.length ? `<div class="dm-callout" data-purchased>${esc(purchasedLine())}</div>` : '';
-      container.innerHTML = `<div class="dm-workspace-head"><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div>${state.error?`<div class="dm-error-panel" role="alert"><i class="fas fa-circle-exclamation"></i><span>${esc(state.error)}</span></div>`:''}${bought}${bodyHtml()}`;
+      // In a setup's tray the tray names the step, and there is no subtitle (GP-207).
+      if (inline) inline.setTitle?.(title);
+      container.innerHTML = `${inline ? '' : `<div class="dm-workspace-head"><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div>`}${state.error?`<div class="dm-error-panel" role="alert"><i class="fas fa-circle-exclamation"></i><span>${esc(state.error)}</span></div>`:''}${bought}${bodyHtml()}`;
       container.querySelectorAll('[data-path]').forEach((button) => button.addEventListener('click', () => {
         state.path=button.dataset.path;
         state.visitedSteps=new Set(['choose','domain']);
@@ -459,7 +504,8 @@
 
     function renderFooter(container){
       container.innerHTML = footerActionsHtml();
-      container.querySelector('[data-back]')?.addEventListener('click',()=>{ captureVisibleDraft(); go(prevStep()); });
+      // In a setup's tray, Back on the first page returns to the setup (GP-207).
+      container.querySelector('[data-back]')?.addEventListener('click',()=>{ captureVisibleDraft(); if (inline && stepsFor(state.path)[0]?.id === state.step) { void wizard?.back?.(); return; } go(prevStep()); });
       container.querySelector('[data-next]')?.addEventListener('click',handleNext);
       container.querySelector('[data-finish]')?.addEventListener('click',finishWizard);
       container.querySelector('[data-check]')?.addEventListener('click',checkVerification);
@@ -484,6 +530,12 @@
         } else {
           state.domain=clean(values.domain).toLowerCase();
           if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(state.domain)) { state.error='Enter a valid domain name.'; render(); return; }
+          if (inline && state.path==='existing') {
+            setBusy(true);
+            try { const response=await window.DomainsAPI.connect(orgId,state.domain); state.registration=response.registration; setBusy(false); go('verify'); }
+            catch(error) { setBusy(false,domainRequestError(error,'The domain could not be connected.')); }
+            return;
+          }
           if (state.path==='transfer') {
             state.authCode=values.auth_code;
             if (!state.authCode) { state.error='Enter the transfer authorization code.'; render(); return; }
@@ -556,7 +608,9 @@
           const response=await window.DomainsAPI.attachResources(orgId,state.domain,{website,default_email_local_part:state.defaultEmailLocalPart});
           state.registration=response.registration;
           state.connectedWebsiteId=clean(response.website_id||response.registration?.website_id);
-          setBusy(false); go('done');
+          setBusy(false);
+          if (inline) { void wizard?.close?.({ reason:'done' }); return; }
+          go('done');
         } catch(error) { setBusy(false,error?.message||'Could not connect the domain resources.'); }
       }
     }
@@ -701,6 +755,7 @@
       workflowKey:forEmail?'':'domain_onboarding',
       title:forEmail?'Email domain':(globalThis.PlatformLanguage?.text("settings","m_7e6427ce4061f4","Domains & Hosting") ?? "Domains & Hosting"),
       icon:'fa-globe',
+      ...(inline ? { container:inline.container, backOut:true } : {}),
       initialStepId:state.step,
       state,
       steps:() => stepsFor(state.path).map((entry) => ({
@@ -720,6 +775,7 @@
         if (stepId !== 'contact') state.fieldErrors = {};
         state.step = stepId;
         state.visitedSteps.add(stepId);
+        inline?.onStep?.();
       },
       writeRoute:(patch, routeOptions) => {
         if (forEmail) return;
@@ -727,15 +783,18 @@
         window.Portal?.navigation?.write?.({ tab:'company_settings', sub:'domains', ...patch }, { ...routeOptions, ownedKeys:['tab','sub','workflow','workflow_step'] });
       },
       closeRoute:forEmail?() => {}:options.closeRoute,
-      onClose:() => { stopWatching(); options.onClose?.({ domain:state.domain, registration:state.registration }); }
+      onClose:(info) => { stopWatching(); options.onClose?.({ domain:state.domain, registration:state.registration, reason:clean(info?.reason) }); }
     });
+    inline?.onOpen?.(wizard);
     return { close };
   }
 
   /**
    * The domain workflow for a company's email address (the Communications setup, FM-513): connect a domain the company
    * owns ('existing') or buy one ('register'), then choose its address; no website. Picks up a domain already started.
-   * Resolves when it closes.
+   * Resolves { domain, registration, reason } when it closes. GP-207: with `container` it is drawn there as more pages of
+   * a setup (`setTitle(text)` names each, `onStep()` follows each change, `onOpen(controller)` hands over its back(),
+   * depth() and close()); Back on its first page closes it with reason 'back', and saving the address with 'done'.
    */
   async function openForEmail(options = {}){
     ensureCss();
@@ -749,7 +808,8 @@
     const registration = (Array.isArray(list?.domains) ? list.domains : []).find((entry) => clean(entry.domain) === clean(options.domain).toLowerCase()) || null;
     const verified = !!(registration?.verified_at || ['ready_to_connect','active'].includes(clean(registration?.status)));
     const resumePath = registration ? (clean(registration.acquisition_type) === 'existing' ? 'existing' : clean(registration.acquisition_type) === 'transfer' ? 'transfer' : 'register') : path;
-    return new Promise((resolve) => openWizard({ orgId, config:config || {}, registrantDefaults, purpose:'email', domain:registration?.domain || '', registration, onClose:resolve }, resumePath, registration ? (verified ? 'resources' : 'verify') : ''));
+    const inline = options.container instanceof Element ? { container:options.container, setTitle:options.setTitle, onStep:options.onStep, onOpen:options.onOpen } : null;
+    return new Promise((resolve) => openWizard({ orgId, config:config || {}, registrantDefaults, purpose:'email', domain:registration?.domain || '', registration, inline, onClose:resolve }, resumePath, registration ? (verified ? 'resources' : 'verify') : ''));
   }
 
   async function legacyMount(options = {}){
@@ -994,5 +1054,5 @@ ${String(emailRecordsHtml(domain))}
     }
   }
 
-  window.FirstMateDomainsSettings={ mount, open:openWizard, openForEmail };
+  window.FirstMateDomainsSettings={ mount, open:openWizard, openForEmail, inline:true };
 })();
