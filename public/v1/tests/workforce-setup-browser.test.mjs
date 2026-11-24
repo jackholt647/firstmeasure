@@ -336,7 +336,78 @@ test('without Operations: how many, then naming saves, with no pay page and no p
     assert.equal(apply.labor.assignees.length,1);
     assert.equal(apply.labor.assignees[0].pay,undefined);
     assert.match(await page.locator('[data-gxw-page="done"] .gxw-done').textContent(),/change any of it in People/);
-    assert.doesNotMatch(await page.locator('[data-gxw-page="done"] .gxw-rows').textContent(),/Pay not set/);
+    assert.doesNotMatch(await page.locator('[data-gxw-page="done"] .gxw-tiles').textContent(),/Pay not set/);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+// GP-178: crews only is "How many crews do you have?" with just the number. One crew is "Default Crew" on a card that
+// fills the sheet in columns, with no "name each one"; two are Crew A and Crew B, and a name someone typed is kept.
+// The last page is a tile each, side by side, with who is on it by name.
+test('only crews: one count, a single "Default Crew" card, and the summary as tiles with member names',async()=>{
+  const browser=await launch();
+  try{
+    const {page,errors}=await open(browser,'crews',{options,status:{people,can:{add_people:false,invite:false,pay:false}}});
+    await page.locator('[data-gxw-page="count"]').waitFor();
+    assert.equal(await page.locator('.gxs-titlebar h2').textContent(),'How many crews do you have?');
+    assert.equal(await page.locator('.gxw-count-one [data-gxw-count="resource_group"] input, [data-gxw-count="resource_group"].gxw-count-one input').count(),1);
+    assert.equal(await page.locator('.gxw-counts').count(),0,'no rows of kinds');
+    await page.locator('[data-gxw-next]').click();
+    const card=page.locator('.gxw-card');
+    await card.waitFor();
+    assert.equal(await page.locator('.gxs-titlebar h2').textContent(),'What does your crew do?');
+    assert.equal(await card.locator('[data-gxw-name]').inputValue(),'Default Crew');
+    assert.equal(await card.getAttribute('data-single'),'2','what it does and who is on it side by side');
+    const [track,box]=await Promise.all([page.locator('.gxw-track').boundingBox(),card.boundingBox()]);
+    assert.ok(box.width>track.width-12,'the one card takes the width');
+    // Two: lettered, and the page asks to name each one.
+    await page.locator('[data-gxw-back]').click();
+    await page.locator('[data-gxw-plus]').click();
+    await page.locator('[data-gxw-next]').click();
+    await page.locator('.gxw-card').nth(1).waitFor();
+    assert.deepEqual(await page.locator('[data-gxw-name]').evaluateAll(nodes=>nodes.map(node=>node.value)),['Crew A','Crew B']);
+    assert.equal(await page.locator('.gxs-titlebar h2').textContent(),'Name each one and say what they do');
+    assert.equal(await page.locator('.gxw-card[data-single]').count(),0);
+    // A typed name stays whatever the count.
+    await page.locator('[data-gxw-name]').first().fill('Roof Team');
+    await page.locator('[data-gxw-back]').click();
+    await page.locator('[data-gxw-minus]').click();
+    await page.locator('[data-gxw-next]').click();
+    await page.locator('.gxw-card').waitFor();
+    assert.equal(await page.locator('[data-gxw-name]').inputValue(),'Roof Team');
+    await page.locator('[data-gxw-name]').fill('');
+    await page.locator('[data-gxw-next]').click();
+    assert.equal(await page.locator('[data-gxw-error]').textContent(),'Give it a name.');
+    await page.locator('[data-gxw-name]').fill('Roof Team');
+    // Who is on it, then save: the summary names them.
+    await page.locator('[data-gxw-pick]').click();
+    await page.locator('[data-gxw-member="ana"]').click();
+    await page.locator('[data-gxw-pick]').click();
+    await page.locator('[data-gxw-member="ben"]').click();
+    await page.locator('[data-gxw-next]').click();
+    const tile=page.locator('[data-gxw-page="done"] .gxw-tile');
+    await tile.waitFor();
+    assert.equal(await tile.getAttribute('data-single'),'');
+    assert.deepEqual(await tile.locator('.gxw-person>span:not(.gxw-avatar)').allTextContents(),['Ana Lopez','Ben Hart']);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('the summary of several: two or three across, two by two for four, on the large sheet past six',async()=>{
+  const browser=await launch();
+  try{
+    const {page,errors}=await open(browser,'crews_and_subs',{options,status:{people,can:{add_people:false,invite:false,pay:false}}});
+    await page.locator('[data-gxw-page="count"]').waitFor();
+    assert.equal(await page.locator('.gxs-titlebar h2').textContent(),'How many do you have?','both kinds: a row each');
+    await page.locator('[data-gxw-count="resource_group"] [data-gxw-plus]').click();
+    await page.locator('[data-gxw-next]').click();
+    await page.locator('.gxw-card').nth(2).waitFor();
+    assert.deepEqual(await page.locator('[data-gxw-name]').evaluateAll(nodes=>nodes.map(node=>node.value)),['Crew A','Crew B','Subcontractor A']);
+    await page.locator('[data-gxw-next]').click();
+    await page.locator('[data-gxw-page="done"] .gxw-tile').nth(2).waitFor();
+    assert.equal(await page.locator('.gxw-tiles').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),3,'three across');
+    assert.equal(await page.locator('.gxw-tile .gxw-kind').count(),3,'crews and subcontractors are told apart');
+    assert.equal(await page.evaluate(()=>wide.at(-1)),false);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
