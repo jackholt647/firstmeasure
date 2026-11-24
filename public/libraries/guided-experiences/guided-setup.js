@@ -348,7 +348,8 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
        * step's content changes size or it starts or stops filling. The first fit is not animated.
        */
       const sheet = $('.gxs-sheet');
-      let fitFrame = 0, fitted = false;
+      // Waiting for the next measure: what ctx.bringIntoView shows (below).
+      let fitFrame = 0, fitted = false; const afterFit = [];
       function fit(){
         fitFrame = 0;
         const pane = currentPane;
@@ -357,16 +358,41 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         host.classList.toggle('gxs-float-foot', floating);
         if (pane.hasAttribute('data-fill')) sheet.style.removeProperty('--gxs-fit');
         else {
-          const bottom = pane.style.bottom; pane.style.bottom = 'auto';
+          // Let go of its bottom, the pane has nothing to scroll for a moment and its scroll is clamped to the top: it
+          // is put back, so a step whose content grows or shrinks stays where it was scrolled (GP-179).
+          const bottom = pane.style.bottom, scrolled = pane.scrollTop; pane.style.bottom = 'auto';
           const natural = pane.offsetHeight; pane.style.bottom = bottom;
+          if (scrolled) pane.scrollTop = scrolled;
           const foot = $('.gxs-foot'), chrome = $('.gxs-head').offsetHeight + (foot.hidden || floating ? 0 : foot.offsetHeight);
           sheet.style.setProperty('--gxs-fit', `${Math.ceil(natural + chrome + 1)}px`);
         }
         // A setup carrying on from another (GP-173) moves from that sheet's size to its own instead.
         if (!fitted && continues) { fitted = true; sheet.style.removeProperty('width'); sheet.style.removeProperty('height'); }
         if (!fitted) { fitted = true; host.classList.add('gxs-fit-now'); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.remove('gxs-fit-now'))); }
+        const waiting = afterFit.splice(0); waiting.forEach((run) => run());
       }
       const refit = () => { if (!fitFrame) fitFrame = requestAnimationFrame(fit); };
+      /**
+       * Brings what a step just opened (a menu, a form, a section) into view in the step's pane (ctx.bringIntoView, GP-179): the
+       * least scroll that shows it whole, its top first when it is taller than the pane, clear of the pane's scroll
+       * padding (a pinned bar), smoothly unless reduced motion. It waits for the step to be measured again (fit) and the
+       * sheet to finish growing to it, so it scrolls only what is still out of view. Only the pane scrolls: never the
+       * page, and never a carousel sideways.
+       */
+      function bringIntoView(pane, node){
+        const run = async () => {
+          const growing = sheet?.getAnimations?.().filter((animation) => animation.transitionProperty === 'height') || [];
+          if (growing.length) await Promise.all(growing.map((animation) => animation.finished.catch(() => {})));
+          if (closed || currentPane !== pane || !node?.isConnected || !pane.contains(node)) return;
+          const box = pane.getBoundingClientRect(), rect = node.getBoundingClientRect(), style = getComputedStyle(pane);
+          const top = box.top + (parseFloat(style.scrollPaddingTop) || 0), bottom = box.bottom - (parseFloat(style.scrollPaddingBottom) || 0);
+          let by = rect.bottom > bottom ? rect.bottom - bottom : 0;
+          if (rect.top - by < top) by = rect.top - top;
+          if (Math.abs(by) >= 1) pane.scrollTo({ top: pane.scrollTop + by, behavior: reduced() ? 'auto' : 'smooth' });
+        };
+        // The new content's size is seen after the next frame's layout; a measure it asked for runs the frame after.
+        requestAnimationFrame(() => setTimeout(() => { if (fitFrame) afterFit.push(run); else run(); }, 0));
+      }
       /** Shown again after a setup that carried on in its place (GP-173): from that one's size back to its own. */
       function resumeFrom(rect){
         if (!sheet || reduced() || !(rect?.width > 0 && rect?.height > 0)) return;
@@ -590,6 +616,9 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
           // A step whose page needs room (the workforce setup's cards, GP-66) asks for the large sheet, about the project
           // window's size, and lets it go when it no longer needs it (also when it goes away).
           setWide(on){ if (closed || (on && currentPane !== el)) return; host.classList.toggle('gxs-wide', !!on); },
+          // What a click just opened is the new focus: the pane scrolls to show it (GP-179). A click that opens nothing
+          // never calls this, and the pane stays where it was.
+          bringIntoView(node){ if (currentPane === el && !closed) bringIntoView(el, node); },
           // The step names what is on screen now (plain text); empty goes back to the step's own title.
           setTitle(text){ if (currentPane !== el || closed) return; const value = clean(text); if (value) setHeadTitle(esc(value)); else setHeadTitle(H(step.title), infoHtml(step)); }, checkpoint:()=>track('step_view',{step_id:step.id,selections}), restart(){visited.length=0;show(0,-1);},
           // Another guide from this step: this sheet goes while it plays (not with keepVisible). A setup in a modal of its own
@@ -1129,7 +1158,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'comms-setup': { path: './comms-setup.js?v=20261123-places' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp178' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
-    'workforce-setup': { path: './workforce-setup.js?v=20261124-gp178' },
+    'workforce-setup': { path: './workforce-setup.js?v=20261124-gp179' },
     'sales-team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     'team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     // The price book setup: one page per step, its answers the player's selections.
