@@ -129,14 +129,18 @@ export function stepSatisfied(ctx: PlatformAuthContext, step: SetupStepDefinitio
  * The steps to ask before something that requires `required`: each unanswered step the person may answer, its own
  * unanswered requirements first, each once (`seen` is shared across one experience).
  */
-export async function missingSetupSteps(ctx: PlatformAuthContext, required: string[], allowed: (rules: SetupStepDefinition["eligibility"]) => Promise<boolean>, seen: Set<string>, cache: SatisfactionCache) {
+export async function missingSetupSteps(ctx: PlatformAuthContext, required: string[], allowed: (rules: SetupStepDefinition["eligibility"]) => Promise<boolean>, seen: Set<string>, cache: SatisfactionCache, options: { includeAnswered?: boolean; answered?: Set<string> } = {}) {
   const out: SetupStepDefinition[] = [];
   const walk = async (stepId: string) => {
     if (seen.has(stepId)) return;
     seen.add(stepId);
     const step = setupStep(stepId);
     if (!step || !(await allowed(step.eligibility))) return;
-    if (await stepSatisfied(ctx, step, cache)) return;
+    if (await stepSatisfied(ctx, step, cache)) {
+      // Reviewing: an answered step comes too, after its own requirements, marked answered.
+      if (!options.includeAnswered) return;
+      options.answered?.add(step.id);
+    }
     for (const before of step.requires) await walk(before);
     out.push(step);
   };
@@ -145,13 +149,13 @@ export async function missingSetupSteps(ctx: PlatformAuthContext, required: stri
 }
 
 /** The step as a setup step in a resolved experience: the player draws it in the standard frame and saves it with `writes`. */
-export function injectedStep(step: SetupStepDefinition, forStep: string) {
+export function injectedStep(step: SetupStepDefinition, forStep: string, answered = false) {
   return {
     id: step.id, title: step.title, ...(step.subtitle ? { subtitle: step.subtitle } : {}),
     widget: step.ui.widget, ...(step.ui.module ? { module: step.ui.module } : {}),
     options: { ...step.options }, say: [], selects: [], required: !step.skip, next: null,
     ...(step.skip ? { skip_label: step.skip.label } : {}),
-    setup_step: { id: step.id, version: step.version, writes: step.writes, injected_for: forStep, ...(step.skip ? { skip_answer: step.skip.answer } : {}) }
+    setup_step: { id: step.id, version: step.version, writes: step.writes, injected_for: forStep, ...(step.skip ? { skip_answer: step.skip.answer } : {}), ...(answered ? { answered: true } : {}) }
   };
 }
 

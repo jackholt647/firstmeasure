@@ -442,7 +442,8 @@
         "then": []
       },
       "replayable": true,
-      "reveal": []
+      "reveal": [],
+      "review_answered": true
     },
     {
       "id": "flows.script_editor",

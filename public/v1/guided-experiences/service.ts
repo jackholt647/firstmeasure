@@ -173,7 +173,14 @@ async function resolve(definition: ExperienceDefinition, ctx: PlatformAuthContex
     if (needs.length) for (const missing of await missingSetupSteps(ctx, needs, may, seen, answered)) withRequired.push(injectedStep(missing, step.id));
     withRequired.push(step);
   }
-  if (!steps.length && definition.requires.length) for (const missing of await missingSetupSteps(ctx, definition.requires, may, seen, answered)) withRequired.push(injectedStep(missing, ""));
+  if (!steps.length && definition.requires.length) {
+    const missing = await missingSetupSteps(ctx, definition.requires, may, seen, answered);
+    // Something is still to answer and the setup reviews: the answered steps come too, so Back reaches them.
+    if (missing.length && (definition as { review_answered?: boolean }).review_answered) {
+      const done = new Set<string>();
+      for (const step of await missingSetupSteps(ctx, definition.requires, may, new Set<string>(), answered, { includeAnswered: true, answered: done })) withRequired.push(injectedStep(step, "", done.has(step.id)));
+    } else for (const step of missing) withRequired.push(injectedStep(step, ""));
+  }
   const finished = !!progress && progress.status !== "started";
   const deferred = await deferral(ctx, definition, progress, unit);
   const armed = definition.triggers.filter((trigger) => {
