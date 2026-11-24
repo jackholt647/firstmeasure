@@ -151,7 +151,7 @@
         railNote:'<i class="fas fa-lock"></i> '+(globalThis.PlatformLanguage?.htmlText("settings","m_347a1f3e7b5234","Payments are handled securely by Stripe. Plans renew monthly until cancelled.") ?? "Payments are handled securely by Stripe. Plans renew monthly until cancelled."),
         onClose:()=>resolve(state.result),
         steps:[
-          {id:'plan',label:(globalThis.PlatformLanguage?.text("settings","m_43e7f4383c5542","Choose a plan") ?? "Choose a plan"),status:()=>state.priceId?'done':null,
+          {id:'plan',label:(globalThis.PlatformLanguage?.text("settings","m_43e7f4383c5542","Choose a plan") ?? "Choose a plan"),status:ctx=>ctx.stepId==='review'?'done':null,
             render:(container)=>{container.innerHTML=plansHtml(data,plans,state.priceId);bindPlans(container,id=>{state.priceId=id;const next=container.closest('.fm-wizard')?.querySelector('[data-pbx-next]');if(next)next.disabled=false;});},
             renderFooter:(actions,ctx)=>{actions.innerHTML=`<button type="button" class="fm-wizard-btn primary" data-pbx-next ${state.priceId?'':'disabled'}>${(globalThis.PlatformLanguage?.htmlText("settings","m_b402e11eed74c1","Review plan ") ?? "Review plan ")}<i class="fas fa-arrow-right" aria-hidden="true"></i></button>`;actions.querySelector('[data-pbx-next]').onclick=()=>{if(state.quote?.error)state.quote=null;state.acceptError='';ctx.goTo('review');};}},
           {id:'review',label:(globalThis.PlatformLanguage?.text("settings","m_3d94747cd1fad9","Review & pay") ?? "Review & pay"),
