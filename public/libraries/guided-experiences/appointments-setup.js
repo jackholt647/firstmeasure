@@ -234,13 +234,21 @@ export function mount(el, ctx){
   }
   // With `teams`, the workforce setup plays first (the appointment setup waits, hidden), then the setup finishes and
   // goes on to scheduling as usual, whether or not that one was finished.
+  // The pressed button spins while the setup finishes (and while the workforce setup hands the sheet back, GP-173).
   async function finish(button, teams = false){
-    if (busy) return; busy = true; button.disabled = true;
+    if (busy) return; busy = true;
+    const row = [...el.querySelectorAll('.gxa-actions button')].filter((each) => !each.disabled);
+    row.forEach((each) => { each.disabled = true; }); button.disabled = true;
+    const spin = document.createElement('span'); spin.className = 'gxs-spin'; spin.setAttribute('aria-hidden', 'true');
+    const icon = button.querySelector('i'); if (icon) icon.hidden = true; button.prepend(spin); button.setAttribute('aria-busy', 'true');
     report();
     try {
       if (teams) await ctx.runGuide?.('operations.workforce.setup', { replay: true });
       if (alive) await ctx.complete?.();
-    } catch (error) { fail(error); } finally { busy = false; if (button.isConnected) button.disabled = false; }
+    } catch (error) { fail(error); } finally {
+      busy = false; spin.remove(); if (icon) icon.hidden = false; button.removeAttribute('aria-busy');
+      row.forEach((each) => { if (each.isConnected) each.disabled = false; }); if (button.isConnected) button.disabled = false;
+    }
   }
 
   // The setup's intro (why it asks) leads the first page only.
