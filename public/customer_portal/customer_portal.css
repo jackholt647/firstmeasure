@@ -48,22 +48,9 @@ button, input { font: inherit; }
   animation: cp-boot-in .45s ease both;
 }
 .cp-boot-mark {
-  position: relative;
-  width: 112px;
-  height: 112px;
   display: grid;
   place-items: center;
   margin-bottom: 22px;
-}
-.cp-boot-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, rgba(var(--cp-primary-rgb), 0) 0deg, rgba(var(--cp-primary-rgb), .9) 300deg, rgba(var(--cp-primary-rgb), 0) 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
-  animation: cp-boot-spin 1.1s linear infinite;
-  transition: background .3s ease;
 }
 .cp-boot-logo {
   position: relative;
@@ -166,26 +153,22 @@ button, input { font: inherit; }
 }
 .cp-boot.is-pending .cp-boot-logo { border-color: transparent; box-shadow: none; }
 .cp-boot.is-pending .cp-boot-name { width: 180px; border-radius: 8px; }
-.cp-boot.is-plain .cp-boot-logo { display: none; }
-.cp-boot.is-plain .cp-boot-mark { width: 56px; height: 56px; }
+.cp-boot.is-plain .cp-boot-mark { display: none; }
 .cp-boot.is-plain .cp-boot-name:empty { display: none; }
 .cp-boot.is-slow .cp-boot-text { color: var(--cp-text); }
-.cp-boot.is-error .cp-boot-ring,
 .cp-boot.is-error .cp-boot-bar { display: none; }
-.cp-boot.is-error.is-plain .cp-boot-mark { display: none; }
 .cp-boot-error-title {
   margin: 4px 0 6px;
   font-size: 18px;
   font-weight: 800;
   color: var(--cp-text);
 }
-@keyframes cp-boot-spin { to { transform: rotate(360deg); } }
 @keyframes cp-boot-bar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
 @keyframes cp-boot-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 @keyframes cp-boot-fade { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes cp-boot-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .cp-boot-ring, .cp-boot-bar span, .cp-boot.is-pending .cp-boot-logo, .cp-boot.is-pending .cp-boot-name,
+  .cp-boot-bar span, .cp-boot.is-pending .cp-boot-logo, .cp-boot.is-pending .cp-boot-name,
   .cp-boot-center, .cp-boot-logo img, .cp-boot-logo.is-monogram { animation: none; }
   .cp-boot-bar span { width: 100%; opacity: .5; }
 }
