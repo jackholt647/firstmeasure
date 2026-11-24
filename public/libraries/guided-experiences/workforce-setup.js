@@ -53,6 +53,13 @@ const css = `
 .gxw-step input{flex:none;width:44px;height:100%;border:0;border-left:1px solid #eaecf0;border-right:1px solid #eaecf0;text-align:center;font:inherit;font-size:15px;font-weight:650;color:#101828;outline:none;-moz-appearance:textfield;appearance:textfield}
 .gxw-step input::-webkit-outer-spin-button,.gxw-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .gxw-step:focus-within{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
+/* One kind to count (GP-178): the question names it, so the page is the number, large, in the middle. */
+.gxw-count-one{display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 16px 30px;border:1px solid #eaecf0;border-radius:18px;background:#fcfcfd;text-align:center}
+.gxw-count-one .gxw-icon{width:56px;height:56px;border-radius:16px;font-size:24px}
+.gxw-count-one .gxw-step{height:58px;border-radius:15px}
+.gxw-count-one .gxw-step button{width:58px;font-size:24px}
+.gxw-count-one .gxw-step input{width:84px;font-size:26px;font-weight:700}
+.gxw-count-one small{font-size:13px;color:#667085}
 /* The cards: side by side, three at most, sharing the width evenly (two are halves, GP-172); one alone sits in the
    middle at a card's own width. Too narrow for that, or more than three, they scroll sideways from the left as a
    carousel; more than three keep three in the middle and part of the one before and after in view (3.5 card widths),
@@ -61,6 +68,17 @@ const css = `
 .gxw-track{display:grid;grid-auto-flow:column;grid-auto-columns:max(300px,calc((100% - 4px - (var(--n,1) - 1) * 16px) / var(--n,1)));align-items:start;gap:16px;overflow-x:auto;overflow-y:visible;scroll-snap-type:x mandatory;padding:2px 2px 12px;scrollbar-width:thin;overscroll-behavior-x:contain}
 .gxw-track[data-one]{grid-auto-columns:min(560px,calc(100% - 4px));justify-content:center}
 .gxw-track[data-more]{grid-auto-columns:calc((100% - 4px - 64px) / 3.5)}
+/* Only one to set up (GP-178): the card takes the sheet's width, what it does on the left in two columns and who is on
+   it on the right, so it reads as one thing to fill in rather than the first of several. */
+.gxw-track[data-one][data-fill]{grid-auto-columns:calc(100% - 4px)}
+.gxw-card[data-single]{display:grid;grid-template-columns:minmax(0,1fr);gap:16px 32px;align-items:start;padding:20px 22px 22px;scroll-snap-align:none}
+.gxw-card[data-single="2"]{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr)}
+.gxw-card[data-single]>header{grid-column:1/-1}
+.gxw-card[data-single] .gxw-does{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.gxw-card[data-single] .gxw-do:nth-child(-n+2){border-top:0}
+.gxw-card[data-single] .gxw-do:nth-child(odd){border-right:1px solid #f2f4f7}
+@media(max-width:900px){.gxw-card[data-single="2"]{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.gxw-card[data-single] .gxw-does{display:flex}.gxw-card[data-single] .gxw-do:nth-child(odd){border-right:0}.gxw-card[data-single] .gxw-do:nth-child(2){border-top:1px solid #f2f4f7}}
 /* A card: its name as the title with what it is (crew, subcontractor) at the top right, then its sections, kept tight
    so a card fits the sheet without scrolling (GP-161). */
 .gxw-card{position:relative;scroll-snap-align:center;display:flex;flex-direction:column;gap:14px;min-width:0;padding:16px 18px 18px;border:1px solid #e4e7ec;border-radius:18px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.06)}
@@ -214,6 +232,31 @@ const css = `
 .gxw-done i{font-size:22px}
 .gxw-done p{color:#05603a;font-size:14px;font-weight:600}
 .gxw-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+/* What was set up (GP-178): a tile each, side by side (--cols), with what they do, who is on it and their pay. One
+   alone is a single wide tile with those side by side. */
+.gxw-tiles{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:12px;align-items:stretch}
+.gxw-tile{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px 16px;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.gxw-tile>header{display:flex;align-items:center;gap:10px;min-width:0}
+.gxw-tile>header>strong{flex:1 1 auto;min-width:0;font-size:15.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gxw-tile>header .gxw-icon{width:36px;height:36px;border-radius:11px;font-size:15px}
+.gxw-tile>header .gxw-kind{margin-top:0}
+.gxw-tile .gxw-sec{gap:6px}
+.gxw-tile .gxw-sec>h4{font-size:11px}
+.gxw-tile .gxw-sec>p{font-size:13px;line-height:1.45;color:#344054}
+.gxw-tile .gxw-sec>p.gxw-none{color:#98a2b3}
+.gxw-tile-does{display:flex;flex-wrap:wrap;gap:5px}
+.gxw-tile-does>span{display:inline-flex;align-items:center;min-height:24px;padding:2px 9px;border-radius:999px;background:#f2f4f7;font-size:12px;font-weight:600;color:#344054;line-height:1.3}
+.gxw-tile-does>span small{font-weight:500;color:#667085;margin-left:4px}
+.gxw-tile .gxw-people{gap:6px}
+.gxw-tile .gxw-person{height:30px;font-size:12.5px;padding:0 10px 0 3px}
+.gxw-tile .gxw-person>.gxw-avatar{width:24px;height:24px;font-size:9.5px}
+.gxw-tile .gxw-person i{font-size:10px}
+.gxw-tile[data-single]{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 28px;padding:18px 20px 20px}
+.gxw-tile[data-single]>header{grid-column:1/-1}
+.gxw-tile[data-single]>header>strong{font-size:17px}
+.gxw-tile[data-single]>header .gxw-icon{width:44px;height:44px;font-size:18px}
+@media(max-width:760px){.gxw-tiles{grid-template-columns:repeat(min(var(--cols,3),2),minmax(0,1fr))}.gxw-tile[data-single]{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.gxw-tiles{grid-template-columns:minmax(0,1fr)}}
 /* Every page's Back, Continue and Save (GP-161): a bar pinned to the bottom of the sheet, the same place on every page
    whatever is above it. A short page puts it at the bottom; a long one scrolls under it. The bar runs the step's full
    width (the step's side padding, --gxw-px, guided-setup.js .gxs-step) so nothing shows beside it and takes over the
@@ -247,9 +290,9 @@ const css = `
 @media(prefers-reduced-motion:reduce){.gxw *{transition:none!important}.gxw-track{scroll-behavior:auto}}
 `;
 function installStyle(){
-  if (document.getElementById('gxw-css-gp162')) return;
-  document.getElementById('gxw-css')?.remove(); document.getElementById('gxw-css-gp66')?.remove();
-  const style = document.createElement('style'); style.id = 'gxw-css-gp162'; style.textContent = css; document.head.append(style);
+  if (document.getElementById('gxw-css-gp178')) return;
+  for (const id of ['gxw-css', 'gxw-css-gp66', 'gxw-css-gp162']) document.getElementById(id)?.remove();
+  const style = document.createElement('style'); style.id = 'gxw-css-gp178'; style.textContent = css; document.head.append(style);
 }
 
 /**
@@ -537,9 +580,21 @@ export function mount(el, ctx){
     }
     return `${kindWord(kind)} ${at + 1}`;
   };
+  // Only one to set up (GP-178): no "name each one", no "Crew A" that implies a Crew B.
+  const single = () => shown().length === 1;
+  /**
+   * The names nobody typed (`auto`) follow how many there are: one alone is "Default crew", several are Crew A, Crew B…
+   * A name someone typed, and the ones already set up, are never changed.
+   */
+  function nameDefaults(){
+    const fresh = shown().filter((row) => !row.existing && row.auto);
+    for (const row of fresh) row.name = '';
+    if (single() && fresh.length === 1) { fresh[0].name = L('gx_wfs_default_name', 'Default {kind}', { kind: kindWord(fresh[0].kind) }); return; }
+    for (const row of fresh) row.name = defaultName(row.kind, 0);
+  }
   function newRow(kind){
     const own = workforce === 'just_me' && kind === GROUP && !rows.some((row) => row.kind === GROUP);
-    return { key: `new:${kind}:${crypto.randomUUID().slice(0, 8)}`, kind, existing: false, name: own && me.name ? me.name : defaultName(kind, 0),
+    return { key: `new:${kind}:${crypto.randomUUID().slice(0, 8)}`, kind, existing: false, auto: !(own && me.name), name: own && me.name ? me.name : defaultName(kind, 0),
       service_ids: array(profile.services).map((entry) => entry.id), service_tags: {}, member_user_ids: own && me.id ? [me.id] : [], saved_members: [], lead_user_id: '', saved_lead: '', pay: defaultPay(options, profile, kind), same: '' };
   }
   // How many of a kind were asked for: what was said (0 is an answer), else one to start from.
@@ -554,9 +609,12 @@ export function mount(el, ctx){
       while (have.length > want) { const last = [...have].reverse().find((row) => !row.existing); if (!last) break; rows = rows.filter((row) => row !== last); rows.forEach((row) => { if (row.same === last.key) row.same = ''; }); have = rows.filter((row) => row.kind === kind); }
       if (on) counts[kind] = have.length;
     }
+    nameDefaults();
   }
   let counting = false;
   function drawCount(){
+    const asked = [GROUP, COMPANY].filter((kind) => kind === GROUP ? wanted().groups : wanted().companies);
+    if (asked.length === 1) return drawCountOne(asked[0]);
     title(L('gx_wfs_count_title', 'How many do you have?'));
     const line = (kind, label, hint) => {
       const min = existingOf(kind).length, value = rows.filter((row) => row.kind === kind).length;
@@ -571,6 +629,24 @@ export function mount(el, ctx){
       </div>
       <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${nextButton()}</div>
     </div>`;
+    wireCount();
+  }
+  /** "How many crews do you have?" (GP-178): only crews or only subcontractors, so the question names them and the page is the number. */
+  function drawCountOne(kind){
+    const plural = kind === GROUP ? crews : subs;
+    title(L(kind === GROUP ? 'gx_wfs_count_title_crews' : 'gx_wfs_count_title_subs', 'How many {kinds_lower} do you have?', { kinds_lower: plural.toLowerCase() }));
+    const min = existingOf(kind).length, value = rows.filter((row) => row.kind === kind).length, have = existingOf(kind).length;
+    const hint = have ? L('gx_wfs_count_have', '{n} already set up, kept as they are', { n: have }) : kind === GROUP ? L('gx_wfs_count_crews_hint', 'Teams of your own people') : L('gx_wfs_count_subs_hint', 'Outside companies that do the work for you');
+    el.innerHTML = `<div class="gxw" data-gxw-page="count">
+      <div class="gxw-count-one" data-gxw-count="${kind}">${icon(kind === GROUP ? 'fa-users' : 'fa-handshake')}
+        <span class="gxw-step"><button type="button" data-gxw-minus aria-label="${esc(L('gx_wfs_fewer', 'One fewer'))}" ${value <= min ? 'disabled' : ''}>−</button><input type="number" inputmode="numeric" min="${min}" max="${MAX_EACH}" value="${value}" aria-label="${esc(plural)}"><button type="button" data-gxw-plus aria-label="${esc(L('gx_wfs_more', 'One more'))}" ${value >= MAX_EACH ? 'disabled' : ''}>+</button></span>
+        <small>${esc(hint)}</small>
+      </div>
+      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${nextButton()}</div>
+    </div>`;
+    wireCount();
+  }
+  function wireCount(){
     el.querySelectorAll('[data-gxw-count]').forEach((holder) => {
       const kind = holder.dataset.gxwCount, input = holder.querySelector('input');
       const set = (value) => {
@@ -595,9 +671,9 @@ export function mount(el, ctx){
   }
 
   // ── The cards, side by side or as a carousel ───────────────────────────
-  function deck(cards){
+  function deck(cards, fill = false){
     return `<div class="gxw-deck"><button type="button" class="gxw-nav prev" data-gxw-nav="-1" aria-label="${esc(L('gx_wfs_previous', 'Previous'))}" hidden><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
-      <div class="gxw-track" style="--n:${Math.max(1, Math.min(3, cards.length))}"${cards.length > 3 ? ' data-more' : cards.length === 1 ? ' data-one' : ''}>${cards.join('')}</div>
+      <div class="gxw-track" style="--n:${Math.max(1, Math.min(3, cards.length))}"${cards.length > 3 ? ' data-more' : cards.length === 1 ? ` data-one${fill ? ' data-fill' : ''}` : ''}>${cards.join('')}</div>
       <button type="button" class="gxw-nav next" data-gxw-nav="1" aria-label="${esc(L('gx_wfs_next', 'Next'))}" hidden><i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>
       <div class="gxw-where" aria-live="polite"></div>`;
   }
@@ -703,7 +779,9 @@ export function mount(el, ctx){
   function workCard(row){
     const open = (kind) => menu?.row === row.key && menu.kind === kind;
     const leadOn = row.member_user_ids.length > 1;
-    return `<article class="gxw-card" data-gxw-card="${esc(row.key)}">
+    // One alone fills the sheet in columns (GP-178): what it does, and (a crew) who is on it beside that.
+    const one = single() ? ` data-single="${row.kind === GROUP ? 2 : 1}"` : '';
+    return `<article class="gxw-card" data-gxw-card="${esc(row.key)}"${one}>
       <header><label class="gxw-title"><span class="gxw-sr">${esc(L('gx_wfs_name', 'Name'))}</span><input class="gxw-name" data-gxw-name value="${esc(row.name)}" maxlength="300" placeholder="${esc(L('gx_wfs_name', 'Name'))}" ${row.existing ? 'readonly title="' + esc(L('gx_wfs_name_people', 'Rename it in People')) + '"' : ''}></label>${kindTag(row)}</header>
       <section class="gxw-sec"><h4>${esc(L('gx_wfs_does', 'What they do'))}</h4>
         ${services().length ? `<ul class="gxw-does">${services().map((entry) => serviceRow(row, entry)).join('')}</ul>` : ''}
@@ -718,20 +796,20 @@ export function mount(el, ctx){
     </article>`;
   }
   function drawWork(focus){
-    title(L('gx_wfs_work_title', 'Name each one and say what they do'));
+    title(single() ? L('gx_wfs_work_title_one', 'What does your {kind_lower} do?', { kind_lower: kindWord(shown()[0].kind).toLowerCase() }) : L('gx_wfs_work_title', 'Name each one and say what they do'));
     // The last page when there is no pay page (no Operations) and nobody to invite: it saves.
     const list = shown(), last = nextPage(page) === 'done';
     const left = el.querySelector('[data-gxw-page="work"] .gxw-track')?.scrollLeft || 0;
     // No lead under the title (GP-172): the cards say it, and the specialties tour explains the rest.
     el.innerHTML = `<div class="gxw" data-gxw-page="work">
-      ${deck(list.map(workCard))}
+      ${deck(list.map(workCard), true)}
       <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${last ? saveButton().replace('data-gxw-apply', 'data-gxw-next') : nextButton()}</div>
     </div>`;
     const track = el.querySelector('.gxw-track'); if (track && focus !== undefined) track.scrollLeft = left;
     offerTour();
     const rowOf = (node) => rows.find((row) => row.key === node.closest('[data-gxw-card]')?.dataset.gxwCard);
     const redraw = (row, selector) => { drawWork(selector ? `[data-gxw-card="${CSS.escape(row.key)}"] ${selector}` : ''); };
-    el.querySelectorAll('[data-gxw-name]').forEach((input) => input.addEventListener('input', () => { const row = rowOf(input); if (row && !row.existing) { row.name = input.value; report(); } }));
+    el.querySelectorAll('[data-gxw-name]').forEach((input) => input.addEventListener('input', () => { const row = rowOf(input); if (row && !row.existing) { row.name = input.value; row.auto = false; report(); } }));
     el.querySelectorAll('[data-gxw-service]').forEach((button) => button.addEventListener('click', () => {
       const row = rowOf(button), id = button.dataset.gxwService; if (!row) return;
       row.service_ids = row.service_ids.includes(id) ? row.service_ids.filter((entry) => entry !== id) : [...row.service_ids, id];
@@ -840,7 +918,7 @@ export function mount(el, ctx){
     el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
     el.querySelector('[data-gxw-next]').addEventListener('click', (event) => {
       const unnamed = list.findIndex((row) => !clean(row.name));
-      if (unnamed >= 0) { fail({ message: L('gx_wfs_name_required', 'Give each one a name.') }); el.querySelectorAll('[data-gxw-name]')[unnamed]?.focus(); return; }
+      if (unnamed >= 0) { fail({ message: list.length === 1 ? L('gx_wfs_name_required_one', 'Give it a name.') : L('gx_wfs_name_required', 'Give each one a name.') }); el.querySelectorAll('[data-gxw-name]')[unnamed]?.focus(); return; }
       const names = list.map((row) => `${row.kind}:${clean(row.name).toLowerCase()}`);
       if (new Set(names).size !== names.length) { fail({ message: L('gx_wfs_name_unique', 'Give each one its own name.') }); return; }
       const idle = list.find((row) => services().length && !row.service_ids.length);
@@ -1152,21 +1230,30 @@ export function mount(el, ctx){
   }
 
   // ── Your crews and subcontractors are set up ───────────────────────────
+  // A tile each (GP-178), side by side: two or three across, two by two for four, three across (four on the large sheet)
+  // for more. One alone is a single wide tile.
+  const tileColumns = (n) => n <= 3 ? n : n === 4 ? 2 : n > 6 ? 4 : 3;
+  function doneTile(row, list){
+    const pay = payOf(list, row), same = row.same ? list.find((other) => other.key === row.same) : null, kinds = tagsFor(row);
+    const does = row.service_ids.map((id) => `<span>${esc(serviceLabel(id))}${kinds[id] ? `<small>${esc(kinds[id].join(', '))}</small>` : ''}</span>`).join('');
+    const lead = row.kind === GROUP && row.member_user_ids.includes(row.lead_user_id) ? row.lead_user_id : '';
+    const members = [...(lead ? [lead] : []), ...row.member_user_ids.filter((id) => id !== lead)];
+    const person = (id) => `<span class="gxw-person" data-lead="${id === lead}"${id === lead ? ` title="${esc(L('gx_wfs_lead', 'In charge'))}"` : ''}><span class="gxw-avatar" aria-hidden="true">${esc(initials(personName(id)))}</span><span>${esc(personName(id))}</span>${id === lead ? '<i class="fas fa-flag" aria-hidden="true"></i>' : ''}</span>`;
+    const payLine = row.locked ? L('gx_lab_locked', 'Paid by its own pay sheet') : row.sheet ? L('gx_wfs_done_sheet', 'Pay from their sheet') : same ? L('gx_wfs_same_as', 'Paid the same as {name}', { name: clean(same.name) }) : payText(pay);
+    return `<article class="gxw-tile" data-gxw-done="${esc(row.key)}"${list.length === 1 ? ' data-single' : ''}>
+      <header>${icon(row.kind === GROUP ? 'fa-users' : 'fa-handshake')}<strong title="${esc(row.name)}">${esc(row.name)}</strong>${shown().some((other) => other.kind !== row.kind) ? kindTag(row) : ''}</header>
+      <section class="gxw-sec"><h4>${esc(L('gx_wfs_does', 'What they do'))}</h4>${does ? `<div class="gxw-tile-does">${does}</div>` : `<p class="gxw-none">${esc(L('gx_wfs_done_does_none', 'Nothing picked'))}</p>`}</section>
+      ${row.kind === GROUP ? `<section class="gxw-sec"><h4>${esc(L('gx_wfs_members_title', 'Who’s on it'))}</h4>${members.length ? `<div class="gxw-people">${members.map(person).join('')}</div>` : `<p class="gxw-none">${esc(L('gx_wfs_done_nobody', 'Nobody yet. Add them in People.'))}</p>`}</section>` : ''}
+      ${payable() ? `<section class="gxw-sec"><h4>${esc(L('gx_wfs_done_pay', 'Pay'))}</h4><p${payLine ? '' : ' class="gxw-none"'}>${esc(payLine || L('gx_wfs_done_no_pay', 'Pay not set yet'))}</p></section>` : ''}
+    </article>`;
+  }
   function drawDone(){
     const list = shown(), both = list.some((row) => row.kind === GROUP) && list.some((row) => row.kind === COMPANY);
     title(both ? L('gx_wfs_done_title_both', 'Your {crews_lower} and {subs_lower} are set up', { crews_lower: crews.toLowerCase(), subs_lower: subs.toLowerCase() }) : L('gx_wfs_done_title', 'Who does the work is set up'));
     el.innerHTML = `<div class="gxw" data-gxw-page="done">
       <div class="gxw-done" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i><p>${esc(payable() ? L('gx_wfs_done_body', 'Work orders use their pay, and you can change any of it in Operations settings or People.') : L('gx_wfs_done_body_people', 'You can assign them to work now, and change any of it in People.'))}${invited?.sent ? ` ${esc(invited.sent === 1 ? L('gx_wfs_done_invited_one', 'We emailed 1 invite to the app.') : L('gx_wfs_done_invited', 'We emailed {n} invites to the app.', { n: invited.sent }))}` : ''}</p></div>
       ${invited?.failed?.length ? `<p class="gxw-error" role="alert">${esc(L('gx_wfs_done_invite_failed', 'These invites didn’t go out: {names}. Send them from People.', { names: invited.failed.join(', ') }))}</p>` : ''}
-      <div class="gxw-rows">${list.map((row) => {
-        const pay = payOf(list, row), same = row.same ? list.find((other) => other.key === row.same) : null;
-        const kinds = tagsFor(row);
-        const parts = [row.service_ids.map((id) => `${serviceLabel(id)}${kinds[id] ? ` (${kinds[id].join(', ')})` : ''}`).join(', '),
-          row.kind === GROUP && row.member_user_ids.length ? L('gx_wfs_done_people', '{n} on it', { n: row.member_user_ids.length }) : '',
-          row.kind === GROUP && row.lead_user_id ? L('gx_wfs_done_lead', '{name} in charge', { name: personName(row.lead_user_id) }) : '',
-          !payable() ? '' : row.locked ? L('gx_lab_locked', 'Paid by its own pay sheet') : row.sheet ? L('gx_wfs_done_sheet', 'Pay from their sheet') : same ? L('gx_wfs_same_as', 'Paid the same as {name}', { name: clean(same.name) }) : payText(pay) || L('gx_wfs_done_no_pay', 'Pay not set yet')].filter(Boolean);
-        return `<div class="gxw-row" data-gxw-done="${esc(row.key)}">${icon(row.kind === GROUP ? 'fa-users' : 'fa-handshake')}<div><strong>${esc(row.name)}</strong><small>${esc(parts.join(' · '))}</small></div></div>`;
-      }).join('')}</div>
+      <div class="gxw-tiles" style="--cols:${tileColumns(list.length)}">${list.map((row) => doneTile(row, list)).join('')}</div>
       <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
     </div>`;
     // Back from here changes what was just saved (GP-172): the cards are the saved ones now, so a second Save updates them.
@@ -1192,7 +1279,7 @@ export function mount(el, ctx){
     whoStep?.destroy?.(); whoStep = null;
     const name = pages[page];
     // The cards need room: their pages take the large sheet (about the project window's size), the others its usual size.
-    ctx.setWide?.(name === 'work' || name === 'pay');
+    ctx.setWide?.(name === 'work' || name === 'pay' || (name === 'done' && tileColumns(shown().length) > 3));
     if (name === 'who') drawWho();
     else if (name === 'count') drawCount();
     else if (name === 'work') drawWork();
