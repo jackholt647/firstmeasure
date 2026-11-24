@@ -1127,9 +1127,9 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'operations-document': { path: './operations-setup.js?v=20261123-places', fill: true },
     'operations-ready': { path: './operations-setup.js?v=20261123-places', fill: true },
     'comms-setup': { path: './comms-setup.js?v=20261123-places' },
-    'appointments-setup': { path: './appointments-setup.js?v=20261124-gp177' },
+    'appointments-setup': { path: './appointments-setup.js?v=20261124-gp178' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
-    'workforce-setup': { path: './workforce-setup.js?v=20261124-gp172' },
+    'workforce-setup': { path: './workforce-setup.js?v=20261124-gp178' },
     'sales-team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     'team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     // The price book setup: one page per step, its answers the player's selections.
