@@ -15,7 +15,8 @@
 import { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS } from "../../workforce/permission-keys.js";
 import { deviceTypeIds, type DeviceId } from "./devices.js";
 
-export type AppSurface = "portal_tab" | "project_modal" | "contact_modal";
+/** `tray` is a panel opened from the top bar. Only an organization's own apps (App Studio) use it today. */
+export type AppSurface = "portal_tab" | "project_modal" | "contact_modal" | "tray";
 export type JsonObject = Record<string, unknown>;
 
 /** A setting of an app that is not a permission, such as whether Today shows a time clock. */
@@ -251,6 +252,21 @@ export function appIds() {
 /** The apps the apps overlay may list: portal tabs that do not say `launcher: false`. */
 export function launcherAppIds() {
   return APP_SOURCE.filter((entry) => entry.surface === "portal_tab" && entry.launcher !== false).map((entry) => entry.id);
+}
+
+/**
+ * Apps an organization made for itself (docs/architecture/app-studio.md). They are not in `appDefinitions()`: that list
+ * is the platform's own apps, the same for everyone and pinned by tests. A custom app's id starts with `custom.` and it
+ * resolves through the same layers (default, roles, groups and departments, the person) once it is merged in.
+ */
+export type OrganizationAppSource = (organizationId: string, effectiveByKey: Record<string, unknown>) => Promise<AppDefinition[]>;
+let organizationAppSource: OrganizationAppSource | null = null;
+export function registerOrganizationAppSource(source: OrganizationAppSource | null) { organizationAppSource = source; }
+export const CUSTOM_APP_PREFIX = "custom.";
+export async function organizationAppDefinitions(organizationId: string, effectiveByKey: Record<string, unknown>): Promise<AppDefinition[]> {
+  if (!organizationAppSource || !organizationId) return [];
+  // A custom app can never take a platform app's id, and a failure to load them never breaks sign-in.
+  try { return (await organizationAppSource(organizationId, effectiveByKey)).filter((app) => app.id.startsWith(CUSTOM_APP_PREFIX)); } catch { return []; }
 }
 
 export function canonicalAppId(value: unknown) {

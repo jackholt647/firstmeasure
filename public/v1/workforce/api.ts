@@ -1,3 +1,4 @@
+import { organizationAppDefinitions } from "../platform/app-experience/registry.js";
 import {departmentSettings,saveDepartmentSettings,saveDepartmentAssignment} from './departments.js';
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
@@ -196,7 +197,7 @@ export const registerWorkforceApi: FastifyPluginAsync = async (app) => {
     const surface = cleanText(query.surface) as "portal_tab" | "project_modal" | "contact_modal";
     const effectiveByKey = ctx.capabilities?.effectiveByKey || (await effectiveCapabilities(orgId)).effectiveByKey;
     // Only apps the organization has on; an app that is off is not a choice anyone makes.
-    const apps = organizationAppCatalog(effectiveByKey, surface ? { surface } : {});
+    const apps = organizationAppCatalog(effectiveByKey, { ...(surface ? { surface } : {}), extraApps: await organizationAppDefinitions(orgId, effectiveByKey) });
     return {
       ok: true,
       schema_version: ACCESS_SCHEMA_VERSION,

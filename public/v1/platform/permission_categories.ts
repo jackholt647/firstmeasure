@@ -49,6 +49,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDefinition[] = [
       { id: "billing", label: "Billing & subscription", description: "Report credits, payment methods and the platform subscription.", capability: "apps.billing" },
       { id: "notifications", label: "Notifications", description: "Personal notifications and company defaults.", capability: "apps.notifications" },
       { id: "assistant", label: "AI assistant", description: "The assistant in the portal.", capability: "apps.assistant" },
+      { id: "app_studio", label: "App Studio", description: "Building, publishing and sharing the organization's own apps.", capability: "apps.studio" },
       { id: "older_names", label: "Older permission names", description: "Earlier names some screens still accept. Prefer the current permission.", collapsed: true }
     ]
   },

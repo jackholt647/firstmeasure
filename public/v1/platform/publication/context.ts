@@ -1,9 +1,10 @@
 import { can, hasAppAccess, hasPermission, canUseScopedPermission, hasResourcePermission, type PlatformAuthContext } from "../auth.js";
 import { isCapabilityEnabled } from "../capabilities.js";
 import { forbidden, badRequest } from "../errors.js";
-import type { AccessPolicy, ExecutionKind, PublicationContext, SystemGrant, TargetRef } from "./contracts.js";
+import type { AccessPolicy, AppGrant, ExecutionKind, PublicationContext, SystemGrant, TargetRef } from "./contracts.js";
 
 const issuedGrants = new WeakSet<object>();
+const issuedAppGrants = new WeakSet<object>();
 
 export function userPublicationContext(auth: PlatformAuthContext, options: Partial<Pick<PublicationContext, "projectId" | "executionKind" | "mode" | "invocationId">> = {}): PublicationContext {
   return { auth, organizationId: auth.orgId, branchId: auth.branchId, executionKind: "api", mode: "evaluate", ...options };
@@ -17,7 +18,24 @@ export function systemPublicationContext(input: { kind: ExecutionKind; organizat
   return { auth: null, organizationId: input.organizationId, branchId: input.branchId, projectId: input.projectId, executionKind: input.kind, mode: input.mode || "evaluate", invocationId: input.invocationId, system: grant };
 }
 
+/**
+ * A custom app acting for the person viewing it (docs/architecture/app-studio.md). The person's own authority still
+ * decides everything; the grant only removes: an operation the app's manifest did not declare is refused before any
+ * permission is looked at. The grant cannot be built from JSON, and a context that says `app` without one is refused.
+ */
+export function appPublicationContext(auth: PlatformAuthContext, input: { appId: string; operations: readonly string[]; projectId?: string; mode?: "evaluate" | "command"; invocationId?: string }): PublicationContext {
+  if (!input.appId || input.operations.some(id => !id || id.includes("*"))) throw badRequest("publication_grant_invalid", "An app grant names an app and explicit operations.");
+  const grant: AppGrant = Object.freeze({ appId: input.appId, organizationId: auth.orgId, operations: Object.freeze([...input.operations]) });
+  issuedAppGrants.add(grant);
+  return { auth, organizationId: auth.orgId, branchId: auth.branchId, ...(input.projectId ? { projectId: input.projectId } : {}), executionKind: "app", mode: input.mode || "evaluate", ...(input.invocationId ? { invocationId: input.invocationId } : {}), app: grant };
+}
+
 export async function authorizePublication(ctx: PublicationContext, target: TargetRef, policy: AccessPolicy, operation: string): Promise<void> {
+  if (ctx.executionKind === "app" || ctx.app) {
+    const grant = ctx.app;
+    if (!grant || !issuedAppGrants.has(grant) || ctx.executionKind !== "app" || !ctx.auth || grant.organizationId !== ctx.organizationId) throw forbidden("publication_app_grant_required", "A custom app request needs its app grant.");
+    if (!grant.operations.includes(operation)) throw forbidden("publication_app_operation_denied", `This app has not declared ${operation}.`, { operation, app: grant.appId });
+  }
   if (!policy.scopes.includes(target.scope)) throw forbidden("publication_scope_denied", "This operation does not support the requested scope.");
   if (target.scope !== "global" && (!target.organizationId || target.organizationId !== ctx.organizationId)) throw forbidden("publication_tenant_denied", "The source belongs to another organization.");
   if (target.scope === "project" && !target.projectId) throw badRequest("publication_project_required", "A project target is required.");

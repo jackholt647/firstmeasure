@@ -149,6 +149,18 @@ const definitions: CapabilityDefinition[] = [
     runtime_app_id: "stats"
   },
   {
+    // docs/architecture/app-studio.md. Off unless an organization turns it on: an organization's own apps run its own code.
+    key: "apps.studio",
+    kind: "app",
+    icon: "fa-cubes",
+    category: "Platform & Appearance",
+    label: "App Studio",
+    description: "Build your organization's own apps with an AI coding assistant. Apps you publish appear beside FirstMate's own and only ever act with the permissions of the person using them.",
+    catalog_stub: "Build your own apps.",
+    requires: ["platform.expanded_access"],
+    runtime_app_id: "app_studio"
+  },
+  {
     key: "platform.stats_agent",
     kind: "feature",
     parent: "apps.stats",
@@ -2043,6 +2055,8 @@ const definitions: CapabilityDefinition[] = [
     ["manage_proposals", "platform.proposals", "write", "proposals", "Manage proposals", "Create and edit proposals in the legacy proposal builder."],
     ["send_proposals", "platform.proposals", "write", "proposals", "Send proposals", "Send legacy proposals to customers."],
     ["view_stats", "apps.stats", "read", "stats", "View stats", "Query stats and read dashboards."],
+    ["build_custom_apps", "apps.studio", "write", "app_studio", "Build custom apps", "Create and edit the organization's own apps in App Studio and run their development versions."],
+    ["manage_custom_apps", "apps.studio", "write", "app_studio", "Manage custom apps", "Publish custom apps, choose who has them and give people an app's permissions."],
     ["manage_stats", "apps.stats", "write", "stats", "Manage stats", "Refresh stats and edit dashboards."],
     ["view_websites", "apps.web_editor", "read", "websites", "View websites", "See company website designs."],
     ["manage_websites", "apps.web_editor", "write", "websites", "Edit website drafts", "Edit and discard website drafts."],

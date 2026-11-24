@@ -73,7 +73,7 @@ import { forbidden, unauthorized } from "./errors.js";
 import { organizationUserProfileView } from "./user_profile.js";
 import { DEFAULT_ACCESS_ROLE_IDS, notificationAccessPermissions, resolveAccessProfile, resolveAppEntitlements, type EffectiveAppEntitlement, type ResolvedAccessProfile } from "../workforce/access.js";
 import { deviceTypesForClient } from "./app-experience/devices.js";
-import { appIds, launcherAppIds } from "./app-experience/registry.js";
+import { appIds, launcherAppIds, organizationAppDefinitions, CUSTOM_APP_PREFIX } from "./app-experience/registry.js";
 import { relevantDepartmentContext, resolveScopedAccessGrants, canUseScopedPermission, type ScopedAccessGrant, type OrganizationStructureAccess } from '../workforce/department-access.js';
 import { resolveOrganizationStructure } from '../workforce/organization-structure.js';
 export { hasResourcePermission, assertResourcePermission, canUseScopedPermission, relevantDepartmentContext, matchesDepartmentFilter, canAccessDepartmentResource } from '../workforce/department-access.js';
@@ -401,7 +401,12 @@ export function publicAuthContext(ctx: PlatformAuthContext) {
     app_entitlements: appEntitlements,
     // Every app the platform declares, so the browser can tell an app the organization has off from one it does not manage,
     // and the portal tabs the apps overlay may list.
-    app_experience: { device_types: deviceTypesForClient(), app_ids: appIds(), launcher_app_ids: launcherAppIds() },
+    app_experience: {
+      device_types: deviceTypesForClient(),
+      // The organization's own apps are declared here too, so an app it turned off is hidden like any other.
+      app_ids: [...appIds(), ...appEntitlements.filter((entry) => entry.id.startsWith(CUSTOM_APP_PREFIX)).map((entry) => entry.id)],
+      launcher_app_ids: [...launcherAppIds(), ...appEntitlements.filter((entry) => entry.id.startsWith(CUSTOM_APP_PREFIX) && entry.surface === "portal_tab").map((entry) => entry.id)]
+    },
     impersonation: impersonatedByEmail ? {
       active: true,
       admin_email: impersonatedByEmail,
@@ -649,8 +654,10 @@ export async function buildAuthContext(sessionId: string, session: JsonObject): 
   const user = asObject(userDocument.data);
   const permissionState = orgUserPermissionState(user);
   const { capabilities, offeredAppIds } = await capabilityAccessState(orgId, userId);
+  // The organization's own apps (App Studio); empty unless it has made and published some.
+  const extraApps = await organizationAppDefinitions(orgId, capabilities.effectiveByKey);
   const accessProfile = capabilities.effectiveByKey["platform.expanded_access"] === true
-    ? (await resolveAccessProfile(orgId, { ...userDocument, data: user }, { effectiveByKey: capabilities.effectiveByKey, offeredAppIds }))
+    ? (await resolveAccessProfile(orgId, { ...userDocument, data: user }, { effectiveByKey: capabilities.effectiveByKey, offeredAppIds, extraApps }))
     : undefined;
   const permissions = accessProfile?.effective_permissions || permissionState.permissions || asObject(session.permissions_snapshot);
   const organizationStructure = accessProfile?.organization_structure || await resolveOrganizationStructure(orgId);
@@ -673,7 +680,7 @@ export async function buildAuthContext(sessionId: string, session: JsonObject): 
     capabilities,
     // Without expanded access nobody has roles: every person gets each app's default.
     appEntitlements: accessProfile?.app_entitlements
-      || resolveAppEntitlements({ effectiveByKey: capabilities.effectiveByKey, offeredAppIds, permissions: permissions as Record<string, boolean> }),
+      || resolveAppEntitlements({ effectiveByKey: capabilities.effectiveByKey, offeredAppIds, permissions: permissions as Record<string, boolean>, extraApps }),
     csrfToken: String(session.csrf_token || "")
   };
 }
