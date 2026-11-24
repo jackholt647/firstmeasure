@@ -10,6 +10,8 @@ import { listDocuments, readBranchModule } from "../platform/storage.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { serviceOf } from "../company-profile/catalog.js";
 import { APPOINTMENT_KINDS, applyAppointmentSetup, ensureSalesDepartment, noSales, readAppointmentSetup } from "./setup.js";
+import { DEFAULT_ACCESS_ROLE_IDS } from "../workforce/access.js";
+import { startInvitedPeopleAs } from "../workforce/user-publication.js";
 
 /**
  * The salesperson setup (GP-144, guided experience `sales.team.setup`, docs/architecture/guided-experiences.md "Who
@@ -107,6 +109,8 @@ export async function applySalesTeamSetup(auth: PlatformAuthContext, input: unkn
   if (!(await salesDepartment(auth.orgId, branchId)).department && !(await ensureSalesDepartment(auth))) throw badRequest("sales_department_missing", "Your company said it does no sales appointments. Change that in the company profile first.");
   const { catalog, department } = await salesDepartment(auth.orgId, branchId);
   if (!department) throw badRequest("sales_department_missing", "There is no Sales department in this branch.");
+  // Someone added here who has not joined yet starts as a Salesperson (GP-188), not with every app.
+  await startInvitedPeopleAs(auth.orgId, parsed.salespeople.map((row) => row.user_id), [DEFAULT_ACCESS_ROLE_IDS.salesperson]);
 
   // Who is in the department: direct members added and taken off; members through a role or a group are kept.
   const wanted = new Set(parsed.salespeople.map((row) => userKey(row.user_id)));
@@ -232,6 +236,9 @@ export async function applyTeamSetup(auth: PlatformAuthContext, input: unknown) 
   // The department's direct members: people as given; crews and companies marked able added, unmarked taken off.
   const { catalog, department } = await branchDepartment(auth.orgId, branchId, parsed.department_id);
   if (!department) throw badRequest("team_department_missing", "That department is not in this branch any more.");
+  // Someone added here who has not joined yet starts as one person sent to the work (GP-188): a Repairman, with the
+  // apps of assigned work, not every app.
+  await startInvitedPeopleAs(auth.orgId, parsed.members.map((row) => row.user_id), [DEFAULT_ACCESS_ROLE_IDS.repairman]);
   const wanted = new Set([...parsed.members.map((row) => userKey(row.user_id)), ...parsed.teams.map(teamKey)]);
   const { resolveOrganizationStructure } = await import("../workforce/organization-structure.js");
   const already = new Set((await resolveOrganizationStructure(auth.orgId)).users.filter((user) => user.department_ids.includes(department.id) && user.sources.some((source) => source.department_id === department.id && source.kind !== "direct")).map((user) => userKey(user.id)));

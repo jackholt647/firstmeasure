@@ -202,3 +202,23 @@ test("whoever answers that they go themselves is put in the kind's department (G
   const repair = (await readAppointmentCatalog(owner) as any).catalog.presets.find((preset: any) => preset.id === "roof_repair");
   assert.deepEqual(repair.configuration.requirements.map((r: any) => [r.subject_type, r.department_id]), [["organization_user", "production"]], "me or a technician: someone of Production, which they are now");
 });
+
+test("someone the salesperson setup adds starts as a Salesperson where the Sales app is on, not with every app (GP-188)", async () => {
+  await setup();
+  const storage = await import("../platform/storage.js"), access = await import("../workforce/access.js");
+  const roles = async (userId: string) => (await access.resolveAccessProfile(ORG, await storage.readDocument(ORG, "users", userId))).access_role_ids;
+  // Without the Sales app the Salesperson role has nothing to show them, so the setup gives it to nobody.
+  await enableExpandedPlatformFixture(ORG, { ...flags, "apps.sales": false });
+  const off = (await invoke(owner, "workforce.users.add", { name: "Olive Offline", email: "olive@example.com" }, "add-olive")).user.id;
+  await invoke(owner, "sales.team.setup.apply", { salespeople: [{ user_id: off, service_ids: ["roof_replacement"] }] }, "apply-olive");
+  assert.ok(!(await roles(off)).includes("salesperson"));
+
+  await enableExpandedPlatformFixture(ORG, { ...flags, "apps.sales": true });
+  const sally = (await invoke(owner, "workforce.users.add", { name: "Sally Seller", email: "sally@example.com" }, "add-sally")).user.id;
+  await invoke(owner, "sales.team.setup.apply", { salespeople: [{ user_id: sally, service_ids: ["roof_replacement"] }] }, "apply-sally");
+  assert.deepEqual(await roles(sally), ["salesperson"]);
+  const profile = await access.resolveAccessProfile(ORG, await storage.readDocument(ORG, "users", sally));
+  assert.equal(profile.app_entitlements_by_id["portal.sales_overview"]?.allowed, true, "their sales Today");
+  for (const office of ["portal.viewer", "portal.company_settings", "portal.stats"]) assert.notEqual(profile.app_entitlements_by_id[office]?.allowed, true, `${office} is not a sales app`);
+  await invoke(owner, "sales.team.setup.apply", { salespeople: [] }, "apply-sally-off");
+});
