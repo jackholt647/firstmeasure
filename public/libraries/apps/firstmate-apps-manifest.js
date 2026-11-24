@@ -40,7 +40,7 @@
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
     versionedBundle('photos/feed.js', '20261120-gp127-thumb-size'),
-    versionedBundle('../markup/firstmate-markup.js', '20261124-gp215-viewer'),
+    versionedBundle('../markup/firstmate-markup.js', '20261124-gp215-viewer-keep'),
     versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
     versionedBundle('../project-trays/activity-presenter.js', '20261012-notes-separation-v1'),
@@ -307,7 +307,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261124-gp170-theme'), versionedBundle('project-request/app.js', '20261124-gp195-tray-tabs')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261124-gp170-theme'), versionedBundle('project-request/app.js', '20261124-gp215-viewer-keep')]
     },
     {
       id: 'firstmeasure.order',
@@ -571,7 +571,7 @@
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
         versionedBundle('photos/feed.js', '20261120-gp127-thumb-size'),
-    versionedBundle('../markup/firstmate-markup.js', '20261124-gp215-viewer'),
+    versionedBundle('../markup/firstmate-markup.js', '20261124-gp215-viewer-keep'),
     versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
