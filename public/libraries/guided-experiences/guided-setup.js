@@ -482,7 +482,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         const last = after(index) >= steps.length;
         $('[data-gxs=back]').hidden = !visited.length && index <= first;
         // An optional last page (labor prices) can be skipped too; skipping it finishes without its part.
-        $('[data-gxs=skip]').hidden = step.required !== false || (last && !Object.keys(object(step.options?.skip_sets)).length);
+        $('[data-gxs=skip]').hidden = step.required !== false || (last && !Object.keys(object(step.options?.skip_sets)).length && !step.setup_step?.skip_answer);
         $('[data-gxs=skip]').innerHTML = step.skip_label ? H(step.skip_label) : H('gx_ui_skip_step', 'Skip step');
         const next = $('[data-gxs=next]');
         const finishLabel = experience.completion?.screen === 'none' ? H('gx_ui_done', 'Done') : ctx.options?.nested ? H('gx_ui_finish_setup','Finish setup') : H('gx_ui_finish', 'Build my price book');
@@ -657,8 +657,10 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         // A setup step is saved before the flow moves on: its published action, run as the person. A failure stays
         // on the step with the reason, so nothing later is asked on an answer that was not kept.
         const global = step.setup_step;
-        if (global?.writes?.action && !skip) {
-          const answer = object(mounted?.answer?.() ?? answers[step.id]);
+        // A setup step that may be skipped saves its skip answer, so it counts as answered (leads.script: no script).
+        const skipAnswer = skip && global?.skip_answer && typeof global.skip_answer === 'object' ? global.skip_answer : null;
+        if (global?.writes?.action && (!skip || skipAnswer)) {
+          const answer = skipAnswer ? object(skipAnswer) : object(mounted?.answer?.() ?? answers[step.id]);
           busy = true; saving = true; footer(); status.textContent = ''; status.classList.remove('err');
           try {
             if (!orgId || !root.PlatformAPI?.publication?.invoke) throw new Error(L('gx_ui_save_unavailable', 'This can’t be saved here. Reload the page and try again.'));
