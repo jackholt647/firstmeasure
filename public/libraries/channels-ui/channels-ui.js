@@ -1586,6 +1586,9 @@
     container.innerHTML = '';
     const shell = el('div', `fm-ch fm-ch--${mode}${options.density === 'compact' ? ' fm-ch--compact' : ''}`);
     const sidebar = el('div', 'fm-ch-sidebar');
+    // Stable hooks for the Channels tour (guided_experience channels.tab_tutorial): the left column, each of its
+    // sections and their + buttons by group key, and the composer.
+    sidebar.dataset.chSidebar = '';
     const main = el('div', 'fm-ch-main');
     const header = el('div', 'fm-ch-header');
     const externalHeaderActions = options.headerActionsTarget instanceof HTMLElement
@@ -1597,6 +1600,7 @@
     const list = el('div', 'fm-ch-list');
     const typingBar = el('div', 'fm-ch-typing');
     const composer = el('div', 'fm-ch-composer');
+    composer.dataset.chComposer = '';
     const panel = el('div', 'fm-ch-panel');
     panel.style.display = 'none';
 
@@ -2242,6 +2246,7 @@
           : channels;
         const unreadCount = unreadChannels.reduce((sum, channel) => sum + Math.max(0, Math.floor(Number(channel.unread?.unread_count) || 0)), 0);
         const section = el('div', `fm-ch-side-section${collapsed ? ' collapsed' : ''}`);
+        section.dataset.chSection = group.key;
         const head = el('div', 'fm-ch-side-head');
         const title = el('span', 'fm-ch-side-title', `${group.icon ? `<i class="fas ${group.icon}" aria-hidden="true"></i> ` : ''}${esc(group.title)}`);
         const toggle = el('button', 'fm-ch-side-toggle', '<i class="fas fa-chevron-down" aria-hidden="true"></i>');
@@ -2267,6 +2272,7 @@
           const addBtn = el('button', 'fm-ch-side-add', '+');
           addBtn.title = group.key === 'dms' ? 'New direct message' : 'Create a channel';
           addBtn.setAttribute('aria-label', addBtn.title);
+          addBtn.dataset.chAdd = group.key;
           addBtn.addEventListener('click', (event) => {
             event.stopPropagation();
             group.add();
