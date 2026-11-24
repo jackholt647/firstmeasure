@@ -30,6 +30,17 @@ export const registerPlatformBillingApi:FastifyPluginAsync=async app=>{
     return {org,ctx,operator};
   }
   const base="/organizations/:orgId";
+  // Billing › Storage: every organization has storage, so anyone who may see billing sees it (no billing capability).
+  app.get(`${base}/storage`,async request=>{
+    const org=String((request.params as any).orgId);
+    const ctx=await requirePlatformAuth(request,{});
+    const operator=canManageTestAppFlags(ctx);
+    if(org!==ctx.orgId && !operator) throw forbidden("organization_forbidden");
+    if(org!==ctx.orgId) await (await import("../platform/storage.js")).readGlobal(org);
+    if(!operator && !hasPermission(ctx,"view_platform_billing|manage_platform_billing|manage_billing")) throw forbidden("billing_permission_required");
+    const query=z.object({fresh:z.enum(["1","true"]).optional()}).parse(request.query);
+    return {ok:true,storage:await (await import("./storage-usage.js")).storageSummary(org,{fresh:!!query.fresh})};
+  });
   app.get(base,async request=>{const {org,ctx,operator}=await auth(request); const query=z.object({period:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional()}).parse(request.query); return {ok:true,can_manage:operator||hasPermission(ctx,"manage_platform_billing"),...await overview(org,operator,query.period)};});
   app.post(`${base}/catalog/install`,async request=>{const {ctx}=await auth(request,true,true);return {ok:true,prices:await (await import("./catalog.js")).installStandardCatalog(ctx.identityId)};});
   app.post(`${base}/customer-portal`,async request=>{const {org}=await auth(request,true);return {ok:true,...await customerPortal(org)};});

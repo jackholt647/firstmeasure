@@ -3364,7 +3364,7 @@ window.PlatformCommerce.onReady(async function(){
   }
   function storageLimitsEnabled(){ return appFeatureEnabled('platform', 'storage_limits', false); }
   function purchasableStorageEnabled(){ return appFeatureEnabled('platform', 'purchasable_storage', false); }
-  function freeStorageGB(){ return Math.max(0, Number(appFlagValue('platform', 'free_storage_gb', 1) || 1)); }
+  function freeStorageGB(){ return Math.max(0, Number(appFlagValue('platform', 'free_storage_gb', 2) ?? 2)); }
   function storageLimitBytes(){ return window.PlatformAPI?.mediaStorage?.bytesFromGB?.(freeStorageGB()) || freeStorageGB() * 1024 * 1024 * 1024; }
   function formatStorageBytes(bytes){ return window.PlatformAPI?.mediaStorage?.formatBytes?.(bytes) || `${Math.round(Number(bytes || 0) / (1024 * 1024))} MB`; }
   function openStorageSettings(){

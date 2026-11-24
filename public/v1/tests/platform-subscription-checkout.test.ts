@@ -156,3 +156,25 @@ test("card changes including switching back update both renewal and open usage c
   assert.equal(f.calls.filter(c=>c.route==='invoiceitems').length,1);assert.equal(f.calls.filter(c=>c.route.endsWith('/finalize')).length,1,"Changing the card must not create another usage invoice");
  }finally{f.restore();}
 });
+
+test("storage usage counts every store by kind and the allowance includes more than media",async()=>{
+  await org("storage_everything");await caps.saveCapabilityValues("storage_everything",{"platform.free_storage_gb":1});
+  const usage=await import("../platform-billing/storage-usage.js");
+  await storage.storeMediaUpload("storage_everything",{id:"photo",fileName:"p.txt",contentType:"image/x-fixture",bytes:Buffer.alloc(5)});
+  await storage.storeMediaUpload("storage_everything",{id:"clip",fileName:"c.txt",contentType:"video/x-fixture",bytes:Buffer.alloc(7)});
+  await storage.storeMediaUpload("storage_everything",{id:"pdf",fileName:"d.pdf",contentType:"application/pdf",bytes:Buffer.alloc(3)});
+  const payroll=(await import("../payroll/storage.js")).getPayrollDatabase();
+  await payroll.prepare("INSERT INTO payroll_artifacts(id,organization_id,artifact_type,report_type,file_name,content_type,content_blob,created_at) VALUES(?,?,?,?,?,?,?,?)").run("pay_1","storage_everything","export","summary","p.csv","text/csv",Buffer.alloc(11),new Date().toISOString());
+  const measured=await usage.organizationStorageUsage("storage_everything",{fresh:true});
+  const by=Object.fromEntries(measured.categories.map(c=>[c.id,c.bytes]));
+  assert.equal(by.photos,5);assert.equal(by.videos,7);assert.equal(by.documents,3+11,"payroll exports count as documents beside PDFs");
+  assert.equal(measured.used_bytes,measured.categories.reduce((sum,c)=>sum+c.bytes,0));
+  assert.equal(measured.sources.find(s=>s.id==="payroll_exports")?.bytes,11);
+  const summary=await usage.storageSummary("storage_everything");assert.equal(summary.free_bytes,1073741824);assert.equal(summary.allowance_bytes,1073741824);assert.equal(summary.used_bytes,measured.used_bytes);assert.equal(summary.plan,null);assert.equal(summary.monthly_cents,0);
+  // Storage of other kinds fills the allowance media uploads are checked against.
+  await caps.saveCapabilityValues("storage_everything",{"platform.free_storage_gb":0});
+  const price=await service.createPrice({product_id:"storage",plan_key:"everything",name:"Storage fixture",capability_key:"platform.purchasable_storage",monthly_cents:5,allowances:{storage_bytes:measured.used_bytes+2}},"operator");await service.publishPrice(price.id,"operator");
+  await service.subscribe("storage_everything",price.id,"storage-everything","owner");
+  await assert.rejects(storage.storeMediaUpload("storage_everything",{id:"more",fileName:"m.txt",contentType:"text/plain",bytes:Buffer.alloc(3)}),{code:"billing_storage_allowance"});
+  const planned=await usage.storageSummary("storage_everything",{fresh:true});assert.equal(planned.plan?.storage_bytes,measured.used_bytes+2);assert.equal(planned.monthly_cents,5);assert.equal(planned.available_bytes,2);
+});

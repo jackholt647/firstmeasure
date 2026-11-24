@@ -832,3 +832,16 @@ look the domain identity up by `domain = ?`.
 **Why it can wait.** It runs only for mail to an address that has no inbox of its own, the identities table holds a
 few rows per organization, and the exact-address path (every FirstMate Mail address, every domain's own address) is
 unchanged.
+
+## Storage totals measure every store on request
+
+**Today.** `organizationStorageUsage` in `platform-billing/storage-usage.ts` loads every media record of the
+organization (`listMedia`) on each media upload, each Billing › Storage view and each hourly snapshot, and sums record
+sizes with `pg_column_size` over the organization's `platform_documents` rows plus SQL sums over the other stores. The
+non-media part is cached for ten minutes per process.
+
+**Where the change goes.** Keep a running byte count per organization and category, updated by the writers (media
+store, artifact catalog, call recordings, payroll exports, document history) and reconciled by the hourly snapshot;
+sum media in SQL instead of loading documents.
+
+**Why it can wait.** Organizations hold thousands of media records at most today; the sums are single indexed queries.

@@ -1,6 +1,6 @@
 import { getAgentsDatabase } from "../agents/storage.js";
 import { getCommunicationsDatabase } from "../messaging/communications_storage.js";
-import { mediaStorageUsage } from "../platform/storage.js";
+import { organizationStorageUsage } from "./storage-usage.js";
 import { billingStore, record, records, put } from "./storage.js";
 import { recordUsage, finalizeInvoice } from "./service.js";
 import { monthBounds, type Account, type Subscription } from "./model.js";
@@ -36,7 +36,7 @@ export async function collectUsage(org:string) {
   }
   const hour=new Date().toISOString().slice(0,13);
   if(!await record(org,"snapshot",hour)) {
-    const usage=await mediaStorageUsage(org);
+    const usage=await organizationStorageUsage(org,{fresh:true});
     await billingStore().transaction(async()=>{
       if(await record(org,"snapshot",hour)) return;
       const at=new Date().toISOString();

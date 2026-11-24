@@ -2069,6 +2069,22 @@ export async function listMedia(orgId: string) {
   return media.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
 }
 
+/** Bytes of retained media (originals plus renditions) per kind of media, for the storage breakdown. */
+export async function mediaStorageByKind(orgId: string) {
+  const media = await listMedia(orgId);
+  const kinds: Record<string, { bytes: number; count: number }> = {};
+  for (const item of media) {
+    const variantBytes = Object.values(asObject(item.variants)).reduce<number>((sum, variant) => sum + Math.max(0, Number(asObject(variant).size_bytes || 0)), 0);
+    const bytes = variantBytes || Math.max(0, Number(item.size_bytes || 0));
+    const contentType = String(item.content_type || "").toLowerCase();
+    const kind = contentType.startsWith("image/") ? "image" : contentType.startsWith("video/") ? "video" : contentType.startsWith("audio/") ? "audio" : contentType === "application/pdf" ? "pdf" : String(item.kind || "file");
+    const entry = kinds[kind] || (kinds[kind] = { bytes: 0, count: 0 });
+    entry.bytes += bytes;
+    entry.count += 1;
+  }
+  return kinds;
+}
+
 export async function mediaStorageUsage(orgId: string) {
   if (isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled()) return (await postgresStorage()).mediaStorageUsage(orgId);
   const media = await listMedia(orgId);
