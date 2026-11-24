@@ -1055,7 +1055,14 @@
             targets = again;
             if (current.advance === 'click' && targets[0]) { clickTarget = targets[0]; clickTarget.addEventListener('click', onTargetClick, true); }
             if (!targets.length) { cancelAnimationFrame(animation); holes = []; draw(holes); render(current); place(); trackedKey = ''; return; }
-            trackedKey = '';
+            // Found again (the page drew it anew: Scheduling reloads when its browser tab comes back, GP-174): the
+            // spotlight, ring and card go to it now. They were last placed on the one that went, which measures as an
+            // empty box in the page's top left corner, and an unchanged box is never drawn again.
+            if (current.placement !== 'center' && !pop.querySelector('.gx-arrow')) render(current);
+            cancelAnimationFrame(animation); ring.style.transition = 'none'; pop.style.transition = 'none'; redraw();
+            requestAnimationFrame(() => { ring.style.transition = ''; pop.style.transition = ''; });
+            trackedKey = boxKey();
+            return;
           }
           const key = boxKey();
           // Following is immediate: the ring and popover jump with the target instead of easing after it.
