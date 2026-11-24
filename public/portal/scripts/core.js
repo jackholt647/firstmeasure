@@ -5849,22 +5849,17 @@
   // English; its copy is switched to the person's language once that loads.
   function localizeBootCover(){
     const cover=document.getElementById('fmPlatformBootCover');
-    // A billing failure has already written its own message.
-    if(!cover||cover.dataset.state==='error')return;
+    if(!cover)return;
     const copy={
       loading:(globalThis.PlatformLanguage?.text("platform","m_db92249b608747","Loading your workspace…") ?? "Loading your workspace…"),
-      slow:(globalThis.PlatformLanguage?.text("platform","m_cade29468d2218","Your workspace is taking longer to load. Please try again.") ?? "Your workspace is taking longer to load. Please try again."),
+      slow:(globalThis.PlatformLanguage?.text("platform","m_09433ffb5eaccb","This is taking longer than usual. Still trying…") ?? "This is taking longer than usual. Still trying…"),
       reload:(globalThis.PlatformLanguage?.text("platform","m_b39f2fc77d6729","Reload workspace") ?? "Reload workspace")
     };
     cover.querySelectorAll('[data-fm-boot-copy]').forEach((node)=>{node.textContent=copy[node.dataset.fmBootCopy]||node.textContent;});
   }
-  function showBootCoverProblem(message, action){
+  function showBootCoverSlow(){
     const cover=document.getElementById('fmPlatformBootCover');
-    if(!cover)return;
-    cover.dataset.state='error';
-    const problem=cover.querySelector('[data-fm-boot-copy="slow"]'),retry=cover.querySelector('[data-fm-boot-copy="reload"]');
-    if(problem)problem.textContent=message;
-    if(retry)retry.textContent=action;
+    if(cover?.isConnected && cover.dataset.state==='loading')cover.dataset.state='slow';
   }
   function finishBootCover(){
     const cover=document.getElementById('fmPlatformBootCover');
@@ -5872,6 +5867,33 @@
     // Fade out over the first screen rather than cutting to it.
     cover.classList.add('is-leaving');
     setTimeout(()=>cover.remove(),200);
+  }
+  // Prices and the credit display are read synchronously all over the portal,
+  // so the boot waits for them; a failed read is retried by itself with
+  // backoff (GP-200), never shown as a dead end. The cover says it is taking
+  // longer while it keeps trying; coming back online or to the tab retries at once.
+  const BOOT_RETRY_DELAYS=[1000,2000,4000,8000,15000];
+  async function loadBootCommerce(orgId){
+    const path=`${window.PlatformAPI.baseUrl()}/organizations/${encodeURIComponent(orgId)}/commerce`;
+    for(let attempt=0;;attempt++){
+      try {
+        const commerce=await window.PlatformAPI.request(path);
+        return window.PlatformCommerce.set(commerce.commerce || commerce);
+      } catch(error) {
+        console.warn('Workspace boot read failed; retrying',attempt+1,error);
+        if(attempt>=1)showBootCoverSlow();
+        // Signed out meanwhile: checkSession sends the person to sign in.
+        if(error?.status===401||error?.status===403)await checkSession().catch(()=>null);
+        const base=BOOT_RETRY_DELAYS[Math.min(attempt,BOOT_RETRY_DELAYS.length-1)];
+        await new Promise((resolve)=>{
+          const wake=()=>{clearTimeout(timer);window.removeEventListener('online',wake);document.removeEventListener('visibilitychange',visible);resolve();};
+          const visible=()=>{if(document.visibilityState==='visible')wake();};
+          const timer=setTimeout(wake,base+Math.round(Math.random()*base*0.3));
+          window.addEventListener('online',wake);
+          document.addEventListener('visibilitychange',visible);
+        });
+      }
+    }
   }
 
   // Boot
@@ -5892,18 +5914,12 @@
     // The balance read also carries permissions, so the cover waits for it;
     // it runs beside the reads below and is applied after billing settings.
     const creditReads=orgId && window.PlatformAPI?.credits?.get ? readCredits(orgId) : null;
-    try {
-      // These reads share the resolved session, not one another's results.
-      // Start commerce alongside flags/language instead of adding another RTT.
-      const [commerce]=await Promise.all([
-        window.PlatformAPI.request(`${window.PlatformAPI.baseUrl()}/organizations/${encodeURIComponent(orgId)}/commerce`),
-        appFlagsReady, capabilitiesReady, terminologyReady, languageReady
-      ]);
-      window.PlatformCommerce.set(commerce.commerce || commerce);
-    } catch(error) {
-      showBootCoverProblem((globalThis.PlatformLanguage?.text("platform","m_20117f24d2d135","Billing settings could not be loaded. ") ?? "Billing settings could not be loaded. "),(globalThis.PlatformLanguage?.text("platform","m_48a9cdd2af44f4","Retry") ?? "Retry"));
-      console.error('Billing initialization failed',error);return;
-    }
+    // These reads share the resolved session, not one another's results.
+    // Start commerce alongside flags/language instead of adding another RTT.
+    await Promise.all([
+      loadBootCommerce(orgId),
+      appFlagsReady, capabilitiesReady, terminologyReady, languageReady
+    ]);
     TabRegistry.routesReady = true;
     renderTabs();
     await refreshCredits({ reads:creditReads }).catch(()=>null);

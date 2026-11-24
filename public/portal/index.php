@@ -1908,10 +1908,10 @@ session_write_close();
     /* A quick start shows only the logo and bar; the words come in when it takes a moment. */
     #fmPlatformBootCover .fm-boot-text{margin:0;font-size:12px;font-weight:750;color:#667085;opacity:0;animation:fmBootIn .3s ease 1.2s forwards}
     #fmPlatformBootCover .fm-boot-problem,#fmPlatformBootCover .fm-boot-retry{display:none}
-    #fmPlatformBootCover[data-state="slow"] .fm-boot-bar,#fmPlatformBootCover[data-state="slow"] .fm-boot-text,
-    #fmPlatformBootCover[data-state="error"] .fm-boot-bar,#fmPlatformBootCover[data-state="error"] .fm-boot-text{display:none}
-    #fmPlatformBootCover[data-state="slow"] .fm-boot-problem,#fmPlatformBootCover[data-state="error"] .fm-boot-problem{display:block;margin:0;font-size:14px;font-weight:750;line-height:1.5;color:#101828}
-    #fmPlatformBootCover[data-state="slow"] .fm-boot-retry,#fmPlatformBootCover[data-state="error"] .fm-boot-retry{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:800 14px Inter,Arial,sans-serif;cursor:pointer}
+    /* Slow: the bar keeps moving while core.js retries by itself (GP-200); reloading stays on offer. */
+    #fmPlatformBootCover[data-state="slow"] .fm-boot-text{display:none}
+    #fmPlatformBootCover[data-state="slow"] .fm-boot-problem{display:block;margin:0;font-size:14px;font-weight:750;line-height:1.5;color:#101828}
+    #fmPlatformBootCover[data-state="slow"] .fm-boot-retry{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:800 14px Inter,Arial,sans-serif;cursor:pointer}
     #fmPlatformBootCover .fm-boot-retry:focus-visible{outline:3px solid rgba(var(--primary-rgb,217,48,37),.35);outline-offset:2px}
     @keyframes fmBootSlide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
     @keyframes fmBootIn{to{opacity:1}}
@@ -1927,13 +1927,14 @@ session_write_close();
       <span class="fm-boot-logo" role="img" aria-label="FirstMate"></span>
       <span class="fm-boot-bar" aria-hidden="true"><span></span></span>
       <p class="fm-boot-text" data-fm-boot-copy="loading">Loading your workspace…</p>
-      <p class="fm-boot-problem" data-fm-boot-copy="slow">Your workspace is taking longer to load. Please try again.</p>
+      <p class="fm-boot-problem" data-fm-boot-copy="slow">This is taking longer than usual. Still trying…</p>
       <button type="button" class="fm-boot-retry" data-fm-boot-copy="reload">Reload workspace</button>
     </div>
   </div>
   <script>
     // Keep a failed bundle or network request recoverable without showing tabs
-    // before account permissions have loaded. Reloading is the person's choice.
+    // before account permissions have loaded. core.js retries its boot reads by
+    // itself; reloading the whole page stays the person's choice.
     (function () {
       var cover = document.getElementById('fmPlatformBootCover');
       if (!cover) return;
