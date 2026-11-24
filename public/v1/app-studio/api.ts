@@ -179,7 +179,7 @@ export const registerAppStudioApi: FastifyPluginAsync = async (app) => {
   // --- Runtime: what the portal asks for a running app, as the signed-in person
   app.get("/organizations/:orgId/runtime/apps", async (request) => {
     const ctx = await requirePlatformAuth(request, { orgId: param(request, "orgId") });
-    return { ok: true, apps: await runtimeApps(ctx) };
+    return { ok: true, apps: await runtimeApps(ctx, { development: query(request, "development").split(",").filter((id) => /^capp_[a-z0-9]{12}$/.test(id)) }) };
   });
   app.get("/organizations/:orgId/runtime/:appId/session", async (request) => ({ ok: true, session: await runtimeSession(await auth(request), appId(request), channelOf(query(request, "channel"))) }));
   app.get("/organizations/:orgId/runtime/:appId/bundle", async (request, reply) => {

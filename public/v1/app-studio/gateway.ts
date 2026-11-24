@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { requireCapability, type PlatformAuthContext } from "../platform/auth.js";
+import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden, notFound, PlatformError } from "../platform/errors.js";
 import { authorizeAction, describeAction, invokeAction } from "../platform/publication/actions.js";
 import { appPublicationContext } from "../platform/publication/context.js";
@@ -8,10 +8,10 @@ import type { SourceRef, TargetRef } from "../platform/publication/contracts.js"
 import { listPublishedData, readPublishedData } from "../platform/publication/providers.js";
 import { selectPublishedData, selectionSchema } from "../platform/publication/select.js";
 import { validateJson } from "../platform/publication/validation.js";
-import { buildCommit, publishedApps, readApp, readVersion, requireBuilder, type AppRecord, type AppVersion } from "./apps.js";
+import { buildCommit, publishedApps, readApp, readVersion, requireBuilder, surfaceAppId, type AppRecord, type AppVersion } from "./apps.js";
 import type { Bundle } from "./bundle.js";
-import { LIMITS, SURFACE_KINDS, type Diagnostic } from "./contracts.js";
-import { STUDIO_CAPABILITY, authForOperation, operationAllowedFor, publisherStillAllows, viewerGrants, type AppRequirements } from "./permissions.js";
+import { LIMITS, SURFACE_KINDS, type Diagnostic, type SurfaceKind } from "./contracts.js";
+import { BUILD_PERMISSION, STUDIO_CAPABILITY, authForOperation, operationAllowedFor, publisherStillAllows, viewerGrants, type AppRequirements } from "./permissions.js";
 import { appStudioStore, json, num, text } from "./storage.js";
 
 /**
@@ -224,16 +224,33 @@ export async function runtimeWrite(auth: PlatformAuthContext, appId: string, cha
 }
 
 /** The apps this person has, for the portal to add to its menus, windows and top bar. */
-export async function runtimeApps(auth: PlatformAuthContext) {
+export async function runtimeApps(auth: PlatformAuthContext, options: { development?: string[] } = {}) {
   if (auth.capabilities?.effectiveByKey[STUDIO_CAPABILITY] !== true) return [];
   const entitlements = new Map((auth.appEntitlements || []).map((entry) => [entry.id, entry]));
-  return (await publishedApps(auth.orgId)).flatMap((app) => {
+  // A builder can open an app's development version in place: it is listed with the places its newest files declare.
+  const development = new Map<string, { title: string; description: string; icon: string; color: string; kit: string; surfaces: { kind: SurfaceKind; id: string; title: string; icon: string; width?: number }[] }>();
+  if (options.development?.length && hasPermission(auth, BUILD_PERMISSION)) {
+    for (const id of options.development.slice(0, 8)) {
+      const app = await readApp(auth.orgId, id).catch(() => null);
+      if (!app || app.status !== "active" || !app.head_commit_id) continue;
+      const build = await buildCommit(auth.orgId, id, app.head_commit_id);
+      const manifest = build.bundle?.manifest;
+      if (!manifest) continue;
+      development.set(id, { title: app.title, description: app.description, icon: app.icon, color: app.color, kit: manifest.kit, surfaces: SURFACE_KINDS.flatMap((kind) => {
+        const surface = manifest.surfaces[kind];
+        return surface ? [{ kind, id: surfaceAppId(id, kind), title: surface.title || app.title, icon: surface.icon || app.icon, ...(kind === "tray" && "width" in surface && typeof surface.width === "number" ? { width: surface.width } : {}) }] : [];
+      }) });
+    }
+  }
+  const listed = (await publishedApps(auth.orgId)).flatMap((app) => {
+    if (development.has(app.id)) return [];
     const surfaces = app.surfaces.flatMap((surface) => {
       const entry = entitlements.get(surface.id);
       return entry && entry.allowed && !entry.restricted ? [{ ...surface, visible: entry.visible, layout: entry.layout || {} }] : [];
     });
-    return surfaces.length ? [{ id: app.id, title: app.title, description: app.description, icon: app.icon, color: app.color, version: app.version, kit: app.kit, surfaces }] : [];
+    return surfaces.length ? [{ id: app.id, title: app.title, description: app.description, icon: app.icon, color: app.color, version: app.version, kit: app.kit, channel: "published" as const, surfaces }] : [];
   });
+  return [...listed, ...[...development].map(([id, app]) => ({ id, title: app.title, description: app.description, icon: app.icon, color: app.color, version: 0, kit: app.kit, channel: "development" as const, surfaces: app.surfaces }))];
 }
 
 /** Everything a frame needs to start except the code itself: who is looking, what the app may do for them, and which bundle to load. */

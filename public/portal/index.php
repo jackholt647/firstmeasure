@@ -2467,6 +2467,8 @@ session_write_close();
   <script src="../libraries/payments-setup/payments-setup.js?v=<?= portalAssetVersion('../libraries/payments-setup/payments-setup.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/app-runtime/firstmate-external-apps.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-external-apps.js') ?>"></script>
+  <!-- An organization's own apps (docs/architecture/app-studio.md): each runs in a sandboxed frame this file owns. -->
+  <script src="../libraries/app-host/app-host.js?v=<?= portalAssetVersion('../libraries/app-host/app-host.js') ?>"></script>
   <?php endif; ?>
   <?php
     if ($platformExpandedAssets) {

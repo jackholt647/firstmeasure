@@ -549,7 +549,9 @@
       syncContactTabs();
       if(state.mediaTab&&!wasMediaVisible)void mountContactGallery();
       if(state.docsTab&&!wasDocsVisible)void mountContactDocs();
+      syncExtraViews();
     }});
+    for(const view of extraViews.values())attachExtraView(view);
     const header=element.querySelector('.fm-contact-window-header');
     contactTrays=window.FirstMateWindowShell.trayHost({container:element.querySelector('.fm-contact-content'),header,getContext:()=>({contact:state.contact,orgId:orgId()})});
     contactShell=window.FirstMateWindowShell.mount({element,header,identity:element.querySelector('.fm-contact-window-identity'),tabs:element.querySelector('.fm-contact-tabs'),sidebar:element.querySelector('.fm-contact-left'),panes:contactPanes,trays:contactTrays,headerRows:2,
@@ -561,7 +563,7 @@
     const details=isPhone()&&state.phoneView==='details';
     const detailsTab=$('#fmContactDetailsTab');
     if(detailsTab){detailsTab.setAttribute('aria-selected',String(details));detailsTab.classList.toggle('primary',details);}
-    for(const [id,tab] of [['fmContactProjectsTab','projects'],['fmContactMediaTab','media'],['fmContactDocsTab','docs']]){
+    for(const [id,tab] of [['fmContactProjectsTab','projects'],['fmContactMediaTab','media'],['fmContactDocsTab','docs'],...[...extraViews.values()].map(view=>[view.buttonId,view.id])]){
       const button=$('#'+id);if(!button)continue;
       const on=!details&&state.paneIds.includes(tab);
       button.setAttribute('aria-selected',String(on));button.classList.toggle('primary',on);
@@ -1130,10 +1132,34 @@
     }catch(error){setMeta(error.message || 'Could not upload media.');}
   }
   // Contact views are apps in App experience (docs/architecture/app-experience.md): contact.projects, contact.media, contact.docs.
-  const CONTACT_VIEWS=['projects','media','docs'];
-  const contactViewAllowed=(tab)=>window.FirstMateEmbeddableApps?.appVisibleHere?.(`contact.${tab}`)!==false;
+  const BUILT_IN_CONTACT_VIEWS=['projects','media','docs'];
+  // Views other apps add (docs/architecture/app-studio.md: an organization's own contact views). Each is a tab and a pane
+  // the app draws into; whether a person has it is the registering app's own App experience check (`available`).
+  const extraViews=new Map();
+  const CONTACT_VIEWS={filter:(test)=>contactViewIds().filter(test),find:(test)=>contactViewIds().find(test)};
+  const contactViewIds=()=>[...BUILT_IN_CONTACT_VIEWS,...extraViews.keys()];
+  const contactViewAllowed=(tab)=>extraViews.has(tab)?extraViews.get(tab).available?.({contact:state.contact,orgId:orgId()})!==false:window.FirstMateEmbeddableApps?.appVisibleHere?.(`contact.${tab}`)!==false;
+  function attachExtraView(view){
+    if(!contactPanes||view.element)return;
+    const tabs=document.querySelector('#fmContactOverlay .fm-contact-tabs');if(!tabs)return;
+    view.element=document.createElement('section');view.element.dataset.contactPane=view.id;view.element.dataset.contactExtraView='';
+    view.buttonId='fmContactExtraTab_'+view.id.replace(/[^A-Za-z0-9_-]/g,'_');
+    const button=document.createElement('button'),icon=document.createElement('i'),label=document.createElement('span');
+    button.type='button';button.setAttribute('role','tab');button.dataset.tab=view.id;button.id=view.buttonId;icon.className='fas '+(view.icon||'fa-cube');icon.setAttribute('aria-hidden','true');label.className='pv-tab-label';label.textContent=view.label||view.id;
+    button.append(icon,label);button.addEventListener('click',()=>showContactTab(view.id));tabs.append(button);view.button=button;
+    contactPanes.add({tab:view.id,element:view.element});syncContactViews();
+  }
+  /** Mount a visible extra view for the open contact; unmount one that is hidden or was drawn for another contact. */
+  function syncExtraViews(){
+    for(const view of extraViews.values()){
+      if(!view.element)continue;
+      const shown=state.open&&state.paneIds.includes(view.id),key=cleanText(state.contact?.id);
+      if(view.handle&&(!shown||view.mountedFor!==key)){try{view.handle.destroy?.();}catch(_){}view.handle=null;view.element.replaceChildren();}
+      if(shown&&!view.handle){view.mountedFor=key;try{view.handle=view.mount(view.element,{contact:state.contact,contactId:key,orgId:orgId()})||{};}catch(error){view.handle={};console.warn('Contact view '+view.id+' could not mount.',error);}}
+    }
+  }
   function syncContactViews(){
-    for(const [id,tab] of [['fmContactProjectsTab','projects'],['fmContactMediaTab','media'],['fmContactDocsTab','docs']]){const button=$('#'+id);if(button)button.hidden=!contactViewAllowed(tab);}
+    for(const [id,tab] of [['fmContactProjectsTab','projects'],['fmContactMediaTab','media'],['fmContactDocsTab','docs'],...[...extraViews.values()].map(view=>[view.buttonId,view.id])]){const button=$('#'+id);if(button)button.hidden=!contactViewAllowed(tab);}
   }
   function showContactTab(tab){
     syncContactViews();
@@ -1395,6 +1421,7 @@
     // A phone opens on Details unless a view was asked for.
     setPhoneView(options.tab&&contactViewAllowed(options.tab)?'pane':'details');
     contactShell.apply(layout);
+    syncExtraViews();
     render();
     window.PlatformAPI?.contacts?.settings(orgId()).then(result=>{state.catalog=result.settings?.tags || [];state.trackTimeZones=result.settings?.track_time_zones===true;if(state.open){renderTags();renderTimeZone();}}).catch(error=>setMeta(error.message));
     for(const type of ['employer','spouse']){const ref=relationshipValue(type);if(ref)void loadRelationshipContact(type,ref);}
@@ -1423,6 +1450,7 @@
     state.open = false;
     if(contactCamera?.isOpen?.())contactCamera.close?.();
     contactTrays?.reset();
+    syncExtraViews();
     destroyTodoController();
     $('#fmContactOverlay')?.classList.remove('active');
     contactWindow?.setVisible(false);
@@ -1436,6 +1464,18 @@
   window.addEventListener('fm:contact-tags:updated',()=>{if(state.open)window.PlatformAPI?.contacts?.settings(orgId()).then(result=>{state.catalog=result.settings?.tags||[];renderTags();}).catch(()=>{});});
   window.Portal.modules.contacts = { open, close, openProject,
     async setLayout(layout){await shellReady;ensureUI();return contactShell.apply(layout);},
-    async registerTray(definition){await shellReady;ensureUI();return contactTrays.register(definition);}
+    async registerTray(definition){await shellReady;ensureUI();return contactTrays.register(definition);},
+    /** Add a view (a tab and its pane) to every contact window: { id, label, icon, available?(context), mount(node, { contact, contactId, orgId }) -> { destroy? } }. */
+    registerView(definition){
+      const id=cleanText(definition?.id);
+      if(!id||BUILT_IN_CONTACT_VIEWS.includes(id)||typeof definition.mount!=='function')throw Error('A contact view needs its own id and a mount function.');
+      if(extraViews.has(id))return false;
+      const view={id,label:cleanText(definition.label)||id,icon:cleanText(definition.icon),available:definition.available,mount:definition.mount,element:null,button:null,buttonId:'',handle:null,mountedFor:''};
+      extraViews.set(id,view);attachExtraView(view);return true;
+    },
+    unregisterView(id){const view=extraViews.get(cleanText(id));if(!view)return false;try{view.handle?.destroy?.();}catch(_){}view.button?.remove();if(view.element)view.element.hidden=true;extraViews.delete(view.id);return true;}
   };
+  // Views registered before this file loaded.
+  for(const definition of window.Portal.contactViewQueue||[]){try{window.Portal.modules.contacts.registerView(definition);}catch(_){}}
+  window.Portal.contactViewQueue=[];
 })();
