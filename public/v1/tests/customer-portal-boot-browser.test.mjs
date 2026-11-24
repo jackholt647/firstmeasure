@@ -50,6 +50,8 @@ test('the loading screen is drawn at once and takes the company brand from the b
     await tab.waitForSelector('.cp-boot.is-branded');
     assert.equal(await tab.textContent('.cp-boot-name'),'Summit Roofing Co');
     assert.equal(await tab.textContent('.cp-boot-logo.is-monogram'),'SR');
+    // The logo stands alone above the name: no ring around it (GP-199 review).
+    assert.equal(await tab.locator('.cp-boot-ring').count(),0);
     assert.equal(await tab.evaluate(()=>document.documentElement.style.getPropertyValue('--cp-primary')),'#0F766E');
     assert.ok(requests.includes('/v1/platform/customer-portals/preview/prev-123/brand'));
     // The next visit paints the brand from the cache before the read answers.
