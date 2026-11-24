@@ -597,6 +597,9 @@ window.PlatformCommerce.onReady(async function(){
     .r-contact-card .r-inp:focus{border-color:rgba(var(--primary-rgb,217,48,37),.35);background:#fff;box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.08);transform:none}
     .r-contact-card [data-field="name"]{font-size:12.5px;font-weight:1000;color:#101828}
     .r-contact-card [data-field="phone"]{text-align:left;color:#344054}
+    .r-contact-card [data-field="phone"].r-phone-refused{border-color:#f04438;box-shadow:0 0 0 3px rgba(240,68,56,.16);animation:r-phone-refused .28s ease}
+    @keyframes r-phone-refused{0%,100%{transform:none}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+    @media (prefers-reduced-motion:reduce){.r-contact-card [data-field="phone"].r-phone-refused{animation:none}}
     .r-contact-card [data-field="email"]{font-size:11.5px;color:#667085}
     .r-contact-actions{grid-column:2;grid-row:1 / span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;align-self:center}
     .r-contact-primary{display:flex;width:26px;height:26px;border-radius:8px;border:1px solid rgba(15,23,42,.08);background:#fff;color:#f59e0b;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
@@ -3986,7 +3989,7 @@ window.PlatformCommerce.onReady(async function(){
         </div>
         <div class="r-group">
           <label>${(globalThis.PlatformLanguage?.htmlText("project-request","m_432606fa294b6c","Phone ") ?? "Phone ")}<span class="r-label-optional">${(globalThis.PlatformLanguage?.htmlText("project-request","m_c79f78a53be623","- optional") ?? "- optional")}</span></label>
-          <input class="r-inp" data-field="phone" placeholder="${(globalThis.PlatformLanguage?.htmlText("project-request","m_ed04c65845180f","Phone") ?? "Phone")}" type="tel" value="${String(escapeHtml(values.phone || ''))}">
+          <input class="r-inp" data-field="phone" placeholder="${(globalThis.PlatformLanguage?.htmlText("project-request","m_ed04c65845180f","Phone") ?? "Phone")}" type="tel" inputmode="tel" autocomplete="tel" value="${String(escapeHtml(formatContactPhone(values.phone || '')))}">
         </div>
       </div>
       <div class="r-contact-email-row">
@@ -4399,6 +4402,43 @@ window.PlatformCommerce.onReady(async function(){
     else concrete.unshift(displayContact);
     concrete.forEach((contact, index) => { contact.primary = index === (existingIndex >= 0 ? existingIndex : 0); });
     return concrete;
+  }
+
+  // The contact Phone box takes a phone number only (GP-199: a last name typed there was saved as the phone). Letters are
+  // refused as they are typed or pasted, and the number is formatted as it is typed, by the Contacts window's rule
+  // (contacts/modal.js formatPhone): (206) 123-4567, +1 (206) 123-4567; other + numbers are kept as typed.
+  const CONTACT_PHONE_REFUSED = /[^\d+\s().-]/;
+  function formatContactPhone(value){
+    // Numbers this rule does not format keep what was typed, spaces included (a trailing one is the next group).
+    const typed = String(value ?? '').replace(/^\s+/, ''), raw = typed.trim(), digits = raw.replace(/\D/g, '');
+    if (/[^\d+\s().-]/.test(raw) || !digits) return typed;
+    if (raw.startsWith('+') && !(digits.length === 11 && digits[0] === '1')) return typed;
+    if (digits.length > 11 || (digits.length === 11 && digits[0] !== '1')) return typed;
+    if (digits.length === 11) return `+1 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
+    if (digits.length > 7) return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}${digits.length > 6 ? '-' + digits.slice(6) : ''}`;
+    if (digits.length > 3) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+    return digits;
+  }
+  function refuseContactPhoneText(input){
+    input.classList.remove('r-phone-refused');
+    void input.offsetWidth;
+    input.classList.add('r-phone-refused');
+    clearTimeout(input.__phoneRefusedTimer);
+    input.__phoneRefusedTimer = setTimeout(() => input.classList.remove('r-phone-refused'), 700);
+  }
+  /** Keeps only phone characters (one leading +) and formats the number, leaving the caret after the same digit. */
+  function normalizeContactPhoneInput(input){
+    const before = input.value, position = input.selectionStart ?? before.length;
+    const digitOffset = before.slice(0, position).replace(/\D/g, '').length;
+    const plus = before.trimStart().startsWith('+');
+    const cleaned = (plus ? '+' : '') + before.replace(/[^\d\s().-]/g, '').trimStart();
+    if (CONTACT_PHONE_REFUSED.test(before)) refuseContactPhoneText(input);
+    const formatted = formatContactPhone(cleaned);
+    if (formatted === before) return;
+    input.value = formatted;
+    let cursor = 0, digits = 0;
+    while (cursor < formatted.length && digits < digitOffset) { if (/\d/.test(formatted[cursor])) digits++; cursor++; }
+    if (document.activeElement === input) input.setSelectionRange(cursor, cursor);
   }
 
   function manualProjectTitle(){
@@ -11226,8 +11266,16 @@ window.PlatformCommerce.onReady(async function(){
       preferMapForNewProjectInput();
       renderWorkflowState();
     }, { signal: projectFormListeners.signal });
+    // A letter typed into a contact's Phone box is refused before it lands (pastes are cleaned on input below).
+    $('#rOverlay')?.addEventListener('beforeinput', (e) => {
+      if (!e.target.matches?.('.r-contact-card [data-field="phone"]') || !e.data || !CONTACT_PHONE_REFUSED.test(e.data)) return;
+      if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') return;
+      e.preventDefault();
+      refuseContactPhoneText(e.target);
+    }, { capture:true, signal: projectFormListeners.signal });
     $('#rOverlay')?.addEventListener('input', (e) => {
       if(!e.target.closest('#rForm,#rProjectCustomFields,.r-project-identity-popover'))return;
+      if (e.target.matches('.r-contact-card [data-field="phone"]')) normalizeContactPhoneInput(e.target);
       if (e.target.matches('input, textarea, select')) queueAutosaveNotice();
       if (e.target.matches('#rProjectTitleInput, #rAddress, [data-field="name"], [data-field="phone"], [data-field="email"]')) updateModalTitle();
       if (hasReportOrdered()) renderProjectViewerSummary();
