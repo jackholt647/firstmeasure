@@ -36,6 +36,7 @@
     wix:{ open:'Select ⋯ next to the domain, then Manage DNS Records.', add:'Under TXT, select Add Record.', name:'Host Name', value:'Value' },
     route53:{ open:'Open the hosted zone named after the domain.', add:'Select Create record and choose TXT.', name:'Record name', value:'Value' },
     ionos:{ open:'Select the domain, then DNS.', add:'Select Add record and choose TXT.', name:'Host name', value:'Value' },
+    networksolutions:{ open:'Select the domain, then Advanced Tools › Advanced DNS Records › Manage.', add:'Select Add Record, choose TXT, and set Refers to as Other Host.', name:'Host Name', value:'TXT Value', save:'Paste the values below, then select Add.' },
     hostinger:{ open:'Select the domain, then DNS / Nameservers.', add:'Choose TXT as the type.', name:'Name', value:'TXT value' },
     digitalocean:{ add:'Choose TXT.', name:'Hostname', value:'Value' }
   };
