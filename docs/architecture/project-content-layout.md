@@ -277,25 +277,38 @@ The left project details tray (`#rDetailsTray`) starts open whenever the window 
 an order or without. Nothing is remembered in the browser. A person's close holds for that project, including when a
 new project takes its id through an autosave or a placed order, until another project opens or the window closes. On
 a phone the tray is a sheet over the content, so it starts closed unless the project has no record yet or its report
-order or picker is in progress. On a desktop the Operations tab (`project.materials`), which shows the measurements
-itself, closes the tray while it shows once Operations is set up (`platform.materials` is on, not just offered, and the
-organization finished `operations.setup` or that setup is not offered to this person), including right after that setup finishes there, and opens it again on leaving the tab
-only if Operations closed it (FM-611). Opening or closing it by hand on Operations holds for that visit and is what stays;
-that close is announced as not the person's (`user: false`), and nothing of it is remembered in the browser.
+order or picker is in progress.
 
-Operations is one of the window's **flows**: work that needs the window's width closes the tray while it runs and
-gives it back when it ends (GP-100). A flow starts with `holdDetailsTray(owner)` (in `project-request/app.js`; tab
-apps call their host's `holdDetailsTray`) and ends with the release it returns. The tray steps aside on a desktop
-when the flow starts, unless the form is the work (a new project, an order in progress); when the last running flow
-ends it opens again only if a flow closed it. Opening or closing it by hand while flows run is what stays: that
-cancels the giving back, and each running flow then leaves the tray alone for the rest of its run. Anything else
-opening it (a measurements request) also cancels the giving back. Another project drops every run.
-`holdDetailsTray(owner, { close: false })` only says a flow runs, for one that decides later whether to close the
-tray (Operations, once its setup is read). The flows today: `operations` (each visit of the Operations tab is a run)
-and `documents.new`: a new document from the Docs tab's New, once a kind is picked (its opening screen) until the
-person leaves the document (its back arrow, or Send's Done for a document a host started); leaving the tab ends that
-run and coming back to the document starts another. A document opened from the list is not new. Add another flow by
-calling the host's `holdDetailsTray` at its start and the release at its end; do not close the tray directly.
+Work that needs the window's width runs as a **flow**: the tray steps aside while it runs and comes back when it ends
+(GP-100). A flow starts with `holdDetailsTray(owner)` (in `project-request/app.js`; tab apps call their host's
+`holdDetailsTray`) and ends with the release it returns. The tray steps aside on a desktop when the flow starts,
+unless the form is the work (a new project, an order in progress); when the last running flow ends it opens again
+only if a flow closed it. Opening or closing it by hand while flows run is what stays: that cancels the giving back,
+and each running flow then leaves the tray alone for the rest of its run. Anything else opening it (a measurements
+request) also cancels the giving back. Another project drops every run. The automatic close is announced as not the
+person's (`user: false`), and nothing of it is remembered in the browser. `holdDetailsTray(owner, { close: false })`
+only says a flow runs, for one that decides later whether to close the tray. Phones are unchanged: there the tray is
+a sheet that is not open over the content anyway.
+
+There are two ways to make something a flow (GP-195):
+
+- **A whole tab** declares it in its app's manifest entry: `presentation: { projectModal: { detailsTray: 'aside' } }`
+  (an organization's entitlement presentation may set it too). Each visit to the tab is a run named `tab:<tab id>`:
+  the tray steps aside when the tab shows and comes back on leaving, only if the tab closed it. Moving between two
+  such tabs keeps it aside without opening in between. Only the app itself takes the tray: an app only offered (its
+  welcome) leaves it, and starting the app there takes it. A guided experience playing in the window when the tab
+  opens (the tray's own tour, a setup) keeps the tray until the last one ends; the tab then closes it. Nothing asks
+  whether a setup was finished: Operations used to wait for `operations.setup` to be completed or skipped (FM-611,
+  GP-163), but most organizations leave it half done or never see it, so the tray never stepped aside for them.
+  Operations (`project.materials`) is the tab that declares it today, because it shows the measurements itself.
+- **Part of a tab** calls the host's `holdDetailsTray('<name>')` at its start and the release at its end:
+  `documents.new` is a new document from the Docs tab's New, once a kind is picked (its opening screen) until the
+  person leaves the document (its back arrow, or Send's Done for a document a host started); leaving the tab ends that
+  run and coming back to the document starts another. A document opened from the list is not new. A Proposal picked
+  before the organization has its own proposal opens the documents setup instead, which covers the whole window.
+
+Never close the tray directly for either.
+
 A link or a placed order that asks for Reports' measurements in an organization with
 no Reports tab still opens it, because the tray is where they show. The report order's phone pages keep the form in
 Overview. Full Exterior's capture panel closes only an open right-hand tray and restores it, never this one.
