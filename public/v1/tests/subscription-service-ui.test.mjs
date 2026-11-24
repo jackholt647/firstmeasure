@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {access,mkdir} from 'node:fs/promises';
+import {access,mkdir,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium} from 'playwright-core';
 
 test('unified subscription controls show tiers, allowances, automatic payments and credit-inclusive statements',{skip:process.env.SKIP_BILLING_BROWSER==='1'},async()=>{
- let executablePath;for(const candidate of ['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'])try{await access(candidate);executablePath=candidate;break;}catch{}
+ let executablePath;for(const candidate of [process.env.CHROME_PATH,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].filter(Boolean))try{await access(candidate);executablePath=candidate;break;}catch{}
  assert.ok(executablePath);const browser=await chromium.launch({executablePath,headless:true});
  try{
  const page=await browser.newPage({viewport:{width:1366,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -22,6 +22,7 @@ test('unified subscription controls show tiers, allowances, automatic payments a
  return structuredClone(window.fixture);
  }};
  });
+ await page.addScriptTag({path:path.resolve('../libraries/platform-commerce/platform-commerce.js')});await page.evaluate(()=>window.PlatformCommerce.set({currency:'USD',credit_display:'currency'}));
  await page.addScriptTag({path:path.resolve('../libraries/apps/settings/platform-billing.js')});
  await page.evaluate(()=>window.FirstMatePlatformBilling.mountWorkspace(document.querySelector('#billing'),{orgId:'fixture',credits:{settings:()=>({enabled:true,amount:100,threshold:50,card:'Visa •••• 4242'}),refreshBalance:()=>{document.querySelector('.credits-val-target').textContent='$75.00';},statement:async()=>({ok:true,transactions:[]}),open:()=>{}}}));
  await page.getByText('Sending paused.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Pay invoice',exact:true}).count(),0);
@@ -29,10 +30,32 @@ test('unified subscription controls show tiers, allowances, automatic payments a
  await mkdir('../../output/subscription-service/ui',{recursive:true});await page.screenshot({path:'../../output/subscription-service/ui/desktop.png',fullPage:true});
  await page.getByRole('button',{name:'Change plan',exact:true}).click();await page.getByText('SMS Enterprise',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Current plan'}).isDisabled(),true);
  await page.screenshot({path:'../../output/subscription-service/ui/plans.png',fullPage:true});await page.getByRole('button',{name:'Review change',exact:true}).click();
- await page.getByRole('heading',{name:'Due today'}).waitFor();const text=await page.locator('.pb dialog').innerText();for(const value of ['$30.00','$100.00','$35.00','Prorated difference'])assert.ok(text.includes(value));
+ await page.getByRole('heading',{name:'Due today'}).waitFor();const text=await page.locator('dialog.pbs').innerText();for(const value of ['$30.00','$100.00','$35.00','Prorated difference'])assert.ok(text.includes(value));
  await page.screenshot({path:'../../output/subscription-service/ui/review.png',fullPage:true});await page.getByRole('button',{name:'Back',exact:true}).click();
  page.on('dialog',d=>d.accept());await page.getByRole('button',{name:'Cancel renewal'}).click();await page.getByRole('button',{name:'Resume renewal'}).click();await page.getByRole('button',{name:'Cancel renewal'}).waitFor();
- await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'../../output/subscription-service/ui/mobile.png',fullPage:true});await page.evaluate(()=>{window.fixture.prices.push({...window.fixture.prices[0],id:'storage_v1',product_id:'storage',name:'Storage 10 GB'});void window.FirstMatePlatformBilling.choose({orgId:'fixture',productId:'storage'});});
- await page.getByRole('heading',{name:'Choose a plan'}).waitFor();await page.getByRole('heading',{name:'Storage 10 GB'}).waitFor();assert.equal(await page.getByRole('button',{name:'Review plan',exact:true}).count(),1);await page.getByRole('button',{name:'Back',exact:true}).click();assert.deepEqual(errors,[]);
+ await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'../../output/subscription-service/ui/mobile.png',fullPage:true});
+ // GP-218: review() alone is a bottom sheet on a phone.
+ await page.evaluate(()=>{void window.FirstMatePlatformBilling.review({orgId:'fixture',priceId:'sms_v2'});});await page.getByRole('heading',{name:'Due today'}).waitFor();
+ await page.locator('dialog.pbs').evaluate(d=>Promise.all(d.getAnimations().map(a=>a.finished)));const sheet=await page.locator('dialog.pbs').boundingBox();assert.equal(Math.round(sheet.y+sheet.height),844);assert.equal(Math.round(sheet.width),390);
+ await page.screenshot({path:'../../output/subscription-service/ui/review-mobile.png'});await page.getByRole('button',{name:'Back',exact:true}).click();assert.equal(await page.locator('dialog.pbs').count(),0);
+ // GP-218: Get more storage is the setup wizard: choose a plan, then review and pay; full screen on a phone.
+ await page.addScriptTag({path:path.resolve('../libraries/setup-wizard/setup-wizard.js')});
+ await page.evaluate(()=>{const storage={...window.fixture.prices[0],product_id:'storage',plan_key:'10gb',description:'More room for photos and documents.',highlights:['10 GB total media storage','Includes stored originals'],monthly_cents:500};window.fixture.prices.push({...storage,id:'storage_v1',name:'Storage 10 GB'},{...storage,id:'storage_v2',plan_key:'100gb',name:'Storage 100 GB',monthly_cents:1500,highlights:['100 GB total media storage','Includes stored originals']});window.storageChoice=window.FirstMatePlatformBilling.choose({orgId:'fixture',productId:'storage',title:'Get more storage',icon:'fa-hard-drive'});});
+ const wizard=page.locator('[data-fm-wizard="platform-billing-plans"]');await wizard.getByRole('heading',{name:'Choose a plan'}).waitFor();
+ const shell=await wizard.locator('.fm-wizard').boundingBox();assert.deepEqual([Math.round(shell.width),Math.round(shell.height)],[390,844]);
+ assert.equal(await wizard.locator('.fm-wizard-pane').evaluate(pane=>pane.scrollWidth<=pane.clientWidth),true);
+ assert.equal(await wizard.locator('.pbx-included').innerText().then(text=>text.split('Includes stored originals').length-1),1);
+ assert.equal(await wizard.locator('.pbx-plan.selected').innerText().then(text=>text.includes('Storage 10 GB')),true);
+ await wizard.getByText('Storage 100 GB',{exact:true}).click();assert.equal(await wizard.locator('.pbx-plan.selected').innerText().then(text=>text.includes('Storage 100 GB')),true);
+ await page.screenshot({path:'../../output/subscription-service/ui/storage-plans-mobile.png'});
+ await wizard.getByRole('button',{name:'Review plan'}).click();await wizard.getByRole('heading',{name:'Due today'}).waitFor();assert.ok((await wizard.locator('.pbx').innerText()).includes('$35.00'));
+ await page.screenshot({path:'../../output/subscription-service/ui/storage-review-mobile.png'});
+ await wizard.getByRole('button',{name:'Back',exact:true}).click();await wizard.getByRole('heading',{name:'Choose a plan'}).waitFor();
+ await page.setViewportSize({width:1366,height:900});const desktop=await wizard.locator('.fm-wizard').boundingBox();assert.ok(desktop.width<=1000&&desktop.height<=760);
+ await page.screenshot({path:'../../output/subscription-service/ui/storage-plans.png'});
+ await wizard.locator('[data-fm-close]').click();assert.equal(await page.evaluate(()=>window.storageChoice),false);
+ // The platform font comes from /fonts.css element rules; an invalid `font:… inherit` shorthand drops the whole declaration.
+ assert.doesNotMatch(await readFile(path.resolve('../libraries/apps/settings/platform-billing.js'),'utf8'),/font:\s*[^;}'"`]*\s\binherit\b/);
+ assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
