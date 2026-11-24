@@ -1120,7 +1120,9 @@
         'Opt-in flow confirmation': 'Confirm that this is how your business gets permission to text customers.',
         'Marketing sample message': 'Add a real promotional sample message that matches Marketing.',
         'Public HTTPS SMS Terms URL': 'Enter the public HTTPS page containing the SMS program terms.',
-        'Public HTTPS Privacy Policy URL': 'Enter the public HTTPS Privacy Policy page.'
+        'Public HTTPS Privacy Policy URL': 'Enter the public HTTPS Privacy Policy page.',
+        'State: choose a US state': 'Choose your state from the list.',
+        'ZIP code: 5 digits': 'Enter a 5-digit ZIP code, such as 78701.'
       };
       return guidance[issue] || issue;
     }
