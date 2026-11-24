@@ -1169,6 +1169,25 @@ export async function listDocuments(orgId: string, collectionValue: string) {
 }
 
 /**
+ * A collection's documents in every organization, optionally only those whose `data[field]` equals `value`. For public
+ * links that name a record but not its organization (customer portals): Postgres answers in one query instead of two
+ * per organization (dev has thousands of organizations; scanning them took about a minute, GP-199).
+ */
+export async function listDocumentsAcrossOrganizations(collectionValue: string, match?: { field: string; value: string }): Promise<Array<{ orgId: string; document: StoredDocument }>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).listDocumentsAcrossOrganizations(collectionValue, match) as Promise<Array<{ orgId: string; document: StoredDocument }>>;
+  const found: Array<{ orgId: string; document: StoredDocument }> = [];
+  for (const org of await listOrganizations()) {
+    const orgId = String(asObject(org).id ?? "").trim();
+    if (!orgId) continue;
+    for (const document of await listDocuments(orgId, collectionValue).catch(() => [] as StoredDocument[])) {
+      if (match && String(asObject(document.data)[match.field] ?? "").trim() !== match.value) continue;
+      found.push({ orgId, document });
+    }
+  }
+  return found;
+}
+
+/**
  * The collection's documents with only `id` and the named `data` fields, in listDocuments order. For per-request
  * readers of large collections (auth reads every user of the organization): Postgres sends only those fields.
  */

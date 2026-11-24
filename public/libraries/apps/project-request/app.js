@@ -9803,8 +9803,9 @@ window.PlatformCommerce.onReady(async function(){
   function ensureContactDraftBaseProject(){
     const contacts = collectContacts();
     if (activeBaseProject || !window.Portal.ProjectStore || !contacts.some(contactHasContent)) return activeBaseProject;
-    const primary = primaryContact();
-    const title = manualProjectTitle() || projectText(primary.name, primary.email, primary.phone, (globalThis.PlatformLanguage?.text("project-request","audit_3fe263538d199f","New Contact") ?? "New Contact"));
+    // Only a title typed by hand is stored (as ensureDraftBaseProject does): this runs on the first letter of a name,
+    // and a stored title is kept as a manual override, so the project stayed "J" wherever the title is read (GP-199).
+    const title = manualProjectTitle();
     activeBaseProject = window.Portal.ProjectStore.save({
       id: `project_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
       title,

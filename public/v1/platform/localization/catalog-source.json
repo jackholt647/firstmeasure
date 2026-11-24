@@ -2238,7 +2238,19 @@
     "m_62997576d7339b": "View all documents",
     "m_53ec6068da7b8a": "Upcoming &amp; Due Payments",
     "m_1352cafa75b8da": "Status",
-    "m_8a8c4b022e62d8": "Make payment"
+    "m_8a8c4b022e62d8": "Make payment",
+    "m_8419af21492ff8": "Loading the customer portal preview",
+    "m_d2db73f490f1a9": "Loading your project portal",
+    "m_2cb43f3b6430c4": "Powered by FirstMate",
+    "m_336db49ce6e681": "This is taking longer than usual.",
+    "m_5f6f60852ec67e": "We couldn’t connect",
+    "m_7d523e0ef892fe": "Check your internet connection, then try again.",
+    "m_929b784550b29e": "Sign in to see this preview",
+    "m_48eca8e78cfedf": "Open the preview from the project while you are signed in to FirstMate.",
+    "m_0507e4faf980f0": "This link isn’t available",
+    "m_56c2e2e0da4227": "Ask the company that sent it for a new link.",
+    "m_9c5bf89f7a4f2a": "We couldn’t load this portal",
+    "m_78b7d14a2f3024": "Something went wrong on our side. Please try again in a moment."
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",

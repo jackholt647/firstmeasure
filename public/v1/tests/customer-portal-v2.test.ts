@@ -250,6 +250,43 @@ test("portal payload serves tab descriptors matching the legacy order", async ()
   }
 });
 
+test("a portal is found by its link alone, names the project like the project window, and serves its brand (GP-199)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await registerOrg(client);
+  // A title saved from the first letter typed ("J") is not the project's name unless projects are named by hand.
+  await seedProject(orgId, "proj_gp199", {
+    title: "J",
+    project_title: "J",
+    contacts: [
+      { id: "contact_gp199_a", primary: true, name: "Jeffrey Winger", email: "jeff@example.test" },
+      { id: "contact_gp199_b", name: "Annie Winger" }
+    ]
+  });
+  const portal = await portalFor(client, orgId, "proj_gp199");
+  const live = await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}`);
+  assert.equal(live.organization.id, orgId);
+  assert.equal(live.project.project_title, "Jeffrey & Annie Winger");
+  const { saveBranchModule } = await import("../platform/storage.js");
+  await saveBranchModule(orgId, "default", "project_configuration", { data: { title_mode: "manual" } }, { replace: true });
+  assert.equal((await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}`)).project.project_title, "J");
+  await saveBranchModule(orgId, "default", "project_configuration", { data: { title_mode: "customer_name" } }, { replace: true });
+  assert.equal((await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}`)).project.project_title, "Jeffrey Winger");
+
+  // The loading screen's brand: the organization's name and colours, for the live link and (signed in) the preview.
+  const brand = await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}/brand`);
+  assert.equal(brand.organization.name, live.organization.name);
+  assert.match(brand.organization.colors.primary, /^#[0-9A-F]{6}$/);
+  assert.deepEqual(Object.keys(brand.organization).sort(), ["colors", "logo", "name"]);
+  const previewBrand = await client.request("GET", `/v1/platform/customer-portals/preview/${portal.preview_uuid}/brand`);
+  assert.equal(previewBrand.organization.name, live.organization.name);
+  // A preview link alone, without a staff session of the organization, shows nothing.
+  const anonymous = await (app.inject as any)({ method: "GET", url: `/v1/platform/customer-portals/preview/${portal.preview_uuid}/brand` });
+  assert.equal(anonymous.statusCode, 403);
+  // A preview id is not a live link, and an unknown link is refused.
+  assert.equal((await (app.inject as any)({ method: "GET", url: `/v1/platform/customer-portals/${portal.preview_uuid}/brand` })).statusCode, 403);
+  assert.equal((await (app.inject as any)({ method: "GET", url: "/v1/platform/customer-portals/not-a-portal" })).statusCode, 403);
+});
+
 test("portal payload carries a client-safe settings projection", async () => {
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);
