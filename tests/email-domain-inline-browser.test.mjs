@@ -1,0 +1,171 @@
+// GP-207: in the Communications setup, a company's own domain (or one bought) for email is set up as more pages of the
+// setup's tray, like carrier registration (GP-138): no head, step rail, subtitle or step count, the tray names each
+// page, short tooltips instead of explanations, and Back on its first page returns to the three email choices. Saving
+// the address closes it ('done'). Settings › Domains still opens the full-screen workflow. An address on the email
+// choices and the done page wraps before its @, and only where it must.
+// Runs the real domains.js, setup-wizard.js, texting-setup.js and comms-setup.js in Chromium; the API answers are stubs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const FILES = {
+  'domains.js': '../public/libraries/apps/settings/domains.js',
+  'setup-wizard.js': '../public/libraries/setup-wizard/setup-wizard.js',
+  'texting-setup.js': '../public/libraries/guided-experiences/texting-setup.js',
+  'comms-setup.js': '../public/libraries/guided-experiences/comms-setup.js',
+};
+const file = (name) => readFileSync(new URL(FILES[name], import.meta.url), 'utf8');
+const ORIGIN = 'http://fm.test';
+const ADDRESS = 'willowmarlintestco379222@firstmatemail.com';
+const STUBS = `
+  window.__APP = { userOrgId: 'org_1', userId: 'user_1' };
+  window.__calls = [];
+  window.__domains = [];
+  window.__stubDomains = {
+    config: async () => ({ configured: true, encryption_configured: true, billing_enabled: false }),
+    list: async () => ({ domains: window.__domains }),
+    connect: async (orgId, domain) => { window.__calls.push(['connect', domain]); return { registration: { domain, acquisition_type: 'existing', status: 'dns_verification_pending', verification: { host: '_firstmate-verification.' + domain, value: 'token123' } } }; },
+    attachResources: async (orgId, domain, body) => { window.__calls.push(['attach', domain, body.default_email_local_part]); return { registration: { domain, status: 'active' } }; },
+  };
+  window.DomainsAPI = window.__stubDomains;
+  window.PlatformAPI = {
+    baseUrl: () => '${ORIGIN}/v1/platform',
+    appFlags: { has: () => false, load: async () => ({}) }, capabilities: { load: async () => ({}) },
+    publication: { invoke: async (orgId, action) => { window.__calls.push([action]); return { value: { done: { email: true }, email: { address: '${ADDRESS}', domain: {} } } }; } },
+  };
+  window.Portal = { ui: { showToast() {} } };`;
+const PAGE = `<!doctype html><html><head><script>${STUBS}</script>
+  <script src="/libraries/setup-wizard/setup-wizard.js"></script><script src="/libraries/apps/settings/domains.js"></script></head>
+  <body style="margin:0;font:16px sans-serif"><div class="gxs-step" style="height:860px;overflow:auto;display:flex;flex-direction:column"><div class="gxs-titlebar"><h2>Set up Communications</h2></div><div id="step" style="display:flex;flex-direction:column;flex:1 0 auto"></div></div></body></html>`;
+
+async function open(viewport){
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  const page = await browser.newPage({ viewport });
+  await page.route(`${ORIGIN}/**`, (route) => {
+    const url = new URL(route.request().url()), name = url.pathname.split('/').pop();
+    if (name === 'domains-api.js') return route.fulfill({ contentType: 'text/javascript', body: 'window.DomainsAPI = window.__stubDomains;' });
+    if (!FILES[name]) return route.fulfill({ contentType: 'text/html', body: PAGE });
+    return route.fulfill({ contentType: 'text/javascript', body: file(name) });
+  });
+  await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.FirstMateDomainsSettings?.inline && window.FirstMateSetupWizard?.open);
+  return { browser, page };
+}
+// Opens the email domain workflow in #step as the Communications setup does; window.__run settles with how it closed.
+const start = (page, path = 'existing') => page.evaluate((path) => {
+  window.__titles = []; window.__steps = 0; window.__flow = null; window.__ended = null;
+  const host = document.getElementById('step');
+  window.__run = window.FirstMateDomainsSettings.openForEmail({ orgId: 'org_1', path, container: host,
+    setTitle: (text) => window.__titles.push(text), onStep: () => { window.__steps += 1; }, onOpen: (controller) => { window.__flow = controller; } })
+    .then((ended) => { window.__ended = ended; return ended; });
+}, path);
+const shown = (page) => page.evaluate(() => ({
+  title: window.__titles.at(-1), depth: window.__flow?.depth(),
+  overPage: document.querySelectorAll('.fm-wizard-backdrop').length,
+  chrome: document.querySelectorAll('#step .fm-wizard-head, #step .fm-wizard-rail, #step .fm-wizard-close, #step .dm-workspace-head').length,
+  count: /STEP \d+ OF/i.test(document.getElementById('step').textContent),
+  tips: [...document.querySelectorAll('#step .dm-tip')].map((node) => node.dataset.fmTooltip),
+  back: !!document.querySelector('#step [data-fm-actions] [data-back]'),
+}));
+
+test('connecting your own domain is more pages of the setup: no rail or subtitles, tooltips, Back out to the choices (GP-207)', async () => {
+  const { browser, page } = await open({ width: 433, height: 870 });
+  try {
+    await start(page);
+    await page.waitForSelector('#step > .fm-wizard-inline[data-fm-wizard="domain-onboarding"] input[name="domain"]');
+    const first = await shown(page);
+    assert.equal(first.title, 'Connect your domain');
+    assert.deepEqual({ ...first, title: undefined, tips: first.tips.length }, { title: undefined, depth: 1, overPage: 0, chrome: 0, count: false, tips: 1, back: true },
+      'drawn in the step with no dialog, head, rail or subtitle; one tooltip; a Back that leads out');
+    assert.equal(await page.locator('#step .dm-callout').count(), 0, 'the explanation is a tooltip now, not a box');
+
+    // Continue connects the domain at once (no Review where nothing is bought) and shows the record to add.
+    await page.fill('#step input[name="domain"]', 'acmeroofing.com');
+    await page.click('#step [data-fm-actions] [data-next]');
+    await page.waitForSelector('#step .dm-summary');
+    const verify = await shown(page);
+    assert.equal(verify.title, 'Verify the domain');
+    assert.equal(verify.depth, 2);
+    assert.equal(verify.chrome, 0);
+    assert.equal(verify.tips.length, 1);
+    assert.match(await page.locator('#step .dm-summary').textContent(), /_firstmate-verification\.acmeroofing\.com.*token123/);
+    assert.deepEqual(await page.evaluate(() => window.__calls), [['connect', 'acmeroofing.com']]);
+
+    // Back walks its pages, then out of it, as the phone's back does.
+    await page.click('#step [data-fm-actions] [data-back]');
+    await page.waitForSelector('#step input[name="domain"]');
+    assert.equal(await page.inputValue('#step input[name="domain"]'), 'acmeroofing.com', 'what was typed is kept');
+    assert.equal(await page.evaluate(() => window.__flow.back()), true);
+    await page.waitForFunction(() => window.__ended !== null);
+    assert.deepEqual(await page.evaluate(() => ({ reason: window.__ended.reason, left: document.querySelectorAll('#step .fm-wizard-inline').length })), { reason: 'back', left: 0 });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a verified domain picks up at its address; saving it closes the workflow (done), with no Complete page', async () => {
+  const { browser, page } = await open({ width: 1100, height: 870 });
+  try {
+    await page.evaluate(() => { window.__domains = [{ domain: 'acmeroofing.com', acquisition_type: 'existing', status: 'ready_to_connect', verified_at: '2026-11-24T00:00:00Z' }]; });
+    await page.evaluate(() => {
+      window.__titles = []; window.__ended = null;
+      window.FirstMateDomainsSettings.openForEmail({ orgId: 'org_1', path: 'existing', domain: 'acmeroofing.com', container: document.getElementById('step'),
+        setTitle: (text) => window.__titles.push(text), onOpen: (controller) => { window.__flow = controller; } }).then((ended) => { window.__ended = ended; });
+    });
+    await page.waitForSelector('#step input[name="default_email_local_part"]');
+    assert.equal(await page.evaluate(() => window.__titles.at(-1)), 'Your email address');
+    assert.equal(await page.locator('#step .dm-email-domain').textContent(), '@acmeroofing.com');
+    await page.fill('#step input[name="default_email_local_part"]', 'office');
+    await page.click('#step [data-fm-actions] [data-next]');
+    await page.waitForFunction(() => window.__ended !== null);
+    assert.deepEqual(await page.evaluate(() => ({ reason: window.__ended.reason, calls: window.__calls })), { reason: 'done', calls: [['attach', 'acmeroofing.com', 'office']] });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Settings › Domains still opens the full-screen workflow', async () => {
+  const { browser, page } = await open({ width: 1200, height: 900 });
+  try {
+    const dialog = await page.evaluate(() => {
+      const handle = window.FirstMateDomainsSettings.open({ orgId: 'org_1', config: {} }, 'existing');
+      const wizard = document.querySelector('[data-fm-wizard="domain-onboarding"]');
+      const result = { backdrop: wizard.classList.contains('fm-wizard-backdrop'), rail: wizard.querySelectorAll('.fm-wizard-step').length > 0, head: !!wizard.querySelector('.dm-workspace-head h3') };
+      handle.close();
+      return result;
+    });
+    assert.deepEqual(dialog, { backdrop: true, rail: true, head: true });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('an address on the email choices wraps before its @, only where it does not fit (GP-207)', async () => {
+  const { browser, page } = await open({ width: 900, height: 870 });
+  try {
+    await page.evaluate(async () => {
+      const module = await import('/libraries/guided-experiences/comms-setup.js');
+      const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+      module.mount(document.getElementById('step'), { esc, L: (key, fallback) => fallback, options: { only: 'email' }, setTitle() {}, change() {}, complete: async () => {} });
+    });
+    await page.waitForSelector('#step [data-gxc-address]');
+    await page.click('#step [data-gxc-email]');
+    await page.waitForSelector('#step [data-gxc-email-way="firstmate"]');
+    // Three cards in a row are narrow: the FirstMate Mail address takes two rows, split at the @.
+    await page.evaluate(() => { document.querySelector('#step .gxs-choices').style.cssText = 'display:grid;grid-template-columns:repeat(3,280px);gap:12px'; });
+    const parts = (way) => page.evaluate((way) => [...document.querySelectorAll(`[data-gxc-email-way="${way}"] small .gxc-addr > span`)].map((node) => {
+      const lines = node.getClientRects().length, box = node.getBoundingClientRect(); return { text: node.textContent, top: Math.round(box.top), lines };
+    }), way);
+    const mail = await parts('firstmate');
+    assert.deepEqual(mail.map(({ text, lines }) => ({ text, lines })), [{ text: 'willowmarlintestco379222', lines: 1 }, { text: '@firstmatemail.com', lines: 1 }]);
+    assert.ok(mail[1].top > mail[0].top, 'the @ starts the second row');
+    const yours = await parts('existing');
+    assert.equal(yours.length, 2);
+    assert.equal(yours[0].top, yours[1].top, 'you@yourcompany.com fits, so it stays on one row');
+  } finally {
+    await browser.close();
+  }
+});
