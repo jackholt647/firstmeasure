@@ -5006,7 +5006,7 @@ window.PlatformCommerce.onReady(async function(){
       // A new project taking its id (an autosave, a placed order) is still the same project on screen.
       const saved=!!projectOpenId() && (detailsTrayProjectKey==='new' || detailsTrayProjectKey==='unsaved');
       detailsTrayProjectKey=key;
-      if(!saved){detailsTrayUserChoice=false;detailsTrayFlows.clear();detailsTrayFlowsClosed=false;setDetailsTrayOpen(detailsTrayStartsOpen() || detailsTrayAsked);syncDetailsTrayOperations();}
+      if(!saved){detailsTrayUserChoice=false;detailsTrayFlows.clear();detailsTrayFlowsClosed=false;detailsTrayTab={owner:'',asked:false};setDetailsTrayOpen(detailsTrayStartsOpen() || detailsTrayAsked);syncDetailsTrayTab();}
       detailsTrayAsked=false;
     }else if(detailsTrayWorkflow() && !detailsTrayOpen && !detailsTrayUserChoice)setDetailsTrayOpen(true);
     placeOverviewDetails();
@@ -5030,7 +5030,7 @@ window.PlatformCommerce.onReady(async function(){
       overlay.classList.toggle('details-tray-sheet',sheet);
       if(!detailsTrayUserChoice)setDetailsTrayOpen(detailsTrayStartsOpen());
       placeOverviewDetails();
-      syncDetailsTrayOperations();
+      syncDetailsTrayTab({again:true});
     }
   });
   window.addEventListener('keydown',event=>{
@@ -5041,8 +5041,8 @@ window.PlatformCommerce.onReady(async function(){
   // while it runs; the release it returns says it ended, and when the last running flow ends the tray opens again if a
   // flow closed it. Opening or closing the tray by hand while flows run holds for each of them for the rest of that run
   // (asking again then leaves the tray alone) and is what stays after; anything else opening it ends the giving back
-  // too. holdDetailsTray(owner,{close:false}) only says the flow runs, for one that closes the tray later (Operations
-  // once its setup is read). Owners are names ('operations', 'documents.new'); asking again for a running owner is the
+  // too. holdDetailsTray(owner,{close:false}) only says the flow runs, for one that closes the tray later (a tab that
+  // waits for a guide to end). Owners are names ('tab:materials', 'documents.new'); asking again for a running owner is the
   // same run. A desktop only: on a phone the tray is a sheet that is not open over a flow anyway; and never while the form
   // is the work (detailsTrayWorkflow). Not a choice (`detailsTrayUserChoice` is untouched), nothing is kept in the
   // browser, and another project drops every run. Tab apps reach it as their host's holdDetailsTray.
@@ -5063,33 +5063,37 @@ window.PlatformCommerce.onReady(async function(){
     detailsTrayFlowsClosed=false;
     if(reopen)setDetailsTrayOpen(true);
   }
-  // Operations (project.materials, tab `materials`) shows the project's measurements itself, so once Operations is set
-  // up it is a flow while that tab shows (FM-611): the tray steps aside, and opens again on leaving the tab if
-  // Operations closed it. Each visit is one run of the flow.
-  // Set up: Operations is on (an app only offered shows its welcome) and the organization is past its setup
-  // (`operations.setup`, organization-wide): finished, or skipped (GP-163: a skipped setup leaves the tab in use, with
-  // the measurements it shows), or the setup is not offered to this person, who then has nothing to set up first. A setup
-  // still to come or unfinished plays on the tab, so the tray stays until it ends (fm:guides:ended below).
-  async function operationsSetUp(){
-    const guides=window.FirstMateGuides;
-    if(typeof guides?.preload!=='function' || window.PlatformAPI?.capabilities?.can?.('platform.materials')!==true)return false;
-    const snapshot=await Promise.resolve(guides.preload(projectOpenId() || '')).catch(()=>null);
-    if(!snapshot?.experiences?.get)return false;
-    const setup=snapshot.experiences.get('operations.setup');
-    return !setup || ['completed','dismissed'].includes(setup.progress?.status);
+  // A tab that takes the tray's place (GP-195): its app declares `presentation.projectModal.detailsTray: 'aside'` in
+  // the apps manifest (an organization's entitlement may set it too), and each visit to it is one run of a flow,
+  // `tab:<tab id>`: the tray steps aside when the tab shows and opens again on leaving if the tab closed it, with
+  // every rule of holdDetailsTray (a person's toggle holds, phones keep the sheet, never over the form's work).
+  // Operations (FM-611) is one: it shows the project's measurements itself. Only the app itself takes the tray: an app
+  // only offered shows its welcome, which leaves it alone. A guided experience on screen when the tab opens (a tour of
+  // the tray, a setup) keeps the tray until it ends; the tab then closes it. Whether the organization finished a setup
+  // is not asked: most never finish or skip one, and the tab is in use all the same (GP-163, GP-195).
+  let detailsTrayTab={owner:'',asked:false};
+  function detailsTrayTabAside(tab=activePreviewTab){
+    const policy=projectModalResolvedPresentation(tab);
+    return !!policy?.app && policy.app.entitlement?.offered!==true && String(policy.modal?.detailsTray || '').trim().toLowerCase()==='aside';
   }
-  let detailsTrayOperationsVisit=0;
-  function syncDetailsTrayOperations(){
-    const visit=++detailsTrayOperationsVisit;
-    if(activePreviewTab!=='materials'){releaseDetailsTray('operations');return;}
-    holdDetailsTray('operations',{close:false});
-    const closes=()=>visit===detailsTrayOperationsVisit && activePreviewTab==='materials' && detailsTrayOpen && !detailsTraySheet() && !detailsTrayWorkflow();
-    if(!closes())return;
-    operationsSetUp().then(ready=>{if(ready && closes())holdDetailsTray('operations');});
+  // Runs on every tab change and when the tab's app changes (an offer started); `again` asks once more on the same
+  // visit (a guide ended, the window left a phone layout).
+  function syncDetailsTrayTab(options={}){
+    const owner=detailsTrayTabAside() ? `tab:${activePreviewTab}` : '';
+    if(owner===detailsTrayTab.owner && (!owner || (detailsTrayTab.asked && !options.again)))return;
+    // The next tab's run starts before the last one's ends, so a tray between two such tabs does not open in between.
+    const last=detailsTrayTab.owner,guided=!!owner && detailsTrayGuides.size>0;
+    detailsTrayTab={owner,asked:!!owner && !guided};
+    if(owner)holdDetailsTray(owner,{close:!guided});
+    if(last && last!==owner)releaseDetailsTray(last);
   }
-  // Finishing (or skipping) Operations setup the first time, on the Operations tab, closes the tray as an Operations
-  // visit would.
-  window.addEventListener('fm:guides:ended',event=>{if(event?.detail?.id==='operations.setup' && activePreviewTab==='materials')syncDetailsTrayOperations();});
+  // The guides playing in this window (the runtime says when each starts and ends here).
+  const detailsTrayGuides=new Set();
+  window.addEventListener('fm:guides:playing',event=>{if(event?.detail?.id)detailsTrayGuides.add(event.detail.id);});
+  window.addEventListener('fm:guides:ended',event=>{
+    detailsTrayGuides.delete(event?.detail?.id);
+    if(detailsTrayTab.owner && !detailsTrayTab.asked && !detailsTrayGuides.size)setTimeout(()=>syncDetailsTrayTab({again:true}),0);
+  });
 
   // Measurements under the address: the Operations Measurements view in its measurements-only form (the 3D
   // report model and entries made by hand), or the measurement ordering widget when there are none. Hidden while
@@ -7688,7 +7692,7 @@ window.PlatformCommerce.onReady(async function(){
     // viewer chrome whenever a tab changes instead of only during a full render.
     syncProjectViewerTabs();
     if (!projectShellLoading && !projectRouteBatching) syncProjectModalAppActivation(previousTab);
-    syncDetailsTrayOperations();
+    syncDetailsTrayTab();
     refreshOverviewDetails();
     const hint = $('#rMapHint');
     const topMode = $('#rProposalTopMode');
@@ -8330,6 +8334,8 @@ window.PlatformCommerce.onReady(async function(){
       // The route may change while the app bundle loads (including capability
       // recovery switching away from the temporary Docs fallback).
       handle?.setActive?.(app.id === activePreviewTab);
+      // An app started from its welcome on its tab may take the details tray's place now (GP-195).
+      if (app.id === activePreviewTab) syncDetailsTrayTab();
       return handle;
     }).catch((error) => {
       projectModalAppHandles.delete(app.appId);
