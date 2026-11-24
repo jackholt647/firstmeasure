@@ -5,7 +5,8 @@ import {chromium} from 'playwright-core';
 
 // FM-491, FM-510, FM-513: the Communications setup's own pages, against a stubbed publication layer, platform billing and the
 // carrier registration workflow: one title and one line under it, the three channels in a row (each explained in its
-// tooltip), straight to the two choices; texts and calls turn on and go straight into registration; one done page
+// tooltip), straight to the two choices; texts and calls start on what carrier registration (10DLC) is (GP-189), then
+// turn on and go into registration; one done page
 // that offers email (and the texting plan) right there; Go to Communications.
 test('Communications setup: start, carrier registration, one done page with email, the plan, through published actions',async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
@@ -48,8 +49,19 @@ test('Communications setup: start, carrier registration, one done page with emai
     await page.locator('[data-gxc-way="calls"]').hover();
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('#gxc-tip-calls')).opacity==='1');
     for(const choice of ['phone','email'])assert.equal(await page.locator(`[data-gxc-start="${choice}"] .gxc-icon i`).evaluate(i=>getComputedStyle(i).getPropertyValue('content')!==''||i.className.includes('fa-')),true,choice+' has an icon');
-    // Texts and calls: on at once and straight into registration, with no page in between.
+    // Texts and calls (GP-189): first what carrier registration is, with Back to the start, and nothing turned on yet.
     await page.getByRole('button',{name:/^Business phone/}).click();
+    await page.locator('[data-gxt-register]').waitFor();
+    assert.equal(await page.evaluate(()=>titles.at(-1)),'Register your business for texting');
+    assert.deepEqual(await page.locator('.gxt-steps strong').allTextContents(),['Tell us about your business','Carriers review it','Text and call customers']);
+    assert.deepEqual(await page.evaluate(()=>calls.map(c=>c.action)),['comms.setup.status'],'nothing turned on by the explanation');
+    assert.equal(await page.evaluate(()=>handle.backDepth()),1,'the phone\'s back leaves the explanation');
+    await page.getByRole('button',{name:'Back'}).click();
+    await page.getByText('Every conversation with your customers in one place.').waitFor();
+    assert.equal(await page.evaluate(()=>handle.backDepth()),0);
+    // Then on, and into registration.
+    await page.getByRole('button',{name:/^Business phone/}).click();
+    await page.getByRole('button',{name:'Register for texting'}).click();
     await page.waitForFunction(()=>calls.some(c=>c.action==='registration.open'));
     assert.deepEqual(await page.evaluate(()=>calls.map(c=>c.action)),['comms.setup.status','comms.setup.start','registration.open']);
     assert.equal(await page.getByText('Turn on texts and calls').count(),0);
@@ -144,6 +156,7 @@ test('Communications setup: submitting registration with email on finishes the s
       module.mount(document.querySelector('#step'),{options:{},orgId:'org-test',L:(key,fallback)=>fallback,esc:value=>String(value??''),change(){},complete:async()=>{completed++;}});
     });
     await page.getByRole('button',{name:/^Business phone/}).click();
+    await page.getByRole('button',{name:'Register for texting'}).click();
     await page.waitForFunction(()=>typeof window.submitRegistration==='function');
     await page.evaluate(()=>submitRegistration());
     await page.waitForFunction(()=>completed===1);
@@ -177,9 +190,15 @@ test('Communications setup: an unfinished registration is the one thing left to 
       const module=await import('/libraries/guided-experiences/comms-setup.js');
       module.mount(document.querySelector('#step'),{options:{},orgId:'org-test',L:(key,fallback)=>fallback,esc:value=>String(value??''),change(){},setTitle(){},complete:async()=>{}});
     });
+    // An Overview button for texts starts on what carrier registration is (GP-189), then goes into it.
+    await page.locator('[data-gxt-register]').waitFor();
+    assert.equal(await page.evaluate(()=>opened),0,'not straight into registration');
+    await page.getByRole('button',{name:'Register for texting'}).click();
     await page.getByText('Register your business with the carriers to start texting.').waitFor();
-    assert.equal(await page.evaluate(()=>opened),1,'an Overview button for texts goes straight into registration');
+    assert.equal(await page.evaluate(()=>opened),1);
+    // Continue from the done page: the explanation again (it says Continue registration now), then registration.
     await page.getByRole('button',{name:'Continue'}).click();
+    await page.getByRole('button',{name:'Continue registration'}).click();
     await page.waitForFunction(()=>opened===2);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
@@ -402,7 +421,7 @@ test('Domains workflow: buy a cart of domains with one payment',async()=>{
 // (10DLC) with one button into the same registration, no email, and it finishes once registration is submitted. Opened where the phone is already set up,
 // it says so. Communications opened where the phone is set up and email is not: "Your phones are already set up", email
 // next, or skip it (the setup finishes, and its tour follows).
-async function phoneOnlyPage(browser,{status,options}){
+async function phoneOnlyPage(browser,{status,options,start=''}){
   const page=await browser.newPage({viewport:{width:960,height:900}}),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('https://comms-setup.test/**',async route=>{
@@ -411,17 +430,17 @@ async function phoneOnlyPage(browser,{status,options}){
     return route.fulfill({contentType:'text/html',body:'<div class="gxs"><main id="step"></main></div>'});
   });
   await page.goto('https://comms-setup.test/');
-  await page.evaluate(({status,options})=>{
+  await page.evaluate(({status,options,start})=>{
     window.__APP={userOrgId:'org-test'};window.calls=[];window.registration='none';window.completed=0;window.changes=[];
     window.PlatformAPI={baseUrl:()=>'/v1/platform',publication:{invoke:async(org,action,target,input)=>{calls.push({action,input});
       if(action==='comms.setup.start'){if(input.channel==='phone'){status.phone={texts:true,registration};status.done.phone=true;}else{status.email={on:true,address:'acme@mail.test'};status.done.email=true;}}
       return {value:structuredClone(status)};}}};
     window.FirstMatePlatformBilling={isEnabled:()=>false};
     window.FirstMateSetupWizard={open(){}};
-    window.FirstMateSmsRegistration={open:()=>new Promise(resolve=>{calls.push({action:'registration.open'});window.submitRegistration=()=>{registration='submitted';resolve({id:'profile'});};})};
+    window.FirstMateSmsRegistration={open:()=>new Promise(resolve=>{calls.push({action:'registration.open'});window.submitRegistration=()=>{registration='submitted';resolve({id:'profile'});};window.backRegistration=()=>resolve({reason:'back'});})};
     window.DomainsAPI={config:async()=>({configured:false})};
-    window.__options=options;
-  },{status,options});
+    window.__options=options;window.__fmCommsSetupStart=start;
+  },{status,options,start});
   await page.evaluate(async()=>{
     const module=await import('/libraries/guided-experiences/comms-setup.js');
     module.mount(document.querySelector('#step'),{options:window.__options,orgId:'org-test',L:(key,fallback)=>fallback,esc:value=>String(value??''),change(value){changes.push(value);},setTitle(){},complete:async()=>{completed++;}});
@@ -433,16 +452,25 @@ const none=()=>({phone:{texts:false,registration:'none'},email:{on:false,address
 test('Call center setup: texts and calls without email, registration, finished once submitted',async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   try{
-    const {page,errors}=await phoneOnlyPage(browser,{status:none(),options:{only:'phone',finish:'Go to the Call center'}});
+    // The Call center plays it asking for the phone (GP-189): that is its start, not a jump past it into registration.
+    const {page,errors}=await phoneOnlyPage(browser,{status:none(),options:{only:'phone',finish:'Go to the Call center'},start:'phone'});
     // Nothing to choose: the start says what carrier registration is and how it goes, and one button starts it.
-    await page.locator('[data-gxc-register]').waitFor();
+    await page.locator('[data-gxt-register]').waitFor();
     await page.getByText('This is called 10DLC registration.',{exact:false}).waitFor();
-    assert.deepEqual(await page.locator('.gxc-steps strong').allTextContents(),['Tell us about your business','Carriers review it','Text and call customers']);
+    assert.deepEqual(await page.locator('.gxt-steps strong').allTextContents(),['Tell us about your business','Carriers review it','Text and call customers']);
+    assert.equal(await page.locator('[data-gxt-back]').count(),0,'it is the first page: no Back');
+    assert.deepEqual(await page.evaluate(()=>calls.map(c=>c.action)),['comms.setup.status'],'nothing turned on or opened yet');
     assert.equal(await page.locator('[data-gxc-way]').count(),0,'no channel cards');
     assert.equal(await page.getByText(/email/i).count(),0,'no email anywhere');
     assert.equal(await page.locator('.gxc-choice').count(),0,'nothing that looks like a choice');
     await page.getByRole('button',{name:'Register for texting'}).click();
-    await page.waitForFunction(()=>typeof window.submitRegistration==='function');
+    await page.waitForFunction(()=>typeof window.backRegistration==='function');
+    assert.equal(await page.locator('[data-gxt-register]').count(),0,'straight into registration: the explanation is not shown twice');
+    // Back on registration's first page is back on the explanation.
+    await page.evaluate(()=>{const back=window.backRegistration;window.backRegistration=null;back();});
+    await page.locator('[data-gxt-register]').waitFor();
+    await page.getByRole('button',{name:'Register for texting'}).click();
+    await page.waitForFunction(()=>typeof window.backRegistration==='function');
     await page.evaluate(()=>submitRegistration());
     await page.waitForFunction(()=>completed===1);
     assert.equal(await page.getByRole('button',{name:/^FirstMate Mail/}).count(),0,'no email page after registration');
