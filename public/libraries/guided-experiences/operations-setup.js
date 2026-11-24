@@ -96,6 +96,50 @@ function pathWidget(el,ctx){
   const click=event=>{const path=event.target.closest('[data-path]')?.dataset.path;if(!path)return;ctx.change({operation_path:path,...(ctx.selections.operation_path&&ctx.selections.operation_path!==path?{operations_document_id:'',operations_scope_ready:false}:{})},path==='proposal'?copy('gx_ops_create_proposal','Create a proposal'):copy('gx_ops_quick_scope','Just build my scope of work'));ctx.advance();};
   el.addEventListener('click',click);return {destroy(){el.removeEventListener('click',click);}};
 }
+// Before a first proposal, the proposal setup (GP-221): the questions the Docs tab asks before one (which kinds, how
+// they are presented, prices, style, wording), played from proposal-setup.js so both run the one flow. It plays in this
+// sheet's place while the organization has no proposal of its own, then goes on to the proposal; set up, it goes
+// straight on. Back out of that setup's first question is back to the choice before; Back from the proposal passes
+// this step the other way (once). Closed before it was finished, this page asks for it again.
+const passedProposalSetup=new WeakSet();
+const PROPOSAL_SETUP_MODULE='./proposal-setup.js?v=20261124-gp221';
+function proposalSetupWidget(el,ctx){
+  const env=environment(ctx),selections=ctx.selections,pane=el.closest('.gxs-step');
+  let alive=true,done=false,playing=false,timer=0;
+  const hide=hidden=>{if(pane)pane.style.visibility=hidden?'hidden':'';};
+  const handle={valid:()=>done,hint:()=>copy('gx_ops_proposal_setup_hint','Set up your proposals first.'),destroy(){alive=false;clearTimeout(timer);}};
+  function show(){
+    if(!alive)return;hide(false);
+    el.innerHTML=`<div class="ops-setup"><p>${esc(done?copy('gx_ops_proposal_setup_done','Your proposals are set up. Every proposal starts from them.'):copy('gx_ops_proposal_setup_lead','Before your first proposal, tell us how you write them: what they include, your prices and your style. Every proposal starts from it.'))}</p><p class="ops-error" role="alert"></p><div class="ops-actions"><button class="ops-btn${done?'':' primary'}" data-proposal-setup>${esc(done?copy('gx_ops_proposal_setup_again','Change how you write proposals'):copy('gx_ops_proposal_setup_start','Set up your proposals'))}</button></div></div>`;
+    el.querySelector('[data-proposal-setup]').addEventListener('click',()=>{void play();});
+  }
+  async function play(){
+    if(playing||!alive)return;playing=true;
+    try{
+      const setup=await import(PROPOSAL_SETUP_MODULE);
+      const played=await setup.playProposalSetup(ctx.runGuide);
+      if(!alive)return;
+      if(played?.status==='completed'){done=true;passedProposalSetup.add(selections);ctx.change({operations_proposal_setup:true});await ctx.advance();return;}
+      if(played?.status==='back'){hide(true);ctx.back?.();timer=setTimeout(show,700);return;}
+      if(played?.status==='unavailable'){passedProposalSetup.add(selections);await ctx.advance();return;}
+      show();
+    }catch(error){show();const node=el.querySelector('.ops-error');if(node)node.textContent=error?.message||copy('gx_ops_setup_error','Could not open setup. Please try again.');}
+    finally{playing=false;}
+  }
+  hide(true);
+  el.innerHTML=`<div class="ops-loading"><span class="gxs-spin" aria-hidden="true"></span></div>`;
+  // Back to here from the proposal: on to the choice before (when there is none, this page shows).
+  if(passedProposalSetup.has(selections)){passedProposalSetup.delete(selections);done=true;ctx.back?.();timer=setTimeout(show,700);return handle;}
+  const path=ctx.options.path||selections.operation_path||'scope';
+  import(PROPOSAL_SETUP_MODULE).then(setup=>path==='proposal'&&setup.proposalSetupNeeded({guides:window.FirstMateGuides,orgId:env.orgId})).then(needed=>{
+    if(!alive)return;
+    if(needed){void play();return;}
+    done=true;passedProposalSetup.add(selections);
+    // After the press that brought it here has settled (the player counts a second press within a moment as the same one).
+    timer=setTimeout(()=>{if(alive)ctx.advance();},320);
+  }).catch(()=>{if(!alive)return;done=true;passedProposalSetup.add(selections);ctx.advance();});
+  return handle;
+}
 const revisionConflict=exception=>Number(exception?.status)===409&&/revision/i.test(String(exception?.data?.code||exception?.data?.error||exception?.message||''));
 // The proposal path plays the shared proposal tutorial (the Docs tab plays the same one the first time a proposal opens).
 const WORKFLOW_TUTORIALS={proposal:'documents.proposal_tutorial',scope:'operations.workflow_tutorial'};
@@ -246,7 +290,9 @@ function readyWidget(el,ctx){
       }
       // A setup that belongs to an app the organization was only offered (the document setup: Docs; Equipment) starts the app first.
       if(card.appId)await activate(card.appId,env.orgId);
-      const result=await ctx.runGuide?.(card.guide,{...(card.selections?{selections:card.selections}:{}),...(card.start?{start:card.start}:{})});
+      // The proposal setup is the one flow the Docs tab plays before a first proposal (proposal-setup.js, GP-221).
+      const setup=await import(PROPOSAL_SETUP_MODULE);
+      const result=card.guide===setup.PROPOSAL_SETUP?await setup.playProposalSetup(ctx.runGuide):await ctx.runGuide?.(card.guide,{...(card.selections?{selections:card.selections}:{}),...(card.start?{start:card.start}:{})});
       if(result?.status==='unavailable')throw Error(copy('gx_ops_setup_unavailable','This setup is not available for your account.'));
       await done();
     }catch(error){showError(error);}finally{busy=false;}
@@ -258,4 +304,4 @@ function readyWidget(el,ctx){
 }
 // Where the setup is, for a live redraw and for an issue filed from it (guided-setup.js ctx.place). The workflow keeps
 // its own step on the server (onStepState), so a redraw opens on it again; the place only names it.
-export function mountWidget(id,el,ctx){installStyle();let handleOf=()=>null;ctx.place?.keep?.(()=>({page:id==='operations-document'?`workflow:${Number(handleOf()?.position?.().index)||0}`:id.replace('operations-','')}));if(id==='operations-document'){const widget=documentWidget(el,ctx);handleOf=()=>widget.workflow?.();return widget;}if(id==='operations-path')return pathWidget(el,ctx);if(id==='operations-document')return documentWidget(el,ctx);return readyWidget(el,ctx);}
+export function mountWidget(id,el,ctx){installStyle();let handleOf=()=>null;ctx.place?.keep?.(()=>({page:id==='operations-document'?`workflow:${Number(handleOf()?.position?.().index)||0}`:id.replace('operations-','')}));if(id==='operations-document'){const widget=documentWidget(el,ctx);handleOf=()=>widget.workflow?.();return widget;}if(id==='operations-path')return pathWidget(el,ctx);if(id==='operations-proposal-setup')return proposalSetupWidget(el,ctx);if(id==='operations-document')return documentWidget(el,ctx);return readyWidget(el,ctx);}

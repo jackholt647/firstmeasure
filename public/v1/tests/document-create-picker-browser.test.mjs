@@ -12,6 +12,8 @@ const modalCode = source.slice(source.indexOf('  function openModal('), source.i
 const createCode = between('    async function openCreateModal(', '    function setEditorFocus(');
 const pickerDataCode = between('    function loadPickerData(', '    async function templateDefinition(');
 const windowManager = await readFile(new URL('../../libraries/window-manager/window-manager.js', import.meta.url), 'utf8');
+// The proposal setup the picker shares with Operations (GP-221), loaded as the module it is.
+const proposalSetupCode = await readFile(new URL('../../libraries/guided-experiences/proposal-setup.js', import.meta.url), 'utf8');
 
 const template = (id, type, name, extra = {}) => ({ id, document_type: type, name, status: 'active', description: name + ' description', metadata: {}, department_ids: [], ...extra });
 const TEMPLATES = [
@@ -37,8 +39,9 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
   if (windows) await page.evaluate((code) => { new Function(code)(); window.FirstMateWindows.backdrops.setEffect('blur'); }, windowManager);
   // project.js sets this on a phone (syncPhoneFlag); the harness loads only the picker.
   if (viewport.width <= 760) await page.evaluate(() => document.documentElement.setAttribute('data-fm-doc-phone', ''));
-  await page.evaluate(({ typeCode, modalCode, createCode, pickerDataCode, TEMPLATES, pinned, guides }) => {
+  await page.evaluate(({ typeCode, modalCode, createCode, pickerDataCode, TEMPLATES, pinned, guides, proposalSetupCode }) => {
     window.calls = [];
+    window.__proposalSetup = import(URL.createObjectURL(new Blob([proposalSetupCode], { type: 'text/javascript' })));
     const helpers = `
       function cleanText(value){ return String(value ?? '').trim(); }
       function firstText(...values){ for (const value of values) { const text = cleanText(value); if (text) return text; } return ''; }
@@ -67,6 +70,7 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
       const paramFieldHtml = () => '';
       const capabilityEnabled = () => false;
       // The guided experiences runtime, with the documents setup this person may run (or none).
+      const loadProposalSetup = () => window.__proposalSetup;
       const guidesRuntime = () => window.__guides ? { experience: (id) => (id === 'documents.setup' ? { id } : null), play: async (id, opts) => { window.calls.push(['play', id, opts]); await window.__setupEnds; return { status: 'completed' }; } } : null;
     `;
     window.__templates = TEMPLATES; window.__pinned = pinned; window.__guides = guides;
@@ -76,7 +80,7 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
     const create = createCode.replace('      async function renderStepTwo(){', '      async function renderStepTwo(){ window.calls.push([\'create\', wizard.type, wizard.template && wizard.template.id]); return;');
     // eslint-disable-next-line no-new-func
     window.openCreate = new Function(`${helpers}\n${typeCode}\n${modalCode}\n${pickerDataCode}\n${create}\nreturn openCreateModal;`)();
-  }, { typeCode, modalCode, createCode, pickerDataCode, TEMPLATES: templates, pinned, guides });
+  }, { typeCode, modalCode, createCode, pickerDataCode, TEMPLATES: templates, pinned, guides, proposalSetupCode });
   // A host asking for a type (Ops' Create proposal) with its return; the setup ends when the test says so.
   if (prefill) {
     await page.evaluate((prefill) => { window.__setupEnds = new Promise((resolve) => { window.endSetup = resolve; }); window.openCreate(prefill, { onFinish: (doc) => window.calls.push(['finish', doc]) }); }, prefill);

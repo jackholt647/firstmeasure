@@ -983,6 +983,19 @@ preview, payment terms and customer lifecycle. Completion publishes an explicit
 internal planning scope; it does not claim customer acceptance. The hub requires
 that retained artifact before allowing materials generation.
 
+**The proposal setup** (GP-221) is one flow wherever a first proposal is made: the document setup
+(`documents.setup`) played at `proposal_kinds` with `document_kind: proposal` (which kinds of proposals,
+how they are presented, prices, style, wording). `guided-experiences/proposal-setup.js` is the one place
+that says so: `playProposalSetup(play)` plays it, `proposalsSetUp(templates)` says whether the organization
+has a proposal of its own (the setup's, or one it made or edited; library copies and uploads do not count)
+and `proposalSetupNeeded` adds that the person may play it. The Docs tab's New document plays it before a
+first proposal; Operations' "Create a proposal" branches to the step `proposal_setup` (widget
+`operations-proposal-setup`, in `operations.setup` and `operations.proposal.setup`), which plays it in the
+sheet's place while proposals are not set up and then goes on to the proposal, and the hub's Proposals card
+plays it too. Change the questions in `documents.setup` and every entry point asks the new ones. Back out of
+its first question returns to the choice; closed unfinished, the step offers it again. Tests:
+`tests/operations-setup-browser.test.mjs` and `tests/document-create-picker-browser.test.mjs`.
+
 **The proposal tutorial** (`documents.proposal_tutorial`: overlay, per person, replayable,
 `platform.documents`) is one tour over any proposal's document workflow: the step list, the work
 picker, the live preview and Next, by the workflow's own hooks (`[data-fmdw-root] …`). The

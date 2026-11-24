@@ -1193,15 +1193,18 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
    * swapped in place by a live edit, and saying where it is through ctx.place. `pages: false` is a step of one page;
    * otherwise the module has pages of its own, walked by Back and the phone's back (`handlesNavigation`). Add a setup
    * here, never as its own widget, loader or inline code in this file.
-   * - operations-*: the Operations workflow (its first page is as tall as it is; the workflow and the ready page fill).
+   * - operations-*: the Operations workflow (its first page is as tall as it is; the workflow and the ready page fill;
+   *   the proposal setup before a first proposal is one page).
    * - comms-setup (FM-491, FM-510, GP-138), appointments-setup (FM-515, GP-85), equipment-setup (GP-15),
    *   workforce-setup (GP-28; a pay sheet calls the agent in), sales-team-setup (GP-144), team-setup (GP-176, the same module for any other role).
    * - the price book setup's steps (pricebook-setup.js).
    */
   const FLOW_MODULES = {
-    'operations-path': { path: './operations-setup.js?v=20261123-places', fill: false },
-    'operations-document': { path: './operations-setup.js?v=20261123-places', fill: true },
-    'operations-ready': { path: './operations-setup.js?v=20261123-places', fill: true },
+    'operations-path': { path: './operations-setup.js?v=20261124-gp221', fill: false },
+    // Before a first proposal: the proposal setup the Docs tab plays too (proposal-setup.js, GP-221).
+    'operations-proposal-setup': { path: './operations-setup.js?v=20261124-gp221', pages: false },
+    'operations-document': { path: './operations-setup.js?v=20261124-gp221', fill: true },
+    'operations-ready': { path: './operations-setup.js?v=20261124-gp221', fill: true },
     'comms-setup': { path: './comms-setup.js?v=20261124-gp219' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp203' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },

@@ -2940,7 +2940,10 @@
       const body = modal.el.querySelector('[data-create-body]');
       // What was loaded before paints at once; the fresh copy replaces it when it comes (FM-572).
       const fresh = loadPickerData();
+      const shared = loadProposalSetup();
       const shown = state.pickerData || await fresh;
+      // The proposal setup Operations runs too (GP-221): when a proposal is set up, and how its setup is played.
+      const proposalSetup = await shared;
       if (!modal.el.isConnected) return;
       let { catalog, templates, pinSettings, typeSettings } = shown;
       const wizard = { type: cleanText(prefill.document_type).toLowerCase(), template: null, departmentId: state.departmentId };
@@ -3035,7 +3038,7 @@
        */
       const isLibraryCopy = (tpl) => objectValue(tpl.metadata).preset === true || !!objectValue(tpl.metadata).library;
       const isLibraryProposal = (tpl) => cleanText(tpl.document_type) === 'proposal' && isLibraryCopy(tpl) && !isUploadTemplate(tpl);
-      const proposalsUnused = () => !activeTemplates().some((tpl) => cleanText(tpl.document_type) === 'proposal' && !isLibraryCopy(tpl) && !isUploadTemplate(tpl));
+      const proposalsUnused = () => proposalSetup ? !proposalSetup.proposalsSetUp(activeTemplates()) : !activeTemplates().some((tpl) => cleanText(tpl.document_type) === 'proposal' && !isLibraryCopy(tpl) && !isUploadTemplate(tpl));
       /** The library proposal started when the setup cannot be played (the person may not run it). */
       function libraryProposal(){
         const list = activeTemplates().filter(isLibraryProposal);
@@ -3043,7 +3046,7 @@
       }
       function setupGuides(){
         const guides = typeof guidesRuntime === 'function' ? guidesRuntime() : null;
-        return guides && guides.experience?.('documents.setup') ? guides : null;
+        return guides && proposalSetup && guides.experience?.(proposalSetup.PROPOSAL_SETUP) ? guides : null;
       }
       /**
        * Opens the documents setup at its proposal questions; false when it cannot be played here. The setup makes the
@@ -3055,8 +3058,8 @@
         const back = ret && state.returnTo === ret ? ret : null;
         // Closing the wizard hands the person on without returning them (its close drops the unarmed return).
         modal.close();
-        // A proposal, asked afresh: an earlier run's kinds of proposal (insurance only) are not carried in.
-        guides.play('documents.setup', { replay: true, start: 'proposal_kinds', selections: { document_kind: 'proposal', proposal_kinds: undefined } })
+        // The one proposal setup (proposal-setup.js), the one Operations' "Create a proposal" plays.
+        Promise.resolve().then(() => proposalSetup.playProposalSetup(guides.play))
           .catch(() => null)
           .then(() => { try { back?.onFinish(null); } catch (error) { console.warn('Returning from the documents setup failed', error); } });
         return true;
@@ -6317,6 +6320,12 @@
      * plays once per person and that can be skipped.
      */
     const SEND_EMAIL_SETUP = 'documents.send_email_setup';
+    /** The proposal setup shared with Operations (GP-221), loaded once; null when it cannot be (the picker works without it). */
+    let proposalSetupModule = null;
+    function loadProposalSetup(){
+      if (!proposalSetupModule) proposalSetupModule = import('/libraries/guided-experiences/proposal-setup.js?v=20261124-gp221').catch((error) => { proposalSetupModule = null; console.warn('Proposal setup unavailable', error); return null; });
+      return proposalSetupModule;
+    }
     function guidesRuntime(){
       if (typeof window.FirstMateGuides?.play === 'function') return window.FirstMateGuides;
       try { return typeof window.top?.FirstMateGuides?.play === 'function' ? window.top.FirstMateGuides : null; } catch (e) { return null; }
