@@ -26,7 +26,7 @@ async function open(browser,workforce,extra={}){
     const services=[{id:'roof_replacement',label:{key:'gx_service_roof_replacement',text:'Roof replacement'},terms:['reroof']},{id:'gutters',label:{key:'gx_service_gutters',text:'Gutters'},terms:['gutter','downspouts']},{id:'siding',label:{key:'gx_service_siding',text:'Siding'},terms:['vinyl siding']}];
     window.saved=[];
     // What each published action answers: someone added gets an id, an invite is sent.
-    const answers={'workforce.users.add':input=>({user:{id:'u_'+input.name.split(' ')[0].toLowerCase(),name:input.name,email:input.email,status:'invited'}}),'workforce.users.invite':input=>({sent:input.user_ids.length,invites:input.user_ids.map(user_id=>({user_id,ok:true}))})};
+    const answers={'operations.workforce.setup.apply':input=>({assignees:input.labor.assignees.map((row,at)=>({kind:row.kind,name:row.name,ref:row.ref||{type:row.kind,id:'saved_'+at}}))}),'workforce.users.add':input=>({user:{id:'u_'+input.name.split(' ')[0].toLowerCase(),name:input.name,email:input.email,status:'invited'}}),'workforce.users.invite':input=>({sent:input.user_ids.length,invites:input.user_ids.map(user_id=>({user_id,ok:true}))})};
     window.PlatformAPI={publication:{invoke:async(org,action,target,input)=>{saved.push({action,input});return {value:answers[action]?.(input)||{}};}}};
     window.__APP={userOrgId:'o',userId:'me',userName:'Mia Owner'};
     const read=async(provider,name)=>provider==='workforce-setup'?{profile,workforces,assignees:[],people:[],...(extra.status||{})}:name==='catalog'?{workforces,services}:{workforce};
@@ -155,6 +155,39 @@ test('more than three cards: three and a half in view, the next and previous pee
   }finally{await browser.close();}
 });
 
+// GP-172: cards that fit share the width evenly (two are halves) and one alone sits in the middle; the naming page has
+// no lead under its title; the specialties' tour is asked for over the setup when the naming page first shows.
+test('cards that fit share the width evenly; no lead on the naming page; the specialties tour plays over the setup',async()=>{
+  const browser=await launch();
+  try{
+    const {page,errors}=await open(browser,'crews_and_subs',{options,width:1300});
+    await page.evaluate(()=>{window.tours=[];window.FirstMateGuides={play:(id,options)=>{tours.push({id,over:!!options?.over,showing:options?.showing?.()});return Promise.resolve({status:'completed'});}};});
+    await page.locator('[data-gxw-page="count"]').waitFor();
+    await page.locator('[data-gxw-count="organization_connection"] [data-gxw-minus]').click();
+    await page.locator('[data-gxw-next]').click();
+    await page.locator('[data-gxw-page="work"]').waitFor();
+    const lay=()=>page.evaluate(()=>{const track=document.querySelector('.gxw-track'),box=track.getBoundingClientRect();return {cards:[...track.children].map(card=>{const r=card.getBoundingClientRect();return {left:Math.round(r.left-box.left),right:Math.round(box.right-r.right),width:Math.round(r.width)};}),width:track.clientWidth,scrolls:track.scrollWidth>track.clientWidth+2};});
+    const one=await lay();
+    assert.equal(one.cards.length,1);
+    assert.ok(Math.abs(one.cards[0].left-one.cards[0].right)<=4,`one card sits in the middle (${JSON.stringify(one.cards)})`);
+    assert.equal(await page.locator('[data-gxw-page="work"] > p:not([data-gxw-error])').count(),0,'no lead under the title');
+    await page.waitForFunction(()=>tours.length===1);
+    assert.deepEqual(await page.evaluate(()=>tours),[{id:'operations.workforce.specialties_tour',over:true,showing:true}]);
+    await page.locator('[data-gxw-back]').click();
+    await page.locator('[data-gxw-count="organization_connection"] [data-gxw-plus]').click();
+    await page.locator('[data-gxw-next]').click();
+    await page.locator('[data-gxw-page="work"]').waitFor();
+    const two=await lay();
+    assert.equal(two.cards.length,2);
+    assert.equal(two.scrolls,false);
+    assert.ok(Math.abs(two.cards[0].width-two.cards[1].width)<=1&&two.cards[0].width>(two.width-40)/2,`two cards are halves of the width (${JSON.stringify(two)})`);
+    assert.ok(two.cards[0].left<=6&&two.cards[1].right<=6,`edge to edge (${JSON.stringify(two)})`);
+    await page.waitForTimeout(800);
+    assert.equal(await page.evaluate(()=>tours.length),1,'the tour is asked for once');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
 test('a crew: Other, specialties, a picked and a new member, who is in charge; invited and shown what they see',async()=>{
   const browser=await launch();
   try{
@@ -231,6 +264,17 @@ test('a crew: Other, specialties, a picked and a new member, who is in charge; i
     assert.deepEqual(crew.apps['portal.crew_schedule'],{visible:true});
     assert.equal(crew.apps['project.crew_payments'],undefined);
     assert.deepEqual(saved[2].input,{user_ids:['u_cara']});
+    assert.match(await page.locator('.gxw-done').textContent(),/We emailed 1 invite to the app\./);
+    // GP-172: the last page has Back. Whoever was invited is not asked about again, so it goes back to pay, and a
+    // second Save changes the crew it saved (its ref) and sends no second invite.
+    assert.equal(await page.evaluate(()=>handle.backDepth()),4,'the phone\'s back walks back from the last page too (pay, the cards, how many, the question)');
+    await page.locator('[data-gxw-page="done"] [data-gxw-back]').click();
+    await page.locator('[data-gxw-page="pay"] [data-gxw-apply]').waitFor();
+    await page.locator('[data-gxw-apply]').click();
+    await page.locator('[data-gxw-page="done"]').waitFor();
+    const again=await page.evaluate(()=>saved.slice(3));
+    assert.deepEqual(again.map(row=>row.action),['operations.workforce.setup.apply']);
+    assert.deepEqual(again[0].input.labor.assignees[0].ref,{type:'resource_group',id:'saved_0'});
     assert.match(await page.locator('.gxw-done').textContent(),/We emailed 1 invite to the app\./);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}

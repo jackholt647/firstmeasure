@@ -1013,7 +1013,10 @@ and reads `workforce-setup.status` when it shows (the steps before it may have j
    short row per service, its picked specialties under it and **+ Specialties** opening the rest, one row at a time), and, for
    a crew, who is on it (optional): a dropdown of the organization's people with **New crew member** at its bottom
    (name and email; added with `workforce.users.add` when the setup is saved, only for someone with People's
-   permission) and, with two or more on it, a flag for the one in charge (the group's lead).
+   permission) and, with two or more on it, a flag for the one in charge (the group's lead). There is no lead under
+   the title (GP-172): the first time the page shows, the module asks for `operations.workforce.specialties_tour`
+   (overlay, person, manual; library data with its copy), played over the setup as its sub-guide (`over`): the rows,
+   **+ Specialties** and **Other**.
 4. **How do you pay them?** Piece rate, hourly or per job, defaulted by the step's `pay_defaults` (library data: the first
    rule whose `industry_sets` the company is in; roofing and exteriors are paid by piece rate, everyone else hourly; a
    piece rate needs roofing work). A piece rate is items (GP-162, `labor/labor-setup.ts` `pieceSheet`): **Squares**
@@ -1031,11 +1034,14 @@ and reads `workforce-setup.status` when it shows (the steps before it may have j
    ([app experience](app-experience.md): a group's setting decides over its members' roles); what members may do is
    still their roles'. **Save and send invites** saves the setup and then sends the invites with
    `workforce.users.invite` (People's invitation email); one that fails is said on the last page.
-7. **Set up**, after `operations.workforce.setup.apply` wrote it; Done finishes the setup. There is no price book finish
+7. **Set up**, after `operations.workforce.setup.apply` wrote it; Done finishes the setup. **Back** (GP-172) returns
+   to the last page to change what was saved: the cards are the saved ones then, so a second Save updates them, and
+   whoever was invited is not asked about or invited again. There is no price book finish
    (`completion.screen: none`, no completion action).
 
 Every page's Back, Continue and Save sit on a bar pinned to the bottom of the sheet (GP-161): a long page scrolls
-under it, a short one keeps it at the bottom. Cards sit side by side, three at most; more scroll as a carousel that shows three and part of the card before and
+under it, a short one keeps it at the bottom. Cards sit side by side, three at most, sharing the width evenly (two are halves; one alone is centred at a card's
+width); narrower than 300 px each, they scroll sideways from the left. More than three scroll as a carousel that shows three and part of the card before and
 after (three and a half card widths), and on a phone one card with its neighbours peeking in. The save is
 `labor.setup.apply` with each card's `service_ids` and `service_tags` (written as its capabilities,
 `assignees.capabilities.save`, so a service measured as a kind of work grants that kind's items; the specialties grant
