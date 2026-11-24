@@ -59,12 +59,17 @@ test('a report order inside a new project keeps the project and leads its tabs w
   // Another tab keeps the order's tab.
   context.activePreviewTab = 'docs';
   assert.deepEqual([...context.projectViewerTabs().map((tab)=>tab.id)], ['map','comms','docs']);
-  // Cancelling leaves the order and stays in the new project.
+  // A Full Exterior order (map, video walkaround, review) is the same Report tab and keeps the project's tabs.
+  context.window.Portal.ExteriorOrder = { active:()=>true, reset:()=>calls.push('exterior-reset') };
+  assert.deepEqual([...context.projectViewerTabs().map((tab)=>tab.id)], ['map','comms','docs']);
+  assert.doesNotMatch(hostSource, /ExteriorOrder\?\.active\(\)\) return apps\.filter/);
+  // Cancelling leaves the order (an exterior one too) and stays in the new project.
   context.activePreviewTab = 'map'; calls.length = 0;
   assert.equal(context.cancelReportOrder(), true);
+  context.window.Portal.ExteriorOrder = undefined;
   assert.equal(context.requestedWorkflow, 'project');
   assert.equal(context.overviewWorkflowMode, 'project');
-  assert.deepEqual(calls, ['comms','render']);
+  assert.deepEqual([...calls], ['exterior-reset','comms','render']);
   assert.deepEqual([...context.projectViewerTabs().map((tab)=>tab.id)], ['comms','docs']);
   assert.equal(context.cancelReportOrder(), false);
 });

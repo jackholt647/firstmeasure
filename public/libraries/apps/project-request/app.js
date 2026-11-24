@@ -8237,7 +8237,7 @@ window.PlatformCommerce.onReady(async function(){
         panelHtml: meta.app?.panelHtml,
         app: meta.app
       }));
-    if (!options.opening && window.Portal.ExteriorOrder?.active()) return apps.filter(app => app.id === 'map');
+    // A Full Exterior order (its map, video walkaround and review) is the Report tab; the project's tabs stay (GP-205).
     // Doc-first standalone mode: until a project is picked/created, the modal
     // is a single standalone document — only the Docs tab exists.
     if (!options.opening && docWorkflowStandaloneActive()) return apps.filter((app) => app.id === 'docs');
@@ -10494,13 +10494,15 @@ window.PlatformCommerce.onReady(async function(){
     return true;
   }
   // The order's temporary Report tab (GP-205): first in the window while an order is open, whichever tab the
-  // person is on, and gone once the order is placed or cancelled. A Full Exterior order has its own layout.
+  // person is on, and gone once the order is placed or cancelled. A Full Exterior order's video walkaround and
+  // review are part of the same tab.
   function reportOrderTabActive(){
-    return shouldLockReportOrderingWorkflow() && !window.Portal.ExteriorOrder?.active();
+    return shouldLockReportOrderingWorkflow();
   }
   // Leave the order without placing it: the window stays on its project, with what was typed kept.
   function cancelReportOrder(){
     if (!reportOrderTabActive() || orderSubmissionPending) return false;
+    window.Portal.ExteriorOrder?.reset?.();
     requestedWorkflow='project';overviewWorkflowMode=reportOrderReturnMode;reportProjectChoice='';reportSelection=null;
     reportOrderReturnMode='';reportOrderAway=false;locationConfirmed=false;
     if (activePreviewTab === 'map' && !projectModalTabShown('map')) setActivePreviewTab(projectDefaultPreviewTab(),{history:'replace'});
