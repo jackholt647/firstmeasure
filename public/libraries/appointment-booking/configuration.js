@@ -78,8 +78,8 @@
       else host.innerHTML=`<div class="fm-booking-options ${settingsMode?'fm-ap-settings-editor':''}">
         ${settingsMode?'':presetsHtml}
         <div class="fm-ap-context">
-          ${projectControl?'<div data-project-slot></div>':''}
           ${nameHtml}
+          ${projectControl?'<div data-project-slot></div>':''}
           ${locationHtml}
         </div>
         <div class="fm-ap-quick">${durationHtml}${badgesHtml}${peopleHtml}</div>
