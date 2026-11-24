@@ -4954,6 +4954,8 @@ window.PlatformCommerce.onReady(async function(){
     const trigger=document.getElementById('rProjectIdentityTrigger');
     if(!trigger)return;
     trigger.setAttribute('aria-haspopup','false');trigger.setAttribute('aria-controls','rDetailsTray');
+    // Showing or hiding the tray only resizes the tab beside it: an open file viewer there stays open (GP-215).
+    trigger.dataset.mediaViewerKeep='';
     trigger.onclick=event=>{event.stopPropagation();ensureOrderContactFields();setDetailsTrayOpen(!detailsTrayOpen,{user:true});};
   }
 
@@ -4977,7 +4979,7 @@ window.PlatformCommerce.onReady(async function(){
     if(!win)return null;
     let tray=document.getElementById('rDetailsTray');
     if(tray)return tray;
-    tray=document.createElement('aside');tray.id='rDetailsTray';tray.className='r-details-tray';
+    tray=document.createElement('aside');tray.id='rDetailsTray';tray.className='r-details-tray';tray.dataset.mediaViewerKeep='';
     tray.setAttribute('aria-label',detailsTrayText('details_tray_label','Project details'));
     tray.innerHTML=`<header class="r-details-tray-head"><i class="fas fa-folder-open" aria-hidden="true" data-details-tray-icon></i><h2 class="r-details-tray-title" data-details-tray-title></h2><button type="button" class="r-details-tray-close" data-details-tray-close></button></header><div class="r-details-tray-body" data-details-tray-body></div>`;
     const close=tray.querySelector('[data-details-tray-close]'),hide=detailsTrayText('details_tray_hide','Hide project details');
