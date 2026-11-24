@@ -15,6 +15,10 @@ const harness=`
   const isMobileProjectOrder=()=>phone;
   const shouldUseMobileOrderPagination=()=>isMobileProjectOrder() && requestedWorkflow==='report' && !hasReportOrdered();
   const syncTrayMeasurements=()=>{};
+  // The tab apps' manifest presentation as the window resolves it (projectModalResolvedPresentation): Operations
+  // declares detailsTray 'aside' (GP-195); an app only offered shows its welcome.
+  window.tabApps={materials:{detailsTray:'aside'},docs:{},map:{}};
+  const projectModalResolvedPresentation=(tab)=>{const entry=window.tabApps[tab];return entry ? {app:{id:tab,entitlement:{offered:entry.offered===true}},modal:{detailsTray:entry.detailsTray}} : {app:null,modal:{}};};
   ${tray}
   window.t={
     sync:syncDetailsTray,
@@ -24,10 +28,11 @@ const harness=`
     orderPlaced(id){activeBaseProject={id};requestedWorkflow='project';overviewWorkflowMode='';ordered=true;syncDetailsTray();},
     orderPages(on){document.getElementById('rOverlay').classList.toggle('mobile-order',on);syncDetailsTray();},
     userSet(open){setDetailsTrayOpen(open,{user:true});},
-    // The window's tab change (setActivePreviewTab) and the guide runtime's list (FirstMateGuides.preload).
-    tab(id){activePreviewTab=id;syncDetailsTrayOperations();},
-    opsSetup(status,on=true){window.PlatformAPI={capabilities:{can:key=>key==='platform.materials' && on}};window.FirstMateGuides={preload:async()=>({experiences:new Map(status===undefined?[]:[['operations.setup',{id:'operations.setup',progress:status?{status}:null}]])})};},
-    setupFinished(status='completed'){window.FirstMateGuides.preload=async()=>({experiences:new Map([['operations.setup',{progress:{status}}]])});window.dispatchEvent(new CustomEvent('fm:guides:ended',{detail:{id:'operations.setup'}}));},
+    // The window's tab change (setActivePreviewTab), an app's mount, and the guide runtime's play and end in this window.
+    tab(id){activePreviewTab=id;syncDetailsTrayTab();},
+    app(id,entry){window.tabApps[id]=entry;syncDetailsTrayTab();},
+    guide(id){window.dispatchEvent(new CustomEvent('fm:guides:playing',{detail:{id}}));},
+    guideEnded(id){window.dispatchEvent(new CustomEvent('fm:guides:ended',{detail:{id}}));},
     // A flow (GP-100): its start asks for the tray, its end calls the release it was given.
     hold(owner){(window.flowReleases||={})[owner]=holdDetailsTray(owner);},
     end(owner){window.flowReleases[owner]();},
@@ -180,90 +185,91 @@ test('the title carries arrows pointing the way the tray will go',()=>{
 
 // FM-611: Operations shows the measurements itself, so once Operations is set up the tray steps aside on that tab and
 // comes back on leaving it, unless the person set it by hand there.
-test('the Operations tab closes the tray once Operations is set up and gives it back on leaving',async()=>{
+test('the Operations tab closes the tray and gives it back on leaving',async()=>{
   const browser=await launch();
   try{
     const {run,isOpen,errors,page}=await mount(browser,1280);
     const settle=()=>page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,20)));
     await page.evaluate(()=>{window.panelEvents=[];addEventListener('fm:project-panel:closed',e=>panelEvents.push(e.detail.user));document.getElementById('rOverlay').classList.add('active');});
-    await run('opsSetup','completed');
     await run('openProject','project_a');
-    await run('tab','materials');await settle();
-    assert.equal(await isOpen(),false,'set up: Operations closes it');
+    await run('tab','materials');
+    assert.equal(await isOpen(),false,'Operations closes it at once, whatever its setup says');
     assert.deepEqual(await page.evaluate(()=>panelEvents),[false],'announced as not the person\'s close, so no close tour plays');
-    await run('tab','docs');await settle();
+    await run('tab','docs');
     assert.equal(await isOpen(),true,'leaving Operations opens it again');
     // A tray the person had closed stays closed both ways.
     await run('userSet',false);
-    await run('tab','materials');await settle();
-    await run('tab','map');await settle();
+    await run('tab','materials');
+    await run('tab','map');
     assert.equal(await isOpen(),false,'never opened by leaving when Operations did not close it');
     // Set by hand on Operations: that holds for the visit and is what stays after it.
     await run('userSet',true);
-    await run('tab','materials');await settle();
+    await run('tab','materials');
     assert.equal(await isOpen(),false);
     await run('userSet',true);
-    await run('tab','materials');await settle();
-    assert.equal(await isOpen(),true,'opened by hand on Operations stays open there');
+    await run('tab','materials');
+    assert.equal(await isOpen(),true,'opened by hand on Operations stays open there, also when the tab is asked again');
     await run('userSet',false);
-    await run('tab','map');await settle();
+    await run('tab','map');
     assert.equal(await isOpen(),false,'closed by hand on Operations stays closed after');
     // Opening a project straight on Operations closes it too.
-    await run('openProject','project_b');await settle();
+    await run('openProject','project_b');
     assert.equal(await isOpen(),true);
-    await run('tab','materials');await settle();
-    await run('openProject','project_c');await settle();
+    await run('tab','materials');
+    await run('openProject','project_c');
     assert.equal(await isOpen(),false,'the next project opened on Operations');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 
-test('the tray stays put on Operations until its setup is finished or skipped, then closes when it ends',async()=>{
+test('a tab takes the tray only as declared, only as the app itself, and not from under a guide',async()=>{
   const browser=await launch();
   try{
     const {run,isOpen,errors,page}=await mount(browser,1280);
     const settle=()=>page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,20)));
-    for(const status of [null,'started','deferred']){
-      await run('opsSetup',status);
-      await run('openProject','project_'+status);
-      await run('tab','materials');await settle();
-      assert.equal(await isOpen(),true,`setup ${status}`);
-      await run('tab','map');await settle();
-    }
-    // A skipped setup leaves Operations in use with its measurements: it is past its setup (GP-163).
-    await run('opsSetup','dismissed');
-    await run('openProject','project_dismissed');
-    await run('tab','materials');await settle();
-    assert.equal(await isOpen(),false,'setup skipped');
-    await run('tab','map');await settle();
-    assert.equal(await isOpen(),true,'and given back on leaving');
-    await run('opsSetup',null);
-    await run('tab','materials');await settle();
-    await run('setupFinished');await settle();
-    assert.equal(await isOpen(),false,'finishing the setup on Operations closes it');
-    await run('tab','map');await settle();
+    await run('openProject','project_a');
+    await run('tab','docs');
+    assert.equal(await isOpen(),true,'a tab that declares nothing leaves it');
+    // Any tab can declare it (GP-195).
+    await run('app','docs',{detailsTray:'aside'});
+    assert.equal(await isOpen(),false,'declared on the tab showing: it steps aside');
+    await page.evaluate(()=>{document.getElementById('rOverlay').classList.add('active');window.panelEvents=[];addEventListener('fm:project-panel:opened',()=>panelEvents.push('opened'));});
+    await run('tab','materials');
+    assert.equal(await isOpen(),false,'from one such tab to another it stays aside');
+    assert.deepEqual(await page.evaluate(()=>panelEvents),[],'without opening in between');
+    await run('tab','map');
+    assert.equal(await isOpen(),true,'and comes back after the last');
+    await run('app','docs',{});
+    // An app only offered shows its welcome: the tray stays, until it is started on the tab.
+    await run('app','materials',{detailsTray:'aside',offered:true});
+    await run('tab','materials');
+    assert.equal(await isOpen(),true,'its welcome leaves the tray');
+    await run('app','materials',{detailsTray:'aside'});
+    assert.equal(await isOpen(),false,'started there, the app takes it');
+    await run('tab','map');
     assert.equal(await isOpen(),true);
-    await run('opsSetup','started');
-    await run('tab','materials');await settle();
-    assert.equal(await isOpen(),true);
-    await run('setupFinished','dismissed');await settle();
-    assert.equal(await isOpen(),false,'skipping the setup on Operations closes it too');
-    await run('tab','map');await settle();
-    assert.equal(await isOpen(),true);
-    // Not offered to this person (the list has no Operations setup): nothing to set up first.
-    await run('opsSetup',undefined);
-    await run('tab','materials');await settle();
+    // A guide on screen (the tray's own tour, a setup) keeps the tray until it ends; the tab then closes it.
+    await run('guide','project.details_tour');
+    await run('tab','materials');
+    assert.equal(await isOpen(),true,'not from under a guide');
+    await run('guide','operations.setup');
+    await run('guideEnded','project.details_tour');await settle();
+    assert.equal(await isOpen(),true,'while any guide here still plays');
+    await run('guideEnded','operations.setup');await settle();
+    assert.equal(await isOpen(),false,'the last guide ended: Operations closes it');
+    await run('tab','map');
+    assert.equal(await isOpen(),true,'and gives it back on leaving');
+    // A guide that starts after the tab took the tray leaves it as it is.
+    await run('tab','materials');
+    await run('guide','operations.setup');await run('guideEnded','operations.setup');await settle();
     assert.equal(await isOpen(),false);
-    // Operations only offered (its welcome shows), so its setup is not listed either: not set up.
-    await run('tab','map');await settle();
-    await run('opsSetup',undefined,false);
-    await run('tab','materials');await settle();
-    assert.equal(await isOpen(),true,'an offered Operations is not set up');
-    // A list that could not be read leaves the tray alone.
-    await run('tab','map');await settle();
-    await page.evaluate(()=>{window.FirstMateGuides={preload:async()=>null};});
-    await run('tab','materials');await settle();
-    assert.equal(await isOpen(),true);
+    // A guide ending after the person set the tray leaves their choice.
+    await run('tab','map');
+    await run('guide','project.details_tour');
+    await run('tab','materials');
+    await run('userSet',false);await run('userSet',true);
+    await run('guideEnded','project.details_tour');await settle();
+    assert.equal(await isOpen(),true,'the person\'s tray holds');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
@@ -273,7 +279,6 @@ test('on a phone Operations leaves the tray sheet alone',async()=>{
   try{
     const {run,isOpen,errors,page}=await mount(browser,390);
     const settle=()=>page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,20)));
-    await run('opsSetup','completed');
     await run('openProject','');
     assert.equal(await isOpen(),true,'a new project is filled in on the sheet');
     await run('tab','materials');await settle();
@@ -316,7 +321,6 @@ test('a flow closes the tray while it runs and gives it back when it ends',async
     await run('end','documents.new');
     assert.equal(await isOpen(),false,'closed by hand during the flow stays closed after it');
     // Flows overlap: the tray comes back when the last one ends.
-    await run('opsSetup','completed');
     await run('userSet',true);
     await run('tab','materials');await settle();
     assert.equal(await isOpen(),false,'Operations is one of them');
@@ -363,6 +367,12 @@ test('tab apps reach the flows through their host, and a new document is one',as
   assert.ok((documents.match(/syncDetailsTrayHold\(\);/g) || []).length>=6);
 });
 
-test('the window tells the tray about every tab change',()=>{
-  assert.match(source,/syncProjectModalAppActivation\(previousTab\);\n\s+syncDetailsTrayOperations\(\);/);
+test('the window tells the tray about every tab change and app mount, and Operations declares its tab takes it',async()=>{
+  assert.match(source,/syncProjectModalAppActivation\(previousTab\);\n\s+syncDetailsTrayTab\(\);/);
+  assert.match(source,/if \(app\.id === activePreviewTab\) syncDetailsTrayTab\(\);/);
+  // No setup or capability is asked: a tab declares it in its manifest presentation (GP-195).
+  assert.doesNotMatch(tray,/operations\.setup|platform\.materials|'materials'/);
+  const manifest=(await readFile(new URL('../../libraries/apps/firstmate-apps-manifest.js',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+  const ops=manifest.slice(manifest.indexOf("id: 'project.materials'"),manifest.indexOf("id: 'project.money'"));
+  assert.match(ops,/presentation: \{ projectModal: \{ detailsTray: 'aside' \} \}/);
 });
