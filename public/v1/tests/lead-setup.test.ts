@@ -53,6 +53,9 @@ test("the leads setup makes new leads arrive as new leads, saves the new-lead fl
   assert.ok(blocks.includes("no_answer_text") && blocks.includes("no_answer_email") && !blocks.includes("no_answer_retry"), "the no-answer step has what they chose");
   assert.equal(status.answered.script, false);
 
+  // Skipping the script for now answers the step, and the call list plays nothing.
+  status = await setup.saveLeadSetup(ctx, { part: "script", skip: true });
+  assert.equal(status.answered.script, true, "skipping answers the step");
   status = await setup.saveLeadSetup(ctx, { part: "script" });
   assert.equal((await flows.readFlow(ORG, setup.NEW_LEAD_FLOW_ID)).kind, "call");
   const queue = (await readAutomationRules(ORG, "default")).rules.find((rule) => rule.id === "platform_queue_new_lead_calls")!;

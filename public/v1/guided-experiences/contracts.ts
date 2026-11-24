@@ -57,7 +57,15 @@ const overlayStep = z.object({
    * that holds the page): pressing it finishes the tour and opens the setup; "Skip step" goes on without it (the Finance
    * tour's payment setup, GP-40). Where that setup is not on the page, the step shows Next as usual.
    */
-  action: z.object({ setup: id, label: copySchema }).strict().optional(),
+  action: z.union([
+    z.object({ setup: id, label: copySchema }).strict(),
+    /**
+     * A button that tells the page something (`fm:guide-action` with `event`) and completes the tour: the script
+     * editor's tutorial offers "Skip the script for now" this way. Shown only while `needs` (a selector) is on the
+     * page, so it never offers what the page cannot do.
+     */
+    z.object({ event: id, label: copySchema, needs: z.string().max(300).optional() }).strict()
+  ]).optional(),
   /** A step about a feature that can be switched off names its capability here (Reports' Support view). */
   eligibility: stepEligibility,
   next: next.optional()

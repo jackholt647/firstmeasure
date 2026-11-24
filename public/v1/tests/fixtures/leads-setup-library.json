@@ -10,7 +10,7 @@
       },
       "subtitle": {
         "key": "gx_step_leads_sources_subtitle",
-        "text": "We'll turn each one on so its leads land in your new leads.\nYou can connect more lead sources any time in Settings › Lead import and Settings › Connections."
+        "text": "We'll turn each one on so its leads land in your new leads.\nYou can connect more lead sources any time in Settings \u203a Lead import and Settings \u203a Connections."
       },
       "description": {
         "key": "gx_step_leads_sources_description",
@@ -18,7 +18,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-7"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
       },
       "options": {
         "part": "sources"
@@ -58,7 +58,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-7"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
       },
       "options": {
         "part": "contact"
@@ -100,7 +100,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-7"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
       },
       "options": {
         "part": "no_answer"
@@ -142,7 +142,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-7"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
       },
       "options": {
         "part": "questions"
@@ -184,7 +184,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-7"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
       },
       "options": {
         "part": "script"
@@ -206,6 +206,16 @@
       "writes": {
         "action": "leads.setup.save",
         "target": "organization"
+      },
+      "skip": {
+        "label": {
+          "key": "gx_step_leads_script_skip",
+          "text": "Skip the script for now"
+        },
+        "answer": {
+          "part": "script",
+          "skip": true
+        }
       }
     },
     {
@@ -226,7 +236,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-7"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
       },
       "options": {
         "part": "new_menu"
@@ -300,6 +310,185 @@
         "leads.new_menu"
       ],
       "steps": [],
+      "completion": {
+        "screen": "none",
+        "say": [],
+        "then": []
+      },
+      "replayable": true,
+      "reveal": []
+    },
+    {
+      "id": "flows.script_editor",
+      "version": 1,
+      "kind": "overlay",
+      "scope": "person",
+      "salt": "fse-v1",
+      "title": {
+        "key": "gx_fse_tour_title",
+        "text": "Script editor tour"
+      },
+      "eligibility": {
+        "capabilities": [],
+        "permissions": []
+      },
+      "triggers": [
+        {
+          "kind": "manual"
+        }
+      ],
+      "variants": [
+        {
+          "id": "tour",
+          "weight": 1,
+          "content": {}
+        }
+      ],
+      "requires": [],
+      "steps": [
+        {
+          "id": "intro",
+          "title": {
+            "key": "gx_fse_tour_intro_title",
+            "text": "This is your script"
+          },
+          "body": {
+            "key": "gx_fse_tour_intro_body",
+            "text": "Your script one step at a time, the way you'll read it on a call. A quick tour of how to change it."
+          },
+          "targets": [],
+          "placement": "center",
+          "advance": "next",
+          "wait_ms": 1500,
+          "action": {
+            "event": "flows.skip_script",
+            "label": {
+              "key": "gx_fse_tour_skip_script",
+              "text": "Skip the script for now"
+            },
+            "needs": ".gxs [data-gxs=skip]:not([hidden])"
+          }
+        },
+        {
+          "id": "steps",
+          "title": {
+            "key": "gx_fse_tour_steps_title",
+            "text": "Every step"
+          },
+          "body": {
+            "key": "gx_fse_tour_steps_body",
+            "text": "All the steps of your script. Branches are indented. Click one to jump there; hover over one to light up every step that can lead to it. A warning sign means a button has no label yet."
+          },
+          "targets": [
+            ".fse-tree"
+          ],
+          "placement": "auto",
+          "advance": "next",
+          "wait_ms": 1500
+        },
+        {
+          "id": "card",
+          "title": {
+            "key": "gx_fse_tour_card_title",
+            "text": "The step you're on"
+          },
+          "body": {
+            "key": "gx_fse_tour_card_body",
+            "text": "Click any line to change the words. Blue pills are filled in for each lead, like their first name."
+          },
+          "targets": [
+            ".fse-card[data-dist=\"0\"]"
+          ],
+          "placement": "auto",
+          "advance": "next",
+          "wait_ms": 1500
+        },
+        {
+          "id": "add",
+          "title": {
+            "key": "gx_fse_tour_add_title",
+            "text": "Add to a step"
+          },
+          "body": {
+            "key": "gx_fse_tour_add_body",
+            "text": "Add a line to say, a note for yourself, an input whose answer is saved, or a text message to send."
+          },
+          "targets": [
+            ".fse-card[data-dist=\"0\"] .fse-add"
+          ],
+          "placement": "auto",
+          "advance": "next",
+          "wait_ms": 1500
+        },
+        {
+          "id": "buttons",
+          "title": {
+            "key": "gx_fse_tour_buttons_title",
+            "text": "Where it goes next"
+          },
+          "body": {
+            "key": "gx_fse_tour_buttons_body",
+            "text": "Each button leads to the next step or ends the script. Click one to choose it and set where it goes. The + adds a new branch."
+          },
+          "targets": [
+            ".fse-card[data-dist=\"0\"] .fse-buttons"
+          ],
+          "placement": "auto",
+          "advance": "next",
+          "wait_ms": 1500
+        },
+        {
+          "id": "move",
+          "title": {
+            "key": "gx_fse_tour_move_title",
+            "text": "Move through it"
+          },
+          "body": {
+            "key": "gx_fse_tour_move_body",
+            "text": "Scroll, use the arrow keys, or click the step peeking above or below. Between two steps, + adds one in between."
+          },
+          "targets": [
+            ".fse-main"
+          ],
+          "placement": "auto",
+          "advance": "next",
+          "wait_ms": 1500
+        },
+        {
+          "id": "kind",
+          "title": {
+            "key": "gx_fse_tour_kind_title",
+            "text": "Call script or workflow"
+          },
+          "body": {
+            "key": "gx_fse_tour_kind_body",
+            "text": "A call script is read on a call and recorded; where it ends sets the call's result. A workflow is filled in without a call."
+          },
+          "targets": [
+            "[data-fse-top] .fse-seg"
+          ],
+          "placement": "auto",
+          "advance": "next",
+          "wait_ms": 1500
+        },
+        {
+          "id": "assistant",
+          "title": {
+            "key": "gx_fse_tour_assistant_title",
+            "text": "Or just ask"
+          },
+          "body": {
+            "key": "gx_fse_tour_assistant_body",
+            "text": "Tell the assistant what to change, like adding a question or rewording the opening. It edits this script for you."
+          },
+          "targets": [
+            ".fse[data-chat=\"on\"] .fse-chat"
+          ],
+          "placement": "auto",
+          "advance": "next",
+          "wait_ms": 1500
+        }
+      ],
       "completion": {
         "screen": "none",
         "say": [],

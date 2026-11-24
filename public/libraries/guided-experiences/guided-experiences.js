@@ -1059,7 +1059,8 @@
           // A step that waits for a click on its target has no Next, so it always offers Skip step, even last (FM-445).
           const waitsForClick = step.advance === 'click' && targets.length > 0;
           // A step that starts a setup offers it in place of Next, and Skip step to go on without it.
-          const acts = !waitsForClick && !!step.action?.setup && !!setupHost(step.action.setup);
+          const acts = !waitsForClick && (!!step.action?.setup ? !!setupHost(step.action.setup)
+            : !!step.action?.event && (!step.action.needs || !!document.querySelector(step.action.needs)));
           pop.innerHTML = `<button type="button" class="gx-x" data-gx="close" aria-label="${esc(L('gx_ui_skip_tutorial', 'Skip tutorial'))}" title="${esc(L('gx_ui_skip_tutorial', 'Skip tutorial'))}">&times;</button>
             <h3>${H(step.title)}</h3><p>${H(step.body)}</p>
             <footer><span class="gx-dots" aria-label="${esc(L('gx_ui_step_of', 'Step') + ' ' + position + ' / ' + total)}">${list.map((_, i) => `<i class="${i === index ? 'on' : ''}"></i>`).join('')}</span>
@@ -1130,9 +1131,11 @@
           else if (action === 'next') { options.onStep?.({ type: 'step_done', step: current?.id }); go(index + 1, 1); }
           else if (action === 'action') {
             // The tour is done once the person takes it up; the setup opens over the page it leaves.
-            const key = clean(current?.action?.setup), host = key ? setupHost(key) : null;
+            const key = clean(current?.action?.setup), host = key ? setupHost(key) : null, event = clean(current?.action?.event);
             options.onStep?.({ type: 'step_done', step: current?.id });
             finish('completed');
+            // An event action: the page that offered it does the rest (the leads setup skips its script).
+            if (event) root.dispatchEvent?.(new CustomEvent('fm:guide-action', { detail: { event, experienceId: clean(options.experienceId), step: clean(current?.id) } }));
             if (host) Promise.resolve().then(() => host.Portal.appSetup.run(key, { source: 'guided_experience', experienceId: clean(options.experienceId) })).catch(() => {});
           }
           else if (action === 'skip') { options.onStep?.({ type: 'step_skip', step: current?.id }); go(index + 1, 1); }

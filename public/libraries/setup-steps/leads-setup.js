@@ -191,6 +191,12 @@ export function mount(el, ctx){
           toolbarHost: ctx.actions || null, onChange,
           onSwitchToMap: window.FirstMateFlowEditor?.mount ? (definition) => { state.definition = definition; state.map = true; player?.destroy?.(); drawScript(); } : undefined });
       };
+      const onGuideAction = (event) => {
+        if (event.detail?.event !== 'flows.skip_script' || !alive) return;
+        el.closest('.gxs')?.querySelector('[data-gxs=skip]:not([hidden])')?.click();
+      };
+      window.addEventListener('fm:guide-action', onGuideAction);
+      state.offGuideAction = () => window.removeEventListener('fm:guide-action', onGuideAction);
       draftId().then(mountEditor, (error) => { console.warn('The script could not be saved as a draft; the assistant is off.', error); mountEditor(null); });
       return;
     }
@@ -332,7 +338,7 @@ export function mount(el, ctx){
     destroy(){
       alive = false; player?.destroy?.(); el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); el.removeEventListener('keydown', onKey);
       // What this step saved changes the page around it: the New menu reads its items and flows again.
-      if (part === 'script') { ctx.setWide?.(false); const pane = el.closest('.gxs-step'); pane?.removeAttribute('data-fill'); pane?.removeAttribute('data-float-foot'); }
+      if (part === 'script') { state.offGuideAction?.(); ctx.setWide?.(false); const pane = el.closest('.gxs-step'); pane?.removeAttribute('data-fill'); pane?.removeAttribute('data-float-foot'); }
       if (part === 'new_menu' || part === 'script') { window.dispatchEvent(new CustomEvent('fm:flows:changed')); window.Portal?.appFlags?.load?.({ refresh: true }); }
     }
   };

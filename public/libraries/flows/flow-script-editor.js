@@ -26,6 +26,7 @@
   const L = (key, fallback) => root.PlatformLanguage?.text?.('flows', `se_${key}`, fallback) ?? fallback;
   const orgOf = (options) => clean(options.orgId || root.__APP?.userOrgId || root.__APP?.orgId);
   const toast = (message, kind = 'success') => root.Portal?.ui?.showToast?.(message, kind);
+  const TUTORIAL = 'flows.script_editor';
   const uid = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
   const slug = (value) => clean(value).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 
@@ -288,6 +289,9 @@
       bind();
       if (chat) mountChat();
       draw();
+      // The script editor is an app of its own: its tutorial plays the first time anyone edits a script (once per
+      // person; replay from the guide menu). Over a setup it plays as that setup's sub-guide.
+      if (mode === 'edit' && !options.readOnly && options.tutorial !== false) setTimeout(() => { if (alive && el.isConnected) root.FirstMateGuides?.play?.(TUTORIAL, { over: true })?.catch?.(() => {}); }, 700);
     }
     const $ = (selector) => el.querySelector(selector);
     /** The top bar. While someone types (the name, a line) only its state and Save change; `full` draws it all. */

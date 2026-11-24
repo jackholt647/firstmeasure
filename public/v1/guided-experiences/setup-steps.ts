@@ -42,7 +42,12 @@ export const setupStepDefinitionSchema = z.object({
   /** What says it is answered: a published export (and a JSON pointer in it) whose value is truthy. */
   satisfied: z.object({ provider: z.string().max(120), export: z.string().max(120), path: z.string().max(200).optional() }).strict(),
   /** What saves the answer: a published action run as the person with the module's answer as input. */
-  writes: z.object({ action: z.string().max(160), target: z.enum(["organization"]).default("organization") }).strict()
+  writes: z.object({ action: z.string().max(160), target: z.enum(["organization"]).default("organization") }).strict(),
+  /**
+   * A step that may be left for later: the frame shows Skip (with this label) beside Continue, and skipping saves
+   * `answer` with the same action, so the step counts as answered ("no script for now").
+   */
+  skip: z.object({ label: copySchema, answer: z.record(z.unknown()) }).strict().optional()
 }).strict();
 export type SetupStepDefinition = z.infer<typeof setupStepDefinitionSchema>;
 export type SetupStepInput = z.input<typeof setupStepDefinitionSchema>;
@@ -144,8 +149,9 @@ export function injectedStep(step: SetupStepDefinition, forStep: string) {
   return {
     id: step.id, title: step.title, ...(step.subtitle ? { subtitle: step.subtitle } : {}),
     widget: step.ui.widget, ...(step.ui.module ? { module: step.ui.module } : {}),
-    options: { ...step.options }, say: [], selects: [], required: true, next: null,
-    setup_step: { id: step.id, version: step.version, writes: step.writes, injected_for: forStep }
+    options: { ...step.options }, say: [], selects: [], required: !step.skip, next: null,
+    ...(step.skip ? { skip_label: step.skip.label } : {}),
+    setup_step: { id: step.id, version: step.version, writes: step.writes, injected_for: forStep, ...(step.skip ? { skip_answer: step.skip.answer } : {}) }
   };
 }
 

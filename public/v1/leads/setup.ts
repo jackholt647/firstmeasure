@@ -34,7 +34,7 @@ export const saveSchema = z.discriminatedUnion("part", [
   z.object({ part: z.literal("contact"), method: z.enum([...CONTACT_METHODS, "none"]) }).strict(),
   z.object({ part: z.literal("no_answer"), actions: z.array(z.enum(NO_ANSWER_ACTIONS)).max(3) }).strict(),
   z.object({ part: z.literal("questions"), questions: z.array(question).max(20) }).strict(),
-  z.object({ part: z.literal("script"), definition: z.record(z.unknown()).optional() }).strict(),
+  z.object({ part: z.literal("script"), definition: z.record(z.unknown()).optional(), skip: z.boolean().optional() }).strict(),
   z.object({ part: z.literal("new_menu"), items: z.array(z.string().trim().regex(MENU_ITEMS)).min(1).max(16) }).strict()
 ]);
 type SaveInput = z.infer<typeof saveSchema>;
@@ -83,7 +83,7 @@ export async function leadSetupStatus(ctx: PublicationContext) {
       contact: !!contact,
       no_answer: !!contact && (contact !== "call" || Array.isArray(answers.no_answer)),
       questions: !!contact && (contact === "none" || Array.isArray(answers.questions)),
-      script: !!contact && (contact === "none" || !!answers.script_saved_at),
+      script: !!contact && (contact === "none" || !!answers.script_saved_at || answers.script_skipped === true),
       new_menu: Array.isArray(answers.new_menu)
     },
     sources: { lead_inbox: { on: lead_import && email, address: inbox }, website_forms: { on: lead_import && website } },
@@ -136,6 +136,10 @@ export async function saveLeadSetup(ctx: PublicationContext, value: unknown) {
     await writeAnswers(orgId, { no_answer: input.actions }, auth.userId);
   } else if (input.part === "questions") {
     await writeAnswers(orgId, { questions: input.questions }, auth.userId);
+  } else if (input.part === "script" && input.skip) {
+    // No script for now: new leads still wait as new leads; the call list plays nothing until a script is made.
+    await queueRule(orgId, null);
+    await writeAnswers(orgId, { script_skipped: true }, auth.userId);
   } else if (input.part === "script") {
     // The script the answers made, as the person left it in the setup (edited or not), saved as the org's flow.
     const routing = await readIntakeRouting(orgId, "default");
@@ -144,7 +148,7 @@ export async function saveLeadSetup(ctx: PublicationContext, value: unknown) {
     const current = await readFlow(orgId, NEW_LEAD_FLOW_ID, { latest: true }).catch(() => null);
     await saveFlow(auth, { id: NEW_LEAD_FLOW_ID, definition, publish: true, ...(current ? { expected_version: current.version } : {}) });
     await queueRule(orgId, NEW_LEAD_FLOW_ID);
-    await writeAnswers(orgId, { script_saved_at: new Date().toISOString() }, auth.userId);
+    await writeAnswers(orgId, { script_saved_at: new Date().toISOString(), script_skipped: false }, auth.userId);
   } else {
     // The New menu, in the order given. `lead` is New › Lead: the manual lead flow, made or switched on and off here.
     const { saveFlow, readFlow } = await import("../flows/service.js");
