@@ -35,6 +35,7 @@ export const saveSchema = z.discriminatedUnion("part", [
   z.object({ part: z.literal("no_answer"), actions: z.array(z.enum(NO_ANSWER_ACTIONS)).max(3) }).strict(),
   z.object({ part: z.literal("questions"), questions: z.array(question).max(20) }).strict(),
   z.object({ part: z.literal("script"), definition: z.record(z.unknown()).optional(), skip: z.boolean().optional() }).strict(),
+  z.object({ part: z.literal("phone"), choice: z.enum(["now", "later"]) }).strict(),
   z.object({ part: z.literal("new_menu"), items: z.array(z.string().trim().regex(MENU_ITEMS)).min(1).max(16) }).strict()
 ]);
 type SaveInput = z.infer<typeof saveSchema>;
@@ -75,6 +76,9 @@ export async function leadSetupStatus(ctx: PublicationContext) {
   if (lead_import && email) { try { inbox = text(object((await readBranchModule(orgId, "default", "lead_import")).data).inbound_email); } catch { /* none yet */ } }
   const contact = text(answers.contact);
   const { readHead } = await import("../flows/storage.js");
+  // Texts and calls (the Communications setup and carrier registration): asked when the company calls or texts leads.
+  const phone = await (await import("../comms/setup.js")).commsSetupStatus(ctx).then((value) => value.phone).catch(() => null);
+  const texting = contact === "call" || contact === "text" || (Array.isArray(answers.no_answer) && answers.no_answer.includes("text"));
   const flowHead = await readHead(orgId, NEW_LEAD_FLOW_ID);
   return {
     answers,
@@ -84,8 +88,10 @@ export async function leadSetupStatus(ctx: PublicationContext) {
       no_answer: !!contact && (contact !== "call" || Array.isArray(answers.no_answer)),
       questions: !!contact && (contact === "none" || Array.isArray(answers.questions)),
       script: !!contact && (contact === "none" || !!answers.script_saved_at || answers.script_skipped === true),
+      phone: !!contact && (!texting || !!answers.phone_choice || (!!phone?.texts && phone?.registration === "approved")),
       new_menu: Array.isArray(answers.new_menu)
     },
+    phone,
     sources: { lead_inbox: { on: lead_import && email, address: inbox }, website_forms: { on: lead_import && website } },
     routing: { default_entry: routing.default_entry, default_template_id: routing.default_template_id },
     suggested_questions: SUGGESTED_QUESTIONS,
@@ -136,6 +142,9 @@ export async function saveLeadSetup(ctx: PublicationContext, value: unknown) {
     await writeAnswers(orgId, { no_answer: input.actions }, auth.userId);
   } else if (input.part === "questions") {
     await writeAnswers(orgId, { questions: input.questions }, auth.userId);
+  } else if (input.part === "phone") {
+    // "Now" ran the Communications setup inside this one (the step module plays it); the answer only records the choice.
+    await writeAnswers(orgId, { phone_choice: input.choice }, auth.userId);
   } else if (input.part === "script" && input.skip) {
     // No script for now: new leads still wait as new leads; the call list plays nothing until a script is made.
     await queueRule(orgId, null);
