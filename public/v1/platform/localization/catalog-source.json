@@ -6933,7 +6933,10 @@
     "offline_waiting_upload": "Waiting to upload",
     "offline_device_full_title": "This device is out of space",
     "upload_failed_title": "Photo not added",
-    "upload_failed_body": "It could not be uploaded. Try again."
+    "upload_failed_body": "It could not be uploaded. Try again.",
+    "m_b23b8e8dca2a84": "Get more storage",
+    "m_ee80681fe02186": "Ask a billing administrator to add storage in Settings › Billing › Storage.",
+    "m_d7b96319be99d8": "Could not load storage plans."
   },
   "project-map": {
     "m_85092cc71d4661": "Shrink",
@@ -14392,7 +14395,22 @@
       "format": "icu"
     },
     "m_8388a5f9075dae": "Set up your business phone",
-    "m_f21129170e28f8": "Texts and calls · carrier registration"
+    "m_f21129170e28f8": "Texts and calls · carrier registration",
+    "m_e2ba2502af1eaa": "Pick the plan that fits. You can change or cancel it any time from Billing.",
+    "m_c4e00a356e9faa": "Plans",
+    "m_4dd0cd91ec78fa": "Current plan",
+    "m_ed4e2bf8cfc39e": {
+      "message": "{v0} / month",
+      "format": "icu"
+    },
+    "m_4e21b794828edf": " + usage",
+    "m_a1dee24e6554c4": "Every plan includes",
+    "m_09f7bd2e5f2a19": "Review and pay",
+    "m_4d324e6445d162": "Check what changes, then confirm.",
+    "m_5ca097b55b40ec": "Review plan",
+    "m_347a1f3e7b5234": "Payments are handled securely by Stripe. Plans renew monthly until cancelled.",
+    "m_b402e11eed74c1": "Review plan ",
+    "m_3d94747cd1fad9": "Review & pay"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
