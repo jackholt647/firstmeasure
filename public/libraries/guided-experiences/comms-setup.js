@@ -152,7 +152,8 @@ export function mount(el, ctx){
     ctx.setTitle?.(value);
     if (heading) heading.innerHTML = value ? esc(value) : stepHeading;
   }
-  function show(next, back = ''){ page = next; backTo = next === 'done' ? back : ''; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
+  // The texting plan opens from the done page and returns to it, so that page's own Back is kept across it (GP-219).
+  function show(next, back = ''){ page = next; backTo = next === 'done' ? back : next === 'billing' ? backTo : ''; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
 
   // The Call center's start (GP-147): the one thing to do is register the business with the carriers, so it opens on the
   // page that says what that is and how it goes (the same page every phone route starts with, GP-189), and its button
@@ -385,11 +386,13 @@ export function mount(el, ctx){
       ${data.can_manage ? '' : `<p class="gxc-note">${esc(L('gx_comms_billing_ask', 'Ask whoever manages billing to add a texting plan.'))}</p>`}
       ${errorLine}
       <div class="gxc-actions">
+        <button type="button" class="gxc-btn" data-gxc-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>
         <span class="gxc-spacer"></span>
         <button type="button" class="gxc-btn ${current ? 'primary' : ''}" data-gxc-continue>${esc(current ? L('gx_ui_continue', 'Continue') : L('gx_comms_billing_later', 'Not now'))}</button>
       </div>
     </div>`;
-    el.querySelector('[data-gxc-continue]').addEventListener('click', () => show('done'));
+    el.querySelector('[data-gxc-back]').addEventListener('click', () => show('done', backTo));
+    el.querySelector('[data-gxc-continue]').addEventListener('click', () => show('done', backTo));
     el.querySelectorAll('[data-gxc-plan]').forEach((button) => button.addEventListener('click', async () => {
       if (busy) return; busy = true; button.disabled = true;
       try {
