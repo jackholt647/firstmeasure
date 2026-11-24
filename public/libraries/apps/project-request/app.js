@@ -3982,7 +3982,7 @@ window.PlatformCommerce.onReady(async function(){
       <div class="r-inline">
         <div class="r-group">
           <label>${(globalThis.PlatformLanguage?.htmlText("project-request","m_006d986794e9db","Name ") ?? "Name ")}<span class="r-label-optional">${(globalThis.PlatformLanguage?.htmlText("project-request","m_c79f78a53be623","- optional") ?? "- optional")}</span></label>
-          <input class="r-inp" data-field="name" placeholder="${(globalThis.PlatformLanguage?.htmlText("project-request","m_8cf345002184e5","Name") ?? "Name")}" value="${String(escapeHtml(values.name || ''))}">
+          <input class="r-inp" data-field="name" autocomplete="name" placeholder="${(globalThis.PlatformLanguage?.htmlText("project-request","m_38ccbd6c134964","Full name") ?? "Full name")}" value="${String(escapeHtml(values.name || ''))}">
         </div>
         <div class="r-group">
           <label>${(globalThis.PlatformLanguage?.htmlText("project-request","m_432606fa294b6c","Phone ") ?? "Phone ")}<span class="r-label-optional">${(globalThis.PlatformLanguage?.htmlText("project-request","m_c79f78a53be623","- optional") ?? "- optional")}</span></label>
