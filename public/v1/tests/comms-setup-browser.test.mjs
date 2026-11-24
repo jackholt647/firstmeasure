@@ -77,6 +77,11 @@ test('Communications setup: start, carrier registration, one done page with emai
     await page.getByRole('button',{name:'Set up'}).waitFor();
     await page.getByRole('button',{name:'Choose a plan'}).click();
     await page.getByText('SMS Basic').waitFor();
+    // GP-219: the texting plan has a Back to the done page it was opened from.
+    await page.getByRole('button',{name:'Back'}).click();
+    await page.getByText('Ready on +12025550100.').waitFor();
+    await page.getByRole('button',{name:'Choose a plan'}).click();
+    await page.getByText('SMS Basic').waitFor();
     await page.getByText('We’ll charge the card you already have on file.').waitFor();
     await page.getByRole('button',{name:'Add this plan'}).click();
     await page.getByRole('button',{name:'Not now'}).click();
