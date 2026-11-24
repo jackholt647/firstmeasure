@@ -509,7 +509,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         const step = steps[index];
         $('.gxs-foot').hidden = !!widgets.get(step.widget)?.handlesNavigation || mounted?.handlesNavigation?.() === true;
         const last = after(index) >= steps.length;
-        $('[data-gxs=back]').hidden = !visited.length && index <= first;
+        $('[data-gxs=back]').hidden = !visited.length && index <= first && !continues;
         // An optional last page (labor prices) can be skipped too; skipping it finishes without its part.
         $('[data-gxs=skip]').hidden = step.required !== false || (last && !Object.keys(object(step.options?.skip_sets)).length && !step.setup_step?.skip_answer);
         $('[data-gxs=skip]').innerHTML = step.skip_label ? H(step.skip_label) : H('gx_ui_skip_step', 'Skip step');
@@ -581,9 +581,9 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
           advance:()=>next(false), complete:completeDirectly, nested:!!ctx.options?.nested,
           // A step that hides the sheet's footer (handlesNavigation) has its own Back: to the step before this one; and
           // says when its own steps change, so the phone's back walks them first (FM-604).
-          back(){ if (currentPane === el && !closed && !busy && (visited.length || index > first)) back(); }, syncBack(){ if (currentPane === el) syncBack(); },
+          back(){ if (currentPane !== el || closed || busy) return; if (visited.length || index > first) back(); else if (continues) backOut(); }, syncBack(){ if (currentPane === el) syncBack(); },
           // Whether there is a step before this one to go Back to (a step with its own Back shows it only then, GP-85).
-          canBack:()=>currentPane === el && !closed && !!(visited.length || index > first),
+          canBack:()=>currentPane === el && !closed && !!(visited.length || index > first || continues),
           // A step whose page needs room (the workforce setup's cards, GP-66) asks for the large sheet, about the project
           // window's size, and lets it go when it no longer needs it (also when it goes away).
           setWide(on){ if (closed || (on && currentPane !== el)) return; host.classList.toggle('gxs-wide', !!on); },
@@ -599,7 +599,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
             const give=(rect)=>{ if(!taken)return; taken=false; if(closed)return; host.classList.add('gxs-continued'); host.hidden=false; host.inert=false; resumeFrom(rect); };
             const at=hide&&!container?sheet.getBoundingClientRect():null;
             if(hide&&container)take();
-            try{return await ctx.playChild?.(id,{...options,...(container?{container,signal:ctx.options?.signal}:{}),...(at?{continues:{width:at.width,height:at.height,take,give}}:{})});}
+            try{return await ctx.playChild?.(id,{...options,...(container?{container,signal:ctx.options?.signal}:{}),...(at?{continues:{width:at.width,height:at.height,take,give}}:{}),from:clean(steps[index]?.id)});}
             finally{give();}
           },
           change(patch, summary){ Object.assign(global ? answers[step.id] : selections, patch); if (summary !== undefined) summaries[step.id] = summary; status.textContent = ''; status.classList.remove('err'); footer(); } }) : null;
@@ -893,6 +893,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         if (action === 'next') next(false);
         else if (action === 'skip') next(true);
         else if (action === 'back' && !doneWaiter && (visited.length || index > first)) back();
+        else if (action === 'back' && !doneWaiter && continues) backOut();
         else if (action === 'generate' && doneWaiter) { const go = doneWaiter; doneWaiter = null; go('generate'); }
         else if (action === 'view' && doneWaiter) showPricebook(true);
         else if (action === 'book-back' && doneWaiter) showPricebook(false);
@@ -902,6 +903,16 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         else if (action === 'dismiss' && !host.dataset.dismissing) { host.dataset.dismissing = 'true'; (async () => { await track('dismiss', { step_id: steps[index]?.id, selections }); await close('plain'); resolve({ status: 'dismissed' }); })(); }
       });
       function back(){ track('back', { step_id: steps[index].id }); show(visited.length ? visited.pop() : index - 1, -1); }
+      /**
+       * Back from the first page of a setup that carried on from another one's step (GP-173): the page before it is that
+       * setup's, so this one ends (`back`: neither done nor dismissed, still to do) and that page shows again.
+       */
+      function backOut(){
+        if (!continues || closed || busy || host.dataset.dismissing) return;
+        host.dataset.dismissing = 'true';
+        track('back', { step_id: steps[index]?.id, properties: { to: 'parent' } });
+        close('plain').then(() => resolve({ status: 'back' }), () => resolve({ status: 'back' }));
+      }
       /**
        * The phone's back control, as Escape does with one difference: on a step with steps behind it, it goes back one.
        * A step saving, or hidden under a guide it runs, stays where it is.
@@ -915,6 +926,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         else if (busy || mounted?.escape?.() === true) return;
         else if (mounted?.back?.() === true) return;
         else if (visited.length || index > first) back();
+        else if (continues) backOut();
         else confirmSkip();
       }
       // Escape never reaches the page (the project window closes on it). A step that has something of its own open
