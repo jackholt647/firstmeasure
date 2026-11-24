@@ -18,7 +18,7 @@ export function ensureStyles() {
   const style = document.createElement('style');
   style.id = 'smm-styles';
   style.textContent = `
-  .smm{position:absolute;inset:0;overflow:auto;container-type:inline-size;box-sizing:border-box;padding:14px 14px 18px;background:#f7f9fc;color:#263349;font-size:12px}
+  .smm{position:absolute;inset:0;overflow:auto;container-type:inline-size;box-sizing:border-box;padding:12px 12px 14px;background:#f7f9fc;color:#263349;font-size:12px}
   .smm[hidden]{display:none}
   .smm-head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
   .smm-head h2{margin:0;font-size:15px;line-height:1.3;color:#172f50;display:flex;align-items:center;gap:6px}
@@ -28,32 +28,35 @@ export function ensureStyles() {
   .smm-chips{display:flex;gap:4px;flex-wrap:wrap}
   .smm-chip{padding:2px 8px;border-radius:999px;background:#e9eef6;color:#3b4f6b;font-size:10.5px;font-weight:600;white-space:nowrap}
   .smm-note{margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid #cbd8ec;background:#fff;color:#3b4f6b;line-height:1.45}
-  .smm-progress{margin:14px 0 4px;display:flex;align-items:center;gap:10px}
+  .smm-progress{margin:10px 0 2px;display:flex;align-items:center;gap:10px}
   .smm-bar{flex:1;height:4px;border-radius:2px;background:#e4e9ef;overflow:hidden}
   .smm-bar>span{display:block;height:100%;width:var(--done,0%);background:var(--primary,#d93025);border-radius:inherit;transition:width .35s cubic-bezier(.22,1,.36,1)}
   .smm-progress small{color:#52647e;white-space:nowrap}
-  .smm-group{margin-top:14px;border:1px solid #e4e9ef;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);overflow:hidden}
-  .smm-group h3{margin:0;padding:8px 12px;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:#667085;background:#fbfcfe;border-bottom:1px solid #eef2f6}
-  .smm-row{display:flex;align-items:center;gap:10px;padding:7px 12px;min-height:40px;box-sizing:border-box;border-top:1px solid #f1f4f8;animation:smm-in .24s cubic-bezier(.22,1,.36,1) both}
+  .smm-group{margin-top:10px;border:1px solid #e4e9ef;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);overflow:hidden}
+  .smm-group.smm-new{animation:smm-in .26s cubic-bezier(.22,1,.36,1) both}
+  .smm-group h3{margin:0;padding:5px 10px;font-size:10.5px;letter-spacing:.03em;text-transform:uppercase;color:#667085;background:#fbfcfe;border-bottom:1px solid #eef2f6}
+  .smm-row{display:flex;align-items:center;gap:8px;padding:3px 6px 3px 10px;min-height:32px;box-sizing:border-box;border-top:1px solid #f1f4f8}
+  /* Only a row that was not on screen before comes in; a redraw (More measurements, a save) leaves the others still. */
+  .smm-row.smm-new{animation:smm-in .26s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(min(var(--smm-i,0),12) * 14ms)}
   .smm-group h3+.smm-row{border-top:0}
-  .smm-label{flex:1;min-width:0;display:flex;align-items:center;gap:6px;line-height:1.35}
+  .smm-label{flex:1;min-width:0;display:flex;align-items:center;gap:0 6px;line-height:1.3}
   .smm-derived{flex-basis:100%;color:#667085;font-size:10.5px;line-height:1.2}
   .smm-derived:empty{display:none}
   .smm-label{flex-wrap:wrap}
   .smm-label em{font-style:normal;font-size:10px;font-weight:600;color:var(--primary-readable,var(--primary,#d93025))}
-  .smm-field{display:inline-flex;align-items:center;flex:0 0 auto;width:132px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;transition:border-color .15s,box-shadow .15s}
+  .smm-field{display:inline-flex;align-items:center;flex:0 0 auto;width:112px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;transition:border-color .15s,box-shadow .15s}
   .smm-field:focus-within{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.14)}
   .smm-field.invalid{border-color:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.12)}
-  .smm-field input{flex:1;min-width:0;width:100%;border:0;background:none;padding:6px 8px;font:inherit;font-size:12.5px;text-align:right;color:#172f50;outline:none}
-  .smm-field span{padding:0 8px 0 2px;color:#667085;font-size:11px;white-space:nowrap}
+  .smm-field input{flex:1;min-width:0;width:100%;border:0;background:none;padding:4px 6px;font:inherit;font-size:12.5px;text-align:right;color:#172f50;outline:none}
+  .smm-field span{padding:0 7px 0 2px;color:#667085;font-size:11px;white-space:nowrap}
   .smm-state{flex:0 0 14px;width:14px;text-align:center;color:#12b76a;opacity:0;transform:scale(.6);transition:opacity .2s,transform .2s}
   .smm-row.saving .smm-state{opacity:.6;transform:none;color:#98a2b3}
   .smm-row.saved .smm-state{opacity:1;transform:none}
-  .smm-more{margin-top:12px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;border:1px dashed #cbd5e1;border-radius:8px;background:transparent;color:#3b4f6b;font:inherit;cursor:pointer}
+  .smm-more{margin-top:10px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;border:1px dashed #cbd5e1;border-radius:8px;background:transparent;color:#3b4f6b;font:inherit;cursor:pointer}
   .smm-more:hover{background:#fff;border-color:#98a2b3}
   .smm-more i{transition:transform .2s}
   .smm-more[aria-expanded=true] i{transform:rotate(180deg)}
-  .smm-foot{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .smm-foot{margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   .smm-status{min-height:16px;color:#52647e}
   .smm-status.error{color:#b42318}
   .smm-btn{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;font:inherit;color:#263349;cursor:pointer;transition:background .15s,border-color .15s}
@@ -73,17 +76,18 @@ export function ensureStyles() {
   .smm-flip:hover{border-color:#98a2b3}
   .smm-flip:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
   @keyframes smm-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-  /* A narrow rail puts each value under its name; the rail's width decides, not the window's. */
-  @container (max-width:330px){.smm-row{flex-wrap:wrap;gap:6px}.smm-label{flex-basis:100%}.smm-field{flex:1;width:auto}}
+  /* Only a very narrow rail puts each value under its name (the details tray keeps name and value on one line, GP-216);
+     the rail's width decides, not the window's. */
+  @container (max-width:250px){.smm-row{flex-wrap:wrap;gap:6px}.smm-label{flex-basis:100%}.smm-field{flex:1;width:auto}}
   @media (max-width:520px){.smm{padding:12px 12px 16px}}
-  @media (prefers-reduced-motion:reduce){.smm-row,.smm-compare tr,.smm-flip{animation:none}.smm-bar>span,.smm-state,.smm-more i,.smm-field{transition:none}}
+  @media (prefers-reduced-motion:reduce){.smm-row,.smm-group,.smm-compare tr,.smm-flip{animation:none}.smm-bar>span,.smm-state,.smm-more i,.smm-field{transition:none}}
   `;
   document.head.append(style);
 }
 
 export function mount(root, options) {
   ensureStyles();
-  const state = { form: options.form, mode: options.mode, expanded: false, pending: new Map(), inflight: {}, saving: false, timer: 0, message: '', error: false, revision: options.form?.manual?.store_revision || 0 };
+  const state = { form: options.form, mode: options.mode, expanded: false, seen: null, pending: new Map(), inflight: {}, saving: false, timer: 0, message: '', error: false, revision: options.form?.manual?.store_revision || 0 };
   root.classList.add('smm');
   const target = { scope: 'project', organizationId: options.orgId, projectId: options.projectId };
   const api = () => window.PlatformAPI;
@@ -115,15 +119,18 @@ export function mount(root, options) {
     const rank = group => group === 'area' ? 0 : group === 'length' ? 2 : 1;
     return order.sort((a, b) => rank(a) - rank(b)).map(group => ({ group, title: title(group, byGroup.get(group)[0]), fields: byGroup.get(group) }));
   }
-  function row(field, entered) {
+  function row(field, entered, fresh = -1) {
     const value = fieldValue(field, entered);
-    return `<label class="smm-row" data-smm-row="${esc(field.key)}"><span class="smm-label">${esc(field.label)}${field.required ? `<em>${esc(L('mm_required', 'Required'))}</em>` : ''}${field.derives?.length ? `<small class="smm-derived" data-smm-derived>${esc(derivedText(field, value))}</small>` : ''}</span><span class="smm-field"><input type="text" inputmode="decimal" autocomplete="off" data-smm-key="${esc(field.key)}" value="${esc(shown(value))}" placeholder="—" aria-label="${esc(`${field.label} (${unitText(field.unit)})`)}"><span>${esc(unitText(field.unit))}</span></span><i class="fas fa-check smm-state" aria-hidden="true"></i></label>`;
+    return `<label class="smm-row${fresh >= 0 ? ' smm-new' : ''}"${fresh > 0 ? ` style="--smm-i:${fresh}"` : ''} data-smm-row="${esc(field.key)}"><span class="smm-label">${esc(field.label)}${field.required ? `<em>${esc(L('mm_required', 'Required'))}</em>` : ''}${field.derives?.length ? `<small class="smm-derived" data-smm-derived>${esc(derivedText(field, value))}</small>` : ''}</span><span class="smm-field"><input type="text" inputmode="decimal" autocomplete="off" data-smm-key="${esc(field.key)}" value="${esc(shown(value))}" placeholder="—" aria-label="${esc(`${field.label} (${unitText(field.unit)})`)}"><span>${esc(unitText(field.unit))}</span></span><i class="fas fa-check smm-state" aria-hidden="true"></i></label>`;
   }
   function editHtml() {
     const fields = state.form.fields || [], entered = display();
     const primary = fields.filter(field => field.required || fieldValue(field, entered) != null);
     const rest = fields.filter(field => !primary.includes(field));
     const visible = state.expanded ? fields : primary;
+    // Rows already on screen stay still; the first draw and rows a redraw adds come in, one after another.
+    const seen = state.seen; let fresh = 0;
+    state.seen = new Set(visible.map(field => field.key));
     const required = fields.filter(field => field.required), done = required.filter(field => fieldValue(field, entered) != null).length;
     const pct = required.length ? Math.round(done / required.length * 100) : 0;
     const note = options.reportLinked
@@ -132,7 +139,7 @@ export function mount(root, options) {
     return `<header class="smm-head"><div><h2 tabindex="-1">${esc(L('mm_title', 'Measurements'))}<button type="button" class="smm-info" data-fm-tooltip="${esc(L('mm_intro', 'There is no completed measurement report. Enter the measurements this work uses; materials, labor and pay read them the same way they read a report.'))}" aria-label="${esc(L('mm_intro', 'There is no completed measurement report. Enter the measurements this work uses; materials, labor and pay read them the same way they read a report.'))}"><i class="fas fa-circle-info" aria-hidden="true"></i></button></h2></div><div class="smm-chips">${(state.form.schemas || []).map(schema => `<span class="smm-chip">${esc(schema.title)}</span>`).join('')}</div></header>
       ${note ? `<div class="smm-note" role="note">${esc(note)}</div>` : ''}
       ${required.length ? `<div class="smm-progress"><div class="smm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${required.length}" aria-valuenow="${done}" aria-label="${esc(L('mm_required_progress_label', 'Required measurements entered'))}"><span style="--done:${pct}%"></span></div><small>${esc(L('mm_required_progress', '{done} of {total} required entered', { done, total: required.length }))}</small></div>` : ''}
-      ${groups(visible).map(group => `<section class="smm-group"><h3>${esc(group.title)}</h3>${group.fields.map(field => row(field, entered)).join('')}</section>`).join('')}
+      ${groups(visible).map(group => `<section class="smm-group${seen && !group.fields.some(field => seen.has(field.key)) ? ' smm-new' : ''}"><h3>${esc(group.title)}</h3>${group.fields.map(field => row(field, entered, !seen ? 0 : seen.has(field.key) ? -1 : fresh++)).join('')}</section>`).join('')}
       ${rest.length ? `<button type="button" class="smm-more" data-smm-more aria-expanded="${state.expanded}"><span>${esc(state.expanded ? L('mm_fewer', 'Show fewer') : L('mm_more', 'More measurements ({count})', { count: rest.length }))}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : ''}
       <footer class="smm-foot"><span class="smm-status${state.error ? ' error' : ''}" role="status" aria-live="polite">${esc(state.message)}</span>${Object.keys(entered).length ? `<button type="button" class="smm-btn" data-smm-clear>${esc(L('mm_clear_all', 'Clear all'))}</button>` : ''}</footer>`;
   }
@@ -153,11 +160,39 @@ export function mount(root, options) {
       input.addEventListener('change', () => { queue(key, input); flush(); });
       input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); queue(key, input); flush(); input.blur(); } if (event.key === 'Escape') { input.value = shown(values()[key]); state.pending.delete(key); input.closest('.smm-field')?.classList.remove('invalid'); input.blur(); } });
     });
-    // Opening More measurements leaves the view where it is, so the new fields appear below what was read; closing it
-    // brings the moved button back into view.
-    root.querySelector('[data-smm-more]')?.addEventListener('click', () => { state.expanded = !state.expanded; render(); const more = root.querySelector('[data-smm-more]'); more?.focus({ preventScroll: true }); if (!state.expanded) more?.scrollIntoView?.({ block: 'nearest' }); });
+    // Opening More measurements brings the first measurement to the top of whatever scrolls (the details tray's column,
+    // or the rail's own box), so the column fills with fields from the top instead of being left at its end (GP-216);
+    // closing it brings the moved button back into view.
+    root.querySelector('[data-smm-more]')?.addEventListener('click', () => { state.expanded = !state.expanded; render(); const more = root.querySelector('[data-smm-more]'); more?.focus({ preventScroll: true }); if (state.expanded) revealFirst(); else more?.scrollIntoView?.({ block: 'nearest' }); });
     root.querySelector('[data-smm-clear]')?.addEventListener('click', clearAll);
     root.querySelector('[data-smm-back]')?.addEventListener('click', () => options.onBack?.());
+  }
+  function scroller() {
+    for (let node = root; node && node !== document.documentElement; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowY;
+      if ((overflow === 'auto' || overflow === 'scroll') && node.scrollHeight > node.clientHeight + 1) return node;
+    }
+    return null;
+  }
+  // An eased scroll of its own: a browser's smooth scroll over a long way starts fast and drifts, and a person
+  // reading the list should see it settle quickly. Any wheel, touch or key stops it.
+  function revealFirst() {
+    const box = scroller(), first = root.querySelector('.smm-group');
+    if (!box || !first) return;
+    cancelAnimationFrame(state.scrollFrame);
+    const from = box.scrollTop, max = box.scrollHeight - box.clientHeight;
+    const to = Math.max(0, Math.min(max, from + first.getBoundingClientRect().top - box.getBoundingClientRect().top - 8));
+    if (Math.abs(to - from) < 2) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) { box.scrollTop = to; return; }
+    const started = performance.now(), duration = Math.min(420, 220 + Math.abs(to - from) / 4);
+    const stop = () => { cancelAnimationFrame(state.scrollFrame); for (const type of ['wheel', 'touchstart', 'keydown']) box.removeEventListener(type, stop); };
+    for (const type of ['wheel', 'touchstart', 'keydown']) box.addEventListener(type, stop, { passive: true, once: true });
+    const step = now => {
+      const t = Math.min(1, (now - started) / duration), eased = 1 - Math.pow(1 - t, 3);
+      box.scrollTop = from + (to - from) * eased;
+      if (t < 1) state.scrollFrame = requestAnimationFrame(step); else stop();
+    };
+    state.scrollFrame = requestAnimationFrame(step);
   }
   function queue(key, input) {
     const value = parse(input.value);
@@ -257,6 +292,6 @@ export function mount(root, options) {
       render();
     },
     focus() { root.querySelector('h2')?.focus({ preventScroll: true }); },
-    destroy() { clearTimeout(state.timer); flush(); root.innerHTML = ''; root.classList.remove('smm'); }
+    destroy() { clearTimeout(state.timer); cancelAnimationFrame(state.scrollFrame); flush(); root.innerHTML = ''; root.classList.remove('smm'); }
   };
 }
