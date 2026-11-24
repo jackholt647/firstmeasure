@@ -183,6 +183,12 @@ export function mountSidebar(root,documents,error,contextKey,options={}) {
   // A report this person reads from its order, not from published project data: the model the Reports tab shows.
   const reportModelKey=JSON.stringify(options.reportModel||null);
   if(options.reportModel&&state.reportModelKey!==reportModelKey){state.reportModelKey=reportModelKey;state.widgets.roof?.update?.({surface:'project',data:{'reports.roof':options.reportModel}});}
+  // The model reads the report once, when it mounts: a report that finished after that read (an order placed in this
+  // window) kept "No completed report" beside its own measurements (GP-211). When the measurements name a report the
+  // model has not shown, it reads it again, once per report.
+  const reportKey=JSON.stringify(documents.filter(d=>d.source==='measurement'||d.source==='manual'&&d.reportReady).map(d=>[d.id,(d.value?.artifacts||[]).map(a=>a.id)]));
+  const roofStage=root.querySelector('[data-scope-panel="roof"]');
+  if(reportKey!=='[]'&&reportKey!==state.reportKey&&!options.reportModel&&roofStage?.querySelector(':scope > div > .fm-widget-status')){state.reportKey=reportKey;state.widgets.roof?.refresh?.();}
   const loading=!options.draft && !error && options.documentsLoaded!==true && !loadedDocumentLists.has(documents);
   const fingerprint=JSON.stringify([documents,error,loading,options.measurementOverrides,options.canOrderMeasurements,options.reportPending]);
   if(state.fingerprint===fingerprint)return;

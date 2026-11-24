@@ -171,3 +171,38 @@ test('a typed value survives a stale refresh, expanding, collapsing and a reload
     assert.equal(await page.getByLabel('Roof area (sq ft)').count(),0,'roof area is never asked for beside roof squares');
   } finally {await browser.close();server.close();}
 });
+
+test('a report that finishes after the model first read it is read again, once, when the measurements name it (GP-211)', async () => {
+  const files={'/libraries/apps/materials/scope-of-work.js':helper,'/libraries/apps/materials/manual-measurements.js':await readFile(new URL('../../libraries/apps/materials/manual-measurements.js',import.meta.url),'utf8')};
+  const server=createServer((req,res)=>{const path=new URL(req.url,'http://fixture').pathname;if(files[path]){res.setHeader('Content-Type','text/javascript');res.end(files[path]);return;}res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><head></head><body><aside style="width:420px;height:700px;display:flex;flex-direction:column"></aside></body></html>');});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:1200,height:800}});
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.evaluate(async()=>{
+      window.helper=await import('/libraries/apps/materials/scope-of-work.js');
+      // The widget runtime's shape: a content div holding either the status the read returned or the model.
+      window.reportReadable=false;window.reads=0;
+      const read=root=>{window.reads++;root.firstChild.innerHTML=window.reportReadable?'<div class="viewer">3D model</div>':'<div class="fm-widget-status" role="status">No completed report is available for this project.</div>';};
+      window.FirstMateWidgets={mount(root){root.innerHTML='<div></div>';read(root);return {setVisible(){},destroy(){},refresh(){read(root);}};}};
+      window.mountWith=docs=>helper.mountSidebar(document.querySelector('aside'),docs,'','org:project',{measurementsOnly:true,documentsLoaded:true});
+      window.report={id:'report:r1',source:'measurement',title:'Measurements',value:{measurements:{roofSquares:{value:24,unit:'roofing_square'}},artifacts:[{id:'r1',kind:'firstmeasure.report'}]}};
+    });
+    const model=()=>page.locator('[data-scope-panel="roof"]').innerText();
+    // Ordered in this window: the model read the project before its report was complete.
+    await page.evaluate(()=>mountWith([]));
+    assert.equal(await page.evaluate(()=>reads),1);
+    await page.evaluate(()=>{reportReadable=true;mountWith([report]);});
+    assert.equal(await page.evaluate(()=>reads),2,'the finished report is read again');
+    assert.equal(await model(),'3D model');
+    await page.evaluate(()=>mountWith([{...report}]));
+    assert.equal(await page.evaluate(()=>reads),2,'a model that shows the report is not read again');
+    // A report that still cannot be read is asked for once, not on every redraw.
+    await page.evaluate(()=>{reportReadable=false;mountWith([]);reportReadable=false;});
+    await page.evaluate(()=>helper.mountSidebar(document.querySelector('aside'),[],'','org:fresh',{measurementsOnly:true,documentsLoaded:true}));
+    const before=await page.evaluate(()=>reads);
+    for(let i=0;i<3;i++)await page.evaluate(i=>helper.mountSidebar(document.querySelector('aside'),[{...report,title:'Measurements '+i}],'','org:fresh',{measurementsOnly:true,documentsLoaded:true}),i);
+    assert.equal(await page.evaluate(()=>reads)-before,1);
+  } finally {await browser.close();server.close();}
+});
