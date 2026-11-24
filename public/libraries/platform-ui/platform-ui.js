@@ -86,6 +86,7 @@
       }
       .fm-ui-help:hover,.fm-ui-help:focus{background:#111827;color:#fff;outline:none}
       .fm-dialog-backdrop{position:fixed;inset:0;z-index:2147483601;background:rgba(15,23,42,.42);display:flex;align-items:center;justify-content:center;padding:18px}
+      .fm-dialog-backdrop[popover]{width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;overflow:auto;color:inherit;box-sizing:border-box}
       .fm-dialog{width:min(430px,calc(100vw - 36px));background:#fff;border:1px solid rgba(15,23,42,.10);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);overflow:hidden}
       .fm-dialog-body{padding:18px 18px 10px;display:grid;gap:8px}
       .fm-dialog-title{font-size:16px;font-weight:1000;color:#101828}
@@ -493,6 +494,20 @@
     return options.danger && cancel ? cancel : ok;
   }
 
+  function frontOwner(){
+    let modals = [];
+    try { modals = [...document.querySelectorAll('dialog[open]')].filter((node) => node.matches(':modal')); } catch {}
+    if (!modals.length) return document.body;
+    return modals.find((node) => node.contains(document.activeElement)) || modals.at(-1);
+  }
+
+  function openInFront(node){
+    frontOwner().appendChild(node);
+    if (typeof node.showPopover !== 'function') return;
+    node.setAttribute('popover', 'manual');
+    try { node.showPopover(); } catch {}
+  }
+
   function dialog(options = {}){
     injectCSS();
     const isPrompt = options.prompt === true;
@@ -561,7 +576,10 @@
         event.stopPropagation();
         finish(event.currentTarget.value ?? '');
       });
-      document.body.appendChild(backdrop);
+      // The dialog opens in the browser's top layer, in front of everything: a z-index loses to native modal
+      // dialogs and to whatever the modal stack (which re-numbers it) does not know about, such as a guided setup's
+      // sheet (GP-198). Inside an open modal <dialog> the rest of the page is inert, so it goes in that dialog.
+      openInFront(backdrop);
       if (modalManager) {
         modalHandle = modalManager.register(backdrop, {
           id: `platform-dialog-${Date.now()}`,

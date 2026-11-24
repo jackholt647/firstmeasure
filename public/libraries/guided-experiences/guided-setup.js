@@ -967,8 +967,9 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
       }
       // Escape never reaches the page (the project window closes on it). A step that has something of its own open
       // (a dropdown, a full-screen preview) closes that first: its `escape()` returns true. On the window, ahead of the
-      // portal's modal stack, which listens on the document and closed the project window first (FM-608).
-      const onKey = (event) => { if (event.key === 'Escape' && !closed) { event.preventDefault(); event.stopPropagation(); if (welcome) { leaveWelcome(false); return; } if (!doneWaiter && !host.querySelector('.gxs-ask') && mounted?.escape?.() === true) return; if (doneWaiter && bookPane) showPricebook(false); else if (doneWaiter) { const go = doneWaiter; doneWaiter = null; go(); } else if (host.querySelector('.gxs-ask')) keepGoing(); else confirmSkip(); } };
+      // portal's modal stack, which listens on the document and closed the project window first (FM-608). A confirm
+      // or prompt open over the sheet (PlatformUI's) is answered first: its Escape is Cancel, through that stack (GP-198).
+      const onKey = (event) => { if (event.key === 'Escape' && !closed && !document.querySelector('.fm-dialog-backdrop')) { event.preventDefault(); event.stopPropagation(); if (welcome) { leaveWelcome(false); return; } if (!doneWaiter && !host.querySelector('.gxs-ask') && mounted?.escape?.() === true) return; if (doneWaiter && bookPane) showPricebook(false); else if (doneWaiter) { const go = doneWaiter; doneWaiter = null; go(); } else if (host.querySelector('.gxs-ask')) keepGoing(); else confirmSkip(); } };
       root.addEventListener('keydown', onKey, true);
 
       /** Closes the sheet. `handoff` flies the conversation to the project's agent tray, which opens with it. */

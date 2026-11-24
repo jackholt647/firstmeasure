@@ -1279,9 +1279,10 @@
       el.querySelectorAll('[data-fmdw-struct-edit]').forEach((button) => button.addEventListener('click', () => {
         openStructureForm(structureList(structureState()).find((structure) => structure.id === button.dataset.fmdwStructEdit));
       }));
-      el.querySelectorAll('[data-fmdw-struct-remove]').forEach((button) => button.addEventListener('click', () => {
+      // The portal's confirm answers with a promise (PlatformUI), a plain page's synchronously: await both.
+      el.querySelectorAll('[data-fmdw-struct-remove]').forEach((button) => button.addEventListener('click', async () => {
         const structure = structureList(structureState()).find((entry) => entry.id === button.dataset.fmdwStructRemove);
-        if (!structure || !root.confirm(L('structure_remove_confirm', 'Remove "{name}" and the measurements entered for it?', { name: structure.name }))) return;
+        if (!structure || !(await root.confirm(L('structure_remove_confirm', 'Remove "{name}" and the measurements entered for it?', { name: structure.name })))) return;
         const state = editableStructureState();
         writeStructures({ ...state, structures: structureList(state).filter((entry) => entry.id !== structure.id) });
         render();
@@ -3203,9 +3204,13 @@
         });
       });
       el.querySelectorAll('[data-fmdw-lir-add-option]').forEach((button) => button.addEventListener('click', () => openAddOption(button, button.dataset.fmdwLirAddOption)));
-      el.querySelectorAll('[data-fmdw-lir-remove-group]').forEach((button) => button.addEventListener('click', () => {
-        const found = findItem(items, button.dataset.fmdwLirRemoveGroup);
-        if (!found || !root.confirm(`Remove "${firstText(found.item.display_name, found.item.name)}" and every line under it?`)) return;
+      // The portal's confirm answers with a promise (PlatformUI): wait for the answer, then act on the list as it is then.
+      el.querySelectorAll('[data-fmdw-lir-remove-group]').forEach((button) => button.addEventListener('click', async () => {
+        const id = button.dataset.fmdwLirRemoveGroup;
+        const asked = findItem(items, id);
+        if (!asked || !(await root.confirm(`Remove "${firstText(asked.item.display_name, asked.item.name)}" and every line under it?`))) return;
+        const found = findItem(items, id);
+        if (!found) return;
         found.list.splice(found.list.indexOf(found.item), 1);
         commit();
         render();
@@ -3213,8 +3218,8 @@
       }));
       const bar = actionsHost || el;
       bar.querySelector('[data-fmdw-lir-modifiers]')?.addEventListener('click', (event) => openModifiers(event.currentTarget));
-      bar.querySelector('[data-fmdw-lir-generate]')?.addEventListener('click', () => {
-        if (countScopeItems(items) && !root.confirm('Regenerate every line from the roof measurements and price book? Edits made here will be replaced.')) return;
+      bar.querySelector('[data-fmdw-lir-generate]')?.addEventListener('click', async () => {
+        if (countScopeItems(items) && !(await root.confirm('Regenerate every line from the roof measurements and price book? Edits made here will be replaced.'))) return;
         generate();
       });
       bar.querySelector('[data-fmdw-lir-add]')?.addEventListener('click', () => {
