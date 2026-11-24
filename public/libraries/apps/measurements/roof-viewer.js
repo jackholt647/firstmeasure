@@ -377,7 +377,7 @@
       .fm-roof-gallery.is-compact{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(300px,1fr) 112px}.fm-roof-gallery.is-compact .fm-roof-stage{grid-column:1;grid-row:1}.fm-roof-gallery.is-compact .fm-roof-library{grid-column:1;grid-row:2;display:flex;overflow-x:auto;overflow-y:hidden}.fm-roof-gallery.is-compact .fm-roof-thumb{flex:0 0 120px}.fm-roof-gallery.is-compact .fm-roof-thumb img,.fm-roof-gallery.is-compact .fm-roof-thumb video{height:66px}.fm-roof-gallery.is-compact .fm-roof-thumb span{padding:6px;font-size:11px}
       /* Expand: the same viewer over the whole project window (or page); the button keeps the stage's top right, so the Design bar sits left of it. */
       .fm-roof-expand{position:absolute;right:12px;top:12px;z-index:5;display:grid;place-items:center;width:34px;height:34px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#344054;cursor:pointer}.fm-roof-expand svg{width:18px;height:18px;display:block}.fm-roof-expand:hover{background:#f2f4f7}.fm-roof-expand:focus-visible{outline:2px solid var(--primary,#175cd3);outline-offset:2px}.fm-roof-design-bar{right:54px}.fm-roof-stage>.fm-roof-tools{max-width:calc(100% - 70px)}
-      .fm-roof-expanded{position:absolute;inset:0;z-index:2147483000;display:flex;background:#fff}.fm-roof-expanded.is-viewport{position:fixed;z-index:2147483300}.fm-roof-expanded>.fm-roof-gallery{flex:1;min-width:0;height:100%}
+      .fm-roof-expanded{position:absolute;inset:0;z-index:2147483000;display:flex;background:#fff}.fm-roof-expanded.is-viewport{position:fixed;z-index:2147483300}.fm-roof-expanded>.fm-roof-gallery{flex:1;min-width:0;height:100%}.fm-roof-expanded.is-moving{overflow:hidden;box-shadow:0 18px 48px #10182838}
       /* Holiday Lights (FM-400): a lightbulb toggle left of Expand swaps the model for holiday-lights.js's night view of the roof.
          Side by side, its counts take the left column; small (the details tray), the roof fills the stage with the total and a way to
          Reports › Holiday Lights, where the full view lives. */
@@ -436,14 +436,26 @@
     function placeLightsPanel(){if(!lights)return;const box=panel('lights'),grid=lights.root?.querySelector('.fm-hl'),counts=box?.querySelector('.fm-hl-panel')||grid?.querySelector('.fm-hl-panel');if(!counts)return;const target=sideLayout?box:grid;if(target&&counts.parentElement!==target)target.append(counts);}
     // Expand: the gallery itself (canvas, camera, tab and selection intact) moves over the nearest project window, or the
     // page, and back to the exact spot it left. The panel's own width then picks the side layout, as in Reports › 3D model.
-    const expandButton=document.createElement('button');let expanded=null;expandButton.type='button';expandButton.className='fm-roof-expand';stage.append(expandButton);
+    // It grows out of that spot and shrinks back into it (GP-212): an empty box of the gallery's height holds the spot so
+    // the page behind keeps its layout, and the shell's edges move between that box and its own; the canvas follows
+    // through the resize observer. Reduced motion, hiding and destroy jump.
+    const expandButton=document.createElement('button');let expanded=null,moving=null;expandButton.type='button';expandButton.className='fm-roof-expand';stage.append(expandButton);
     function paintExpand(){const label=expanded?t('roof_shrink','Shrink'):t('roof_expand','Expand');expandButton.innerHTML=icon(expanded?'<path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/>':'<path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/>');expandButton.setAttribute('aria-label',label);expandButton.title=label;expandButton.setAttribute('aria-pressed',String(!!expanded));}
-    function setExpanded(on){
+    function moveShell(shell,from,to,done){
+      const box=shell.getBoundingClientRect(),edges=r=>r?{top:r.top-box.top+'px',right:box.right-r.right+'px',bottom:box.bottom-r.bottom+'px',left:r.left-box.left+'px',borderRadius:'12px'}:{top:'0px',right:'0px',bottom:'0px',left:'0px',borderRadius:'0px'};
+      shell.classList.add('is-moving');const motion=shell.animate([edges(from),edges(to)],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});
+      const handle={finish(){if(moving!==handle)return;moving=null;motion.cancel();shell.classList.remove('is-moving');done?.();}};moving=handle;motion.onfinish=handle.finish;
+    }
+    function setExpanded(on,jump=false){
       if(!!expanded===on||disposed&&on)return;
-      if(on){const host=root.closest('.v-modal,.fm-window,[aria-modal="true"],dialog[open]'),inside=!!host&&getComputedStyle(host).position!=='static',shell=document.createElement('div'),place=document.createComment('fm-roof-viewer');
-        shell.className='fm-roof-expanded'+(inside?'':' is-viewport');gallery.replaceWith(place);shell.append(gallery);(inside?host:document.body).append(shell);expanded={shell,place};}
-      else{const {shell,place}=expanded;expanded=null;if(place.parentNode)place.replaceWith(gallery);else root.append(gallery);shell.remove();}
-      gallery.classList.toggle('is-expanded',on);paintExpand();resize();requestAnimationFrame(resize);if(!disposed)expandButton.focus({preventScroll:true});
+      moving?.finish();const animate=!jump&&!disposed&&typeof gallery.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if(on){const host=root.closest('.v-modal,.fm-window,[aria-modal="true"],dialog[open]'),inside=!!host&&getComputedStyle(host).position!=='static',shell=document.createElement('div'),place=document.createElement('div'),from=gallery.getBoundingClientRect();
+        place.className='fm-roof-place';place.style.height=from.height+'px';shell.className='fm-roof-expanded'+(inside?'':' is-viewport');gallery.replaceWith(place);shell.append(gallery);(inside?host:document.body).append(shell);expanded={shell,place};
+        if(animate&&from.width&&from.height)moveShell(shell,from,null);gallery.classList.add('is-expanded');}
+      else{const {shell,place}=expanded,to=place.isConnected?place.getBoundingClientRect():null;expanded=null;
+        const land=()=>{if(place.parentNode)place.replaceWith(gallery);else root.append(gallery);shell.remove();gallery.classList.remove('is-expanded');resize();if(!disposed&&document.activeElement!==expandButton&&(!document.activeElement||document.activeElement===document.body))expandButton.focus({preventScroll:true});};
+        if(animate&&to?.width&&to.height)moveShell(shell,null,to,land);else land();}
+      paintExpand();resize();requestAnimationFrame(resize);if(!disposed)expandButton.focus({preventScroll:true});
     }
     expandButton.onclick=()=>setExpanded(!expanded);paintExpand();
     // Escape shrinks it first, and never reaches the project window behind; an open hint, a measurement or a selection is cleared before that.
@@ -1001,7 +1013,7 @@
     designBar?.querySelectorAll('[data-design-mode]').forEach(b=>b.onclick=()=>setDesignMode(b.dataset.designMode));
     designBar?.querySelector('[data-design-open]')?.addEventListener('click',()=>{designOpen=!designOpen;renderDesignBar();renderDesignPanel(true);if(designOpen)probeMaterials();});
     for(const name of ['pointerdown','wheel','keydown'])designPanel?.addEventListener(name,e=>e.stopPropagation());
-    return {serialize(){return {texture:textureEnabled,lines:coloredLinesEnabled,key:keyVisible,keyTab,lights:lightsOn,pitch:pitchEnabled,area:areaEnabled,lengths:lengthsEnabled,layers:{...layers},category:selectedCategory,selectedType:selectedCategory?.startsWith('line:')?selectedCategory.slice(5):null};},setVisible(value){if(!value&&expanded)setExpanded(false);if(value)resize();},destroy(){if(expanded)setExpanded(false);disposed=true;applyLights();clearPreview?.();if(renderedKey){try{window.ExteriorRendered?.update(null,{enabled:false});}catch(_){}}if(ownsWallMode&&window.WallMode?.viewerShim)delete window.WallMode;unsubscribeMeasurements?.();controller.abort();observer.disconnect();controls?.dispose();objects.forEach(o=>o.dispose());texture?.dispose();renderer?.dispose();ownedUrls.forEach(URL.revokeObjectURL);root.replaceChildren();}};
+    return {serialize(){return {texture:textureEnabled,lines:coloredLinesEnabled,key:keyVisible,keyTab,lights:lightsOn,pitch:pitchEnabled,area:areaEnabled,lengths:lengthsEnabled,layers:{...layers},category:selectedCategory,selectedType:selectedCategory?.startsWith('line:')?selectedCategory.slice(5):null};},setVisible(value){if(!value&&expanded)setExpanded(false,true);if(value)resize();},destroy(){moving?.finish();if(expanded)setExpanded(false,true);disposed=true;applyLights();clearPreview?.();if(renderedKey){try{window.ExteriorRendered?.update(null,{enabled:false});}catch(_){}}if(ownsWallMode&&window.WallMode?.viewerShim)delete window.WallMode;unsubscribeMeasurements?.();controller.abort();observer.disconnect();controls?.dispose();objects.forEach(o=>o.dispose());texture?.dispose();renderer?.dispose();ownedUrls.forEach(URL.revokeObjectURL);root.replaceChildren();}};
   }
   window.FirstMeasureRoofViewer={mount,parseModel,facePlaneHeights,faceTextureUVs,faceLabelAnchor,exteriorFrame,exteriorOutwards,designWithWallDefault,finishUVs,reportFaceSqFt,reportFaceExactSqFt,pdfIncludesHoleArea,reportPdfRenderedAt,reportSquares,reportRoofFeet,reportWallFeet,reportLineTotal,reportPitchSquares,reportTotalSquares,reportObstacleSize,isLowSlope,viewerUnits};
 })();
