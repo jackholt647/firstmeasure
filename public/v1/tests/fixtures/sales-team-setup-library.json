@@ -6,26 +6,131 @@
       "kind": "modal",
       "scope": "organization",
       "salt": "sales-team-v1",
-      "title": { "key": "gx_sales_setup_title", "text": "Set up your salespeople" },
-      "description": { "key": "gx_sales_setup_description", "text": "Who goes to your sales appointments, and which of your work each of them sells." },
-      "eligibility": { "capabilities": ["platform.scheduling"], "permissions": ["manage_company_settings"] },
-      "triggers": [{ "kind": "manual" }],
-      "variants": [{ "id": "default", "weight": 1, "content": {} }],
-      "requires": ["company.type", "company.services"],
+      "title": {
+        "key": "gx_sales_setup_title",
+        "text": "Set up your salespeople"
+      },
+      "description": {
+        "key": "gx_sales_setup_description",
+        "text": "Who goes to your sales appointments, and which of your work each of them sells."
+      },
+      "eligibility": {
+        "capabilities": [
+          "platform.scheduling"
+        ],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "triggers": [
+        {
+          "kind": "manual"
+        }
+      ],
+      "variants": [
+        {
+          "id": "default",
+          "weight": 1,
+          "content": {}
+        }
+      ],
+      "requires": [
+        "company.type",
+        "company.services"
+      ],
       "steps": [
         {
           "id": "salespeople",
           "widget": "sales-team-setup",
           "requires": [],
-          "title": { "key": "gx_sales_step_title", "text": "Who sells for you?" },
-          "subtitle": { "key": "gx_sales_step_subtitle", "text": "Your salespeople, and the kinds of work each one sells." },
+          "title": {
+            "key": "gx_sales_step_title_users",
+            "text": "Which of your users do sales?"
+          },
+          "subtitle": {
+            "key": "gx_sales_step_subtitle",
+            "text": "Your salespeople, and the kinds of work each one sells."
+          },
           "say": [],
           "options": {},
-          "selects": ["salespeople"],
+          "selects": [
+            "salespeople"
+          ],
           "required": true
         }
       ],
-      "completion": { "screen": "none", "say": [], "then": [] },
+      "completion": {
+        "screen": "none",
+        "say": [],
+        "then": []
+      },
+      "replayable": true,
+      "reveal": []
+    },
+    {
+      "id": "team.setup",
+      "version": 1,
+      "kind": "modal",
+      "scope": "organization",
+      "salt": "team-setup-v1",
+      "title": {
+        "key": "gx_team_setup_title",
+        "text": "Set up who goes"
+      },
+      "description": {
+        "key": "gx_team_setup_description",
+        "text": "Which of your users go to a kind of appointment, such as your repair technicians, and the crews and subcontractors that can do the work."
+      },
+      "eligibility": {
+        "capabilities": [
+          "platform.scheduling"
+        ],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "triggers": [
+        {
+          "kind": "manual"
+        }
+      ],
+      "variants": [
+        {
+          "id": "default",
+          "weight": 1,
+          "content": {}
+        }
+      ],
+      "requires": [
+        "company.type",
+        "company.services"
+      ],
+      "steps": [
+        {
+          "id": "members",
+          "widget": "team-setup",
+          "requires": [],
+          "title": {
+            "key": "gx_team_step_title",
+            "text": "Who goes to these?"
+          },
+          "subtitle": {
+            "key": "gx_team_step_subtitle",
+            "text": "Your people who go, and the crews and subcontractors that can do the work."
+          },
+          "say": [],
+          "options": {},
+          "selects": [
+            "members"
+          ],
+          "required": true
+        }
+      ],
+      "completion": {
+        "screen": "none",
+        "say": [],
+        "then": []
+      },
       "replayable": true,
       "reveal": []
     }

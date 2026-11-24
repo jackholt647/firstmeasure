@@ -1117,21 +1117,38 @@ subcontractors" with a Setup button (`appointment-booking/README.md`). A type wi
 ### Who sells (salesperson setup)
 
 `sales.team.setup` (GP-144, one step `salespeople`, widget `sales-team-setup`, `guided-experiences/sales-team-setup.js`;
-definition and copy in the config library) adds the company's salespeople and which of its work each may sell. It
-`requires` `company.type` and `company.services`, so what work the company does is asked first, only while unanswered.
-Its page is one card per salesperson: someone already in the organization picked from a list, or someone new added by
-name and email (`workforce.users.add` when it is saved, and invited with `workforce.users.invite` when asked), with the
-company's kinds of work as chips, every one on to start with. Someone in Sales through a role or a group is shown and
-kept. It adds no list of its own: `sales.team.setup.apply` makes the people the **direct members of the Sales
+definition and copy in the config library) sets who of the company's users do sales and which of its work each may
+sell. It `requires` `company.type` and `company.services`, so what work the company does is asked first, only while
+unanswered. Its page (GP-176) is every user of the organization in one ticked list, "Which of your users do sales?":
+the person answering among them, marked "(you)", the ones already in Sales ticked, someone in it through a role or a
+group ticked and kept. Someone new is added by name and email: made a user (`workforce.users.add`) when it is saved and
+always invited (`workforce.users.invite`). Each one ticked has the company's kinds of work as chips, every one on to
+start with. It adds no list of its own: `sales.team.setup.apply` makes the people the **direct members of the Sales
 department** a sales type asks for (`appointments/sales-team.ts`, making the department as the appointment setup does
 when the branch has none), so bookings find them at once, and saves what each sells as the company profile services in
 their **assignee capabilities** (`labor/capabilities.ts`, where the workforce setup keeps what each crew does). Read
-through `sales-team-setup.status`. Where it plays from: the New appointment dialog's "No one is set up to go to these
-yet" on a sales type (its Set up, with the preview's `sales_department_ids`), the type step's **Add users** pill on a
-type nobody can go to (the catalog's `unstaffed`: `sales` plays this setup, `teams` the workforce setup; a type that
-needs nobody never has it), and the calendar's "Salesperson is not assigned" (Set up while the organization has no
-salespeople; a type booked for someone of the Sales department counts as a sales appointment). Requirement warnings are
-one line each beside their triangle, never a bulleted list. Test: `tests/sales-team-setup.test.ts`.
+through `sales-team-setup.status`. Where it plays from: the New appointment dialog's note on a sales type, the type
+step's **Add users** pill on a type nobody can go to, and the calendar's "Salesperson is not assigned" (Set up while the
+organization has no salespeople; a type booked for someone of the Sales department counts as a sales appointment).
+Requirement warnings are one line each beside their triangle, never a bulleted list.
+
+**Any other role (GP-176).** `team.setup` (one step `members`, widget `team-setup`, the same module) is that page for
+whoever else a type needs: a repair technician, or anyone of the type's department, and any role added later. It is
+played with the department and type in its selections (`team_need`: `department_id`, `role`, `preset_id`), read through
+`team-setup.status` (`args` the same) and saved with `team.setup.apply`: the people ticked become the department's direct
+members with what each does as their capabilities' services (the type's work ticked to start with); the crews and
+outside companies ticked are able to do the type's work (its services added to their capabilities, a direct place in
+the department), and the type's who-goes answer then takes crews or subcontractors too, so a booking can go to them.
+The booking preview says who each requirement wants (`staffing[].role`: `sales`, `technician`, `people` or `teams`) and
+the catalog's `unstaffed` entries carry `role` and `department_id`, so the dialog's note ("No one is set up to do these
+yet" / "It will be marked unassigned.", Set up on the right) and Add users play the salesperson setup, this one or the
+workforce setup (`teams`). The planner still counts a department's people, not capabilities: a crew marked able is
+booked as any of the department's crews would be.
+
+**Answering "me".** Whoever answers in the appointment setup that they go to a kind themselves is made a direct member
+of its department (`joinDepartments` in `appointments/setup.ts`): doing the sales makes them a salesperson, going to
+repairs one of Production's people, so neither setup has anything left to ask. "Me" with a salesperson or a technician
+is then narrowed to that department. Test: `tests/sales-team-setup.test.ts`.
 
 ## Equipment setup
 

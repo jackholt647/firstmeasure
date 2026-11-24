@@ -239,11 +239,12 @@ export function publishedAppointmentCatalog(profile: CompanyProfile) {
  * all have to be met, so they become one requirement wide enough for each: one person (me, a salesperson, a technician,
  * whoever is free), or one person or group when a crew is among them. An outside company is not booked by the planner,
  * so a type a subcontractor may go to requires nothing: whoever books it says who goes. The department narrows it only
- * when every answer is someone of that department. Nobody going (GP-136) requires nothing either.
+ * when every answer is someone of that department (me too: the setup puts the person in it, GP-176). Nobody going (GP-136) requires nothing either.
  */
 export function requirementsFor(attendees: AppointmentAttendee | AppointmentAttendee[], userId: string, departmentId: string | undefined) {
   const set = new Set(Array.isArray(attendees) ? attendees : [attendees]);
-  const ofDepartment = [...set].every((entry) => entry === "sales_team" || entry === "crews" || entry === "technician");
+  // Whoever answers "me" is put in the kind's department when the setup is applied (GP-176), so they count as one of it.
+  const ofDepartment = [...set].every((entry) => entry === "sales_team" || entry === "crews" || entry === "technician" || entry === "me");
   const department = departmentId && ofDepartment ? { department_id: departmentId } : {};
   if (!set.size || set.has("subcontractors")) return [];
   if (set.size === 1 && set.has("me")) return userId ? [{ subject_type: "organization_user", mode: "specific", subject_keys: [`organization_user:${userId}`] }] : [{ subject_type: "organization_user", mode: "count", count: 1 }];
@@ -371,6 +372,25 @@ async function ensureDepartments(auth: PlatformAuthContext, kinds: StoredKind[],
 }
 const kindCategory = (kinds: StoredKind[], id: string) => kinds.find((entry) => entry.id === id)?.category;
 /**
+ * Whoever answers that they go to a kind themselves ("me") is one of its department's people (GP-176): a direct member of
+ * the Sales department when they do the sales, of Production when they do the repairs or the work, so the salesperson
+ * setup and the team setup have nothing left to ask and the calendar counts them. Crews answered get there through
+ * their group type (ensureDepartments). Written through the People departments writer, as the person.
+ */
+async function joinDepartments(auth: PlatformAuthContext, kinds: StoredKind[], answers: StoredType[], departments: Partial<Record<AppointmentCategory, string>>) {
+  const ids = new Set(answers.filter((entry) => entry.attendees.includes("me")).map((entry) => { const category = kindCategory(kinds, entry.id); return category ? departments[category] : undefined; }).filter((id): id is string => !!id));
+  const userId = text(auth.userId);
+  if (!ids.size || !userId) return;
+  // Only a user of the organization can be one of its people (not a service or a platform administrator).
+  const { readDocument } = await import("../platform/storage.js");
+  if (!(await readDocument(auth.orgId, "users", userId).catch(() => null))) return;
+  const { readOrganizationDepartments, saveDepartmentSettings } = await import("../workforce/departments.js");
+  const current = await readOrganizationDepartments(auth.orgId), key = `organization_user:${userId}`;
+  if (!current.departments.some((entry) => ids.has(entry.id) && !entry.subject_keys.includes(key))) return;
+  const next = current.departments.map((entry) => ids.has(entry.id) && !entry.subject_keys.includes(key) ? { ...entry, subject_keys: [...entry.subject_keys, key] } : entry);
+  await saveDepartmentSettings(auth, { departments: next, terminology: current.terminology, revision: current.revision, ...(current.revision ? {} : { legacy_token: current.legacy_token }) });
+}
+/**
  * The Sales department the salesperson setup (GP-144) puts salespeople in, made as the appointment setup makes it when
  * the branch has none yet. Null for a company that said it does no sales appointments.
  */
@@ -428,6 +448,7 @@ export async function applyAppointmentSetup(auth: PlatformAuthContext, input: un
   // The team types first, so the departments can name them; the departments before the types that are narrowed to them.
   const added = await ensureTeamTypes(auth, profile, [...answers.values()]);
   const departments = await ensureDepartments(auth, kinds, [...answers.values()], profile);
+  await joinDepartments(auth, kinds, [...answers.values()], departments);
   await writeTypes(auth, kinds, answers, profile, departments);
   await writeRecord(auth.orgId, { types: [...answers.values()].map((entry) => ({ ...entry, ...(entry.attendees.length ? { attendee: entry.attendees[0]! } : {}) })) as unknown as JsonObject[], applied_at: new Date().toISOString() }, auth.userId);
   const { listResourceGroups } = await import("../workforce/storage.js");

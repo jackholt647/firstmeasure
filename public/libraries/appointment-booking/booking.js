@@ -114,7 +114,9 @@
    * pill that plays the workforce setup where it can play (the dialog closes for it and opens again after). The preview
    * says which requirements nobody can meet (`staffing[].unstaffed`) and how many crews and outside companies exist.
    * GP-144: a sales type with nobody to go (no one in its Sales department, `sales_department_ids`) offers the
-   * salesperson setup (`sales.team.setup`) the same way, and so does the type step's Add users.
+   * salesperson setup (`sales.team.setup`) the same way, and so does the type step's Add users. GP-176: so does any other
+   * role a type's department needs (a repair technician, anyone of it): the team setup (`team.setup`), for that
+   * department and type.
    */
   const guides = () => window.FirstMateGuides || (() => { try { return window.top?.FirstMateGuides; } catch (_) { return null; } })();
   /*
@@ -131,9 +133,19 @@
   // does the work is answered (a phone tray, a modal on a wider screen); Scheduling's own Crew settings are not it.
   const workforceSetup = () => guides()?.experience?.('operations.workforce.setup') ? 'operations.workforce.setup' : '';
   const term = (path, fallback) => clean(window.PlatformTerminology?.get?.(path, fallback) || window.Portal?.terminology?.get?.(path, fallback)) || fallback;
-  /** The setup that adds who a type needs, where it can play (a function that plays it), or null. */
-  function staffSetup(need){
+  /**
+   * The setup that adds who a type needs, where it can play (a function that plays it), or null: crews and
+   * subcontractors (`teams`), salespeople (`sales`), or anyone else a type's department needs (GP-176: `technician`, a
+   * repair technician, or `people`), played as the team setup for that department and type.
+   */
+  function staffSetup(need, gap = {}){
     if (need === 'sales') return guides()?.experience?.('sales.team.setup') ? () => guides().play('sales.team.setup', { replay: true, force: true }) : null;
+    if (need === 'technician' || need === 'people') {
+      const departmentId = clean(gap.department_id);
+      if (!departmentId || !guides()?.experience?.('team.setup')) return null;
+      const team_need = { department_id: departmentId, role: need, ...(clean(gap.preset_id) ? { preset_id: clean(gap.preset_id) } : {}) };
+      return () => guides().play('team.setup', { replay: true, force: true, selections: { team_need } });
+    }
     if (need !== 'teams') return null;
     // The workforce setup where it can play: Scheduling plays it through its own hook, which reloads the schedule after.
     const setupId = workforceSetup();
@@ -147,7 +159,7 @@
     open(options).catch(() => {});
   }
   /** The type step's Add users (configuration.js): which setup a type nobody can go to needs. */
-  const typeSetup = (entry) => staffSetup(entry?.sales ? 'sales' : entry?.teams ? 'teams' : '');
+  const typeSetup = (entry) => entry?.sales ? staffSetup('sales') : entry?.teams && entry?.role !== 'technician' && entry?.role !== 'people' ? staffSetup('teams') : staffSetup(entry?.role, { department_id: entry?.department_id, preset_id: entry?.id });
   function staffingNote(target, configuration, {dialog, options}){
     let shown = '', workforce = null;
     const draw = (data) => {
@@ -158,20 +170,22 @@
       const noTeams = !Number(teams.groups) && !Number(teams.companies);
       // A type that sends crews, or one that leaves who goes to whoever books it (a subcontractor), in a company with none.
       const groups = gaps.some((entry) => entry.subject_type !== 'organization_user') || (noTeams && !config.requirements.length && config.requires_project === true && config.event_type_id !== 'sales_appointment');
-      const people = !groups && gaps.some((entry) => entry.subject_type === 'organization_user');
-      // A person of a Sales department (or for a sales appointment): a salesperson (GP-144).
+      // Who a person's gap needs (GP-176, `role` from the preview): a salesperson (GP-144), a repair technician or
+      // someone of the department. A preview without roles: a salesperson is someone of a Sales department.
       const salesIds = Array.isArray(data?.sales_department_ids) ? data.sales_department_ids : [];
-      const sales = people && gaps.some((entry) => entry.subject_type === 'organization_user' && (config.event_type_id === 'sales_appointment' || salesIds.includes(entry.department_id)));
+      const roleOf = (entry) => clean(entry.role) || (config.event_type_id === 'sales_appointment' || salesIds.includes(entry.department_id) ? 'sales' : 'people');
+      const gap = !groups ? gaps.find((entry) => entry.subject_type === 'organization_user') : null;
+      const role = gap ? roleOf(gap) : '';
       // A company with no crews or subcontractors at all is told they are not added yet, not that none is free (GP-142).
-      const key = groups ? (workforce === 'just_me' ? '' : noTeams ? 'none' : 'groups') : sales ? 'sales' : people ? 'people' : '';
+      const key = groups ? (workforce === 'just_me' ? '' : noTeams ? 'none' : 'groups') : role;
       if (key === shown && (!key || target.querySelector('[data-staffing-note]'))) return;
       shown = key;
       target.querySelector('[data-staffing-note]')?.remove();
       if (!key) return;
       const crews = term('workforce.resource_group_plural', 'Crews'), subs = term('workforce.organization_connection_plural', 'Subcontractors');
-      const text = key === 'none' ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} yet` : groups ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} available` : 'No one is set up to go to these yet';
-      const blurb = key === 'none' ? 'Appointment will be unassigned until you add them.' : key === 'sales' ? 'It is booked unassigned. Set up your salespeople, or assign someone later from the calendar.' : 'It is booked unassigned. Assign someone later from the calendar.';
-      const setup = staffSetup(groups ? 'teams' : sales ? 'sales' : '');
+      const text = key === 'none' ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} yet` : groups ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} available` : 'No one is set up to do these yet';
+      const blurb = key === 'none' ? 'Appointment will be unassigned until you add them.' : 'It will be marked unassigned.';
+      const setup = staffSetup(groups ? 'teams' : role, { department_id: gap?.department_id, preset_id: config.preset_id });
       const note = document.createElement('div');
       note.className = 'fm-booking-staffing'; note.dataset.staffingNote = key; note.setAttribute('role', 'note');
       note.innerHTML = `<span><strong>${esc(text)}</strong><small>${esc(blurb)}</small></span>${setup ? `<button type="button" class="fm-booking-staffing-setup" data-staffing-setup><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc('Set up')}</button>` : ''}`;
