@@ -265,6 +265,9 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
       let index = Math.max(0, steps.findIndex((step) => step.id === experience.progress?.step_id));
       if (index >= steps.length) index = 0;
       let mounted = null, busy = false, saving = false, closed = false, assistant = null, doneWaiter = null;
+      // A setup played from one of this one's steps that goes on without showing this one again (runGuide `onward`), and
+      // whether this one, played from another's step, left by its Back (GP-173).
+      let afterGuide = null, leftBack = false;
       // The way through: the steps visited (Back returns along them) and each branch the server decided.
       const visited = [], decided = {};
       const indexOf = (id) => steps.findIndex((entry) => entry.id === id);
@@ -592,16 +595,20 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
           // Another guide from this step: this sheet goes while it plays (not with keepVisible). A setup in a modal of its own
           // carries on in this one's place (`continues`, GP-173): this sheet goes only once that one is drawn, and comes back
           // at the size that one had, so the two read as one modal; an embedded one plays in the same container.
+          // With `onward` this step goes on once the other one is over (the appointment setup finishes and Scheduling's tour
+          // plays, GP-173): this sheet is not shown again unless the person came Back out of it; `reveal()` shows it if
+          // going on fails.
           async runGuide(id,options={}){
-            const hide=!options.keepVisible; let taken=false;
+            const hide=!options.keepVisible; let taken=false; afterGuide=null;
             const take=()=>{ if(taken||closed)return; taken=true; host.hidden=true; host.inert=true; };
             // Shown again, the sheet does not rise again as if new (a display change replays its CSS animations).
-            const give=(rect)=>{ if(!taken)return; taken=false; if(closed)return; host.classList.add('gxs-continued'); host.hidden=false; host.inert=false; resumeFrom(rect); };
+            const give=(rect,how)=>{ if(!taken)return; if(options.onward&&how&&!how.back){ afterGuide=()=>{ afterGuide=null; give(rect); }; return; } afterGuide=null; taken=false; if(closed)return; host.classList.add('gxs-continued'); host.hidden=false; host.inert=false; resumeFrom(rect); };
             const at=hide&&!container?sheet.getBoundingClientRect():null;
             if(hide&&container)take();
             try{return await ctx.playChild?.(id,{...options,...(container?{container,signal:ctx.options?.signal}:{}),...(at?{continues:{width:at.width,height:at.height,take,give}}:{}),from:clean(steps[index]?.id)});}
-            finally{give();}
+            finally{ if(!afterGuide)give(); }
           },
+          reveal(){ afterGuide?.(); },
           change(patch, summary){ Object.assign(global ? answers[step.id] : selections, patch); if (summary !== undefined) summaries[step.id] = summary; status.textContent = ''; status.classList.remove('err'); footer(); } }) : null;
         if (!widget) el.querySelector('.gxs-body').textContent = L('gx_ui_widget_missing', 'This step cannot be shown here.');
         if (old) {
@@ -909,7 +916,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
        */
       function backOut(){
         if (!continues || closed || busy || host.dataset.dismissing) return;
-        host.dataset.dismissing = 'true';
+        host.dataset.dismissing = 'true'; leftBack = true;
         track('back', { step_id: steps[index]?.id, properties: { to: 'parent' } });
         close('plain').then(() => resolve({ status: 'back' }), () => resolve({ status: 'back' }));
       }
@@ -946,7 +953,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         mounted?.destroy?.();
         if (mode === 'handoff') await flyToTray();
         // Carrying on from another setup (GP-173): that one takes the sheet back where this one stands, with no leaving.
-        else if (continues) { try { continues.give?.(sheet.getBoundingClientRect()); } catch (_) {} }
+        else if (continues) { try { continues.give?.(sheet.getBoundingClientRect(), { back: leftBack }); } catch (_) {} }
         else if (!reduced()) { host.classList.add('gxs-leaving'); await wait(320); }
         // The tray has its own instance on the same conversation; this one goes with the sheet.
         try { assistant?.destroy?.(); } catch (_) {}
