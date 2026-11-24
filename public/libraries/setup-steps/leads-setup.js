@@ -207,7 +207,9 @@ export function mount(el, ctx){
       // The form version is named for what it is: the step's own title, not only the bar's.
       if (object(state.definition).kind !== 'call') {
         const heading = el.closest('.gxs-step')?.querySelector('.gxs-titlebar h2');
-        const words = [...(heading?.childNodes || [])].find((node) => node.nodeType === 3 && node.textContent.trim());
+        const copy = heading?.querySelector('.gx-copy');
+        const words = copy || [...(heading?.childNodes || [])].find((node) => node.nodeType === 3 && node.textContent.trim());
+        if (copy) copy.removeAttribute('data-gx-copy');
         if (words) words.textContent = L('gx_leads_questions_title', 'New lead questions');
       }
       const pane = el.closest('.gxs-step');
