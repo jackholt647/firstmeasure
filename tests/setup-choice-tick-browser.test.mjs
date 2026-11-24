@@ -49,3 +49,18 @@ for (const setup of SETUPS) {
     }
   });
 }
+
+// GP-220: a choice step's row had 30px over its tiles and 8px under them, so two tiles sat roomy under the title and
+// tight on the footer (or the sheet's edge). On a desktop the row's room under the tiles stays close to the room over them.
+test('the shared choice row is spaced evenly above and below its tiles on a desktop', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    await tab.setContent(`<!doctype html><html><head><style>${SHARED}</style></head><body style="margin:0"><div class="gxs-choices" style="--gxs-n:2"><button class="gxs-choice">a</button><button class="gxs-choice">b</button></div></body></html>`);
+    const [top, bottom] = await tab.evaluate(() => { const s = getComputedStyle(document.querySelector('.gxs-choices')); return [parseFloat(s.paddingTop), parseFloat(s.paddingBottom)]; });
+    assert.ok(bottom >= 16, `the row has ${bottom}px under its tiles`);
+    assert.ok(top - bottom <= 10, `the row has ${top}px over its tiles and ${bottom}px under them`);
+  } finally {
+    await browser.close();
+  }
+});
