@@ -31,7 +31,7 @@ import {
   recordAgentRun,
   updateAgentThread
 } from "./storage.js";
-import type { AgentDefinition, AgentRun, AgentTool, AgentTurnResult } from "./types.js";
+import type { AgentDefinition, AgentProgressEvent, AgentRun, AgentTool, AgentTurnResult } from "./types.js";
 import { asArray, asObject, cleanText, errorMessage, traceValue, truncateJson, type JsonObject } from "./util.js";
 
 const REPORT_RESULT_TOOL: AgentTool = {
@@ -133,7 +133,9 @@ async function executeLoop(
   options: { maxRounds: number; maxOutputTokens: number; retryOnRetryable: boolean; checkLease?: () => void; maxDurationMs?: number; signal?: AbortSignal }
 ): Promise<LoopOutcome> {
   const actionTurnId = randomUUID();
-  const model = definition.model();
+  const model = definition.model(run);
+  const maxToolCalls = Math.max(1, definition.loop?.maxToolCalls ?? 64);
+  const progress = (event: AgentProgressEvent) => { try { definition.onProgress?.(run, event); } catch { /* reporting never changes the turn */ } };
   const outcome: LoopOutcome = {
     finalText: "",
     reported: null,
@@ -206,11 +208,14 @@ async function executeLoop(
       outcome.loopError = "The agent repeated the same tool calls and was stopped.";
       break;
     }
-    if (outcome.toolCalls + functionCalls.length > 64) {
+    if (messageText) progress({ kind: "text", text: messageText });
+    if (outcome.toolCalls + functionCalls.length > maxToolCalls) {
       outcome.loopError = "The agent reached its tool-call limit and was stopped.";
       break;
     }
     conversation.push(...output.map((item) => asObject(item)));
+    // Pictures a tool hands back for the model to look at (a rendered preview) follow the round's outputs as one message.
+    const pictures: string[] = [];
     for (const call of functionCalls) {
       options.signal?.throwIfAborted();
       options.checkLease?.();
@@ -225,6 +230,7 @@ async function executeLoop(
         outcome.reported = { status: ["failed", "needs_input"].includes(reportedStatus) ? reportedStatus : "success", summary: cleanText(args.summary) };
       }
       outcome.toolCalls += 1;
+      progress({ kind: "tool_start", name, args });
       const toolOutput = await executeTool(run, tools, name, args, `${actionTurnId}:${cleanText(callObject.call_id) || outcome.toolCalls}`, definition.usePermission);
       run.trace.push({
         tool: name,
@@ -235,8 +241,14 @@ async function executeLoop(
           : {}),
         at: new Date().toISOString()
       });
+      if (Array.isArray(toolOutput.model_images)) {
+        for (const picture of toolOutput.model_images) if (typeof picture === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(picture) && pictures.length < 4) pictures.push(picture);
+        delete toolOutput.model_images;
+      }
+      progress({ kind: "tool_end", name, ok: toolOutput.error === undefined && toolOutput.ok !== false, ...(toolOutput.error !== undefined ? { error: String(traceValue(toolOutput.error, 600)) } : {}), output: toolOutput });
       conversation.push({ type: "function_call_output", call_id: callObject.call_id, output: truncateJson(toolOutput, 80_000) });
     }
+    if (pictures.length) conversation.push({ role: "user", content: [{ type: "input_text", text: "Picture(s) returned by the tool call above." }, ...pictures.map((image_url) => ({ type: "input_image", image_url }))] });
   }
   if (!outcome.finalText && !outcome.loopError && outcome.rounds >= options.maxRounds) {
     outcome.loopError = "The agent reached its turn limit and was stopped.";
@@ -260,6 +272,8 @@ export type AgentTurnInput = {
   turnNote?: string;
   /** Extra tools for this turn only (e.g. channel-context tools). */
   extraTools?: AgentTool[];
+  /** Stops the turn between steps when aborted; the caller decides what the conversation then says. */
+  signal?: AbortSignal;
 };
 
 export async function runAgentTurn(agentId: string, turn: AgentTurnInput): Promise<AgentTurnResult> {
@@ -361,7 +375,8 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
       maxRounds,
       maxOutputTokens: loop.maxOutputTokens ?? 8_000,
       retryOnRetryable: loop.retryOnRetryable !== false,
-      checkLease
+      checkLease,
+      ...(turn.signal ? { signal: turn.signal } : {})
     });
   let finalText = loopError ? "" : loopText;
 

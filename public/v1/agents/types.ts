@@ -85,6 +85,8 @@ export type AgentLoopConfig = {
   historyLimit?: number;
   /** Stop starting new model rounds after this long. Default 5 minutes. */
   maxDurationMs?: number;
+  /** Most tool calls in one turn. Default 64. */
+  maxToolCalls?: number;
 };
 
 export type AgentSettingsAdapter = {
@@ -101,6 +103,11 @@ export type AgentSettingsAdapter = {
   save?: (orgId: string, branchId: string, value: JsonObject) => Promise<JsonObject>;
 };
 
+export type AgentProgressEvent =
+  | { kind: "text"; text: string }
+  | { kind: "tool_start"; name: string; args: JsonObject }
+  | { kind: "tool_end"; name: string; ok: boolean; error?: string; output: JsonObject };
+
 export type AgentDefinition = {
   id: string;
   title: string;
@@ -111,8 +118,8 @@ export type AgentDefinition = {
   capability?: string;
   /** Pipe-delimited permission string required to chat with this agent. */
   usePermission?: string;
-  /** Resolve model/effort/timeout (usually from env keys). */
-  model: () => AgentModelConfig;
+  /** Resolve model/effort/timeout (usually from env keys). The run is passed for agents whose model is chosen per conversation. */
+  model: (run?: AgentRun) => AgentModelConfig;
   loop?: AgentLoopConfig;
   /**
    * Optional pre-turn hook: resolve capability state, load focus records,
@@ -131,6 +138,11 @@ export type AgentDefinition = {
    * what was rolled back (appended to the failure reply data).
    */
   revert?: (run: AgentRun) => Promise<string[]> | string[];
+  /**
+   * Told as a turn goes: what the model said beside its tool calls, and each tool call starting and ending. For
+   * agents whose page shows work in progress; it never changes what the turn does, and what it throws is ignored.
+   */
+  onProgress?: (run: AgentRun, event: AgentProgressEvent) => void;
   /** Per-org daily turn cap (counted from agent_runs). Unlimited if absent. */
   dailyOrgLimit?: number;
   settings: AgentSettingsAdapter;

@@ -55,7 +55,8 @@ export function appStudioStore() {
       created_by TEXT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (organization_id, app_id, thread_id));
     CREATE TABLE IF NOT EXISTS app_studio_turns (
       id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, app_id TEXT NOT NULL, thread_id TEXT NOT NULL, status TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
-      started_by TEXT NOT NULL, started_at BIGINT NOT NULL, finished_at BIGINT NOT NULL DEFAULT 0, steps_json TEXT NOT NULL DEFAULT '[]', error TEXT NOT NULL DEFAULT '');
+      started_by TEXT NOT NULL, started_at BIGINT NOT NULL, finished_at BIGINT NOT NULL DEFAULT 0, steps_json TEXT NOT NULL DEFAULT '[]', error TEXT NOT NULL DEFAULT '',
+      head_before TEXT NOT NULL DEFAULT '', head_after TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '');
     CREATE INDEX IF NOT EXISTS app_studio_turns_thread ON app_studio_turns(organization_id, app_id, thread_id, started_at);
     CREATE TABLE IF NOT EXISTS app_studio_events (
       id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, app_id TEXT NOT NULL, kind TEXT NOT NULL, actor_kind TEXT NOT NULL, actor_id TEXT NOT NULL,
@@ -64,6 +65,10 @@ export function appStudioStore() {
     CREATE TABLE IF NOT EXISTS app_studio_usage (
       organization_id TEXT NOT NULL, app_id TEXT NOT NULL, day TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, denied INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (organization_id, app_id, day));
+    CREATE TABLE IF NOT EXISTS app_studio_previews (
+      id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, app_id TEXT NOT NULL, commit_id TEXT NOT NULL, surface TEXT NOT NULL, result_json TEXT NOT NULL, image TEXT NOT NULL,
+      created_by TEXT NOT NULL, created_at BIGINT NOT NULL);
+    CREATE INDEX IF NOT EXISTS app_studio_previews_app ON app_studio_previews(organization_id, app_id, created_at);
     CREATE TABLE IF NOT EXISTS app_studio_disclosures (
       organization_id TEXT NOT NULL, user_id TEXT NOT NULL, version TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', accepted_at BIGINT NOT NULL,
       PRIMARY KEY (organization_id, user_id, version));`);
