@@ -32,7 +32,9 @@ async function open(browser,workforce,extra={}){
     const read=async(provider,name)=>provider==='workforce-setup'?{profile,workforces,assignees:[],people:[],...(extra.status||{})}:name==='catalog'?{workforces,services}:{workforce};
     const module=await import('/libraries/guided-experiences/workforce-setup.js');
     window.wide=[];
-    window.handle=module.mount(document.querySelector('#step'),{options:extra.options||{},L:eval(L),esc,read,change(){},syncBack(){},setWide(on){wide.push(on);}});
+    window.handle=module.mount(document.querySelector('#step'),{options:extra.options||{},L:eval(L),esc,read,change(){},syncBack(){},setWide(on){wide.push(on);},
+      // GP-179: what each click asked to bring into view.
+      bringIntoView(node){(window.revealed||=[]).push(node.querySelector('[data-gxw-newform]')?'new form':node.matches('[data-gxw-menu]')?'menu':node.matches('.gxw-suggest')?'specialties':node.matches('.gxw-piece')?'piece rate':node.matches('[data-gxw-squares-part]')?'squares':node.matches('[data-gxw-extra]')?'extra':node.className);}});
   },{L,workforce,extra});
   return {page,errors};
 }
@@ -462,6 +464,59 @@ test('one rate for every square carries over, and a saved piece rate comes back 
     await card.locator('[data-gxw-squares="one"]').click();
     assert.equal(await card.locator('[data-gxw-range] input').inputValue(),'70');
     assert.equal(await card.locator('[data-gxw-extra]').count(),1,'the bonus stays');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+// GP-179: a click that opens something (a dropdown, the new person's form, Other's search, a row's specialties, a piece
+// rate, something paid on top) asks the setup to bring it into view (ctx.bringIntoView, guided-setup.js scrolls the step to
+// it); a click that opens nothing, or closes something, asks for nothing, so the step stays where it was scrolled.
+test('what a click opens is brought into view; a click that opens nothing moves nothing',async()=>{
+  const browser=await launch();
+  try{
+    const {page,errors}=await open(browser,'crews',{options,status:{people,can:{add_people:true,invite:false},measurements:roofMeasurements,pitch_bands:pitchBands}});
+    await page.locator('[data-gxw-page="count"]').waitFor();
+    await page.locator('[data-gxw-next]').click();
+    const card=page.locator('.gxw-card').first();
+    await card.waitFor();
+    const asked=async()=>{const value=await page.evaluate(()=>window.revealed||[]);await page.evaluate(()=>{window.revealed=[];});return value;};
+    await asked();
+    await card.locator('[data-gxw-pick]').click();
+    assert.deepEqual(await asked(),['menu'],'Add someone: its dropdown');
+    await card.locator('[data-gxw-newperson]').click();
+    assert.deepEqual(await asked(),['new form'],'New crew member: its form');
+    await card.locator('[data-gxw-newcancel]').click();
+    assert.deepEqual(await asked(),['menu'],'Cancel: back to the dropdown');
+    await card.locator('[data-gxw-member="ana"]').click();
+    assert.deepEqual(await asked(),[],'picking someone closes it: nothing to show');
+    await card.locator('[data-gxw-other]').click();
+    assert.deepEqual(await asked(),['menu'],'Other: its search');
+    await card.locator('[data-gxw-other]').click();
+    assert.deepEqual(await asked(),[],'Other again closes it');
+    await card.locator('[data-gxw-service="roof_replacement"]').click();
+    await card.locator('[data-gxw-service="roof_replacement"]').click();
+    assert.deepEqual(await asked(),[],'ticking a service opens nothing');
+    await card.locator('[data-gxw-kinds="roof_replacement"] [data-gxw-kinds-open]').click();
+    assert.deepEqual(await asked(),['specialties'],'+ Specialties: its suggestions');
+    await card.locator('[data-gxw-kinds="roof_replacement"] [data-gxw-kinds-open]').click();
+    assert.deepEqual(await asked(),[],'Done closes them');
+    await card.locator('[data-gxw-pick]').click(); await asked();
+    await card.locator('.gxw-sec>h4').first().click();
+    assert.equal(await card.locator('[data-gxw-menu]').count(),0,'a click outside closes the dropdown');
+    assert.deepEqual(await asked(),[],'and shows nothing');
+    // Pay: a piece rate opens its items, and something added on top is its new line.
+    await page.locator('[data-gxw-page="work"] [data-gxw-next]').click();
+    const pay=page.locator('[data-gxw-page="pay"] .gxw-card').first();
+    await pay.waitFor();
+    await pay.locator('[data-gxw-method="hourly"]').click(); await asked();
+    await pay.locator('[data-gxw-method="per_measurement"]').click();
+    assert.deepEqual(await asked(),['piece rate']);
+    await pay.locator('[data-gxw-squares="one"]').click();
+    assert.deepEqual(await asked(),['squares']);
+    await pay.locator('[data-gxw-add]').selectOption('bonus');
+    assert.deepEqual(await asked(),['extra']);
+    await pay.locator('[data-gxw-method="hourly"]').click();
+    assert.deepEqual(await asked(),[],'hourly is one rate box: nothing opened');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
