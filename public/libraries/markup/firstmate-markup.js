@@ -434,8 +434,6 @@
       .fmv-title-icon{width:32px;height:32px;flex:none;border-radius:10px;display:grid;place-items:center;font-size:14px;color:var(--fmv-icon,var(--fmv-accent));background:color-mix(in srgb,var(--fmv-icon,var(--fmv-accent)) 12%,#fff)}
       .fm-photo-title{min-width:0;flex:1}
       .fm-photo-title strong{display:block;font-size:14px;font-weight:700;line-height:1.25;color:var(--fmv-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .fm-photo-title span{display:block;margin-top:2px;font-size:12px;line-height:1.2;color:var(--fmv-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .fm-photo-title span:empty{display:none}
       .fm-photo-actions{display:flex;align-items:center;gap:4px;flex:none;pointer-events:auto}
       .fm-photo-actions-wrap{position:relative}
       .fm-photo-iconbtn{pointer-events:auto;width:36px;height:36px;flex:none;border:0;border-radius:10px;background:transparent;color:#475467;display:inline-flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer;transition:background .15s ease,color .15s ease,transform .15s ease}
@@ -540,8 +538,9 @@
       .fm-photo-user-row.is-source .fm-photo-avatar{border-radius:10px;font-size:14px;color:var(--fmv-icon,var(--fmv-accent));background:color-mix(in srgb,var(--fmv-icon,var(--fmv-accent)) 12%,#fff)}
       .fmv-who{min-width:0}.fmv-who strong{display:block;font-size:13px;font-weight:650;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .fmv-who>span{display:block;margin-top:1px;font-size:12px;line-height:1.3;color:var(--fmv-muted)}
-      .fmv-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
-      .fmv-chips:empty{display:none}
+      .fmv-pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px}
+      .fmv-pills:not(:has(.fmv-chip,.fm-photo-tag,.fm-photo-tag-editor)){display:none}
+      .fmv-pills>.fmv-chips,.fmv-pills>.fm-photo-tags{display:contents}
       .fmv-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:#f2f4f7;color:#344054;font-size:11.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
       .fmv-chip i{font-size:11px;color:#98a2b3}
       .fm-photo-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
@@ -734,7 +733,7 @@
       .fm-photo-modal.is-phone .fm-photo-top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:12px;right:8px;height:auto;padding:0;gap:8px;background:transparent;border:0;transition:opacity .2s ease,transform .24s ease}
       .fm-photo-modal.is-phone .fmv-title-icon,.fm-photo-modal.is-phone .fmv-sep{display:none}
       .fm-photo-modal.is-phone .fm-photo-title{color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.6)}
-      .fm-photo-modal.is-phone .fm-photo-title strong{color:#fff;font-size:14px}.fm-photo-modal.is-phone .fm-photo-title span{color:rgba(255,255,255,.76);font-size:11px}
+      .fm-photo-modal.is-phone .fm-photo-title strong{color:#fff;font-size:14px}
       .fm-photo-modal.is-phone .fm-photo-iconbtn{width:40px;height:40px;border-radius:999px;color:#fff;background:var(--fmv-glass);border:1px solid var(--fmv-glass-line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
       .fm-photo-modal.is-phone .fm-photo-iconbtn:hover{background:var(--fmv-glass-hover)}
       .fm-photo-modal.is-phone.flat-active .fm-photo-top{position:relative;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px 12px;background:#0b0d12}
@@ -2219,8 +2218,6 @@
       }
       const title = this.el.querySelector('[data-photo-title]');
       if (title) title.textContent = this.title || (this.collectionNoun.charAt(0).toUpperCase() + this.collectionNoun.slice(1));
-      const sub = this.el.querySelector('[data-photo-sub]');
-      if (sub) sub.textContent = '';
       const icon = this.el.querySelector('[data-media-title-icon]');
       if (icon) { icon.innerHTML = `<i class="fas ${this.itemNoun === 'photo' ? 'fa-images' : 'fa-folder-open'}"></i>`; icon.style.removeProperty('--fmv-icon'); }
       const pager = this.el.querySelector('[data-media-pager]');
@@ -2247,10 +2244,6 @@
         const pencil = this.el.querySelector('[data-photo-side-rename]');
         if (pencil) pencil.hidden = !renameable;
       }
-      const up = uploader(photo);
-      const position = this.photos.length > 1 ? ((v0,v1,v2) => globalThis.PlatformLanguage?.text("markup","m_viewer_position",`${v0} ${v1} of ${v2}`,{v0,v1,v2}) ?? `${v0} ${v1} of ${v2}`)(kindLabel(kind, photo), this.index + 1, this.photos.length) : kindLabel(kind, photo);
-      const sub = this.el.querySelector('[data-photo-sub]');
-      if (sub) sub.textContent = [position, up.at ? formatDateTime(up.at) : ''].filter(Boolean).join(' · ');
       const icon = this.el.querySelector('[data-media-title-icon]');
       if (icon) {
         icon.innerHTML = `<i class="fas ${faIcon(photo.icon || photo.__document?.icon, kindIcon(kind))}"></i>`;
@@ -2264,7 +2257,9 @@
       const projectLink = this.el.querySelector('[data-photo-project]');
       if (projectLink) {
         const label = cleanText(project.title || project.address);
-        projectLink.hidden = !label;
+        // Opened inside a project, its window already names it: the row is only a way to another project (GP-215).
+        const inProject = !!cleanText(this.project?.id || this.project?.title || this.project?.address);
+        projectLink.hidden = !label || (!this.projectLinkEnabled && inProject);
         const span = projectLink.querySelector('span');
         if (span) span.textContent = label;
       }
@@ -2806,11 +2801,12 @@
           <div class="fmv-main">
             <div class="fm-photo-top" data-photo-top>
               <span class="fmv-title-icon" data-media-title-icon aria-hidden="true"><i class="fas fa-image"></i></span>
-              <div class="fm-photo-title"><strong data-photo-title></strong><span data-photo-sub></span></div>
+              <div class="fm-photo-title"><strong data-photo-title></strong></div>
               <div class="fm-photo-actions">
                 <div class="fmv-toolbar" data-media-toolbar></div><span class="fmv-sep" aria-hidden="true"></span>
                 <div class="fmv-pager" data-media-pager hidden><button type="button" data-media-prev aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_previous","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button><span data-photo-counter></span><button type="button" data-media-next aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_next","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button></div>
                 <button type="button" class="fm-photo-iconbtn" data-media-strip-toggle aria-pressed="true" title="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_filmstrip","Show filmstrip") ?? "Show filmstrip")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_filmstrip","Show filmstrip") ?? "Show filmstrip")}"><i class="fas fa-film"></i></button>
+                <button type="button" class="fm-photo-iconbtn" data-media-info aria-pressed="true" title="${(globalThis.PlatformLanguage?.htmlText("markup","m_mobile_details_label","Details and comments") ?? "Details and comments")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_mobile_details_label","Details and comments") ?? "Details and comments")}"><i class="far fa-comment-dots"></i></button>
                 <div class="fm-photo-actions-wrap">
                   <button type="button" class="fm-photo-iconbtn" data-photo-actions aria-haspopup="menu" aria-expanded="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_fd0f574164b88e","Item actions") ?? "Item actions")}"><i class="fas fa-ellipsis"></i></button>
                   <div class="fm-photo-actions-menu" data-photo-actions-menu role="menu">
@@ -2821,7 +2817,6 @@
                     <button type="button" class="danger" data-photo-delete><i class="fas fa-trash"></i>${(globalThis.PlatformLanguage?.htmlText("markup","m_90e27d705bee80"," Delete") ?? " Delete")}</button>
                   </div>
                 </div>
-                <button type="button" class="fm-photo-iconbtn" data-media-info aria-pressed="true" title="${(globalThis.PlatformLanguage?.htmlText("markup","m_mobile_details_label","Details and comments") ?? "Details and comments")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_mobile_details_label","Details and comments") ?? "Details and comments")}"><i class="far fa-comment-dots"></i></button>
                 ${this.inline ? '' : `<button type="button" class="fm-photo-iconbtn" data-photo-close aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_53279632ecc960","Close viewer") ?? "Close viewer")}"><i class="fas fa-times"></i></button>`}
               </div>
             </div>
@@ -2851,8 +2846,7 @@
               <div class="fmv-side-title"><h3 data-photo-side-title></h3><button type="button" class="fmv-rename-btn" data-photo-side-rename hidden aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_e32e6dab52dcf9","Rename") ?? "Rename")}"><i class="fas fa-pen"></i></button></div>
               ${this.projectLinkEnabled ? `<button type="button" class="fm-photo-project-link" data-photo-project><i class="fas fa-folder-open"></i><span>${sideTitle}</span></button>` : `<div class="fm-photo-project-link is-static" data-photo-project><i class="fas fa-folder"></i><span>${sideTitle}</span></div>`}
               <button type="button" class="fm-photo-user-row" data-photo-user-open><span class="fm-photo-avatar" data-photo-avatar></span><span class="fmv-who"><strong data-photo-uploader></strong><span data-photo-uploaded></span></span></button>
-              <div class="fmv-chips" data-media-chips></div>
-              <div class="fm-photo-tags" data-photo-tags></div>
+              <div class="fmv-pills"><div class="fmv-chips" data-media-chips></div><div class="fm-photo-tags" data-photo-tags></div></div>
               <div class="fmv-note" data-media-note hidden></div>
               <div class="fm-photo-indicators" data-photo-indicators></div>
               <div class="fmv-details-extra" data-media-details hidden></div>
