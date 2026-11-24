@@ -1155,7 +1155,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'operations-path': { path: './operations-setup.js?v=20261123-places', fill: false },
     'operations-document': { path: './operations-setup.js?v=20261123-places', fill: true },
     'operations-ready': { path: './operations-setup.js?v=20261123-places', fill: true },
-    'comms-setup': { path: './comms-setup.js?v=20261123-places' },
+    'comms-setup': { path: './comms-setup.js?v=20261124-gp186' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp178' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
     'workforce-setup': { path: './workforce-setup.js?v=20261124-gp179' },
