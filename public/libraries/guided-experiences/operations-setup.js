@@ -190,7 +190,7 @@ function documentWidget(el,ctx){
         pieceCatalog:async()=>prepared.piece_catalog||prepared.pieces||[],
         measurementKeysForSelection:async selection=>[...new Set(array(selection).flatMap(piece=>array(fields[piece.template_id||piece.id]).map(field=>typeof field==='string'?field:field.key||field.id)))],
         projectMeasurements:()=>loadOperationsMeasurements(env),
-        generateScopeItems:async(selection,measurements)=>array((await env.invoke('operations.scope.generate',{selection,measurements})).items),
+        generateScopeItems:async(selection,measurements)=>array((await env.invoke('operations.scope.generate',{selection,measurements,document_id:documentRecord.id})).items),
         scopeCandidates:async(templateId,group,measurements)=>{const result=await window.PlatformAPI.publication.invoke(env.orgId,'pricebook.scope.candidates',{scope:'organization',organizationId:env.orgId},{templateId,group,measurements});return array(result.value);}
       }
     });

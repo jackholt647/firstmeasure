@@ -593,6 +593,12 @@
     return { validate: () => requiredError(ctx) };
   });
 
+  /** A line only staff turn on or off (a scope of work's, GP-196): never offered to the customer. */
+  function staffToggle(item){
+    const sel = obj(obj(item).selection);
+    return sel.customer_visible === false && !arr(sel.selectable_by).includes('customer');
+  }
+
   function collectScopeChoiceGroups(scopeItems){
     const groups = new Map();
     const optionals = [];
@@ -605,7 +611,7 @@
           if (cleanText(g.id)) groupTitles.set(cleanText(g.id), { title: choiceGroupTitle(firstNonEmpty(g.title, g.label), g.id), behavior: cleanText(g.behavior) || 'single' });
         }
         const sel = obj(item.selection);
-        const customer = true;
+        const customer = !staffToggle(item);
         if (customer && cleanText(sel.mode) === 'choice' && cleanText(sel.group_id)) {
           const gid = cleanText(sel.group_id);
           if (!groups.has(gid)) groups.set(gid, []);
@@ -2202,7 +2208,8 @@
     };
     const isOptional = (item) => cleanText(obj(item.selection).mode) === 'optional';
     // Alternatives and optional lines left on the estimate are the customer's to pick; to send one, remove the others.
-    const customerPicks = () => true;
+    // A scope of work's are staff toggles (GP-196).
+    const customerPicks = (item) => !staffToggle(item);
     const groupTitle = (groupId, options) => choiceGroupTitle(obj(obj(arr(options)[0]).selection).group_title, groupId);
     /** How many decisions the customer is offered (choice groups + optional
      *  lines); later steps show the customer's choosing step only when > 0. */
@@ -2621,7 +2628,7 @@
         <div class="fmdw-lir-row ${on ? '' : 'off'} ${control ? 'pick' : ''}" data-fmdw-lir="${esc(item.id)}">
           ${control ? `<span class="fmdw-lir-pick">${control}</span>` : ''}
           <div class="fmdw-lir-name">
-            <span class="fmdw-lir-name-line">${foldHtml(item)}${attachThumbHtml(item)}${nameHtml(item, 'Line item')}${foldCountHtml(item)}${modifierBadges(item)}${pick === 'optional' ? `<span class="fmdw-li-flag optional">Optional</span>` : ''}${variantChipHtml(item)}</span>
+            <span class="fmdw-lir-name-line">${foldHtml(item)}${attachThumbHtml(item)}${nameHtml(item, 'Line item')}${foldCountHtml(item)}${modifierBadges(item)}${pick === 'optional' && customerPicks(item) ? `<span class="fmdw-li-flag optional">Optional</span>` : ''}${variantChipHtml(item)}</span>
             ${descHtml(item)}
           </div>
           <div class="fmdw-lir-nums">
