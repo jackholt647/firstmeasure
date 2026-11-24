@@ -7,7 +7,7 @@
 (function(){
   'use strict';
   const root = window;
-  const VERSION = '20261027-1';
+  const VERSION = '20261124-gp214';
   const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/';
   const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
   const config = {
@@ -144,102 +144,12 @@
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  // ---- Markup rasterising for download (ported from renderPhotoWithMarkupBlob in firstmate-markup.js) ----
-  function arrowParts(item){
-    const x1 = Number(item.x1 || 0), y1 = Number(item.y1 || 0), x2 = Number(item.x2 || 0), y2 = Number(item.y2 || 0);
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    const len = 0.035;
-    const a = Math.PI / 7;
-    return {
-      shaft: { x1, y1, x2, y2 },
-      left: { x1: x2, y1: y2, x2: x2 - Math.cos(angle - a) * len, y2: y2 - Math.sin(angle - a) * len },
-      right: { x1: x2, y1: y2, x2: x2 - Math.cos(angle + a) * len, y2: y2 - Math.sin(angle + a) * len }
-    };
-  }
-  function wrapLines(ctx, text, maxWidth){
-    const out = [];
-    String(text || '').replace(/\r/g, '').replace(/ /g, ' ').split('\n').forEach((line) => {
-      let current = '';
-      line.split(/\s+/).forEach((word) => {
-        const test = current ? `${current} ${word}` : word;
-        if (current && ctx.measureText(test).width > maxWidth) { out.push(current); current = word; }
-        else current = test;
-      });
-      out.push(current);
-    });
-    return out.length ? out : [''];
-  }
-  async function markupPng(items, width, height){
+  // ---- Markup rasterising for download: FirstMateMarkup.drawMarkupItems draws it as the layer shows it ----
+  async function markupPng(Markup, items, width, height){
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width));
     canvas.height = Math.max(1, Math.round(height));
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const strokeScale = Math.max(1, Math.sqrt(W * H) / 100);
-    (Array.isArray(items) ? items : []).forEach((item) => {
-      if (!item) return;
-      ctx.save();
-      ctx.strokeStyle = item.color || '#111';
-      ctx.fillStyle = item.color || '#111';
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      if (item.type === 'stroke') {
-        const points = Array.isArray(item.points) ? item.points : [];
-        ctx.lineWidth = Math.max(1, Number(item.size || 2.2) * strokeScale);
-        if (points.length === 1) {
-          ctx.beginPath();
-          ctx.arc(Number(points[0].x || 0) * W, Number(points[0].y || 0) * H, ctx.lineWidth / 2, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (points.length > 1) {
-          ctx.beginPath();
-          points.forEach((point, index) => {
-            const x = Number(point.x || 0) * W;
-            const y = Number(point.y || 0) * H;
-            if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-          });
-          ctx.stroke();
-        }
-      } else if (item.type === 'arrow') {
-        ctx.lineWidth = Math.max(1, Number(item.size || 2.8) * strokeScale);
-        Object.values(arrowParts(item)).forEach((part) => {
-          ctx.beginPath();
-          ctx.moveTo(part.x1 * W, part.y1 * H);
-          ctx.lineTo(part.x2 * W, part.y2 * H);
-          ctx.stroke();
-        });
-      } else if (item.type === 'text' && String(item.text || '').trim()) {
-        const x = Number(item.x || 0) * W;
-        const y = Number(item.y || 0) * H;
-        const width = Number(item.width || 0.24) * W;
-        const height = Number(item.height || 0.07) * H;
-        // The box on screen is lines × 1.2 em plus 0.7 em of padding; solve for the font size,
-        // then again with the wrapped line count so the text fills the box as it did on screen.
-        let lines = String(item.text || '').split('\n').length || 1;
-        let fontSize = Math.max(6, height / (lines * 1.2 + 0.7));
-        let wrapped = [];
-        for (let i = 0; i < 3; i += 1) {
-          ctx.font = `700 ${fontSize}px Arial, sans-serif`;
-          wrapped = wrapLines(ctx, item.text, Math.max(10, width - fontSize * 0.9));
-          if (wrapped.length <= lines) break;
-          lines = wrapped.length;
-          fontSize = Math.max(6, height / (lines * 1.2 + 0.7));
-        }
-        const radius = Math.min(8 * (W / MARKUP_REF_WIDTH), height / 2, width / 2);
-        ctx.fillStyle = 'rgba(255,255,255,.72)';
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(x, y, width, height, radius); else ctx.rect(x, y, width, height);
-        ctx.fill();
-        ctx.fillStyle = item.color || '#111';
-        ctx.textBaseline = 'top';
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, y, width, height);
-        ctx.clip();
-        wrapped.forEach((line, index) => ctx.fillText(line || ' ', x + fontSize * 0.45, y + fontSize * 0.35 + index * fontSize * 1.2));
-        ctx.restore();
-      }
-      ctx.restore();
-    });
+    Markup.drawMarkupItems(canvas.getContext('2d'), items, canvas.width, canvas.height, { refWidth: MARKUP_REF_WIDTH });
     const blob = await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not draw markup.'))), 'image/png'));
     canvas.width = canvas.height = 0;
     return new Uint8Array(await blob.arrayBuffer());
@@ -278,22 +188,11 @@
 .fm-pdf .textLayer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
 .fm-pdf-markup{position:absolute;inset:0;z-index:3;pointer-events:none}
 .fm-pdf-markup>.r-proposal-markupdock{display:none!important}
-.fm-pdf .fm-photo-markup-layer{position:absolute;inset:0;z-index:1;pointer-events:none}
+.fm-pdf .fm-photo-markup-layer{position:absolute;inset:0;z-index:1;pointer-events:none;--fm-markup-accent:var(--fm-pdf-accent)}
 .fm-pdf.markup-on .fm-photo-markup-layer{pointer-events:auto;cursor:crosshair;touch-action:none}
 .fm-pdf.markup-on.tool-text .fm-photo-markup-layer{cursor:text}
 .fm-pdf.markup-on.tool-eraser .fm-photo-markup-layer{cursor:cell}
-.fm-pdf .fm-photo-markup-layer svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
-.fm-pdf .fm-photo-markup-path{fill:none;stroke:#111;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.fm-pdf .fm-photo-markup-arrow{fill:none;stroke-linecap:round}
-.fm-pdf .fm-photo-markup-text{position:absolute;min-width:40px;min-height:20px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.72);color:#111;font-weight:700;line-height:1.2;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere;word-break:normal;box-shadow:0 4px 14px rgba(15,23,42,.08);outline:0;cursor:text}
-.fm-pdf .fm-photo-markup-text:focus{box-shadow:0 0 0 3px var(--fm-pdf-ring),0 4px 14px rgba(15,23,42,.08)}
-.fm-pdf .fm-photo-markup-handle,.fm-pdf .fm-photo-markup-text-size{position:absolute;width:21px;height:21px;background:#fff;border:2px solid var(--fm-pdf-accent);box-shadow:0 5px 12px rgba(15,23,42,.16);display:none;z-index:2;opacity:.55;transition:opacity .14s ease}
-.fm-pdf .fm-photo-markup-handle{border-radius:999px;transform:translate(-50%,-50%);cursor:grab}
-.fm-pdf .fm-photo-markup-text-size{border-radius:5px;cursor:nwse-resize}
-.fm-pdf .fm-photo-markup-handle:hover,.fm-pdf .fm-photo-markup-text-size:hover{opacity:1}
-.fm-pdf .fm-photo-markup-text-delete{position:absolute;z-index:3;width:21px;height:21px;padding:0;border-radius:999px;border:1px solid rgba(15,23,42,.14);background:#fff;color:var(--fm-pdf-icon);font:700 15px/19px Arial,sans-serif;text-align:center;cursor:pointer;box-shadow:0 4px 10px rgba(15,23,42,.14);display:none}
-.fm-pdf .fm-photo-markup-text-delete:hover{color:#d92d20;border-color:#fda29b}
-.fm-pdf.markup-on .fm-photo-markup-handle,.fm-pdf.markup-on .fm-photo-markup-text-size,.fm-pdf.markup-on .fm-photo-markup-text-delete{display:block}
+/* Text boxes, their controls and handles are styled by FirstMateMarkup itself (its fm-markup-layer-style). */
 
 .fm-pdf-toolbar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:var(--fm-pdf-glass);border:1px solid var(--fm-pdf-line);box-shadow:var(--fm-pdf-shadow);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);white-space:nowrap;transform:translateX(-50%);transition:opacity .24s ease,transform .34s var(--fm-pdf-ease)}
 .fm-pdf.is-loading .fm-pdf-toolbar,.fm-pdf.is-error .fm-pdf-toolbar{opacity:0;transform:translate(-50%,18px);pointer-events:none}
@@ -340,6 +239,7 @@
 .fm-pdf-thumb-card{position:relative;display:block;width:${THUMB_WIDTH}px;background:#fff;border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px rgba(15,23,42,.08),0 2px 6px rgba(16,24,40,.07);transition:box-shadow .2s ease,transform .2s var(--fm-pdf-ease)}
 .fm-pdf-thumb-card canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .3s ease}
 .fm-pdf-thumb.is-drawn .fm-pdf-thumb-card canvas{opacity:1}
+.fm-pdf-thumb-card canvas.fm-pdf-thumb-ink{background:none;pointer-events:none}
 .fm-pdf-thumb:hover .fm-pdf-thumb-card{transform:translateY(-2px);box-shadow:0 0 0 1px rgba(15,23,42,.1),0 8px 18px -6px rgba(16,24,40,.2)}
 .fm-pdf-thumb.is-current .fm-pdf-thumb-card{box-shadow:0 0 0 2px var(--fm-pdf-accent),0 8px 20px -8px var(--fm-pdf-ring)}
 .fm-pdf-thumb-num{min-width:24px;padding:2px 7px;border-radius:999px;text-align:center;transition:background .2s ease,color .2s ease}
@@ -571,6 +471,7 @@
       this.on(this.scroll, 'scroll', () => this.onScroll(), { passive: true });
       this.on(this.scroll, 'wheel', (e) => this.onWheel(e), { passive: false });
       this.on(this.scroll, 'pointerdown', (e) => this.onPointerDownCapture(e), true);
+      this.on(this.scroll, 'pointerover', (e) => this.onPointerOver(e));
       this.on(this.scroll, 'pointermove', (e) => this.onPointerMoveCapture(e), true);
       this.on(root, 'pointerup', (e) => this.onPointerEnd(e), true);
       this.on(root, 'pointercancel', (e) => this.onPointerEnd(e), true);
@@ -1159,6 +1060,20 @@
       ctx.drawImage(p.canvas, 0, 0, target.width, target.height);
       p.thumbDrawn = true;
       p.thumb.classList.add('is-drawn');
+      this.drawThumbInk(p);
+    }
+
+    // A page's markup over its thumbnail, on its own canvas so it can be redrawn without the page.
+    drawThumbInk(p){
+      if (!p?.thumb || !this.Markup?.drawMarkupItems) return;
+      const card = p.thumb.querySelector('.fm-pdf-thumb-card');
+      let ink = card?.querySelector('.fm-pdf-thumb-ink');
+      if (!card || (!ink && !p.items.length)) return;
+      if (!ink) { ink = document.createElement('canvas'); ink.className = 'fm-pdf-thumb-ink'; card.appendChild(ink); }
+      const dpr = Math.min(2, root.devicePixelRatio || 1);
+      ink.width = Math.round(THUMB_WIDTH * dpr);
+      ink.height = Math.round(THUMB_WIDTH * dpr * p.h / p.w);
+      this.Markup.drawMarkupItems(ink.getContext('2d'), p.items, ink.width, ink.height, { refWidth: MARKUP_REF_WIDTH });
     }
 
     async drawThumb(p){
@@ -1176,6 +1091,7 @@
         await p.page.render({ canvasContext: target.getContext('2d', { alpha: false }), viewport: vp }).promise;
         p.thumbDrawn = true;
         p.thumb.classList.add('is-drawn');
+        this.drawThumbInk(p);
       } catch (error) {
         if (error?.name !== 'RenderingCancelledException') console.warn(`[FirstMatePdf] thumbnail ${p.n} failed`, error);
       }
@@ -1195,6 +1111,16 @@
       const pageEl = e.target.closest?.('.fm-pdf-page');
       const p = pageEl && this.byEl.get(pageEl);
       if (p?.inst) this.activatePage(p);
+    }
+
+    // While marking up, the page under a mouse takes the markup, so its text boxes show their controls on hover.
+    onPointerOver(e){
+      if (!this.markupActive || e.pointerType === 'touch' || e.buttons) return;
+      const pageEl = e.target.closest?.('.fm-pdf-page');
+      const p = pageEl && this.byEl.get(pageEl);
+      if (!p?.inst || p === this.activePage) return;
+      if (this.activePage?.inst?.layer?.contains?.(document.activeElement)) return;
+      this.activatePage(p);
     }
 
     onPointerMoveCapture(e){
@@ -1417,6 +1343,7 @@
         p.hadItems = p.items.length > 0;
       });
       this.markupLoaded = true;
+      this.pages.forEach((p) => this.drawThumbInk(p));
       this.dock.hidden = !this.canEdit();
       this.renderPalette();
       this.updateColorUi();
@@ -1461,6 +1388,8 @@
       p.items = scaleMarkupItems(cloneItems(items), MARKUP_REF_WIDTH / (p.markupW || p.cw || MARKUP_REF_WIDTH));
       p.touched = true;
       this.lastEdited = p;
+      cancelAnimationFrame(p.inkFrame);
+      p.inkFrame = requestAnimationFrame(() => this.drawThumbInk(p));
       this.scheduleSave();
       this.updateMarkupButtons();
     }
@@ -1651,6 +1580,8 @@
       const marked = withMarkup ? this.pages.filter((p) => p.items.length) : [];
       if (!marked.length) return new Blob([bytes], { type: 'application/pdf' });
       const PDFLib = await loadScript(config.pdfLibSrc, 'PDFLib');
+      const Markup = this.Markup?.drawMarkupItems ? this.Markup : await loadMarkupLib();
+      await Markup.markupFontsReady?.();
       let doc;
       try { doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
       catch (error) {
@@ -1668,7 +1599,7 @@
         const visW = rot % 180 ? box.height : box.width;
         const visH = rot % 180 ? box.width : box.height;
         const k = Math.min(2, 4096 / Math.max(visW, visH));
-        const png = await doc.embedPng(await markupPng(p.items, visW * k, visH * k));
+        const png = await doc.embedPng(await markupPng(Markup, p.items, visW * k, visH * k));
         // The markup was drawn over the page as it is shown (after /Rotate); place it in the
         // page's own unrotated space so it lands on the same spot.
         const origin = {

@@ -254,16 +254,22 @@ test('Documents shows delivered roof PDFs and XML once, defaults to loose tiles,
   } finally { await browser.close(); }
 });
 
+// A real one-page PDF, so covers exercise pdf.js rather than a canvas stand-in.
+function onePagePdf(){
+  let pdf='%PDF-1.4\n';const offsets=[0];
+  const stream='BT /F1 30 Tf 45 700 Td (Roof Measurement Report) Tj 0 -55 Td /F1 14 Tf (2205 Mimosa Place) Tj ET';
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
+  objects.forEach((body,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=`${i+1} 0 obj\n${body}\nendobj\n`;});
+  const xref=Buffer.byteLength(pdf);pdf+=`xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return pdf;
+}
+
 for (const device of [DESKTOP,PHONE]) test(`document covers use PDF page one, module pages and a consistent icon fallback on ${device===PHONE?'phone':'desktop'}`, async () => {
   const browser=await launch();
   try {
     const {page,errors}=await pageFor(browser,device);
     // A real one-page PDF exercises pdf.js rather than a canvas stand-in.
-    let pdf='%PDF-1.4\n';const offsets=[0];
-    const stream='BT /F1 30 Tf 45 700 Td (Roof Measurement Report) Tj 0 -55 Td /F1 14 Tf (2205 Mimosa Place) Tj ET';
-    const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
-    objects.forEach((body,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=`${i+1} 0 obj\n${body}\nendobj\n`;});
-    const xref=Buffer.byteLength(pdf);pdf+=`xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    const pdf=onePagePdf();
     await page.route('http://docs.test/cover.pdf',route=>route.fulfill({contentType:'application/pdf',body:pdf}));
     await mountDocsTab(page);
     await page.evaluate(async()=>{
@@ -307,6 +313,37 @@ for (const device of [DESKTOP,PHONE]) test(`document covers use PDF page one, mo
     await page.setViewportSize(device.viewport);
     assert.deepEqual(errors,[]);
     if(process.env.DOC_COVERS_SHOT){await page.addStyleTag({url:'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css'});await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:process.env.DOC_COVERS_SHOT.replace('.png',device===PHONE?'-phone.png':'-desktop.png')});}
+  } finally {await browser.close();}
+});
+
+test('a PDF cover shows the markup drawn on its first page and redraws when the markup is saved (GP-214)', async () => {
+  const browser=await launch();
+  try {
+    const {page,errors}=await pageFor(browser,DESKTOP);
+    await page.route('http://docs.test/cover.pdf',route=>route.fulfill({contentType:'application/pdf',body:onePagePdf()}));
+    await mountDocsTab(page);
+    await page.addScriptTag({ url: '/libraries/markup/firstmate-markup.js' });
+    await page.evaluate(()=>{
+      window.markupReads=[];
+      const stroke={id:'s1',type:'stroke',color:'#d93025',size:6,points:[{x:.1,y:.3},{x:.9,y:.3}]};
+      window.PlatformAPI.projectDocumentMarkup={get:async(org,project,key)=>{markupReads.push([org,project,key]);return {ok:true,layer:{doc_key:key,data:{schema:1,pages:{1:[stroke]}},revision:1}};},save:async()=>({ok:true})};
+      window.PlatformAPI.projectDocuments.list=async()=>({documents:[{id:'pdf',title:'Roof Measurement Report',document_type:'roof_report',url:'/cover.pdf'}],uploaded_documents:[]});
+      window.Portal.ProjectDocsTab.mount({panelRoot:document.querySelector('#tab'),active:true,host:{getProject:()=>({id:'covers'}),projectOrgId:()=> 'org'}});
+    });
+    await page.locator('[data-doc-preview-id="pdf"] canvas').waitFor({timeout:20000});
+    // Red along the stroke's row (30% down the page) only while the markup is there.
+    const redAtStroke=()=>page.locator('[data-doc-preview-id="pdf"] canvas').evaluate((canvas)=>{
+      const y=Math.round(canvas.height*.3),data=canvas.getContext('2d').getImageData(0,y-2,canvas.width,5).data;
+      let red=0;for(let i=0;i<data.length;i+=4)if(data[i]>180&&data[i+1]<90&&data[i+2]<90)red+=1;return red;
+    });
+    await page.waitForFunction(()=>{const c=document.querySelector('[data-doc-preview-id="pdf"] canvas');if(!c)return false;const d=c.getContext('2d').getImageData(0,Math.round(c.height*.3),c.width,1).data;for(let i=0;i<d.length;i+=4)if(d[i]>180&&d[i+1]<90)return true;return false;},null,{timeout:10000});
+    assert.ok(await redAtStroke()>50);
+    assert.equal((await page.evaluate(()=>markupReads))[0].slice(0,2).join('|'),'org|covers');
+    // Saving from the viewer announces the pages; the cover redraws from them without reading again.
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('fm:document-markup-saved',{detail:{id:'pdf',pages:{}}})));
+    await page.waitForFunction(()=>{const c=document.querySelector('[data-doc-preview-id="pdf"] canvas');const d=c.getContext('2d').getImageData(0,Math.round(c.height*.3),c.width,1).data;for(let i=0;i<d.length;i+=4)if(d[i]>180&&d[i+1]<90)return false;return true;});
+    assert.equal(await redAtStroke(),0);
+    assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 });
 

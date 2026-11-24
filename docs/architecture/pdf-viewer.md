@@ -90,8 +90,14 @@ one dock of the viewer drives them all. The viewer relies on these members of
 `.fm-photo-markup-handle`, `.fm-photo-markup-text-size`,
 `.fm-photo-markup-text-delete` and `.r-proposal-markupdock`.
 
-- Only the page last pressed is `active`, so the instance's own ctrl+Z acts on
-  that page; the dock's undo and redo act on the page last edited, and "clear
+- Text boxes, their handles, delete button and formatting bar are styled by
+  `firstmate-markup.js` itself (the `fm-markup-layer-style` sheet it adds to its
+  document, shown while the layer is `.is-active`); the viewer only places the
+  layer, sets its cursor and passes its accent as `--fm-markup-accent`. Do not
+  style those controls here, and do not write rules for every `svg` in the layer
+  (the formatting bar's icons are svgs too; GP-214).
+- Only the page last pressed, or under the mouse while marking up, is `active`,
+  so the instance's own ctrl+Z acts on that page; the dock's undo and redo act on the page last edited, and "clear
   page" on the page in view.
 - A second finger cancels the stroke the first one started; two fingers pan
   and pinch, the wheel scrolls.
@@ -100,16 +106,19 @@ one dock of the viewer drives them all. The viewer relies on these members of
   relative to a page 1000 px wide and rescales the instance's items and undo
   history when the page's width changes, so text keeps its size on the page.
 - A download with markup rasterises each marked page's items to a transparent
-  PNG (the drawing of `renderPhotoWithMarkupBlob`: strokes, arrows through
-  `arrowParts`, text boxes) at twice the page's point size and draws it over
-  the page with pdf-lib, accounting for the page's `/Rotate`.
+  PNG with `FirstMateMarkup.drawMarkupItems` (the same drawing as a photo
+  download: strokes, arrows, text boxes at their font size, weight and style in
+  the markup font) at twice the page's point size and draws it over the page
+  with pdf-lib, accounting for the page's `/Rotate`.
+- A page's thumbnail in the rail draws its markup on a second canvas
+  (`.fm-pdf-thumb-ink`), redrawn when the page's markup changes.
 
 ## Limits
 
 - Canvas size is capped, so text at very high zoom (above roughly 300% on a
   large screen) is slightly soft; there is no tiled rendering.
-- Thumbnails do not show markup. Text-box colours from a partial selection are
-  exported in the box's main colour.
+- Text-box colours from a partial selection are exported, and drawn on
+  thumbnails and covers, in the box's main colour.
 - Links, form fields and PDF annotations are not interactive (no annotation
   layer), and there is no search or rotate.
 - `PhotoMarkup` adds a window `pointerup` listener per instance that its

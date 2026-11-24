@@ -50,4 +50,10 @@ where the survivor already has markup for a key, the survivor's stays.
 **Not built.** The merge adapter reads the whole collection for the organization
 ([optimization backlog](../optimization-backlog.md#a-project-merge-reads-every-document-markup-record)).
 
-Tests: `tests/project-document-markup.test.ts`.
+**Covers.** The Docs gallery draws a PDF's cover from its first page and the markup saved on page 1
+(`FirstMateMarkup.loadDocumentMarkupPages`, which reads from the same home the viewer saves to, and
+`drawMarkupItems`). Every save from the viewer dispatches `fm:document-markup-saved` on the window
+(`{ id, documentId, mediaId, pages }`), and an open gallery redraws that cover from it, so closing a document shows
+its markup at once (GP-214).
+
+Tests: `tests/project-document-markup.test.ts`; covers in `tests/documents-mobile-browser.test.mjs`.
