@@ -257,3 +257,38 @@ test('nobody goes: a kind saved with nobody comes back with nobody, and the fini
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
+
+// GP-178: a company that said it has only crews is not offered subcontractors for who goes (on any kind, nor under +),
+// and the finish offers "Set up crews"; the finish's list goes to two columns when one would not fit without scrolling.
+test('only crews: no subcontractors offered, "Set up crews", and the finish in two columns when it is too tall',async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  try{
+    for(const height of [900,520]){
+      const {page,errors}=await open(browser,960,{height});
+      await page.evaluate(async L=>{
+        window.__APP={userOrgId:'org-test'};window.selections={};
+        window.PlatformAPI={publication:{invoke:async()=>({value:{phone:{registration:'approved'},email:{},done:{phone:true,email:false}}})}};
+        const copy=(key,text)=>({key,text});
+        const ids=['roof_installation','roof_repair','gutter_installation','siding_installation','window_installation','solar_installation'];
+        const catalog={kinds:ids.map(id=>({id,label:copy('k_'+id,id.replace('_',' ')),category:'production'})),categories:[{id:'production',label:copy('b','Production')}],
+          attendees:[{id:'me',label:copy('w1','Me')},{id:'sales_team',label:copy('w2','A salesperson')},{id:'crews',label:copy('w3','A crew')},{id:'subcontractors',label:copy('w5','A subcontractor')},{id:'anyone',label:copy('w4','Whoever is free')},{id:'technician',label:copy('w6','A repair technician')}]};
+        const setup={workforce:'crews',attendees:['me','crews','anyone'],kinds:ids.map(id=>({id,label:id,category:'production',reminder:false,on_my_way:false,attendees:id==='roof_repair'?['technician']:['crews'],offered:id==='roof_repair'?['technician','crews','subcontractors','me','sales_team']:['crews','subcontractors','me'],answered:false}))};
+        window.FirstMateGuides={experience:id=>id==='operations.workforce.setup'?{id}:null};
+        const module=await import('/libraries/guided-experiences/appointments-setup.js');
+        window.handle=module.mount(document.querySelector('#step'),{options:{},orgId:'org-test',L:eval(L),esc,read:async(provider,name)=>name==='catalog'?catalog:setup,change:patch=>Object.assign(selections,patch),canBack:()=>false,back(){},syncBack(){},complete:async()=>{}});
+      },L);
+      await page.locator('[data-gxa-kind="roof_installation"]').waitFor();
+      assert.deepEqual(await page.locator('[data-gxa-who]').evaluateAll(nodes=>nodes.map(node=>node.dataset.gxaWho)),['crews','me']);
+      await page.locator('[data-gxa-more]').click();
+      assert.ok(!(await page.locator('[data-gxa-who]').evaluateAll(nodes=>nodes.map(node=>node.dataset.gxaWho))).includes('subcontractors'),'not under + either');
+      await page.getByRole('button',{name:'Continue'}).click();
+      assert.deepEqual(await page.locator('[data-gxa-who]').evaluateAll(nodes=>nodes.map(node=>node.dataset.gxaWho)),['technician','crews','me','sales_team']);
+      for(let at=0;at<5;at++)await page.getByRole('button',{name:'Continue'}).click();
+      await page.locator('[data-gxa-finish]').waitFor();
+      assert.equal((await page.locator('[data-gxa-teams]').innerText()).trim(),'Set up crews');
+      assert.equal(await page.locator('.gxa-rows').getAttribute('data-cols'),height<600?'2':null,height<600?'too tall for one column':'one column fits');
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+  }finally{await browser.close();}
+});
