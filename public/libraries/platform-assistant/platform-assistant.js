@@ -2661,6 +2661,8 @@
     moveTo(container){if(els && els.drawer.parentElement!==container)container.append(els.drawer);},
     destroy, boot, refresh, suspend(){stopVoice();stopRecording(true);},
     openPaymentSetup,
+    // The assistant look (bubbles, welcome, suggestions, composer) for other assistants drawn with the same fma- classes (GP-191).
+    injectStyles: injectCss,
     say: workflowSay,
     post: workflowPost,
     sendWithFiles,
