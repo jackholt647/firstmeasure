@@ -152,6 +152,12 @@ const trigger = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("panel_opened"), panel: id, covering: z.boolean().optional(), once: z.boolean().default(true), when: conditions.optional() }).strict(),
   /** The person closes that panel; with `covering`, only a panel that did (or did not) cover the page while open. */
   z.object({ kind: z.literal("panel_closed"), panel: id, covering: z.boolean().optional(), once: z.boolean().default(true), when: conditions.optional() }).strict(),
+  /**
+   * The page shows a surface inside a tab or window that is not the tab itself (GP-204): the project's report order,
+   * `project.report_order`, announced by its host. A tour with this trigger explains that surface: it plays in place of
+   * the tour it interrupts, and pauses at its step when the surface goes.
+   */
+  z.object({ kind: z.literal("surface_opened"), surface: id, once: z.boolean().default(true), delay_ms: z.number().int().min(0).max(10000).default(400), when: conditions.optional() }).strict(),
   z.object({ kind: z.literal("manual") }).strict()
 ]);
 
@@ -294,7 +300,7 @@ export const faqSchema = z.object({
 }).strict();
 export type TabFaqs = z.infer<typeof faqSchema>;
 
-export const EVENT_TYPES = ["exposure", "start", "step_view", "step_done", "step_skip", "back", "dismiss", "complete", "replay", "question", "faq", "defer", "place"] as const;
+export const EVENT_TYPES = ["exposure", "start", "step_view", "step_done", "step_skip", "back", "dismiss", "complete", "replay", "question", "faq", "defer", "place", "pause"] as const;
 export type GuidedEventType = (typeof EVENT_TYPES)[number];
 export const STATUSES = ["started", "completed", "dismissed"] as const;
 export type GuidedStatus = (typeof STATUSES)[number];

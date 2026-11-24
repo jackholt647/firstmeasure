@@ -1232,3 +1232,167 @@ test('a step with cases says what the case on the page says, and is one dot', as
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-204: a click inside a tour that changes what the page shows within the same tab (Order measurement report turns the
+// window's Overview into the report order) used to leave the tour up over a page it does not explain. The host names
+// the surface it shows; a tour of another surface pauses at its step, the surface's own tour plays in its place, and
+// the paused tour carries on from its step when the surface closes (or, the page gone, the next time it plays).
+const surfacePage = (browser, extra = () => {}) => panelPage(browser, `(${surfaceFixture})();(${extra})();`);
+const surfaceFixture = () => {
+  const text = (key) => ({ key, text: key });
+  const step = (id, targets) => ({ id, targets, placement: 'auto', title: text(id), body: text(id + ' body'), advance: 'next', wait_ms: 1000 });
+  const tour = (id, triggers, steps) => ({ id, version: 1, kind: 'overlay', scope: 'person', title: text(id), replayable: true, variant: { id: 'default' }, triggers, steps, completion: { then: [] } });
+  tours.length = 0;
+  tours.push(tour('project.column_tutorial', [{ kind: 'panel_opened', panel: 'project.details', covering: false, once: true }], [step('Your details', ['#field']), step('Order here', ['#measure']), step('Your tabs', ['#tabs'])]),
+    tour('project.report_order_tutorial', [{ kind: 'surface_opened', surface: 'project.report_order', once: true, delay_ms: 0 }], [step('The address', ['#photos']), step('Check out', ['#bottom'])]));
+  // As the server: a pause keeps the step (progress `place`), and the next start uses it up.
+  window.paused = [];
+  const inner = window.fetch;
+  window.fetch = async (url, options = {}) => {
+    const path = String(url), body = options.body ? JSON.parse(options.body) : {};
+    const id = decodeURIComponent(path.split('/experiences/')[1]?.split('/')[0] || '');
+    if (path.endsWith('/events') && body.type === 'pause') { paused.push(id + '@' + body.step_id); progress[id] = { status: 'started', place: { step: body.step_id, paused: true } }; }
+    if (path.endsWith('/events') && body.type === 'start' && progress[id]?.place) progress[id] = { status: 'started' };
+    return inner(url, options);
+  };
+  const panel = document.getElementById('panel');
+  window.openColumn = () => { panel.hidden = false; dispatchEvent(new CustomEvent('fm:project-panel:opened', { detail: { panel: 'project.details', covers: false, user: false, isOpen: () => true, covering: () => false, element: panel } })); };
+  // As project-request/app.js: Order (the title here) turns the window into the report order, a surface of its tab.
+  window.surface = '';
+  window.showSurface = (name) => {
+    const was = surface; surface = name;
+    if (was) dispatchEvent(new CustomEvent('fm:surface:closed', { detail: { surface: was } }));
+    if (name) dispatchEvent(new CustomEvent('fm:surface:opened', { detail: { surface: name, isOpen: () => surface === name } }));
+  };
+  document.getElementById('field').insertAdjacentHTML('afterend', '<div id="measure" style="height:60px"><button type="button" id="order">Order measurement report</button></div>');
+  document.getElementById('order').addEventListener('click', () => showSurface('project.report_order'));
+};
+
+test('a surface the person opens hands the tour off to its own tour; closing it carries the first on from its step', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await surfacePage(browser);
+    await page.evaluate(() => openColumn());
+    await tourStep(page, 'Your details');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Order here');
+    // The person presses Order through the spotlight, off the tour's script.
+    await page.click('#order');
+    await tourStep(page, 'The address');
+    assert.equal(await page.locator('.gx-pop').count(), 1, 'one tour: the window tour went');
+    assert.deepEqual(await page.evaluate(() => paused), ['project.column_tutorial@Order here']);
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Check out');
+    // The order goes (ordered, or the person went back): its tour pauses and the window tour carries on where it was.
+    await page.evaluate(() => showSurface(''));
+    await tourStep(page, 'Order here');
+    assert.equal(await page.locator('.gx-pop .gx-dots i.on').count(), 1);
+    assert.equal(await page.locator('.gx-pop .gx-dots i').nth(1).getAttribute('class'), 'on', 'on its second step, not from the top');
+    assert.deepEqual(await page.evaluate(() => paused), ['project.column_tutorial@Order here', 'project.report_order_tutorial@Check out']);
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Your tabs');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await page.waitForFunction(() => events.includes('project.column_tutorial:complete'));
+    // The order again: its tour carries on from where it paused.
+    await page.evaluate(() => showSurface('project.report_order'));
+    await tourStep(page, 'Check out');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await page.waitForFunction(() => events.includes('project.report_order_tutorial:complete'));
+    assert.ok(!(await page.evaluate(() => events)).some((entry) => /:dismiss$/.test(entry)), 'nothing was dismissed');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('a surface with no tour of its own ends the tour on screen until the person is back', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await surfacePage(browser, () => { tours.pop(); });
+    await page.evaluate(() => openColumn());
+    await tourStep(page, 'Your details');
+    await page.evaluate(() => showSurface('project.somewhere_else'));
+    await page.waitForFunction(() => !document.querySelector('.gx-pop, .gx-ov'));
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.gx-pop').count(), 0, 'nothing plays over a surface without a tour');
+    await page.evaluate(() => showSurface(''));
+    await tourStep(page, 'Your details');
+    assert.deepEqual(await page.evaluate(() => paused), ['project.column_tutorial@Your details']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('a window tour its trigger starts over another surface waits for its own', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await surfacePage(browser);
+    // The window opens straight into the report order (New › Report): its tour plays, the window's waits.
+    await page.evaluate(() => { showSurface('project.report_order'); openColumn(); });
+    await tourStep(page, 'The address');
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.gx-pop h3', { hasText: 'Your details' }).count(), 0);
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Check out');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await page.waitForFunction(() => events.includes('project.report_order_tutorial:complete'));
+    await page.evaluate(() => showSurface(''));
+    await tourStep(page, 'Your details');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('with no host to name the surface, an off-script click that takes the step away pauses the tour; its next play carries on there', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await surfacePage(browser, () => {
+      // No surface named: Order replaces the tray's content and says nothing.
+      const order = document.getElementById('order'), copy = order.cloneNode(true); order.replaceWith(copy);
+      copy.addEventListener('click', () => { document.getElementById('measure').remove(); });
+      document.getElementById('field').insertAdjacentHTML('beforeend', '<button type="button" id="inside">Inside</button>');
+    });
+    await page.evaluate(() => openColumn());
+    await tourStep(page, 'Your details');
+    // A click inside the lit step that leaves its target on the page is not off its context.
+    await page.click('#inside');
+    await page.waitForTimeout(1900);
+    assert.equal(await page.locator('.gx-pop h3', { hasText: 'Your details' }).count(), 1);
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Order here');
+    await page.click('#order');
+    await page.waitForFunction(() => !document.querySelector('.gx-pop, .gx-ov'), null, { timeout: 4000 });
+    assert.deepEqual(await page.evaluate(() => paused), ['project.column_tutorial@Order here']);
+    assert.ok(!(await page.evaluate(() => events)).some((entry) => /column_tutorial:(dismiss|complete)$/.test(entry)), 'neither done nor dismissed');
+    // The next time its trigger plays it (another page), it starts on the step it paused at.
+    await page.evaluate(() => { document.getElementById('field').insertAdjacentHTML('afterend', '<div id="measure" style="height:60px">Ordered</div>'); FirstMateGuides.refresh(true); });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { dispatchEvent(new CustomEvent('fm:project-panel:closed', { detail: { panel: 'project.details' } })); openColumn(); });
+    await tourStep(page, 'Order here');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('leaving a surface for another tab carries the window tour on first, then that tab plays its own', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await surfacePage(browser, () => {
+      tours.pop();
+      tours.push({ id: 'photos.tab_tutorial', version: 1, kind: 'overlay', scope: 'person', tab: 'project.photos', title: { key: 'p', text: 'p' }, replayable: true, variant: { id: 'default' },
+        triggers: [{ kind: 'tab_opened', tab: 'project.photos', once: true }], steps: [{ id: 'Photos here', targets: ['#photos'], placement: 'auto', title: { key: 'ph', text: 'Photos here' }, body: { key: 'pb', text: 'Photos' }, advance: 'next', wait_ms: 1000 }], completion: { then: [] } });
+    });
+    await page.evaluate(() => FirstMateGuides.preload('p1'));
+    await page.evaluate(() => { dispatchEvent(new CustomEvent('fm:project-tab:opened', { detail: { appId: 'project.map', isActive: () => true } })); openColumn(); });
+    await tourStep(page, 'Your details');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Order here');
+    await page.click('#order');
+    await page.waitForFunction(() => !document.querySelector('.gx-pop'));
+    // As the host does: Photos opens (the order is no longer what shows) and only then is the order's close announced.
+    await page.evaluate(() => { const was = surface; surface = ''; openTab(); dispatchEvent(new CustomEvent('fm:surface:closed', { detail: { surface: was } })); });
+    await tourStep(page, 'Order here');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Your tabs');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Photos here');
+    const starts = await page.evaluate(() => events.filter((entry) => entry.endsWith(':start')));
+    assert.deepEqual(starts, ['project.column_tutorial:start', 'project.column_tutorial:start', 'photos.tab_tutorial:start']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
