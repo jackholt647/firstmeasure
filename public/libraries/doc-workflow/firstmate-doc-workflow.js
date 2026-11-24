@@ -2177,8 +2177,9 @@
   // sit together with the priced option marked; optional lines carry a
   // checkbox. Amounts use the same rule as the server (scopeItemAmount), so
   // the total here is the document total. Lines that a quantity modifier
-  // touched (waste) carry its badge, and the Modifiers panel changes a
-  // modifier's value for every line it applies to.
+  // touched (waste) carry its badge in a pill that turns modifiers on or off
+  // for the line; the Modifiers panel adds modifiers (Steep +50%) and edits
+  // one (badge, percent / multiplier / add, value) for every line it applies to.
   // Writes the scope-item tree (params.scope_items). An item with
   // generate:false has nothing to generate from (a change order's added
   // work): its lines are added by hand or from the price book.
@@ -2257,13 +2258,36 @@
     const formatNumber = (value) => String(Math.round((Number(value) || 0) * 100) / 100);
 
     // ------------------------------------------------------------ modifiers
-    /** Modifiers the generated scope declares, by id. */
+    // A modifier adjusts a line's quantity: waste from the price book, or one
+    // added here (Steep +50%). Each is declared once on root.quantity_modifiers
+    // ({ id, label, badge, color, operation, value }); a line lists the ones
+    // applied to it in quantity_adjustments, and its quantity is base_quantity
+    // with them applied in order, then rounded: the same steps as
+    // pricebook/scope-generation.ts, so the server prices what is shown.
+    const MODIFIER_COLORS = ['#e8a317', '#2e90fa', '#12b76a', '#f04438', '#7a5af8', '#ee46bc', '#0ba5ec', '#f97316', '#15b79e', '#6172f3', '#a15c07', '#667085'];
+    const MODIFIER_OPERATIONS = [['percent', 'Percent', '+ %'], ['multiply', 'Multiplier', '×'], ['add', 'Add', '+']];
+    /** Modifiers the scope declares, by id, plus any a line still carries
+     *  after the section that declared it was removed. */
     function modifiers(){
       const byId = new Map();
       items.forEach((root) => arr(root.quantity_modifiers).map(obj).forEach((modifier) => {
         if (cleanText(modifier.id) && !byId.has(modifier.id)) byId.set(modifier.id, modifier);
       }));
+      walkItems(items, (item) => arr(item.quantity_adjustments).map(obj).forEach((entry) => {
+        if (cleanText(entry.id) && !byId.has(entry.id)) byId.set(entry.id, entry);
+      }));
       return [...byId.values()];
+    }
+    const modifierById = (modifierId) => modifiers().find((modifier) => modifier.id === modifierId) || null;
+    const modifierColor = (modifier) => (/^#[0-9a-f]{6}$/i.test(cleanText(obj(modifier).color)) ? cleanText(modifier.color) : MODIFIER_COLORS[0]);
+    const badgeFor = (label) => (cleanText(label).match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
+    const modifierLetter = (modifier) => firstText(obj(modifier).badge, badgeFor(obj(modifier).label)).slice(0, 2);
+    /** A colour no other modifier uses, picked at random. */
+    function unusedColor(){
+      const used = new Set(modifiers().map(modifierColor));
+      const free = MODIFIER_COLORS.filter((color) => !used.has(color));
+      const pool = free.length ? free : MODIFIER_COLORS;
+      return pool[Math.floor(Math.random() * pool.length)];
     }
     const affectedBy = (modifierId) => {
       let count = 0;
@@ -2283,74 +2307,340 @@
       const scaled = Math.round(value * factor * 1e6) / 1e6;
       return Math.max(0, (cleanText(rule.mode) === 'up' ? Math.ceil(scaled) : Math.round(scaled)) / factor);
     };
-    const modifierEffect = (adjustment) => {
-      const value = formatNumber(adjustment.value);
-      if (adjustment.operation === 'multiply') return `× ${value}`;
-      if (adjustment.operation === 'add') return `+ ${value}`;
-      return `+${value}%`;
+    /** The line's rounding, or the server's default for its unit (quantityRounding). */
+    const roundingOf = (item) => {
+      const declared = obj(item.quantity_rounding);
+      if (cleanText(declared.mode)) return declared;
+      const unit = cleanText(item.unit).toLowerCase();
+      if (['sq', 'lf', 'ft', 'sf', 'sqft'].includes(unit)) return { mode: 'up', decimals: 0 };
+      if (['ea', 'each', 'count', 'job', 'scope'].includes(unit)) return { mode: 'nearest', decimals: 0 };
+      return { mode: 'nearest', decimals: 2 };
     };
+    /** Quantity from the measured base and the modifiers on the line. A typed quantity is left alone. */
+    function requantify(item){
+      if (item.manual_quantity === true) return;
+      const next = arr(item.quantity_adjustments).reduce((quantity, entry) => applyModifier(quantity, obj(entry)), Number(item.base_quantity) || 0);
+      item.quantity = String(roundQuantity(next, roundingOf(item)));
+    }
+    const adjustmentOf = (modifier) => {
+      const source = obj(modifier);
+      return {
+        id: source.id, label: source.label, badge: modifierLetter(source), color: modifierColor(source),
+        operation: source.operation === 'multiply' || source.operation === 'add' ? source.operation : 'percent',
+        ...(cleanText(source.variable) ? { variable: source.variable } : {}), value: Number(source.value) || 0
+      };
+    };
+    /** Percent and multiplier say the same thing two ways (10% = × 1.1); an amount added has no equivalent. */
+    const convertModifierValue = (value, from, to) => {
+      if (from === to) return value;
+      if (from === 'percent' && to === 'multiply') return Math.round((1 + value / 100) * 1e6) / 1e6;
+      if (from === 'multiply' && to === 'percent') return Math.round((value - 1) * 100 * 1e4) / 1e4;
+      return null;
+    };
+    const modifierEffect = (adjustment) => {
+      const value = Number(adjustment.value) || 0;
+      if (adjustment.operation === 'multiply') return `× ${formatNumber(value)}`;
+      if (adjustment.operation === 'add') return `${value < 0 ? '−' : '+'} ${formatNumber(Math.abs(value))}`;
+      return `${value < 0 ? '−' : '+'}${formatNumber(Math.abs(value))}%`;
+    };
+    const badgeHtml = (modifier, extra = '', tip = '') => `<span class="fmdw-lir-mod ${extra}" style="--fmdw-mod:${esc(modifierColor(modifier))}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(modifierLetter(modifier))}</span>`;
     function modifierBadges(item){
       const adjustments = arr(item.quantity_adjustments).map(obj).filter((entry) => cleanText(entry.id));
       if (!adjustments.length) return '';
       const base = Number(item.base_quantity) || 0;
       return adjustments.map((entry) => {
+        const modifier = { ...entry, ...obj(modifierById(entry.id)) };
+        const label = firstText(modifier.label, 'Modifier');
         const tip = item.manual_quantity === true
-          ? `${entry.label}: this quantity was entered by hand, so ${String(entry.label).toLowerCase()} is not applied to it.`
-          : `${entry.label} ${modifierEffect(entry)}: ${formatNumber(base)} ${item.unit || ''} measured becomes ${formatNumber(item.quantity)} ${item.unit || ''}${cleanText(obj(item.quantity_rounding).mode) === 'up' ? ', rounded up' : ''}.`;
-        return `<span class="fmdw-lir-mod ${item.manual_quantity === true ? 'off' : ''}" title="${esc(tip)}">${esc(firstText(entry.badge, String(entry.label || '?').slice(0, 1)))}</span>`;
+          ? `${label}: this quantity was entered by hand, so ${label.toLowerCase()} is not applied to it.`
+          : `${label} ${modifierEffect(entry)}: ${formatNumber(base)} ${item.unit || ''} measured becomes ${formatNumber(item.quantity)} ${item.unit || ''}${cleanText(roundingOf(item).mode) === 'up' ? ', rounded up' : ''}.`;
+        return badgeHtml(modifier, item.manual_quantity === true ? 'off' : '', tip);
       }).join('');
     }
-    /** Change a modifier's value everywhere it applies. Hand-entered
-     *  quantities are left alone. */
-    function setModifierValue(modifierId, value){
-      let variable = '';
+    /** The badges on a line, in a pill that opens its modifiers. A line with
+     *  none shows a dotted circle while it is hovered. */
+    function modifierPill(item){
+      const badges = modifierBadges(item);
+      if (ctx.readonly || isPackage(item)) return badges ? `<span class="fmdw-lir-mods">${badges}</span>` : '';
+      return `<button type="button" class="fmdw-lir-mods ${badges ? '' : 'empty'}" data-fmdw-lir-mods title="Modifiers on this line">${badges || '<span class="fmdw-lir-mod none"></span>'}</button>`;
+    }
+    /** After a value or operation change: the Roof step and a later
+     *  regenerate read a price book modifier's value from the measurements. */
+    function syncModifierVariable(modifier, untouched){
+      if (!cleanText(modifier.variable)) return;
+      const value = convertModifierValue(Number(modifier.value) || 0, modifier.operation, firstText(modifier.variable_operation, modifier.operation));
+      if (value === null) return;
+      const next = { ...measurements(), [modifier.variable]: value };
+      ctx.writePath('params.measurements', next);
+      ctx.writePath('params.scope_generated_from', stampOf(basisOf(next)));
+      // A regenerate would give these same lines, so they still count as generated.
+      if (untouched) ctx.writePath('params.scope_generated_lines', linesStamp(items));
+    }
+    /** Change a modifier (name, badge, colour, operation, value) everywhere it
+     *  is declared and on every line it applies to. */
+    function updateModifier(modifierId, patch){
       const untouched = untouchedSinceGenerated();
+      let declared = null;
       items.forEach((root) => arr(root.quantity_modifiers).forEach((modifier) => {
-        if (obj(modifier).id === modifierId) { modifier.value = value; variable = firstText(modifier.variable, variable); }
+        if (obj(modifier).id !== modifierId) return;
+        if (patch.operation && patch.operation !== modifier.operation && cleanText(modifier.variable) && !modifier.variable_operation) modifier.variable_operation = modifier.operation;
+        Object.assign(modifier, patch);
+        declared = declared || modifier;
       }));
+      if (!declared) {
+        const carried = modifierById(modifierId);
+        if (!carried || !items.length) return;
+        declared = { ...adjustmentOf(carried), ...patch };
+        items[0].quantity_modifiers = [...arr(items[0].quantity_modifiers), declared];
+      }
+      const moves = 'operation' in patch || 'value' in patch;
+      walkItems(items, (item) => {
+        const entry = arr(item.quantity_adjustments).find((adjustment) => obj(adjustment).id === modifierId);
+        if (!entry) return;
+        Object.assign(entry, adjustmentOf(declared));
+        if (moves) requantify(item);
+      });
+      commit();
+      if (moves) syncModifierVariable(declared, untouched);
+      ctx.requestPreview();
+    }
+    function addModifier(draft){
+      if (!items.length) return null;
+      const modifier = { ...adjustmentOf({ ...draft, id: uid('mod') }), description: '', custom: true };
+      items[0].quantity_modifiers = [...arr(items[0].quantity_modifiers), modifier];
+      commit();
+      return modifier;
+    }
+    /** Delete a modifier added here, taking it off every line. */
+    function removeModifier(modifierId){
+      items.forEach((root) => { if (Array.isArray(root.quantity_modifiers)) root.quantity_modifiers = root.quantity_modifiers.filter((modifier) => obj(modifier).id !== modifierId); });
       walkItems(items, (item) => {
         const adjustments = arr(item.quantity_adjustments);
         if (!adjustments.some((entry) => obj(entry).id === modifierId)) return;
-        adjustments.forEach((entry) => { if (obj(entry).id === modifierId) entry.value = value; });
-        if (item.manual_quantity === true) return;
-        const next = adjustments.reduce((quantity, entry) => applyModifier(quantity, obj(entry)), Number(item.base_quantity) || 0);
-        item.quantity = String(roundQuantity(next, item.quantity_rounding));
+        item.quantity_adjustments = adjustments.filter((entry) => obj(entry).id !== modifierId);
+        requantify(item);
       });
       commit();
-      if (variable) {
-        // The modifier's value lives with the measurements it was read from,
-        // so the Roof step and a later regenerate agree with this screen.
-        const next = { ...measurements(), [variable]: value };
-        ctx.writePath('params.measurements', next);
-        ctx.writePath('params.scope_generated_from', stampOf(basisOf(next)));
-        // A regenerate would give these same lines, so they still count as generated.
-        if (untouched) ctx.writePath('params.scope_generated_lines', linesStamp(items));
-      }
       ctx.requestPreview();
     }
-    function openModifiers(anchor){
+    /** Turn a modifier on or off for one line. A line with no measured base
+     *  (added by hand) or a typed quantity takes its quantity as the base. */
+    function setLineModifier(item, modifierId, on){
+      const modifier = modifierById(modifierId);
+      if (!modifier) return;
+      const hasBase = item.base_quantity !== undefined && item.base_quantity !== null && item.base_quantity !== '' && Number.isFinite(Number(item.base_quantity));
+      if (!hasBase || item.manual_quantity === true) {
+        item.base_quantity = Math.max(0, Number(item.quantity) || 0);
+        delete item.manual_quantity;
+      }
+      if (!cleanText(obj(item.quantity_rounding).mode)) item.quantity_rounding = roundingOf(item);
+      const order = modifiers().map((entry) => entry.id);
+      const kept = arr(item.quantity_adjustments).filter((entry) => obj(entry).id !== modifierId);
+      item.quantity_adjustments = (on ? [...kept, adjustmentOf(modifier)] : kept).sort((a, b) => order.indexOf(obj(a).id) - order.indexOf(obj(b).id));
+      requantify(item);
+      commit();
+      ctx.requestPreview();
+    }
+    /** The Modifiers popover. From the toolbar it lists every modifier; from a
+     *  line's pill (lineId) each has a checkbox that applies it to that line.
+     *  A modifier opens in an edit view (name, badge letter and colour,
+     *  percent / multiplier / add, value); + Add modifier makes a new one. */
+    function openModifiers(anchor, options = {}){
       document.querySelectorAll('.fmdw-mod-pop').forEach((existing) => existing.remove());
+      const lineId = cleanText(options.lineId);
       const pop = document.createElement('div');
       pop.className = 'fmdw-attach-pop fmdw-mod-pop';
-      const list = modifiers();
-      pop.innerHTML = `
-        <div class="fmdw-attach-head"><span><i class="fas fa-sliders"></i> Modifiers <i class="fas fa-circle-info fmdw-mod-info" title="A modifier adjusts the quantity of every line it applies to. Lines it touched show its badge."></i></span><button type="button" class="fmdw-attach-x" data-fmdw-mod-close title="Close"><i class="fas fa-xmark"></i></button></div>
-        ${list.length ? list.map((modifier) => `
-          <label class="fmdw-mod-row ${modifier === list[0] ? 'first' : ''}">
-            <span class="fmdw-lir-mod">${esc(firstText(modifier.badge, '?'))}</span>
-            <span class="fmdw-mod-copy"><strong>${esc(modifier.label)}</strong><small>${esc(firstText(modifier.description, ''))} ${affectedBy(modifier.id)} line${affectedBy(modifier.id) === 1 ? '' : 's'}.</small></span>
-            <span class="fmdw-lir-num"><i>${modifier.operation === 'multiply' ? '×' : '+'}</i><input type="number" step="any" min="0" data-fmdw-mod-value="${esc(modifier.id)}" value="${esc(formatNumber(modifier.value))}" ${ctx.readonly ? 'disabled' : ''}><i>${modifier.operation === 'percent' ? '%' : ''}</i></span>
-          </label>`).join('') : `<p class="fmdw-hint" style="margin:0">These lines have no modifiers. Lines generated from the price book carry the ones it defines, such as waste.</p>`}`;
-      const close = () => { document.removeEventListener('mousedown', onDown, true); pop.remove(); };
-      const onDown = (event) => { if (!pop.contains(event.target) && !anchor.contains(event.target)) close(); };
-      pop.querySelector('[data-fmdw-mod-close]')?.addEventListener('click', close);
-      pop.querySelectorAll('[data-fmdw-mod-value]').forEach((input) => input.addEventListener('change', () => {
-        setModifierValue(input.dataset.fmdwModValue, Math.max(0, Number(input.value) || 0));
+      if (lineId) pop.dataset.fmdwModLine = lineId;
+      let editing = null;
+      let draft = null;
+      const line = () => (lineId ? findItem(items, lineId)?.item || null : null);
+      const startEdit = (modifierId, look = false) => {
+        const source = modifierId ? modifierById(modifierId) : null;
+        editing = modifierId || 'new';
+        draft = source
+          ? { label: firstText(source.label), badge: modifierLetter(source), color: modifierColor(source), operation: adjustmentOf(source).operation, value: Number(source.value) || 0, look, autoBadge: false, custom: source.custom === true }
+          : { label: '', badge: '', color: unusedColor(), operation: 'percent', value: 0, look, autoBadge: true, custom: true };
+        draw();
+        pop.querySelector(look ? '[data-fmdw-mod-letter]' : '[data-fmdw-mod-label]')?.focus();
+      };
+      const opSign = (operation) => (operation === 'multiply' ? '×' : '+');
+      const editHtml = () => {
+        const isNew = editing === 'new';
+        return `
+          <div class="fmdw-mod-edit" data-fmdw-mod-edit>
+            <div class="fmdw-mod-edit-top">
+              <button type="button" class="fmdw-mod-badge-btn" data-fmdw-mod-look title="Change the badge's letter or colour">${badgeHtml({ ...draft, badge: draft.badge || badgeFor(draft.label) }, 'big')}</button>
+              <input type="text" data-fmdw-mod-label maxlength="40" placeholder="Name, such as Steep" value="${esc(draft.label)}">
+            </div>
+            <div class="fmdw-mod-look" ${draft.look ? '' : 'hidden'}>
+              <label class="fmdw-mod-letter"><span>Letter</span><input type="text" data-fmdw-mod-letter maxlength="2" value="${esc(draft.badge || badgeFor(draft.label))}"></label>
+              <span class="fmdw-mod-swatches" role="group" aria-label="Badge colour">${MODIFIER_COLORS.map((color) => `<button type="button" class="fmdw-mod-swatch ${color === draft.color ? 'on' : ''}" data-fmdw-mod-color="${color}" style="--fmdw-mod:${color}" title="Use this colour"></button>`).join('')}</span>
+            </div>
+            <div class="fmdw-mod-ops" role="group" aria-label="How it changes the quantity">${MODIFIER_OPERATIONS.map(([operation, label, sign]) => `<button type="button" class="${draft.operation === operation ? 'on' : ''}" data-fmdw-mod-op="${operation}"><b>${esc(sign)}</b> ${esc(label)}</button>`).join('')}</div>
+            <div class="fmdw-mod-value-row">
+              <span class="fmdw-lir-num"><i data-fmdw-mod-sign>${opSign(draft.operation)}</i><input type="number" step="any" ${draft.operation === 'multiply' ? 'min="0"' : ''} data-fmdw-mod-edit-value value="${esc(formatNumber(draft.value))}"><i data-fmdw-mod-unit>${draft.operation === 'percent' ? '%' : ''}</i></span>
+              <small class="fmdw-mod-example" data-fmdw-mod-example></small>
+            </div>
+            <div class="fmdw-attach-actions">
+              ${!isNew && draft.custom ? `<button type="button" class="fmdw-btn ghost danger" data-fmdw-mod-delete title="Delete this modifier and take it off every line"><i class="fas fa-trash-can"></i> Delete</button>` : ''}
+              <button type="button" class="fmdw-btn ghost" data-fmdw-mod-cancel style="margin-left:auto">Cancel</button>
+              <button type="button" class="fmdw-btn primary" data-fmdw-mod-save>${isNew ? (lineId ? 'Add to this line' : 'Add modifier') : 'Save'}</button>
+            </div>
+          </div>`;
+      };
+      const rowHtmlFor = (modifier, index) => {
+        const item = line();
+        const count = affectedBy(modifier.id);
+        const on = !!item && arr(item.quantity_adjustments).some((entry) => obj(entry).id === modifier.id);
+        const summary = lineId ? modifierEffect(modifier) : `${modifierEffect(modifier)} · ${count} line${count === 1 ? '' : 's'}`;
+        return `
+          <div class="fmdw-mod-row ${index === 0 ? 'first' : ''}" data-fmdw-mod-row="${esc(modifier.id)}">
+            ${lineId ? `<input type="checkbox" data-fmdw-mod-apply="${esc(modifier.id)}" ${on ? 'checked' : ''} aria-label="Apply ${esc(modifier.label)} to this line">` : ''}
+            <button type="button" class="fmdw-mod-badge-btn" data-fmdw-mod-open="${esc(modifier.id)}" data-fmdw-mod-open-look title="Change the badge">${badgeHtml(modifier)}</button>
+            <span class="fmdw-mod-copy" ${lineId ? `data-fmdw-mod-toggle="${esc(modifier.id)}"` : `data-fmdw-mod-open="${esc(modifier.id)}"`}><strong>${esc(firstText(modifier.label, 'Modifier'))}</strong><small>${esc(summary)}</small></span>
+            <button type="button" class="fmdw-icon-btn fmdw-mod-pen" data-fmdw-mod-open="${esc(modifier.id)}" title="Edit ${esc(firstText(modifier.label, 'this modifier'))}"><i class="fas fa-pen"></i></button>
+          </div>`;
+      };
+      const draw = () => {
+        const list = modifiers();
+        const item = line();
+        const typed = !!item && item.manual_quantity === true;
+        pop.innerHTML = `
+          <div class="fmdw-attach-head"><span><i class="fas fa-sliders"></i> ${lineId ? 'Modifiers on this line' : 'Modifiers'} <i class="fas fa-circle-info fmdw-mod-info" title="A modifier adjusts the quantity of every line it applies to. Lines it touched show its badge."></i></span><button type="button" class="fmdw-attach-x" data-fmdw-mod-close title="Close"><i class="fas fa-xmark"></i></button></div>
+          ${editing ? editHtml() : `
+            ${list.length ? list.map(rowHtmlFor).join('') : `<p class="fmdw-hint" style="margin:0">No modifiers yet. Lines generated from the price book carry the ones it defines, such as waste; add your own, such as Steep +50%.</p>`}
+            ${typed ? `<p class="fmdw-hint fmdw-mod-note">This quantity was typed. A change here applies the modifiers to ${esc(formatNumber(item.quantity))} ${esc(item.unit || '')}.</p>` : ''}
+            ${items.length ? `<button type="button" class="fmdw-mod-add" data-fmdw-mod-new><i class="fas fa-plus"></i> Add modifier</button>` : ''}`}`;
+        wire();
+        refreshExample();
+      };
+      const refreshExample = () => {
+        const example = pop.querySelector('[data-fmdw-mod-example]');
+        if (!example || !draft) return;
+        const item = line();
+        if (!item) { example.textContent = `10 becomes ${formatNumber(applyModifier(10, draft))}`; return; }
+        // This line with its other modifiers and this one as edited.
+        const hasBase = item.manual_quantity !== true && Number.isFinite(Number(item.base_quantity)) && item.base_quantity !== null && item.base_quantity !== undefined && item.base_quantity !== '';
+        const base = hasBase ? Number(item.base_quantity) : Math.max(0, Number(item.quantity) || 0);
+        const others = arr(item.quantity_adjustments).map(obj).filter((entry) => entry.id !== editing);
+        const result = roundQuantity([...others, draft].reduce((quantity, entry) => applyModifier(quantity, entry), base), roundingOf(item));
+        const unit = cleanText(item.unit);
+        const applied = editing === 'new' || arr(item.quantity_adjustments).some((entry) => obj(entry).id === editing);
+        example.textContent = `${applied ? 'This line' : 'With it, this line'}: ${formatNumber(base)}${unit ? ` ${unit}` : ''} becomes ${formatNumber(result)}${unit ? ` ${unit}` : ''}`;
+      };
+      const save = () => {
+        const label = cleanText(draft.label);
+        if (!label) { pop.querySelector('[data-fmdw-mod-label]')?.focus(); return; }
+        const fields = { label, badge: (cleanText(draft.badge) || badgeFor(label)).toUpperCase().slice(0, 2), color: draft.color, operation: draft.operation, value: Number(draft.value) || 0 };
+        if (editing === 'new') {
+          const added = addModifier(fields);
+          const item = line();
+          if (added && item) setLineModifier(item, added.id, true);
+        } else {
+          updateModifier(editing, fields);
+        }
+        editing = null;
+        draft = null;
         render();
-      }));
+        draw();
+      };
+      const wire = () => {
+        pop.querySelector('[data-fmdw-mod-close]')?.addEventListener('click', close);
+        pop.querySelector('[data-fmdw-mod-new]')?.addEventListener('click', () => startEdit(null));
+        pop.querySelectorAll('[data-fmdw-mod-open]').forEach((target) => target.addEventListener('click', () => startEdit(target.dataset.fmdwModOpen, target.hasAttribute('data-fmdw-mod-open-look'))));
+        const toggle = (modifierId, on) => {
+          const item = line();
+          if (!item) return;
+          setLineModifier(item, modifierId, on);
+          render();
+          draw();
+        };
+        pop.querySelectorAll('[data-fmdw-mod-apply]').forEach((box) => box.addEventListener('change', () => toggle(box.dataset.fmdwModApply, box.checked)));
+        pop.querySelectorAll('[data-fmdw-mod-toggle]').forEach((copy) => copy.addEventListener('click', () => {
+          const box = [...pop.querySelectorAll('[data-fmdw-mod-apply]')].find((input) => input.dataset.fmdwModApply === copy.dataset.fmdwModToggle);
+          if (box) toggle(copy.dataset.fmdwModToggle, !box.checked);
+        }));
+        if (!editing) return;
+        const labelInput = pop.querySelector('[data-fmdw-mod-label]');
+        const letterInput = pop.querySelector('[data-fmdw-mod-letter]');
+        const paintBadge = () => {
+          const badge = pop.querySelector('[data-fmdw-mod-look] .fmdw-lir-mod');
+          if (!badge) return;
+          badge.textContent = (cleanText(draft.badge) || badgeFor(draft.label)).toUpperCase().slice(0, 2);
+          badge.style.setProperty('--fmdw-mod', draft.color);
+        };
+        labelInput?.addEventListener('input', () => {
+          draft.label = labelInput.value;
+          // The letter follows the name until it is changed by hand.
+          if (draft.autoBadge) { draft.badge = badgeFor(draft.label); if (letterInput) letterInput.value = draft.badge; }
+          paintBadge();
+        });
+        labelInput?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); save(); } });
+        letterInput?.addEventListener('input', () => { draft.badge = cleanText(letterInput.value).toUpperCase(); draft.autoBadge = !draft.badge; paintBadge(); });
+        pop.querySelector('[data-fmdw-mod-look]')?.addEventListener('click', () => {
+          draft.look = !draft.look;
+          pop.querySelector('.fmdw-mod-look').hidden = !draft.look;
+          if (draft.look) letterInput?.focus();
+        });
+        pop.querySelectorAll('[data-fmdw-mod-color]').forEach((swatch) => swatch.addEventListener('click', () => {
+          draft.color = swatch.dataset.fmdwModColor;
+          pop.querySelectorAll('[data-fmdw-mod-color]').forEach((other) => other.classList.toggle('on', other === swatch));
+          paintBadge();
+        }));
+        const valueInput = pop.querySelector('[data-fmdw-mod-edit-value]');
+        valueInput?.addEventListener('input', () => { draft.value = Number(valueInput.value) || 0; refreshExample(); });
+        valueInput?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); draft.value = Number(valueInput.value) || 0; save(); } });
+        pop.querySelectorAll('[data-fmdw-mod-op]').forEach((button) => button.addEventListener('click', () => {
+          const next = button.dataset.fmdwModOp;
+          if (next === draft.operation) return;
+          // 10% becomes × 1.1 and back; an amount added starts from what was typed.
+          const converted = convertModifierValue(Number(draft.value) || 0, draft.operation, next);
+          draft.value = converted === null ? (next === 'multiply' ? 1 : Number(draft.value) || 0) : converted;
+          draft.operation = next;
+          pop.querySelectorAll('[data-fmdw-mod-op]').forEach((other) => other.classList.toggle('on', other === button));
+          pop.querySelector('[data-fmdw-mod-sign]').textContent = opSign(next);
+          pop.querySelector('[data-fmdw-mod-unit]').textContent = next === 'percent' ? '%' : '';
+          valueInput.value = formatNumber(draft.value);
+          if (next === 'multiply') valueInput.min = '0'; else valueInput.removeAttribute('min');
+          refreshExample();
+        }));
+        pop.querySelector('[data-fmdw-mod-cancel]')?.addEventListener('click', () => { editing = null; draft = null; draw(); });
+        pop.querySelector('[data-fmdw-mod-save]')?.addEventListener('click', save);
+        pop.querySelector('[data-fmdw-mod-delete]')?.addEventListener('click', () => {
+          const modifier = modifierById(editing);
+          const count = affectedBy(editing);
+          if (count && !root.confirm(`Delete "${firstText(modifier?.label, 'this modifier')}" and take it off ${count} line${count === 1 ? '' : 's'}?`)) return;
+          removeModifier(editing);
+          editing = null;
+          draft = null;
+          render();
+          draw();
+        });
+      };
+      // Escape backs out of the edit view, then closes. Catch it in window
+      // capture, ahead of the portal's modal stack, which would close the project window.
+      const onEscape = (event) => {
+        if (event.key !== 'Escape') return;
+        if (!pop.isConnected) { window.removeEventListener('keydown', onEscape, true); return; }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (editing) { editing = null; draft = null; draw(); } else close();
+      };
+      const close = () => {
+        document.removeEventListener('mousedown', onDown, true);
+        window.removeEventListener('keydown', onEscape, true);
+        pop.remove();
+      };
+      const onDown = (event) => {
+        if (!pop.isConnected) { close(); return; }
+        if (!pop.contains(event.target) && !anchor.contains(event.target)) close();
+      };
+      draw();
       document.body.appendChild(pop);
-      placePopover(pop, anchor, 380);
+      placePopover(pop, anchor, 340);
+      window.addEventListener('keydown', onEscape, true);
       setTimeout(() => document.addEventListener('mousedown', onDown, true), 0);
+      if (options.create) startEdit(null);
     }
 
     // ------------------------------------------------------------- variants
@@ -2629,7 +2919,7 @@
         <div class="fmdw-lir-row ${on ? '' : 'off'} ${control ? 'pick' : ''}" data-fmdw-lir="${esc(item.id)}">
           ${control ? `<span class="fmdw-lir-pick">${control}</span>` : ''}
           <div class="fmdw-lir-name">
-            <span class="fmdw-lir-name-line">${foldHtml(item)}${attachThumbHtml(item)}${nameHtml(item, 'Line item')}${foldCountHtml(item)}${modifierBadges(item)}${pick === 'optional' && customerPicks(item) ? `<span class="fmdw-li-flag optional">Optional</span>` : ''}${variantChipHtml(item)}</span>
+            <span class="fmdw-lir-name-line">${foldHtml(item)}${attachThumbHtml(item)}${nameHtml(item, 'Line item')}${foldCountHtml(item)}${modifierPill(item)}${pick === 'optional' && customerPicks(item) ? `<span class="fmdw-li-flag optional">Optional</span>` : ''}${variantChipHtml(item)}</span>
             ${descHtml(item)}
           </div>
           <div class="fmdw-lir-nums">
@@ -2905,7 +3195,7 @@
     const render = () => {
       const count = countScopeItems(items);
       const toolbar = ctx.readonly ? '' : `
-        ${modifiers().length ? `<button type="button" class="fmdw-btn" data-fmdw-lir-modifiers title="Rules that adjust quantities, such as waste"><i class="fas fa-sliders"></i> Modifiers</button>` : ''}
+        ${count || modifiers().length ? `<button type="button" class="fmdw-btn" data-fmdw-lir-modifiers title="Rules that adjust quantities, such as waste or steepness"><i class="fas fa-sliders"></i> Modifiers</button>` : ''}
         ${generates ? `<button type="button" class="fmdw-btn ${count ? '' : 'primary'}" data-fmdw-lir-generate ${generating ? 'disabled' : ''} title="Rebuild every line from the roof measurements and price book">
           <i class="fas ${generating ? 'fa-circle-notch fa-spin' : 'fa-rotate'}"></i> ${generating ? 'Generating…' : (count ? 'Regenerate' : 'Generate lines')}
         </button>` : ''}
@@ -3093,8 +3383,13 @@
         row.querySelector('[data-fmdw-lir-qty]')?.addEventListener('change', (event) => {
           // A typed quantity stands on its own; modifiers no longer move it.
           edit((found) => { found.item.quantity = String(Math.max(0, Number(event.target.value || 0))); found.item.manual_quantity = true; });
-          row.querySelectorAll('.fmdw-lir-mod').forEach((badge) => badge.classList.add('off'));
+          row.querySelectorAll('.fmdw-lir-mod:not(.none)').forEach((badge) => badge.classList.add('off'));
           refreshAmounts();
+        });
+        row.querySelector('[data-fmdw-lir-mods]')?.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          openModifiers(event.currentTarget, { lineId: id });
         });
         row.querySelector('[data-fmdw-lir-price]')?.addEventListener('change', (event) => {
           edit((found) => { found.item.unit_price = Math.max(0, Number(event.target.value || 0)); });
@@ -5058,8 +5353,20 @@
 .fmdw-lir-name:has(.fmdw-lir-desc) .fmdw-lir-name-line{transform:translateY(7px);transition:transform .14s ease}
 .fmdw-lir-row:hover .fmdw-lir-desc,.fmdw-lir-row:focus-within .fmdw-lir-desc{opacity:1}
 .fmdw-lir-row:hover .fmdw-lir-name-line,.fmdw-lir-row:focus-within .fmdw-lir-name-line{transform:none}
-.fmdw-lir-mod{flex:none;width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;font-size:8.5px;font-weight:1000;font-style:normal;line-height:1;background:#fff3dc;color:#8a6100;border:1px solid #f0d58a;cursor:help}
+.fmdw-lir-mod{--fmdw-mod:#e8a317;flex:none;width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;font-size:8.5px;font-weight:1000;font-style:normal;line-height:1;background:color-mix(in srgb,var(--fmdw-mod) 16%,#fff);color:color-mix(in srgb,var(--fmdw-mod) 72%,#000);border:1px solid color-mix(in srgb,var(--fmdw-mod) 45%,#fff);cursor:help}
 .fmdw-lir-mod.off{background:#f2f4f7;color:#98a2b3;border-color:#e4e7ec;text-decoration:line-through}
+.fmdw-lir-mod.none{background:transparent;border:1.5px dashed #98a2b3}
+.fmdw-lir-mod.big{width:30px;height:30px;font-size:13px;border-width:1.5px}
+/* a line's modifier badges sit in a pill; hovering the line draws its dotted outline (a lone dotted circle when it has none) */
+.fmdw-lir-mods{display:inline-flex;align-items:center;gap:3px;flex:none;padding:1px;border:1px dashed transparent;border-radius:999px;background:transparent;font:inherit;line-height:0;transition:border-color .12s ease,opacity .12s ease,background .12s ease}
+button.fmdw-lir-mods{cursor:pointer}
+button.fmdw-lir-mods .fmdw-lir-mod{cursor:pointer}
+.fmdw-lir-row:hover button.fmdw-lir-mods:not(.empty),.fmdw-lir-row:focus-within button.fmdw-lir-mods:not(.empty){border-color:#b4bccb}
+button.fmdw-lir-mods:hover,button.fmdw-lir-mods:focus-visible{background:#f2f4f7;border-color:var(--fmdw-primary) !important;outline:0}
+button.fmdw-lir-mods.empty{opacity:0;border:0;padding:2px}
+.fmdw-lir-row:hover button.fmdw-lir-mods.empty,.fmdw-lir-row:focus-within button.fmdw-lir-mods.empty,button.fmdw-lir-mods.empty:focus-visible{opacity:1}
+button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-primary)}
+@media (hover:none){button.fmdw-lir-mods.empty{opacity:.6}}
 .fmdw-lir-nums{display:flex;align-items:center;gap:6px;min-width:0}
 .fmdw-lir-num{display:flex;align-items:center;gap:4px;border:1px solid var(--fmdw-line);border-radius:8px;background:#fff;padding:0 7px;height:30px}
 .fmdw-lir-num:focus-within{border-color:var(--fmdw-primary)}
@@ -5143,7 +5450,38 @@
 .fmdw-mod-info{margin:0 0 0 4px !important;color:#98a2b3;cursor:help;font-size:11px}
 .fmdw-mod-row{display:flex;align-items:center;gap:10px;border-top:1px solid #f0f2f7;padding-top:9px}
 .fmdw-mod-row.first{border-top:0;padding-top:0}
-.fmdw-mod-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.fmdw-mod-row input[type=checkbox]{width:16px;height:16px;margin:0;flex:none;accent-color:var(--fmdw-primary);cursor:pointer}
+.fmdw-mod-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;cursor:pointer}
+.fmdw-mod-badge-btn{flex:none;border:0;background:transparent;padding:0;display:grid;place-items:center;cursor:pointer;border-radius:50%}
+.fmdw-mod-badge-btn .fmdw-lir-mod{cursor:pointer;width:20px;height:20px;font-size:10px}
+.fmdw-mod-badge-btn .fmdw-lir-mod.big{width:30px;height:30px;font-size:13px}
+.fmdw-mod-badge-btn:hover .fmdw-lir-mod,.fmdw-mod-badge-btn:focus-visible .fmdw-lir-mod{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--fmdw-mod)}
+.fmdw-mod-pen{width:26px;height:26px;font-size:10px;opacity:0;transition:opacity .12s ease}
+.fmdw-mod-row:hover .fmdw-mod-pen,.fmdw-mod-pen:focus-visible{opacity:1}
+@media (hover:none){.fmdw-mod-pen{opacity:1}}
+.fmdw-mod-add{align-self:flex-start;border:1px dashed #cfd5e2;border-radius:9px;background:#fff;color:#475467;padding:6px 10px;font:inherit;font-size:11.5px;font-weight:900;cursor:pointer}
+.fmdw-mod-add i{margin-right:5px}
+.fmdw-mod-add:hover{border-color:var(--fmdw-primary);color:var(--fmdw-primary)}
+.fmdw-mod-note{margin:0;font-size:10.5px}
+.fmdw-mod-edit{display:flex;flex-direction:column;gap:9px}
+.fmdw-mod-edit-top{display:flex;align-items:center;gap:9px}
+.fmdw-mod-look{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fmdw-mod-look[hidden]{display:none}
+.fmdw-mod-letter{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:900;color:#667085}
+.fmdw-attach-pop .fmdw-mod-letter input[type=text]{width:44px;text-align:center;text-transform:uppercase;padding:6px}
+.fmdw-mod-swatches{display:flex;flex-wrap:wrap;gap:5px}
+.fmdw-mod-swatch{width:18px;height:18px;border-radius:50%;border:0;padding:0;background:var(--fmdw-mod);cursor:pointer}
+.fmdw-mod-swatch.on{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--fmdw-mod)}
+.fmdw-mod-ops{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--fmdw-line);border-radius:9px;overflow:hidden}
+.fmdw-mod-ops button{border:0;border-left:1px solid var(--fmdw-line);background:#fff;color:#475467;padding:7px 4px;font:inherit;font-size:11.5px;font-weight:900;cursor:pointer}
+.fmdw-mod-ops button:first-child{border-left:0}
+.fmdw-mod-ops button b{font-weight:1000;margin-right:2px}
+.fmdw-mod-ops button.on{background:color-mix(in srgb,var(--fmdw-primary) 10%,#fff);color:var(--fmdw-primary)}
+.fmdw-mod-value-row{display:flex;align-items:center;gap:10px}
+.fmdw-mod-value-row .fmdw-lir-num input{width:64px}
+.fmdw-mod-example{font-size:10.5px;font-weight:800;color:#667085}
+.fmdw-mod-pop .fmdw-btn{min-height:32px;padding:0 12px}
+.fmdw-mod-pop .fmdw-btn.danger{color:#b42318}
 .fmdw-mod-copy strong{font-size:12.5px;font-weight:1000}
 .fmdw-mod-copy small{font-size:10.5px;font-weight:800;color:#667085;line-height:1.35}
 /* payment schedule */
