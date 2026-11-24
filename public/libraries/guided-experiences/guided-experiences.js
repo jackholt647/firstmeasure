@@ -1046,13 +1046,14 @@
           // A step that waits for a click on its target has no Next, so it always offers Skip step, even last (FM-445).
           const waitsForClick = step.advance === 'click' && targets.length > 0;
           // A step that starts a setup offers it in place of Next, and Skip step to go on without it.
-          const acts = !waitsForClick && (!!step.action?.setup ? !!setupHost(step.action.setup)
-            : !!step.action?.event && (!step.action.needs || !!document.querySelector(step.action.needs)));
+          const acts = !waitsForClick && !!step.action?.setup && !!setupHost(step.action.setup);
+          // An event action is a way out of the tour (Skip the script for now): a link beside Next, which stays.
+          const aside = !waitsForClick && !!step.action?.event && (!step.action.needs || !!document.querySelector(step.action.needs));
           pop.innerHTML = `<button type="button" class="gx-x" data-gx="close" aria-label="${esc(L('gx_ui_skip_tutorial', 'Skip tutorial'))}" title="${esc(L('gx_ui_skip_tutorial', 'Skip tutorial'))}">&times;</button>
             <h3>${H(step.title)}</h3><p>${H(step.body)}</p>
             <footer><span class="gx-dots" aria-label="${esc(L('gx_ui_step_of', 'Step') + ' ' + position + ' / ' + total)}">${list.map((_, i) => `<i class="${i === index ? 'on' : ''}"></i>`).join('')}</span>
               ${position > 1 ? `<button type="button" class="gx-b gx-link" data-gx="back">${H('gx_ui_back', 'Back')}</button>` : ''}
-              ${!last || waitsForClick || acts ? `<button type="button" class="gx-b gx-link" data-gx="skip">${H('gx_ui_skip_step', 'Skip step')}</button>` : ''}
+              ${aside ? `<button type="button" class="gx-b gx-link" data-gx="action">${H(step.action.label)}</button>` : (!last || waitsForClick || acts) ? `<button type="button" class="gx-b gx-link" data-gx="skip">${H('gx_ui_skip_step', 'Skip step')}</button>` : ''}
               ${waitsForClick ? '' : acts ? `<button type="button" class="gx-b gx-primary" data-gx="action">${H(step.action.label)}</button>` : `<button type="button" class="gx-b gx-primary" data-gx="next">${last ? H('gx_ui_done', 'Done') : H('gx_ui_next', 'Next')}</button>`}</footer>
             ${targets.length && step.placement !== 'center' ? '<span class="gx-arrow" aria-hidden="true"></span>' : ''}`;
           pop.hidden = false; pop.classList.toggle('gx-acts', acts);
