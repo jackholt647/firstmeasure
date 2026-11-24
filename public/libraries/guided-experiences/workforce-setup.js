@@ -19,8 +19,8 @@
 //           be invited and the person may invite).
 //   see     having said yes: what the crews' members see in the app (the step's `crew_apps`, library data), saved as
 //           each crew's App experience settings. The last page before done writes everything.
-//   done    what was set up, after operations.workforce.setup.apply wrote it; Done finishes the setup.
-// The cards sit side by side, on a large sheet (ctx.setWide); more than three scroll as a carousel that shows part of
+//   done    what was set up, after operations.workforce.setup.apply wrote it; Done finishes the setup, Back changes it.
+// The cards sit side by side on a large sheet (ctx.setWide), sharing its width evenly (GP-172); more than three scroll as a carousel that shows part of
 // the cards on either side. What a
 // group or company is called comes from the terminology system ("crew" is not a platform word). Everything it shows is
 // read through the publication layer (workforce-setup.status); the writes are published actions, run as the person with
@@ -53,10 +53,13 @@ const css = `
 .gxw-step input{flex:none;width:44px;height:100%;border:0;border-left:1px solid #eaecf0;border-right:1px solid #eaecf0;text-align:center;font:inherit;font-size:15px;font-weight:650;color:#101828;outline:none;-moz-appearance:textfield;appearance:textfield}
 .gxw-step input::-webkit-outer-spin-button,.gxw-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .gxw-step:focus-within{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
-/* The cards: side by side, as many as fit (three at most). More scroll sideways as a carousel that keeps three in the
-   middle and part of the one before and after in view (3.5 card widths), so nobody misses the ones off to the side. */
+/* The cards: side by side, three at most, sharing the width evenly (two are halves, GP-172); one alone sits in the
+   middle at a card's own width. Too narrow for that, or more than three, they scroll sideways from the left as a
+   carousel; more than three keep three in the middle and part of the one before and after in view (3.5 card widths),
+   so nobody misses the ones off to the side. */
 .gxw-deck{position:relative;min-width:0}
-.gxw-track{display:grid;grid-auto-flow:column;grid-auto-columns:min(480px,calc((100% - 4px - (var(--n,1) - 1) * 16px) / var(--n,1)));align-items:start;gap:16px;overflow-x:auto;overflow-y:visible;scroll-snap-type:x mandatory;padding:2px 2px 12px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.gxw-track{display:grid;grid-auto-flow:column;grid-auto-columns:max(300px,calc((100% - 4px - (var(--n,1) - 1) * 16px) / var(--n,1)));align-items:start;gap:16px;overflow-x:auto;overflow-y:visible;scroll-snap-type:x mandatory;padding:2px 2px 12px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.gxw-track[data-one]{grid-auto-columns:min(560px,calc(100% - 4px));justify-content:center}
 .gxw-track[data-more]{grid-auto-columns:calc((100% - 4px - 64px) / 3.5)}
 /* A card: its name as the title with what it is (crew, subcontractor) at the top right, then its sections, kept tight
    so a card fits the sheet without scrolling (GP-161). */
@@ -455,7 +458,8 @@ export function mount(el, ctx){
   // The crews' people who have not joined yet and can be emailed: who the invite page is about.
   const invitees = () => {
     const ids = [...new Set(shown().filter((row) => row.kind === GROUP).flatMap((row) => row.member_user_ids))];
-    return ids.map(personOf).filter((person) => person && person.email && (person.pending || person.status === 'invited'));
+    // Someone invited from this setup already is not asked about again (a Back from the last page and a second Save).
+    return ids.map(personOf).filter((person) => person && person.email && !person.invited_now && (person.pending || person.status === 'invited'));
   };
   const crewChoices = () => array(object(options).crew_apps).filter((choice) => {
     const apps = [...array(choice.apps), object(choice.option).app].filter(Boolean);
@@ -473,7 +477,9 @@ export function mount(el, ctx){
     const step = to < page ? -1 : 1;
     let next = Math.max(0, Math.min(to, pages.length - 1));
     while (next > 0 && next < pages.length - 1 && skip(pages[next])) next += step;
-    page = Math.max(0, Math.min(next, pages.length - 1)); menu = null; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); ctx.syncBack?.();
+    page = Math.max(0, Math.min(next, pages.length - 1)); menu = null;
+    if (pages[page] !== 'work') tour?.abort();
+    draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); ctx.syncBack?.();
   }
   const backButton = () => `<button type="button" class="gxw-btn" data-gxw-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>`;
   const nextButton = (label) => `<button type="button" class="gxw-btn primary" data-gxw-next>${esc(label || L('gx_ui_continue', 'Continue'))}</button>`;
@@ -591,10 +597,11 @@ export function mount(el, ctx){
   // ── The cards, side by side or as a carousel ───────────────────────────
   function deck(cards){
     return `<div class="gxw-deck"><button type="button" class="gxw-nav prev" data-gxw-nav="-1" aria-label="${esc(L('gx_wfs_previous', 'Previous'))}" hidden><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
-      <div class="gxw-track" style="--n:${Math.max(1, Math.min(3, cards.length))}"${cards.length > 3 ? ' data-more' : ''}>${cards.join('')}</div>
+      <div class="gxw-track" style="--n:${Math.max(1, Math.min(3, cards.length))}"${cards.length > 3 ? ' data-more' : cards.length === 1 ? ' data-one' : ''}>${cards.join('')}</div>
       <button type="button" class="gxw-nav next" data-gxw-nav="1" aria-label="${esc(L('gx_wfs_next', 'Next'))}" hidden><i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>
       <div class="gxw-where" aria-live="polite"></div>`;
   }
+  let deckSize = null;
   function wireDeck(){
     const track = el.querySelector('.gxw-track'); if (!track) return;
     const prev = el.querySelector('[data-gxw-nav="-1"]'), next = el.querySelector('[data-gxw-nav="1"]'), where = el.querySelector('.gxw-where');
@@ -610,6 +617,8 @@ export function mount(el, ctx){
     const step = (direction) => { const width = track.firstElementChild?.getBoundingClientRect().width || track.clientWidth; track.scrollBy({ left: direction * (width + 16), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
     prev.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
     track.addEventListener('scroll', update, { passive: true });
+    // Whether they overflow changes with the sheet's width (it widens for these pages, GP-172): look again on a resize.
+    deckSize?.disconnect(); deckSize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (track.isConnected) update(); }) : null; deckSize?.observe(track);
     // A field tabbed into on a card out of view brings that card in, sideways only (a click is never moved from under the pointer).
     track.addEventListener('focusin', (event) => { if (event.target.matches?.(':focus-visible')) bringIn(track, event.target.closest('.gxw-card')); });
     requestAnimationFrame(update);
@@ -624,6 +633,18 @@ export function mount(el, ctx){
   const head = (row) => `<header><strong title="${esc(row.name)}">${esc(row.name)}</strong>${kindTag(row)}</header>`;
 
   // ── Name each one and say what they do ─────────────────────────────────
+  // The specialties' short tour (GP-172, `operations.workforce.specialties_tour`, library data with its copy): asked for
+  // once, the first time this page shows, and played over the setup as its sub-guide (`over`). The guided experiences
+  // runtime keeps who has seen it; it ends when the page goes away.
+  const TOUR = 'operations.workforce.specialties_tour';
+  let tourAsked = false, tour = null;
+  function offerTour(){
+    const guides = window.FirstMateGuides;
+    if (tourAsked || typeof guides?.play !== 'function' || typeof AbortController !== 'function') return;
+    tourAsked = true; tour = new AbortController();
+    const signal = tour.signal, showing = () => alive && !signal.aborted && pages[page] === 'work' && !!el.querySelector('[data-gxw-page="work"] [data-gxw-kinds-open]');
+    setTimeout(() => { if (showing()) Promise.resolve(guides.play(TOUR, { over: true, showing, signal })).catch(() => {}); }, 700);
+  }
   // The kinds offered for a service: the library's (the step's `service_tags`), the ones the organization's crews and
   // subcontractors already do, and any typed here.
   const kindsOffered = (service, row) => {
@@ -701,12 +722,13 @@ export function mount(el, ctx){
     // The last page when there is no pay page (no Operations) and nobody to invite: it saves.
     const list = shown(), last = nextPage(page) === 'done';
     const left = el.querySelector('[data-gxw-page="work"] .gxw-track')?.scrollLeft || 0;
+    // No lead under the title (GP-172): the cards say it, and the specialties tour explains the rest.
     el.innerHTML = `<div class="gxw" data-gxw-page="work">
-      <p>${esc(services().length ? L('gx_wfs_work_lead', 'Give each one a name your team uses and pick the work they do. You can add who is on a {crew_lower} now or later.', { crew_lower: crew.toLowerCase() }) : L('gx_wfs_work_lead_plain', 'Give each one a name your team uses.'))}</p>
       ${deck(list.map(workCard))}
       <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${last ? saveButton().replace('data-gxw-apply', 'data-gxw-next') : nextButton()}</div>
     </div>`;
     const track = el.querySelector('.gxw-track'); if (track && focus !== undefined) track.scrollLeft = left;
+    offerTour();
     const rowOf = (node) => rows.find((row) => row.key === node.closest('[data-gxw-card]')?.dataset.gxwCard);
     const redraw = (row, selector) => { drawWork(selector ? `[data-gxw-card="${CSS.escape(row.key)}"] ${selector}` : ''); };
     el.querySelectorAll('[data-gxw-name]').forEach((input) => input.addEventListener('input', () => { const row = rowOf(input); if (row && !row.existing) { row.name = input.value; report(); } }));
@@ -1112,8 +1134,8 @@ export function mount(el, ctx){
         if (row && entry.ref) { row.ref = entry.ref; row.existing = true; row.saved_members = [...row.member_user_ids]; row.saved_lead = row.lead_user_id; }
       }
       // The invites go once everything is set up; one that fails is said on the last page, the setup is saved either way.
-      invited = null;
       if (asked.length) {
+        invited = null;
         try {
           const response = await window.PlatformAPI.publication.invoke(orgId, 'workforce.users.invite', { scope: 'organization', organizationId: orgId }, { user_ids: asked }, { idempotencyKey: `operations.workforce.setup:invite:${orgId}:${crypto.randomUUID()}` });
           const value = object(response?.value ?? response?.result ?? response);
@@ -1145,8 +1167,10 @@ export function mount(el, ctx){
           !payable() ? '' : row.locked ? L('gx_lab_locked', 'Paid by its own pay sheet') : row.sheet ? L('gx_wfs_done_sheet', 'Pay from their sheet') : same ? L('gx_wfs_same_as', 'Paid the same as {name}', { name: clean(same.name) }) : payText(pay) || L('gx_wfs_done_no_pay', 'Pay not set yet')].filter(Boolean);
         return `<div class="gxw-row" data-gxw-done="${esc(row.key)}">${icon(row.kind === GROUP ? 'fa-users' : 'fa-handshake')}<div><strong>${esc(row.name)}</strong><small>${esc(parts.join(' · '))}</small></div></div>`;
       }).join('')}</div>
-      <div class="gxw-actions">${errorLine}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
+      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
     </div>`;
+    // Back from here changes what was just saved (GP-172): the cards are the saved ones now, so a second Save updates them.
+    el.querySelector('[data-gxw-back]').addEventListener('click', () => go(page - 1));
     el.querySelector('[data-gxw-finish]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
       if (busy) return; busy = true; button.disabled = true;
@@ -1215,10 +1239,10 @@ export function mount(el, ctx){
     valid: () => true,
     // Escape closes an open dropdown first.
     escape: () => { if (busy) return true; if (menu && pages[page] === 'work') { menu = null; drawWork(''); return true; } return false; },
-    // The phone's back walks these pages first; once everything is written there is nothing to go back to.
-    backDepth: () => pages[page] === 'done' ? 0 : pages.slice(0, page).filter((name) => !skip(name)).length,
-    back(){ if (pages[page] === 'done' || page === 0) return false; go(page - 1); return true; },
-    destroy(){ alive = false; whoStep?.destroy?.(); el.removeEventListener('click', outside); ctx.setWide?.(false); }
+    // The phone's back walks these pages first, from the last one too: Back there changes what was saved (GP-172).
+    backDepth: () => pages.slice(0, page).filter((name) => !skip(name)).length,
+    back(){ if (page === 0) return false; go(page - 1); return true; },
+    destroy(){ alive = false; tour?.abort(); deckSize?.disconnect(); whoStep?.destroy?.(); el.removeEventListener('click', outside); ctx.setWide?.(false); }
   };
 }
 export default mount;
