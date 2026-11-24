@@ -11,6 +11,7 @@ import { createOpenSrsClient, OpenSrsError, type OpenSrsRecord } from "./opensrs
 import { provisionDomainInfrastructure } from "./provisioning.js";
 import { configureOrgDomainEmailIdentity, retireOrgDomainEmailIdentity, setOrgDomainEmailSending } from "../email/engine.js";
 import { checkDomainEmailRecords as lookUpEmailRecords, checkNameservers, storedEmailRecords, systemResolver, type DnsResolver } from "./email-records.js";
+import { detectDnsHost, dnsHostChanged, type DnsHostResolver } from "./dns-host.js";
 import type { DomainContact } from "./schemas.js";
 import {
   listRegistrations,
@@ -700,10 +701,17 @@ export async function transferQuotedDomain(input: {
   }
 }
 
-export async function connectExistingDomain(input: { orgId: string; domain: string; actorUserId: string }) {
+/** The nameservers FirstMate assigned the domain (an email domain's Cloudflare zone), to tell them from the customer's host. */
+function assignedNameservers(registration: JsonObject) {
+  return cleanText(registration.cloudflare_zone_id) && Array.isArray(registration.nameservers) ? registration.nameservers.map(cleanText).filter(Boolean) : [];
+}
+
+export async function connectExistingDomain(input: { orgId: string; domain: string; actorUserId: string; resolver?: DnsHostResolver }) {
   const prior = await readRegistration(input.orgId, input.domain);
   if (prior) return { registration: publicRegistration(prior), idempotent_replay: true };
   const token = newVerificationToken();
+  // GP-210: where the domain's DNS is managed, so the verify step can say how to add the record there.
+  const dnsHost = await detectDnsHost(input.domain, { resolver: input.resolver });
   const saved = await saveRegistration(input.orgId, input.domain, {
     acquisition_type: "existing",
     status: "dns_verification_pending",
@@ -712,6 +720,7 @@ export async function connectExistingDomain(input: { orgId: string; domain: stri
       host: `_firstmate-verification.${input.domain}`,
       value: token
     },
+    dns_host: dnsHost as unknown as JsonObject,
     billing_status: "not_required",
     actor_user_id: input.actorUserId,
     submitted_at: new Date().toISOString()
@@ -720,7 +729,7 @@ export async function connectExistingDomain(input: { orgId: string; domain: stri
   return { registration: publicRegistration(saved), idempotent_replay: false };
 }
 
-export async function refreshDomainVerification(orgId: string, domain: string) {
+export async function refreshDomainVerification(orgId: string, domain: string, options: { resolver?: DnsHostResolver } = {}) {
   const current = await readRegistration(orgId, domain);
   if (!current) throw notFound("domain_not_found", "The domain was not found.");
   if (current.simulated === true && !current.verified_at) {
@@ -744,7 +753,12 @@ export async function refreshDomainVerification(orgId: string, domain: string) {
     } catch {
       verified = false;
     }
-    if (!verified) return publicRegistration(current);
+    if (!verified) {
+      // Still waiting: the person may have moved the domain's DNS (or connected before GP-210), so name its host again.
+      const dnsHost = await detectDnsHost(domain, { resolver: options.resolver, assigned: assignedNameservers(current) });
+      if (!dnsHostChanged(current.dns_host, dnsHost)) return publicRegistration(current);
+      return publicRegistration(await saveRegistration(orgId, domain, { ...current, dns_host: dnsHost as unknown as JsonObject }));
+    }
     const saved = await saveRegistration(orgId, domain, {
       ...current,
       status: current.website_id ? "active" : "ready_to_connect",
@@ -890,12 +904,17 @@ export async function checkDomainEmail(orgId: string, domain: string, options: {
     ? simulated ? { expected: assigned, found: assigned, status: "found" as const } : await checkNameservers(domain, assigned, resolver)
     : null;
   const ready = records.every((record) => record.status === "found") && (!nameservers || nameservers.status === "found");
+  // GP-210: a domain that stays at its own DNS host is told how to add the records there.
+  const dnsHost = cleanText(current.acquisition_type) === "existing" && !simulated
+    ? await detectDnsHost(domain, { resolver, assigned: assignedNameservers(current) })
+    : null;
   const wasActive = cleanText(current.email_configuration_status) === "active";
   const now = new Date().toISOString();
   const saved = await saveRegistration(orgId, domain, {
     ...current,
     email_records: expected,
     email_records_check: { checked_at: now, ready, simulated, records, nameservers } as unknown as JsonObject,
+    ...(dnsHost ? { dns_host: dnsHost as unknown as JsonObject } : {}),
     email_configuration_status: ready ? "active" : wasActive ? "records_pending" : (cleanText(current.email_configuration_status) || "records_pending"),
     ...(ready && !wasActive ? { email_configured_at: now } : {})
   });

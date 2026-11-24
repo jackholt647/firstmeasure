@@ -25,6 +25,70 @@
   };
   // A short explanation behind an (i), in place of a subtitle or a note (GP-207).
   const tip = (text) => `<span class="dm-tip" tabindex="0" role="img" aria-label="${esc(text)}" data-fm-tooltip="${esc(text)}"><i class="fas fa-circle-info" aria-hidden="true"></i></span>`;
+  // GP-210: how to add a DNS record at the company that serves the domain's DNS. The server names that host from the
+  // domain's nameservers (registration.dns_host: id, name, link to its DNS page); a host listed here gets its own steps
+  // and field names, any other host general steps with its name and link, and an unknown one general steps.
+  const DNS_GUIDES = {
+    godaddy:{ add:'Select Add New Record and choose TXT.', name:'Name', value:'Value' },
+    cloudflare:{ add:'Select Add record and choose TXT.', name:'Name', value:'Content' },
+    namecheap:{ add:'Under Host Records, select Add New Record and choose TXT Record.', name:'Host', value:'Value', save:'Paste the values below, then select the check mark to save.' },
+    squarespace:{ add:'Under Custom records, select Add record and choose TXT.', name:'Host', value:'Data' },
+    wix:{ open:'Select ⋯ next to the domain, then Manage DNS Records.', add:'Under TXT, select Add Record.', name:'Host Name', value:'Value' },
+    route53:{ open:'Open the hosted zone named after the domain.', add:'Select Create record and choose TXT.', name:'Record name', value:'Value' },
+    ionos:{ open:'Select the domain, then DNS.', add:'Select Add record and choose TXT.', name:'Host name', value:'Value' },
+    hostinger:{ open:'Select the domain, then DNS / Nameservers.', add:'Choose TXT as the type.', name:'Name', value:'TXT value' },
+    digitalocean:{ add:'Choose TXT.', name:'Hostname', value:'Value' }
+  };
+  const dnsHostOf = (registration) => {
+    const host = obj(registration?.dns_host);
+    return { id:clean(host.id), name:clean(host.name), url:/^https:\/\//.test(clean(host.url)) ? clean(host.url) : '', nameservers:Array.isArray(host.nameservers) ? host.nameservers.map(clean).filter(Boolean) : [] };
+  };
+  const hostLink = (host, text) => host.url ? `<a href="${esc(host.url)}" target="_blank" rel="noopener noreferrer">${esc(text)} <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : esc(text);
+  // The record's name as a host's form wants it: most add the domain themselves.
+  const relativeName = (name, domain) => { const full = clean(name).toLowerCase(), root = clean(domain).toLowerCase(); return root && full.endsWith(`.${root}`) ? full.slice(0, -root.length - 1) : full; };
+  const copyButton = (value, label) => `<button type="button" class="dm-copy" data-copy="${esc(value)}" aria-label="${esc(`Copy ${label}`)}" data-fm-tooltip="${esc(`Copy ${label}`)}"><i class="fas fa-copy" aria-hidden="true"></i></button>`;
+  function wireCopyButtons(container){
+    container.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(button.dataset.copy || ''); } catch { return; }
+      button.classList.add('done');
+      button.querySelector('i')?.classList.replace('fa-copy', 'fa-check');
+      setTimeout(() => { button.classList.remove('done'); button.querySelector('i')?.classList.replace('fa-check', 'fa-copy'); }, 1500);
+    }));
+  }
+  function dnsSteps(host, guide, recordWord){
+    const known = host.id && host.id !== 'firstmate' && host.name;
+    const open = known
+      ? `Open ${hostLink(host, `${host.name}’s DNS page`)} and sign in.${guide.open ? ` ${esc(guide.open)}` : host.url && !guide.add ? ' Find the domain’s DNS settings.' : ''}`
+      : `Sign in where you bought the domain (or where its website is hosted) and open its DNS settings.${tip(host.nameservers[0] ? `Its DNS is served by ${host.nameservers[0]}: that company’s site is where to sign in. The page may be called DNS, DNS Zone or Manage DNS.` : 'The page may be called DNS, DNS Zone or Manage DNS.')}`;
+    return [open, esc(guide.add || `Add a new ${recordWord}.`), esc(guide.save || 'Copy each value below into the matching field, then save.')];
+  }
+  // The verify step's TXT record, with the steps for the domain's host.
+  function verificationGuideHtml(registration, domain){
+    const verification = obj(registration?.verification);
+    const host = dnsHostOf(registration);
+    const guide = DNS_GUIDES[host.id] || {};
+    const name = relativeName(verification.host, domain);
+    const fullName = clean(verification.host);
+    const where = host.name && host.id !== 'firstmate' ? ` at ${esc(host.name)}` : '';
+    const row = (label, value, copyLabel, extra = '') => `<div class="dm-summary-row dm-record-row"><span>${esc(label)}${extra}</span><strong><code>${esc(value)}</code>${copyLabel ? copyButton(value, copyLabel) : ''}</strong></div>`;
+    return `<div class="dm-stack" data-dns-guide="${esc(host.id || 'unknown')}">
+      <span class="dm-label">Add this TXT record${where}${tip('DNS changes can take a few minutes, sometimes up to a day. You can leave and come back to check.')}</span>
+      <ol class="dm-guide">${dnsSteps(host, guide, 'TXT record').map((step) => `<li>${step}</li>`).join('')}</ol>
+      <div class="dm-summary">
+        ${row('Type', 'TXT', '')}
+        ${row(guide.name || 'Name / Host', name, 'name', name !== fullName ? tip(`If it asks for the full name, use ${fullName}.`) : '')}
+        ${row(guide.value || 'Value', verification.value || '', 'value')}
+      </div>
+    </div>`;
+  }
+  // GP-210: where an email domain's records (or nameservers) go, under the email records card's lead.
+  function emailRecordsHelpHtml(domain, nameserverChange){
+    const host = dnsHostOf(domain);
+    if (host.id === 'firstmate') return '';
+    const guide = DNS_GUIDES[host.id] || {};
+    if (nameserverChange) return host.name ? `<p class="dm-note" data-dns-guide="${esc(host.id)}">This domain’s DNS is at ${esc(host.name)} now. ${hostLink(host, `Open ${host.name}`)}, find its nameservers (usually beside DNS), choose custom nameservers and enter these two.</p>` : '';
+    return `<ol class="dm-guide dm-guide-small" data-dns-guide="${esc(host.id || 'unknown')}">${dnsSteps(host, guide, 'record of the type shown').map((step) => `<li>${step}</li>`).join('')}<li>Most hosts add <code>${esc(domain.domain)}</code> to a name themselves: type only the part before it (or <code>@</code> for the domain itself).</li></ol>`;
+  }
   let cssReady = false;
 
   function ensureCss(){
@@ -41,6 +105,9 @@
       .dm-cart{display:grid;gap:1px;border:1px solid #eaecf0;border-radius:11px;overflow:hidden;background:#eaecf0}.dm-cart-head{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f9fafb;padding:10px 12px;font-size:11px}.dm-cart-row{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:10px;background:#fff;padding:9px 12px;font-size:11px}.dm-cart-row>span:first-child{overflow-wrap:anywhere;font-weight:800}.dm-cart-total{font-size:12px}.dm-cart-remove{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}.dm-cart-remove:hover{background:#f2f4f7;color:#b42318}
       @media(max-width:860px){.dm-search-row{grid-template-columns:minmax(0,1fr) auto}.dm-result{grid-template-columns:1fr}.dm-result-buy{justify-content:space-between}}
       @media(max-width:860px){.dm-site-grid{grid-template-columns:1fr}.dm-email-builder{grid-template-columns:minmax(100px,1fr) auto}}
+      /* GP-210: steps for the domain's DNS host, and copyable record values. */
+      .dm-guide{display:grid;gap:6px;margin:0;padding-left:20px;color:#344054;font-size:11px;line-height:1.5}.dm-guide li{padding-left:2px}.dm-guide a{color:var(--primary-readable,var(--primary,#d93025));font-weight:700;text-decoration:none;white-space:nowrap}.dm-guide a:hover{text-decoration:underline}.dm-guide a i{font-size:.8em}.dm-guide code{font:600 .95em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}.dm-guide-small{margin-top:8px;color:#667085;font-size:10px}.dm-note a{color:var(--primary-readable,var(--primary,#d93025));font-weight:700}
+      .dm-record-row{align-items:center}.dm-record-row span{display:flex;align-items:center;flex:0 0 auto}.dm-record-row strong{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}.dm-record-row code{font:600 1em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;word-break:break-all;text-align:right}.dm-copy{display:inline-grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#667085;cursor:pointer}.dm-copy:hover{border-color:#d0d5dd;color:#344054;background:#f9fafb}.dm-copy.done{color:#067647;border-color:#abefc6;background:#ecfdf3}
       /* GP-207: in a setup's tray, in the tray's sizes (the full-screen workflow's are smaller). */
       .dm-tip{display:inline-grid;place-items:center;width:20px;height:20px;margin-left:4px;border-radius:50%;color:#98a2b3;font-size:13px;vertical-align:middle;cursor:help}
       .dm-tip:hover,.dm-tip:focus-visible{color:#475467;background:#f2f4f7;outline:none}
@@ -56,6 +123,7 @@
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] [data-fm-step-body] .dm-result-buy .dm-btn{min-height:36px;padding:0 12px;font-size:13px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] :is(.dm-callout,.dm-note,.dm-check,.dm-summary-row,.dm-error-panel,.dm-cart-head,.dm-cart-row){font-size:13px;font-weight:400}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-error-panel{font-weight:600}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-guide{gap:8px;font-size:14px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-field-error{font-size:12px;font-weight:600}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-result{border-radius:14px;padding:12px 14px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-result strong{font-size:14px}
@@ -416,15 +484,14 @@
       <label class="dm-check"><input type="checkbox" data-attest> <span>${(globalThis.PlatformLanguage?.htmlText("settings","m_7e9b2776dcfade","I confirm the information is accurate, accept the domain registration terms, and authorize this request.") ?? "I confirm the information is accurate, accept the domain registration terms, and authorize this request.")}</span></label>
       </div>`;
       if (state.step === 'verify') {
-        const verification = obj(state.registration?.verification);
         if (state.registration?.status === 'ready_to_connect' || state.registration?.verified_at) return `<div class="dm-success"><div class="icon"><i class="fas fa-check"></i></div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_3e37522560abc5","Verification complete") ?? "Verification complete")}</h3>${forEmail?'':`<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_a34714579052b0","Continue to choose the website and default email address for this domain.") ?? "Continue to choose the website and default email address for this domain.")}</p>`}</div>`;
         if (inline) return state.path === 'existing'
-          ? `<div class="dm-stack"><span class="dm-label">Add this TXT record where your domain’s DNS is managed${tip('DNS changes can take a while to show. You can leave and come back to check.')}</span><div class="dm-summary"><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_523563ae2fd488","Host") ?? "Host")}</span><strong>${esc(verification.host||'')}</strong></div><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ec6b76d100b0ec","Value") ?? "Value")}</span><strong style="word-break:break-all">${esc(verification.value||'')}</strong></div></div></div>`
+          ? verificationGuideHtml(state.registration, state.domain)
           : state.registration?.simulated
             ? `<div class="dm-stack"><div class="dm-callout warn"><strong>Test mode.</strong> Confirm the registration below.</div></div>`
             : `<div class="dm-stack"><span class="dm-label">Waiting for the registrar to confirm the owner${tip('We keep checking. You can leave and come back.')}</span></div>`;
         return state.path === 'existing'
-          ? `<div class="dm-stack"><div class="dm-callout"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_15d09fc348b12e","Add this TXT record in your DNS:") ?? "Add this TXT record in your DNS:")}</strong></div><div class="dm-summary"><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_523563ae2fd488","Host") ?? "Host")}</span><strong>${String(esc(verification.host||''))}</strong></div><div class="dm-summary-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ec6b76d100b0ec","Value") ?? "Value")}</span><strong style="word-break:break-all">${String(esc(verification.value||''))}</strong></div></div><p class="dm-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_2316222487e5d5","DNS changes can take time to appear. You can close this workflow and return later.") ?? "DNS changes can take time to appear. You can close this workflow and return later.")}</p></div>`
+          ? verificationGuideHtml(state.registration, state.domain)
           : state.registration?.simulated
             ? `<div class="dm-stack"><div class="dm-callout warn"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_8b24faed53b69a","Test verification is pending.") ?? "Test verification is pending.")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_74c889fbc5e08d"," In live mode FirstMate waits for the registrar to confirm the registrant. Use the test control below to simulate that confirmation and inspect the end-user experience.") ?? " In live mode FirstMate waits for the registrar to confirm the registrant. Use the test control below to simulate that confirmation and inspect the end-user experience.")}</div><p class="dm-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ced1188e01de2","No verification or reminder email is sent by this test workflow.") ?? "No verification or reminder email is sent by this test workflow.")}</p></div>`
             : `<div class="dm-stack"><div class="dm-callout"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_93a318cf3fe7c1","Waiting for registrar confirmation.") ?? "Waiting for registrar confirmation.")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_62a9f6ffb8e41b"," FirstMate will keep checking the registrant verification status. A reminder option becomes available only if it is still incomplete after one hour.") ?? " FirstMate will keep checking the registrant verification status. A reminder option becomes available only if it is still incomplete after one hour.")}</div><p class="dm-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_b4e522c39f6665","You can close this workflow and return later without losing progress.") ?? "You can close this workflow and return later without losing progress.")}</p></div>`;
@@ -456,7 +523,7 @@
         const reminderReady=Number.isFinite(reminderAt)&&reminderAt<=Date.now();
         if (verified) return `<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button><button class="dm-btn primary" data-next>${(globalThis.PlatformLanguage?.htmlText("settings","m_854c72abba5166","Continue ") ?? "Continue ")}<i class="fas fa-arrow-right"></i></button>`;
         if (state.registration?.simulated) return `<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button><button class="dm-btn primary" data-check><i class="fas fa-flask"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_357b27f0dd099b"," Complete test verification") ?? " Complete test verification")}</button>`;
-        return `<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>${String(state.path==='existing'?`<button class="dm-btn" data-resend>${(globalThis.PlatformLanguage?.htmlText("settings","m_0007afaec666fd","Copy DNS values") ?? "Copy DNS values")}</button>`:reminderReady?`<button class="dm-btn" data-resend>${(globalThis.PlatformLanguage?.htmlText("settings","m_4ce77002a418e4","Send reminder email") ?? "Send reminder email")}</button>`:'')}<button class="dm-btn primary" data-check><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_ffb92d3f243a29"," Check status") ?? " Check status")}</button>`;
+        return `<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>${String(state.path==='existing'?'':reminderReady?`<button class="dm-btn" data-resend>${(globalThis.PlatformLanguage?.htmlText("settings","m_4ce77002a418e4","Send reminder email") ?? "Send reminder email")}</button>`:'')}<button class="dm-btn primary" data-check><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_ffb92d3f243a29"," Check status") ?? " Check status")}</button>`;
       }
       return `${state.step==='choose'||(forEmail&&!inline&&state.step==='domain')?'':`<button class="dm-btn" data-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button>`}<button class="dm-btn primary" data-next>${state.step==='review'?(state.path==='existing'?'Create connection':state.path==='transfer'?'Start transfer':'Register domain'):'Continue'} <i class="fas fa-arrow-right"></i></button>`;
     }
@@ -467,6 +534,7 @@
       // In a setup's tray the tray names the step, and there is no subtitle (GP-207).
       if (inline) inline.setTitle?.(title);
       container.innerHTML = `${inline ? '' : `<div class="dm-workspace-head"><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div>`}${state.error?`<div class="dm-error-panel" role="alert"><i class="fas fa-circle-exclamation"></i><span>${esc(state.error)}</span></div>`:''}${bought}${bodyHtml()}`;
+      wireCopyButtons(container);
       container.querySelectorAll('[data-path]').forEach((button) => button.addEventListener('click', () => {
         state.path=button.dataset.path;
         state.visitedSteps=new Set(['choose','domain']);
@@ -706,11 +774,6 @@
       } catch(error) { setBusy(false,error?.message||'Could not check verification.'); }
     }
     async function resendVerification(){
-      if (state.path==='existing') {
-        const verification=obj(state.registration?.verification);
-        await navigator.clipboard?.writeText?.(`Host: ${verification.host}\nValue: ${verification.value}`);
-        state.error='DNS values copied.'; render(); return;
-      }
       setBusy(true);
       try { const response=await window.DomainsAPI.resendVerification(orgId,state.domain); state.registration=response.registration; setBusy(false); state.error='Verification reminder sent.'; render(); }
       catch(error) { setBusy(false,error?.message||'Could not send the verification reminder.'); }
@@ -932,6 +995,7 @@
         const checkedAt=Date.parse(clean(check.checked_at));
         return `<section class="dm-manage-card dm-records-card" data-email-records><h4><i class="fas fa-envelope-circle-check"></i> Email records</h4>
           <p class="dm-note">${lead}${active?'':' DNS changes can take up to a day to appear.'}</p>
+          ${external&&!active?emailRecordsHelpHtml(domain,nameservers.length>0):''}
           ${nsList}
           <table class="dm-records"><thead><tr><th class="dm-col-type">Type</th><th>Name</th><th>Value</th><th class="dm-col-pri">Priority</th><th class="dm-col-status">Status</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="dm-note">The records appear once this domain\'s email address is set up.</td></tr>'}</tbody></table>
           <div class="dm-card-actions"><button class="dm-btn primary" data-check-email-records ${busy?'disabled':''}><i class="fas fa-rotate"></i> Check records</button>${Number.isFinite(checkedAt)?`<span class="dm-note">Last checked ${esc(new Date(checkedAt).toLocaleString())}</span>`:''}</div>

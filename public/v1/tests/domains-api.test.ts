@@ -209,6 +209,9 @@ test("existing domains enter DNS verification without a registrar order", async 
   assert.equal(connected.body.registration.verification.host, "_firstmate-verification.existing-example.com");
   assert.ok(connected.body.registration.verification.value);
   assert.equal(Object.hasOwn(connected.body.registration, "provider"), false);
+  // GP-210: the domain's DNS host is looked up (real DNS here, so only its shape is certain).
+  assert.ok(Array.isArray(connected.body.registration.dns_host.nameservers));
+  assert.ok(connected.body.registration.dns_host.checked_at);
 
   const listed = await client.request("GET", `/v1/domains/organizations/${orgId}`);
   assert.equal(listed.response.statusCode, 200, listed.response.body);
