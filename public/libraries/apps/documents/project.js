@@ -5086,9 +5086,11 @@
       const known = guides?.experience?.(PHONE_EDITOR_TOUR);
       if (!guides?.play || (known?.progress && known.progress.status !== 'started')) return;
       const opened = state.doc?.id;
+      // Asked again by the runtime after it reads the server (GP-209): an editor closed meanwhile gets no tour.
+      const showing = () => !state.destroyed && state.view === 'editor' && state.docView === 'editor' && state.doc?.id === opened;
       setTimeout(() => {
-        if (state.destroyed || state.view !== 'editor' || state.docView !== 'editor' || state.doc?.id !== opened) return;
-        guides.play(PHONE_EDITOR_TOUR).catch?.(() => {});
+        if (!showing()) return;
+        guides.play(PHONE_EDITOR_TOUR, { showing }).catch?.(() => {});
       }, 700);
     }
 

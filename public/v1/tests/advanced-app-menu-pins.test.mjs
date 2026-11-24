@@ -178,7 +178,7 @@ test('More apps switches the left column between thin and wide and plays its tou
   assert.match(slice('  function sidebarShownThin(){', '\n  }\n'), /!sidebar\.classList\.contains\('sidebar-compact-expanded'\)/);
   const tour = slice('  function offerMoreAppsTour(){', '\n  }\n');
   assert.match(tour, /if \(moreAppsTourAsked \|\| typeof window\.FirstMateGuides\?\.play !== 'function'\) return;/);
-  assert.match(tour, /window\.FirstMateGuides\.play\('platform\.more_apps_tour'\)/);
+  assert.match(tour, /window\.FirstMateGuides\.play\('platform\.more_apps_tour', \{ showing, signal: abort\.signal \}\)/);
   assert.match(slice('  function openAdvancedAppMenu(', '  function offerMoreAppsTour(){'), /renderAdvancedAppMenu\(launcher\);\s+offerMoreAppsTour\(\);/);
 });
 
@@ -207,4 +207,32 @@ test('phones get at least three columns of large tiles that scroll, with whole-w
   assert.match(core, /\.fm-advanced-apps-overlay\.is-compact \.fm-advanced-apps-scroll\{[^}]*overflow-y:auto/);
   assert.match(core, /\.fm-advanced-apps-overlay\.is-compact \.fm-advanced-apps-grid\{[^}]*grid-template-columns:repeat\(var\(--fm-advanced-columns,3\),minmax\(0,1fr\)\)/);
   assert.match(core, /\.fm-advanced-apps-overlay\.is-compact \.fm-advanced-app-open strong\{[^}]*overflow-wrap:normal/);
+});
+
+// GP-209: opening and quickly closing More apps drew its tour over nothing. The tour belongs to that opening: closing
+// the menu aborts it (before it draws or while it plays), and the next opening asks again.
+test('closing More apps ends or cancels its tour, and the next opening asks again', async () => {
+  assert.match(slice('  function closeAdvancedAppMenu(options = {}){', '\n  }\n'), /moreAppsTourAbort\?\.abort\?\.\(\);\s+moreAppsTourAbort = null;/);
+  const source = slice('  function offerMoreAppsTour(){', '\n  }\n') + '\n  }\n';
+  const plays = [], timers = [];
+  const window = { setTimeout: (fn) => timers.push(fn), FirstMateGuides: { play: (id, options) => { plays.push({ id, options }); return new Promise((resolve) => setTimeout(() => resolve({ status: options.showing() ? 'completed' : 'dropped' }), 0)); } } };
+  const menu = new Function('window', `let advancedAppMenuOpen = true, moreAppsTourAsked = false, moreAppsTourAbort = null;
+    ${source}
+    return { offer: offerMoreAppsTour, close(){ advancedAppMenuOpen = false; moreAppsTourAbort?.abort?.(); moreAppsTourAbort = null; }, open(){ advancedAppMenuOpen = true; }, asked: () => moreAppsTourAsked };`)(window);
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // Closed before the delay ran: nothing is asked, and the next opening asks.
+  menu.offer(); menu.close(); timers.shift()();
+  assert.equal(plays.length, 0);
+  assert.equal(menu.asked(), false);
+  // Asked, then closed while the runtime waits: its showing() and signal say so, and the next opening asks again.
+  menu.open(); menu.offer(); timers.shift()();
+  assert.equal(plays.length, 1);
+  const { options } = plays[0];
+  assert.equal(options.showing(), true);
+  assert.equal(options.signal.aborted, false);
+  menu.close();
+  assert.equal(options.showing(), false);
+  assert.equal(options.signal.aborted, true, 'closing the menu aborts its tour');
+  await flush(); await flush();
+  assert.equal(menu.asked(), false, 'a dropped tour is asked for again');
 });

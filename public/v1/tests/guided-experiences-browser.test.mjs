@@ -1396,3 +1396,82 @@ test('leaving a surface for another tab carries the window tour on first, then t
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-209: a tour asked for by something on screen (More apps) belongs to it. Closed while the runtime waits (the
+// server's answer, its turn in the queue) the tour never draws; closed while it plays, the tour ends, recording nothing.
+const menuTourPage = (browser) => panelPage(browser, () => {
+  const text = (key) => ({ key, text: key });
+  tours.push({ id: 'platform.more_apps_tour', version: 1, kind: 'overlay', scope: 'person', title: text('apps'), replayable: true, variant: { id: 'tour' }, triggers: [{ kind: 'manual' }],
+    steps: [{ id: 'apps', targets: [], placement: 'center', title: text('All your apps'), body: text('Every app'), advance: 'next', wait_ms: 0 }, { id: 'pin', targets: ['#title'], placement: 'auto', title: text('Pin apps'), body: text('Pins'), advance: 'next', wait_ms: 0 }], completion: { then: [] } });
+  // The list read waits while `window.held` is set, as a slow server does.
+  const answer = window.fetch;
+  window.held = null;
+  window.fetch = async (url, options) => { if (String(url).includes('/experiences?') && window.held) await window.held; return answer(url, options); };
+  window.hold = () => { let release; window.held = new Promise((resolve) => { release = resolve; }); window.release = () => { window.held = null; release(); }; };
+  window.menu = { open: false, abort: null };
+  window.openMenu = () => { menu.open = true; menu.abort = new AbortController(); const abort = menu.abort; return FirstMateGuides.play('platform.more_apps_tour', { showing: () => menu.open && !abort.signal.aborted, signal: abort.signal }); };
+  window.closeMenu = () => { menu.open = false; menu.abort?.abort(); };
+});
+
+test('a tour asked for by a menu closed while the server answers never draws, and is still to play (GP-209)', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await menuTourPage(browser);
+    const outcome = await page.evaluate(async () => {
+      hold();
+      const playing = openMenu();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      closeMenu();
+      release();
+      return playing;
+    });
+    assert.equal(outcome.status, 'dropped');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.gx-pop, .gx-ov').count(), 0, 'nothing is drawn over the closed menu');
+    assert.deepEqual(await page.evaluate(() => events.filter((entry) => entry.startsWith('platform.more_apps_tour'))), []);
+    // A `showing` check alone is asked again after the answer too.
+    const shown = await page.evaluate(async () => {
+      hold();
+      menu.open = true;
+      const playing = FirstMateGuides.play('platform.more_apps_tour', { showing: () => menu.open });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      menu.open = false;
+      release();
+      return playing;
+    });
+    assert.equal(shown.status, 'dropped');
+    // Opened again and left open: it plays.
+    await page.evaluate(() => { openMenu(); });
+    await tourStep(page, 'All your apps');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('closing the menu ends its tour on screen, recording nothing, and drops it from the queue (GP-209)', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await menuTourPage(browser);
+    await page.evaluate(() => { window.outcome = null; openMenu().then((result) => { window.outcome = result; }); });
+    await tourStep(page, 'All your apps');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Pin apps');
+    await page.evaluate(() => closeMenu());
+    await page.waitForFunction(() => window.outcome);
+    assert.equal(await page.evaluate(() => window.outcome.status), 'ended');
+    assert.equal(await page.locator('.gx-pop, .gx-ov').count(), 0);
+    assert.deepEqual(await page.evaluate(() => events.filter((entry) => /:(dismiss|complete)$/.test(entry))), []);
+    // Waiting behind another tour: closing the menu takes it off the queue, and nothing follows the first tour.
+    await page.evaluate(() => { window.outcome = null; FirstMateGuides.play('project.window_tutorial', { replay: true }); });
+    await tourStep(page, 'Switch tabs');
+    await page.evaluate(() => { openMenu().then((result) => { window.outcome = result; }); closeMenu(); });
+    await page.waitForFunction(() => window.outcome);
+    assert.equal(await page.evaluate(() => window.outcome.status), 'dropped');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await tourStep(page, 'Bottom buttons');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await page.waitForFunction(() => !document.querySelector('.gx-pop'));
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.gx-pop').count(), 0, 'the dropped tour does not play after the first');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

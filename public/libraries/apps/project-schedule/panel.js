@@ -1671,9 +1671,14 @@
     if (!scheduleTouchLayout() || window.matchMedia?.('(max-width:720px)').matches !== true) return;
     if (!rootEl?.querySelector?.('.r-schedule-waiting-item.is-child[data-schedule-waiting-kind="delivery"]')) return;
     scheduleDeliveryTourAsked = true;
+    // Asked again by the runtime after it reads the server and whenever it waits its turn: the panel closed meanwhile
+    // drops the tour, and the next delivery asks again (GP-209).
+    const showing = () => !!(state.active && $('#rSchedulePanel')?.querySelector('.r-schedule-waiting-family'));
     setTimeout(() => {
-      if (!state.active || !$('#rSchedulePanel')?.querySelector('.r-schedule-waiting-family')) { scheduleDeliveryTourAsked = false; return; }
-      Promise.resolve(window.FirstMateGuides.play('project_schedule.delivery_tutorial')).catch(() => {});
+      if (!showing()) { scheduleDeliveryTourAsked = false; return; }
+      Promise.resolve(window.FirstMateGuides.play('project_schedule.delivery_tutorial', { showing }))
+        .then((outcome) => { if (outcome?.status === 'dropped') scheduleDeliveryTourAsked = false; })
+        .catch(() => {});
     }, 500);
   }
 
