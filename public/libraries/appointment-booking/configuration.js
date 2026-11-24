@@ -8,6 +8,26 @@
   const tip=text=>`<span class="fm-ap-help-wrap"><button type="button" class="fm-ap-help" data-help aria-expanded="false" aria-label="${esc(text)}">?</button><span class="fm-ap-help-bubble" role="tooltip">${esc(text)}</span></span>`;
   const options=(rows,value)=>rows.map(([id,label])=>`<option value="${esc(id)}" ${id===value?'selected':''}>${esc(label)}</option>`).join('');
   function ensureStyle(){if(document.getElementById('fm-appointment-style'))return;const link=document.createElement('link');link.id='fm-appointment-style';link.rel='stylesheet';const url=new URL('booking.css',source);url.searchParams.set('v',new URL(source).searchParams.get('v')||'20261005-appointment-picker-v1');link.href=url.href;document.head.append(link);}
+  /* Advanced opens and closes with a height and fade, only when the person toggles it: a re-render restores the
+     open state without animating. A second click mid-way reverses from where it is (GP-185). */
+  function slideAdvanced(details,onState){
+    const summary=details.querySelector(':scope>summary'),body=details.querySelector(':scope>.fm-ap-advanced-body');
+    if(!summary||!body||typeof body.animate!=='function')return;
+    summary.addEventListener('click',event=>{
+      if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){details.removeAttribute('data-closing');return;}
+      event.preventDefault();
+      const opening=!details.open||details.hasAttribute('data-closing'),now=getComputedStyle(body);
+      const from={height:now.height,paddingTop:now.paddingTop,paddingBottom:now.paddingBottom,opacity:now.opacity};
+      if(!details.open)Object.assign(from,{height:'0px',paddingTop:'0px',paddingBottom:'0px',opacity:'0'});
+      body.getAnimations().forEach(animation=>animation.cancel());
+      const shut={height:'0px',paddingTop:'0px',paddingBottom:'0px',opacity:'0'};
+      details.toggleAttribute('data-closing',!opening);details.open=true;onState(opening);
+      const full=getComputedStyle(body),to=opening?{height:`${body.getBoundingClientRect().height}px`,paddingTop:full.paddingTop,paddingBottom:full.paddingBottom,opacity:'1'}:shut;
+      body.style.overflow='hidden';
+      const animation=body.animate([from,to],{duration:260,easing:'cubic-bezier(.4,0,.2,1)'});
+      animation.onfinish=()=>{body.style.overflow='';if(!opening){details.removeAttribute('data-closing');details.open=false;}};
+    });
+  }
   function readLocal(key){try{return JSON.parse(localStorage.getItem(key)||'[]');}catch{return [];}}
   function writeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
   const durationText=c=>c.timing_mode==='days'?`${c.duration_days||1} day${(c.duration_days||1)===1?'':'s'}`:(m=>m%60?`${m} min`:`${m/60} hour${m===60?'':'s'}`)(Number(c.duration_minutes)||60);
@@ -87,7 +107,7 @@
         </div></details>
       </div>`;
       if(projectControl)$('[data-project-slot]').append(projectControl);
-      const advancedDetails=$('[data-advanced]');if(advancedDetails)advancedDetails.ontoggle=()=>{advanced=advancedDetails.open;};
+      const advancedDetails=$('[data-advanced]');if(advancedDetails){advancedDetails.ontoggle=()=>{advanced=advancedDetails.open;};slideAdvanced(advancedDetails,open=>{advanced=open;});}
       const moreTypes=$('[data-more-types]');if(moreTypes)moreTypes.ontoggle=()=>{moreOpen=moreTypes.open;};
       all('details.fm-ap-picker').forEach(details=>details.ontoggle=()=>{if(details.open){all('details.fm-ap-picker').forEach(other=>{if(other!==details&&!other.contains(details))other.open=false;});details.querySelector('input:not([type=checkbox])')?.focus();}});
       all('[data-preset-button]').forEach(button=>button.onclick=()=>choosePreset(button.dataset.presetButton));
