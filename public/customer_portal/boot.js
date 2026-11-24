@@ -58,7 +58,6 @@
     '<section class="cp-boot is-pending" data-cp-boot role="status" aria-live="polite" aria-busy="true">' +
       '<div class="cp-boot-center">' +
         '<div class="cp-boot-mark">' +
-          '<span class="cp-boot-ring" aria-hidden="true"></span>' +
           '<span class="cp-boot-logo" data-cp-boot-logo></span>' +
         '</div>' +
         '<h1 class="cp-boot-name" data-cp-boot-name></h1>' +
