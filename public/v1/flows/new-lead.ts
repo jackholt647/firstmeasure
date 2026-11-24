@@ -55,6 +55,7 @@ const followUp = (id: string, title: string, hours: number) => ({ id, kind: "act
   input: { title, message: "From the new lead call.", due_offset_minutes: hours * 60, assigned_user_ids: ["{{run.started_by}}"] }, preview: `A to-do to ${title.toLowerCase()} in ${hours} hours.`, explainer: "" });
 
 export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
+  if (answers.style === "form") return newLeadForm(answers);
   const board = answers.board_id || "";
   const outcomes = [
     { id: "ready", label: "Ready for an appointment", color: "#16a34a", effects: board ? [{ automation: "scopes.activateTemplate.v1", input: { template_id: board, instance_key: "new_lead_flow" }, explainer: "Starts the sales board." }] : [] },
@@ -64,8 +65,7 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
     { id: "not_a_lead", label: "Not a lead", color: "#7a271a", effects: [{ automation: "sales.markLost.v1", input: { reason: "not_a_lead" }, explainer: "Marks the lead lost: a wrong number or spam." }] }
   ];
   // One question per step (Jack, 2026-11-23): short steps read better on a call and use the height of the screen.
-  const form = answers.style === "form";
-  const asked = form ? formStep(answers.questions, "next") : questionSteps(answers.questions, "next");
+  const asked = questionSteps(answers.questions, "next");
   const firstQuestion = asked[0]?.id || "next";
   const nextStep = { id: "next", title: "What's next?", blocks: [
     { id: "say_next", kind: "say" as const, label: "", text: "Thanks, that's everything I need. The next step is to set up a time to come out and take a look. What works for you?" },
@@ -80,7 +80,7 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
       ...(answers.no_answer.includes("retry") ? [followUp("no_answer_retry", "Try the lead again", 4)] : []),
       ...(answers.no_answer.includes("email") ? [email("no_answer_email", "Email them", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL)] : [])
     ];
-    return asForm(form, {
+    return {
       name: "New lead call", description: "The first call to a new lead: did they answer, what you ask, and where the lead goes next.", icon: "fa-phone-volume", color: "#2563eb",
       kind: "call", audience: "staff", start: "dial", outcomes,
       steps: [
@@ -102,8 +102,8 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
         ], next: null }
       ],
       entry: { new_menu: { enabled: false, label: "Lead", icon: "fa-user-plus", role_ids: [], sort_order: 0 } },
-      metadata: { created_from: "leads.setup", contact: answers.contact, no_answer: answers.no_answer, style: form ? "form" : "script" }
-    } as FlowDefinition);
+      metadata: { created_from: "leads.setup", contact: answers.contact, no_answer: answers.no_answer, style: "script" }
+    } as FlowDefinition;
   }
   const first = answers.contact === "text" ? sms("first_text", "Text the lead", DEFAULT_FIRST_TEXT) : email("first_email", "Email the lead", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL.replace("We tried to call you and would love", "We'd love"));
   return {
@@ -166,25 +166,37 @@ export function questionSteps(questions: NewLeadAnswers["questions"], then: stri
   }));
 }
 
-/** All the questions on one page, none required: the form a person fills in while (or after) they talk. */
-export function formStep(questions: NewLeadAnswers["questions"], then: string) {
-  if (!questions.length) return [];
-  return [{ id: "details", title: "What you need from them",
-    blocks: questions.map((question, index) => ({ id: `q_${index + 1}`, kind: "ask" as const, key: question.key, label: question.label, input: (question.input || "text") as never,
-      options: question.options || [], required: false, placeholder: "", ...(question.saves_to ? { saves_to: question.saves_to } : {}) })),
-    next: then }];
+/**
+ * No script (Jack, 2026-11-23): just the questions, a few to a page, none required, then where the lead goes. Nothing
+ * to read out and no "Call [name]" step: the person talks their way and fills this in.
+ */
+export function newLeadForm(answers: NewLeadAnswers): FlowDefinition {
+  const board = answers.board_id || "";
+  const outcomes = [
+    { id: "ready", label: "Ready for an appointment", color: "#16a34a", effects: board ? [{ automation: "scopes.activateTemplate.v1", input: { template_id: board, instance_key: "new_lead_flow" }, explainer: "Starts the sales board." }] : [] },
+    { id: "call_back", label: "Get back to them later", color: "#f59e0b", effects: [] },
+    { id: "not_interested", label: "Not interested", color: "#dc2626", effects: [{ automation: "sales.markLost.v1", input: { reason: "not_interested" }, explainer: "Marks the lead lost." }] },
+    { id: "not_a_lead", label: "Not a lead", color: "#7a271a", effects: [{ automation: "sales.markLost.v1", input: { reason: "not_a_lead" }, explainer: "Marks the lead lost: a wrong number or spam." }] }
+  ];
+  const questions = answers.questions.filter((question) => question.key !== "phone");
+  const per = 3, pages: FlowDefinition["steps"] = [];
+  for (let at = 0; at < questions.length; at += per) {
+    const chunk = questions.slice(at, at + per), index = at / per;
+    pages.push({ id: `page_${index + 1}`, title: STEP_TITLES[chunk[0]!.key] || chunk[0]!.label.replace(/\?$/, "").slice(0, 60),
+      blocks: chunk.map((question, n) => ({ id: `q_${at + n + 1}`, kind: "ask" as const, key: question.key, label: question.label, input: (question.input || "text") as never,
+        options: question.options || [], required: false, placeholder: "", ...(question.saves_to ? { saves_to: question.saves_to } : {}) })),
+      next: at + per < questions.length ? `page_${index + 2}` : "next" });
+  }
+  const last = { id: "next", title: "What's next?", blocks: [
+    { id: "result", kind: "choice" as const, key: "result", label: "Where does this lead go?", required: true, options: [
+      { id: "ready", label: "They want an appointment", outcome: "ready" }, { id: "call_back", label: "Get back to them later", outcome: "call_back" },
+      { id: "not_interested", label: "Not interested", outcome: "not_interested" }, { id: "not_a_lead", label: "Not a lead", outcome: "not_a_lead" }] }
+  ], next: null };
+  return { name: "New lead questions", description: "What you find out from a new lead, a few questions to a page, and where the lead goes next.", icon: "fa-clipboard-list", color: "#2563eb",
+    kind: "workflow", audience: "staff", start: pages[0]?.id || "next", outcomes, steps: [...pages, last],
+    entry: { new_menu: { enabled: false, label: "Lead", icon: "fa-user-plus", role_ids: [], sort_order: 0 } },
+    metadata: { created_from: "leads.setup", contact: answers.contact, style: "form" } } as FlowDefinition;
 }
 
-/**
- * The form version of the call: no script. A workflow named for what it is, with nothing to read out: the greeting
- * goes (straight from "They answered" to the questions) and lines to say become notes for the person.
- */
-function asForm(form: boolean, flow: FlowDefinition): FlowDefinition {
-  if (!form) return flow;
-  const steps = flow.steps.filter((step) => step.id !== "greet").map((step) => ({ ...step,
-    blocks: step.blocks.map((block) => block.kind === "say" ? { ...block, kind: "note" as const, text: "Set up the next step with them: a time to come out and take a look." } : block.kind === "choice" ? { ...block, options: block.options.map((option) => option.to === "greet" ? { ...option, to: steps0(flow) } : option) } : block) }));
-  return { ...flow, name: "New lead questions", description: "What you find out from a new lead, and where the lead goes next.", icon: "fa-clipboard-list", kind: "workflow", steps } as FlowDefinition;
-}
-const steps0 = (flow: FlowDefinition) => flow.steps.find((step) => step.id === "greet")?.next as string || "next";
 
 export const asJson = (flow: FlowDefinition) => flow as unknown as JsonObject;

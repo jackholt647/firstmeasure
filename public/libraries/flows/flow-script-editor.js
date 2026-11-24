@@ -279,6 +279,8 @@
     }
     const keys = () => array(def.steps).flatMap((step) => array(step.blocks)).filter((block) => block.kind === 'ask' || block.kind === 'choice').map((block) => block.key);
     let draftTimer = null;
+    // The tutorial ends with the editor: going Back in a setup, or closing the window, never leaves it on screen.
+    const tour = new AbortController();
     let actions = null;
     const loadActions = () => actions ? Promise.resolve(actions) : api('/flows').then((result) => (actions = Array.isArray(result?.actions) ? result.actions : [])).catch(() => (actions = []));
     // The ones people reach for first, then the rest of the catalog by name.
@@ -312,7 +314,7 @@
       draw();
       // The script editor is an app of its own: its tutorial plays the first time anyone edits a script (once per
       // person; replay from the guide menu). Over a setup it plays as that setup's sub-guide.
-      if (mode === 'edit' && !options.readOnly && options.tutorial !== false) setTimeout(() => { if (alive && el.isConnected) root.FirstMateGuides?.play?.(TUTORIAL, { over: true })?.catch?.(() => {}); }, 700);
+      if (mode === 'edit' && !options.readOnly && options.tutorial !== false) setTimeout(() => { if (alive && el.isConnected) root.FirstMateGuides?.play?.(TUTORIAL, { over: true, signal: tour.signal })?.catch?.(() => {}); }, 700);
     }
     const $ = (selector) => el.querySelector(selector);
     /** The top bar. While someone types (the name, a line) only its state and Save change; `full` draws it all. */
@@ -808,7 +810,7 @@
       get definition(){ return def ? clone(def) : null; },
       get dirty(){ return dirty; },
       save,
-      destroy(){ alive = false; clearTimeout(draftTimer); if (options.toolbarHost) { options.toolbarHost.innerHTML = ''; options.toolbarHost.onclick = null; options.toolbarHost.oninput = null; } document.removeEventListener('keydown', onDocKey); assistant?.destroy?.(); el.innerHTML = ''; }
+      destroy(){ alive = false; tour.abort(); clearTimeout(draftTimer); if (options.toolbarHost) { options.toolbarHost.innerHTML = ''; options.toolbarHost.onclick = null; options.toolbarHost.oninput = null; } document.removeEventListener('keydown', onDocKey); assistant?.destroy?.(); el.innerHTML = ''; }
     };
   }
 

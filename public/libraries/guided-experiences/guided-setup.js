@@ -350,6 +350,8 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         if (!fitted) { fitted = true; host.classList.add('gxs-fit-now'); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.remove('gxs-fit-now'))); }
       }
       const refit = () => { if (!fitFrame) fitFrame = requestAnimationFrame(fit); };
+      // The sheet changing width (a wide step left behind) reflows the step after it was measured: measure again then.
+      sheet?.addEventListener('transitionend', (event) => { if (event.target === sheet && event.propertyName === 'width') refit(); });
       const fitSize = root.ResizeObserver ? new root.ResizeObserver(refit) : null;
       const fitFill = root.MutationObserver ? new root.MutationObserver(refit) : null;
       function fitTo(pane){
