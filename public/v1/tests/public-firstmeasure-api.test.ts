@@ -177,7 +177,7 @@ test("public FirstMeasure customer API end-to-end and load behavior", async (t) 
       [{ authorization: "Bearer " }, "empty_api_key"],
       [{ authorization: `Bearer ${keyPrefix}` }, "key_prefix_only"],
       [{ authorization: "Basic dXNlcjpwYXNz" }, "unsupported_scheme"],
-      [{ authorization: "Bearer sk_live_abcdefghijklmnopqrstuvwxyz" }, "not_an_api_key"],
+      [{ authorization: "Bearer not-a-firstmeasure-key-0123456789" }, "not_an_api_key"],
       [{ authorization: `Bearer ${liveKey.key.slice(0, -30)}` }, "malformed_api_key"]
     ];
     for (const [headers, reason, url] of cases) {
