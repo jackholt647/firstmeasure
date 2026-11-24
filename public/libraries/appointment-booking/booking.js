@@ -183,8 +183,9 @@
       target.querySelector('[data-staffing-note]')?.remove();
       if (!key) return;
       const crews = term('workforce.resource_group_plural', 'Crews'), subs = term('workforce.organization_connection_plural', 'Subcontractors');
-      const text = key === 'none' ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} yet` : groups ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} available` : 'No one is set up to do these yet';
-      const blurb = key === 'none' ? 'Appointment will be unassigned until you add them.' : 'It will be marked unassigned.';
+      // One short note wherever there is a Setup (GP-184): nobody yet, or crews and subcontractors but none free.
+      const text = key === 'groups' ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} available` : 'No one is set up to do these yet.';
+      const blurb = 'It will be marked unassigned.';
       const setup = staffSetup(groups ? 'teams' : role, { department_id: gap?.department_id, preset_id: config.preset_id });
       const note = document.createElement('div');
       note.className = 'fm-booking-staffing'; note.dataset.staffingNote = key; note.setAttribute('role', 'note');
