@@ -1085,6 +1085,41 @@ test('a tab tour ends quietly when a covering panel opens over it and plays agai
   } finally { await browser.close(); }
 });
 
+// GP-194: a new project's tab is announced before the window knows its project; when it does, the host announces the
+// same tab again. The tour drawn from the preload is still on its tab: the server's answer, arriving after that, must
+// not take it away (it used to fade with nothing recorded, so it showed for a second and came back on every visit).
+test('a tab tour stays when its tab is announced again for the project the window now knows', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await panelPage(browser, () => {
+      window.route = {}; Portal.navigation.read = () => route;
+      const inner = window.fetch; window.listDelay = 0;
+      window.fetch = async (url, options) => { if (String(url).includes('/experiences?')) await new Promise((done) => setTimeout(done, listDelay)); return inner(url, options); };
+    });
+    await page.evaluate(() => FirstMateGuides.preload(''));
+    await page.evaluate(() => { listDelay = 500; openTab(); });
+    await tourStep(page, 'Photos here');
+    await page.evaluate(() => {
+      const first = document.querySelector('.gx-pop'); window.left = false;
+      new MutationObserver(() => { if (!first.isConnected || first.style.opacity === '0') window.left = true; }).observe(document.body, { childList: true, subtree: true, attributes: true });
+      route = { project: 'p1', projectTab: 'photos' }; openTab();
+    });
+    await page.waitForFunction(() => events.includes('photos.tab_tutorial:start'));
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => window.left), false, 'the card never went away');
+    assert.equal(await page.locator('.gx-pop h3', { hasText: 'Photos here' }).count(), 1, 'the tour is still showing');
+    await page.locator('.gx-pop [data-gx=next]').click();
+    await page.waitForFunction(() => events.includes('photos.tab_tutorial:complete'));
+    // Another tab still ends it quietly.
+    await page.evaluate(() => { progress['photos.tab_tutorial'] = null; events.length = 0; });
+    await page.evaluate(() => { FirstMateGuides.play('photos.tab_tutorial', { replay: true }); });
+    await tourStep(page, 'Photos here');
+    await page.evaluate(() => { route = { project: 'p1', projectTab: 'docs' }; dispatchEvent(new CustomEvent('fm:project-tab:opened', { detail: { appId: 'project.docs', isActive: () => true } })); });
+    await page.waitForFunction(() => !document.querySelector('.gx-pop'));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 // FM-360: a step whose targets nest (the contact fields, and the section around them as a fallback) lights them as
 // one area. The dim is even-odd, so a hole inside a hole used to be dimmed again: the fields dark, the rest of the
 // section lit.
