@@ -586,7 +586,7 @@ export function mount(el, ctx){
       holder.querySelector('[data-gxw-plus]').addEventListener('click', () => set(Number(input.value) + 1));
       input.addEventListener('change', () => set(input.value));
     });
-    el.querySelector('[data-gxw-back]').addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
     el.querySelector('[data-gxw-next]').addEventListener('click', () => {
       // A kind can be 0 (subcontractors the company uses, none yet), but something has to be set up.
       if (!shown().length) { fail({ message: L('gx_wfs_count_required', 'Count at least one to continue.') }); return; }
@@ -837,7 +837,7 @@ export function mount(el, ctx){
       if (isPending(id) && !rows.some((other) => other.member_user_ids.includes(id))) newPeople = newPeople.filter((person) => person.id !== id);
       report(); redraw(row, '[data-gxw-pick]');
     }));
-    el.querySelector('[data-gxw-back]').addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
     el.querySelector('[data-gxw-next]').addEventListener('click', (event) => {
       const unnamed = list.findIndex((row) => !clean(row.name));
       if (unnamed >= 0) { fail({ message: L('gx_wfs_name_required', 'Give each one a name.') }); el.querySelectorAll('[data-gxw-name]')[unnamed]?.focus(); return; }
@@ -1020,7 +1020,7 @@ export function mount(el, ctx){
     }));
     el.querySelectorAll('[data-gxw-same]').forEach((select) => select.addEventListener('change', () => { const row = rowOf(select); if (!row) return; row.same = select.value; report(); redraw(`[data-gxw-card="${CSS.escape(row.key)}"] [data-gxw-same]`); }));
     el.querySelectorAll('[data-gxw-sheet]').forEach((button) => button.addEventListener('click', () => uploadSheet(rowOf(button), button)));
-    el.querySelector('[data-gxw-back]').addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
     // Pitch ranges are all paid or none yet: a range left empty beside the others would pay its squares nothing.
     const finished = () => {
       const open = list.filter((row) => !row.locked && !row.sheet && !row.same && row.pay?.method === 'per_measurement' && rangesUnfinished(row.pay));
@@ -1046,7 +1046,7 @@ export function mount(el, ctx){
       <div class="gxw-rows">${list.map((person) => `<div class="gxw-row" data-gxw-invitee="${esc(person.id)}"><span class="gxw-avatar">${esc(initials(person.name))}</span><div><strong>${esc(person.name)}</strong><small>${esc(person.email)}</small></div><em>${esc(crewsOf(person.id))}</em></div>`).join('')}</div>
       <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn" data-gxw-skip>${esc(L('gx_wfs_invite_skip', 'Not now'))}</button><button type="button" class="gxw-btn primary" data-gxw-yes>${esc(L('gx_wfs_invite_yes', 'Yes, invite them'))}</button></div>
     </div>`;
-    el.querySelector('[data-gxw-back]').addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
     el.querySelector('[data-gxw-skip]').addEventListener('click', (event) => { invite = 'no'; report(); if (nextPage(page) === 'done') apply(event.currentTarget); else go(page + 1); });
     el.querySelector('[data-gxw-yes]').addEventListener('click', (event) => { invite = 'yes'; report(); if (nextPage(page) === 'done') apply(event.currentTarget); else go(page + 1); });
   }
@@ -1077,7 +1077,7 @@ export function mount(el, ctx){
       const id = button.dataset.gxwSee; seen = { ...seen, [id]: !(seen[id] === true) };
       button.setAttribute('aria-checked', String(seen[id])); report();
     }));
-    el.querySelector('[data-gxw-back]').addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
     el.querySelector('[data-gxw-apply]').addEventListener('click', (event) => apply(event.currentTarget));
   }
 
@@ -1170,13 +1170,22 @@ export function mount(el, ctx){
       <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
     </div>`;
     // Back from here changes what was just saved (GP-172): the cards are the saved ones now, so a second Save updates them.
-    el.querySelector('[data-gxw-back]').addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
     el.querySelector('[data-gxw-finish]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
       if (busy) return; busy = true; button.disabled = true;
       try { await ctx.complete?.(); } catch (error) { fail(error); } finally { busy = false; if (button.isConnected) button.disabled = false; }
     });
   }
+
+  /**
+   * Back goes to the page shown before this one (GP-173). From the page this setup opened on, that is the page before
+   * the setup when it has one (the appointment setup's finish, when it opened this one): the player goes there. Without
+   * one, Back still reaches "who does the work" before it, to change the answer.
+   */
+  let entry = 0;
+  const leavesBack = () => page === entry && page > 0 && !!ctx.canBack?.();
+  function goBack(){ if (leavesBack()) ctx.back?.(); else go(page - 1); }
 
   function draw(){
     if (!alive) return;
@@ -1224,6 +1233,7 @@ export function mount(el, ctx){
     // Who does the work was answered (the setup step before this one, or another setup): start after it; Back still
     // reaches it to change the answer.
     if (workforce) page = pages.indexOf(workforce === 'just_me' ? 'work' : 'count');
+    entry = page;
     // Redrawn after a live edit (guided-setup.js ctx.place): the page it was on and everything entered so far.
     const was = object(ctx.place?.restored);
     if (pages.includes(was.page)) {
@@ -1240,8 +1250,8 @@ export function mount(el, ctx){
     // Escape closes an open dropdown first.
     escape: () => { if (busy) return true; if (menu && pages[page] === 'work') { menu = null; drawWork(''); return true; } return false; },
     // The phone's back walks these pages first, from the last one too: Back there changes what was saved (GP-172).
-    backDepth: () => pages.slice(0, page).filter((name) => !skip(name)).length,
-    back(){ if (page === 0) return false; go(page - 1); return true; },
+    backDepth: () => pages.slice(ctx.canBack?.() ? entry : 0, page).filter((name) => !skip(name)).length,
+    back(){ if (page === 0 || leavesBack()) return false; go(page - 1); return true; },
     destroy(){ alive = false; tour?.abort(); deckSize?.disconnect(); whoStep?.destroy?.(); el.removeEventListener('click', outside); ctx.setWide?.(false); }
   };
 }
