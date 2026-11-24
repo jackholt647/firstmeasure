@@ -231,6 +231,10 @@ window.PlatformCommerce.onReady(async function(){
   let activeBaseProject = null;
   let overviewWorkflowMode = '';
   let reportProjectChoice = '';
+  // A report order in this window (GP-205): what the window was doing before it, and whether the person has stepped
+  // to another tab while it is open (the order then waits on its Report tab instead of pulling them back).
+  let reportOrderReturnMode = '';
+  let reportOrderAway = false;
   let projectTrayOpenGeneration = 0;
   let projectTrays = null;
   let projectWindowShell = null;
@@ -1067,6 +1071,15 @@ window.PlatformCommerce.onReady(async function(){
     .r-tab.active{background:#fff;color:var(--primary-readable,var(--primary,#d93025));box-shadow:inset 0 -3px 0 var(--primary,#d93025)}
     .r-tab.pending{border-style:dashed;color:#8a5a00;background:#fff8e1}
     .r-tab.pending i{animation:fa-spin 1.3s linear infinite}
+    /* GP-205: an open report order's temporary tab, first and marked as in progress until it is placed or cancelled. */
+    #rProjectViewerTabs .r-tab.r-report-order-tab{flex:0 0 auto;padding:10px 6px 10px 14px;border-right:0;background:color-mix(in srgb,var(--primary,#d93025) 8%,#fff);color:var(--primary-readable,var(--primary,#d93025));letter-spacing:.02em}
+    #rProjectViewerTabs .r-tab.r-report-order-tab::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--primary,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary,#d93025) 22%,transparent)}
+    #rProjectViewerTabs .r-tab.r-report-order-tab .pv-tab-label{display:inline!important}
+    #rProjectViewerTabs .r-tab.r-report-order-tab:not(.active){box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--primary,#d93025) 35%,transparent)}
+    .r-report-order-cancel{flex:0 0 auto;align-self:stretch;display:inline-flex;align-items:center;justify-content:center;width:30px;border:0;border-right:1px solid rgba(15,23,42,.10);padding:0 8px 0 2px;background:color-mix(in srgb,var(--primary,#d93025) 8%,#fff);color:#667085;font-size:12px;cursor:pointer;box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--primary,#d93025) 35%,transparent)}
+    .r-report-order-tab.active+.r-report-order-cancel{box-shadow:inset 0 -3px 0 var(--primary,#d93025)}
+    .r-report-order-cancel:hover{color:#101828}
+    .r-report-order-cancel:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
     .r-overlay.report-ordered #rStepRoof{display:none}
     .r-overlay.report-ordered .r-addon-toggle,
     .r-overlay.report-ordered .r-pin-clear,
@@ -7702,6 +7715,8 @@ window.PlatformCommerce.onReady(async function(){
       tab = projectDefaultPreviewTab();
     }
     activePreviewTab = allowed.includes(tab) ? tab : projectDefaultPreviewTab();
+    if (activePreviewTab === 'map') reportOrderAway = false;
+    else if (options.source === 'project-tab' && reportOrderTabActive()) reportOrderAway = true;
     $('#rOverlay')?.classList.toggle('overview-order-focused', shouldUseMobileOrderPagination() && activePreviewTab === 'map');
     proposalWorkspaceOpen = proposalsEnabled() && activePreviewTab === 'proposal';
     if (activePreviewTab !== 'proposal') proposalSettingsPanelOpen = false;
@@ -8510,8 +8525,13 @@ window.PlatformCommerce.onReady(async function(){
         className: 'r-mobile-info-tab'
       });
     }
+    // An open report order leads with its own Report tab (the order's map), on every tab, until it is placed or
+    // cancelled (GP-205).
+    const allApps = projectModalApps(options);
+    const orderTab = !options.opening && reportOrderTabActive() ? allApps.find((tab) => tab.id === 'map') : null;
+    if (orderTab) tabs.push({ id:'map', label:window.Portal?.terminology?.get?.('reports.report','Report') || 'Report', className:'r-report-order-tab' });
     // The organization's tab order, tabs not started yet last (tab-guides.js order()).
-    const apps = projectModalApps(options).filter((tab) => projectModalAppIsTab(tab) || (!options.opening && tab.id === activePreviewTab));
+    const apps = allApps.filter((tab) => projectModalAppIsTab(tab) || (!options.opening && tab.id === activePreviewTab));
     (window.FirstMateTabGuides?.order?.(apps) || apps).forEach((tab) => {
       if (!tabs.some((entry) => entry.id === tab.id)) {
         const pill = window.FirstMateTabGuides?.pill?.(tab.appId) || null;
@@ -8582,6 +8602,7 @@ window.PlatformCommerce.onReady(async function(){
     ensureProjectModalAppPanels();
     const tabs = projectViewerTabs();
     projectViewer?.setTabs(tabs);
+    syncReportOrderCancel();
     const activeTab = tabs.find((tab) => tab.id === activePreviewTab)
       || projectModalApps({ includeInlineMap:true }).find((tab) => tab.id === activePreviewTab)
       || null;
@@ -10441,14 +10462,44 @@ window.PlatformCommerce.onReady(async function(){
 
   // Both Overview and the Operations measurements rail enter the same order
   // session. Opening it never submits an order or creates another project.
+  // It always orders for the project this window holds, saved or still new, so the window keeps that project's title
+  // and tabs; only the left column's New Report is a report with no project yet (GP-205).
   function startMeasurementOrder(){
     if (!firstMeasureReportOrdersEnabled() || !hasPerm('order_reports') || hasReportOrdered()) return false;
-    requestedWorkflow='report';overviewWorkflowMode='report';reportProjectChoice=activeBaseProject?'existing':'new';reportSelection='roof';locationConfirmed=false;
+    reportOrderReturnMode=overviewWorkflowMode==='report' ? '' : overviewWorkflowMode;reportOrderAway=false;
+    requestedWorkflow='report';overviewWorkflowMode='report';reportProjectChoice='existing';reportSelection='roof';locationConfirmed=false;
     preloadFirstReportCheckoutEligibility();setActivePreviewTab('map');renderWorkflowState();queueAutosaveNotice();
     // The order is the details form's work, so the project details tray shows it.
     if (!(isMobileProjectOrder() && $('#rOverlay')?.classList.contains('mobile-order'))) setDetailsTrayOpen(true);
     if (!addressSelected) $('#rAddress')?.focus();
     return true;
+  }
+  // The order's temporary Report tab (GP-205): first in the window while an order is open, whichever tab the
+  // person is on, and gone once the order is placed or cancelled. A Full Exterior order has its own layout.
+  function reportOrderTabActive(){
+    return shouldLockReportOrderingWorkflow() && !window.Portal.ExteriorOrder?.active();
+  }
+  // Leave the order without placing it: the window stays on its project, with what was typed kept.
+  function cancelReportOrder(){
+    if (!reportOrderTabActive() || orderSubmissionPending) return false;
+    requestedWorkflow='project';overviewWorkflowMode=reportOrderReturnMode;reportProjectChoice='';reportSelection=null;
+    reportOrderReturnMode='';reportOrderAway=false;locationConfirmed=false;
+    if (activePreviewTab === 'map' && !projectModalTabShown('map')) setActivePreviewTab(projectDefaultPreviewTab(),{history:'replace'});
+    renderWorkflowState();
+    return true;
+  }
+  function syncReportOrderCancel(){
+    const tabsEl=$('#rProjectViewerTabs'),tab=tabsEl?.querySelector('.r-report-order-tab');
+    let button=tabsEl?.querySelector('.r-report-order-cancel');
+    if (!tab) {button?.remove();return;}
+    if (!button) {
+      button=document.createElement('button');button.type='button';button.className='r-report-order-cancel';
+      const label=(globalThis.PlatformLanguage?.text("project-request","m_678493422ad36d","Cancel the report order") ?? "Cancel the report order");
+      button.setAttribute('aria-label',label);button.dataset.fmTooltip=label;
+      button.innerHTML='<i class="fas fa-xmark" aria-hidden="true"></i>';
+      button.onclick=event=>{event.preventDefault();event.stopPropagation();cancelReportOrder();};
+    }
+    if (tab.nextElementSibling!==button) tab.after(button);
   }
 
   function syncOverviewWorkflow(){
@@ -10525,7 +10576,7 @@ window.PlatformCommerce.onReady(async function(){
     normalizeReportSelection();
     if (shouldLockReportOrderingWorkflow()) {
       reportSelection = 'roof';
-      if (!preserveRouteTab && !window.Portal.ExteriorOrder?.active() && !hasReportOrdered() && activePreviewTab !== 'map') setActivePreviewTab('map');
+      if (!preserveRouteTab && !reportOrderAway && !window.Portal.ExteriorOrder?.active() && !hasReportOrdered() && activePreviewTab !== 'map') setActivePreviewTab('map');
     }
     if (shouldUseMobileOrderPagination()) {
       reportSelection = 'roof';
@@ -12391,6 +12442,8 @@ window.PlatformCommerce.onReady(async function(){
     requestedWorkflow = nextRequestedWorkflow;
     overviewWorkflowMode = requestedWorkflow === 'report' ? 'report' : (!baseProject && requestedWorkflow === 'project' ? 'project' : '');
     reportProjectChoice = initialReportProjectChoice(overviewWorkflowMode, baseProject);
+    reportOrderReturnMode = '';
+    reportOrderAway = false;
     // A report ordered for an address typed in the search starts its own project.
     if (!baseProject && overviewWorkflowMode === 'report' && options.reportProject === 'new') reportProjectChoice = 'new';
     const trayGeneration = ++projectTrayOpenGeneration;
