@@ -13,11 +13,12 @@
 // GP-137: the texting offer lists the texts waiting on it, and the setup's intro leads only the first page.
 // GP-136: nobody going is an answer too (a delivery dropped off): the last one picked can be taken off.
 // GP-138: the offer is the business phone (texts and calls, one registration), and its registration is more pages of
-// this step: Back on its first page returns to the offer, and the phone's back walks its pages first.
+// this step: Back on its first page returns to the offer, and the phone's back walks its pages first. GP-189: they start
+// on the page that says what carrier registration (10DLC) is, as everywhere the business phone is set up.
 // GP-177: each kind also asks how it is booked: by the hour (at an exact time, or within an arrival window of a length
 // that starts at the kind's own, 4 hours for a repair) or by the day (how many days one takes). The answers start from
 // how its type is booked now (appointment-setup.status `timing`), so a change made in Settings is what it shows.
-import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261123-gp151';
+import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261124-gp189';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
@@ -268,14 +269,14 @@ export function mount(el, ctx){
   async function startTexting(button){
     if (busy) return; busy = true; button.disabled = true;
     try {
-      const { left } = await setUpTexting({ orgId, status: comms || {}, host: el, setTitle: title, alive: () => alive,
+      const { left } = await setUpTexting({ orgId, status: comms || {}, host: el, setTitle: title, alive: () => alive, L, esc,
         onStep: () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); },
         onStatus: (value) => { comms = value; },
         onRegistering: (handle) => {
           registration = handle || null;
           if (!handle && alive) { title(L('gx_comms_registering_title', 'Register your business')); el.innerHTML = `<div class="gxa"><div class="gxa-busy" role="status"><span class="gxs-spin" aria-hidden="true"></span><span>${esc(L('gx_comms_registering', 'Registering your business with the carriers…'))}</span></div>${errorLine}</div>`; }
         } });
-      // Back out of registration's first page is back on the offer; anything else goes on to the finish.
+      // Back out of its explanation is back on the offer; anything else goes on to the finish.
       if (alive) { if (left === 'back') { draw(); ctx.syncBack?.(); } else go(pages().indexOf('done')); }
     } catch (error) { registration = null; if (alive) { draw(); fail(error); } }
     finally { busy = false; if (button.isConnected) button.disabled = false; }

@@ -1,9 +1,10 @@
 // The Communications setup (guided experience `comms.setup`, docs/architecture/guided-experiences.md, FM-491, FM-510).
 // One step that keeps its own pages, as few as it can: the start (texts, calls and email in a row, each explained in its
 // tooltip, and where to start), then one done page. Choosing the business phone (texts and calls, one registration, GP-138)
-// turns them on and goes straight into carrier registration (10DLC): the same workflow as Phone Settings
-// (settings/sms-registration.js), simulated on development, as more pages of this step: Back on its first page returns
-// to the page it was started from, and the phone's back walks its pages first.
+// says what carrier registration (10DLC) is (GP-189: every way into it, from any page or an Overview button), then turns
+// them on and goes into registration: the same workflow as Phone Settings (settings/sms-registration.js), simulated on
+// development, as more pages of this step: Back on its first page returns to that explanation, Back there to the page it
+// was started from, and the phone's back walks its pages first.
 // Choosing email asks how it starts (FM-513, FM-590): FirstMate Mail, on at once (the default), the company's own domain,
 // or one bought through FirstMate (the Domains workflow, settings/domains.js, full screen like registration). The done page says where each
 // channel stands and offers the other one there; the
@@ -14,11 +15,11 @@
 // GP-27: an entry may set up email alone (`only: 'email'`, the document Send dialog's first use): it opens on the email
 // page, offers nothing else, finishes as soon as FirstMate Mail is on, and its last button says `finish`.
 // GP-147: the Call center has its own setup (`only: 'phone'`, guided experience comms.call_center_setup): nothing to choose,
-// so its start says what carrier registration (10DLC) is, its steps and how long it takes, with one button into the same
-// registration; it finishes once registration is submitted. Where the
+// so its start is that explanation (texting-setup.js drawRegistrationIntro), with one button into the same registration,
+// also when the Call center asked for the phone (GP-189); it finishes once registration is submitted. Where the
 // business phone is already set up (there, in Phone Settings or another setup) and email is not, Communications opens on
 // "Your phones are already set up": set up email, or skip it and use Communications with texts and calls.
-import { commsAction, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowWindow } from './texting-setup.js?v=20261123-gp151';
+import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowWindow } from './texting-setup.js?v=20261124-gp189';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
@@ -67,11 +68,6 @@ const css = `
 [data-gxc-email-way] small{overflow-wrap:anywhere}
 .gxc-current{position:absolute;border-radius:50%;display:grid;place-items:center;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px}
 .gxc-label{font-size:13px;font-weight:750;color:#344054}
-.gxc-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:gxc-step}
-.gxc-steps li{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid #e4e7ec;border-radius:16px;background:#fff;counter-increment:gxc-step}
-.gxc-steps li::before{content:counter(gxc-step);flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:750;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary,#d93025)}
-.gxc-steps strong{display:block;font-size:15px;line-height:28px}.gxc-steps p{font-size:13px}
-.gxc-notice{padding:12px 14px;border-radius:12px;background:#fef3f2;color:#b42318;font-size:13px;line-height:1.45}
 .gxc-rows{display:grid;gap:10px}
 .gxc-row{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #e4e7ec;border-radius:16px;background:#fff}
 .gxc-row>div{flex:1;min-width:0}
@@ -134,7 +130,7 @@ export function mount(el, ctx){
   const icon = (name, more = '') => `<span class="gxc-icon${more ? ` ${more}` : ''}" aria-hidden="true"><i class="fas ${name}"></i></span>`;
   const mark = (name) => `<span class="gxc-mark" aria-hidden="true"><i class="fas ${name}"></i></span>`;
   const errorLine = '<p class="gxc-error" role="alert" data-gxc-error></p>';
-  const fail = (error) => { const node = el.querySelector('[data-gxc-error]'); if (node) node.textContent = clean(error?.message) || L('gx_comms_error', 'That didn’t work. Try again.'); };
+  const fail = (error) => { const node = el.querySelector('[data-gxc-error],[data-gxt-error]'); if (node) node.textContent = clean(error?.message) || L('gx_comms_error', 'That didn’t work. Try again.'); };
   const registration = () => registrationOf(status);
   const registered = () => isRegistered(status);
   // The business phone is set up and email is not: Communications opens offering email next (GP-147).
@@ -148,25 +144,12 @@ export function mount(el, ctx){
   }
   function show(next){ page = next; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
 
-  // The Call center's start (GP-147): the one thing to do is register the business with the carriers, so it says what that
-  // is and how it goes, and one button starts it (or picks up a draft, or fixes what the carriers turned down).
+  // The Call center's start (GP-147): the one thing to do is register the business with the carriers, so it opens on the
+  // page that says what that is and how it goes (the same page every phone route starts with, GP-189), and its button
+  // starts it (or picks up a draft, or fixes what the carriers turned down) without showing that page again.
   function drawRegister(){
-    title(text(options.headline, L('gx_comms_register_title', 'Register your business for texting')));
-    const state = object(status.done).phone ? registration() : 'none';
-    const step = (name, body) => `<li><div><strong>${esc(name)}</strong><p>${esc(body)}</p></div></li>`;
-    const label = state === 'attention' ? L('gx_comms_register_fix', 'Fix your registration') : state === 'draft' ? L('gx_comms_register_continue', 'Continue registration') : L('gx_comms_register_start', 'Register for texting');
-    el.innerHTML = `<div class="gxc" data-gxc-register>
-      <p class="gxc-lead">${esc(text(options.subtitle || options.body, L('gx_comms_register_lead', 'Phone carriers require every business that texts customers to register first. This is called 10DLC registration. You do it once, and it keeps your texts from being blocked as spam.')))}</p>
-      ${state === 'attention' ? `<p class="gxc-notice" role="status">${esc(L('gx_comms_phone_attention', 'Your registration needs changes before you can text.'))}</p>` : ''}
-      <ol class="gxc-steps">
-        ${step(L('gx_comms_register_step_business', 'Tell us about your business'), L('gx_comms_register_step_business_body', 'Your legal business name, EIN, a contact and your business number. About 5 minutes.'))}
-        ${step(L('gx_comms_register_step_review', 'Carriers review it'), L('gx_comms_register_step_review_body', 'This usually takes a few days. There’s nothing else to do while you wait.'))}
-        ${step(L('gx_comms_register_step_ready', 'Text and call customers'), L('gx_comms_register_step_ready_body', 'From your business number, with every text and call saved on the customer’s project.'))}
-      </ol>
-      ${errorLine}
-      <div class="gxc-actions"><span class="gxc-spacer"></span><button type="button" class="gxc-btn primary" data-gxc-start="phone">${esc(label)}</button></div>
-    </div>`;
-    el.querySelector('[data-gxc-start]').addEventListener('click', (event) => { void startPhone(event.currentTarget); });
+    drawRegistrationIntro(el, { L, esc, status, setTitle: title, headline: text(options.headline), lead: text(options.subtitle || options.body),
+      onStart: (button) => { void startPhone(button, { explained: true }); } });
   }
 
   function drawIntro(){
@@ -416,17 +399,18 @@ export function mount(el, ctx){
     // Email alone: FirstMate Mail is ready at once, so there is nothing more to say here; back to what asked.
     if (alive && only === 'email' && object(status.done).email) await finish();
   }
-  // The business phone: on at once, then straight into carrier registration, drawn here as more pages (GP-138). When it
+  // The business phone: what registration is (GP-189), then on, then carrier registration, drawn here as more pages (GP-138). When it
   // is left having just been submitted (GP-7), the setup goes on to what is left: email when it is not on yet, else it
   // is finished and closes, and Communications shows texts and calls pending approval. Back out of its first page
   // returns to the page it was started from; left any other way without submitting, the done page. The Call center's
   // setup (phone only) is finished once registration is submitted.
-  async function startPhone(button){
+  // Registration starts on its explanation (GP-189), unless the page that started it was that explanation (`explained`).
+  async function startPhone(button, { explained = false } = {}){
     if (busy) return; busy = true; if (button) button.disabled = true;
     const wasRegistered = registered(), from = page;
     let next = '';
     try {
-      const result = await setUpTexting({ orgId, status, host: el, setTitle: title, alive: () => alive,
+      const result = await setUpTexting({ orgId, status, host: el, setTitle: title, alive: () => alive, explain: !explained, L, esc,
         onStep: () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); },
         onStatus: (value) => { status = value; report('phone'); },
         onRegistering: (handle) => {
@@ -469,7 +453,8 @@ export function mount(el, ctx){
     const back = clean(was.page).split(':')[0];
     if (PAGES.includes(back)) { openedReady = was.openedReady === true; show(back); }
     else if (start === 'email') show(object(status.done).email ? 'done' : 'email');
-    else if (start === 'phone') void (object(status.done).phone && registered() ? show('done') : startPhone());
+    // The Call center opens on its explanation already, so a phone start there is just its start (GP-189).
+    else if (start === 'phone' && only !== 'phone') void (object(status.done).phone && registered() ? show('done') : startPhone());
     else if (phonesReady()) { openedReady = true; show('phones'); }
     // The Call center's setup where the business phone is already set up: it says so, and Go to the Call center.
     else if (only === 'phone' && object(status.done).phone && registered()) show('done');
