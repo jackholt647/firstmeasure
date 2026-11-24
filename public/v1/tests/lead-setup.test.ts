@@ -50,9 +50,17 @@ test("the leads setup makes new leads arrive as new leads, saves the new-lead fl
   // Who answers the phone points at a script or the form; "just me" gets the form unless they choose a script.
   status = await setup.saveLeadSetup(ctx, { part: "answering", who: "me" });
   assert.equal(status.flow?.kind, "workflow", "a sole proprietor gets the form version");
-  assert.deepEqual(status.flow?.steps.filter((step) => step.blocks.some((block) => block.kind === "ask")).map((step) => step.id), ["details"], "all the questions on one page");
+  const pages = status.flow!.steps.filter((step) => step.blocks.some((block) => block.kind === "ask"));
+  assert.ok(pages.length >= 2 && pages.every((step) => step.blocks.every((block) => block.kind === "ask") && step.blocks.length <= 3), "a few questions to a page, nothing else on them");
+  assert.ok(!status.flow!.steps.some((step) => step.id === "dial"), "no call step to read");
   assert.equal(status.flow?.name, "New lead questions");
+  // No script: answering the questions saves the form for them, so the script step is answered and skipped.
+  status = await setup.saveLeadSetup(ctx, { part: "approach", style: "form" });
+  status = await setup.saveLeadSetup(ctx, { part: "questions", questions: [{ key: "need", label: "What do you need?", input: "text" }] });
+  assert.equal(status.answered.script, true, "the form version needs no editing step");
+  assert.equal((await flows.readFlow(ORG, setup.NEW_LEAD_FLOW_ID)).kind, "workflow");
   status = await setup.saveLeadSetup(ctx, { part: "approach", style: "script" });
+  assert.equal(status.answered.script, false, "choosing a script asks for it again");
   assert.equal(status.flow?.kind, "call", "choosing a script gets the call script");
   status = await setup.saveLeadSetup(ctx, { part: "no_answer", actions: ["text", "email"] });
   status = await setup.saveLeadSetup(ctx, { part: "questions", questions: [{ key: "need", label: "What do you need?", input: "text" }] });

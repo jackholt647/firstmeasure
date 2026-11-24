@@ -93,7 +93,8 @@ export async function leadSetupStatus(ctx: PublicationContext) {
       no_answer: !!contact && (contact !== "call" || Array.isArray(answers.no_answer)),
       approach: !!contact && (contact === "none" || !!text(answers.approach)),
       questions: !!contact && (contact === "none" || Array.isArray(answers.questions)),
-      script: !!contact && (contact === "none" || !!answers.script_saved_at || answers.script_skipped === true),
+      // The form version is made for them when they answer the questions (nothing to edit); a script is edited here.
+      script: !!contact && (contact === "none" || answers.script_skipped === true || (!!answers.script_saved_at && text(answers.script_saved_style || "script") === flowAnswers(answers, "").style)),
       phone: !!contact && (!texting || !!answers.phone_choice || (!!phone?.texts && phone?.registration === "approved")),
       new_menu: Array.isArray(answers.new_menu)
     },
@@ -124,6 +125,25 @@ async function queueRule(orgId: string, flowId: string | null) {
   await saveAutomationRules(orgId, "default", { rules: next, expected_revision: revision });
 }
 
+/**
+ * The form version needs no editing: once the company has said what it asks (and that it uses no script), its new
+ * lead questions are saved and the call list plays them; the script step is then answered and not shown.
+ */
+async function formFlow(ctx: PublicationContext, auth: PlatformAuthContext) {
+  const orgId = ctx.organizationId;
+  const answers = await readAnswers(orgId);
+  const contact = text(answers.contact);
+  if (!contact || contact === "none" || !Array.isArray(answers.questions)) return;
+  const routing = await readIntakeRouting(orgId, "default");
+  const shape = flowAnswers(answers, routing.default_template_id);
+  if (shape.style !== "form") return;
+  const { saveFlow, readFlow } = await import("../flows/service.js");
+  const current = await readFlow(orgId, NEW_LEAD_FLOW_ID, { latest: true }).catch(() => null);
+  await saveFlow(auth, { id: NEW_LEAD_FLOW_ID, definition: newLeadFlow(shape), publish: true, ...(current ? { expected_version: current.version } : {}) });
+  await queueRule(orgId, NEW_LEAD_FLOW_ID);
+  await writeAnswers(orgId, { script_saved_at: new Date().toISOString(), script_saved_style: "form", script_skipped: false }, auth.userId);
+}
+
 export async function saveLeadSetup(ctx: PublicationContext, value: unknown) {
   const auth = person(ctx);
   const orgId = ctx.organizationId;
@@ -146,12 +166,15 @@ export async function saveLeadSetup(ctx: PublicationContext, value: unknown) {
     if (input.method === "none") await queueRule(orgId, null);
   } else if (input.part === "answering") {
     await writeAnswers(orgId, { answering: input.who }, auth.userId);
+    await formFlow(ctx, auth);
   } else if (input.part === "approach") {
     await writeAnswers(orgId, { approach: input.style }, auth.userId);
+    await formFlow(ctx, auth);
   } else if (input.part === "no_answer") {
     await writeAnswers(orgId, { no_answer: input.actions }, auth.userId);
   } else if (input.part === "questions") {
     await writeAnswers(orgId, { questions: input.questions }, auth.userId);
+    await formFlow(ctx, auth);
   } else if (input.part === "phone") {
     // "Now" ran the Communications setup inside this one (the step module plays it); the answer only records the choice.
     await writeAnswers(orgId, { phone_choice: input.choice }, auth.userId);
@@ -167,7 +190,7 @@ export async function saveLeadSetup(ctx: PublicationContext, value: unknown) {
     const current = await readFlow(orgId, NEW_LEAD_FLOW_ID, { latest: true }).catch(() => null);
     await saveFlow(auth, { id: NEW_LEAD_FLOW_ID, definition, publish: true, ...(current ? { expected_version: current.version } : {}) });
     await queueRule(orgId, NEW_LEAD_FLOW_ID);
-    await writeAnswers(orgId, { script_saved_at: new Date().toISOString(), script_skipped: false }, auth.userId);
+    await writeAnswers(orgId, { script_saved_at: new Date().toISOString(), script_saved_style: flowAnswers(answers, "").style, script_skipped: false }, auth.userId);
   } else {
     // The New menu, in the order given. `lead` is New › Lead: the manual lead flow, made or switched on and off here.
     const { saveFlow, readFlow } = await import("../flows/service.js");

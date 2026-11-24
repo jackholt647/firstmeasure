@@ -225,7 +225,8 @@
   async function play(id, options = {}){
     // `over`: a tour of something inside the setup playing in this frame (the document workflow it embeds) plays over
     // that setup now, as its sub-guide, instead of waiting for the setup to end.
-    if (options.over && shared.active?.frame === root && state.current && state.current.experience?.kind !== 'overlay') return playChild(id, { replay: false });
+    // `signal`: whoever started it can end it (the script editor ends its tour when it goes away: Back, a closed window).
+    if (options.over && shared.active?.frame === root && state.current && state.current.experience?.kind !== 'overlay') return playChild(id, { replay: false, ...(options.signal ? { signal: options.signal } : {}) });
     let ran = null;
     const outcome = await playOne(id, options, (experience) => { ran = experience; });
     if (ran || options.held) await follow(ran || { completion: {} }, outcome || {}, options.held, options.selector);
@@ -269,6 +270,8 @@
       state.playing = experience.id;
       // A player that can stop quietly sets control.end (the overlay); leave() calls it when the tab changes.
       const control = {};
+      if (options.signal?.aborted) return { status: 'ended' };
+      options.signal?.addEventListener?.('abort', () => control.end?.(), { once: true });
       state.current = { experience, control };
       started(experience);
       root.dispatchEvent?.(new CustomEvent('fm:guides:playing', { detail: { id: experience.id } }));

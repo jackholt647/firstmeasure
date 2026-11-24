@@ -135,17 +135,16 @@ export function mount(el, ctx){
     } else if (part === 'approach') {
       el.innerHTML = `<div class="gxl">${choices('style', [
         ['script', 'fa-scroll', 'style_script', 'We follow a script', 'style_script_hint', 'What to say, what to ask and in what order, the same way every time. Good when several people make the calls.'],
-        ['form', 'fa-clipboard-list', 'style_form', 'We just make sure we get what we need', 'style_form_hint', 'No script: talk to them your way, and fill in what you learn as you go.']
+        ['form', 'fa-clipboard-list', 'style_form_v2', 'We just get the info we need', 'style_form_hint_v2', 'No script: talk to them your way and fill in a few questions as you go.']
       ], state.style)}</div>`;
     } else if (part === 'no_answer') {
-      el.innerHTML = `<div class="gxl"><p class="gxl-lead">${T('no_answer_lead', 'Pick any of them. We’ll put them in your call script, with the words we send.')}</p>${choices('action', [
+      el.innerHTML = `<div class="gxl">${choices('action', [
         ['text', 'fa-comment-sms', 'na_text', 'Send them a text', 'na_text_hint', '“We tried calling. When’s a good time to talk?”'],
         ['retry', 'fa-clock-rotate-left', 'na_retry', 'Try them again later', 'na_retry_hint', 'A to-do to call again in a few hours.'],
         ['email', 'fa-envelope', 'na_email', 'Send them an email', 'na_email_hint', 'A short note that you tried to reach them.']
       ], state.actions, true)}</div>`;
     } else if (part === 'questions') {
-      el.innerHTML = `<div class="gxl"><p class="gxl-lead">${T('questions_lead', 'Pick what you ask on that first call. Add your own; you can reword any of them later.')}</p>
-        <div class="gxl-list" data-list>${array(state.questions).map((entry, index) => `<div class="gxl-row" data-on="${entry.on !== false}"><input type="checkbox" id="gxlq_${index}" data-question="${index}" ${entry.on !== false ? 'checked' : ''}><label for="gxlq_${index}">${esc(entry.label)}</label>
+      el.innerHTML = `<div class="gxl"><div class="gxl-list" data-list>${array(state.questions).map((entry, index) => `<div class="gxl-row" data-on="${entry.on !== false}"><input type="checkbox" id="gxlq_${index}" data-question="${index}" ${entry.on !== false ? 'checked' : ''}><label for="gxlq_${index}">${esc(entry.label)}</label>
           <button type="button" class="gxl-icon" data-move="${index}:-1" aria-label="${T('move_up', 'Move up')}" ${index === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="gxl-icon" data-move="${index}:1" aria-label="${T('move_down', 'Move down')}" ${index === state.questions.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button></div>`).join('')}</div>
         <div class="gxl-add"><input type="text" data-new placeholder="${T('question_placeholder', 'Your own question, e.g. How old is the roof?')}" maxlength="200"><button type="button" data-add>${T('add', 'Add')}</button></div></div>`;
     } else if (part === 'phone') {
