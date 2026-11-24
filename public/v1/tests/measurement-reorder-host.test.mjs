@@ -11,7 +11,8 @@ test('the shared order entry keeps the current project and asks for a missing ad
   const calls=[];
   const project={id:'project-existing'};
   const context={firstMeasureReportOrdersEnabled:()=>true,hasPerm:()=>true,hasReportOrdered:()=>false,
-    activeBaseProject:project,addressSelected:false,preloadFirstReportCheckoutEligibility:()=>calls.push('eligibility'),
+    activeBaseProject:project,addressSelected:false,overviewWorkflowMode:'',isMobileProjectOrder:()=>false,setDetailsTrayOpen:()=>{},
+    preloadFirstReportCheckoutEligibility:()=>calls.push('eligibility'),
     setActivePreviewTab:tab=>calls.push(tab),renderWorkflowState:()=>calls.push('render'),queueAutosaveNotice:()=>calls.push('autosave'),
     $:()=>({focus:()=>calls.push('address')})};
   vm.createContext(context);vm.runInContext(body,context);
@@ -25,6 +26,47 @@ test('the shared order entry keeps the current project and asks for a missing ad
   assert.equal(context.startMeasurementOrder(),false);assert.deepEqual(calls,[]);
   context.hasPerm=()=>true;context.hasReportOrdered=()=>true;
   assert.equal(context.startMeasurementOrder(),false);assert.deepEqual(calls,[]);
+});
+
+function hostFunction(name) {
+  const start = hostSource.indexOf(`  function ${name}(`);
+  assert.ok(start >= 0, name);
+  return hostSource.slice(start, hostSource.indexOf('\n  }', start) + 4);
+}
+
+// GP-205: Order measurement report from New Project is the project's order, never the standalone New Report.
+test('a report order inside a new project keeps the project and leads its tabs with a cancellable Report tab', () => {
+  const calls = [];
+  const apps = [{ id:'comms', label:'Comms', params:{} }, { id:'map', label:'Overview', params:{ show_as_tab:false } }, { id:'docs', label:'Docs', params:{} }];
+  const context = {
+    firstMeasureReportOrdersEnabled:()=>true, hasPerm:()=>true, hasReportOrdered:()=>false, activeBaseProject:null,
+    addressSelected:false, overviewWorkflowMode:'project', requestedWorkflow:'project', activePreviewTab:'comms', orderSubmissionPending:false,
+    isMobileProjectOrder:()=>false, setDetailsTrayOpen:()=>{}, preloadFirstReportCheckoutEligibility:()=>{},
+    setActivePreviewTab:(tab)=>{ calls.push(tab); context.activePreviewTab = tab; }, renderWorkflowState:()=>calls.push('render'),
+    queueAutosaveNotice:()=>{}, $:()=>null, mobileProjectInfoTabEnabled:()=>false, projectModalApps:()=>apps,
+    projectModalAppIsTab:(app)=>app.params.show_as_tab !== false, projectModalTabShown:(id)=>apps.find((app)=>app.id===id)?.params.show_as_tab !== false,
+    projectDefaultPreviewTab:()=>'comms', projectOverviewTabLabel:()=>'Overview', window:{ Portal:{} }
+  };
+  vm.createContext(context);
+  vm.runInContext(['startMeasurementOrder','shouldLockReportOrderingWorkflow','reportOrderTabActive','cancelReportOrder','reportHeaderPending','projectViewerTabs'].map(hostFunction).join('\n'), context);
+  assert.equal(context.startMeasurementOrder(), true);
+  assert.equal(context.requestedWorkflow, 'report');
+  assert.equal(context.reportHeaderPending(), false, 'the window keeps its project title and tabs (no New Report)');
+  const tabs = context.projectViewerTabs();
+  assert.deepEqual([...tabs.map((tab)=>tab.id)], ['map','comms','docs']);
+  assert.equal(tabs[0].label, 'Report');
+  assert.equal(tabs[0].className, 'r-report-order-tab');
+  // Another tab keeps the order's tab.
+  context.activePreviewTab = 'docs';
+  assert.deepEqual([...context.projectViewerTabs().map((tab)=>tab.id)], ['map','comms','docs']);
+  // Cancelling leaves the order and stays in the new project.
+  context.activePreviewTab = 'map'; calls.length = 0;
+  assert.equal(context.cancelReportOrder(), true);
+  assert.equal(context.requestedWorkflow, 'project');
+  assert.equal(context.overviewWorkflowMode, 'project');
+  assert.deepEqual(calls, ['comms','render']);
+  assert.deepEqual([...context.projectViewerTabs().map((tab)=>tab.id)], ['comms','docs']);
+  assert.equal(context.cancelReportOrder(), false);
 });
 function functionSource(name) {
   const start = source.search(new RegExp(`  (?:async )?function ${name}\\(`));
