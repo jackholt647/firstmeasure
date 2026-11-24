@@ -1554,36 +1554,13 @@
     });
   }
 
+  // GP-218: the storage plan picker of Settings › Billing › Storage, drawn by the portal that holds this window.
   function openStorageCheckoutModal(){
-    document.getElementById('storageCheckoutModal')?.remove();
-    const back = document.createElement('div');
-    back.id = 'storageCheckoutModal';
-    back.className = 'storage-checkout-backdrop';
-    back.innerHTML = `
-      <div class="storage-checkout-modal" role="dialog" aria-modal="true" aria-labelledby="storageCheckoutTitle">
-        <div class="storage-checkout-head">
-          <div>
-            <strong id="storageCheckoutTitle">${(globalThis.PlatformLanguage?.htmlText("photos","m_fd0221a1d87d1d","Get More Storage") ?? "Get More Storage")}</strong>
-            <span>${(globalThis.PlatformLanguage?.htmlText("photos","m_eba5a2ca652c52","Storage checkout options will appear here.") ?? "Storage checkout options will appear here.")}</span>
-          </div>
-          <button type="button" class="storage-checkout-close" data-storage-checkout-close aria-label="${(globalThis.PlatformLanguage?.htmlText("photos","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-times"></i></button>
-        </div>
-        <div class="storage-checkout-body">${(globalThis.PlatformLanguage?.htmlText("photos","m_66ecec49f56389","Checkout placeholder") ?? "Checkout placeholder")}</div>
-      </div>`;
-    document.body.appendChild(back);
-    let modalHandle = null;
-    const close = () => {
-      modalHandle?.unregister?.();
-      modalHandle = null;
-      back.remove();
-    };
-    back.querySelector('[data-storage-checkout-close]')?.addEventListener('click', close);
-    modalHandle = Portal.modals?.register?.(back, {
-      id: 'storage-checkout',
-      closeOnEscape: true,
-      closeOnBackdrop: true,
-      onClose: close
-    }) || null;
+    const orgId = window.projectOrgId?.();
+    const billing = [window, window.parent, window.top].map((host) => { try { return host?.FirstMatePlatformBilling; } catch (_) { return null; } }).find((api) => api?.choose);
+    const fail = (message) => window.PlatformUI?.alert?.(message, { title: (globalThis.PlatformLanguage?.text("photos","m_b23b8e8dca2a84","Get more storage") ?? "Get more storage"), okLabel: 'OK' }) || alert(message);
+    if (!billing || !orgId || billing.isEnabled?.() === false) return fail((globalThis.PlatformLanguage?.text("photos","m_ee80681fe02186","Ask a billing administrator to add storage in Settings › Billing › Storage.") ?? "Ask a billing administrator to add storage in Settings › Billing › Storage."));
+    billing.choose({ orgId, productId: 'storage', title: (globalThis.PlatformLanguage?.text("photos","m_b23b8e8dca2a84","Get more storage") ?? "Get more storage"), icon: 'fa-hard-drive' }).catch((error) => fail(error?.message || (globalThis.PlatformLanguage?.text("photos","m_d7b96319be99d8","Could not load storage plans.") ?? "Could not load storage plans.")));
   }
 
   async function showStorageLimitModal({ usedBytes = 0, limitBytes = 0, addingBytes = 0 } = {}){
