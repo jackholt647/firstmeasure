@@ -15,6 +15,27 @@
     if (!name) return [];
     return name.includes('.') ? [name] : ['com', 'net', 'co'].map((ending) => `${name}.${ending}`);
   };
+  // GP-217: other names worth offering beside a search, like a registrar does: the other common endings, a few small
+  // variations on .com, and the company's city. Only those that come back available are shown.
+  const suggestionNames = (value, searched = [], city = '') => {
+    const typed = String(value ?? '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[\/?#]/)[0];
+    const words = typed.split('.')[0].split(/[\s_]+/).map((word) => word.replace(/[^a-z0-9-]/g, '')).filter(Boolean);
+    const label = words.join('');
+    if (!label) return [];
+    const names = ['com', 'net', 'co', 'org'].map((ending) => `${label}.${ending}`);
+    if (words.length > 1) names.push(`${words.join('-')}.com`);
+    const place = String(city ?? '').toLowerCase().replace(/[^a-z]/g, '');
+    if (place && place.length <= 16 && !label.includes(place)) names.push(`${label}${place}.com`);
+    [['get', ''], ['', 'hq'], ['', 'co'], ['the', ''], ['', 'online']].forEach(([before, after]) => {
+      if (!(before && label.startsWith(before)) && !(after && label.endsWith(after))) names.push(`${before}${label}${after}.com`);
+    });
+    const seen = new Set(searched);
+    return names.filter((name) => {
+      if (seen.has(name) || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,63}$/.test(name)) return false;
+      seen.add(name);
+      return true;
+    }).slice(0, 9);
+  };
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const first = (...values) => {
     for (const value of values) {
@@ -133,6 +154,10 @@
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success{padding:18px 0}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success h3{font-size:18px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-success p{font-size:13px}
+      /* GP-217: a search keeps the search bar and cart; only the results wait. */
+      .dm-searching{display:flex;align-items:center;justify-content:center;gap:8px;min-height:62px;border:1.5px dashed #e4e7ec;border-radius:11px;color:#667085;font-size:11px;font-weight:750}.dm-searching.more{min-height:46px}.dm-more-head{margin-top:6px;color:#475467;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-searching{border-radius:14px;font-size:14px;font-weight:500}
+      .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-more-head{font-size:12px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-loading{min-height:160px;font-size:14px}
       .fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-loading i{margin-right:8px}
       @media(max-width:560px){.fm-wizard-inline[data-fm-wizard="domain-onboarding"] .dm-grid{grid-template-columns:minmax(0,1fr)}}
@@ -221,16 +246,24 @@
     };
     const users = Array.isArray(usersResult?.users) ? usersResult.users : [];
     const level = (user) => first(user?.org_permissions?.level, user?.org_permission_level, user?.permission_level, user?.role).toLowerCase().replace(/[\s-]+/g, '_');
-    const superAdmins = users.filter((user) => !user?.deleted && !user?.disabled && level(user) === 'super_admin');
+    // GP-217: the person registering is whoever is signed in (they manage company settings); an owner's level is
+    // 'owner' with super_admin among their access roles, so matching only the 'super_admin' level found nobody.
+    const isAdministrator = (user) => ['owner','super_admin'].includes(level(user)) || (Array.isArray(user?.access_role_ids) && user.access_role_ids.includes('super_admin'));
+    const people = users.filter((user) => !user?.deleted && !user?.disabled);
+    const currentId = clean(window.__APP?.userId || window.__APP?.user_id);
     const currentEmail = clean(window.__APP?.userEmail).toLowerCase();
-    const administrator = superAdmins.find((user) => clean(user.email).toLowerCase() === currentEmail) || superAdmins[0] || {};
-    const person = splitPersonName(administrator);
+    const signedIn = { name:window.__APP?.userName, email:window.__APP?.userEmail };
+    const administrator = people.find((user) => currentId && clean(user.id) === currentId)
+      || people.find((user) => currentEmail && clean(user.email).toLowerCase() === currentEmail)
+      || (currentEmail ? signedIn : null)
+      || people.find(isAdministrator) || {};
+    const person = splitPersonName({ ...administrator, name:first(administrator.name, administrator.display_name, currentEmail && clean(administrator.email).toLowerCase() === currentEmail ? signedIn.name : '') });
     const address = normalizedAddress(contact);
     const suppliedAddress = normalizedAddress({ address:supplied.address });
     return {
       first_name:first(supplied.first_name, person.first_name),
       last_name:first(supplied.last_name, person.last_name),
-      org_name:first(supplied.org_name, branch.name, portalBranch.name, organization.name, organizationData.name),
+      org_name:first(supplied.org_name, organization.name, organizationData.name, branch.name, portalBranch.name),
       address1:first(supplied.address1, suppliedAddress.address1, address.address1),
       address2:first(supplied.address2, suppliedAddress.address2, address.address2),
       city:first(supplied.city, suppliedAddress.city, address.city),
@@ -238,7 +271,7 @@
       postal_code:first(supplied.postal_code, suppliedAddress.postal_code, address.postal_code),
       country:first(supplied.country, suppliedAddress.country, address.country, 'US').toUpperCase(),
       phone:first(supplied.phone, contact.phone, administrator.phone),
-      email:first(supplied.email, contact.email, administrator.email)
+      email:first(supplied.email, contact.email, administrator.email, window.__APP?.userEmail)
     };
   }
 
@@ -266,6 +299,13 @@
       if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
     }
     return raw;
+  }
+
+  // GP-217: shown as +1 (206) 555-0100; Continue sends the E.164 form the registry needs.
+  function displayRegistrantPhone(value, country = 'US'){
+    const phone = normalizeRegistrantPhone(value, country);
+    const match = phone.match(/^\+1(\d{3})(\d{3})(\d{4})$/);
+    return match ? `+1 (${match[1]}) ${match[2]}-${match[3]}` : clean(value);
   }
 
   function validateContact(contact = {}){
@@ -298,13 +338,13 @@
     const field = (name,label,wide=false,placeholder='',type='text') => {
       const required = requiredContactFields.includes(name);
       const error = clean(errors[name]);
-      return `<label class="dm-field ${wide?'dm-wide':''} ${error?'invalid':''}"><span>${esc(label)}${required?`<em class="dm-required">${(globalThis.PlatformLanguage?.htmlText("settings","m_db97f048cd99aa","Required") ?? "Required")}</em>`:''}</span><input class="dm-input" name="${esc(name)}" type="${type}" value="${esc(contact[name] || '')}" placeholder="${esc(placeholder)}" ${required?'required':''} ${error?'aria-invalid="true" aria-describedby="dm-error-'+esc(name)+'"':''}>${error?`<small class="dm-field-error" id="dm-error-${esc(name)}">${esc(error)}</small>`:''}</label>`;
+      return `<label class="dm-field ${wide?'dm-wide':''} ${error?'invalid':''}"><span>${esc(label)}${required?`<em class="dm-required">${(globalThis.PlatformLanguage?.htmlText("settings","m_db97f048cd99aa","Required") ?? "Required")}</em>`:''}</span><input class="dm-input" name="${esc(name)}" type="${type}" value="${esc(name === 'phone' ? displayRegistrantPhone(contact.phone, contact.country) : contact[name] || '')}"${name === 'phone' ? ' inputmode="tel" autocomplete="tel"' : ''} placeholder="${esc(placeholder)}" ${required?'required':''} ${error?'aria-invalid="true" aria-describedby="dm-error-'+esc(name)+'"':''}>${error?`<small class="dm-field-error" id="dm-error-${esc(name)}">${esc(error)}</small>`:''}</label>`;
     };
     return `<div class="dm-grid">
       ${field('first_name','First name')}${field('last_name','Last name')}${field('org_name','Organization (optional)',true)}
       ${field('address1','Street address',true)}${field('address2','Address line 2',true)}
       ${field('city','City')}${field('state','State / province')}${field('postal_code','Postal code')}${field('country','Country code',false,'US')}
-      ${field('phone','Phone',false,'+12065550100')}${field('email','Registrant email',false,'name@company.com','email')}
+      ${field('phone','Phone',false,'+1 (206) 555-0100','tel')}${field('email','Registrant email',false,'name@company.com','email')}
     </div>`;
   }
 
@@ -333,6 +373,10 @@
       authCode: '',
       registration: options.registration || null,
       busy: false,
+      // GP-217: a domain search (with its suggestions) runs beside the form rather than replacing it.
+      searching: false,
+      suggesting: false,
+      suggestions: [],
       error: '',
       sites: [],
       websiteMode: '',
@@ -426,6 +470,77 @@
       };
     }
 
+    function searchButtonHtml(){
+      return `<button class="dm-btn primary" type="submit" data-search-button ${state.searching ? 'disabled' : ''}><i class="fas ${state.searching ? 'fa-circle-notch fa-spin' : 'fa-magnifying-glass'}"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_df7ced82563784"," Search") ?? " Search")}</button>`;
+    }
+    // Every searched name that can go in the cart, each with the quote that priced it.
+    function quotedItems(){
+      return [...(state.quote?.items || []).map((item) => ({ ...item, quote_id:state.quote.id })), ...state.suggestions];
+    }
+    function resultHtml(item){
+      const inCart = state.cart.some((entry) => entry.domain === item.domain);
+      const renews = item.renewal_price && item.renewal_price !== item.price ? ` · renews at ${money(item.renewal_price)}` : '';
+      return item.available
+        ? `<div class="dm-result${inCart ? ' selected' : ''}" data-result="${esc(item.domain)}"><span><strong>${esc(item.domain)}</strong><small>${esc(`${item.premium ? 'Premium domain · ' : ''}Available · privacy free${renews}`)}</small></span><span class="dm-result-buy"><span class="dm-price">${money(item.price)} <small>/ year</small></span><button type="button" class="dm-btn${inCart ? '' : ' primary'}" data-cart-toggle="${esc(item.domain)}">${inCart ? '<i class="fas fa-check"></i> Added' : '<i class="fas fa-plus"></i> Add'}</button></span></div>`
+        : `<div class="dm-result" aria-disabled="true"><span><strong>${esc(item.domain)}</strong><small>${esc(item.reason || 'Already registered')}</small></span><span class="dm-badge">Taken</span></div>`;
+    }
+    function foundHtml(){
+      if (state.searching) return '<div class="dm-searching" role="status"><i class="fas fa-circle-notch fa-spin"></i>Checking availability…</div>';
+      const items = state.quote?.items || [];
+      const anyAvailable = items.some((item) => item.available);
+      const more = state.suggesting
+        ? '<div class="dm-searching more" role="status"><i class="fas fa-circle-notch fa-spin"></i>Finding more options…</div>'
+        : state.suggestions.length ? `<span class="dm-more-head">${anyAvailable ? 'More options' : 'Available instead'}</span>${state.suggestions.map(resultHtml).join('')}` : '';
+      return `${items.map(resultHtml).join('')}${more}`;
+    }
+    // Redraws only the results (and the search button) so typing in the search bar is never interrupted.
+    function paintFound(){
+      if (state.step !== 'domain') return;
+      const found = root()?.querySelector('[data-found]');
+      if (!found) { render(); return; }
+      found.innerHTML = foundHtml();
+      root().querySelector('[data-search-button]')?.replaceWith(Object.assign(document.createElement('template'), { innerHTML:searchButtonHtml() }).content.firstElementChild);
+      wireResults(found);
+    }
+    let searchRun = 0;
+    async function searchDomains(text){
+      const names = searchNames(text);
+      if (!names.length) return;
+      const run = ++searchRun;
+      Object.assign(state, { domain:text, quote:null, item:null, searching:true, suggesting:false, suggestions:[], error:'' });
+      render();
+      try {
+        const response = await window.DomainsAPI.quote(orgId, names, 1, 'register');
+        if (run !== searchRun) return;
+        state.quote = response.quote;
+      } catch (error) {
+        if (run !== searchRun) return;
+        state.searching = false; state.error = domainRequestError(error, 'Could not search domains.'); render();
+        return;
+      }
+      const more = suggestionNames(text, (state.quote?.items || []).map((item) => item.domain), state.contact.city);
+      Object.assign(state, { searching:false, suggesting:more.length > 0 });
+      paintFound();
+      if (!more.length) return;
+      // One quote each, so a name the registry refuses costs only itself.
+      const quotes = await Promise.allSettled(more.map((name) => window.DomainsAPI.quote(orgId, [name], 1, 'register')));
+      if (run !== searchRun) return;
+      state.suggestions = quotes.flatMap((result) => result.status === 'fulfilled'
+        ? (result.value?.quote?.items || []).filter((item) => item.available && !item.premium).map((item) => ({ ...item, quote_id:result.value.quote.id }))
+        : []).slice(0, 6);
+      state.suggesting = false;
+      paintFound();
+    }
+    function wireResults(scope){
+      scope.querySelectorAll('[data-cart-toggle]').forEach((button)=>button.addEventListener('click',()=>{
+        const domain=clean(button.dataset.cartToggle);
+        const item=quotedItems().find((entry)=>entry.domain===domain&&entry.available);
+        if (state.cart.some((entry)=>entry.domain===domain)) state.cart=state.cart.filter((entry)=>entry.domain!==domain);
+        else if (item) state.cart=[...state.cart,item];
+        cartChanged();
+      }));
+    }
+
     function bodyHtml(){
       if (state.busy) return `<div class="dm-loading"><span><i class="fas fa-circle-notch fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_1171f9997c2e9d"," Working securely…") ?? " Working securely…")}</span></div>`;
       if (state.step === 'choose') return `<div class="dm-choice-grid">
@@ -434,19 +549,14 @@
         <button class="dm-choice ${String(state.path==='existing'?'selected':'')}" data-path="existing"><span class="icon"><i class="fas fa-link"></i></span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_bbc1cdea0b61c7","Use an existing domain") ?? "Use an existing domain")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_90012b00013e8d","Keep it where it is and connect it to a FirstMate website with DNS.") ?? "Keep it where it is and connect it to a FirstMate website with DNS.")}</span></button>
       </div>`;
       if (state.step === 'domain' && state.path === 'register') {
-        const inCart = (domain) => state.cart.some((entry) => entry.domain === domain);
-        const renews = (item) => item.renewal_price && item.renewal_price !== item.price ? ` · renews at ${money(item.renewal_price)}` : '';
-        const results = (state.quote?.items || []).map((item) => item.available
-          ? `<div class="dm-result${inCart(item.domain) ? ' selected' : ''}" data-result="${esc(item.domain)}"><span><strong>${esc(item.domain)}</strong><small>${esc(`${item.premium ? 'Premium domain · ' : ''}Available · privacy free${renews(item)}`)}</small></span><span class="dm-result-buy"><span class="dm-price">${money(item.price)} <small>/ year</small></span><button type="button" class="dm-btn${inCart(item.domain) ? '' : ' primary'}" data-cart-toggle="${esc(item.domain)}">${inCart(item.domain) ? '<i class="fas fa-check"></i> Added' : '<i class="fas fa-plus"></i> Add'}</button></span></div>`
-          : `<div class="dm-result" aria-disabled="true"><span><strong>${esc(item.domain)}</strong><small>${esc(item.reason || 'Already registered')}</small></span><span class="dm-badge">Taken</span></div>`).join('');
         const cart = state.cart.length ? `<div class="dm-cart" data-cart><div class="dm-cart-head"><strong>Your cart</strong><span class="dm-note">${state.cart.length === 1 ? '1 domain' : `${state.cart.length} domains`}</span></div>
           ${state.cart.map((item) => `<div class="dm-cart-row"><span>${esc(item.domain)}</span><span>${money(item.price)} / year</span><button type="button" class="dm-cart-remove" data-cart-remove="${esc(item.domain)}" aria-label="${esc(`Remove ${item.domain}`)}"><i class="fas fa-xmark"></i></button></div>`).join('')}
           <div class="dm-cart-row dm-cart-total"><span>Due today</span><strong>${money(cartTotal())}</strong><span></span></div></div>` : '';
         return `<div class="dm-stack">
         ${inline ? `<span class="dm-label">Search for a name${tip('Yearly price, privacy included. Add as many as you like and pay once.')}</span>` : ''}
-        <form class="dm-search-row" data-search><input class="dm-input" name="domain" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_992a2b48510215","yourcompany.com") ?? "yourcompany.com")}" value="${esc(state.domain)}" aria-label="Domain name" required><button class="dm-btn primary" type="submit"><i class="fas fa-magnifying-glass"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_df7ced82563784"," Search") ?? " Search")}</button></form>
+        <form class="dm-search-row" data-search><input class="dm-input" name="domain" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_992a2b48510215","yourcompany.com") ?? "yourcompany.com")}" value="${esc(state.domain)}" aria-label="Domain name" required>${searchButtonHtml()}</form>
         ${inline ? '' : '<p class="dm-note">Prices are per year and include privacy at no charge. Add as many domains as you like; you pay for them all at once.</p>'}
-        <div class="dm-results">${results}</div>
+        <div class="dm-results" data-found aria-live="polite">${foundHtml()}</div>
         ${cart}
       </div>`;
       }
@@ -541,25 +651,14 @@
         state.visitedSteps=new Set(['choose','domain']);
         go('domain');
       }));
-      container.querySelector('[data-search]')?.addEventListener('submit', async (event) => {
+      container.querySelector('[data-search]')?.addEventListener('submit', (event) => {
         event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        state.domain=clean(data.get('domain')).toLowerCase();
-        const names=searchNames(state.domain);
-        if (!names.length) return;
-        setBusy(true);
-        try {
-          const response=await window.DomainsAPI.quote(orgId,names,1,'register');
-          state.quote=response.quote; state.item=null; setBusy(false);
-        } catch(error) { setBusy(false,domainRequestError(error,'Could not search domains.')); }
+        searchDomains(clean(new FormData(event.currentTarget).get('domain')).toLowerCase());
       });
-      container.querySelectorAll('[data-cart-toggle]').forEach((button)=>button.addEventListener('click',()=>{
-        const domain=clean(button.dataset.cartToggle);
-        const item=(state.quote?.items||[]).find((entry)=>entry.domain===domain&&entry.available);
-        if (state.cart.some((entry)=>entry.domain===domain)) state.cart=state.cart.filter((entry)=>entry.domain!==domain);
-        else if (item) state.cart=[...state.cart,{...item,quote_id:state.quote.id}];
-        cartChanged();
-      }));
+      wireResults(container);
+      container.querySelector('input[name="phone"]')?.addEventListener('blur', (event) => {
+        event.currentTarget.value = displayRegistrantPhone(event.currentTarget.value, container.querySelector('input[name="country"]')?.value || 'US');
+      });
       container.querySelectorAll('[data-cart-remove]').forEach((button)=>button.addEventListener('click',()=>{
         const domain=clean(button.dataset.cartRemove);
         state.cart=state.cart.filter((entry)=>entry.domain!==domain);

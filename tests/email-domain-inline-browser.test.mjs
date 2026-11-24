@@ -201,3 +201,65 @@ test('an address on the email choices wraps before its @, only where it does not
     await browser.close();
   }
 });
+
+// GP-217: a search keeps the search bar and the cart on screen and waits only in the results; other endings and small
+// variations follow as "More options" (only the available ones), each with the quote that priced it. The registrant
+// page is filled from the signed-in person (an owner's level is 'owner', with super_admin among their access roles)
+// and the company, and the phone reads as +1 (512) 555-0100.
+test('searching a domain keeps the search bar, then offers more options; registrant details are filled in (GP-217)', async () => {
+  const { browser, page } = await open({ width: 900, height: 870 });
+  try {
+    await page.evaluate(() => {
+      window.__APP = { userOrgId: 'org_1', userId: 'user_1', userName: 'Dana Whitfield', userEmail: 'dana@acmeroofing.test' };
+      window.PlatformAPI.orgs = { portalState: async () => ({ organization: { name: 'Acme Roofing' }, branch: { data: { name: 'Default Branch', contact: { phone: '512-555-0100', address: { address1: '600 Congress Ave', city: 'Austin', state: 'TX', postal_code: '78701', country: 'US' } } } } }) };
+      window.PlatformAPI.users = { list: async () => ({ users: [
+        { id: 'user_9', name: 'Other Admin', email: 'other@acmeroofing.test', org_permission_level: 'super_admin' },
+        { id: 'user_1', name: 'Dana Whitfield', email: 'dana@acmeroofing.test', org_permission_level: 'owner', access_role_ids: ['super_admin'] },
+      ] }) };
+      window.__release = null;
+      let quoteCount = 0;
+      window.__stubDomains.quote = (orgId, domains) => {
+        window.__calls.push(['quote', ...domains]);
+        const quote = { id: `q${++quoteCount}`, items: domains.map((domain) => ({ domain, available: domain !== 'acmeroofing.com', price: domain.endsWith('.com') ? '25.00' : '30.00', premium: domain === 'theacmeroofing.com' })) };
+        // The first search waits until the test lets it answer.
+        if (quoteCount === 1) return new Promise((resolve) => { window.__release = () => resolve({ quote }); });
+        return Promise.resolve({ quote });
+      };
+    });
+    await start(page, 'register');
+    await page.waitForSelector('#step form[data-search] input[name="domain"]');
+    await page.fill('#step input[name="domain"]', 'acmeroofing.com');
+    await page.click('#step form[data-search] [data-search-button]');
+    await page.waitForSelector('#step [data-found] .dm-searching');
+    const waiting = await page.evaluate(() => ({
+      input: !!document.querySelector('#step form[data-search] input[name="domain"]'),
+      value: document.querySelector('#step input[name="domain"]').value,
+      button: document.querySelector('#step [data-search-button]').disabled,
+      wholeForm: document.querySelectorAll('#step .dm-loading').length,
+      text: /^Checking availability/.test(document.querySelector('#step [data-found]').textContent.trim()),
+    }));
+    assert.deepEqual(waiting, { input: true, value: 'acmeroofing.com', button: true, wholeForm: 0, text: true });
+
+    await page.evaluate(() => window.__release());
+    await page.waitForSelector('#step [data-found] .dm-more-head');
+    assert.equal(await page.locator('#step [data-found] .dm-more-head').textContent(), 'Available instead', 'the name searched is taken');
+    const offered = await page.locator('#step [data-found] [data-cart-toggle]').evaluateAll((nodes) => nodes.map((node) => node.dataset.cartToggle));
+    assert.deepEqual(offered.slice(0, 3), ['acmeroofing.net', 'acmeroofing.co', 'acmeroofing.org']);
+    assert.ok(offered.includes('getacmeroofing.com') && offered.includes('acmeroofingaustin.com'), offered.join(', '));
+    assert.ok(!offered.includes('theacmeroofing.com'), 'premium names are not suggested');
+    assert.equal(await page.evaluate(() => document.querySelector('#step [data-search-button]').disabled), false);
+
+    await page.click('#step [data-cart-toggle="acmeroofing.org"]');
+    await page.waitForSelector('#step [data-cart]');
+    assert.match(await page.locator('#step [data-cart]').textContent(), /acmeroofing\.org/);
+    assert.equal(await page.locator('#step [data-cart-remove]').getAttribute('data-cart-remove'), 'acmeroofing.org');
+
+    await page.click('#step [data-fm-actions] [data-next]');
+    await page.waitForSelector('#step input[name="first_name"]');
+    const contact = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#step input[name]')].map((input) => [input.name, input.value])));
+    assert.deepEqual({ first: contact.first_name, last: contact.last_name, org: contact.org_name, email: contact.email, phone: contact.phone, city: contact.city },
+      { first: 'Dana', last: 'Whitfield', org: 'Acme Roofing', email: 'dana@acmeroofing.test', phone: '+1 (512) 555-0100', city: 'Austin' });
+  } finally {
+    await browser.close();
+  }
+});
