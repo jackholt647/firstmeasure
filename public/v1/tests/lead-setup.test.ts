@@ -29,7 +29,7 @@ test("the leads setup makes new leads arrive as new leads, saves the new-lead fl
   const rep = { ...auth, userId: "u_rep", permissions: { manage_projects: true, view_projects: true } } as unknown as PlatformAuthContext;
 
   let status = await setup.leadSetupStatus(ctx);
-  assert.deepEqual(status.answered, { sources: false, contact: false, no_answer: false, questions: false, script: false, phone: false, new_menu: false });
+  assert.deepEqual(status.answered, { sources: false, contact: false, answering: false, no_answer: false, approach: false, questions: false, script: false, phone: false, new_menu: false });
   assert.equal(status.flow?.kind, "call", "unanswered, the flow is the call script");
   // GP-154: the first call asks their name and whether a spouse is home, not about insurance or "anything else"; with
   // nothing answered a missed call texts, then tries again later (the email is the third choice, off).
@@ -47,6 +47,13 @@ test("the leads setup makes new leads arrive as new leads, saves the new-lead fl
 
   status = await setup.saveLeadSetup(ctx, { part: "contact", method: "call" });
   assert.equal((await readIntakeRouting(ORG, "default")).default_entry, "unscoped", "new leads arrive as new leads");
+  // Who answers the phone points at a script or the form; "just me" gets the form unless they choose a script.
+  status = await setup.saveLeadSetup(ctx, { part: "answering", who: "me" });
+  assert.equal(status.flow?.kind, "workflow", "a sole proprietor gets the form version");
+  assert.deepEqual(status.flow?.steps.filter((step) => step.blocks.some((block) => block.kind === "ask")).map((step) => step.id), ["details"], "all the questions on one page");
+  assert.equal(status.flow?.name, "New lead questions");
+  status = await setup.saveLeadSetup(ctx, { part: "approach", style: "script" });
+  assert.equal(status.flow?.kind, "call", "choosing a script gets the call script");
   status = await setup.saveLeadSetup(ctx, { part: "no_answer", actions: ["text", "email"] });
   status = await setup.saveLeadSetup(ctx, { part: "questions", questions: [{ key: "need", label: "What do you need?", input: "text" }] });
   const blocks = status.flow!.steps.flatMap((step) => step.blocks.map((block) => block.id));

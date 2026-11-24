@@ -32,6 +32,8 @@ const question = z.object({ key: z.string().trim().regex(/^[a-z0-9_]{1,40}$/), l
 export const saveSchema = z.discriminatedUnion("part", [
   z.object({ part: z.literal("sources"), sources: z.array(z.enum(SOURCES)).max(SOURCES.length) }).strict(),
   z.object({ part: z.literal("contact"), method: z.enum([...CONTACT_METHODS, "none"]) }).strict(),
+  z.object({ part: z.literal("answering"), who: z.enum(["me", "team", "office"]) }).strict(),
+  z.object({ part: z.literal("approach"), style: z.enum(["script", "form"]) }).strict(),
   z.object({ part: z.literal("no_answer"), actions: z.array(z.enum(NO_ANSWER_ACTIONS)).max(3) }).strict(),
   z.object({ part: z.literal("questions"), questions: z.array(question).max(20) }).strict(),
   z.object({ part: z.literal("script"), definition: z.record(z.unknown()).optional(), skip: z.boolean().optional() }).strict(),
@@ -61,7 +63,9 @@ export function flowAnswers(answers: JsonObject, boardId: string): NewLeadAnswer
     contact: (CONTACT_METHODS as readonly string[]).includes(method) ? method as NewLeadAnswers["contact"] : "call",
     no_answer: Array.isArray(answers.no_answer) ? answers.no_answer.map(text).filter((entry) => (NO_ANSWER_ACTIONS as readonly string[]).includes(entry)) as NewLeadAnswers["no_answer"] : ["text", "retry"],
     questions: Array.isArray(answers.questions) ? answers.questions as NewLeadAnswers["questions"] : SUGGESTED_QUESTIONS,
-    board_id: boardId
+    board_id: boardId,
+    // Unanswered: a sole proprietor gets the form, anyone with people answering the phone the script.
+    style: text(answers.approach) === "form" || text(answers.approach) === "script" ? text(answers.approach) as "form" | "script" : text(answers.answering) === "me" ? "form" : "script"
   };
 }
 
@@ -85,7 +89,9 @@ export async function leadSetupStatus(ctx: PublicationContext) {
     answered: {
       sources: Array.isArray(answers.sources),
       contact: !!contact,
+      answering: !!contact && (contact === "none" || !!text(answers.answering)),
       no_answer: !!contact && (contact !== "call" || Array.isArray(answers.no_answer)),
+      approach: !!contact && (contact === "none" || !!text(answers.approach)),
       questions: !!contact && (contact === "none" || Array.isArray(answers.questions)),
       script: !!contact && (contact === "none" || !!answers.script_saved_at || answers.script_skipped === true),
       phone: !!contact && (!texting || !!answers.phone_choice || (!!phone?.texts && phone?.registration === "approved")),
@@ -138,6 +144,10 @@ export async function saveLeadSetup(ctx: PublicationContext, value: unknown) {
     const { revision, updated_at: _updated, ...data } = routing;
     await saveIntakeRouting(orgId, "default", { expected_revision: revision, data: { ...data, default_entry: input.method === "none" ? "scope" : "unscoped" } });
     if (input.method === "none") await queueRule(orgId, null);
+  } else if (input.part === "answering") {
+    await writeAnswers(orgId, { answering: input.who }, auth.userId);
+  } else if (input.part === "approach") {
+    await writeAnswers(orgId, { approach: input.style }, auth.userId);
   } else if (input.part === "no_answer") {
     await writeAnswers(orgId, { no_answer: input.actions }, auth.userId);
   } else if (input.part === "questions") {
