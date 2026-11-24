@@ -1,0 +1,23 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.channels",
+  "revision": 1,
+  "sha256": "46df41c941137edf953d7c9a98befcb8076894bb42c5ac9c4536756ed0cc30b4",
+  "title": "Questions on portal.channels",
+  "updated_at": "2026-11-24T07:11:20.419Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.channels",
+    "questions": [
+      {
+        "id": "channels.tour",
+        "text": {
+          "key": "gx_ch_faq_tour",
+          "text": "Show me the Channels tutorial again"
+        },
+        "action": "play",
+        "experience": "channels.tab_tutorial"
+      }
+    ]
+  }
+}

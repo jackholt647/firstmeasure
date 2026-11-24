@@ -1,0 +1,170 @@
+{
+  "kind": "guided_experience",
+  "id": "channels.tab_tutorial",
+  "revision": 2,
+  "sha256": "f3791f3a6134b3550d8c296b6dbefde17139fb0805f02e4725e2a818f442643d",
+  "title": "Channels tour",
+  "updated_at": "2026-11-24T07:17:26.953Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "id": "channels.tab_tutorial",
+    "version": 1,
+    "kind": "overlay",
+    "scope": "person",
+    "salt": "2026-11",
+    "title": {
+      "key": "gx_ch_tour_title",
+      "text": "Channels tour"
+    },
+    "tab": "portal.channels",
+    "eligibility": {
+      "capabilities": [
+        "apps.channels"
+      ],
+      "permissions": []
+    },
+    "triggers": [
+      {
+        "kind": "tab_opened",
+        "tab": "portal.channels",
+        "once": true,
+        "delay_ms": 0
+      }
+    ],
+    "variants": [
+      {
+        "id": "tour",
+        "weight": 1,
+        "content": {}
+      }
+    ],
+    "requires": [],
+    "steps": [
+      {
+        "id": "intro",
+        "title": {
+          "key": "gx_ch_intro_title",
+          "text": "Your team’s conversations"
+        },
+        "body": {
+          "key": "gx_ch_intro_body",
+          "text": "Channels is your company’s internal messaging: talk about projects, send direct messages and tag people so they see what needs them."
+        },
+        "targets": [],
+        "placement": "center",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "projects",
+        "title": {
+          "key": "gx_ch_projects_title",
+          "text": "A channel for every project"
+        },
+        "body": {
+          "key": "gx_ch_projects_body",
+          "text": "Every project gets its own channel. The ones you’re part of are listed here in the left column, under Project messages."
+        },
+        "targets": [],
+        "cases": [
+          {
+            "targets": [
+              "[data-ch-section=\"projects\"]"
+            ]
+          },
+          {
+            "targets": [
+              "[data-ch-sidebar]"
+            ],
+            "body": {
+              "key": "gx_ch_projects_empty_body",
+              "text": "Every project gets its own channel. When one you’re on has messages, it shows up here in the left column under Project messages."
+            }
+          }
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "create",
+        "title": {
+          "key": "gx_ch_create_title",
+          "text": "Create a channel"
+        },
+        "body": {
+          "key": "gx_ch_create_body",
+          "text": "Press + beside Channels to start one for a team or topic, like sales or the install crew, and choose who is in it."
+        },
+        "targets": [
+          "[data-ch-add=\"channels\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "dms",
+        "title": {
+          "key": "gx_ch_dms_title",
+          "text": "Direct messages"
+        },
+        "body": {
+          "key": "gx_ch_dms_body",
+          "text": "Press + beside Direct messages to write to one person, or a few people, privately."
+        },
+        "targets": [
+          "[data-ch-add=\"dms\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500,
+        "eligibility": {
+          "capabilities": [
+            "channels.dms"
+          ],
+          "permissions": []
+        }
+      },
+      {
+        "id": "composer",
+        "title": {
+          "key": "gx_ch_composer_title",
+          "text": "Tag people with @"
+        },
+        "body": {
+          "key": "gx_ch_composer_body",
+          "text": "Type @ and a name in any message to tag someone. They get a notification and can jump straight to it."
+        },
+        "targets": [
+          ".fm-ch:not(.fm-ch--mobile-list) [data-ch-composer]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "outro",
+        "title": {
+          "key": "gx_ch_outro_title",
+          "text": "That’s it"
+        },
+        "body": {
+          "key": "gx_ch_outro_body",
+          "text": "Open a project’s channel or message a teammate to get started. Everything said about a job stays with it."
+        },
+        "targets": [],
+        "placement": "center",
+        "advance": "next",
+        "wait_ms": 1500
+      }
+    ],
+    "completion": {
+      "screen": "none",
+      "say": [],
+      "then": []
+    },
+    "replayable": true,
+    "reveal": []
+  }
+}
