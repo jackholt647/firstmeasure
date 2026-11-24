@@ -279,7 +279,7 @@
       if (options.signal?.aborted) return { status: 'ended' };
       options.signal?.addEventListener?.('abort', () => control.end?.(), { once: true });
       const run = runId();
-      state.current = { experience, control, run };
+      state.current = { experience, control, run, bound: options.bound || null };
       started(experience);
       root.dispatchEvent?.(new CustomEvent('fm:guides:playing', { detail: { id: experience.id } }));
       const record = inRun((type, extra) => track(experience, type, extra), { run });
@@ -420,7 +420,7 @@
   async function playInstant(experience, options, started){
     const control = {};
     state.playing = experience.id;
-    state.current = { experience, control };
+    state.current = { experience, control, bound: options.bound || null };
     started(experience);
     root.dispatchEvent?.(new CustomEvent('fm:guides:playing', { detail: { id: experience.id } }));
     let release;
@@ -431,10 +431,10 @@
       if (!loaded) { if (!quiet) { track(experience, 'exposure'); track(experience, 'start'); } release(!quiet); return; }
       const fresh = state.experiences.get(experience.id);
       const pending = !!fresh && (!fresh.progress || fresh.progress.status === 'started');
-      if (!pending) { if (!control.status) control.withdraw?.(); release(false); return; }
+      if (!pending) { if (!control.status) { takenOff(experience, 'the server says it is not to play now'); control.withdraw?.(); } release(false); return; }
       if (quiet) { release(false); return; }
       // Still showing: the route, written by now, must agree. Closed or finished already: that outcome is recorded.
-      if (!control.status && !onItsTab(fresh, options.bound)) { control.withdraw?.(); release(false); return; }
+      if (!control.status && !onItsTab(fresh, options.bound)) { takenOff(experience, `its tab is no longer showing (${JSON.stringify(where())})`); control.withdraw?.(); release(false); return; }
       track(experience, 'exposure');
       track(experience, 'start');
       release(true);
@@ -607,7 +607,7 @@
    * With the next visit named (`nextTab`, `nextProject`), a tour already on that tab of that project (a replay started
    * before the host's first announcement) is where it belongs and carries on.
    */
-  function leave(nextTab = '', nextProject = ''){
+  function leave(nextTab = '', nextProject = '', reason = ''){
     const previous = state.visit;
     // A close still waiting for the person to do something on the tab: they left without doing anything (holdSkip).
     state.skipped = null;
@@ -621,8 +621,13 @@
     }
     const playingTab = clean(state.current?.experience?.tab);
     const stays = !!nextTab && playingTab === nextTab && (!previous.projectId || previous.projectId === nextProject);
-    if (playingTab && !stays) state.current.control?.end?.();
+    // Still on its tab (the same tab announced again for the project it now knows, GP-194): the tour belongs to the
+    // new visit, so the server's answer it may still be waiting for (playInstant) finds it on its tab, not withdrawn.
+    if (stays && state.current.bound) Object.assign(state.current.bound, { generation: state.visit.generation, projectId: nextProject });
+    if (playingTab && !stays) { takenOff(state.current.experience, reason || (nextTab ? `${nextTab} opened` : 'its tab is no longer showing')); state.current.control?.end?.(); }
   }
+  /** Says in the console why a tab's tour went away without the person closing it: nothing is recorded for it. */
+  function takenOff(experience, reason){ try { console.info(`Guided tour ${clean(experience?.id)} stopped: ${reason}. It plays again on the tab's next visit.`); } catch (_) {} }
   /**
    * Whether a play bound to a visit (`bound`: its generation, the host's isActive and the project) may start now: the
    * same visit, the host still shows the tab, it is the experience's tab, and the route, when it names a project tab,
@@ -686,7 +691,7 @@
   function suspendVisit(){
     if (!state.visit.key || !state.visit.armed) return;
     const { key, tab, projectId, isActive } = state.visit, skipped = state.skipped;
-    leave();
+    leave('', '', 'a panel covers its tab');
     // A panel over the tab does not end the visit: a close waiting on it still waits (and the panel was opened by
     // something the person did).
     Object.assign(state.visit, { key, tab, projectId, isActive });
@@ -730,7 +735,7 @@
   // The route only refreshes what is offered (questions for the tab); it never starts anything. When the host says
   // the announced tab is no longer showing (another tab, the project window closed), that visit is over.
   root.addEventListener?.('fm:route-state:updated', () => {
-    if (state.visit.key && state.visit.isActive) { let showing = true; try { showing = !!state.visit.isActive(); } catch (_) { showing = false; } if (!showing) leave(); }
+    if (state.visit.key && state.visit.isActive) { let showing = true; try { showing = !!state.visit.isActive(); } catch (_) { showing = false; } if (!showing) leave('', '', 'the host says its tab is no longer showing'); }
     refresh();
   });
 
