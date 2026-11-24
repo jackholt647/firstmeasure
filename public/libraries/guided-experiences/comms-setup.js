@@ -59,8 +59,13 @@ const css = `
 .gxc-choice strong{display:block;font-size:15px}.gxc-choice small{display:block;font-size:13px;color:#667085;margin-top:2px}
 .gxc-choice>span:last-child{flex:1;min-width:0}
 .gxc-choice[data-first]{border-color:var(--primary,#d93025);box-shadow:0 0 0 1px var(--primary,#d93025)}
-.gxc-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#ecfdf3;color:#067647;font-size:11px;font-weight:750;line-height:18px;vertical-align:1px}
-.gxc-tag[data-paid]{background:#f2f4f7;color:#475467}
+/* Free/Paid pill on the email cards: its own row under the icon (order -1; read after the name), so all three line up (GP-186). Not .gxc-tag: company-profile's chips own that class. */
+.gxc-price{order:-1;display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:999px;background:#ecfdf3;color:#067647;font-size:11px;font-weight:750;letter-spacing:.02em;line-height:1}
+.gxc-price[data-paid]{background:#f2f4f7;color:#475467}
+/* The way email is on now, when the person comes back to change it (GP-186). */
+.gxc-choice[aria-current]{position:relative}
+[data-gxc-email-way] small{overflow-wrap:anywhere}
+.gxc-current{position:absolute;border-radius:50%;display:grid;place-items:center;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px}
 .gxc-label{font-size:13px;font-weight:750;color:#344054}
 .gxc-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:gxc-step}
 .gxc-steps li{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid #e4e7ec;border-radius:16px;background:#fff;counter-increment:gxc-step}
@@ -263,8 +268,8 @@ export function mount(el, ctx){
     const address = (value) => `<p class="gxc-address" data-gxc-address>${esc(value)}</p>`;
     const emailRow = done.email
       ? domainWaits
-        ? row('wait', 'fa-clock', L('gx_comms_email_name', 'Email'), email.address ? L('gx_comms_email_domain_wait', 'Sends from {address} until its email records are set up.', { address: email.address }) : '', '', address(domain.address))
-        : row('done', 'fa-check', L('gx_comms_email_name', 'Email'), '', '', address(domain.state === 'ready' ? domain.address : email.address))
+        ? row('wait', 'fa-clock', L('gx_comms_email_name', 'Email'), email.address ? L('gx_comms_email_domain_wait', 'Sends from {address} until its email records are set up.', { address: email.address }) : '', button('data-gxc-email', L('gx_comms_change', 'Change')), address(domain.address))
+        : row('done', 'fa-check', L('gx_comms_email_name', 'Email'), '', button('data-gxc-email', L('gx_comms_change', 'Change')), address(domain.state === 'ready' ? domain.address : email.address))
       : row('offer', 'fa-plus', L('gx_comms_offer_email', 'Add email'), '', button('data-gxc-email', L('gx_comms_set_up', 'Set up'), !done.phone || registered()));
     el.innerHTML = `<div class="gxc">
       <div class="gxc-rows">${(only === 'email' ? [emailRow] : only === 'phone' ? [phoneRow] : done.phone || !done.email ? [phoneRow, emailRow] : [emailRow, phoneRow]).join('')}<div data-gxc-plan-row hidden></div></div>
@@ -302,25 +307,27 @@ export function mount(el, ctx){
   }
   function drawEmail(){
     title(L('gx_comms_email_title', 'Your email address'));
-    const domain = object(object(status.email).domain), started = domain.name && !domain.address;
-    const tag = (paid) => `<span class="gxc-tag"${paid ? ' data-paid' : ''}>${esc(paid ? L('gx_comms_paid', 'Paid') : L('gx_comms_free', 'Free'))}</span>`;
-    const card = (id, iconName, name, body, paid, { disabled = false, first = false } = {}) => `<button type="button" class="gxc-choice gxs-choice" data-gxc-email-way="${id}" ${first ? 'data-first' : ''} ${disabled ? 'disabled' : ''}>${icon(iconName, 'gxs-choice-icon')}<span class="gxs-choice-text"><strong>${esc(name)}${disabled ? '' : tag(paid)}</strong><small>${esc(body)}</small></span></button>`;
+    const domain = object(object(status.email).domain), started = domain.name && !domain.address, on = !!object(status.done).email;
+    // Email already on (GP-186): the way it is on now is marked, and picking it again goes back; any other way switches.
+    const current = !on ? '' : domain.address ? 'existing' : 'firstmate';
+    const price = (paid) => `<span class="gxc-price"${paid ? ' data-paid' : ''}>${esc(paid ? L('gx_comms_paid', 'Paid') : L('gx_comms_free', 'Free'))}</span>`;
+    const card = (id, iconName, name, body, paid, { disabled = false, first = false } = {}) => `<button type="button" class="gxc-choice gxs-choice" data-gxc-email-way="${id}" ${(current ? id === current : first) ? 'data-first' : ''} ${id === current ? 'aria-current="true"' : ''} ${disabled ? 'disabled' : ''}>${icon(iconName, 'gxs-choice-icon')}<span class="gxs-choice-text"><strong>${esc(name)}</strong><small>${esc(body)}</small>${disabled ? '' : price(paid)}</span>${id === current ? `<span class="gxc-current gxs-choice-tick" title="${esc(L('gx_comms_email_current', 'In use now'))}"><i class="fas fa-check" aria-hidden="true"></i></span>` : ''}</button>`;
     const buy = domains?.buy !== false;
     el.innerHTML = `<div class="gxc">
       <div class="gxs-choices" style="--gxs-n:3">
-        ${card('firstmate', 'fa-paper-plane', L('gx_comms_email_firstmate', 'FirstMate Mail'), L('gx_comms_email_firstmate_body', 'Ready now, on firstmatemail.com'), false, { first: !domain.name })}
+        ${card('firstmate', 'fa-paper-plane', L('gx_comms_email_firstmate', 'FirstMate Mail'), current === 'firstmate' && status.email.address ? status.email.address : L('gx_comms_email_firstmate_body', 'Ready now, on firstmatemail.com'), false, { first: !domain.name })}
         ${card('existing', 'fa-globe', L('gx_comms_email_yours', 'Use your own domain'), domain.address || (started ? L('gx_comms_email_own_resume', 'Finish connecting {domain}', { domain: domain.name }) : L('gx_comms_email_own_body', 'you@yourcompany.com')), false, { first: !!domain.name })}
         ${card('register', 'fa-cart-shopping', L('gx_comms_email_buy_us', 'Buy a domain through FirstMate'), buy ? L('gx_comms_email_buy_us_body', 'Search for a name and see its yearly price') : L('gx_comms_email_buy_soon', 'Not available yet'), true, { disabled: !buy })}
       </div>
-      <p class="gxc-note" data-gxc-email-cost>${esc(L('gx_comms_email_cost', 'FirstMate Mail and your own domain are free. A domain bought through FirstMate is billed every year, with privacy included free.'))}</p>
       ${errorLine}
-      ${only === 'email' ? '' : `<div class="gxc-actions">
+      ${only === 'email' && !on ? '' : `<div class="gxc-actions">
         <button type="button" class="gxc-btn" data-gxc-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>
       </div>`}
     </div>`;
-    el.querySelector('[data-gxc-back]')?.addEventListener('click', () => show(openedReady && phonesReady() ? 'phones' : object(status.done).phone ? 'done' : 'intro'));
+    el.querySelector('[data-gxc-back]')?.addEventListener('click', () => show(openedReady && phonesReady() ? 'phones' : object(status.done).phone || on ? 'done' : 'intro'));
     el.querySelectorAll('[data-gxc-email-way]').forEach((button) => button.addEventListener('click', () => {
       const way = button.dataset.gxcEmailWay;
+      if (way === current) return show('done');
       // A domain that already has its address (connected in Settings › Domains) only needs email turned on.
       void (way === 'firstmate' || (way === 'existing' && domain.address) ? startEmail(button) : startDomain(way, button));
     }));
