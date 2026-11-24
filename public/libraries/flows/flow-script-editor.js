@@ -65,6 +65,7 @@
   const SAVES = [['', 'Only on this run'], ['contact.name', 'Contact name'], ['contact.email', 'Contact email'], ['contact.phone', 'Contact phone'], ['project.address', 'Project address'], ['project.title', 'Project title'], ['project.summary', 'Project summary'], ['project.notes', 'Project notes']];
 
   const css = `
+.fse-wrap{container-type:inline-size;height:100%}
 .fse{position:relative;display:grid;grid-template-columns:220px minmax(0,1fr) var(--fse-chat,340px);grid-template-rows:auto minmax(0,1fr);height:100%;min-height:560px;background:#f6f7f9;color:#101828;font-size:14px;overflow:hidden}
 .fse[data-chat="off"]{--fse-chat:0px}
 .fse-top{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid #eaecf0;min-width:0}
@@ -76,7 +77,8 @@
 .fse-tb{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;font:inherit;font-size:12.5px;font-weight:800;color:#344054;cursor:pointer;white-space:nowrap}
 .fse-tb.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
 .fse-tb[disabled]{opacity:.5;cursor:default}
-.fse-state{color:#667085;font-size:12px;font-weight:700;white-space:nowrap}
+.fse-state{color:#667085;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+.fse-toolbar .fse-state{margin-right:auto}
 .fse-state.err{color:#b42318}
 .fse-spacer{flex:1}
 .fse-tree{overflow:auto;padding:12px 8px 24px 12px;border-right:1px solid #eaecf0;background:#fff}
@@ -114,8 +116,8 @@
 .fse-card[data-dist="0"] .fse-num{color:#fff;background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
 .fse-title{flex:1;font-weight:900;font-size:20px;letter-spacing:-.01em;line-height:1.3;border-radius:6px;outline:none;min-width:0}
 /* A word filled in for each lead: a pill, so it is clearly not typed text. */
-.fse-tok{display:inline-flex;align-items:center;gap:3px;margin:0 1px;padding:0 7px;border-radius:999px;background:#eef4ff;border:1px solid #c7d7fe;color:#3538cd;font-size:.86em;font-weight:800;line-height:1.55;vertical-align:baseline;white-space:nowrap;user-select:all}
-.fse-tok::before{content:"";width:5px;height:5px;border-radius:50%;background:#6172f3}
+.fse-tok{display:inline-block;margin:0 1px;padding:0 7px 0 6px;border-radius:999px;background:#eef4ff;box-shadow:inset 0 0 0 1px #c7d7fe;color:#3538cd;font-size:.84em;font-weight:800;line-height:1.45;vertical-align:.08em;white-space:nowrap;user-select:all}
+.fse-tok::before{content:"";display:inline-block;width:5px;height:5px;margin-right:4px;border-radius:50%;background:#6172f3;vertical-align:.18em}
 .fse-tok.ans{background:#ecfdf3;border-color:#abefc6;color:#067647}
 .fse-tok.ans::before{background:#17b26a}
 .fse[data-mode="edit"] .fse-title:hover,.fse-title:focus{background:#f9fafb}
@@ -125,13 +127,6 @@
 .fse[data-kind="call"] .fse-say{border-left:3px solid var(--primary,#d93025);border-radius:0 8px 8px 0;padding-left:12px;margin-left:0}
 .fse[data-kind="call"] .fse-say::before{content:attr(data-say);display:block;font-size:10.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--primary,#d93025);margin-bottom:2px}
 .fse[data-kind="workflow"] .fse-say{font-weight:500;color:#344054}
-.fse-callbar,.fse-wfbar{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:10px;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:750;white-space:nowrap;pointer-events:none}
-.fse-callbar{background:#101828;color:#fff;box-shadow:0 6px 18px rgba(16,24,40,.25)}
-.fse-callbar .fse-rec{display:inline-flex;align-items:center;gap:5px;color:#fda29b}
-.fse-callbar .fse-rec::before{content:"";width:8px;height:8px;border-radius:50%;background:#f04438}
-.fse-callbar span.dim{opacity:.7;font-weight:650}
-.fse-wfbar{background:#fff;border:1px solid #e4e7ec;color:#475467}
-.fse[data-kind="workflow"] .fse-callbar,.fse[data-kind="call"] .fse-wfbar{display:none}
 /* Inside a setup: the editor is the whole step; its controls sit in the step's title row; Back and Continue float. */
 .fse[data-embedded]{min-height:0;height:100%}
 .fse[data-toolbar="out"]{grid-template-rows:minmax(0,1fr)}
@@ -190,6 +185,10 @@
 .fse-box .fse-opts{display:flex;flex-direction:column;gap:5px}
 .fse-box .fse-opts div{display:flex;gap:5px}
 .fse-box .fse-opts input{flex:1}
+.fse-picks{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto}
+.fse-pick{display:flex;align-items:center;gap:8px;border:0;background:transparent;border-radius:8px;padding:7px 8px;font:inherit;font-size:12.5px;font-weight:750;color:#344054;cursor:pointer;text-align:left}
+.fse-pick:hover{background:#f2f4f7}
+.fse-pick i{width:16px;color:#3538cd;text-align:center}
 .fse-box .fse-tokens{display:flex;flex-wrap:wrap;gap:4px}
 .fse-box .fse-tokens button{border:1px solid #e4e7ec;background:#f9fafb;border-radius:6px;padding:2px 6px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
 .fse-chat{border-left:1px solid #eaecf0;background:#fff;min-width:0;overflow:hidden;display:flex;flex-direction:column}
@@ -200,8 +199,17 @@
 .fse-modal{position:fixed;inset:0;z-index:2147483300;background:rgba(16,24,40,.45);display:flex;padding:12px}
 .fse-modal-shell{flex:1;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(16,24,40,.3);display:flex;flex-direction:column}
 .fse-modal-shell>.fse{flex:1}
-@media(max-width:1100px){.fse{--fse-chat:0px}.fse .fse-chat{display:none}}
-@media(max-width:760px){.fse{grid-template-columns:minmax(0,1fr)}.fse-tree{display:none}.fse-box{position:fixed;left:8px!important;right:8px;bottom:8px;top:auto!important;width:auto}}
+@container (max-width:1100px){.fse{--fse-chat:0px}.fse .fse-chat{display:none}}
+@container (max-width:760px){
+  .fse{grid-template-columns:minmax(0,1fr)}
+  .fse-tree{display:none}
+  .fse-track,.fse[data-mode="edit"] .fse-track{padding:0 12px 0 12px}
+  .fse-num{position:static;width:auto;height:auto;border:0;background:none!important;color:#98a2b3!important;font-size:12px;display:inline}
+  .fse-card{padding:16px}
+  .fse-box{position:absolute;left:8px!important;right:8px;bottom:8px;top:auto!important;width:auto}
+  .fse-top{flex-wrap:wrap}
+  .fse-name{max-width:none}
+}
 `;
   function ensureStyles(){
     if (document.getElementById('fm-flow-script-editor-css')) return;
@@ -270,6 +278,18 @@
     }
     const keys = () => array(def.steps).flatMap((step) => array(step.blocks)).filter((block) => block.kind === 'ask' || block.kind === 'choice').map((block) => block.key);
     let draftTimer = null;
+    let actions = null;
+    const loadActions = () => actions ? Promise.resolve(actions) : api('/flows').then((result) => (actions = Array.isArray(result?.actions) ? result.actions : [])).catch(() => (actions = []));
+    // The ones people reach for first, then the rest of the catalog by name.
+    const COMMON = ['communications.sendSms.v1', 'communications.sendEmail.v1', 'work.createTodo.v1', 'scopes.activateTemplate.v1', 'notification.create.v1'];
+    const ACTION_ICON = { 'communications.sendSms.v1': 'fa-comment-sms', 'communications.sendEmail.v1': 'fa-envelope', 'work.createTodo.v1': 'fa-list-check', 'scopes.activateTemplate.v1': 'fa-table-columns', 'notification.create.v1': 'fa-bell', 'sales.markLost.v1': 'fa-circle-xmark' };
+    /** A new action's starting input: the words people expect, ready to edit. */
+    function actionInput(id){
+      if (id === 'communications.sendSms.v1') return { to: '{{project.contacts.0.phone}}', text: templated('Hi [first name], this is [your name] with [company name].', []) };
+      if (id === 'communications.sendEmail.v1') return { to: '{{project.contacts.0.email}}', subject: templated('Following up from [company name]', []), text: templated('Hi [first name],\n\n', []) };
+      if (id === 'work.createTodo.v1') return { title: L('todo_default', 'Follow up with the lead'), due_offset_minutes: 60 * 24, assigned_user_ids: ['{{run.started_by}}'] };
+      return {};
+    }
     const change = () => {
       dirty = true; error = ''; options.onChange?.(clone(def)); drawTop();
       // Inside a setup the flow is a saved draft (so the assistant can work on it): kept saved as you go, unpublished.
@@ -279,12 +299,12 @@
     // ── Drawing ──────────────────────────────────────────────────────────
     function frame(){
       const chat = !!flowId && !!root.PlatformAssistant?.mountSurface && options.chat !== false;
-      el.innerHTML = `<div class="fse" data-mode="${mode}" data-kind="${esc(def.kind || 'workflow')}" data-chat="${chat ? 'on' : 'off'}" ${options.embedded ? 'data-embedded' : ''} ${options.toolbarHost ? 'data-toolbar="out"' : ''}>
+      el.innerHTML = `<div class="fse-wrap"><div class="fse" data-mode="${mode}" data-kind="${esc(def.kind || 'workflow')}" data-chat="${chat ? 'on' : 'off'}" ${options.embedded ? 'data-embedded' : ''} ${options.toolbarHost ? 'data-toolbar="out"' : ''}>
         <div class="fse-top" data-top data-fse-top></div>
         <nav class="fse-tree" data-tree aria-label="${esc(L('steps', 'Steps'))}"></nav>
-        <div class="fse-main" data-main tabindex="0"><div class="fse-callbar" aria-hidden="true"><i class="fas fa-phone"></i>${esc(L('callbar', 'On a call with [name]'))}<span class="fse-rec">${esc(L('recording', 'Recording'))}</span><span class="dim">${esc(L('callbar_end', 'Where the script ends sets the call result'))}</span></div><div class="fse-wfbar" aria-hidden="true"><i class="fas fa-list-check"></i>${esc(L('wfbar', 'Workflow: no call, each step is filled in'))}</div><div class="fse-viewport"><div class="fse-track" data-track></div></div><div class="fse-hint" data-hint hidden></div></div>
+        <div class="fse-main" data-main tabindex="0"><div class="fse-viewport"><div class="fse-track" data-track></div></div><div class="fse-hint" data-hint hidden></div></div>
         <aside class="fse-chat"><div class="fse-chat-body" data-chat-host></div></aside>
-      </div>`;
+      </div></div>`;
       if (options.toolbarHost) { options.toolbarHost.innerHTML = '<div class="fse-toolbar" data-fse-top></div>'; options.toolbarHost.onclick = onClick; options.toolbarHost.oninput = onInput; }
       bind();
       if (chat) mountChat();
@@ -304,10 +324,10 @@
         return;
       }
       top.innerHTML = `${options.toolbarHost ? '' : `<input class="fse-name" data-name value="${esc(def.name)}" aria-label="${esc(L('name', 'Name'))}" ${mode === 'view' ? 'readonly' : ''}>`}
+        <span class="fse-state ${error ? 'err' : ''}" role="status">${esc(state)}</span>
         <div class="fse-seg" role="group" aria-label="${esc(L('kind', 'Kind'))}"><button type="button" data-kind="call" aria-pressed="${def.kind === 'call'}"><i class="fas fa-phone"></i>${esc(L('call', 'Call script'))}</button><button type="button" data-kind="workflow" aria-pressed="${def.kind !== 'call'}"><i class="fas fa-list-check"></i>${esc(L('workflow', 'Workflow'))}</button></div>
         <div class="fse-seg" role="group" aria-label="${esc(L('mode', 'Mode'))}"><button type="button" data-mode="edit" aria-pressed="${mode === 'edit'}" ${options.readOnly ? 'disabled' : ''}><i class="fas fa-pen"></i>${esc(L('edit', 'Edit'))}</button><button type="button" data-mode="view" aria-pressed="${mode === 'view'}"><i class="fas fa-eye"></i>${esc(L('view', 'View'))}</button></div>
         <span class="fse-spacer"></span>
-        <span class="fse-state ${error ? 'err' : ''}" role="status">${esc(state)}</span>
         ${options.onSwitchToMap ? `<button type="button" class="fse-tb" data-map title="${esc(L('map_tip', 'The flowchart editor'))}"><i class="fas fa-diagram-project"></i>${esc(L('map', 'Map view'))}</button>` : ''}
         ${flowId && root.PlatformAssistant?.mountSurface ? `<button type="button" class="fse-tb" data-chat-toggle title="${esc(L('chat_tip', 'Edit by asking the assistant'))}"><i class="fas fa-wand-magic-sparkles"></i></button>` : ''}
         ${!options.embedded ? `<button type="button" class="fse-tb primary" data-save ${!dirty || saving ? 'disabled' : ''}><i class="fas fa-floppy-disk"></i>${esc(L('save', 'Save'))}</button>` : ''}
@@ -392,7 +412,7 @@
       return `<section class="fse-card" data-card="${esc(id)}" data-dist="${dist === 0 ? '0' : Math.abs(dist) === 1 ? '1' : 'far'}">
         <span class="fse-num" aria-hidden="true">${number}</span><div class="fse-card-head"><div class="fse-title" data-title ${edit ? 'contenteditable="plaintext-only"' : ''}>${esc(step.title)}</div></div>
         ${array(step.blocks).filter((block) => !['choice', 'outcome', 'buttons'].includes(block.kind)).map((block) => blockHtml(step, block)).join('')}
-        ${edit ? `<div class="fse-add"><button type="button" data-add="say">${esc(L('add_say', '+ Line'))}</button><button type="button" data-add="note">${esc(L('add_note', '+ Note'))}</button><button type="button" data-add="ask">${esc(L('add_input', '+ Input'))}</button><button type="button" data-add="text">${esc(L('add_text', '+ Send a text'))}</button></div>` : ''}
+        ${edit ? `<div class="fse-add"><button type="button" data-add="say">${esc(L('add_say', '+ Line'))}</button><button type="button" data-add="note">${esc(L('add_note', '+ Note'))}</button><button type="button" data-add="ask">${esc(L('add_input', '+ Input'))}</button><button type="button" data-add="action" title="${esc(L('add_action_tip', 'Something that happens when they continue: send a text, send an email, add a to-do, start a board…'))}">${esc(L('add_action', '+ Action'))}</button></div>` : ''}
         ${buttonsHtml(step)}
       </section>`;
     }
@@ -468,14 +488,22 @@
         box.innerHTML = `${head(block.kind === 'say' ? L('line', 'A line to say') : L('note', 'A note for you'))}
           <div class="fse-seg"><button type="button" data-f="kind" data-v="say" aria-pressed="${block.kind === 'say'}">${esc(L('said', 'Said'))}</button><button type="button" data-f="kind" data-v="note" aria-pressed="${block.kind === 'note'}">${esc(L('not_said', 'Not said'))}</button></div>
           <label>${esc(L('insert_word', 'Insert'))}<span class="fse-tokens">${[...TOKENS.map(([, word]) => word), ...keys()].map((word) => `<button type="button" data-token="${esc(word)}">[${esc(word)}]</button>`).join('')}</span></label>${del(L('delete_line', 'Remove this line'))}`;
+      } else if (selected.part === 'pick') {
+        const list = actions === null ? null : [...COMMON.map((id) => actions.find((entry) => entry.id === id)).filter(Boolean), ...actions.filter((entry) => !COMMON.includes(entry.id)).sort((a, b) => clean(a.title).localeCompare(clean(b.title)))];
+        box.innerHTML = `${head(L('pick_action', 'When they continue…'))}${list === null ? `<span class="fse-chip"><i class="fas fa-circle-notch fa-spin"></i>${esc(L('loading', 'Loading'))}</span>`
+          : `<div class="fse-picks">${list.map((entry) => `<button type="button" class="fse-pick" data-pick="${esc(entry.id)}" title="${esc(entry.description || '')}"><i class="fas ${ACTION_ICON[entry.id] || 'fa-bolt'}"></i>${esc(entry.title || entry.id)}</button>`).join('')}</div>`}`;
       } else if (block?.kind === 'action') {
-        box.innerHTML = `${head(L('action', 'Happens when they continue'))}<label>${esc(L('label', 'Label'))}<input data-f="label" value="${esc(block.label)}"></label><span class="fse-chip">${esc(block.automation)}</span>${del(L('delete_action', 'Remove this'))}`;
+        const meta = (actions || []).find((entry) => entry.id === block.automation);
+        const props = Object.entries(object(object(meta?.input_schema).properties)).filter(([key, prop]) => key !== 'text' && ['string', 'number', 'integer'].some((type) => [].concat(object(prop).type).includes(type)));
+        const field = ([key, prop]) => `<label>${esc(object(prop).title || key)}<input data-input-key="${esc(key)}" value="${esc(friendly(object(block.input)[key] ?? ''))}" placeholder="${esc(object(prop).description || '')}"></label>`;
+        box.innerHTML = `${head(meta?.title || L('action', 'Happens when they continue'))}<label>${esc(L('label', 'Label'))}<input data-f="label" value="${esc(block.label)}"></label>${props.slice(0, 6).map(field).join('')}${object(block.input).text !== undefined ? `<span class="fse-chip">${esc(L('words_in_card', 'Change the words in the step.'))}</span>` : ''}${del(L('delete_action', 'Remove this'))}`;
+        if (!actions) loadActions().then(() => { if (selected?.block === block.id) drawBox(); });
       } else if (selected.part === 'title') {
         const list = edges(step), value = choiceOf(step) ? 'choice' : list[0]?.to ? `step:${list[0].to}` : outcomeBlock(step) ? `out:${outcomeBlock(step).outcome}` : 'end';
         box.innerHTML = `${head(L('step', 'Step'))}${choiceOf(step) ? `<span class="fse-chip">${esc(L('by_buttons', 'Its buttons decide what comes next.'))}</span>` : `<label>${esc(L('after', 'After this step'))}<select data-f="after">${stepsOptions(value)}</select></label>`}${def.start === step.id ? '' : del(L('delete_step', 'Remove this step'))}`;
       } else return;
       const main = $('[data-main]'), card = el.querySelector(`[data-card="${CSS.escape(step.id)}"]`);
-      const target = option ? card?.querySelector(`[data-option="${CSS.escape(option.id)}"]`) : selected.part === 'title' ? card?.querySelector('[data-title]') : card?.querySelector(`[data-block="${CSS.escape(selected.block)}"]`);
+      const target = option ? card?.querySelector(`[data-option="${CSS.escape(option.id)}"]`) : selected.part === 'title' ? card?.querySelector('[data-title]') : selected.part === 'pick' ? card?.querySelector('[data-add="action"]') : card?.querySelector(`[data-block="${CSS.escape(selected.block)}"]`);
       main.appendChild(box);
       if (target && card) {
         const mainRect = main.getBoundingClientRect(), cardRect = card.getBoundingClientRect(), rect = target.getBoundingClientRect();
@@ -493,6 +521,7 @@
       if (option && f === 'label') { option.label = event.target.value; refreshCard(step.id); }
       else if (block && f === 'label') { block.label = event.target.value; refreshCard(step.id); }
       else if (block && f === 'key') { const next = slug(event.target.value); if (next && !keys().filter((key) => key !== block.key).includes(next)) block.key = next; }
+      else if (block && event.target.dataset.inputKey) { const key = event.target.dataset.inputKey, raw = templated(event.target.value, keys()); block.input = { ...object(block.input), [key]: /^-?\d+(\.\d+)?$/.test(raw) && key.endsWith('minutes') ? Number(raw) : raw }; }
       else if (block && (f === 'min' || f === 'max')) { const n = event.target.value === '' ? undefined : Number(event.target.value); if (n === undefined) delete block[f]; else if (Number.isFinite(n)) block[f] = n; }
       else if (block && event.target.dataset.opt !== undefined) { const entry = block.options[Number(event.target.dataset.opt)]; entry.label = event.target.value; if (!entry.id || entry.id.startsWith('opt_')) entry.id = slug(event.target.value) || entry.id; refreshCard(step.id); }
       else return;
@@ -511,6 +540,7 @@
     }
     function onBoxClick(event){
       const { step, block, option } = current(), button = event.target.closest('button'); if (!button) return;
+      if (button.dataset.pick) return addAction(step, button.dataset.pick);
       if (button.dataset.box === 'close') { selected = null; drawBox(); draw(); return; }
       if (button.dataset.box === 'delete') {
         if (option) { const choice = choiceOf(step); choice.options = choice.options.filter((entry) => entry !== option); if (!choice.options.length) step.blocks = step.blocks.filter((entry) => entry !== choice); choices.delete(step.id); }
@@ -585,7 +615,23 @@
       choices.delete(step.id);
     }
     function uniqueKey(base){ let key = slug(base) || 'field', n = 1; const taken = new Set(keys()); while (taken.has(key)) key = `${slug(base) || 'field'}_${++n}`; return key; }
+    /** + Action: pick what happens; texts are the default and the first choice. */
+    function pickAction(step){
+      selected = { step: step.id, part: 'pick' };
+      loadActions().then(() => drawBox());
+      drawBox();
+    }
+    function addAction(step, automation){
+      const meta = (actions || []).find((entry) => entry.id === automation);
+      const input = actionInput(automation);
+      const block = { id: uid('action'), kind: 'action', label: meta?.title || automation, automation, input, preview: typeof input.text === 'string' ? input.text : '', explainer: '' };
+      const at = step.blocks.findIndex((entry) => ['choice', 'outcome', 'buttons'].includes(entry.kind));
+      if (at < 0) step.blocks.push(block); else step.blocks.splice(at, 0, block);
+      selected = { step: step.id, block: block.id };
+      change(); draw();
+    }
     function addBlock(step, kind){
+      if (kind === 'action') return pickAction(step);
       let block;
       if (kind === 'say' || kind === 'note') block = { id: uid(kind), kind, label: '', text: '' };
       else if (kind === 'ask') block = { id: uid('ask'), kind: 'ask', key: uniqueKey('field'), label: '', input: 'text', options: [], required: false, placeholder: '' };
@@ -712,7 +758,15 @@
       saving = true; error = ''; drawTop();
       try {
         const body = { definition: def, ...(version ? { expected_version: version } : {}), ...(how.draft ? { publish: false } : {}) };
-        const result = flowId ? await api(`/flows/${encodeURIComponent(flowId)}`, { method: 'PUT', body }) : await api('/flows', { method: 'POST', body });
+        const put = () => flowId ? api(`/flows/${encodeURIComponent(flowId)}`, { method: 'PUT', body }) : api('/flows', { method: 'POST', body });
+        let result;
+        try { result = await put(); }
+        catch (failure) {
+          const latest = Number(failure?.data?.details?.latest_version);
+          if (!how.draft || failure?.data?.error !== 'flow_changed' || !latest) throw failure;
+          body.expected_version = latest;
+          result = await put();
+        }
         flowId = result.flow.id; version = result.flow.version; def = clone(result.flow.definition); dirty = false;
         if (!how.draft) { root.dispatchEvent(new CustomEvent('fm:flows:changed')); options.onSave?.(result.flow); toast(L('saved_toast', 'Saved.')); }
       } catch (failure) { error = clean(failure?.data?.message || failure?.message) || L('save_failed', 'That didn’t save.'); }

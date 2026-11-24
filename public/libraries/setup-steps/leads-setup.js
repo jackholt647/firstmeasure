@@ -90,6 +90,7 @@ export function mount(el, ctx){
   function answer(){
     if (part === 'sources') return { part, sources: array(state.sources) };
     if (part === 'contact') return { part, method: clean(state.method) };
+    if (part === 'phone') return { part, choice: clean(state.choice) || 'later' };
     if (part === 'no_answer') return { part, actions: array(state.actions) };
     if (part === 'questions') return { part, questions: array(state.questions).filter((entry) => entry.on !== false).map(({ on: _on, ...entry }) => entry) };
     if (part === 'script') return { part, definition: state.definition };
@@ -134,6 +135,15 @@ export function mount(el, ctx){
         <div class="gxl-list" data-list>${array(state.questions).map((entry, index) => `<div class="gxl-row" data-on="${entry.on !== false}"><input type="checkbox" id="gxlq_${index}" data-question="${index}" ${entry.on !== false ? 'checked' : ''}><label for="gxlq_${index}">${esc(entry.label)}</label>
           <button type="button" class="gxl-icon" data-move="${index}:-1" aria-label="${T('move_up', 'Move up')}" ${index === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="gxl-icon" data-move="${index}:1" aria-label="${T('move_down', 'Move down')}" ${index === state.questions.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button></div>`).join('')}</div>
         <div class="gxl-add"><input type="text" data-new placeholder="${T('question_placeholder', 'Your own question, e.g. How old is the roof?')}" maxlength="200"><button type="button" data-add>${T('add', 'Add')}</button></div></div>`;
+    } else if (part === 'phone') {
+      const phone = object(status.phone), ready = phone.texts && phone.registration === 'approved';
+      const where = ready ? T('phone_ready', 'Texts and calls are set up.') : phone.registration === 'submitted' ? T('phone_pending', 'Your texting registration is with the carriers. Texts work once they approve it.') : phone.texts ? T('phone_started', 'Texts and calls are on; carrier registration isn’t finished yet.') : '';
+      el.innerHTML = `<div class="gxl"><p class="gxl-lead">${T('phone_lead', 'Your script calls and texts leads. Set up your business phone so you can do both from FirstMate, with every call and text on the lead.')}</p>
+        ${where ? `<div class="gxl-tip"><i class="fas fa-circle-info" aria-hidden="true"></i><span>${where}</span></div>` : ''}
+        ${choices('phone', [
+          ['now', 'fa-phone', 'phone_now', ready ? 'Review my phone setup' : 'Set it up now', 'phone_now_hint', 'A number for texts and calls, and carrier registration (10DLC) so your texts are delivered.'],
+          ['later', 'fa-clock', 'phone_later', 'Later', 'phone_later_hint', 'Call and text from your own phone for now. Set it up any time in Communications.']
+        ], state.choice)}</div>`;
     } else if (part === 'script') {
       // The editors may not be on this page (a setup can play outside the portal page): load them first.
       if (!window.FirstMateFlowScriptEditor && !state.loadingEditors) {
@@ -187,6 +197,8 @@ export function mount(el, ctx){
       el.innerHTML = '<div data-editor style="flex:1 1 auto;min-height:0"></div>';
       const mountEditor = (flowId) => {
         if (!alive) return;
+        // One editor per step: a second mount (the step drawn again) replaces the first, timers and all.
+        player?.destroy?.(); player = null;
         player = window.FirstMateFlowScriptEditor.mount(el.querySelector('[data-editor]'), { definition: flowId ? undefined : flow, flowId, embedded: true, autosaveDraft: !!flowId,
           toolbarHost: ctx.actions || null, onChange,
           onSwitchToMap: window.FirstMateFlowEditor?.mount ? (definition) => { state.definition = definition; state.map = true; player?.destroy?.(); drawScript(); } : undefined });
@@ -261,6 +273,7 @@ export function mount(el, ctx){
     const answers = object(status.answers);
     if (part === 'sources') state.sources = Array.isArray(given.sources) ? given.sources : array(answers.sources).length ? answers.sources : ['phone', 'website'];
     if (part === 'contact') state.method = clean(given.method) || clean(answers.contact) || 'call';
+    if (part === 'phone') state.choice = clean(given.choice) || clean(answers.phone_choice) || '';
     if (part === 'no_answer') state.actions = Array.isArray(given.actions) ? given.actions : Array.isArray(answers.no_answer) ? answers.no_answer : ['text', 'retry'];
     if (part === 'questions') {
       const chosen = Array.isArray(given.questions) ? given.questions : Array.isArray(answers.questions) ? answers.questions : null;
@@ -278,6 +291,19 @@ export function mount(el, ctx){
   }
 
   const onClick = (event) => {
+    const phonePick = event.target.closest('[data-phone]');
+    if (phonePick) {
+      state.choice = phonePick.dataset.phone;
+      el.querySelectorAll('[data-phone]').forEach((button) => { const on = button === phonePick; button.setAttribute('aria-pressed', String(on)); button.setAttribute('aria-checked', String(on)); });
+      report();
+      // Now: the Communications setup (texts, calls, carrier registration) plays inside this one, then this step
+      // shows where it got to.
+      if (state.choice === 'now' && ctx.runGuide && !state.running) {
+        state.running = true;
+        Promise.resolve(ctx.runGuide('comms.setup')).catch(() => null).then(() => ctx.read('lead-setup', 'status')).then((value) => { state.running = false; if (!alive) return; status = object(value); draw(); report(); }).catch(() => { state.running = false; });
+      }
+      return;
+    }
     const pick = event.target.closest('[data-source],[data-method],[data-action]');
     if (pick) {
       if (pick.dataset.method) { state.method = pick.dataset.method; el.querySelectorAll('[data-method]').forEach((button) => { const on = button === pick; button.setAttribute('aria-pressed', String(on)); button.setAttribute('aria-checked', String(on)); }); }
@@ -329,6 +355,7 @@ export function mount(el, ctx){
     summary: () => '',
     valid: () => {
       if (part === 'contact') return !!clean(state.method);
+      if (part === 'phone') return !!clean(state.choice);
       if (part === 'new_menu') return array(state.items).some((entry) => entry.on);
       return true;
     },

@@ -29,7 +29,7 @@ test("the leads setup makes new leads arrive as new leads, saves the new-lead fl
   const rep = { ...auth, userId: "u_rep", permissions: { manage_projects: true, view_projects: true } } as unknown as PlatformAuthContext;
 
   let status = await setup.leadSetupStatus(ctx);
-  assert.deepEqual(status.answered, { sources: false, contact: false, no_answer: false, questions: false, script: false, new_menu: false });
+  assert.deepEqual(status.answered, { sources: false, contact: false, no_answer: false, questions: false, script: false, phone: false, new_menu: false });
   assert.equal(status.flow?.kind, "call", "unanswered, the flow is the call script");
   // GP-154: the first call asks their name and whether a spouse is home, not about insurance or "anything else"; with
   // nothing answered a missed call texts, then tries again later (the email is the third choice, off).
@@ -65,6 +65,10 @@ test("the leads setup makes new leads arrive as new leads, saves the new-lead fl
   const lead = await receiveLead(ORG, { source: { kind: "web_form" }, address: "2 Bay Rd", contacts: [{ name: "Bo", phone: "555-030-1000" }] });
   assert.equal((await listPlanRecords(ORG, { project_id: lead.project.id })).length, 0);
 
+  // Calling leads asks about texts and calls; "later" answers it.
+  assert.equal(status.answered.phone, false);
+  status = await setup.saveLeadSetup(ctx, { part: "phone", choice: "later" });
+  assert.equal(status.answered.phone, true);
   status = await setup.saveLeadSetup(ctx, { part: "new_menu", items: ["lead", "project", "contact", "report"] });
   const values = await rawCapabilityValues(ORG);
   assert.deepEqual([values["platform.new_button_mode"], values["platform.new_button_items"]], ["selector", `flow:${setup.MANUAL_LEAD_FLOW_ID},project,contact,report`]);

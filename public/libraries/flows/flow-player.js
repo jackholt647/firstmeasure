@@ -27,6 +27,10 @@
   const css = `
 .fmf{display:flex;flex-direction:column;gap:14px;min-width:0;color:#101828;font-size:14px}
 .fmf-head{display:flex;align-items:center;gap:10px;min-width:0}
+.fmf[data-surface="call"]{gap:16px}
+.fmf[data-surface="call"] .fmf-head h3{font-size:19px}
+.fmf[data-surface="call"][data-kind="call"] .fmf-say{background:none;border-left:3px solid var(--primary,#d93025);border-radius:0;padding:0 0 0 12px;font-size:16px}
+.fmf[data-surface="call"][data-kind="call"] .fmf-say::before{content:attr(data-say);display:block;font-size:10.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--primary,#d93025);margin:0 0 2px}
 .fmf-head i.fmf-icon{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:rgba(var(--primary-rgb,37,99,235),.1);color:var(--primary,#2563eb);flex:none}
 .fmf-head h3{margin:0;font-size:16px;font-weight:900;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmf-head .fmf-who{margin-left:auto;color:#667085;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
@@ -85,7 +89,7 @@
     return (step.blocks || []).map((block) => {
       const value = answers[block.key];
       switch (block.kind) {
-        case 'say': return `<p class="fmf-say" data-block="${esc(block.id)}">${esc(block.text)}</p>`;
+        case 'say': return `<p class="fmf-say" data-say="${esc(L('say', 'Say'))}" data-block="${esc(block.id)}">${esc(block.text)}</p>`;
         case 'note': return `<p class="fmf-note" data-block="${esc(block.id)}"><i class="fas fa-circle-info" aria-hidden="true"></i><span>${esc(block.text)}</span></p>`;
         case 'choice': return `<div class="fmf-field fmf-choice" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}${block.required ? '' : ''}</span>
           <div class="fmf-options" role="radiogroup">${block.options.map((option) => `<button type="button" class="fmf-option" role="radio" data-key="${esc(block.key)}" data-value="${esc(option.id)}" aria-pressed="${value === option.id}" aria-checked="${value === option.id}">${esc(option.label)}</button>`).join('')}</div></div>`;

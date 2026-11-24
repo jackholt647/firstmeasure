@@ -18,7 +18,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
       },
       "options": {
         "part": "sources"
@@ -58,7 +58,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
       },
       "options": {
         "part": "contact"
@@ -100,7 +100,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
       },
       "options": {
         "part": "no_answer"
@@ -142,7 +142,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
       },
       "options": {
         "part": "questions"
@@ -184,7 +184,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
       },
       "options": {
         "part": "script"
@@ -219,6 +219,48 @@
       }
     },
     {
+      "id": "leads.phone",
+      "version": 1,
+      "scope": "organization",
+      "title": {
+        "key": "gx_step_leads_phone_title",
+        "text": "Set up texts and calls"
+      },
+      "subtitle": {
+        "key": "gx_step_leads_phone_subtitle",
+        "text": "A business number for your scripts' calls and texts, with carrier registration (10DLC) so texts are delivered."
+      },
+      "description": {
+        "key": "gx_step_leads_phone_description",
+        "text": "Whether the organization sets up its business phone (texts, calls, 10DLC) now, through the Communications setup, or later."
+      },
+      "ui": {
+        "widget": "module",
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+      },
+      "options": {
+        "part": "phone"
+      },
+      "requires": [
+        "leads.script"
+      ],
+      "eligibility": {
+        "capabilities": [],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "satisfied": {
+        "provider": "lead-setup",
+        "export": "status",
+        "path": "/answered/phone"
+      },
+      "writes": {
+        "action": "leads.setup.save",
+        "target": "organization"
+      }
+    },
+    {
       "id": "leads.new_menu",
       "version": 1,
       "scope": "organization",
@@ -236,13 +278,13 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-8"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
       },
       "options": {
         "part": "new_menu"
       },
       "requires": [
-        "leads.script"
+        "leads.phone"
       ],
       "eligibility": {
         "capabilities": [],

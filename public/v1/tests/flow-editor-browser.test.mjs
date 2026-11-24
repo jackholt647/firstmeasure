@@ -116,7 +116,10 @@ test('CRM settings › Flows: the map, in-place edits, preview, save, server iss
     await shot(page, '01-flows-list');
 
     // The editor draws the whole flow: every step, the outcomes, and a line from each way out to where it leads.
+    // Edit opens the script editor first (the prototype beside the map); its Map view opens this editor.
     await page.locator('[data-flow-open="new_lead_call"]').click();
+    await page.waitForSelector('.fse-modal .fse-tree .fse-node');
+    await page.locator('.fse-modal [data-map]').click();
     await page.waitForSelector('.fm-flow-editor-modal .fme-map');
     const flow = (await inject('GET', `/v1/flows/organizations/${orgId}/flows/new_lead_call?latest=1`)).flow;
     assert.equal(await page.locator('.fme-card[data-step]').count(), flow.definition.steps.length, 'one card per step');
@@ -164,15 +167,17 @@ test('CRM settings › Flows: the map, in-place edits, preview, save, server iss
     await page.locator('.fme-card[data-step="greet"]').click();
     await page.locator('.fme-card[data-step="greet"] [data-block-kind="ask"]').last().locator('input[data-path$=".key"]').fill('need');
     await page.locator('[data-save]').click();
-    const issue = page.locator('.fme-card[data-step="greet"] [data-block-kind="ask"] .fme-issue');
+    // One question per step: the key it clashes with is asked on its own step after this one, where the issue shows.
+    const issue = page.locator('.fme-card[data-step="ask_need"] [data-block-kind="ask"] .fme-issue');
     await issue.first().waitFor();
     assert.match(await issue.first().innerText(), /asked twice/);
     assert.match(await page.locator('.fme-banner').innerText(), /Not saved/);
     await shot(page, '05-server-issue');
 
     // Fixed and saved: PUT with expected_version, a new version with every edit.
+    await page.locator('.fme-card[data-step="greet"]').click();
     await page.locator('.fme-card[data-step="greet"] [data-block-kind="ask"]').last().locator('input[data-path$=".key"]').fill('roof_age');
-    assert.equal(await issue.count(), 0, 'editing the field clears its issue');
+    assert.equal(await page.locator('.fme-card[data-step="greet"] .fme-issue').count(), 0, 'editing the field clears its issue');
     await page.locator('[data-save]').click();
     await page.waitForFunction(() => /version 2/.test(document.querySelector('.fme-status')?.textContent || ''));
     const put = requests.filter((r) => r.method === 'PUT' && r.path.endsWith('/flows/new_lead_call'));
@@ -197,6 +202,8 @@ test('CRM settings › Flows: the map, in-place edits, preview, save, server iss
     // New flow: a blank workflow, named, given a second step and a New menu entry, saved with POST.
     await page.locator('[data-flow-new]').click();
     await page.locator('[data-flow-blank="workflow"]').click();
+    await page.waitForSelector('.fse-modal .fse-card');
+    await page.locator('.fse-modal [data-map]').click();
     await page.waitForSelector('.fm-flow-editor-modal .fme-card[data-step="step_1"]');
     assert.equal(await page.locator('.fme-status').innerText(), 'Not saved yet');
     await page.locator('.fme-name').fill('T-shirt order');
