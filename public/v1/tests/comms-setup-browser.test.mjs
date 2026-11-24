@@ -73,18 +73,37 @@ test('Communications setup: start, carrier registration, one done page with emai
     await page.getByRole('button',{name:'Set up'}).click();
     // FM-590: FirstMate Mail first (the default), then your own domain, both free; then buying one, which is paid.
     for(const name of [/^FirstMate Mail/,/^Use your own domain/,/^Buy a domain through FirstMate/])await page.getByRole('button',{name}).waitFor();
-    assert.deepEqual(await page.locator('[data-gxc-email-way]').evaluateAll(cards=>cards.map(card=>card.dataset.gxcEmailWay+':'+(card.querySelector('.gxc-tag')?.textContent||'')+(card.hasAttribute('data-first')?':default':''))),['firstmate:Free:default','existing:Free','register:Paid']);
-    await page.getByText('FirstMate Mail and your own domain are free. A domain bought through FirstMate is billed every year, with privacy included free.').waitFor();
+    assert.deepEqual(await page.locator('[data-gxc-email-way]').evaluateAll(cards=>cards.map(card=>card.dataset.gxcEmailWay+':'+(card.querySelector('.gxc-price')?.textContent||'')+(card.hasAttribute('data-first')?':default':''))),['firstmate:Free:default','existing:Free','register:Paid']);
+    // GP-186: the pills are small and their own (not company-profile's .gxc-tag chips), with no cost line under them.
+    const pills=await page.locator('.gxc-price').evaluateAll(els=>els.map(el=>({height:el.getBoundingClientRect().height,border:getComputedStyle(el).borderTopWidth})));
+    assert.ok(pills.every(p=>p.height<=24&&p.border==='0px'),'the pills are not company-profile chips: '+JSON.stringify(pills));
+    assert.equal(await page.getByText('privacy included free').count(),0,'no cost line under the cards');
     assert.equal(await page.evaluate(()=>calls.length),before,'choosing email turns nothing on');
     assert.equal(await page.getByText('Search for a name and see its yearly price').count(),1,'domains can be bought where the registry and billing are set up');
     await page.getByRole('button',{name:/^FirstMate Mail/}).click();
     await page.locator('[data-gxc-address]',{hasText:'acme@mail.test'}).waitFor();
     assert.equal(await page.getByText('Ready on +12025550100.').count(),1,'email is turned on in the same page');
+    // GP-186: email on is not a dead end: Change goes back to the three ways, the one in use marked; picking it again
+    // changes nothing, and Back returns to the done page.
+    await page.getByRole('button',{name:'Change'}).click();
+    await page.locator('[data-gxc-email-way="firstmate"][aria-current="true"][data-first]',{hasText:'acme@mail.test'}).waitFor();
+    assert.equal(await page.locator('[data-gxc-email-way][aria-current]').count(),1);
+    assert.equal(await page.locator('[data-gxc-email-way][data-first]').count(),1,'only the way in use is marked');
+    await page.getByRole('button',{name:'Back'}).click();
+    await page.locator('[data-gxc-address]',{hasText:'acme@mail.test'}).waitFor();
+    await page.getByRole('button',{name:'Change'}).click();
+    await page.getByRole('button',{name:/^FirstMate Mail/}).click();
+    await page.locator('[data-gxc-address]',{hasText:'acme@mail.test'}).waitFor();
+    await page.getByRole('button',{name:'Change'}).click();
+    await page.getByRole('button',{name:/^Use your own domain/}).click();
+    await page.locator('[data-gxc-email-way="existing"]').waitFor();
+    assert.equal(await page.evaluate(()=>calls.filter(c=>c.action==='domains.open').length),1,'another way can still be picked');
+    await page.getByRole('button',{name:'Back'}).click();
     await page.getByRole('button',{name:'Go to Communications'}).click();
     await page.waitForFunction(()=>completed===1);
     const calls=await page.evaluate(()=>calls);
     assert.deepEqual(calls.filter(c=>c.action==='comms.setup.start').map(c=>c.input.channel),['phone','phone','email'],'phone again after registration reads where it stands');
-    assert.equal(calls.filter(c=>c.action==='domains.open').length,0);
+    assert.equal(calls.filter(c=>c.action==='domains.open').length,1);
     assert.ok(calls.filter(c=>c.action==='comms.setup.start').every(c=>c.options.idempotencyKey&&c.target.scope==='organization'));
     assert.equal(calls.find(c=>c.action==='registration.open').input.orgId,'org-test');
     assert.deepEqual(calls.find(c=>c.action==='billing.review').input,{orgId:'org-test',priceId:'sms-basic'});
