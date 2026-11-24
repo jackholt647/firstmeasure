@@ -153,7 +153,9 @@ export function mount(root, options) {
       input.addEventListener('change', () => { queue(key, input); flush(); });
       input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); queue(key, input); flush(); input.blur(); } if (event.key === 'Escape') { input.value = shown(values()[key]); state.pending.delete(key); input.closest('.smm-field')?.classList.remove('invalid'); input.blur(); } });
     });
-    root.querySelector('[data-smm-more]')?.addEventListener('click', () => { state.expanded = !state.expanded; render(); root.querySelector('[data-smm-more]')?.focus(); });
+    // Opening More measurements leaves the view where it is, so the new fields appear below what was read; closing it
+    // brings the moved button back into view.
+    root.querySelector('[data-smm-more]')?.addEventListener('click', () => { state.expanded = !state.expanded; render(); const more = root.querySelector('[data-smm-more]'); more?.focus({ preventScroll: true }); if (!state.expanded) more?.scrollIntoView?.({ block: 'nearest' }); });
     root.querySelector('[data-smm-clear]')?.addEventListener('click', clearAll);
     root.querySelector('[data-smm-back]')?.addEventListener('click', () => options.onBack?.());
   }
