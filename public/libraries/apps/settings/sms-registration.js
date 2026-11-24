@@ -9,12 +9,20 @@
 (function(){
   'use strict';
   if (window.FirstMateSmsRegistration) return;
+  // GP-187: gray Submit Registration while the review lists missing items; not `disabled`, so a click still explains what is missing.
+  const smsGateSubmit = (button, issues) => {
+    const gated = issues.length > 0;
+    button.classList.toggle('sms-submit-gated', gated);
+    if (gated) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
+  };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const css = `
       /* Buttons as Settings draws them, for the workflow opened outside Settings. */
       [data-fm-wizard="sms-workflow"] .cs-btn{border:none;border-radius:999px;padding:12px 14px;font-weight:1000;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:.16s ease}
       [data-fm-wizard="sms-workflow"] .cs-btn.primary{background:var(--primary,#d93025);color:var(--on-primary, #fff);box-shadow:0 12px 26px rgba(var(--primary-rgb,217,48,37),0.22)}
       [data-fm-wizard="sms-workflow"] .cs-btn.ghost{background:#fff;border:1px solid rgba(0,0,0,0.14);color:#333}
+      /* Submit stays clickable while the review has gaps (the click says what is missing), but looks unavailable. */
+      #smsSubmitMock.sms-submit-gated{opacity:.55;box-shadow:none;cursor:not-allowed}
       [data-fm-wizard="sms-workflow"] .cs-btn.ghost:hover{border-color:var(--primary-readable, var(--primary,#d93025));color:var(--primary-readable, var(--primary,#d93025))}
       .sms-auto-status:empty{display:none}
       .sms-card{display:grid;gap:16px}
@@ -673,7 +681,9 @@
         brand: {
           ...merged.brand,
           website: smsNormalizeWebsite(merged.brand.website) || merged.brand.website,
-          phone: smsNormalizePhone(merged.brand.phone) || merged.brand.phone
+          phone: smsNormalizePhone(merged.brand.phone) || merged.brand.phone,
+          state: smsStateCode(merged.brand.state),
+          postalCode: String(merged.brand.postalCode || '').trim()
         },
         campaign: Object.fromEntries(Object.entries(smsGeneratedCampaign(merged)).map(([key, value]) => [key, smsLinkFields.includes('campaign.' + key) ? (smsNormalizeWebsite(value) || value) : value]))
       };
@@ -803,8 +813,23 @@
       if (statuses.some((value) => /fail|reject|unverified|expired|cancel/.test(value))) return false;
       return smsHasProviderCampaign(profile);
     }
-    function smsOptionHtml(values, selected){
-      const labels = { '': 'Choose an option', WEBSITE_FORM: 'Website form', PAPER_FORM: 'Paper form', VERBAL: 'Verbal agreement', KEYWORD: 'Text a keyword', PRIVATE_PROFIT: 'Private business (including LLCs, partnerships, and corporations)', PUBLIC_PROFIT: 'Publicly traded company', NON_PROFIT: 'Nonprofit', GOVERNMENT: 'Government', SOLE_PROPRIETOR: 'Sole proprietor / individual', PROFESSIONAL: 'Professional services', COMMUNICATION: 'Communications', FINANCIAL: 'Financial services', NGO: 'Non-governmental organization', POSTAL: 'Postal and delivery services' };
+    // GP-187: carriers take the 2-letter code (the server refuses anything else as stateFormat), so the wizard offers
+    // a list and turns a saved name ("Texas", from the company's address) into its code.
+    const smsUsStates = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', AS: 'American Samoa', GU: 'Guam', MP: 'Northern Mariana Islands', PR: 'Puerto Rico', VI: 'U.S. Virgin Islands' };
+    function smsStateCode(value){
+      const raw = String(value || '').trim();
+      const key = raw.replace(/\./g, '').replace(/\s+/g, ' ').toUpperCase();
+      if (smsUsStates[key]) return key;
+      return Object.keys(smsUsStates).find((code) => smsUsStates[code].replace(/\./g, '').toUpperCase() === key) || raw;
+    }
+    function smsValidState(value){
+      return !!smsUsStates[String(value || '').trim()];
+    }
+    function smsValidZip(value){
+      return /^\d{5}(?:-\d{4})?$/.test(String(value || '').trim());
+    }
+    function smsOptionHtml(values, selected, extraLabels = {}){
+      const labels = { ...extraLabels, ...{ '': 'Choose an option', WEBSITE_FORM: 'Website form', PAPER_FORM: 'Paper form', VERBAL: 'Verbal agreement', KEYWORD: 'Text a keyword', PRIVATE_PROFIT: 'Private business (including LLCs, partnerships, and corporations)', PUBLIC_PROFIT: 'Publicly traded company', NON_PROFIT: 'Nonprofit', GOVERNMENT: 'Government', SOLE_PROPRIETOR: 'Sole proprietor / individual', PROFESSIONAL: 'Professional services', COMMUNICATION: 'Communications', FINANCIAL: 'Financial services', NGO: 'Non-governmental organization', POSTAL: 'Postal and delivery services' }, ...extraLabels };
       return values.map((value) => `<option value="${escapeHtml(value)}" ${String(selected || '') === value ? 'selected' : ''}>${escapeHtml(labels[value] || value.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()))}</option>`).join('');
     }
     function smsField(name, label, value, options = {}){
@@ -819,7 +844,7 @@
       const helpClass = options.error ? 'warn' : options.ok ? 'ok' : '';
       const helpHtml = `<div id="${id}-help" class="sms-field-msg ${helpClass}">${escapeHtml(help)}</div>`;
       if (options.kind === 'select') {
-        return `<div class="sms-field${wide}${invalid}">${labelHtml}<select data-sms-field="${escapeHtml(name)}"${attrs}>${smsOptionHtml(options.values || [], value)}</select>${helpHtml}</div>`;
+        return `<div class="sms-field${wide}${invalid}">${labelHtml}<select data-sms-field="${escapeHtml(name)}"${attrs}>${smsOptionHtml(options.values || [], value, options.labels)}</select>${helpHtml}</div>`;
       }
       if (options.kind === 'textarea') {
         const counter = options.maxlength ? `<span class="sms-counter" data-sms-counter="${escapeHtml(name)}" data-sms-max="${Number(options.maxlength)}">${String(value || '').length} / ${Number(options.maxlength)} characters</span>` : '';
@@ -841,8 +866,10 @@
     }
     function smsFieldLiveState(name, value){
       const raw = String(value || '').trim();
-      if (['brand.displayName', 'brand.companyName', 'brand.street', 'brand.city', 'brand.state', 'brand.postalCode'].includes(name)) {
-        return { error: raw ? '' : 'This field is required.' };
+      if (name === 'brand.state') return { error: !raw ? 'This field is required.' : smsValidState(smsStateCode(raw)) ? '' : 'Choose a US state from the list.' };
+      if (name === 'brand.postalCode') return { error: !raw ? 'This field is required.' : smsValidZip(raw) ? '' : 'Enter a 5-digit ZIP code, such as 78701.' };
+      if (['brand.displayName', 'brand.companyName', 'brand.street', 'brand.city'].includes(name)) {
+        return { error: !raw ? 'This field is required.' : raw.length > 100 ? 'Use 100 characters or fewer.' : '' };
       }
       if (name === 'brand.ein') {
         const count = raw.replace(/\D/g, '').length;
@@ -967,6 +994,9 @@
       return /\bnot\s+(?:sell\s+or\s+)?share\b[^.]{0,160}\b(?:mobile|phone|SMS|opt[ -]?in)\b[^.]{0,160}\bthird[ -]?part/i.test(disclosure)
         || /\b(?:mobile|phone|SMS|opt[ -]?in)\b[^.]{0,160}\b(?:will|is|are)\s+not\s+(?:be\s+)?(?:sold\s+or\s+)?shared\b[^.]{0,160}\bthird[ -]?part/i.test(disclosure);
     }
+    function smsTooLong(source, fields){
+      return fields.filter(([key]) => String(source[key] || '').trim().length > 100).map(([, label]) => `${label}: 100 characters at most`);
+    }
     function smsStepIssues(step, profile){
       if (step === 'consent' || step === 'messages') return [...(step === 'consent' ? smsStepIssues('features', profile) : []), ...smsStepIssues('summary', profile).filter(issue => smsIssueTarget(issue).step === step)];
       const brand = profile.brand || {};
@@ -989,6 +1019,7 @@
           requireFields(brand, [['stockSymbol', 'Stock symbol'], ['stockExchange', 'Stock exchange']]);
         }
         if (!smsValidWebsite(brand.website)) missing.push('Valid website');
+        smsTooLong(brand, [['displayName', 'Brand Name / DBA'], ['companyName', 'Legal company name'], ['firstName', 'First name'], ['lastName', 'Last name'], ['website', 'Website']]).forEach((issue) => missing.push(issue));
         // Hosted pages (FM-585) get their links from the server when the draft is saved.
         if (smsPolicyPages(profile) === 'own' && !smsValidHttpsUrl(campaign.privacyPolicyLink)) missing.push('Public HTTPS Privacy Policy URL');
         if (smsPolicyPages(profile) === 'own' && !smsValidHttpsUrl(campaign.termsAndConditionsLink)) missing.push('Public HTTPS SMS Terms URL');
@@ -1000,6 +1031,10 @@
           ['postalCode', 'Postal code']
         ]);
         if ([brand.street, brand.address2].filter(Boolean).join(', ').length > 100) missing.push('Street address and unit must fit within 100 characters');
+        // GP-187: the formats the server checks when the brand is submitted (validateBrandDraft), caught on this page.
+        if (smsValuePresent(brand.state) && !smsValidState(brand.state)) missing.push('State: choose a US state');
+        if (smsValuePresent(brand.postalCode) && !smsValidZip(brand.postalCode)) missing.push('ZIP code: 5 digits');
+        smsTooLong(brand, [['city', 'City'], ['email', 'Support email']]).forEach((issue) => missing.push(issue));
         if (!smsValidEmail(brand.email)) missing.push('Valid support email');
         if (String(brand.entityType || '').toUpperCase() === 'PUBLIC_PROFIT' && !smsValidEmail(brand.businessContactEmail)) missing.push('Valid business contact email');
         if (!smsValidPhone(brand.phone)) missing.push('Valid business phone');
@@ -1114,7 +1149,9 @@
         [/policy confirmation/i, 'policyContentConfirmed', 'consent'],
         [/Website SMS opt-in/i, 'websiteFormConfirmed', 'consent']
       ];
-      const brandFields = { 'Brand Name / DBA': 'displayName', 'EIN must contain exactly 9 digits': 'ein', 'Legal company name': 'companyName', EIN: 'ein', 'Stock symbol': 'stockSymbol', 'Stock exchange': 'stockExchange', 'Valid website': 'website', 'Street address': 'street', 'Street address and unit must fit within 100 characters': 'address2', City: 'city', State: 'state', 'Postal code': 'postalCode', 'Valid support email': 'email', 'Valid business contact email': 'businessContactEmail', 'Valid business phone': 'phone', 'First name': 'firstName', 'Last name': 'lastName', 'Valid mobile phone for OTP': 'mobilePhone' };
+      const brandFields = { 'Brand Name / DBA': 'displayName', 'EIN must contain exactly 9 digits': 'ein', 'Legal company name': 'companyName', EIN: 'ein', 'Stock symbol': 'stockSymbol', 'Stock exchange': 'stockExchange', 'Valid website': 'website', 'Street address': 'street', 'Street address and unit must fit within 100 characters': 'address2', City: 'city', State: 'state', 'Postal code': 'postalCode', 'Valid support email': 'email', 'Valid business contact email': 'businessContactEmail', 'Valid business phone': 'phone', 'First name': 'firstName', 'Last name': 'lastName', 'Valid mobile phone for OTP': 'mobilePhone', 'State: choose a US state': 'state', 'ZIP code: 5 digits': 'postalCode', 'Support email': 'email', Website: 'website' };
+      const tooLong = text.match(/^(.+): 100 characters at most$/)?.[1];
+      if (tooLong && brandFields[tooLong]) return smsIssueTarget(tooLong);
       if (brandFields[text]) return { step: ['displayName', 'companyName', 'firstName', 'lastName', 'ein', 'stockSymbol', 'stockExchange', 'website'].includes(brandFields[text]) ? 'business' : 'contact', selector: `[data-sms-field="brand.${brandFields[text]}"]` };
       if (/Selected phone number/.test(text)) return { step: 'number', selector: '[data-sms-field="campaign.selectedNumberAreaCode"]' };
       const match = fields.find(([pattern]) => pattern.test(text));
@@ -1498,8 +1535,8 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
           ${smsField('brand.street', 'Street Address', brand.street, { wide: true, required: true, disabled: locked, autocomplete: 'off', error: !smsValuePresent(brand.street) ? 'Street address is required.' : '' })}
           ${smsField('brand.address2', 'Apartment, suite, or unit (optional)', brand.address2, { wide: true, disabled: locked, autocomplete: 'address-line2', placeholder: 'Suite 200' })}
           ${smsField('brand.city', 'City', brand.city, { required: true, disabled: locked, error: !smsValuePresent(brand.city) ? 'City is required.' : '' })}
-          ${smsField('brand.state', 'State', brand.state, { required: true, disabled: locked, error: !smsValuePresent(brand.state) ? 'State is required.' : '' })}
-          ${smsField('brand.postalCode', 'Postal Code', brand.postalCode, { required: true, disabled: locked, error: !smsValuePresent(brand.postalCode) ? 'Postal code is required.' : '' })}
+          ${smsField('brand.state', 'State', brand.state, { kind: 'select', values: ['', ...Object.keys(smsUsStates).sort((a, b) => smsUsStates[a].localeCompare(smsUsStates[b])), ...(smsValuePresent(brand.state) && !smsValidState(brand.state) ? [String(brand.state)] : [])], labels: { '': 'Choose a state', ...smsUsStates }, required: true, disabled: locked, autocomplete: 'address-level1', error: smsValuePresent(brand.state) && !smsValidState(brand.state) ? 'Choose a US state from the list.' : '' })}
+          ${smsField('brand.postalCode', 'ZIP Code', brand.postalCode, { required: true, disabled: locked, inputmode: 'numeric', autocomplete: 'postal-code', maxlength: 10, error: smsValuePresent(brand.postalCode) && !smsValidZip(brand.postalCode) ? 'Enter a 5-digit ZIP code, such as 78701.' : '' })}
         </div>`;
       }
       if (step === 'consent') return smsConsentContent(profile);
@@ -1775,6 +1812,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         if (submit) {
           submit.disabled = operationBusy || smsRegistrationLocked(profile);
           submit.title = '';
+          smsGateSubmit(submit, smsStepIssues('summary', profile));
         }
         const note = rootEl()?.querySelector('[data-fm-note]');
         if (note && ctxRef?.stepId === 'summary') note.textContent = operationBusy ? operationMessage || 'Saving…' : smsHasProviderCampaign(profile) ? smsCustomerRegistrationStatus(profile).label : !issues.length ? 'Ready for submission.' : attemptedSteps.has('summary') ? 'Missing fields are listed below.' : '';
@@ -2364,7 +2402,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
           return;
         }
         const submitButton = container.querySelector('#smsSubmitMock');
-        if (submitButton) { submitButton.disabled = locked; submitButton.title = ''; }
+        if (submitButton) { submitButton.disabled = locked; submitButton.title = ''; smsGateSubmit(submitButton, stepIssues); }
         const continueButton = container.querySelector('#smsContinueSetup');
         if (continueButton) continueButton.innerHTML = '<i class="fas fa-paper-plane" aria-hidden="true"></i> Submit campaign';
         const nextButton = container.querySelector('#smsNext');
