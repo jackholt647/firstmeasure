@@ -1009,10 +1009,12 @@ latest revision and saves over it once, and the preview never waits on a save su
 
 **The line items tour** (`documents.compare_tutorial`: overlay, per person, replayable,
 `platform.documents`) covers a proposal's line items in Compare: reading the options side by side,
-editing the chosen (wider) column in place, its Add line, Compare or List, and hiding or showing the
+editing the chosen (wider) column in place, its Add line, Compare or List, the settings button
+(GP-222: modifiers such as waste, and showing or hiding prices and costs) and hiding or showing the
 preview (a case for each preview control the host has). Its trigger is `manual`: the workflow's
 `line_items_review` asks `FirstMateGuides.play(id, { over: true, showing })` once per page, the
-first time a compare view with a chosen option shows. `over` plays it over the setup playing in the
+first time a compare view with a chosen option shows, or, in a list with no choices to compare (a
+scope of work), as soon as it has lines; steps whose targets are not on the page are skipped. `over` plays it over the setup playing in the
 same frame (the document setup's first proposal) as that setup's sub-guide, instead of after it;
 `showing` drops it if the compare view is gone by the time it would start.
 
