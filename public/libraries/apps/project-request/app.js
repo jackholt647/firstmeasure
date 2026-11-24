@@ -5175,8 +5175,8 @@ window.PlatformCommerce.onReady(async function(){
   // Measurements under the address: the Operations Measurements view in its measurements-only form (the 3D
   // report model and entries made by hand), or the measurement ordering widget when there are none. Hidden while
   // a report order or the new-project picker is using the form.
-  const trayMeasurements={key:'',loadedAt:0,loading:null,documents:[],error:'',overrides:{}};
-  const scopeWorkspaceModuleUrl='/libraries/apps/materials/scope-of-work.js?v=20261118-fm616-doc-previews';
+  const trayMeasurements={key:'',loadedAt:0,loading:null,documents:[],error:'',overrides:{},loadedDone:false,retry:0,retries:0};
+  const scopeWorkspaceModuleUrl='/libraries/apps/materials/scope-of-work.js?v=20261124-gp211-report-refresh';
   function syncTrayMeasurements(){
     const details=document.querySelector('#rOverlay .r-overview-details');
     if(!details)return;
@@ -5192,9 +5192,11 @@ window.PlatformCommerce.onReady(async function(){
     section.hidden=busy || !orgId || !detailsTrayOpen;
     if(section.hidden)return;
     const key=orgId+':'+(projectId || 'draft');
-    if(key!==trayMeasurements.key){Object.assign(trayMeasurements,{key,loadedAt:0,loading:null,documents:[],error:'',overrides:{}});}
+    if(key!==trayMeasurements.key){clearTimeout(trayMeasurements.retry);Object.assign(trayMeasurements,{key,loadedAt:0,loading:null,documents:[],error:'',overrides:{},loadedDone:false,retry:0,retries:0});}
     if(trayMeasurements.loading){trayMeasurements.again=true;return;}
-    const loadDocs=projectId && Date.now()-trayMeasurements.loadedAt>60000;
+    // A report that finishes while the window is open is read again at once, not a minute later or on a reload (GP-211).
+    const done=hasReportOrdered() && reportOrderIsCompleteLike();
+    const loadDocs=projectId && (Date.now()-trayMeasurements.loadedAt>60000 || (done && !trayMeasurements.loadedDone));
     trayMeasurements.loading=import(scopeWorkspaceModuleUrl).then(async module=>{
       const root=section.querySelector('[data-tray-measure-root]');
       // Without expanded access the platform refuses published project data, so nothing asks for it: a report's
@@ -5220,6 +5222,11 @@ window.PlatformCommerce.onReady(async function(){
       if(trayMeasurements.key!==key || !section.isConnected)return;
       // A finished report with no readable measurement data still has its model on the order.
       const hasReport=trayMeasurements.documents.some(doc=>doc.source==='measurement' || (doc.source==='manual' && doc.reportReady));
+      // The order can say complete a moment before the project's report reads as complete (an instant development
+      // report is done in seconds, before the project names it): read again shortly, a few times, until it does.
+      if(loadDocs)trayMeasurements.loadedDone=done && (hasReport || !publishedData || trayMeasurements.retries>=8);
+      clearTimeout(trayMeasurements.retry);
+      if(done && !trayMeasurements.loadedDone)trayMeasurements.retry=setTimeout(()=>{trayMeasurements.retries++;syncTrayMeasurements();},Math.min(30000,2000*2**trayMeasurements.retries));
       const reportModel=!hasReport && hasReportOrdered() ? await projectMeasurementsInvoke('reportOrderModelData') : null;
       if(trayMeasurements.key!==key || !section.isConnected)return;
       mount(true,reportModel||null);
@@ -5235,12 +5242,14 @@ window.PlatformCommerce.onReady(async function(){
     return hasReportOrdered();
   }
   function mountMeasurementOrderStatus(node,{onEnter}={}){
-    let timer=0,busy=false,disposed=false;
+    let timer=0,busy=false,disposed=false,done=reportOrderIsCompleteLike();
     const stop=()=>{disposed=true;clearTimeout(timer);node.removeEventListener('click',onClick);document.removeEventListener('fm:measure-order-status',draw);};
     const draw=()=>{
       clearTimeout(timer);
       if(disposed)return;
       if(!node.isConnected){stop();return;}
+      // The order finishing while this card shows: the tray reads the finished report (GP-211).
+      if(!done && reportOrderIsCompleteLike()){done=true;setTimeout(syncTrayMeasurements,0);}
       const ready=reportOrderHasReadyAssets();
       const card=ready ? `<div class="r-report-pending"><div class="r-report-pending-card" data-measure-order-ready><i class="fas fa-circle-check" aria-hidden="true"></i><h3>${escapeHtml(detailsTrayText('measurement_status_ready','Measurement report ready'))}</h3><p>${escapeHtml(detailsTrayText('measurement_status_ready_body','Open the report to see this project\'s measurements.'))}</p><button type="button" class="r-pending-action" data-measure-order-open>${escapeHtml(detailsTrayText('measurement_status_open','View report'))}</button></div></div>` : (projectMeasurementsInvoke('pendingReportHtml',['standard']) || '');
       const manual=onEnter ? `<button type="button" class="r-measure-order-manual" data-measure-order-manual>${escapeHtml(detailsTrayText('measurement_status_manual','Add measurements manually'))}</button>` : '';
