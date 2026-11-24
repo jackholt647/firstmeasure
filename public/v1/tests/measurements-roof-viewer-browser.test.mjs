@@ -52,8 +52,24 @@ test('read-only roof viewer draws saved geometry, switches modes and media, and 
     await page.getByRole('button',{name:'3D roof model',exact:true}).click();
     assert.equal(await page.locator('.fm-roof-gallery').evaluate(e=>e.classList.contains('is-compact')),false);
     assert.equal(await page.locator('.fm-roof-key').isVisible(),true);
+    // Animations are checked by every frame's box, not one timed sample: software WebGL makes headless frames slow.
+    const box=sel=>page.evaluate(s=>{const r=document.querySelector(s)?.getBoundingClientRect();return r&&{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};},sel);
+    const frames=(button,sel)=>page.evaluate(async([button,sel])=>{document.querySelector(button).click();const out=[],t0=performance.now();while(performance.now()-t0<450){await new Promise(r=>requestAnimationFrame(r));const r=document.querySelector(sel)?.getBoundingClientRect();out.push(r&&{width:Math.round(r.width),height:Math.round(r.height)});}return out;},[button,sel]);
     const beforeHeight=await page.locator('.fm-roof-canvas').evaluate(el=>el.clientHeight);
-    await page.getByRole('button',{name:'Collapse key',exact:true}).click();await page.waitForTimeout(70);const midway=await page.locator('.fm-roof-key-tray').evaluate(e=>e.clientHeight);assert.ok(midway>0);await page.waitForTimeout(300);assert.ok(await page.locator('.fm-roof-key-tray').evaluate(e=>e.clientHeight)<2);assert.ok(await page.locator('.fm-roof-canvas').evaluate(el=>el.clientHeight)>beforeHeight);await page.getByRole('button',{name:'Expand key',exact:true}).click();await page.waitForTimeout(300);
+    const keyHeight=await page.locator('.fm-roof-key-tray').evaluate(e=>e.clientHeight),keyFrames=await frames('[aria-label="Collapse key"]','.fm-roof-key-tray');assert.ok(keyFrames.some(r=>r.height>1&&r.height<keyHeight),JSON.stringify(keyFrames));await page.waitForTimeout(300);assert.ok(await page.locator('.fm-roof-key-tray').evaluate(e=>e.clientHeight)<2);assert.ok(await page.locator('.fm-roof-canvas').evaluate(el=>el.clientHeight)>beforeHeight);await page.getByRole('button',{name:'Expand key',exact:true}).click();await page.waitForTimeout(300);
+    // Expand grows the panel out of its spot over the page and Shrink takes it back there, both animated (GP-212); a
+    // box of the gallery's height keeps the page's layout meanwhile.
+    await page.locator('#viewer').evaluate(e=>{e.style.cssText='width:560px;height:420px;margin:120px 0 0 300px';});await page.waitForTimeout(100);
+    const spot=await box('#viewer .fm-roof-gallery'),full={x:0,y:0,width:1200,height:720};
+    const growing=await frames('[aria-label="Expand"]','.fm-roof-expanded');assert.equal(await box('#viewer .fm-roof-place').then(r=>r.height),spot.height);
+    assert.ok(growing.some(r=>r&&r.width>spot.width+10&&r.width<full.width-10),JSON.stringify(growing));
+    await page.waitForFunction(()=>!document.querySelector('.fm-roof-expanded.is-moving'));assert.deepEqual(await box('.fm-roof-expanded'),full);
+    const shrinking=await frames('[aria-label="Shrink"]','.fm-roof-expanded');assert.ok(shrinking.some(r=>r&&r.width>spot.width+10&&r.width<full.width-10),JSON.stringify(shrinking));
+    await page.waitForFunction(()=>!document.querySelector('.fm-roof-expanded'));assert.deepEqual(await box('#viewer .fm-roof-gallery'),spot);assert.equal(await page.locator('.fm-roof-place').count(),0);
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Expand');
+    await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'Expand',exact:true}).click();assert.equal(await page.locator('.fm-roof-expanded.is-moving').count(),0);assert.deepEqual(await box('.fm-roof-expanded'),full);
+    await page.keyboard.press('Escape');assert.equal(await page.locator('.fm-roof-expanded').count(),0);await page.emulateMedia({reducedMotion:null});
+    await page.locator('#viewer').evaluate(e=>{e.style.cssText='';});await page.waitForTimeout(100);
     const canvasBox=await page.locator('.fm-roof-canvas').boundingBox(),legend=await page.locator('.fm-roof-legend').boundingBox();assert.ok(legend.y>=canvasBox.y+canvasBox.height-1);assert.equal(await page.locator('[data-texture]').innerText(),'');
     assert.equal(await page.locator('.fm-roof-key-row').count(),15);assert.equal(await page.locator('.fm-roof-tools [data-key]').count(),0);assert.match(await page.locator('.fm-roof-key').innerText(),/Skylight/);assert.match(await page.locator('[data-edge-select=CHIMNEY_EDGE]').getAttribute('title'),/Chimney Step/);assert.doesNotMatch(await page.locator('.fm-roof-key').innerText(),/Step flashing/);
     const ridge=page.getByRole('textbox',{name:'Ridge length',exact:true});assert.equal(await ridge.inputValue(),'166','whole feet, as the report prints a line total');await ridge.fill('e-3');assert.equal(await ridge.inputValue(),'166');await ridge.fill('25.378');await ridge.press('Tab');assert.equal(await ridge.inputValue(),'25');assert.deepEqual(await page.evaluate(()=>measurementEdit),{key:'ridgesLf',value:25.378});
