@@ -396,7 +396,13 @@ below needs a person:
   the layer (the owner's checkout still has them).
 * **Flagged.** Every minute the router samples the public health check; any
   instance not reporting the router's release appears under `fleet.problems`
-  in the status document and in the router log. Proved 2026-10-28: a scale-out
+  in the status document and in the router log. Each instance also reports
+  `config_digest`, a digest of the names (never the values) of the environment
+  it was started with (`src/runtime_health.ts`); when instances disagree, that
+  is flagged too, and `fleet.configs` lists each one's. On 2026-11-24 a member
+  built from an old pool image lacked `development-domains.env`, so buying a
+  domain was off on half of dev's requests (GP-208): settings added by hand to
+  `/etc/firstmeasure` reach new members only through a refreshed pool image. Proved 2026-10-28: a scale-out
   node registered, was brought to the current release and joined the load
   balancer in under three minutes with nobody involved, and the scale-in that
   removed it left dev serving from the other node.

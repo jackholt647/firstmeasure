@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeFleet } from '../tools/dev-push/router/fleet.mjs';
+import { makeFleet, sampleProblems } from '../tools/dev-push/router/fleet.mjs';
 import { liveHash } from '../tools/live-layer/live-sync.mjs';
 
 const receiverScript = fileURLToPath(new URL('../tools/live-layer/fm-live-receive.py', import.meta.url));
@@ -162,4 +162,15 @@ test('a member left out of a release is brought up to date; a destroyed node is 
     assert.equal(p.caughtUp.includes('pending-9'), false, 'its old registration does not bring it back');
     assert.equal(p.hosts.addresses()['pending-9'], undefined);
   } finally { p.cleanup(); }
+});
+
+// GP-208: a pool node built from an old image served the right release without the settings added since (domains),
+// so half of dev's requests said buying a domain was not available. The sample flags instances whose settings differ.
+test('the public sample flags an instance on another release or with different settings', () => {
+  assert.deepEqual(sampleProblems({ 'do-1': { release: 'r1', config: 'aaaa' }, 'do-2': { release: 'r1', config: 'aaaa' } }, 'r1'), []);
+  assert.deepEqual(sampleProblems({ 'do-1': { release: 'r1', config: 'aaaa' }, 'do-2': { release: 'r1', config: null } }, 'r1'), [], 'an older release reports no digest');
+  const [release, settings, ...rest] = sampleProblems({ 'do-1': { release: 'r1', config: 'aaaa' }, 'do-2': { release: 'r0', config: 'bbbb' } }, 'r1');
+  assert.equal(release, 'ALERT: do-2 behind the load balancer serves r0, not r1');
+  assert.match(settings, /^ALERT: instances behind the load balancer run with different settings \(do-1 aaaa, do-2 bbbb\)/);
+  assert.deepEqual(rest, []);
 });

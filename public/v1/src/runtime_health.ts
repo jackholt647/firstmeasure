@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { hostname } from "node:os";
 
 import { env } from "./config/env.js";
@@ -10,6 +11,20 @@ import {
 import { assertRuntimeEnvironmentSafety, inspectEnvironmentSafety } from "./environment_safety.js";
 
 const startedAt = new Date().toISOString();
+
+// Names the process manager or shell sets per process; they say nothing about how the host is configured.
+const PROCESS_ONLY_ENV = /^(INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_EXEC_PID|MANAGERPID|NOTIFY_SOCKET|WATCHDOG_(PID|USEC)|LISTEN_(PID|FDS|FDNAMES)|PWD|OLDPWD|SHLVL|_)$/;
+/**
+ * Which settings this server was started with, as a short digest of the names of its non-empty environment variables
+ * (never their values). Web nodes behind one load balancer should all report the same one: a dev pool node built from
+ * an old image lacked the settings added by hand since (GP-208: buying a domain was off on half of dev's requests),
+ * and the dev push router flags instances whose digests differ (tools/dev-push/router/fleet.mjs).
+ */
+export function configDigest(environment: NodeJS.ProcessEnv = process.env) {
+  const names = Object.keys(environment).filter((name) => environment[name] && !PROCESS_ONLY_ENV.test(name)).sort();
+  return createHash("sha256").update(names.join("\n")).digest("hex").slice(0, 16);
+}
+const startedConfigDigest = configDigest();
 let draining = false;
 let readinessCache: { expiresAt: number; value: RuntimeReadiness } | null = null;
 let inspecting: Promise<RuntimeReadiness> | null = null;
@@ -54,6 +69,7 @@ export type RuntimeReadiness = {
   state: "ready" | "draining" | "not_ready";
   instance_id: string;
   release_id: string;
+  config_digest: string;
   topology: "single" | "cluster";
   database: "sqlite" | "postgres";
   data_environment: "development" | "production" | "test";
@@ -79,6 +95,7 @@ export function runtimeIdentity() {
   return {
     instance_id: env.instanceId || hostname(),
     release_id: env.releaseId,
+    config_digest: startedConfigDigest,
     topology: env.deploymentTopology,
     database: env.firstmeasureDatabaseMode,
     data_environment: env.dataEnvironment,
