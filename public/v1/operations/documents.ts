@@ -32,6 +32,20 @@ function scopeWork(params:JsonObject){
   }
   return work;
 }
+/**
+ * A scope of work is never sent to the customer (GP-196), so nothing in it is the customer's to choose: an alternative
+ * (one shingle of three) or an optional extra becomes a plain line staff turn on or off, on or off as it was offered.
+ * The lines and their prices are still the price book's, which is where the document setup's price step writes how
+ * the organization prices its proposals; a line turned off is neither priced nor ordered (completeOperationsScope).
+ */
+export function staffToggles(rows:unknown):JsonObject[]{
+  return array(rows).map(row=>{
+    const selection=obj(row.selection),mode=text(selection.mode),children=array(row.children),next:JsonObject={...row,...(children.length?{children:staffToggles(children)}:{})};
+    if(mode==='choice'||mode==='optional'){const on=selection.selected===true||(selection.selected===undefined&&selection.default_selected===true);next.selection={mode:'optional',selected:on,default_selected:on,customer_visible:false,selectable_by:['internal']};}
+    return next;
+  });
+}
+const scopePath=(document:JsonObject)=>obj(document.metadata).operations_path==='scope';
 async function access(ctx:PublicationContext,project:string){
   if(!ctx.auth)throw forbidden('operations_user_required','A signed-in person is required.');
   if(!project||project==='draft')throw badRequest('operations_project_required','Save this project before building its scope.');
@@ -61,6 +75,8 @@ export async function prepareOperationsDocument(ctx:PublicationContext,input:{pr
   if(!document)document=(await listProjectDocuments(ctx.organizationId,input.project_id)).find(d=>obj(d.metadata).operations_path===input.path&&d.status==='draft')||null;
   if(!document)document=(await createDocumentInstance(ctx.organizationId,input.project_id,{document_type:input.path==='scope'?'scope_of_work':'proposal',template_id:templateId,workflow_id:workflowId,title:input.path==='scope'?'Scope of work':'Project proposal',metadata:{operations_path:input.path}},auth)).document;
   requireDocumentDepartmentAccess(auth,document);
+  // A scope drafted before GP-196 may still offer customer choices: it opens with them as staff toggles, saved on its next change.
+  if(scopePath(document)&&document.status==='draft'&&Array.isArray(obj(document.params).scope_items))document={...document,params:{...obj(document.params),scope_items:staffToggles(obj(document.params).scope_items)}};
   return {document,workflow:workflowDefinition,template:templateDefinition,preview:input.path==='proposal',piece_catalog:OPERATIONS_PIECES,measurement_fields_by_piece:OPERATIONS_MEASUREMENTS};
 }
 export async function saveOperationsDocument(ctx:PublicationContext,input:{document_id:string;expected_revision:number;params:JsonObject;current_step?:string;completed_steps?:string[]}){
@@ -69,7 +85,8 @@ export async function saveOperationsDocument(ctx:PublicationContext,input:{docum
   const {workflow}=operationsDefinitions(obj(document.metadata).operations_path as 'scope'|'proposal');
   const steps=new Set(array(workflow.steps).map(s=>text(s.id)));
   if(input.current_step&&!steps.has(input.current_step))throw badRequest('operations_step_invalid','Unknown workflow step.');
-  const saved=await patchDocumentInstance(ctx.organizationId,input.document_id,{expected_revision:input.expected_revision,params:{...input.params,operations_work:scopeWork(input.params)}},ctx.auth!);
+  const params=scopePath(document)&&Array.isArray(input.params.scope_items)?{...input.params,scope_items:staffToggles(input.params.scope_items)}:input.params;
+  const saved=await patchDocumentInstance(ctx.organizationId,input.document_id,{expected_revision:input.expected_revision,params:{...params,operations_work:scopeWork(params)}},ctx.auth!);
   // Native document workflow state is persisted with the document, not browser storage.
   const result=await saveDocumentInstance(ctx.organizationId,input.document_id,{...saved,workflow_state:{...obj(document.workflow_state),...(input.current_step?{current_step:input.current_step}:{}),...(input.completed_steps?{completed_steps:input.completed_steps.filter(id=>steps.has(id))}:{})}},{expectedRevision:Number(saved.revision)});
   return {document:result};
@@ -103,8 +120,10 @@ export async function completeOperationsScope(ctx:PublicationContext,input:{docu
   });
 }
 
-export async function generateOperationsScope(ctx:PublicationContext,selection:JsonObject[],measurements:JsonObject){
+export async function generateOperationsScope(ctx:PublicationContext,selection:JsonObject[],measurements:JsonObject,documentId?:string){
   await access(ctx,ctx.projectId||'');
+  // Lines for a scope of work are staff toggles; for a proposal (or no document named) they are offered as generated.
+  const scope=documentId?scopePath(await owned(ctx,documentId)):false;
   const catalog=(await readOrganizationPricebook(ctx.organizationId)).catalog as unknown as JsonObject;
   // An unpriced material is an honest placeholder, not a quote. Its quantity still uses the shared formula engine.
   const catalogItems=array(catalog.items);
@@ -120,7 +139,7 @@ export async function generateOperationsScope(ctx:PublicationContext,selection:J
     const annotate=(row:JsonObject)=>{const children=array(row.children);if(children.length)children.forEach(annotate);else{const product=array(catalog.items).find(p=>p.id===obj(row.pricebook_ref).item_id||p.id===obj(row.pricebook_ref).catalog_item_id||p.id===row.item_ref);const category=text(product?.category).toLowerCase();row.operations_resource=category&&!['disposal','labor','warranties','services','fees'].includes(category)?'material':'work';if(product?.operations_price_unset)row.operations_price_unset=true;row.operations_trade=piece.name||OPERATIONS_PIECES.find(p=>p.id===templateId)!.name;}};
     annotate(generated);items.push({...generated,scope_template_id:templateId,name:piece.name||generated.name});
   }
-  return {items};
+  return {items:scope?staffToggles(items):items};
 }
 let registered=false;
 export function registerOperationsDocumentPublication(){
@@ -131,5 +150,5 @@ export function registerOperationsDocumentPublication(){
   add('operations.document.save',z.object({document_id:id,expected_revision:z.number().int().positive(),params:record,current_step:id.optional(),completed_steps:z.array(id).optional()}).strict(),'write',saveOperationsDocument);
   add('operations.document.resolve',z.object({document_id:id}).strict(),'read',async(ctx,input)=>resolveDocumentInstance(ctx.organizationId,await owned(ctx,input.document_id)));
   add('operations.scope.complete',z.object({document_id:id,expected_revision:z.number().int().positive()}).strict(),'write',completeOperationsScope);
-  add('operations.scope.generate',z.object({selection:z.array(record).min(1).max(3),measurements:record}).strict(),'read',async(ctx,input)=>generateOperationsScope(ctx,input.selection,input.measurements));
+  add('operations.scope.generate',z.object({selection:z.array(record).min(1).max(3),measurements:record,document_id:id.optional()}).strict(),'read',async(ctx,input)=>generateOperationsScope(ctx,input.selection,input.measurements,input.document_id));
 }
