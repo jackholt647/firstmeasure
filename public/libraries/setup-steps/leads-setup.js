@@ -204,7 +204,12 @@ export function mount(el, ctx){
       // The editor is the whole step: it fills the sheet, its controls sit in the step's title row, Back and Continue
       // float over it. The script is kept as a saved draft (unpublished until Continue) so the assistant can edit it too.
       ctx.setWide?.(true);
-      if (object(state.definition).kind !== 'call') ctx.setTitle?.(L('gx_leads_questions_title', 'New lead questions'));
+      // The form version is named for what it is: the step's own title, not only the bar's.
+      if (object(state.definition).kind !== 'call') {
+        const heading = el.closest('.gxs-step')?.querySelector('.gxs-titlebar h2');
+        const words = [...(heading?.childNodes || [])].find((node) => node.nodeType === 3 && node.textContent.trim());
+        if (words) words.textContent = L('gx_leads_questions_title', 'New lead questions');
+      }
       const pane = el.closest('.gxs-step');
       pane?.setAttribute('data-fill', ''); pane?.setAttribute('data-float-foot', '');
       el.style.cssText = 'flex:1 1 auto;min-height:0;display:flex;flex-direction:column';
