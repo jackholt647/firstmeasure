@@ -117,6 +117,19 @@
       console.warn('Customer portal tracking unavailable.', error);
     }
   }
+  /**
+   * What a failed request may tell a customer: the server's own sentence for a request it refused, or a message this
+   * page made. Never a status code ("Platform API request failed (504)") or the browser's network error; '' lets the
+   * caller say it in its own words (GP-199).
+   */
+  function friendlyError(error){
+    if (!error || error instanceof TypeError) return '';
+    const message = cleanText(error.message);
+    if (error.status === undefined) return message;
+    const status = Number(error.status || 0);
+    if (!status || status >= 500 || /^Platform API request failed/i.test(message)) return '';
+    return message;
+  }
   function isPreviewMode(){
     return cfg.preview === true || cfg.preview === 'true';
   }
@@ -564,7 +577,7 @@
       documentSnapshotCache[key] = payload || null;
       if (!options.silent) markDocumentViewed(key);
     } catch (error) {
-      documentSnapshotCache[key] = { error: cleanText(error?.message) || 'We could not load this document. Check your connection and try again.' };
+      documentSnapshotCache[key] = { error: friendlyError(error) || 'We could not load this document. Check your connection and try again.' };
     }
     return documentSnapshotCache[key];
   }
@@ -620,7 +633,7 @@
       // A signature's own dialog and the payment form show their failures
       // where the person is looking; anything else gets the page's notice.
       if (options.rethrow === true || isSignature) throw error;
-      showPortalToast(cleanText(error?.message) || 'We could not save that just now. Please try again.');
+      showPortalToast(friendlyError(error) || 'We could not save that just now. Please try again.');
       return false;
     } finally {
       state.documentBusy = false;
@@ -876,7 +889,7 @@
         }).catch(() => {});
         track('document_output_recorded', { document_token: cleanText(token), output_key: cleanText(key), source: 'workflow' });
       } catch (error) {
-        showPortalToast(cleanText(error?.message) || 'We could not save that just now. Please try again.');
+        showPortalToast(friendlyError(error) || 'We could not save that just now. Please try again.');
       }
     });
     return documentWorkflowWriteChain;
@@ -1314,7 +1327,7 @@
       const payload = await response.json();
       customPageCache[key] = payload && typeof payload === 'object' ? payload : { error: 'This page could not be loaded.' };
     } catch (error) {
-      customPageCache[key] = { error: cleanText(error?.message) || 'This page could not be loaded.' };
+      customPageCache[key] = { error: friendlyError(error) || 'This page could not be loaded.' };
     }
     return customPageCache[key];
   }
@@ -2205,7 +2218,7 @@
       const result = await recorder.record({ title: (globalThis.PlatformLanguage?.text("customer-portal","m_bb95b36b4a2d24","Record a voice note") ?? "Record a voice note") });
       return result?.file || null;
     } catch (error) {
-      const message = cleanText(error?.message);
+      const message = friendlyError(error);
       // A deliberate cancel is not an error worth toasting about.
       if (message && !/cancelled/i.test(message)) showPortalToast(message);
       return null;
@@ -2267,14 +2280,14 @@
               try {
                 await api.customerPortals.publicAttachChecklistEvidence(activePortalUuid(), listId, itemId, file);
               } catch (error) {
-                showPortalToast(cleanText(error?.message) || 'One attachment could not be uploaded.');
+                showPortalToast(friendlyError(error) || 'One attachment could not be uploaded.');
               }
             }
           }
           await refreshPortalPayload();
         } catch (error) {
           if (submitBtn) submitBtn.disabled = false;
-          showPortalToast(cleanText(error?.message) || 'That item could not be added.');
+          showPortalToast(friendlyError(error) || 'That item could not be added.');
         }
       });
     });
@@ -2289,7 +2302,7 @@
           await refreshPortalPayload();
         } catch (error) {
           btn.disabled = false;
-          showPortalToast(cleanText(error?.message) || 'That voice note could not be attached.');
+          showPortalToast(friendlyError(error) || 'That voice note could not be attached.');
         }
       });
     });
@@ -2300,7 +2313,7 @@
           await api.customerPortals.publicRemoveChecklistItem(activePortalUuid(), listId, cleanText(btn.dataset.punchRemove));
           await refreshPortalPayload();
         } catch (error) {
-          showPortalToast(cleanText(error?.message) || 'That item could not be removed.');
+          showPortalToast(friendlyError(error) || 'That item could not be removed.');
         }
       });
     });
@@ -2314,7 +2327,7 @@
           await api.customerPortals.publicAttachChecklistEvidence(activePortalUuid(), listId, cleanText(input.dataset.punchEvidence), file);
           await refreshPortalPayload();
         } catch (error) {
-          showPortalToast(cleanText(error?.message) || 'That photo could not be attached.');
+          showPortalToast(friendlyError(error) || 'That photo could not be attached.');
         } finally {
           input.disabled = false;
           input.value = '';
@@ -2354,7 +2367,7 @@
       showPortalToast(cleanText(mode === 'submit' ? labels.submitted_note : labels.accepted_note) || 'Thank you.');
     } catch (error) {
       btn.disabled = false;
-      showPortalToast(cleanText(error?.message) || 'That could not be saved just now.');
+      showPortalToast(friendlyError(error) || 'That could not be saved just now.');
     }
   }
   // The customer's own files, distinct from the Documents tab (which is what
@@ -2389,7 +2402,7 @@
             // Server-side rejections (type, size, quota, permission) surface
             // verbatim: the client never decides whether an upload is allowed.
             setStatus('');
-            showPortalToast(cleanText(error?.message) || 'That file could not be uploaded.');
+            showPortalToast(friendlyError(error) || 'That file could not be uploaded.');
           } finally {
             input.disabled = false;
             input.value = '';
@@ -2407,7 +2420,7 @@
             await refreshPortalPayload();
           } catch (error) {
             btn.disabled = false;
-            showPortalToast(cleanText(error?.message) || 'That file could not be removed.');
+            showPortalToast(friendlyError(error) || 'That file could not be removed.');
           }
         });
       });
@@ -2434,7 +2447,7 @@
         scope.remove();
         openMedia(index);
       } catch (error) {
-        showPortalToast(cleanText(error?.message) || 'That comment could not be posted.');
+        showPortalToast(friendlyError(error) || 'That comment could not be posted.');
         if (submit) submit.disabled = false;
       }
     });
@@ -2732,7 +2745,7 @@
       state.rescheduleSelectedDate = cleanText(state.rescheduleSlots[0]?.date) || cleanText(state.rescheduleSlots[0]?.start_at).slice(0,10);
       state.rescheduleMonth = state.rescheduleSelectedDate.slice(0,7);
     } catch (error) {
-      state.rescheduleError = cleanText(error?.message) || 'We could not load available times. Please try again.';
+      state.rescheduleError = friendlyError(error) || 'We could not load available times. Please try again.';
     } finally {
       state.rescheduleBusy = false;
       render();
@@ -2766,7 +2779,7 @@
       await refreshPortalPayload();
       track(committed?.status === 'pending_approval' ? 'appointment_reschedule_requested' : 'appointment_rescheduled', {});
     } catch (error) {
-      state.rescheduleError = cleanText(error?.message) || 'That time is no longer available. Please choose another.';
+      state.rescheduleError = friendlyError(error) || 'That time is no longer available. Please choose another.';
       state.rescheduleSelectedStartAt = '';
       state.rescheduleSelectedResource = '';
       state.rescheduleBusy = false;
@@ -2784,7 +2797,7 @@
       await refreshPortalPayload();
       track('appointment_reschedule_request_canceled', {});
     } catch (error) {
-      showPortalToast(cleanText(error?.message) || 'We could not cancel that request. Please try again.');
+      showPortalToast(friendlyError(error) || 'We could not cancel that request. Please try again.');
     } finally {
       state.rescheduleCancelBusyId = '';
       render();
@@ -3181,7 +3194,7 @@
       const busy = async (button, action) => {
         if (button) button.disabled = true;
         try { await action(); }
-        catch (error) { showPortalToast(cleanText(error?.message) || 'The checklist could not be updated.'); if (button) button.disabled = false; }
+        catch (error) { showPortalToast(friendlyError(error) || 'The checklist could not be updated.'); if (button) button.disabled = false; }
       };
       card.querySelector('[data-cp-checklist-voice]')?.addEventListener('click', (event) => {
         const button = event.currentTarget;
@@ -3198,7 +3211,7 @@
           showPortalToast(`${applied} checklist change${applied === 1 ? '' : 's'} applied${rejected ? `; ${rejected} need attention` : ''}.`);
           await refreshPortalPayload();
         }).catch((error) => {
-          if (!/cancelled/i.test(cleanText(error?.message))) showPortalToast(cleanText(error?.message) || 'The voice update failed.');
+          if (!/cancelled/i.test(cleanText(error?.message))) showPortalToast(friendlyError(error) || 'The voice update failed.');
           button.disabled = false;
         });
       });
@@ -3362,7 +3375,7 @@
         state.shareModalOpen = true;
         state.shareFormOpen = false;
         render();
-      } catch (error) { showPortalToast(error?.message || 'Could not create the shared link.'); }
+      } catch (error) { showPortalToast(friendlyError(error) || 'Could not create the shared link.'); }
       finally { state.shareBusy = false; if (state.shareModalOpen) render(); }
     });
     layer.querySelectorAll('[data-share-revoke]').forEach((button) => button.addEventListener('click', async () => {
@@ -3376,7 +3389,7 @@
         state.shareCreatedUrl = '';
         if (cleanText(state.shareCreatedId) === cleanText(button.dataset.shareRevoke)) state.shareCreatedId = '';
         showPortalToast('Shared link revoked.');
-      } catch (error) { showPortalToast(error?.message || 'Could not revoke the shared link.'); }
+      } catch (error) { showPortalToast(friendlyError(error) || 'Could not revoke the shared link.'); }
       finally { state.shareBusy = false; if (state.shareModalOpen) render(); }
     }));
   }
@@ -3706,9 +3719,25 @@
     document.addEventListener('keydown', keyHandler);
     track('media_opened', { media_id: item.media_id || item.id });
   }
+  // A failed load says what happened in plain words on the branded loading screen (boot.js), never a raw error (GP-199).
+  function loadFailure(error){
+    const status = Number(error?.status || 0);
+    const code = cleanText(error?.data?.code || error?.data?.error);
+    if (!status || error instanceof TypeError) return [(globalThis.PlatformLanguage?.text("customer-portal","m_5f6f60852ec67e","We couldn’t connect") ?? "We couldn’t connect"), (globalThis.PlatformLanguage?.text("customer-portal","m_7d523e0ef892fe","Check your internet connection, then try again.") ?? "Check your internet connection, then try again.")];
+    if (code === 'preview_requires_staff_session' || status === 401) return [(globalThis.PlatformLanguage?.text("customer-portal","m_929b784550b29e","Sign in to see this preview") ?? "Sign in to see this preview"), (globalThis.PlatformLanguage?.text("customer-portal","m_48eca8e78cfedf","Open the preview from the project while you are signed in to FirstMate.") ?? "Open the preview from the project while you are signed in to FirstMate.")];
+    if (['portal_not_found', 'portal_inactive', 'portal_share_unavailable', 'invalid_portal'].includes(code) || status === 404) {
+      return [(globalThis.PlatformLanguage?.text("customer-portal","m_0507e4faf980f0","This link isn’t available") ?? "This link isn’t available"), code === 'portal_not_found' || status === 404 ? (globalThis.PlatformLanguage?.text("customer-portal","m_56c2e2e0da4227","Ask the company that sent it for a new link.") ?? "Ask the company that sent it for a new link.") : (cleanText(error?.data?.message) || (globalThis.PlatformLanguage?.text("customer-portal","m_56c2e2e0da4227","Ask the company that sent it for a new link.") ?? "Ask the company that sent it for a new link."))];
+    }
+    return [(globalThis.PlatformLanguage?.text("customer-portal","m_9c5bf89f7a4f2a","We couldn’t load this portal") ?? "We couldn’t load this portal"), (globalThis.PlatformLanguage?.text("customer-portal","m_78b7d14a2f3024","Something went wrong on our side. Please try again in a moment.") ?? "Something went wrong on our side. Please try again in a moment.")];
+  }
   function renderError(error){
+    const [title, detail] = cfg.id ? loadFailure(error) : [(globalThis.PlatformLanguage?.text("customer-portal","m_0507e4faf980f0","This link isn’t available") ?? "This link isn’t available"), (globalThis.PlatformLanguage?.text("customer-portal","m_56c2e2e0da4227","Ask the company that sent it for a new link.") ?? "Ask the company that sent it for a new link.")];
+    if (root.CustomerPortalBoot?.fail) {
+      root.CustomerPortalBoot.fail(title, detail);
+      return;
+    }
     mount.className = 'cp-shell';
-    mount.innerHTML = `<div class="cp-error"><h1>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_881cec332c3933","Portal unavailable") ?? "Portal unavailable")}</h1><p>${escapeHtml(error?.message || 'This customer portal could not be loaded.')}</p></div>`;
+    mount.innerHTML = `<div class="cp-error"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(detail)}</p></div>`;
   }
   async function init(){
     if (!cfg.id || !api?.customerPortals?.publicGet) {

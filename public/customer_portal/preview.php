@@ -84,7 +84,9 @@ $portalJsVer = @md5_file(__DIR__ . '/customer_portal.js') ?: (string)$assetVer;
 </head>
 <body>
   <main id="customerPortalApp" class="cp-shell preview">
-    <div class="cp-loading">Loading preview...</div>
+    <div class="cp-loading" data-cp-boot-placeholder></div>
   </main>
+  <!-- The branded loading screen, drawn at once (not behind the deferred scripts above). -->
+  <script src="./boot.js?v=<?php echo htmlspecialchars(@md5_file(__DIR__ . '/boot.js') ?: $portalJsVer, ENT_QUOTES); ?>"></script>
 </body>
 </html>

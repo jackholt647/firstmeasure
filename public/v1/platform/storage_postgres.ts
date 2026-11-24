@@ -504,6 +504,20 @@ export async function listDocuments(orgId: string, collectionValue: string) {
   const result = await queryPostgres<DocumentRow>("SELECT document FROM platform_documents WHERE organization_id = $1 AND collection = $2 ORDER BY updated_at DESC", [id, collection]);
   return result.rows.map((row) => asObject(row.document));
 }
+/** One query for a collection's documents in every organization, optionally only those whose `data[field]` equals `value`. */
+export async function listDocumentsAcrossOrganizations(collectionValue: string, match?: { field: string; value: string }) {
+  await ensurePostgresPlatformStorage();
+  const collection = assertCollection(collectionValue);
+  const values: unknown[] = [collection];
+  let where = "d.collection = $1";
+  if (match) {
+    values.push(match.field, match.value);
+    where += " AND d.document->'data'->>$2 = $3";
+  }
+  const result = await queryPostgres<DocumentRow & { organization_id: string }>(`SELECT d.organization_id, d.document FROM platform_documents d
+    JOIN platform_organizations o ON o.id = d.organization_id WHERE ${where} ORDER BY d.updated_at DESC`, values);
+  return result.rows.map((row) => ({ orgId: row.organization_id, document: asObject(row.document) }));
+}
 /** listDocuments with only `id` and the named top-level `data` fields; absent fields are left out. */
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]) {
   await ensurePostgresPlatformStorage();

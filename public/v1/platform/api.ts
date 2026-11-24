@@ -173,6 +173,7 @@ import {
   listBranchModules,
   listIdentityMemberships,
   listDocuments,
+  listDocumentsAcrossOrganizations,
   listMedia,
   listOrganizations,
   mediaStorageUsage,
@@ -2271,6 +2272,16 @@ app.get("/auth/google/config", async () => ({
   app.get("/customer-portals/:portalUuid", async (request) => {
     const result = await publicCustomerPortalPayload(getParam(request.params, "portalUuid"), false, publicRequestBaseUrl(request), "", apiRequestBaseUrl(request));
     return { ok: true, ...result };
+  });
+
+  // The portal's brand alone, so its loading screen is the company's while the whole portal is read (GP-199).
+  app.get("/customer-portals/preview/:portalUuid/brand", async (request) => {
+    const ctx = await authContextFromRequest(request);
+    return { ok: true, ...(await publicCustomerPortalBrand(getParam(request.params, "portalUuid"), true, ctx?.orgId || "", apiRequestBaseUrl(request))) };
+  });
+
+  app.get("/customer-portals/:portalUuid/brand", async (request) => {
+    return { ok: true, ...(await publicCustomerPortalBrand(getParam(request.params, "portalUuid"), false, "", apiRequestBaseUrl(request))) };
   });
 
   app.get("/customer-portals/:portalUuid/appointments/:eventId/availability", async (request) => {
@@ -6101,31 +6112,31 @@ async function findCustomerPortalByUuid(uuid: string, preview: boolean): Promise
   if (!target) throw badRequest("invalid_portal", "A portal id is required.");
   const guestHash = !preview && target.startsWith(PORTAL_GUEST_TOKEN_PREFIX) ? portalGuestTokenHash(target) : "";
   let unavailableGuest = false;
-  const orgs = await listOrganizations();
-  for (const org of orgs) {
-    const orgId = cleanText(asObject(org).id);
-    if (!orgId) continue;
-    const portals = await listDocuments(orgId, CUSTOMER_PORTAL_COLLECTION).catch(() => []);
-    for (const doc of portals) {
-      const data = asObject(doc.data);
-      const match = preview ? cleanText(data.preview_uuid) : cleanText(data.public_uuid);
-      if (match === target) return { orgId, document: doc, data, access_mode: "owner" };
-      if (guestHash) {
-        const guest = normalizePortalGuestLinks(data.guest_links).find((item) => {
-          return [item.token_hash, ...normalizeStringArray(item.token_hashes)].some((hash) => {
-            const left = Buffer.from(hash, "hex");
-            const right = Buffer.from(guestHash, "hex");
-            return left.length === right.length && timingSafeEqual(left, right);
-          });
+  // One lookup across organizations: a portal link does not name its organization. Only a guest token needs every
+  // portal (it is matched by hash against each portal's guest links).
+  const candidates = await listDocumentsAcrossOrganizations(
+    CUSTOMER_PORTAL_COLLECTION,
+    guestHash ? undefined : { field: preview ? "preview_uuid" : "public_uuid", value: target }
+  );
+  for (const { orgId, document: doc } of candidates) {
+    const data = asObject(doc.data);
+    const match = preview ? cleanText(data.preview_uuid) : cleanText(data.public_uuid);
+    if (match === target) return { orgId, document: doc, data, access_mode: "owner" };
+    if (guestHash) {
+      const guest = normalizePortalGuestLinks(data.guest_links).find((item) => {
+        return [item.token_hash, ...normalizeStringArray(item.token_hashes)].some((hash) => {
+          const left = Buffer.from(hash, "hex");
+          const right = Buffer.from(guestHash, "hex");
+          return left.length === right.length && timingSafeEqual(left, right);
         });
-        if (guest) {
-          const expiresAt = cleanText(guest.expires_at);
-          if (cleanText(guest.revoked_at) || portalGuestLinkIsExpired(expiresAt)) {
-            unavailableGuest = true;
-            continue;
-          }
-          return { orgId, document: doc, data, access_mode: "guest", guest };
+      });
+      if (guest) {
+        const expiresAt = cleanText(guest.expires_at);
+        if (cleanText(guest.revoked_at) || portalGuestLinkIsExpired(expiresAt)) {
+          unavailableGuest = true;
+          continue;
         }
+        return { orgId, document: doc, data, access_mode: "guest", guest };
       }
     }
   }
@@ -6287,10 +6298,52 @@ function publicProjectTopDownThumbnail(project: JsonObject, apiBaseUrl = "", sig
   };
 }
 
-function publicProjectView(project: JsonObject, apiBaseUrl = "", sharedMedia: JsonObject[] = [], thumbnailQuery: string | null = null) {
+/** Contact names as the project window joins them: "Pat & Sam Lee", "Pat Lee & Sam Cho", "Pat Lee, Sam Cho, Ann Wu". */
+function portalContactNames(contacts: unknown) {
+  const names = [...new Set((Array.isArray(contacts) ? contacts : []).map((contact) => cleanText(typeof contact === "string" ? contact : asObject(contact).name).replace(/\s+/g, " ")).filter(Boolean))];
+  const groups: Array<{ surname: string; given: string[] }> = [];
+  for (const name of names) {
+    const parts = name.split(" ");
+    const surname = parts.length > 1 ? String(parts.pop()) : "";
+    const given = surname ? parts.join(" ") : name;
+    let group = surname ? groups.find((item) => item.surname.toLocaleLowerCase() === surname.toLocaleLowerCase()) : undefined;
+    if (!group) { group = { surname, given: [] }; groups.push(group); }
+    group.given.push(given);
+  }
+  const labels = groups.map((group) => group.given.join(" & ") + (group.surname ? ` ${group.surname}` : ""));
+  if (labels.length === 2 && groups.every((group) => group.given.length === 1)) return labels.join(" & ");
+  return labels.join(", ");
+}
+
+/**
+ * The project's name as the project window shows it (project-request/app.js projectDisplayTitle), by the branch's
+ * `title_mode`: a stored title is the name only when projects are named by hand; otherwise it is the contacts' names
+ * or the address (GP-199: a title saved from the first letter typed showed the project as "J").
+ */
+function portalProjectTitle(project: JsonObject, titleMode: string) {
+  const primary = cleanText(projectPrimaryContact(project).name);
+  const contacts = titleMode === "customer_name" ? primary : (portalContactNames(project.contacts) || primary);
+  const address = cleanText(project.address);
+  if (titleMode === "manual") return projectDisplayTitle(project, "");
+  return (titleMode === "address" ? address : contacts) || contacts || address || projectDisplayTitle(project, "");
+}
+
+async function portalProjectTitleMode(orgId: string, project: JsonObject) {
+  const branchId = cleanText(project.branch_id || project.branchId || "default") || "default";
+  for (const branch of branchId === "default" ? ["default"] : [branchId, "default"]) {
+    const config = await readBranchModule(orgId, branch, "project_configuration").catch(() => null);
+    if (!config) continue;
+    const data = asObject(asObject(config).data);
+    const mode = cleanText(data.title_mode || data.project_title_mode);
+    return ["all_contacts", "customer_name", "address", "manual"].includes(mode) ? mode : "all_contacts";
+  }
+  return "all_contacts";
+}
+
+function publicProjectView(project: JsonObject, apiBaseUrl = "", sharedMedia: JsonObject[] = [], thumbnailQuery: string | null = null, titleMode = "all_contacts") {
   const contact = projectPrimaryContact(project);
   const address = cleanText(project.address);
-  const title = projectDisplayTitle(project, "");
+  const title = portalProjectTitle(project, titleMode);
   const displayName = portalDisplayName(contact.name, title && title !== address ? title : "");
   const satellite = publicProjectTopDownThumbnail(project, apiBaseUrl, thumbnailQuery);
   const coverId = cleanText(asObject(asObject(project.custom_field_values || project.custom_fields).cover_photo).media_id);
@@ -7199,7 +7252,7 @@ async function publicPortalProjectBundle(
       live_url: preview ? publicPortalUrl(cleanText(portalData.public_uuid), baseUrl, false) : publicPortalUrl(portalUuid, baseUrl, false),
       preview_url: publicPortalUrl(cleanText(portalData.preview_uuid), baseUrl, true)
     },
-    project: publicProjectView(project, apiBaseUrl, sharedMedia, await portalFirstMeasureThumbnailQuery(orgId, publicProjectFirstMeasureId(project)).catch(() => null)),
+    project: publicProjectView(project, apiBaseUrl, sharedMedia, await portalFirstMeasureThumbnailQuery(orgId, publicProjectFirstMeasureId(project)).catch(() => null), await portalProjectTitleMode(orgId, project)),
     media: sharedMedia,
     resources,
     settings: publicPortalSettings(settings),
@@ -7532,15 +7585,30 @@ async function touchPortalGuestView(found: CustomerPortalResolution) {
   await savePortalGuestLinks(found, links);
 }
 
-async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseUrl: string, authOrgId = "", apiBaseUrl = baseUrl) {
+async function findReadableCustomerPortal(uuid: string, preview: boolean, authOrgId: string) {
   const found = await findCustomerPortalByUuid(uuid, preview);
   if (preview && authOrgId !== found.orgId) {
     throw forbidden("preview_requires_staff_session", "Preview links require a staff session for the same organization.");
   }
-  const data = asObject(found.document.data);
-  if (!preview && cleanText(data.status || "active") !== "active") {
+  if (!preview && cleanText(asObject(found.document.data).status || "active") !== "active") {
     throw forbidden("portal_inactive", "This customer portal is not active.");
   }
+  return found;
+}
+
+/** What the portal's loading screen shows: the organization's name, logo and colours, with the same access as the portal. */
+async function publicCustomerPortalBrand(uuid: string, preview: boolean, authOrgId: string, apiBaseUrl: string) {
+  const found = await findReadableCustomerPortal(uuid, preview, authOrgId);
+  const projectId = cleanText(asObject(found.document.data).project_id);
+  const project = projectId ? await readDocument(found.orgId, "projects", projectId).then((doc) => ({ id: doc.id, ...asObject(doc.data) })).catch(() => ({})) : {};
+  const org = await portalOrgView(found.orgId);
+  const branding = await publicCustomerPortalBranding(found.orgId, project, org, apiBaseUrl);
+  return { organization: { name: cleanText(org.name), logo: cleanText(branding.logo), colors: asObject(branding.colors) } };
+}
+
+async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseUrl: string, authOrgId = "", apiBaseUrl = baseUrl) {
+  const found = await findReadableCustomerPortal(uuid, preview, authOrgId);
+  const data = asObject(found.document.data);
   const projectDoc = await readDocument(found.orgId, "projects", cleanText(data.project_id));
   const projectData = asObject(projectDoc.data);
   const project = { id: projectDoc.id, ...projectData };
