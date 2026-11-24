@@ -963,6 +963,8 @@ window.PlatformCommerce.onReady(async function(){
     .r-tray-measure-root:has(>.sw-viewport>.sw-manual:not([hidden])){flex:1 0 auto}
     .r-tray-measure-root .sw-viewport:has(>.sw-manual:not([hidden])){flex:1 0 auto;display:flex;flex-direction:column;overflow:visible}
     .r-tray-measure-root .sw-viewport>.sw-panel.sw-manual{position:relative;inset:auto;flex:1 0 auto;overflow:visible}
+    /* The editor has its own Measurements heading; the section's label above it would say it twice (GP-216). */
+    .r-tray-measurements:has(.sw-viewport>.sw-manual:not([hidden]))>header{display:none}
     .r-tray-measure-root .sw-viewport>.sw-panel.fm-widget{position:absolute;inset:0;height:100%;min-height:0;aspect-ratio:auto}
     .r-tray-measure-root .sw-doc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:#667085;font-size:12px}
     .r-tray-measure-root .sw-doc-empty i{font-size:24px;color:#c0c8d4}.r-tray-measure-root .sw-doc-empty strong{font-size:13px;color:#475467}
@@ -5178,7 +5180,7 @@ window.PlatformCommerce.onReady(async function(){
   // report model and entries made by hand), or the measurement ordering widget when there are none. Hidden while
   // a report order or the new-project picker is using the form.
   const trayMeasurements={key:'',loadedAt:0,loading:null,documents:[],error:'',overrides:{},loadedDone:false,retry:0,retries:0};
-  const scopeWorkspaceModuleUrl='/libraries/apps/materials/scope-of-work.js?v=20261124-gp211-report-refresh';
+  const scopeWorkspaceModuleUrl='/libraries/apps/materials/scope-of-work.js?v=20261124-gp216-dense';
   function syncTrayMeasurements(){
     const details=document.querySelector('#rOverlay .r-overview-details');
     if(!details)return;
