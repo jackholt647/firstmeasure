@@ -5872,13 +5872,21 @@
   // so the boot waits for them; a failed read is retried by itself with
   // backoff (GP-200), never shown as a dead end. The cover says it is taking
   // longer while it keeps trying; coming back online or to the tab retries at once.
+  // An attempt that has not answered by its deadline is stalled, not slow (a
+  // stuck connection never fails by itself): it is aborted and asked again
+  // with a fresh request (GP-202).
   const BOOT_RETRY_DELAYS=[1000,2000,4000,8000,15000];
+  const BOOT_READ_DEADLINE_MS=12000;
+  // index.php's cover reloads a boot that stops moving (GP-202); each step that lands says it moved.
+  const bootProgress=(value)=>{try{window.fmBootProgress?.();}catch(_){}return value;};
   async function loadBootCommerce(orgId){
     const path=`${window.PlatformAPI.baseUrl()}/organizations/${encodeURIComponent(orgId)}/commerce`;
     for(let attempt=0;;attempt++){
+      const abort=new AbortController();
+      const deadline=setTimeout(()=>abort.abort(),BOOT_READ_DEADLINE_MS);
       try {
-        const commerce=await window.PlatformAPI.request(path);
-        return window.PlatformCommerce.set(commerce.commerce || commerce);
+        const commerce=await window.PlatformAPI.request(path,{signal:abort.signal}).finally(()=>clearTimeout(deadline));
+        return bootProgress(window.PlatformCommerce.set(commerce.commerce || commerce));
       } catch(error) {
         console.warn('Workspace boot read failed; retrying',attempt+1,error);
         if(attempt>=1)showBootCoverSlow();
@@ -5901,13 +5909,14 @@
     // Manifests are registered synchronously above. Prune stale nested route
     // state before session, flags, or lazy app bundles can react to it.
     window.Portal?.navigation?.reconcile?.({ source:'portal-boot' });
-    await syncPlatformSession().catch(()=>null);
-    const languageReady = Promise.resolve(window.PlatformLanguage?.refresh?.()).catch(error => console.warn("Language initialization failed", error));
+    bootProgress();
+    await syncPlatformSession().catch(()=>null).then(bootProgress);
+    const languageReady = Promise.resolve(window.PlatformLanguage?.refresh?.()).catch(error => console.warn("Language initialization failed", error)).then(bootProgress);
     loadSidebarWidthPreference().catch(()=>null);
     window.FirstMateStatsig?.init?.({ source: 'platform' }).catch(()=>null);
-    const appFlagsReady = loadAppFlags().catch(()=>null);
-    const capabilitiesReady = loadCapabilities().catch(()=>null);
-    const terminologyReady = Promise.resolve(window.Portal.terminology.load()).catch(()=>null);
+    const appFlagsReady = loadAppFlags().catch(()=>null).then(bootProgress);
+    const capabilitiesReady = loadCapabilities().catch(()=>null).then(bootProgress);
+    const terminologyReady = Promise.resolve(window.Portal.terminology.load()).catch(()=>null).then(bootProgress);
     initializeSidebarModes();
     languageReady.then(localizeBootCover);
     const orgId=String(APP.userOrgId || '').trim();
@@ -5922,6 +5931,7 @@
     ]);
     TabRegistry.routesReady = true;
     renderTabs();
+    bootProgress();
     await refreshCredits({ reads:creditReads }).catch(()=>null);
     document.body.classList.remove('platform-booting');
     finishBootCover();
