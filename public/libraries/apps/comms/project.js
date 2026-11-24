@@ -103,8 +103,16 @@
     return clean(state.context?.orgId || rootWindow.__APP?.userOrgId || rootWindow.__APP?.orgId || '');
   }
 
-  function projectId(){
+  // The project the tab was mounted for. A new project is a draft with no id
+  // until its first save, so the host's live project wins (GP-193).
+  function mountedProjectId(){
     return clean(state.project?.id || state.context?.projectId || state.context?.entityId || '');
+  }
+
+  function projectId(){
+    let live = '';
+    try { live = clean(state.host?.getProject?.()?.id); } catch (_) {}
+    return live || mountedProjectId();
   }
 
   function api2(){ return rootWindow.CommsAPI; }
@@ -174,6 +182,8 @@
       .fmco-search input{border:0;outline:none;font:inherit;font-size:12.5px;padding:7px 0;background:transparent;flex:1;min-width:0}
       .fmco-ai-btn{border:1px solid #d8dee8;background:#fff;border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:800;color:#344054;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
       .fmco-ai-btn:hover{background:#f8fafc}
+      .fmco-head>.fmco-search,.fmco-head>.fmco-ai-btn,.fmco-head>[data-co-settings]{box-sizing:border-box;height:34px}
+      .fmco-head>[data-co-settings]{width:34px;padding:0;justify-content:center;border-radius:9px}
       .fmco-ai-btn.active{background:var(--primary,#d93025);border-color:transparent;color:var(--on-primary,#fff)}
       .fmco-head-icon,.fmco-phone-only,.fmco-ai-btn[hidden]{display:none}
       .fmco-body{flex:1;min-height:0;display:flex}
@@ -597,7 +607,11 @@
   // ── Data loading ─────────────────────────────────────────────────────────
 
   async function loadView(){
-    if (!state.mounted || !api2() || !orgId() || !projectId()) return;
+    if (!state.mounted) return;
+    // A draft project (not saved yet) has nothing to load: draw its empty views
+    // instead of leaving the panel blank (GP-193). Its first save is picked up by the poll.
+    state.loadedFor = projectId();
+    if (!api2() || !orgId() || !projectId()) { state.loading = false; render(); return; }
     state.loading = true;
     state.error = '';
     render();
@@ -844,6 +858,7 @@
     else if (state.view === 'email') renderEmail(root);
     else if (state.view === 'sms') renderSms(root);
     else if (state.view === 'chat') renderChat(root);
+    else if (state.view === 'calls' && !projectId()) root.innerHTML = draftCallsHtml();
     else if (state.view === 'calls' && !state.callsHandle) state.callsHandle=Portal.CommunicationsWorkspace.mount(root,{projectId:projectId()});
     if (typing) focusEnd(root.querySelector(`[data-co-composer-input="${CSS.escape(typing)}"]`));
     // GP-12: a new view, or a view whose data has just replaced its loading state, moves in rather than snapping.
@@ -1161,6 +1176,12 @@
     const icon = button.querySelector('i.fa-solid');
     if (icon) icon.className = 'fa-solid fa-circle-notch fa-spin';
     else button.insertAdjacentHTML('afterbegin', '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i>');
+  }
+
+  // Calls on a project that is not saved yet: the project's own (empty) list, never the
+  // whole company's call workspace, which is what the workspace draws without a project (GP-193).
+  function draftCallsHtml(){
+    return `<div class="fmco-empty" data-co-calls-draft><i class="fa-solid fa-phone"></i><p>${(globalThis.PlatformLanguage?.htmlText("comms","m_1023d81a403007","No calls yet.") ?? "No calls yet.")}</p></div>`;
   }
 
   function loadingHtml(){
@@ -2619,8 +2640,10 @@
     stopPoll();
     state.pollTimer = setTimeout(async () => {
       if (state.mounted && state.active && !state.search.open && !state.sending) {
+        // A draft project was saved while the tab was open: load it for real (GP-193).
+        if (projectId() !== clean(state.loadedFor)) await loadView().catch(() => null);
         // Incremental pull: patches only changed containers, never composers.
-        try { await syncView(); } catch (_) {}
+        else try { await syncView(); } catch (_) {}
       }
       if (state.mounted && state.active) schedulePoll();
     }, document.hidden ? 20000 : 6000);
@@ -2640,7 +2663,7 @@
   function mount(context = {}){
     css();
     const nextProjectId = clean(projectFromContext(context)?.id || context.projectId || context.entityId);
-    const previousProjectId = projectId();
+    const previousProjectId = mountedProjectId();
     state.context = context;
     state.host = context.host || context.projectWorkspace || state.host;
     state.project = projectFromContext(context);
