@@ -57,11 +57,10 @@ test("the library entry parses and its checks pass against the running code", as
     assert.equal(experienceSchema.safeParse(experience).success, true, experience.id);
     assert.deepEqual(guidedExperienceKind.validate!(experienceSchema.parse(experience), { id: experience.id, registries: registryChecks() } as any).filter((error: string) => !/which is not a setup step/.test(error)), [], experience.id);
   }
-  const step = library.guided_experience[0].steps[0];
-  assert.equal(step.widget, "sales-team-setup");
-  // The step's own pages are registered in the browser runtime, with the module that draws them.
+  assert.deepEqual(library.guided_experience.map((experience: any) => [experience.id, experience.steps[0].widget]), [["sales.team.setup", "sales-team-setup"], ["team.setup", "team-setup"]]);
+  // The steps' own pages are registered in the browser runtime, both with the one module that draws them (GP-176).
   const runtime = await readFile(new URL("../../libraries/guided-experiences/guided-setup.js", import.meta.url), "utf8");
-  assert.match(runtime, /registerWidget\('sales-team-setup'[\s\S]{0,400}import\(new URL\('\.\/sales-team-setup\.js\?v=/);
+  for (const widget of ["sales-team-setup", "team-setup"]) assert.match(runtime, new RegExp(`'${widget}': \\{ path: '\\./sales-team-setup\\.js\\?v=`));
 });
 
 test("it asks what work the company does first, only while that is unanswered", async () => {
@@ -82,7 +81,7 @@ test("a sales type nobody can go to is said so, and the setup's salespeople can 
   let bundle = await readAppointmentCatalog(owner) as any;
   const sales = bundle.catalog.presets.find((preset: any) => preset.id === "sales");
   assert.equal(sales.configuration.requirements[0].department_id, "sales");
-  assert.deepEqual(bundle.unstaffed, [{ id: "sales", sales: true, teams: false }], "the sales type needs a salesperson and has none; a delivery needs nobody");
+  assert.deepEqual(bundle.unstaffed, [{ id: "sales", sales: true, teams: false, role: "sales", department_id: "sales" }], "the sales type needs a salesperson and has none; a delivery needs nobody");
   assert.deepEqual(bundle.sales_department_ids, ["sales"]);
   const preview = await previewAppointment(owner, { date: "2026-12-01", configuration: sales.configuration } as any, { unstaffed: "allow" }) as any;
   assert.deepEqual([preview.staffing[0].unstaffed, preview.sales_department_ids], [true, ["sales"]], "the booking dialog's note knows it is a salesperson that is missing");
@@ -137,4 +136,69 @@ test("the calendar's unassigned warning offers the salesperson setup only while 
   assert.match(alert, /data-event-sales-setup/);
   const panel = await readFile(new URL("../../libraries/apps/project-schedule/panel.js", import.meta.url), "utf8");
   assert.doesNotMatch(panel.slice(panel.indexOf("const requirementAlert ="), panel.indexOf("const requirementAlert =") + 400), /<ul>|<li>/);
+});
+
+let tech = "";
+test("a repair type nobody can go to says it wants a repair technician, and the team setup adds them, a crew too (GP-176)", async () => {
+  await setup();
+  await invoke(owner, "appointments.kinds.save", { kinds: [{ id: "sales" }, { id: "roof_repair" }, { id: "delivery" }] }, "kinds-176");
+  await invoke(owner, "appointments.setup.apply", { appointment_types: [{ id: "sales", reminder: true, on_my_way: true, attendees: ["sales_team"] }, { id: "roof_repair", reminder: true, on_my_way: true, attendees: ["technician"] }, { id: "delivery", reminder: false, on_my_way: false, attendees: [] }] }, "apply-176");
+  // Nobody of Production yet, by role or otherwise, so the repair is unstaffed (the fixture's people have no roles there).
+  const { readOrganizationDepartments, saveDepartmentSettings } = await import("../workforce/departments.js");
+  let catalog = await readOrganizationDepartments(ORG);
+  await saveDepartmentSettings(owner, { departments: catalog.departments.map((entry: any) => entry.id === "production" ? { ...entry, role_ids: [], group_kind_ids: [], subject_keys: [] } : entry), terminology: catalog.terminology, revision: catalog.revision, ...(catalog.revision ? {} : { legacy_token: catalog.legacy_token }) } as any);
+  const { readAppointmentCatalog, previewAppointment } = await import("../appointments/planning.js");
+  let bundle = await readAppointmentCatalog(owner) as any;
+  const repair = bundle.catalog.presets.find((preset: any) => preset.id === "roof_repair");
+  assert.deepEqual(repair.configuration.requirements.map((r: any) => [r.subject_type, r.department_id]), [["organization_user", "production"]]);
+  assert.deepEqual(bundle.unstaffed.find((entry: any) => entry.id === "roof_repair"), { id: "roof_repair", sales: false, teams: false, role: "technician", department_id: "production" }, "the type step's Add users knows who to add");
+  const preview = await previewAppointment(owner, { date: "2026-12-01", configuration: { ...repair.configuration, preset_id: "roof_repair" } } as any, { unstaffed: "allow" }) as any;
+  assert.deepEqual(preview.staffing.map((entry: any) => [entry.unstaffed, entry.role, entry.department_id]), [[true, "technician", "production"]], "the booking note offers the repair technician setup");
+
+  const args = { department_id: "production", preset_id: "roof_repair", role: "technician" };
+  const { readPublishedData } = await import("../platform/publication/providers.js"), { userPublicationContext } = await import("../platform/publication/context.js");
+  const read = async () => ((await readPublishedData(userPublicationContext(owner), { provider: "team-setup", export: "status", args, target: { scope: "organization", organizationId: ORG } } as any)) as any).value;
+  let status = await read();
+  assert.deepEqual([status.role, status.department, status.type.work, status.members, status.you], ["technician", { id: "production", label: "Production" }, ["roof_repair"], [], "owner"]);
+  assert.ok(status.people.length > 0, "every user is listed to be ticked");
+
+  const workforce = await import("../workforce/storage.js");
+  const crew = (await workforce.createResourceGroup(ORG, { name: "Repair crew", kind_id: "crew" })).id as string;
+  status = await read();
+  assert.deepEqual(status.teams.filter((entry: any) => entry.id === crew).map((entry: any) => [entry.type, entry.able]), [["resource_group", false]]);
+
+  tech = (await invoke(owner, "workforce.users.add", { name: "Tina Tech", email: "tina@example.com" }, "add-tina")).user.id;
+  await assert.rejects(() => invoke(owner, "team.setup.apply", { ...args, members: [], teams: [{ type: "resource_group", id: "nope" }] }, "team-bad"), /not a crew or outside company/);
+  status = await invoke(owner, "team.setup.apply", { ...args, members: [{ user_id: tech, service_ids: ["roof_repair"] }], teams: [{ type: "resource_group", id: crew }] }, "team-1");
+  assert.deepEqual(status.members, [{ user_id: tech, name: "Tina Tech", via: "direct", service_ids: ["roof_repair"] }]);
+  assert.equal(status.teams.find((entry: any) => entry.id === crew).able, true, "the crew can do roof repairs now");
+  catalog = await readOrganizationDepartments(ORG);
+  assert.deepEqual(catalog.departments.find((entry: any) => entry.id === "production")!.subject_keys.sort(), [`organization_user:${tech}`, `resource_group:${crew}`].sort());
+  const { capabilitiesFor } = await import("../labor/capabilities.js");
+  assert.deepEqual((await capabilitiesFor(ORG, [{ type: "resource_group", id: crew }])).get(`resource_group:${crew}`)!.service_ids, ["roof_repair"]);
+  bundle = await readAppointmentCatalog(owner);
+  assert.equal(bundle.unstaffed.some((entry: any) => entry.id === "roof_repair"), false, "someone can go to repairs now");
+  assert.deepEqual(bundle.catalog.presets.find((preset: any) => preset.id === "roof_repair").configuration.requirements.map((r: any) => r.subject_type), ["any"], "a crew able to do it can go to it");
+  const { readAppointmentSetup } = await import("../appointments/setup.js");
+  assert.deepEqual((await readAppointmentSetup(ORG)).kinds.find((entry: any) => entry.id === "roof_repair")!.attendees, ["technician", "crews"]);
+
+  // Unticked: the crew no longer does the type's work and is taken out of the department.
+  status = await invoke(owner, "team.setup.apply", { ...args, members: [{ user_id: tech, service_ids: ["roof_repair"] }], teams: [] }, "team-2");
+  assert.equal(status.teams.find((entry: any) => entry.id === crew).able, false);
+  assert.deepEqual((await capabilitiesFor(ORG, [{ type: "resource_group", id: crew }])).get(`resource_group:${crew}`)!.service_ids, []);
+});
+
+test("whoever answers that they go themselves is put in the kind's department (GP-176)", async () => {
+  await setup();
+  const { readOrganizationDepartments } = await import("../workforce/departments.js");
+  // Tina answers the setup herself.
+  const tina = person(tech);
+  await invoke(tina, "appointments.setup.apply", { appointment_types: [{ id: "sales", reminder: true, on_my_way: true, attendees: ["me"] }, { id: "roof_repair", reminder: true, on_my_way: true, attendees: ["me", "technician"] }] }, "apply-me");
+  const keys = (id: string) => (readOrganizationDepartments(ORG) as Promise<any>).then((catalog) => catalog.departments.find((entry: any) => entry.id === id).subject_keys);
+  assert.ok((await keys("sales")).includes(`organization_user:${tech}`), "doing the sales makes them a salesperson");
+  assert.ok((await keys("production")).includes(`organization_user:${tech}`), "going to repairs makes them one of Production's people");
+  assert.deepEqual((await value(tina, "sales-team-setup", "status")).salespeople.map((entry: any) => entry.user_id), [tech], "the salesperson setup has nothing left to ask");
+  const { readAppointmentCatalog } = await import("../appointments/planning.js");
+  const repair = (await readAppointmentCatalog(owner) as any).catalog.presets.find((preset: any) => preset.id === "roof_repair");
+  assert.deepEqual(repair.configuration.requirements.map((r: any) => [r.subject_type, r.department_id]), [["organization_user", "production"]], "me or a technician: someone of Production, which they are now");
 });

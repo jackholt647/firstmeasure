@@ -1100,7 +1100,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
    * here, never as its own widget, loader or inline code in this file.
    * - operations-*: the Operations workflow (its first page is as tall as it is; the workflow and the ready page fill).
    * - comms-setup (FM-491, FM-510, GP-138), appointments-setup (FM-515, GP-85), equipment-setup (GP-15),
-   *   workforce-setup (GP-28; a pay sheet calls the agent in), sales-team-setup (GP-144).
+   *   workforce-setup (GP-28; a pay sheet calls the agent in), sales-team-setup (GP-144), team-setup (GP-176, the same module for any other role).
    * - the price book setup's steps (pricebook-setup.js).
    */
   const FLOW_MODULES = {
@@ -1111,7 +1111,8 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'appointments-setup': { path: './appointments-setup.js?v=20261123-places' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
     'workforce-setup': { path: './workforce-setup.js?v=20261124-gp172' },
-    'sales-team-setup': { path: './sales-team-setup.js?v=20261123-places' },
+    'sales-team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
+    'team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     // The price book setup: one page per step, its answers the player's selections.
     'roof-types': { path: './pricebook-setup.js?v=20261123-places', fill: true, pages: false },
     'brand-cards': { path: './pricebook-setup.js?v=20261123-places', fill: true, pages: false },

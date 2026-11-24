@@ -214,7 +214,8 @@ test("several people can go to a kind: any one of them meets its one requirement
   assert.deepEqual(shape(requirementsFor(["crews"], "u1", "production")), [["resource_group", "production", 100]]);
   assert.deepEqual(requirementsFor(["crews", "subcontractors"], "u1", "production"), [], "a subcontractor is chosen when it is booked, so the planner requires nothing");
   assert.deepEqual(shape(requirementsFor(["technician", "crews"], "u1", "production")), [["any", "production", 0]], "a person or a group");
-  assert.deepEqual(shape(requirementsFor(["me", "sales_team"], "u1", "sales")), [["organization_user", "", 0]], "me is not necessarily in the department");
+  assert.deepEqual(shape(requirementsFor(["me", "sales_team"], "u1", "sales")), [["organization_user", "sales", 0]], "me is put in the department when the setup is applied (GP-176)");
+  assert.deepEqual(shape(requirementsFor(["me", "anyone"], "u1", "sales")), [["organization_user", "", 0]], "whoever is free is anyone");
   assert.deepEqual(shape(requirementsFor(["sales_team"], "u1", "sales")), [["organization_user", "sales", 0]]);
   assert.deepEqual(requirementsFor(["me"], "u1", "sales").map((r: any) => r.subject_keys), [["organization_user:u1"]]);
   assert.deepEqual(defaultAttendees("production", { sales_team: null, workforce: "crews_and_subs" }), ["crews", "subcontractors"]);
