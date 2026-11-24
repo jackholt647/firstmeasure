@@ -18,7 +18,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
       },
       "options": {
         "part": "sources"
@@ -58,7 +58,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
       },
       "options": {
         "part": "contact"
@@ -83,6 +83,48 @@
       }
     },
     {
+      "id": "leads.answering",
+      "version": 1,
+      "scope": "organization",
+      "title": {
+        "key": "gx_step_leads_answering_title",
+        "text": "Who answers the phone?"
+      },
+      "subtitle": {
+        "key": "gx_step_leads_answering_subtitle",
+        "text": "This decides whether your new lead calls follow a script."
+      },
+      "description": {
+        "key": "gx_step_leads_answering_description",
+        "text": "Who takes and makes the calls to new leads: the owner, a few people, or office or call center staff."
+      },
+      "ui": {
+        "widget": "module",
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+      },
+      "options": {
+        "part": "answering"
+      },
+      "requires": [
+        "leads.contact"
+      ],
+      "eligibility": {
+        "capabilities": [],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "satisfied": {
+        "provider": "lead-setup",
+        "export": "status",
+        "path": "/answered/answering"
+      },
+      "writes": {
+        "action": "leads.setup.save",
+        "target": "organization"
+      }
+    },
+    {
       "id": "leads.no_answer",
       "version": 1,
       "scope": "organization",
@@ -100,13 +142,13 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
       },
       "options": {
         "part": "no_answer"
       },
       "requires": [
-        "leads.contact"
+        "leads.answering"
       ],
       "eligibility": {
         "capabilities": [],
@@ -125,12 +167,54 @@
       }
     },
     {
+      "id": "leads.approach",
+      "version": 1,
+      "scope": "organization",
+      "title": {
+        "key": "gx_step_leads_approach_title",
+        "text": "How do you handle that first call?"
+      },
+      "subtitle": {
+        "key": "gx_step_leads_approach_subtitle",
+        "text": "A script says what to say and ask, in order. Or skip the script and just make sure you get what you need."
+      },
+      "description": {
+        "key": "gx_step_leads_approach_description",
+        "text": "Whether the first call to a new lead follows a call script or is a simple form of what to find out."
+      },
+      "ui": {
+        "widget": "module",
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
+      },
+      "options": {
+        "part": "approach"
+      },
+      "requires": [
+        "leads.no_answer"
+      ],
+      "eligibility": {
+        "capabilities": [],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "satisfied": {
+        "provider": "lead-setup",
+        "export": "status",
+        "path": "/answered/approach"
+      },
+      "writes": {
+        "action": "leads.setup.save",
+        "target": "organization"
+      }
+    },
+    {
       "id": "leads.questions",
       "version": 1,
       "scope": "organization",
       "title": {
-        "key": "gx_step_leads_questions_title",
-        "text": "If they do answer, what do you want to find out?"
+        "key": "gx_step_leads_questions_title_v2",
+        "text": "What do you need to find out from a new lead?"
       },
       "subtitle": {
         "key": "gx_step_leads_questions_subtitle",
@@ -142,13 +226,13 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
       },
       "options": {
         "part": "questions"
       },
       "requires": [
-        "leads.no_answer"
+        "leads.approach"
       ],
       "eligibility": {
         "capabilities": [],
@@ -184,7 +268,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
       },
       "options": {
         "part": "script"
@@ -236,7 +320,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
       },
       "options": {
         "part": "phone"
@@ -278,7 +362,7 @@
       },
       "ui": {
         "widget": "module",
-        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-9"
+        "module": "/libraries/setup-steps/leads-setup.js?v=20261123-10"
       },
       "options": {
         "part": "new_menu"
@@ -391,12 +475,12 @@
         {
           "id": "intro",
           "title": {
-            "key": "gx_fse_tour_intro_title",
-            "text": "This is your script"
+            "key": "gx_fse_tour_intro_title_v2",
+            "text": "Your call script"
           },
           "body": {
-            "key": "gx_fse_tour_intro_body",
-            "text": "Your script one step at a time, the way you'll read it on a call. A quick tour of how to change it."
+            "key": "gx_fse_tour_intro_body_v2",
+            "text": "When a new lead comes in, you call them and follow this script: what to say, what to ask, and where the lead goes after. Every answer is saved on the lead. Here's how to change it."
           },
           "targets": [],
           "placement": "center",
@@ -409,7 +493,35 @@
               "text": "Skip the script for now"
             },
             "needs": ".gxs [data-gxs=skip]:not([hidden])"
-          }
+          },
+          "cases": [
+            {
+              "targets": [
+                ".fse[data-kind=\"call\"] .fse-main"
+              ],
+              "title": {
+                "key": "gx_fse_tour_intro_title_v2",
+                "text": "Your call script"
+              },
+              "body": {
+                "key": "gx_fse_tour_intro_body_v2",
+                "text": "When a new lead comes in, you call them and follow this script: what to say, what to ask, and where the lead goes after. Every answer is saved on the lead. Here's how to change it."
+              }
+            },
+            {
+              "targets": [
+                ".fse[data-kind=\"workflow\"] .fse-main"
+              ],
+              "title": {
+                "key": "gx_fse_tour_intro_title_form",
+                "text": "Your new lead questions"
+              },
+              "body": {
+                "key": "gx_fse_tour_intro_body_form",
+                "text": "No script: talk to a new lead your way and fill this in as you go. Every answer is saved on the lead, and the buttons say where the lead goes next. Here's how to change it."
+              }
+            }
+          ]
         },
         {
           "id": "steps",
@@ -435,8 +547,8 @@
             "text": "The step you're on"
           },
           "body": {
-            "key": "gx_fse_tour_card_body",
-            "text": "Click any line to change the words. Blue pills are filled in for each lead, like their first name."
+            "key": "gx_fse_tour_card_body_v2",
+            "text": "One step of it. Lines marked SAY are read out on the call; notes are just for you. Click any line to change it. Blue pills are filled in for each lead, like their first name."
           },
           "targets": [
             ".fse-card[data-dist=\"0\"]"
@@ -503,8 +615,8 @@
             "text": "Call script or workflow"
           },
           "body": {
-            "key": "gx_fse_tour_kind_body",
-            "text": "A call script is read on a call and recorded; where it ends sets the call's result. A workflow is filled in without a call."
+            "key": "gx_fse_tour_kind_body_v2",
+            "text": "A call script is read out on a call. A workflow is filled in without reading anything: the form version. Switch any time."
           },
           "targets": [
             "[data-fse-top] .fse-seg"

@@ -21,6 +21,12 @@ export type NewLeadAnswers = {
   no_answer: Array<(typeof NO_ANSWER_ACTIONS)[number]>;
   questions: Array<{ key: string; label: string; input?: string; options?: Array<{ id: string; label: string }>; saves_to?: string }>;
   board_id?: string;
+  /**
+   * script: a call script, one question per step, with lines to say. form: no script, just what to find out, all of it
+   * on one page like a form (everything optional; the lead's phone is already known). Sole proprietors mostly want the
+   * form (who answers the phone, then how they handle the call, are asked before this).
+   */
+  style?: "script" | "form";
 };
 
 /** Questions offered by the setup, in order. A company adds its own; each is an `ask` block. */
@@ -58,7 +64,8 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
     { id: "not_a_lead", label: "Not a lead", color: "#7a271a", effects: [{ automation: "sales.markLost.v1", input: { reason: "not_a_lead" }, explainer: "Marks the lead lost: a wrong number or spam." }] }
   ];
   // One question per step (Jack, 2026-11-23): short steps read better on a call and use the height of the screen.
-  const asked = questionSteps(answers.questions, "next");
+  const form = answers.style === "form";
+  const asked = form ? formStep(answers.questions, "next") : questionSteps(answers.questions, "next");
   const firstQuestion = asked[0]?.id || "next";
   const nextStep = { id: "next", title: "What's next?", blocks: [
     { id: "say_next", kind: "say" as const, label: "", text: "Thanks, that's everything I need. The next step is to set up a time to come out and take a look. What works for you?" },
@@ -73,7 +80,7 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
       ...(answers.no_answer.includes("retry") ? [followUp("no_answer_retry", "Try the lead again", 4)] : []),
       ...(answers.no_answer.includes("email") ? [email("no_answer_email", "Email them", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL)] : [])
     ];
-    return {
+    return asForm(form, {
       name: "New lead call", description: "The first call to a new lead: did they answer, what you ask, and where the lead goes next.", icon: "fa-phone-volume", color: "#2563eb",
       kind: "call", audience: "staff", start: "dial", outcomes,
       steps: [
@@ -95,8 +102,8 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
         ], next: null }
       ],
       entry: { new_menu: { enabled: false, label: "Lead", icon: "fa-user-plus", role_ids: [], sort_order: 0 } },
-      metadata: { created_from: "leads.setup", contact: answers.contact, no_answer: answers.no_answer }
-    } as FlowDefinition;
+      metadata: { created_from: "leads.setup", contact: answers.contact, no_answer: answers.no_answer, style: form ? "form" : "script" }
+    } as FlowDefinition);
   }
   const first = answers.contact === "text" ? sms("first_text", "Text the lead", DEFAULT_FIRST_TEXT) : email("first_email", "Email the lead", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL.replace("We tried to call you and would love", "We'd love"));
   return {
@@ -158,5 +165,26 @@ export function questionSteps(questions: NewLeadAnswers["questions"], then: stri
     next: index < questions.length - 1 ? `ask_${questions[index + 1]!.key}` : then
   }));
 }
+
+/** All the questions on one page, none required: the form a person fills in while (or after) they talk. */
+export function formStep(questions: NewLeadAnswers["questions"], then: string) {
+  if (!questions.length) return [];
+  return [{ id: "details", title: "What you need from them",
+    blocks: questions.map((question, index) => ({ id: `q_${index + 1}`, kind: "ask" as const, key: question.key, label: question.label, input: (question.input || "text") as never,
+      options: question.options || [], required: false, placeholder: "", ...(question.saves_to ? { saves_to: question.saves_to } : {}) })),
+    next: then }];
+}
+
+/**
+ * The form version of the call: no script. A workflow named for what it is, with nothing to read out: the greeting
+ * goes (straight from "They answered" to the questions) and lines to say become notes for the person.
+ */
+function asForm(form: boolean, flow: FlowDefinition): FlowDefinition {
+  if (!form) return flow;
+  const steps = flow.steps.filter((step) => step.id !== "greet").map((step) => ({ ...step,
+    blocks: step.blocks.map((block) => block.kind === "say" ? { ...block, kind: "note" as const, text: "Set up the next step with them: a time to come out and take a look." } : block.kind === "choice" ? { ...block, options: block.options.map((option) => option.to === "greet" ? { ...option, to: steps0(flow) } : option) } : block) }));
+  return { ...flow, name: "New lead questions", description: "What you find out from a new lead, and where the lead goes next.", icon: "fa-clipboard-list", kind: "workflow", steps } as FlowDefinition;
+}
+const steps0 = (flow: FlowDefinition) => flow.steps.find((step) => step.id === "greet")?.next as string || "next";
 
 export const asJson = (flow: FlowDefinition) => flow as unknown as JsonObject;

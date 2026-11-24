@@ -90,6 +90,8 @@ export function mount(el, ctx){
   function answer(){
     if (part === 'sources') return { part, sources: array(state.sources) };
     if (part === 'contact') return { part, method: clean(state.method) };
+    if (part === 'answering') return { part, who: clean(state.who) };
+    if (part === 'approach') return { part, style: clean(state.style) };
     if (part === 'phone') return { part, choice: clean(state.choice) || 'later' };
     if (part === 'no_answer') return { part, actions: array(state.actions) };
     if (part === 'questions') return { part, questions: array(state.questions).filter((entry) => entry.on !== false).map(({ on: _on, ...entry }) => entry) };
@@ -124,6 +126,17 @@ export function mount(el, ctx){
         ['email', 'fa-envelope', 'contact_email', 'We email them', 'contact_email_hint', 'An email first.'],
         ['none', 'fa-folder-open', 'contact_board', 'Straight onto our board', 'contact_board_hint', 'No script. New leads go on your board with your other jobs.']
       ], state.method)}</div>`;
+    } else if (part === 'answering') {
+      el.innerHTML = `<div class="gxl">${choices('who', [
+        ['me', 'fa-user', 'who_me', 'Just me', 'who_me_hint', 'I take the calls myself, between everything else.'],
+        ['team', 'fa-users', 'who_team', 'A few of us', 'who_team_hint', 'Whoever is free picks up.'],
+        ['office', 'fa-headset', 'who_office', 'Office or call center staff', 'who_office_hint', 'People whose job is answering and calling leads.']
+      ], state.who)}</div>`;
+    } else if (part === 'approach') {
+      el.innerHTML = `<div class="gxl">${choices('style', [
+        ['script', 'fa-scroll', 'style_script', 'We follow a script', 'style_script_hint', 'What to say, what to ask and in what order, the same way every time. Good when several people make the calls.'],
+        ['form', 'fa-clipboard-list', 'style_form', 'We just make sure we get what we need', 'style_form_hint', 'No script: talk to them your way, and fill in what you learn as you go.']
+      ], state.style)}</div>`;
     } else if (part === 'no_answer') {
       el.innerHTML = `<div class="gxl"><p class="gxl-lead">${T('no_answer_lead', 'Pick any of them. We’ll put them in your call script, with the words we send.')}</p>${choices('action', [
         ['text', 'fa-comment-sms', 'na_text', 'Send them a text', 'na_text_hint', '“We tried calling. When’s a good time to talk?”'],
@@ -191,6 +204,7 @@ export function mount(el, ctx){
       // The editor is the whole step: it fills the sheet, its controls sit in the step's title row, Back and Continue
       // float over it. The script is kept as a saved draft (unpublished until Continue) so the assistant can edit it too.
       ctx.setWide?.(true);
+      if (object(state.definition).kind !== 'call') ctx.setTitle?.(L('gx_leads_questions_title', 'New lead questions'));
       const pane = el.closest('.gxs-step');
       pane?.setAttribute('data-fill', ''); pane?.setAttribute('data-float-foot', '');
       el.style.cssText = 'flex:1 1 auto;min-height:0;display:flex;flex-direction:column';
@@ -273,6 +287,9 @@ export function mount(el, ctx){
     const answers = object(status.answers);
     if (part === 'sources') state.sources = Array.isArray(given.sources) ? given.sources : array(answers.sources).length ? answers.sources : ['phone', 'website'];
     if (part === 'contact') state.method = clean(given.method) || clean(answers.contact) || 'call';
+    if (part === 'answering') state.who = clean(given.who) || clean(answers.answering) || '';
+    // A sole proprietor is pointed at the form; anyone with people on the phone at the script.
+    if (part === 'approach') state.style = clean(given.style) || clean(answers.approach) || (clean(answers.answering) === 'me' ? 'form' : clean(answers.answering) ? 'script' : '');
     if (part === 'phone') state.choice = clean(given.choice) || clean(answers.phone_choice) || '';
     if (part === 'no_answer') state.actions = Array.isArray(given.actions) ? given.actions : Array.isArray(answers.no_answer) ? answers.no_answer : ['text', 'retry'];
     if (part === 'questions') {
@@ -291,6 +308,13 @@ export function mount(el, ctx){
   }
 
   const onClick = (event) => {
+    const one = event.target.closest('[data-who],[data-style]');
+    if (one) {
+      const key = one.dataset.who ? 'who' : 'style';
+      state[key] = one.dataset[key];
+      el.querySelectorAll(`[data-${key}]`).forEach((button) => { const on = button === one; button.setAttribute('aria-pressed', String(on)); button.setAttribute('aria-checked', String(on)); });
+      return report();
+    }
     const phonePick = event.target.closest('[data-phone]');
     if (phonePick) {
       state.choice = phonePick.dataset.phone;
@@ -355,6 +379,8 @@ export function mount(el, ctx){
     summary: () => '',
     valid: () => {
       if (part === 'contact') return !!clean(state.method);
+      if (part === 'answering') return !!clean(state.who);
+      if (part === 'approach') return !!clean(state.style);
       if (part === 'phone') return !!clean(state.choice);
       if (part === 'new_menu') return array(state.items).some((entry) => entry.on);
       return true;
