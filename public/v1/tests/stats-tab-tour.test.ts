@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -39,7 +40,7 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
   assert.deepEqual(tour.eligibility.capabilities, ["apps.stats"]);
   assert.deepEqual(tour.triggers.map((trigger: any) => [trigger.kind, trigger.tab, trigger.once]), [["tab_opened", TAB, true]]);
   const steps = tour.steps as any[];
-  assert.deepEqual(steps.map((step) => step.id), ["intro", "views", "period", "assistant", "outro"]);
+  assert.deepEqual(steps.map((step) => step.id), ["intro", "views", "period", "pen", "tray", "toggle", "try"]);
   assert.deepEqual(steps[0].targets, []);
   for (const step of steps) {
     for (const field of ["title", "body"]) {
@@ -54,10 +55,31 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
     }
   }
   assert.match(steps.find((step) => step.id === "views").body.text, /preset/);
-  assert.match(steps.find((step) => step.id === "assistant").body.text, /assistant/i);
-  assert.match(steps.at(-1).body.text, /Show me around Stats/, "the outro names the dropdown's replay");
+  // GP-191: the assistant tray, what it does and how it opens and closes, then a last step that waits for a question.
+  assert.deepEqual(steps.find((step) => step.id === "tray").targets, ['[data-st="chat"]']);
+  assert.match(steps.find((step) => step.id === "tray").body.text, /assistant/i);
+  assert.match(steps.find((step) => step.id === "toggle").body.text, /opens and closes/);
+  const last = steps.at(-1);
+  assert.deepEqual([last.id, last.advance, last.targets[0]], ["try", "click", '[data-st="chat-send"]'], "Try it out ends when the person sends a question");
+  assert.ok(steps.some((step) => /Show me around Stats/.test(step.body.text)), "a step names the dropdown's replay");
   assert.ok(source.includes("Show me around Stats"));
   assert.ok(tabFaqs(TAB)!.questions.some((question) => question.action === "play" && question.experience === TOUR));
+});
+
+test("the Stats assistant wears the FirstMate assistant's look and starts open", () => {
+  // GP-191: one stylesheet for every assistant: the chat is drawn with the FirstMate assistant's fma- classes.
+  assert.match(source, /PlatformAssistant\?\.injectStyles\?\.\(\)/);
+  for (const cls of ["fma-head", "fma-msgs", "fma-msg user", "fma-msg assistant", "fma-welcome", "fma-suggest", "fma-composer", "fma-compose-shell", "fma-send"]) assert.ok(source.includes(cls), `${cls} is drawn`);
+  assert.equal(/class="st-msg[ "]|\.st-msg\{|st-composer textarea\{/.test(source), false, "no chat look of its own");
+  const assistant = readFileSync(new URL("../../libraries/platform-assistant/platform-assistant.js", import.meta.url), "utf8");
+  assert.match(assistant, /injectStyles: injectCss/, "the assistant shares its stylesheet");
+  // Every way of asking (Enter, a sample, a tab question) presses Send, which the tour's last step waits on.
+  assert.match(source, /event\.key === 'Enter' && !event\.shiftKey\) \{\s*event\.preventDefault\(\);\s*send\?\.click\(\);/);
+  assert.match(source, /function askSample[\s\S]{0,300}\[data-c="send"\]'\)\?\.click\(\)/);
+  assert.match(source, /data-c="send" data-st="chat-send"/);
+  // Open until closed, and opened for the tour.
+  assert.match(source, /chatOpen: localStorage\.getItem\('fm_stats_chat'\) !== '0'/);
+  assert.match(source, /'fm:guides:playing'/);
 });
 
 test("a fresh organization's people get the Stats tour where Stats is on, and not where it is off", async () => {

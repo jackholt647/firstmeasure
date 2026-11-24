@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "stats.tab_tutorial",
-  "revision": 1,
-  "sha256": "13b486f697b056684916b04a1528764a5343ac6322864711e0055ee8a7d87a75",
+  "revision": 3,
+  "sha256": "49f99ea97088bc2512104832024c018ee0b8666600b5b9741f1d0628ed281242",
   "title": "Stats tour",
-  "updated_at": "2026-11-20T01:44:25.732Z",
+  "updated_at": "2026-11-24T07:24:04.151Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "stats.tab_tutorial",
@@ -90,14 +90,48 @@
         "wait_ms": 1500
       },
       {
-        "id": "assistant",
+        "id": "pen",
         "title": {
-          "key": "gx_st_assistant_title",
-          "text": "Ask for any stats page"
+          "key": "gx_st_outro_title",
+          "text": "Make it yours"
         },
         "body": {
-          "key": "gx_st_assistant_body",
-          "text": "Tell the assistant what you want to see, like “revenue by salesperson this quarter”, and it builds the page for you."
+          "key": "gx_st_pen_body",
+          "text": "The pen renames a view or changes its icon and colour."
+        },
+        "targets": [
+          "[data-st=\"edit-view\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "tray",
+        "title": {
+          "key": "gx_st_tray_title",
+          "text": "Your stats assistant"
+        },
+        "body": {
+          "key": "gx_st_tray_body",
+          "text": "This tray is your stats assistant. Ask it about your numbers and it answers, draws charts and builds views for you."
+        },
+        "targets": [
+          "[data-st=\"chat\"]"
+        ],
+        "placement": "left",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "toggle",
+        "title": {
+          "key": "gx_st_toggle_title",
+          "text": "Open and close it"
+        },
+        "body": {
+          "key": "gx_st_toggle_body",
+          "text": "This button opens and closes the assistant tray. To see this tour again, choose “Show me around Stats” in the views list."
         },
         "targets": [
           "[data-st=\"chat-toggle\"]"
@@ -107,20 +141,21 @@
         "wait_ms": 1500
       },
       {
-        "id": "outro",
+        "id": "try",
         "title": {
-          "key": "gx_st_outro_title",
-          "text": "Make it yours"
+          "key": "gx_st_try_title",
+          "text": "Try it out"
         },
         "body": {
-          "key": "gx_st_outro_body",
-          "text": "The pen renames a view or changes its icon and colour. To see this again, choose “Show me around Stats” in the views list."
+          "key": "gx_st_try_body",
+          "text": "Describe a stat you want to see, like “revenue by salesperson this quarter”, and the assistant builds it for you."
         },
         "targets": [
-          "[data-st=\"edit-view\"]"
+          "[data-st=\"chat-send\"]",
+          "[data-st=\"chat\"]"
         ],
-        "placement": "auto",
-        "advance": "next",
+        "placement": "top",
+        "advance": "click",
         "wait_ms": 1500
       }
     ],
