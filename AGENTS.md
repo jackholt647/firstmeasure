@@ -655,6 +655,26 @@ connections per site across all tabs, and each extra stream silently starves
 ordinary requests. Run `tests/realtime-single-stream.test.ts` and
 `tests/view-presence-client.test.mjs` for changes here.
 
+## App Studio: an organization's own apps
+
+Read [App Studio](docs/architecture/app-studio.md) before changing `public/v1/app-studio/`,
+`public/libraries/app-host/`, `public/libraries/apps/app-studio/`, `public/app-kit/`, or the `app` caller in the
+publication layer. A custom app is an organization's own code. It **always acts as the person using it**, never as
+whoever wrote or published it, and only through operations its manifest declares: the gateway
+(`app-studio/gateway.ts`) and `authorizePublication` both refuse anything else, and publishing is refused for
+anything the publisher could not do themselves. Never give an app, the assistant or an outside agent a way around
+that: no route that takes an app's word for who it is, no tool that publishes, shares an app or gives a permission,
+and no reading of app code or app data outside its organization. App code runs only in the sandboxed frame
+`libraries/app-host` creates (no `allow-same-origin`, a policy with no network); never mount custom code in the
+portal page, add `allow-same-origin`, or loosen `shell.html`'s policy. A permission given in one app
+(`app_studio_grants`) is off until given, only by someone who holds it, and never widens anything outside that app.
+The kit (`public/app-kit/v<N>/`) is what apps run on: a frozen version never changes (copy it to the next number;
+`node tools/app-kit/freeze.mjs`), FirstMate's own libraries are never loaded into a frame, and the kit's documents
+are the only description of FirstMate a model gets besides the live catalog, so keep them exact. Published apps join
+App experience through `registerOrganizationAppSource`; do not add them to `appDefinitions()`. Run
+`tests/app-studio.test.ts`, `tests/app-host-browser.test.ts`, `tests/app-studio-browser.test.ts`,
+`tests/app-studio-stress.test.ts` and `tests/app-kit.test.mjs` for changes here.
+
 ## Dev console
 
 Read [dev console](docs/architecture/dev-console.md) before adding a development

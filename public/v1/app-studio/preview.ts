@@ -151,14 +151,12 @@ export async function previewApp(auth: PlatformAuthContext, appId: string, input
     });
     page.on("pageerror", (error) => consoleLines.push({ level: "error", message: `preview page: ${error.message}`.slice(0, 600) }));
     await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
-    await page.evaluate(([app, surface, project, contact]) => {
-      const host = (window as unknown as { FirstMateAppHost: { mount: (node: Element | null, options: Record<string, unknown>) => unknown } }).FirstMateAppHost;
-      host.mount(document.getElementById("panel"), { appId: app, surface, channel: "development", banner: false, projectId: project, contactId: contact,
-        onLog: (entry: { level: string; message: string; line?: number }) => (window as unknown as { fmLogs: unknown[] }).fmLogs.push(entry),
-        onState: (state: string) => { (window as unknown as { fmState: string }).fmState = state; } });
-    }, [appId, options.surface, options.project_id || (options.surface === "project_view" ? "preview_project" : ""), options.contact_id || (options.surface === "contact_view" ? "preview_contact" : "")] as const);
-    await page.waitForFunction(() => ["running", "failed", "unbuilt"].includes((window as unknown as { fmState: string }).fmState), undefined, { timeout: 15000 }).catch(() => undefined);
-    const state = await page.evaluate(() => (window as unknown as { fmState: string }).fmState);
+    // Scripts for the page are passed as text: a function compiled here can carry helpers the page does not have.
+    const mountOptions = JSON.stringify({ appId, surface: options.surface, channel: "development", banner: false,
+      projectId: options.project_id || (options.surface === "project_view" ? "preview_project" : ""), contactId: options.contact_id || (options.surface === "contact_view" ? "preview_contact" : "") });
+    await page.evaluate(`window.FirstMateAppHost.mount(document.getElementById("panel"), Object.assign(${mountOptions}, { onLog: function (entry) { window.fmLogs.push(entry); }, onState: function (state) { window.fmState = state; } })); undefined`);
+    await page.waitForFunction(`["running", "failed", "unbuilt"].includes(window.fmState)`, undefined, { timeout: 15000 }).catch(() => undefined);
+    const state = String(await page.evaluate("window.fmState"));
     const frame = page.frameLocator("iframe[data-fm-app]");
     await page.waitForTimeout(350);
     if (state === "running") {
@@ -180,7 +178,7 @@ export async function previewApp(auth: PlatformAuthContext, appId: string, input
       }
       if (options.steps.length) await page.waitForTimeout(300);
     }
-    const logs = await page.evaluate(() => (window as unknown as { fmLogs: { level: string; message: string; line?: number }[] }).fmLogs);
+    const logs = await page.evaluate("window.fmLogs") as { level: string; message: string; line?: number }[];
     for (const entry of logs.slice(0, 60)) consoleLines.push({ level: entry.level, message: String(entry.message).slice(0, 600), ...(entry.line ? { line: entry.line } : {}) });
     const words = state === "running" ? await frame.locator("body").innerText({ timeout: 3000 }).catch(() => "") : await page.locator(".fm-app-host-note").innerText().catch(() => "");
     const picture = await page.screenshot({ type: "jpeg", quality: 72 });

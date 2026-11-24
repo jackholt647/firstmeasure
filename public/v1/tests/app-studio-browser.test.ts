@@ -256,3 +256,39 @@ test("someone builds an app in App Studio: set it up, the assistant writes it, t
   assert.deepEqual(errors, [], "no page errors");
   await page.close();
 });
+
+test("a server preview shows an agent what it built, and changes nothing", async () => {
+  // The app the first test left: a job board whose card reads "Edited by an outside agent".
+  const call = (method: string, url: string, payload?: unknown) => server.inject({ method: method as "GET", url, headers: { cookie: COOKIE, "x-platform-csrf": CSRF }, ...(payload === undefined ? {} : { payload: payload as object }) });
+  const appId = (await call("GET", `/v1/app-studio/organizations/${ORG}/studio`)).json().apps[0].id as string;
+  const base = `/v1/app-studio/organizations/${ORG}/apps/${appId}`;
+  // Give it something to click, and an action it would run.
+  const head = (await call("GET", base)).json().app.head_commit_id;
+  const source = `import { fm, ui } from "firstmate";
+export default function start({ root }) {
+  const out = ui.el("p", { id: "out", text: "Not saved" });
+  root.append(ui.page({ title: "Job board", body: [out, ui.button({ label: "Save a note", primary: true, onClick: async () => { await fm.storage.set("note", "kept"); out.textContent = "Saved: " + (await fm.storage.get("note", { fallback: "nothing" })); } })] }));
+  console.error("a problem the builder should see");
+}
+`;
+  assert.equal((await call("POST", `${base}/commits`, { expected_head: head, changes: [{ path: "src/main.js", content: source }] })).statusCode, 201);
+  const answer = (await call("POST", `${base}/previews`, { surface: "portal_tab", steps: [{ expect_text: "Not saved" }, { click: "text=Save a note" }, { wait: 300 }, { expect_text: "Saved: nothing" }, { expect_visible: "#missing" }] })).json();
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 400));
+  const preview = answer.preview;
+  assert.equal(preview.started, true);
+  assert.match(preview.text, /Job board/);
+  assert.deepEqual(preview.steps.map((step: { ok: boolean }) => step.ok), [true, true, true, true, false], "steps report what happened, including the one that did not");
+  assert.ok(preview.console.some((line: { level: string; message: string }) => line.level === "error" && line.message.includes("a problem the builder should see")), "what the app logged comes back");
+  assert.deepEqual(preview.requests.map((request: { op: string; result: string }) => `${request.op}:${request.result}`), ["storage.set:dry run", "storage.get:ok"], "the write was a dry run, so the read after it finds nothing");
+  assert.equal(preview.ok, false, "a console error or a failed step makes the preview not ok");
+  const kept = (await call("GET", `${base}/previews/${preview.id}`)).json().preview;
+  assert.match(kept.image, /^data:image\/jpeg;base64,\/9j\//, "the picture is kept for the conversation to show");
+  // Nothing was stored for real.
+  const read = (await call("GET", `/v1/app-studio/organizations/${ORG}/runtime/${appId}/read?channel=development&q=${Buffer.from(JSON.stringify({ op: "storage.get", scope: "user", key: "note" })).toString("base64url")}`)).json();
+  assert.equal(read.result.found, false);
+  // The same through an outside agent's key: the picture comes back as an image the agent can look at.
+  const key = (await call("POST", `${base}/keys`, { name: "Preview agent" })).json().key as string;
+  const viaMcp = (await server.inject({ method: "POST", url: "/v1/app-studio/remote/mcp", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, payload: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "preview_app", arguments: { device: "phone" } } } })).json();
+  assert.deepEqual(viaMcp.result.content.map((part: { type: string }) => part.type), ["text", "image"]);
+  assert.equal(JSON.parse(viaMcp.result.content[0].text).size, "390x780");
+});

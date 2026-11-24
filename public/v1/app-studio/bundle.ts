@@ -206,17 +206,26 @@ export async function buildApp(files: BuildFile[]): Promise<BuildResult> {
     if (!isScriptPath(id)) { diagnostics.push({ severity: "error", file: id, code: "import_type", message: `${id} cannot be imported as code.` }); compiled.set(id, { code: "", imports: {} }); continue; }
     lintScript(id, file.content, diagnostics);
     const imports: Record<string, string> = {};
-    const info = ts.preProcessFile(file.content, true, true);
+    // The compiler is a recursive parser: code nested thousands deep can overflow it. That is a problem with the file, not the server.
+    let info: ReturnType<TypeScript["preProcessFile"]>;
+    let output: ReturnType<TypeScript["transpileModule"]>;
+    try {
+      info = ts.preProcessFile(file.content, true, true);
+      output = ts.transpileModule(file.content, {
+        fileName: id, reportDiagnostics: true,
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, allowJs: true, esModuleInterop: true, isolatedModules: true, removeComments: false, sourceMap: true, newLine: ts.NewLineKind.LineFeed }
+      });
+    } catch {
+      diagnostics.push({ severity: "error", file: id, code: "syntax", message: "This file could not be compiled: it is nested too deeply. Break the expression into smaller parts." });
+      compiled.set(id, { code: "", imports: {} });
+      continue;
+    }
     for (const reference of info.importedFiles) {
       const resolved = resolveImport(id, reference.fileName, byPath);
       if ("error" in resolved) { diagnostics.push({ severity: "error", file: id, line: lineAt(file.content, reference.pos), code: "import_unresolved", message: resolved.error }); continue; }
       imports[reference.fileName] = resolved.id;
       if (resolved.id !== KIT_MODULE) queue.push(resolved.id);
     }
-    const output = ts.transpileModule(file.content, {
-      fileName: id, reportDiagnostics: true,
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, allowJs: true, esModuleInterop: true, isolatedModules: true, removeComments: false, sourceMap: true, newLine: ts.NewLineKind.LineFeed }
-    });
     const reported = new Set<number>();
     for (const diagnostic of output.diagnostics || []) {
       if (diagnostic.category !== ts.DiagnosticCategory.Error) continue;
