@@ -364,9 +364,14 @@
     const control = {}, stop = () => control.end?.();
     signal?.addEventListener?.('abort', stop, { once:true });
     state.current = { experience, control }; state.playing = experience.id;
+    // A setup sheet carries on in the parent's place (`continues`, GP-173); anything else (a tour) has the parent's
+    // sheet go now, as it plays over the page.
+    const continues = childOptions.continues && typeof childOptions.continues === 'object' ? childOptions.continues : null;
+    const carries = !!continues && (experience.kind === 'modal' || experience.kind === 'agentic');
+    if (continues && !carries) { try { continues.take?.(); } catch (_) {} }
     try {
       track(experience, replay?'replay':'exposure'); if(!replay)track(experience, 'start');
-      const outcome = await player({ experience, api, track:(type, extra)=>track(experience,type,extra), where, L, esc, reducedMotion, options:{ nested:true,replay,...(childOptions.selections?{selections:childOptions.selections}:{}),...(childOptions.start?{start:childOptions.start}:{}),...(childOptions.container?{container:childOptions.container,signal:childOptions.signal}:{}) }, control, playChild });
+      const outcome = await player({ experience, api, track:(type, extra)=>track(experience,type,extra), where, L, esc, reducedMotion, options:{ nested:true,replay,...(childOptions.selections?{selections:childOptions.selections}:{}),...(childOptions.start?{start:childOptions.start}:{}),...(childOptions.container?{container:childOptions.container,signal:childOptions.signal}:{}),...(carries?{continues}:{}) }, control, playChild });
       if (['completed','dismissed'].includes(outcome?.status)) markFinished(experience.id,outcome.status);
       return outcome || { status:'ended' };
     } finally {
