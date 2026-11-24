@@ -7,7 +7,7 @@ import { evaluateConditions } from "../work/conditions.js";
 import { createHash } from "node:crypto";
 import { appendAgentMessage, listAgentMessages } from "../agents/storage.js";
 import { chooseVariant, regionForState, sizeTierFor, unitIdFor, type ChooserContext } from "./chooser.js";
-import { EVENT_TYPES, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
+import { EVENT_TYPES, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
 import { experience, guidedSource, listExperiences, tabFaqs } from "./registry.js";
 import { lastEvent, listProgress, readProgress, recordEvent, wasExposed, writeProgress, type Progress } from "./store.js";
 import { ensureGuidedSources } from "./sources.js";
@@ -196,7 +196,7 @@ async function resolve(definition: ExperienceDefinition, ctx: PlatformAuthContex
     tab: definition.tab || "", replayable: definition.replayable, variant: { id: variant.id, bucket, unit },
     triggers: armed, steps: withRequired,
     completion: { action: definition.completion.action ? { id: definition.completion.action.id, target: definition.completion.action.target, input: definition.completion.action.input || {} } : null, screen: definition.completion.screen, say: definition.completion.say, then: definition.completion.then },
-    progress: progress ? { status: progress.status, step_id: progress.step_id, data: progress.data, variant_id: progress.variant_id, finished_at: progress.finished_at } : null
+    progress: progress ? { status: progress.status, step_id: progress.step_id, data: progress.data, variant_id: progress.variant_id, finished_at: progress.finished_at, ...(progress.status === "started" && progress.place ? { place: progress.place } : {}) } : null
   };
 }
 export type ResolvedExperience = NonNullable<Awaited<ReturnType<typeof resolve>>>;
@@ -306,6 +306,10 @@ export async function recordGuidedEvent(ctx: PlatformAuthContext, experienceId: 
   // A setup step it requires (directly or through another) is part of it too: those steps are injected when resolved.
   if (stepId && !own && !requiredClosure(definition).has(stepId)) throw badRequest("guided_step_unknown", "That step is not part of this experience.");
   const data = body.selections === undefined ? undefined : selectionsSchema.parse(body.selections);
+  // Where the setup is inside the step on screen (GP-203): sent with a step view and whenever its page changes (`place`);
+  // null forgets it. It is reopened there after a reload.
+  const place = body.place === undefined ? undefined : body.place === null ? null : { ...placeSchema.parse(body.place), step: stepId };
+  if (place && !stepId) throw badRequest("guided_place_step", "A setup's place names its step.");
   const properties = object(body.properties);
   if (JSON.stringify(properties).length > 2000) throw badRequest("guided_event_properties", "Event properties are limited to 2 KB.");
   const subject = subjectFor(definition, ctx), base = { experience_version: definition.version, variant_id: choice.variant.id, bucket: choice.bucket };
@@ -315,7 +319,12 @@ export async function recordGuidedEvent(ctx: PlatformAuthContext, experienceId: 
     if (await wasExposed(ctx.orgId, definition.id, choice.unit)) return { progress: await readProgress(ctx.orgId, subject, definition.id), recorded: false };
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started" });
   } else if (type === "start" || type === "replay") progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started", restart: true, step_id: stepId });
-  else if (type === "step_view" || type === "step_done" || type === "step_skip" || type === "back") progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, step_id: stepId, ...(data ? { data } : {}) });
+  else if (type === "step_view" || type === "step_done" || type === "step_skip" || type === "back") progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, step_id: stepId, ...(data ? { data } : {}), ...(place !== undefined ? { place } : {}) });
+  else if (type === "place") {
+    // A page change inside a step: progress only, no event row (it is not a step view).
+    if (place === undefined) throw badRequest("guided_place_missing", "Say where the setup is.");
+    return { progress: await writeProgress(ctx.orgId, subject, definition.id, { ...base, step_id: stepId, place }), recorded: false };
+  }
   else if (type === "defer") {
     // A skip where the experience's trigger says "later": it stays to do, and the session it was put off in is kept (deferral).
     if (!defersSkip(definition)) throw badRequest("guided_defer_unavailable", "This guided experience cannot be put off for later.");

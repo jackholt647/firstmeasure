@@ -18,7 +18,7 @@
 // GP-177: each kind also asks how it is booked: by the hour (at an exact time, or within an arrival window of a length
 // that starts at the kind's own, 4 hours for a repair) or by the day (how many days one takes). The answers start from
 // how its type is booked now (appointment-setup.status `timing`), so a change made in Settings is what it shows.
-import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261124-gp189';
+import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261124-gp203';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();

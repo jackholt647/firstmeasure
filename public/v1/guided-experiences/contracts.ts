@@ -294,7 +294,7 @@ export const faqSchema = z.object({
 }).strict();
 export type TabFaqs = z.infer<typeof faqSchema>;
 
-export const EVENT_TYPES = ["exposure", "start", "step_view", "step_done", "step_skip", "back", "dismiss", "complete", "replay", "question", "faq", "defer"] as const;
+export const EVENT_TYPES = ["exposure", "start", "step_view", "step_done", "step_skip", "back", "dismiss", "complete", "replay", "question", "faq", "defer", "place"] as const;
 export type GuidedEventType = (typeof EVENT_TYPES)[number];
 export const STATUSES = ["started", "completed", "dismissed"] as const;
 export type GuidedStatus = (typeof STATUSES)[number];
@@ -304,4 +304,13 @@ export const selectionsSchema = z.record(z.unknown()).superRefine((value, contex
   const text = JSON.stringify(value);
   if (text.length > 16384) context.addIssue({ code: z.ZodIssueCode.custom, message: "Selections are limited to 16 KB." });
   if (/[<>]|data:/i.test(text)) context.addIssue({ code: z.ZodIssueCode.custom, message: "Selections are plain values." });
+});
+/**
+ * Where a setup is inside a step (GP-203): the step module's `ctx.place.keep` snapshot, plain and small. A page name and
+ * what is needed to draw it again; never markup, files or credentials. Saved with progress, handed back after a reload.
+ */
+export const placeSchema = z.record(z.unknown()).superRefine((value, context) => {
+  const text = JSON.stringify(value);
+  if (text.length > 4096) context.addIssue({ code: z.ZodIssueCode.custom, message: "A setup's place is limited to 4 KB." });
+  if (/[<>]|data:/i.test(text)) context.addIssue({ code: z.ZodIssueCode.custom, message: "A setup's place is plain values." });
 });
