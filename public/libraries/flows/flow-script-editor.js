@@ -31,7 +31,7 @@
   const slug = (value) => clean(value).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 
   // What a person reads and types in place of templates: [first name] stands for {{contact.first_name}}.
-  const TOKENS = [['{{contact.first_name}}', 'first name'], ['{{contact.name}}', 'name'], ['{{contact.phone}}', 'phone'], ['{{contact.email}}', 'email'], ['{{user.first_name}}', 'your name'], ['{{organization.name}}', 'company name']];
+  const TOKENS = [['{{project.contacts.0.email}}', "lead's email"], ['{{project.contacts.0.phone}}', "lead's phone"], ['{{contact.first_name}}', 'first name'], ['{{contact.name}}', 'name'], ['{{contact.phone}}', 'phone'], ['{{contact.email}}', 'email'], ['{{user.first_name}}', 'your name'], ['{{organization.name}}', 'company name']];
   const friendly = (value) => TOKENS.reduce((out, [template, word]) => out.split(template).join(`[${word}]`), String(value ?? '')).replace(/\{\{\s*answers\.([a-z0-9_]+)\s*\}\}/g, '[$1]');
   const templated = (value, keys) => {
     let out = TOKENS.reduce((text, [template, word]) => text.split(`[${word}]`).join(template), String(value ?? ''));
@@ -495,7 +495,7 @@
           : `<div class="fse-picks">${list.map((entry) => `<button type="button" class="fse-pick" data-pick="${esc(entry.id)}" title="${esc(entry.description || '')}"><i class="fas ${ACTION_ICON[entry.id] || 'fa-bolt'}"></i>${esc(entry.title || entry.id)}</button>`).join('')}</div>`}`;
       } else if (block?.kind === 'action') {
         const meta = (actions || []).find((entry) => entry.id === block.automation);
-        const props = Object.entries(object(object(meta?.input_schema).properties)).filter(([key, prop]) => key !== 'text' && ['string', 'number', 'integer'].some((type) => [].concat(object(prop).type).includes(type)));
+        const props = Object.entries(object(object(meta?.input_schema).properties)).filter(([key, prop]) => !['text', 'html', 'recipients', 'metadata'].includes(key) && ['string', 'number', 'integer'].some((type) => [].concat(object(prop).type).includes(type)));
         const field = ([key, prop]) => `<label>${esc(object(prop).title || key)}<input data-input-key="${esc(key)}" value="${esc(friendly(object(block.input)[key] ?? ''))}" placeholder="${esc(object(prop).description || '')}"></label>`;
         box.innerHTML = `${head(meta?.title || L('action', 'Happens when they continue'))}<label>${esc(L('label', 'Label'))}<input data-f="label" value="${esc(block.label)}"></label>${props.slice(0, 6).map(field).join('')}${object(block.input).text !== undefined ? `<span class="fse-chip">${esc(L('words_in_card', 'Change the words in the step.'))}</span>` : ''}${del(L('delete_action', 'Remove this'))}`;
         if (!actions) loadActions().then(() => { if (selected?.block === block.id) drawBox(); });
