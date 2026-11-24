@@ -63,7 +63,7 @@
 
   const css = `
     .gxs,.gxs *,.gxs *::before,.gxs *::after{box-sizing:border-box}
-    .gxs [hidden]{display:none!important}
+    .gxs [hidden],.gxs[hidden]{display:none!important}
     .gxs-settled .gxs-card,.gxs-settled .gxs-rule{animation:none}
     .gxs{position:fixed;inset:0;z-index:2147483250;display:grid;place-items:center;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#101828}
     /* One scroller (FirstMateGuides.holdPage): the page under the sheet is held still, the sheet is the visible screen
@@ -233,6 +233,9 @@
        no scrim, no shadow, as large as the container, on a phone too. The container is positioned. */
     .gxs.gxs-embedded{position:absolute;inset:0;z-index:5;display:block}
     .gxs.gxs-embedded[data-kind] .gxs-sheet,.gxs.gxs-embedded.gxs-wide .gxs-sheet{width:100%;height:100%;min-height:0;border-radius:0;box-shadow:none;animation:gxsFade .25s ease both}
+    /* A setup opened from a step of another (GP-173) carries on in that one's sheet: no second scrim fading in and no
+       rise; its sheet starts at the other's size and moves to its own. */
+    .gxs.gxs-continued .gxs-scrim,.gxs.gxs-continued .gxs-sheet{animation:none}
 ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none!important;transition:none!important}}
   `;
 
@@ -317,7 +320,16 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
             <div class="gxs-assistant"></div>
           </aside>
         </section>`;
+      // Opened from a step of a setup on screen (runGuide, GP-173), it is that setup's next step, not a second modal:
+      // it starts where that sheet stands and takes its place once drawn (`take`), and hands it back as it goes (`give`).
+      const continues = !container && ctx.options?.continues && typeof ctx.options.continues === 'object' ? ctx.options.continues : null;
+      if (continues) {
+        host.classList.add('gxs-continued');
+        const from = host.querySelector('.gxs-sheet');
+        if (continues.width > 0 && continues.height > 0) Object.assign(from.style, { width: `${continues.width}px`, height: `${continues.height}px` });
+      }
       (container || document.body).appendChild(host);
+      if (continues) { try { continues.take?.(); } catch (_) {} }
       const releasePage = !container && G()?.holdPage ? G().holdPage(host) : () => {};
       // The phone's back control is the sheet's Back (FM-554): one history entry per step behind the one on screen, and
       // one more that leaves the first step. Back on the finish closes it, as the X does. A step with steps of its own
@@ -347,9 +359,21 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
           const foot = $('.gxs-foot'), chrome = $('.gxs-head').offsetHeight + (foot.hidden || floating ? 0 : foot.offsetHeight);
           sheet.style.setProperty('--gxs-fit', `${Math.ceil(natural + chrome + 1)}px`);
         }
+        // A setup carrying on from another (GP-173) moves from that sheet's size to its own instead.
+        if (!fitted && continues) { fitted = true; sheet.style.removeProperty('width'); sheet.style.removeProperty('height'); }
         if (!fitted) { fitted = true; host.classList.add('gxs-fit-now'); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.remove('gxs-fit-now'))); }
       }
       const refit = () => { if (!fitFrame) fitFrame = requestAnimationFrame(fit); };
+      /** Shown again after a setup that carried on in its place (GP-173): from that one's size back to its own. */
+      function resumeFrom(rect){
+        if (!sheet || reduced() || !(rect?.width > 0 && rect?.height > 0)) return;
+        const own = sheet.getBoundingClientRect();
+        if (Math.abs(own.width - rect.width) < 2 && Math.abs(own.height - rect.height) < 2) return;
+        sheet.style.transition = 'none';
+        Object.assign(sheet.style, { width: `${rect.width}px`, height: `${rect.height}px` });
+        void sheet.offsetWidth;
+        sheet.style.removeProperty('transition'); sheet.style.removeProperty('width'); sheet.style.removeProperty('height');
+      }
       // The sheet changing width (a wide step left behind) reflows the step after it was measured: measure again then.
       sheet?.addEventListener('transitionend', (event) => { if (event.target === sheet && event.propertyName === 'width') refit(); });
       const fitSize = root.ResizeObserver ? new root.ResizeObserver(refit) : null;
@@ -565,7 +589,18 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
           setWide(on){ if (closed || (on && currentPane !== el)) return; host.classList.toggle('gxs-wide', !!on); },
           // The step names what is on screen now (plain text); empty goes back to the step's own title.
           setTitle(text){ if (currentPane !== el || closed) return; const value = clean(text); if (value) setHeadTitle(esc(value)); else setHeadTitle(H(step.title), infoHtml(step)); }, checkpoint:()=>track('step_view',{step_id:step.id,selections}), restart(){visited.length=0;show(0,-1);},
-          async runGuide(id,options={}){ if(!options.keepVisible){host.hidden=true;host.inert=true;}try{return await ctx.playChild?.(id,{...options,...(container?{container,signal:ctx.options?.signal}:{})});}finally{if(!closed){host.hidden=false;host.inert=false;}} },
+          // Another guide from this step: this sheet goes while it plays (not with keepVisible). A setup in a modal of its own
+          // carries on in this one's place (`continues`, GP-173): this sheet goes only once that one is drawn, and comes back
+          // at the size that one had, so the two read as one modal; an embedded one plays in the same container.
+          async runGuide(id,options={}){
+            const hide=!options.keepVisible; let taken=false;
+            const take=()=>{ if(taken||closed)return; taken=true; host.hidden=true; host.inert=true; };
+            const give=(rect)=>{ if(!taken)return; taken=false; if(closed)return; host.hidden=false; host.inert=false; resumeFrom(rect); };
+            const at=hide&&!container?sheet.getBoundingClientRect():null;
+            if(hide&&container)take();
+            try{return await ctx.playChild?.(id,{...options,...(container?{container,signal:ctx.options?.signal}:{}),...(at?{continues:{width:at.width,height:at.height,take,give}}:{})});}
+            finally{give();}
+          },
           change(patch, summary){ Object.assign(global ? answers[step.id] : selections, patch); if (summary !== undefined) summaries[step.id] = summary; status.textContent = ''; status.classList.remove('err'); footer(); } }) : null;
         if (!widget) el.querySelector('.gxs-body').textContent = L('gx_ui_widget_missing', 'This step cannot be shown here.');
         if (old) {
@@ -897,6 +932,8 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         root.removeEventListener('keydown', onKey, true);
         mounted?.destroy?.();
         if (mode === 'handoff') await flyToTray();
+        // Carrying on from another setup (GP-173): that one takes the sheet back where this one stands, with no leaving.
+        else if (continues) { try { continues.give?.(sheet.getBoundingClientRect()); } catch (_) {} }
         else if (!reduced()) { host.classList.add('gxs-leaving'); await wait(320); }
         // The tray has its own instance on the same conversation; this one goes with the sheet.
         try { assistant?.destroy?.(); } catch (_) {}

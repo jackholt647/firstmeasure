@@ -352,14 +352,27 @@ test('a nested setup retains the page lock and returns to the same checklist',as
       FirstMateGuidedSetup.registerWidget('test-child',{render(el){el.innerHTML='<p>Child content</p>';return {valid:()=>true};}});
       FirstMateGuides.play('parent');
     });
+    await page.waitForSelector('#child');
+    await page.evaluate(()=>Promise.all(document.querySelector('[data-gx-setup=parent] .gxs-sheet').getAnimations().map(animation=>animation.finished)));
+    const parentSheet=await page.locator('[data-gx-setup=parent] .gxs-sheet').boundingBox();
     await page.locator('#child').click();
     await page.waitForSelector('[data-gx-setup=child]');
     assert.equal(await page.locator('.gxs:not([hidden])').count(),1);
+    // GP-173: the child is the next step of the same modal: one sheet and one scrim on screen, the child's sheet where the
+    // parent's stood, not a second modal rising over it.
+    const shown=()=>page.evaluate(()=>[...document.querySelectorAll('.gxs')].filter(host=>getComputedStyle(host).display!=='none').map(host=>host.dataset.gxSetup));
+    assert.deepEqual(await shown(),['child']);
+    assert.equal(await page.locator('.gxs-scrim:visible').count(),1);
+    const childStyle=await page.evaluate(()=>{const host=document.querySelector('[data-gx-setup=child]'),sheet=host.querySelector('.gxs-sheet');return {continued:host.classList.contains('gxs-continued'),animation:getComputedStyle(sheet).animationName,scrim:getComputedStyle(host.querySelector('.gxs-scrim')).animationName};});
+    assert.deepEqual(childStyle,{continued:true,animation:'none',scrim:'none'});
+    const childSheet=await page.locator('[data-gx-setup=child] .gxs-sheet').boundingBox();
+    assert.ok(Math.abs(childSheet.x-parentSheet.x)<2&&Math.abs(childSheet.width-parentSheet.width)<2,`the child starts in the parent sheet's place: ${JSON.stringify({parentSheet,childSheet})}`);
     await page.evaluate(()=>{FirstMateGuides.play('queued');});
     await page.locator('[data-gx-setup=child] [data-gxs=next]').click();
     await page.getByText('Returned',{exact:true}).waitFor();
     assert.equal(await page.locator('[data-gx-setup=queued]').count(),0,'unrelated guides stay queued while parent holds the lock');
     assert.equal(await page.locator('.gxs:not([hidden])').count(),1);
+    assert.deepEqual(await shown(),['parent'],'the parent takes the sheet back');
     await page.locator('#finish').click();
     await page.waitForSelector('[data-gx-setup=queued]');
   }finally{await browser.close();}
