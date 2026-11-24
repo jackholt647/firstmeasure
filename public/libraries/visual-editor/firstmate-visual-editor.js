@@ -1932,6 +1932,7 @@
 }
 .fmwe-markup-host .r-proposal-markupdock { display: none; }
 .fmwe-markup-host .fm-photo-markup-layer {
+  --fm-markup-accent: var(--fmwe-primary-raw, #d93025);
   position: absolute;
   inset: 0;
   z-index: 10;
@@ -1939,60 +1940,7 @@
   cursor: crosshair;
   touch-action: none;
 }
-.fmwe-markup-host .fm-photo-markup-layer svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-.fmwe-markup-host .fm-photo-markup-path { fill: none; stroke: #111; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.fmwe-markup-host .fm-photo-markup-arrow { fill: none; stroke-linecap: round; }
-.fmwe-markup-host .fm-photo-markup-text {
-  position: absolute;
-  min-width: 40px;
-  min-height: 20px;
-  box-sizing: border-box;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .72);
-  color: #111;
-  font-size: 13px;
-  line-height: 1.2;
-  white-space: pre-wrap;
-  overflow: hidden;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, .08);
-}
-.fmwe-markup-host .fm-photo-markup-text[contenteditable="true"] { outline: 0; cursor: text; overflow-wrap: anywhere; }
-.fmwe-markup-host .fm-photo-markup-handle {
-  position: absolute;
-  width: 21px;
-  height: 21px;
-  border-radius: 999px;
-  background: #fff;
-  border: 2px solid var(--fmwe-primary-raw, #d93025);
-  box-shadow: 0 6px 12px rgba(15, 23, 42, .14);
-  transform: translate(-50%, -50%);
-  display: block;
-  cursor: grab;
-  z-index: 12;
-  opacity: .55;
-}
-.fmwe-markup-host .fm-photo-markup-text-size {
-  position: absolute;
-  width: 21px;
-  height: 21px;
-  border-radius: 5px;
-  background: #fff;
-  border: 2px solid var(--fmwe-primary-raw, #d93025);
-  box-shadow: 0 6px 12px rgba(15, 23, 42, .14);
-  display: block;
-  cursor: nwse-resize;
-  z-index: 12;
-  opacity: .55;
-}
-.fmwe-markup-host .fm-photo-markup-handle:hover,
-.fmwe-markup-host .fm-photo-markup-text-size:hover { opacity: 1; }
+/* Text boxes, handles and their controls are styled by FirstMateMarkup itself (its fm-markup-layer-style). */
 /* While a markup session is live the editor's own pointer layer stands down. */
 .fmve-chrome.fmwe-markup-live .fmde-overlay { pointer-events: none !important; }
 .fmve-chrome.fmwe-markup-live .fmde-canvas { cursor: crosshair; }
