@@ -6,8 +6,10 @@
 // development, as more pages of this step: Back on its first page returns to that explanation, Back there to the page it
 // was started from, and the phone's back walks its pages first.
 // Choosing email asks how it starts (FM-513, FM-590): FirstMate Mail, on at once (the default), the company's own domain,
-// or one bought through FirstMate (the Domains workflow, settings/domains.js, full screen like registration). The done page says where each
-// channel stands and offers the other one there; the
+// or one bought through FirstMate (the Domains workflow, settings/domains.js). GP-207: that workflow is drawn in this
+// step as more of its pages, like registration: Back on its first page returns to the three choices, and the done page
+// a choice led to goes Back to them too. An address wraps before its @, and only where it must. The done page says
+// where each channel stands and offers the other one there; the
 // texting plan is platform billing's own quote and checkout (FirstMatePlatformBilling.review). Every write is a published
 // action run as the person (comms.setup.start). Copy is gx_ keys with English fallbacks; the library entry's options
 // may replace the title (`headline`) and the line under it (`subtitle`), and say which channel a place starts with (`first`).
@@ -19,11 +21,11 @@
 // also when the Call center asked for the phone (GP-189); it finishes once registration is submitted. Where the
 // business phone is already set up (there, in Phone Settings or another setup) and email is not, Communications opens on
 // "Your phones are already set up": set up email, or skip it and use Communications with texts and calls.
-import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowWindow } from './texting-setup.js?v=20261124-gp203';
+import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowHere } from './texting-setup.js?v=20261124-gp207';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const DOMAINS_SRCS = ['/libraries/domains-api/domains-api.js?v=20261118-fm590', '/libraries/apps/settings/domains.js?v=20261118-fm590'];
+const DOMAINS_SRCS = ['/libraries/domains-api/domains-api.js?v=20261118-fm590', '/libraries/apps/settings/domains.js?v=20261124-gp207'];
 
 const css = `
 .gxc{display:flex;flex-direction:column;gap:18px;min-width:0;padding:2px 0 8px;color:#101828}
@@ -65,7 +67,8 @@ const css = `
 .gxc-price[data-paid]{background:#f2f4f7;color:#475467}
 /* The way email is on now, when the person comes back to change it (GP-186). */
 .gxc-choice[aria-current]{position:relative}
-[data-gxc-email-way] small{overflow-wrap:anywhere}
+/* An address wraps before its @ and only where it must (GP-207); a part longer than the row still breaks inside. */
+.gxc-addr>span{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .gxc-current{position:absolute;border-radius:50%;display:grid;place-items:center;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px}
 .gxc-label{font-size:13px;font-weight:750;color:#344054}
 .gxc-rows{display:grid;gap:10px}
@@ -79,7 +82,7 @@ const css = `
 .gxc-row[data-state=wait] .gxc-mark{background:#f79009}
 .gxc-row[data-state=todo] .gxc-mark{background:#f04438}
 .gxc-row[data-state=offer] .gxc-mark{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary,#d93025)}
-.gxc-address{font:600 14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#101828;word-break:break-all}
+.gxc-address{font:600 14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#101828}
 .gxc-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .gxc-plan{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #e4e7ec;border-radius:16px;background:#fff}
 .gxc-plan h4{margin:0;font-size:15px}.gxc-plan b{font-size:18px}.gxc-plan p{font-size:13px}
@@ -108,7 +111,10 @@ function installStyle(){
   style.textContent = css;
   document.head.appendChild(style);
 }
-const domainsWindow = () => workflowWindow(DOMAINS_SRCS, (win) => !!(win.DomainsAPI && win.FirstMateDomainsSettings?.openForEmail));
+// The domain workflow is drawn in this step (GP-207), so it loads in this window; an older copy without `inline` is replaced.
+const domainsHere = () => workflowHere(DOMAINS_SRCS, (win) => !!(win.DomainsAPI && win.FirstMateDomainsSettings?.inline));
+// An email address as two pieces that each keep together: the name, and the @ with the domain.
+const addressHtml = (value, esc) => { const text = clean(value), at = text.lastIndexOf('@'); return at > 0 ? `<span class="gxc-addr"><span>${esc(text.slice(0, at))}</span><span>${esc(text.slice(at))}</span></span>` : esc(text); };
 export function mount(el, ctx){
   installStyle();
   const { esc } = ctx;
@@ -119,12 +125,14 @@ export function mount(el, ctx){
   const only = ['email', 'phone'].includes(options.only) ? options.only : '';
   const first = only || (options.first === 'email' ? 'email' : 'phone');
   const finishLabel = () => text(options.finish, L('gx_comms_go', 'Go to Communications'));
-  let alive = true, busy = false, watcher = null, page = 'intro', status = { phone: {}, email: {}, done: {} }, billing = null, domains = null, registering = false, phoneFlow = null, openedReady = false;
+  // `domainFlow`: the email domain workflow's controller while it shows here (GP-207). `backTo`: where the done page's
+  // Back goes when an email choice led to it (the choices).
+  let alive = true, busy = false, watcher = null, page = 'intro', status = { phone: {}, email: {}, done: {} }, billing = null, domains = null, phoneFlow = null, domainFlow = null, backTo = '', openedReady = false;
   // Where this setup is, for a live redraw, a reload and an issue filed from it (guided-setup.js ctx.place). The domain
-  // workflow is its own window: a redraw comes back to the page that opened it. The business phone's flow (its
+  // workflow comes back to the email choices on a redraw. The business phone's flow (its
   // explanation, then carrier registration) is drawn here: the place names which, so a reload reopens on it (GP-203)
   // instead of the start, and Back still returns to the page that opened it.
-  ctx.place?.keep?.(() => ({ page: registering ? `${page}:registration` : phoneFlow ? `${page}:phone` : page, ...(phoneFlow ? { phone: phoneFlow.at?.() || 'explain' } : {}), openedReady }));
+  ctx.place?.keep?.(() => ({ page: domainFlow ? `${page}:domain` : phoneFlow ? `${page}:phone` : page, ...(phoneFlow ? { phone: phoneFlow.at?.() || 'explain' } : {}), openedReady }));
   const was = object(ctx.place?.restored);
   const PAGES = ['intro', 'email', 'billing', 'phones', 'done'];
 
@@ -144,7 +152,7 @@ export function mount(el, ctx){
     ctx.setTitle?.(value);
     if (heading) heading.innerHTML = value ? esc(value) : stepHeading;
   }
-  function show(next){ page = next; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
+  function show(next, back = ''){ page = next; backTo = next === 'done' ? back : ''; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
 
   // The Call center's start (GP-147): the one thing to do is register the business with the carriers, so it opens on the
   // page that says what that is and how it goes (the same page every phone route starts with, GP-189), and its button
@@ -250,7 +258,7 @@ export function mount(el, ctx){
           : row('todo', 'fa-exclamation', phoneName, state === 'attention' ? L('gx_comms_phone_attention', 'Your registration needs changes before you can text.') : L('gx_comms_phone_register', 'Register your business with the carriers to start texting.'), button('data-gxc-phone', state === 'attention' ? L('gx_comms_fix', 'Fix it') : L('gx_comms_continue_registration', 'Continue'), true));
     // Email on a domain whose email records are not set up yet still sends from FirstMate Mail: the row says so.
     const domain = object(email.domain), domainWaits = !!domain.address && domain.state !== 'ready';
-    const address = (value) => `<p class="gxc-address" data-gxc-address>${esc(value)}</p>`;
+    const address = (value) => `<p class="gxc-address" data-gxc-address>${addressHtml(value, esc)}</p>`;
     const emailRow = done.email
       ? domainWaits
         ? row('wait', 'fa-clock', L('gx_comms_email_name', 'Email'), email.address ? L('gx_comms_email_domain_wait', 'Sends from {address} until its email records are set up.', { address: email.address }) : '', button('data-gxc-email', L('gx_comms_change', 'Change')), address(domain.address))
@@ -265,7 +273,7 @@ export function mount(el, ctx){
         <button type="button" class="gxc-btn primary" data-gxc-finish>${esc(finishLabel())}</button>
       </div>
     </div>`;
-    el.querySelector('[data-gxc-back]')?.addEventListener('click', () => show(only === 'email' ? 'email' : 'intro'));
+    el.querySelector('[data-gxc-back]')?.addEventListener('click', () => show(backTo || (only === 'email' ? 'email' : 'intro')));
     el.querySelector('[data-gxc-phone]')?.addEventListener('click', (event) => startPhone(event.currentTarget));
     el.querySelector('[data-gxc-email]')?.addEventListener('click', () => show('email'));
     // The texting plan, where platform billing sells one and the organization has none yet.
@@ -284,7 +292,7 @@ export function mount(el, ctx){
     if (domains) return domains;
     domains = { buy: false };
     try {
-      const win = await domainsWindow(); const config = object(await win.DomainsAPI.config());
+      const win = await domainsHere(); const config = object(await win.DomainsAPI.config());
       domains = { buy: config.configured === true && config.encryption_configured === true && config.billing_enabled === true };
     }
     catch { domains = { buy: false }; }
@@ -296,7 +304,7 @@ export function mount(el, ctx){
     // Email already on (GP-186): the way it is on now is marked, and picking it again goes back; any other way switches.
     const current = !on ? '' : domain.address ? 'existing' : 'firstmate';
     const price = (paid) => `<span class="gxc-price"${paid ? ' data-paid' : ''}>${esc(paid ? L('gx_comms_paid', 'Paid') : L('gx_comms_free', 'Free'))}</span>`;
-    const card = (id, iconName, name, body, paid, { disabled = false, first = false } = {}) => `<button type="button" class="gxc-choice gxs-choice" data-gxc-email-way="${id}" ${(current ? id === current : first) ? 'data-first' : ''} ${id === current ? 'aria-current="true"' : ''} ${disabled ? 'disabled' : ''}>${icon(iconName, 'gxs-choice-icon')}<span class="gxs-choice-text"><strong>${esc(name)}</strong><small>${esc(body)}</small>${disabled ? '' : price(paid)}</span>${id === current ? `<span class="gxc-current gxs-choice-tick" title="${esc(L('gx_comms_email_current', 'In use now'))}"><i class="fas fa-check" aria-hidden="true"></i></span>` : ''}</button>`;
+    const card = (id, iconName, name, body, paid, { disabled = false, first = false } = {}) => `<button type="button" class="gxc-choice gxs-choice" data-gxc-email-way="${id}" ${(current ? id === current : first) ? 'data-first' : ''} ${id === current ? 'aria-current="true"' : ''} ${disabled ? 'disabled' : ''}>${icon(iconName, 'gxs-choice-icon')}<span class="gxs-choice-text"><strong>${esc(name)}</strong><small>${addressHtml(body, esc)}</small>${disabled ? '' : price(paid)}</span>${id === current ? `<span class="gxc-current gxs-choice-tick" title="${esc(L('gx_comms_email_current', 'In use now'))}"><i class="fas fa-check" aria-hidden="true"></i></span>` : ''}</button>`;
     const buy = domains?.buy !== false;
     el.innerHTML = `<div class="gxc">
       <div class="gxs-choices" style="--gxs-n:3">
@@ -312,27 +320,32 @@ export function mount(el, ctx){
     el.querySelector('[data-gxc-back]')?.addEventListener('click', () => show(openedReady && phonesReady() ? 'phones' : object(status.done).phone || on ? 'done' : 'intro'));
     el.querySelectorAll('[data-gxc-email-way]').forEach((button) => button.addEventListener('click', () => {
       const way = button.dataset.gxcEmailWay;
-      if (way === current) return show('done');
+      if (way === current) return show('done', 'email');
       // A domain that already has its address (connected in Settings › Domains) only needs email turned on.
       void (way === 'firstmate' || (way === 'existing' && domain.address) ? startEmail(button) : startDomain(way, button));
     }));
     if (!domains) void domainsOffered().then(() => { if (alive && page === 'email' && !busy) drawEmail(); });
   }
-  // The domain workflow, full screen over the page like registration; when it closes, email turns on once the domain
-  // has its address (mail sends from FirstMate Mail until the domain's email records are set up), else back here.
+  // The domain workflow, drawn here as more pages of this step (GP-207): Back on its first page returns to the choices.
+  // When it closes, email turns on once the domain has its address (mail sends from FirstMate Mail until the domain's
+  // email records are set up), and the done page's Back returns to the choices; else back to the choices.
   async function startDomain(path, button){
     if (busy) return; busy = true; if (button) button.disabled = true;
     try {
-      const win = await domainsWindow();
-      const sheet = el.closest('.gxs');
-      if (sheet) { sheet.style.visibility = 'hidden'; sheet.inert = true; }
-      registering = true;
-      // "Use my domain" picks up a domain already started; "Buy a domain" always starts a new one.
-      try { await win.FirstMateDomainsSettings.openForEmail({ orgId, path, domain: path === 'existing' ? object(object(status.email).domain).name || '' : '' }); }
-      finally { registering = false; if (sheet) { sheet.style.visibility = ''; sheet.inert = false; } }
+      const win = await domainsHere();
       if (!alive) return;
+      el.innerHTML = '<div class="gxs-module-loading" data-gxc-loading><span class="gxs-spin" aria-hidden="true"></span></div>';
+      const onStep = () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); };
+      // "Use my domain" picks up a domain already started; "Buy a domain" always starts a new one.
+      try {
+        await win.FirstMateDomainsSettings.openForEmail({ orgId, path, domain: path === 'existing' ? object(object(status.email).domain).name || '' : '',
+          container: el, setTitle: title, onStep,
+          onOpen: (controller) => { domainFlow = controller; el.querySelector('[data-gxc-loading]')?.remove(); if (!alive) void controller.close?.({ reason: 'host', force: true }); else onStep(); } });
+      } finally { domainFlow = null; ctx.syncBack?.(); }
+      if (!alive) return;
+      el.innerHTML = '<div class="gxs-module-loading"><span class="gxs-spin" aria-hidden="true"></span></div>';
       status = await invoke('comms.setup.status');
-      if (object(object(status.email).domain).address) { await turnOn('email'); if (alive) show('done'); }
+      if (object(object(status.email).domain).address) { await turnOn('email'); if (alive) show('done', 'email'); }
       else if (alive) show('email');
     } catch (error) { if (alive) { show('email'); fail(error); } }
     finally { busy = false; if (button?.isConnected) button.disabled = false; }
@@ -395,7 +408,7 @@ export function mount(el, ctx){
   // FirstMate Mail: on at once, then the done page (with its address and texts and calls offered).
   async function startEmail(button){
     if (busy) return; busy = true; if (button) button.disabled = true;
-    try { await turnOn('email'); if (alive) show('done'); }
+    try { await turnOn('email'); if (alive) show('done', 'email'); }
     catch (error) { fail(error); }
     finally { busy = false; if (button?.isConnected) button.disabled = false; }
     // Email alone: FirstMate Mail is ready at once, so there is nothing more to say here; back to what asked.
@@ -465,8 +478,10 @@ export function mount(el, ctx){
     // The Call center's setup where the business phone is already set up: it says so, and Go to the Call center.
     else if (only === 'phone' && object(status.done).phone && registered()) show('done');
   }).catch((error) => { draw(); fail(error); });
-  // While registration shows, Back and the phone's back walk its pages, and its first page's Back returns here.
-  return { valid: () => true, escape: () => registering, back: () => phoneFlow?.back?.() === true, backDepth: () => phoneFlow ? phoneFlow.depth() : 0,
-    destroy(){ alive = false; watcher?.disconnect(); phoneFlow?.close?.(); } };
+  // While registration or the domain workflow shows, Back and the phone's back walk its pages, and its first page's Back
+  // returns here.
+  const flow = () => domainFlow || phoneFlow;
+  return { valid: () => true, back: () => flow()?.back?.() === true, backDepth: () => flow() ? Number(flow().depth?.()) || 0 : 0,
+    destroy(){ alive = false; watcher?.disconnect(); phoneFlow?.close?.(); void domainFlow?.close?.({ reason: 'host', force: true }); } };
 }
 export default mount;

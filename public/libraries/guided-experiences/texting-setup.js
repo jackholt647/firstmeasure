@@ -6,7 +6,8 @@
 // first one returning to the page it came from. It reads where registration stands once it is left.
 // GP-189: every way into registration starts on the one page that says what it is (10DLC), its steps and how long it
 // takes (drawRegistrationIntro): Back there returns to the page it came from, and Back on registration's first step
-// returns to it. The Call center's setup opens on that page itself. It is the only page drawn here.
+// returns to it. The Call center's setup opens on that page itself. It is the only page drawn here. GP-207: the email
+// domain workflow is drawn in the Communications setup's step the same way (workflowHere loads it there).
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
 const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261124-gp187';
@@ -43,27 +44,15 @@ function installStyle(){
 export function loadScript(src, win = window){
   return new Promise((resolve, reject) => { const doc = win.document, script = doc.createElement('script'); script.src = src; script.onload = resolve; script.onerror = () => { script.remove(); reject(new Error('load failed')); }; doc.head.append(script); });
 }
-// A full-screen workflow (carrier registration, domains) opens over the whole page: the portal's window when the setup
-// plays in a project window.
-export async function workflowWindow(sources, ready){
-  const wins = [];
-  try { if (window.top !== window && window.top.location.origin === location.origin) wins.push(window.top); } catch {}
-  wins.push(window);
-  for (const win of wins) {
-    try {
-      if (!win.FirstMateSetupWizard?.open) await loadScript(WIZARD_SRC, win);
-      for (const src of sources) if (!ready(win)) await loadScript(src, win);
-      if (win.FirstMateSetupWizard?.open && ready(win)) return win;
-    } catch {}
-  }
-  throw new Error('This could not load. Close the setup and try again.');
-}
-// Registration is drawn in the setup's own step, so it loads in this window (a project window's too).
-async function registrationHere(){
+// A workflow drawn in the setup's own step (registration, the email domain, GP-207) loads in this window (a project
+// window's too): the setup wizard, then each of `sources` until `ready(window)`.
+export async function workflowHere(sources, ready){
   if (!window.FirstMateSetupWizard?.open) await loadScript(WIZARD_SRC);
-  if (!window.FirstMateSmsRegistration?.open) await loadScript(REGISTRATION_SRC);
-  if (!window.FirstMateSetupWizard?.open || !window.FirstMateSmsRegistration?.open) throw new Error('This could not load. Close the setup and try again.');
+  for (const src of sources) if (!ready(window)) await loadScript(src);
+  if (!window.FirstMateSetupWizard?.open || !ready(window)) throw new Error('This could not load. Close the setup and try again.');
+  return window;
 }
+const registrationHere = () => workflowHere([REGISTRATION_SRC], (win) => !!win.FirstMateSmsRegistration?.open);
 
 // The switches just turned on reach the page and the portal: capabilities, app flags and the session are read again,
 // and the project Comms tab and the Communications page redraw their channels (Texts, Email).
