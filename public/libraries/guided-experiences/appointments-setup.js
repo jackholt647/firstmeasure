@@ -14,6 +14,9 @@
 // GP-136: nobody going is an answer too (a delivery dropped off): the last one picked can be taken off.
 // GP-138: the offer is the business phone (texts and calls, one registration), and its registration is more pages of
 // this step: Back on its first page returns to the offer, and the phone's back walks its pages first.
+// GP-177: each kind also asks how it is booked: by the hour (at an exact time, or within an arrival window of a length
+// that starts at the kind's own, 4 hours for a repair) or by the day (how many days one takes). The answers start from
+// how its type is booked now (appointment-setup.status `timing`), so a change made in Settings is what it shows.
 import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261123-gp151';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -49,6 +52,18 @@ const css = `
 .gxa-who button.gxa-more{width:36px;padding:0;color:#667085}
 .gxa-who button.gxa-more i{display:inline;margin:0;font-size:13px;color:inherit}
 .gxa-who-hint{font-size:12px;color:#667085}
+.gxa-when{display:flex;flex-direction:column;gap:10px}
+.gxa-seg{display:inline-flex;flex-wrap:wrap;gap:2px;align-self:flex-start;max-width:100%;padding:3px;border-radius:12px;background:#f2f4f7}
+.gxa-seg button{height:34px;padding:0 14px;border:0;border-radius:9px;background:none;font:inherit;font-size:13px;font-weight:650;color:#475467;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
+.gxa-seg button[aria-checked=true]{background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.12),0 0 0 1px #e4e7ec}
+.gxa-seg button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
+.gxa-sub{display:flex;flex-direction:column;gap:6px}
+.gxa-sublabel{font-size:12px;font-weight:650;color:#475467}
+.gxa-days{display:inline-flex;align-items:center;align-self:flex-start;gap:4px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;padding:3px}
+.gxa-days button{width:32px;height:30px;border:0;border-radius:9px;background:none;font:inherit;color:#344054;cursor:pointer}
+.gxa-days button:disabled{opacity:.4;cursor:default}
+.gxa-days button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
+.gxa-days output{min-width:64px;text-align:center;font-size:14px;font-weight:650}
 .gxa-who button[aria-checked=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828;box-shadow:0 0 0 1px var(--primary,#d93025)}
 .gxa-who button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .gxa-rows{display:flex;flex-direction:column;gap:8px}
@@ -115,7 +130,7 @@ export function mount(el, ctx){
   const wantsTexts = () => kinds.some((kind) => kind.reminder || kind.on_my_way);
   // The pages: one per kind, then texting (only when a text was asked for and texting is not ready), then the finish.
   const pages = () => [...kinds.map((_, at) => `kind:${at}`), ...(wantsTexts() && textingOffered && !textingReady(comms) ? ['texting'] : []), 'done'];
-  function report(){ ctx.change({ appointment_types: kinds.map(({ id, reminder, on_my_way, attendees }) => ({ id, reminder, on_my_way, attendees })) }, kinds.map((kind) => kind.label).join(', ')); }
+  function report(){ ctx.change({ appointment_types: kinds.map(({ id, reminder, on_my_way, attendees, timing }) => ({ id, reminder, on_my_way, attendees, ...(timing ? { timing: answerTiming(timing) } : {}) })) }, kinds.map((kind) => kind.label).join(', ')); }
   function go(to){ page = Math.max(0, Math.min(to, pages().length - 1)); draw(); ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
   // Back on the first page leaves this step for the one before it (the kinds of appointments), as the sheet's Back would.
   const canLeaveBack = () => ctx.canBack?.() === true;
@@ -123,6 +138,17 @@ export function mount(el, ctx){
   const texts = (kind) => kind.reminder && kind.on_my_way ? L('gx_appt_done_texts_both', 'Reminder and on-my-way texts') : kind.reminder ? L('gx_appt_done_texts_reminder', 'Reminder text') : kind.on_my_way ? L('gx_appt_done_texts_way', 'On-my-way text') : L('gx_appt_done_texts_none', 'No texts');
   const category = (id) => noSales ? '' : `<span class="gxa-cat" data-category="${esc(id)}">${esc(categories[id] || id)}</span>`;
   const who = (id) => id === 'crews' ? crewsWord : id === 'subcontractors' ? subsWord : labels[id] || id;
+  // How a kind is booked (GP-177). The arrival windows offered are the common ones longer than the appointment itself
+  // (one as long is an exact time), and whatever it has now.
+  const WINDOWS = [60, 120, 180, 240, 360, 480];
+  const windowChoices = (timing) => [...new Set([...WINDOWS.filter((minutes) => minutes > timing.duration_minutes), ...(timing.window_minutes > timing.duration_minutes ? [timing.window_minutes] : [])])].sort((a, b) => a - b);
+  const hours = (minutes) => minutes % 60 ? L('gx_appt_minutes', '{count} min', { count: minutes }) : minutes === 60 ? L('gx_appt_hour', '1 hour') : L('gx_appt_hours', '{count} hours', { count: minutes / 60 });
+  // A time of day for the window's example, from 8 in the morning.
+  const clock = (minutes) => { const at = new Date(2000, 0, 1, 8, minutes); return at.toLocaleTimeString(undefined, { hour: 'numeric', ...(at.getMinutes() ? { minute: '2-digit' } : {}) }); };
+  const days = (count) => count === 1 ? L('gx_appt_day', '1 day') : L('gx_appt_days', '{count} days', { count });
+  const timingText = (timing) => !timing ? '' : timing.mode === 'days' ? L('gx_appt_done_days', 'By the day, {days}', { days: days(timing.duration_days) })
+    : timing.exact ? L('gx_appt_done_exact', 'At an exact time') : L('gx_appt_done_window', 'Arrival window of {hours}', { hours: hours(timing.window_minutes) });
+  const answerTiming = (timing) => timing && { mode: timing.mode, exact: timing.mode === 'timed' && !!timing.exact, ...(timing.mode === 'days' ? { duration_days: timing.duration_days } : timing.exact ? {} : { window_minutes: timing.window_minutes }) };
 
   function drawKind(at){
     const kind = kinds[at];
@@ -136,6 +162,7 @@ export function mount(el, ctx){
         ${toggle('reminder', L('gx_appt_reminder', 'Text them before it starts'), L('gx_appt_reminder_hint', 'A reminder with the time and who’s coming.'))}
         ${toggle('on_my_way', L('gx_appt_on_my_way', 'Text them when we’re on the way'), L('gx_appt_on_my_way_hint', 'Sent when whoever goes taps “I’m on my way”.'))}
       </div>
+      ${kind.timing ? `<div class="gxa-q gxa-when" data-gxa-when>${whenQuestion(kind)}</div>` : ''}
       <div class="gxa-q"><span class="gxa-label" id="gxa-who-label">${esc(L('gx_appt_who', 'Who goes to these?'))}</span>
         <div class="gxa-who" role="group" aria-labelledby="gxa-who-label" data-gxa-who-list>${whoButtons(kind)}</div>
         <small class="gxa-who-hint">${esc(L('gx_appt_who_hint_none', 'Pick everyone who can go; any one of them goes. Leave them all off when nobody goes.'))}</small>
@@ -161,8 +188,45 @@ export function mount(el, ctx){
       button.setAttribute('aria-checked', String(!on));
       report();
     });
+    // How it is booked: a choice redraws only this question, keeping focus on the same choice.
+    el.querySelector('[data-gxa-when]')?.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-gxa-timing]'); if (!button || button.disabled) return;
+      const timing = kind.timing, [name, raw] = button.dataset.gxaTiming.split(':');
+      if (name === 'mode') timing.mode = raw;
+      else if (name === 'exact') { timing.exact = raw === 'true'; if (!timing.exact && timing.window_minutes <= timing.duration_minutes) timing.window_minutes = windowChoices(timing).find((minutes) => minutes >= 240) || windowChoices(timing).at(-1) || timing.window_minutes; }
+      else if (name === 'window') timing.window_minutes = Number(raw);
+      else if (name === 'days') timing.duration_days = Math.max(1, Math.min(31, timing.duration_days + Number(raw)));
+      const box = el.querySelector('[data-gxa-when]'); box.innerHTML = whenQuestion(kind);
+      box.querySelector(`[data-gxa-timing="${CSS.escape(button.dataset.gxaTiming)}"]:not(:disabled)`)?.focus();
+      report();
+    });
     el.querySelector('[data-gxa-back]')?.addEventListener('click', () => { if (!back()) ctx.back?.(); });
     el.querySelector('[data-gxa-next]').addEventListener('click', () => go(page + 1));
+  }
+
+  /** How the kind is booked (GP-177): by the hour or by the day; by the hour, at an exact time or within a window. */
+  function whenQuestion(kind){
+    const timing = kind.timing;
+    const choice = (value, label, on) => `<button type="button" role="radio" data-gxa-timing="${esc(value)}" aria-checked="${!!on}">${esc(label)}</button>`;
+    const group = (label, body) => `<div class="gxa-sub"><span class="gxa-sublabel">${esc(label)}</span>${body}</div>`;
+    const seg = (label, choices) => `<div class="gxa-seg" role="radiogroup" aria-label="${esc(label)}">${choices.join('')}</div>`;
+    const modeLabel = L('gx_appt_when', 'How are these booked?');
+    let detail;
+    if (timing.mode === 'days') {
+      detail = group(L('gx_appt_days_label', 'How many days does one usually take?'), `<div class="gxa-days"><button type="button" data-gxa-timing="days:-1" aria-label="${esc(L('gx_appt_days_fewer', 'One day fewer'))}" ${timing.duration_days <= 1 ? 'disabled' : ''}><i class="fas fa-minus" aria-hidden="true"></i></button><output aria-live="polite">${esc(days(timing.duration_days))}</output><button type="button" data-gxa-timing="days:1" aria-label="${esc(L('gx_appt_days_more', 'One day more'))}" ${timing.duration_days >= 31 ? 'disabled' : ''}><i class="fas fa-plus" aria-hidden="true"></i></button></div>`)
+        + `<small class="gxa-who-hint">${esc(L('gx_appt_days_hint', 'Booked as whole days on the calendar, like Tuesday to Thursday.'))}</small>`;
+    } else {
+      const arrivalLabel = L('gx_appt_arrival', 'What do you tell the customer?');
+      detail = group(arrivalLabel, seg(arrivalLabel, [choice('exact:false', L('gx_appt_arrival_window', 'An arrival window'), !timing.exact), choice('exact:true', L('gx_appt_arrival_exact', 'An exact time'), timing.exact)]));
+      if (!timing.exact) {
+        const windowLabel = L('gx_appt_window_label', 'How long is the window?');
+        detail += group(windowLabel, seg(windowLabel, windowChoices(timing).map((minutes) => choice(`window:${minutes}`, hours(minutes), minutes === timing.window_minutes))));
+      }
+      detail += `<small class="gxa-who-hint">${esc(timing.exact ? L('gx_appt_exact_hint', 'Like “Tuesday at 5 pm”.') : L('gx_appt_window_hint', 'Like “Tuesday, arriving between {start} and {end}”.', { start: clock(0), end: clock(timing.window_minutes) }))}</small>`;
+    }
+    return `<span class="gxa-label">${esc(modeLabel)}</span>
+      ${seg(modeLabel, [choice('mode:timed', L('gx_appt_by_hour', 'By the hour'), timing.mode === 'timed'), choice('mode:days', L('gx_appt_by_day', 'By the day'), timing.mode === 'days')])}
+      ${detail}`;
   }
 
   /** The kind's own answers first, then any picked from beyond them, then + (or, once pressed, everyone else). */
@@ -218,7 +282,7 @@ export function mount(el, ctx){
     const offerTeams = workforceSetup() && kinds.some((kind) => kind.attendees.includes('crews') || kind.attendees.includes('subcontractors') || kind.attendees.includes('technician'));
     const textingNote = wantsTexts() && textingOffered && !textingReady(comms) ? `<p>${esc(L('gx_appt_done_phone_later', 'Texts start once your business phone is set up in Settings › Phone.'))}</p>` : '';
     el.innerHTML = `<div class="gxa">
-      <div class="gxa-rows">${kinds.map((kind) => `<div class="gxa-row" data-gxa-type="${esc(kind.id)}">${icon('fa-calendar-check')}<div><strong>${esc(kind.label)} ${category(kind.category)}</strong><small>${esc(goes(kind))} · ${esc(texts(kind))}</small></div></div>`).join('')}</div>
+      <div class="gxa-rows">${kinds.map((kind) => `<div class="gxa-row" data-gxa-type="${esc(kind.id)}">${icon('fa-calendar-check')}<div><strong>${esc(kind.label)} ${category(kind.category)}</strong><small>${[goes(kind), timingText(kind.timing), texts(kind)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`).join('')}</div>
       ${textingNote}
       ${errorLine}
       <div class="gxa-actions">
@@ -264,6 +328,13 @@ export function mount(el, ctx){
     else drawDone();
   }
 
+  // How a kind is booked now, from the status (GP-177); none from a server that does not say, and then it is not asked.
+  function timingOf(value){
+    const timing = object(value), minutes = (raw, fallback) => Number.isFinite(Number(raw)) && Number(raw) > 0 ? Math.round(Number(raw)) : fallback;
+    if (timing.mode !== 'timed' && timing.mode !== 'days') return null;
+    const duration = minutes(timing.duration_minutes, 60);
+    return { mode: timing.mode, exact: timing.exact === true, duration_minutes: duration, window_minutes: Math.max(minutes(timing.window_minutes, duration), duration), duration_days: Math.min(31, minutes(timing.duration_days, 1)) };
+  }
   el.innerHTML = '<div class="gxa"><div class="gxa-busy"><span class="gxs-spin" aria-hidden="true"></span></div></div>';
   // Where texting stands is read once; where the Communications app is off the setup simply does not offer it.
   const commsRead = commsAction(orgId, 'comms.setup.status').then((value) => { comms = value; textingOffered = true; }).catch(() => { textingOffered = false; });
@@ -280,7 +351,7 @@ export function mount(el, ctx){
       // An empty list is nobody going (GP-136), not a missing answer.
       const picked = array(kind.attendees).filter((id) => every.includes(id));
       const offered = array(kind.offered).length ? array(kind.offered) : offerOf.get(kind.id) || [];
-      return { id: kind.id, label: kind.custom ? clean(kind.label) : names.get(kind.id) || clean(kind.label), category: kind.category, reminder: !!kind.reminder, on_my_way: !!kind.on_my_way, offered: offered.filter((id) => every.includes(id)), attendees: picked, more: false };
+      return { id: kind.id, label: kind.custom ? clean(kind.label) : names.get(kind.id) || clean(kind.label), category: kind.category, reminder: !!kind.reminder, on_my_way: !!kind.on_my_way, offered: offered.filter((id) => every.includes(id)), attendees: picked, more: false, timing: timingOf(kind.timing) };
     });
     if (!kinds.length) { el.innerHTML = `<div class="gxa"><p class="gxa-error" role="alert">${esc(L('gx_appt_no_kinds', 'Choose the kinds of appointments you schedule first. Close the setup and try again.'))}</p></div>`; return; }
     // Redrawn after a live edit (guided-setup.js ctx.place): the answers so far and the page it was on.

@@ -188,11 +188,38 @@ const storedKindSchema = z.object({ id: z.string(), label: z.string(), category:
  * One kind's answers. Who goes is `attendees` (GP-85: any one of them goes; GP-136: none, when nobody goes, as to a
  * delivery dropped off); `attendee`, the first, is what was saved before.
  */
-const storedTypeSchema = z.object({ id: z.string(), reminder: z.boolean(), on_my_way: z.boolean(), attendee: z.enum(APPOINTMENT_ATTENDEES).optional(), attendees: z.array(z.enum(APPOINTMENT_ATTENDEES)).max(APPOINTMENT_ATTENDEES.length).optional() }).strict()
+/**
+ * How a kind is booked (GP-177): by the hour (`timed`), at an exact time or within an arrival window of `window_minutes`
+ * (the span the customer is told, from the start: 240 is "8 – 12"), or by the day (`days`), `duration_days` whole days.
+ * An exact time is a window as long as the appointment itself, as the planner reads it; there is no other field.
+ */
+const timingSchema = z.object({
+  mode: z.enum(["timed", "days"]),
+  exact: z.boolean().optional(),
+  window_minutes: z.number().int().min(5).max(1440).optional(),
+  duration_days: z.number().int().min(1).max(31).optional()
+}).strict();
+type KindTiming = z.infer<typeof timingSchema>;
+const storedTypeSchema = z.object({ id: z.string(), reminder: z.boolean(), on_my_way: z.boolean(), attendee: z.enum(APPOINTMENT_ATTENDEES).optional(), attendees: z.array(z.enum(APPOINTMENT_ATTENDEES)).max(APPOINTMENT_ATTENDEES.length).optional(), timing: timingSchema.optional() }).strict()
   .refine((value) => !!value.attendee || !!value.attendees, { message: "Say who goes to it.", path: ["attendees"] });
 type StoredKind = z.infer<typeof storedKindSchema>;
-type StoredType = { id: string; reminder: boolean; on_my_way: boolean; attendees: AppointmentAttendee[] };
-const typeAnswer = (value: z.infer<typeof storedTypeSchema>): StoredType => ({ id: value.id, reminder: value.reminder, on_my_way: value.on_my_way, attendees: [...new Set(value.attendees ?? [value.attendee!])] });
+type StoredType = { id: string; reminder: boolean; on_my_way: boolean; attendees: AppointmentAttendee[]; timing?: KindTiming };
+const typeAnswer = (value: z.infer<typeof storedTypeSchema>): StoredType => ({ id: value.id, reminder: value.reminder, on_my_way: value.on_my_way, attendees: [...new Set(value.attendees ?? [value.attendee!])], ...(value.timing ? { timing: value.timing } : {}) });
+type Configuration = z.infer<typeof appointmentConfigurationSchema>;
+/** How a type is booked now, as the setup asks it (GP-177). */
+const timingOf = (configuration: Configuration) => ({
+  mode: configuration.timing_mode, exact: configuration.timing_mode === "timed" && configuration.window_minutes <= configuration.duration_minutes,
+  window_minutes: configuration.window_minutes, duration_minutes: configuration.duration_minutes, duration_days: configuration.duration_days
+});
+/** A kind's configuration before anyone changed it: its own defaults, or an hour at an exact time for one of the person's own. */
+const kindConfiguration = (id: string, label: string) => appointmentConfigurationSchema.parse({ title: label, ...(kindById.get(id)?.configuration || { duration_minutes: 60, window_minutes: 60 }) });
+/** A configuration booked as the setup was answered (GP-177): by the day, or by the hour at an exact time or in a window. */
+export function withTiming<T extends Configuration>(configuration: T, timing: KindTiming | undefined): T {
+  if (!timing) return configuration;
+  if (timing.mode === "days") return { ...configuration, timing_mode: "days", duration_days: timing.duration_days ?? configuration.duration_days };
+  const window = timing.exact ? configuration.duration_minutes : Math.max(timing.window_minutes ?? configuration.window_minutes, configuration.duration_minutes);
+  return { ...configuration, timing_mode: "timed", window_minutes: window };
+}
 
 async function stored(orgId: string) {
   try { return await readBranchModule(orgId, "default", APPOINTMENT_SETUP_MODULE); }
@@ -204,9 +231,23 @@ async function writeRecord(orgId: string, patch: JsonObject, userId: string) {
 }
 const parsedList = <T>(schema: z.ZodType<T>, value: unknown): T[] => list(value).map((row) => schema.safeParse(row)).filter((row) => row.success).map((row) => (row as { data: T }).data);
 
-/** What the setup knows: the kinds answered, and each one's texts and who goes (answered, or the defaults). */
+/** The default branch's appointment types as saved (none before the kinds are), by id: how each is booked now. */
+async function savedConfigurations(orgId: string) {
+  const branch = await readBranchModule(orgId, "default", "scheduling").catch((error) => { if (error instanceof PlatformError && error.statusCode === 404) return null; throw error; });
+  const configurations = new Map<string, Configuration>();
+  for (const preset of list(object(object(branch?.data).appointment_catalog).presets)) {
+    const parsed = appointmentConfigurationSchema.safeParse(preset.configuration);
+    if (parsed.success && text(preset.id)) configurations.set(text(preset.id), parsed.data);
+  }
+  return configurations;
+}
+
+/**
+ * What the setup knows: the kinds answered, and each one's texts and who goes (answered, or the defaults), and how it is
+ * booked (`timing`, GP-177: as its type is saved, so a change made in Settings is what the setup shows).
+ */
 export async function readAppointmentSetup(orgId: string) {
-  const [record, profile] = await Promise.all([stored(orgId), readCompanyProfile(orgId)]);
+  const [record, profile, configurations] = await Promise.all([stored(orgId), readCompanyProfile(orgId), savedConfigurations(orgId)]);
   const data = object(record?.data);
   const kinds = parsedList(storedKindSchema, data.kinds);
   const types = new Map(parsedList(storedTypeSchema, data.types).map(typeAnswer).map((entry) => [entry.id, entry]));
@@ -215,7 +256,8 @@ export async function readAppointmentSetup(orgId: string) {
     kinds: kinds.map((entry) => {
       const answered = types.get(entry.id);
       const attendees = answered?.attendees ?? defaultAttendees(entry.category, profile, entry.id), texts = answered || defaultTexts(entry.id, entry.category);
-      return { ...entry, reminder: texts.reminder, on_my_way: texts.on_my_way, attendee: attendees[0] ?? null, attendees, offered: kindOffer(entry.id, entry.category), answered: !!answered };
+      const timing = timingOf(configurations.get(entry.id) || kindConfiguration(entry.id, entry.label));
+      return { ...entry, reminder: texts.reminder, on_my_way: texts.on_my_way, attendee: attendees[0] ?? null, attendees, offered: kindOffer(entry.id, entry.category), timing, answered: !!answered };
     }),
     attendees: offeredAttendees(profile),
     sales_team: profile.sales_team, workforce: profile.workforce, no_sales: noSales(profile),
@@ -300,7 +342,7 @@ async function writeTypes(auth: PlatformAuthContext, kinds: StoredKind[], answer
       : noSales(profile) ? base.department_ids.filter((id) => !SETUP_DEPARTMENTS.has(id))
       : departmentId && !base.department_ids.includes(departmentId) ? [...base.department_ids, departmentId] : base.department_ids;
     const configuration = answer
-      ? appointmentConfigurationSchema.parse({ ...base, department_ids: departmentIds, requirements: requirementsFor(answer.attendees, auth.userId, departmentId), customer_texts: { reminder: answer.reminder, on_my_way: answer.on_my_way } })
+      ? appointmentConfigurationSchema.parse({ ...withTiming(base, answer.timing), department_ids: departmentIds, requirements: requirementsFor(answer.attendees, auth.userId, departmentId), customer_texts: { reminder: answer.reminder, on_my_way: answer.on_my_way } })
       : known?.texts ? appointmentConfigurationSchema.parse({ ...base, requirements: requirementsFor(known.goes ?? "anyone", auth.userId, departmentId), customer_texts: known.texts })
       : appointmentConfigurationSchema.parse({ ...base, requirements: requirementsFor("anyone", auth.userId, departmentId) });
     const preset = { id: entry.id, label: at >= 0 ? presets[at]!.label : entry.label, configuration };
@@ -460,7 +502,8 @@ export async function applyAppointmentSetup(auth: PlatformAuthContext, input: un
 const copy = z.object({ key: z.string(), text: z.string() }).strict();
 const setupSchema = z.object({
   answered: z.object({ kinds: z.boolean(), types: z.boolean() }).strict(),
-  kinds: z.array(storedKindSchema.extend({ reminder: z.boolean(), on_my_way: z.boolean(), attendee: z.enum(APPOINTMENT_ATTENDEES).nullable(), attendees: z.array(z.enum(APPOINTMENT_ATTENDEES)), offered: z.array(z.enum(APPOINTMENT_ATTENDEES)), answered: z.boolean() })),
+  kinds: z.array(storedKindSchema.extend({ reminder: z.boolean(), on_my_way: z.boolean(), attendee: z.enum(APPOINTMENT_ATTENDEES).nullable(), attendees: z.array(z.enum(APPOINTMENT_ATTENDEES)), offered: z.array(z.enum(APPOINTMENT_ATTENDEES)),
+    timing: z.object({ mode: z.enum(["timed", "days"]), exact: z.boolean(), window_minutes: z.number().int(), duration_minutes: z.number().int(), duration_days: z.number().int() }).strict(), answered: z.boolean() })),
   attendees: z.array(z.enum(APPOINTMENT_ATTENDEES)),
   sales_team: z.string().nullable(), workforce: z.string().nullable(), no_sales: z.boolean(),
   applied_at: z.string().nullable(), revision: z.number().int()
@@ -481,7 +524,7 @@ export function registerAppointmentSetupPublication() {
   if (registered) return;
   registered = true;
   registerDataProvider({ id: "appointment-setup", version: "1", apps: ["scheduling"], exports: {
-    status: { description: "What the organization said about its appointments: the kinds it schedules (sales, production or other), and for each whether the customer is texted before it and when someone is on the way, and who goes (`attendees`, any one of whom goes, or none when nobody goes; `attendee` is the first, or null; `offered` is who that kind offers first). `no_sales` is a company that does no sales appointments: it has no sales kinds and no departments on its types. `answered` says which parts have been answered.",
+    status: { description: "What the organization said about its appointments: the kinds it schedules (sales, production or other), and for each whether the customer is texted before it and when someone is on the way, and who goes (`attendees`, any one of whom goes, or none when nobody goes; `attendee` is the first, or null; `offered` is who that kind offers first), and how it is booked (`timing`: `mode` timed, by the hour, or days, whole days; for timed, `exact` time or an arrival window of `window_minutes` from the start, the appointment lasting `duration_minutes`; for days, `duration_days`). `no_sales` is a company that does no sales appointments: it has no sales kinds and no departments on its types. `answered` says which parts have been answered.",
       schema: json(setupSchema), schemaVersion: "1", access: readAccess,
       read: async (ctx) => { const value = await readAppointmentSetup(ctx.organizationId); return { value, revision: String(value.revision) }; } },
     catalog: { description: "The kinds of appointment the setup suggests, with their category and copy, the suggestions for this company (`suggested`, picked to start with), the kinds offered to it (`offered`: every kind for any work, and the kinds whose `work`, kinds of work from the company profile catalog, it said it does; installation is for work no other kind names), and who can go. Data that only grows: a `retired` kind is kept for those who picked it and is not offered to anyone else.",
@@ -496,7 +539,7 @@ export function registerAppointmentSetupPublication() {
     validateInput: (value) => { kindsInputSchema.parse(value); },
     execute: (ctx, _target, value) => saveAppointmentKinds(person(ctx), value) });
   registerAction({ id: "appointments.setup.apply", version: "1", domain: "scheduling", implementation: backendImplementationDigest(),
-    description: "Finish the appointment setup: for each kind of appointment chosen, whether the customer gets a text before it starts (reminder) and when someone is on the way (on_my_way), and who goes (`attendees`: none when nobody goes, or one or more of me, sales_team (a salesperson), crews, subcontractors, technician, anyone; any one of them goes). Writes the appointment types and adds the group and company types the team answers need.",
+    description: "Finish the appointment setup: for each kind of appointment chosen, whether the customer gets a text before it starts (reminder) and when someone is on the way (on_my_way), and who goes (`attendees`: none when nobody goes, or one or more of me, sales_team (a salesperson), crews, subcontractors, technician, anyone; any one of them goes), and optionally how it is booked (`timing`: `mode` timed or days; timed at an `exact` time or within an arrival window of `window_minutes`, at least the appointment's length; days for `duration_days` whole days). Writes the appointment types and adds the group and company types the team answers need.",
     inputSchema: json(applyInputSchema) as Record<string, unknown>, outputSchema: { type: "object" },
     effect: "write", idempotency: "required", executionKinds: ["api", "agent", "module"], policy,
     validateInput: (value) => { applyInputSchema.parse(value); },
