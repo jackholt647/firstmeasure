@@ -136,6 +136,7 @@
 .gxs-step:has(.fse[data-embedded]) .gxs-body{margin:0}
 .gxs.gxs-float-foot:has(.fse[data-embedded][data-chat="on"]) .gxs-foot{padding-right:calc(var(--fse-chat,340px) + 20px)}
 .gxs.gxs-float-foot:has(.fse[data-embedded][data-chat="on"]) .fse-chat-body{padding-bottom:0}
+.fse[data-embedded] .fse-hint{bottom:auto;top:12px}
 .fse-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .fse-note{font-size:13px;color:#667085;font-weight:650;display:flex;gap:6px}
 .fse-note i{margin-top:4px;color:#98a2b3}
