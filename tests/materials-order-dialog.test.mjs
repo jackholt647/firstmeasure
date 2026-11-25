@@ -44,3 +44,12 @@ test('the supplier menu offers Manage suppliers only to whoever may open Operati
   assert.match(open, /FirstMateMaterialsSettings\?\.open\?\.\(\{ \.\.\.materialsSettingsOptions\(\), section: 'suppliers'/);
   assert.match(open, /onClose: [^\n]*loadSuppliers\(true\)[^\n]*syncOrderDialog\(true\)/);
 });
+
+test('Send stays clickable without email set up and opens the email setup instead of sending (GP-250)', () => {
+  // Only "nothing to send" disables Send; missing email is the title, not a disabled reason.
+  assert.match(source, /const sendReason = !sendable\.length \?/);
+  assert.match(source, /data-mt-send-all title="\$\{escapeHtml\(sendReason \|\| \(!canEmail \? 'Set up email/);
+  assert.match(source, /\[data-mt-send-all\]'\)\?\.addEventListener\('click', async \(event\) => \{[^]*?if \(!orderEmailReady\(\)\) \{ event\.preventDefault\(\); void openOrderEmailSetup\(button\); return; \}[^]*?placeOrders\(groups, \{ send: true \}\)/);
+  assert.match(source, /data-mt-email-setup title=/);
+  assert.match(body('openOrderEmailSetup'), /rerenderOrderDialog\(button\)/);
+});
