@@ -2,7 +2,7 @@
 # Install or update the App Studio content host site on a DEVELOPMENT web node (run as root on the node).
 #   install-development-usercontent.sh <path to nginx-development-usercontent.conf>
 #   install-development-usercontent.sh --remove
-# Record: deploy/digitalocean/development-usercontent-host-20261124.md
+# Record: deploy/digitalocean/usercontent-host-20261124.md
 #
 # The site file is named to sort AFTER the main site (firstmeasure-development). nginx takes the first server of a
 # port as its default, and the load balancer's health check (GET /v1/health/ready by address, no matching name) is
