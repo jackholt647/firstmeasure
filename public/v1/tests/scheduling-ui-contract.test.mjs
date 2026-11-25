@@ -792,10 +792,70 @@ test('range saves reflow the calendar without reloading data or overwriting newe
   assert.match(projectScheduleSource, /const scheduleEventSaveVersions = new Map\(\);/);
   assert.match(projectScheduleSource, /const scheduleEventSaveQueues = new Map\(\);/);
   assert.match(projectScheduleSource, /function beginScheduleEventSave\(eventId = ''\)/);
-  assert.match(projectScheduleSource, /function queueScheduleEventSave\(eventId = '', save\)/);
+  assert.match(projectScheduleSource, /function queueScheduleEventSave\(eventId = '', save, version = 0\)/);
+  assert.match(projectScheduleSource, /queueScheduleEventSave\(event\.id, \(\) => saveScheduleEventRemote\(orgId, project, event, config\), mutationVersion\)/);
   assert.match(projectScheduleSource, /broadcast = true, preserveLocalEvents = false, mutationVersion = 0/);
   assert.match(projectScheduleSource, /if \(broadcast && isCurrentMutation\)/);
   assert.match(projectScheduleSource, /async function saveMaterialScheduleRange\(event, range(?:, options = \{\})?\)[\s\S]*?broadcast: false,[\s\S]*?preserveLocalEvents: true,[\s\S]*?mutationVersion/);
+});
+
+// GP-236: rapid moves of one item send the first and the last, never a
+// chain of every move, and an older move never goes out after a newer one.
+test('project schedule coalesces rapid saves of one item', async () => {
+  const body = (name) => {
+    const start = projectScheduleSource.indexOf(`  function ${name}(`);
+    assert.ok(start >= 0, name);
+    const end = projectScheduleSource.indexOf('\n  }\n', start);
+    return projectScheduleSource.slice(start, end + 4);
+  };
+  const context = {};
+  vm.runInNewContext(`const scheduleEventSaveQueues = new Map();\n${body('queueScheduleEventSave')}\n${body('scheduleSavesPending')}\n${body('scheduleEventSaveWaiting')}\nthis.api = { queueScheduleEventSave, scheduleSavesPending, scheduleEventSaveWaiting };`, context);
+  const { queueScheduleEventSave, scheduleSavesPending, scheduleEventSaveWaiting } = context.api;
+  const sent = [];
+  const pending = new Map();
+  const save = (label) => () => new Promise((resolve) => { sent.push(label); pending.set(label, resolve); });
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const first = queueScheduleEventSave('roof', save('A'), 1);
+  const second = queueScheduleEventSave('roof', save('B'), 2);
+  const third = queueScheduleEventSave('roof', save('C'), 3);
+  // Came in late (its caller was still loading): older than C, never sent.
+  const late = queueScheduleEventSave('roof', save('late'), 2);
+  await tick();
+  assert.deepEqual(sent, ['A']);
+  assert.equal(scheduleSavesPending(), true);
+  assert.equal(scheduleEventSaveWaiting('roof'), true);
+  pending.get('A')({ id:'A' });
+  assert.deepEqual(await first, { id:'A' });
+  await tick();
+  assert.deepEqual(sent, ['A', 'C']);
+  assert.equal(scheduleEventSaveWaiting('roof'), false);
+  pending.get('C')({ id:'C' });
+  const answers = await Promise.all([second, third, late]);
+  assert.deepEqual(answers.map((answer) => answer.id), ['C', 'C', 'C']);
+  assert.notEqual(answers[0], answers[1], 'each caller gets its own copy of the answer');
+  await tick();
+  assert.equal(scheduleSavesPending(), false);
+  // A failed save does not stop the next one.
+  const failing = queueScheduleEventSave('roof', () => Promise.reject(new Error('offline')), 4);
+  const after = queueScheduleEventSave('roof', save('D'), 5);
+  await assert.rejects(failing, /offline/);
+  await tick();
+  pending.get('D')({ id:'D' });
+  assert.equal((await after).id, 'D');
+  // Other items are not held back.
+  const other = queueScheduleEventSave('dry-in', save('E'), 1);
+  await tick();
+  assert.ok(sent.includes('E'));
+  pending.get('E')({ id:'E' });
+  await other;
+});
+
+test('project schedule move toast shows at once and an older answer leaves children alone', () => {
+  assert.match(projectScheduleSource, /if \(earlyToast && Scheduling && orgId && event\?\.id\) \{\s*showToast\(successTitle, shownText, true\);\s*onToast\?\.\(\);\s*\}\s*const project = await ensureRemoteSchedulingProject\(\);/);
+  assert.match(projectScheduleSource, /async function commitWorkScheduleRange[\s\S]*?toastNow: true,[\s\S]*?async function saveProjectGanttRange/);
+  assert.match(projectScheduleSource, /async function saveMaterialScheduleRange[\s\S]*?toastNow: true,/);
+  assert.match(projectScheduleSource, /if \(scheduleEventSaveWaiting\(event\.id\)\) rememberServerEvents\(saved\.related_events\);\s*else adoptPlacedChildren\(saved\.related_events\);/);
+  assert.match(projectScheduleSource, /if \(isStaleSaveError\(error\)\) \{\s*\/\/[^\n]*\n\s*if \(isCurrent\(\)\) handleStaleScheduleSave\(error\);/);
 });
 
 test('appointment editor has stable bounded dimensions and disclosure controls', () => {
