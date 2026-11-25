@@ -234,15 +234,15 @@
 .fmc-modes button{flex:none;height:30px;padding:0 12px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.66);font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:color .22s ease,background .22s ease}
 .fmc-modes button[aria-checked=true]{color:#fdb022;background:rgba(255,255,255,.1)}
 .fmc-shell.recording .fmc-modes,.fmc-shell.walking .fmc-modes{opacity:.35;pointer-events:none}
-.fmc-menu{position:absolute;top:10px;right:58px;z-index:7;width:236px;padding:6px;border-radius:16px;background:rgba(16,24,40,.88);box-shadow:0 12px 30px rgba(0,0,0,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transform-origin:top right;animation:fmcMenuIn .2s cubic-bezier(.2,.8,.2,1)}
+.fmc-menu{position:absolute;top:10px;right:58px;z-index:7;width:min(260px,calc(100% - 70px));padding:6px;border-radius:16px;background:rgba(16,24,40,.88);box-shadow:0 12px 30px rgba(0,0,0,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transform-origin:top right;animation:fmcMenuIn .2s cubic-bezier(.2,.8,.2,1)}
 .fmc-menu strong{display:block;padding:8px 10px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.6)}
 .fmc-menu label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:10px;font-size:14px;cursor:pointer}
 .fmc-menu label:active{background:rgba(255,255,255,.08)}
 .fmc-menu label i{width:18px;text-align:center;color:rgba(255,255,255,.75)}
-.fmc-menu label span{flex:1}
+.fmc-menu label>span:not(.fmc-switch){flex:1;min-width:0}
 .fmc-menu input{position:absolute;opacity:0;pointer-events:none}
-.fmc-switch{flex:none;position:relative;width:38px;height:22px;border-radius:999px;background:rgba(255,255,255,.22);transition:background .2s ease}
-.fmc-switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.fmc-menu .fmc-switch{flex:0 0 40px;position:relative;width:40px;height:24px;border-radius:999px;background:rgba(255,255,255,.22);transition:background .2s ease}
+.fmc-switch::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .fmc-menu input:checked+.fmc-switch{background:#32d583}
 .fmc-menu input:checked+.fmc-switch::after{transform:translateX(16px)}
 .fmc-menu input:focus-visible+.fmc-switch{outline:2px solid #fff;outline-offset:2px}
@@ -1117,7 +1117,7 @@
         ${row('grid', 'fa-border-all', T('setting_grid', 'Grid lines'))}
         ${row('stamp', 'fa-calendar-day', T('setting_stamp', 'Date stamp on photos'))}
         ${row('hd', 'fa-expand', T('setting_hd', 'Highest resolution'))}
-        ${row('haptics', 'fa-mobile-screen', T('setting_haptics', 'Vibrate on capture'))}`;
+        ${row('haptics', 'fa-mobile-alt', T('setting_haptics', 'Vibrate on capture'))}`;
       menu.addEventListener('change', (event) => {
         const key = event.target?.dataset?.fmcSetting;
         if (!key) return;
