@@ -2929,7 +2929,9 @@
     // flows fill the modal's right panel) instead of a floating modal.
     async function openCreateModal(prefill = {}, options = {}){
       if (!api()) { showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_85a81051cef7b8","The documents service is not available.") ?? "The documents service is not available."), false); return; }
-      const contentHtml = `<h2><i class="fas fa-file-medical"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_7754e23bbfc088"," New document") ?? " New document")}</h2><div data-create-body><div class="fmdx-state" style="min-height:140px"><div class="fmdx-spinner"></div></div></div>`;
+      // A host whose New makes more than documents (the Docs tab: files, scans, folders) calls it New (GP-277).
+      const hostNew = typeof options.onUploadFiles === 'function' || typeof options.onCreateFolder === 'function';
+      const contentHtml = `<h2><i class="fas fa-file-medical"></i>${hostNew ? (globalThis.PlatformLanguage?.htmlText("documents","m_5fe01108f83039"," New") ?? " New") : (globalThis.PlatformLanguage?.htmlText("documents","m_7754e23bbfc088"," New document") ?? " New document")}</h2><div data-create-body><div class="fmdx-state" style="min-height:140px"><div class="fmdx-spinner"></div></div></div>`;
       // A host's return (options.onFinish, finishDocumentReturn): it belongs to the document this wizard starts. Closing
       // the wizard without starting anything returns at once; a scan or an upload hands the person on without it.
       const ret = typeof options.onFinish === 'function' ? { onFinish: options.onFinish, docId: '', armed: false } : null;
@@ -3166,12 +3168,18 @@
         // (documents.ingestion) or into the project's files (Project Docs): with neither, it has nowhere to go and
         // is not offered.
         const scanner = capabilityEnabled('documents.scanner') && (capabilityEnabled('documents.ingestion') || capabilityEnabled('platform.project_docs'));
+        // Folder (GP-277) only for a host that has folders (the Docs tab with documents.project_folders): it makes one there.
+        const folder = typeof options.onCreateFolder === 'function';
+        // Search on its own row, then Upload, Scan and Folder in one row, then the templates (GP-277).
         body.innerHTML = `
-          <div class="fmdx-create-top">
+          <div class="fmdx-create-head">
             <label class="fmdx-create-search"><i class="fas fa-magnifying-glass"></i><input type="search" data-tpl-search value="${esc(picker.query)}" placeholder="Search templates" autocomplete="off"></label>
-            ${filesUpload ? '<button type="button" class="fmdx-btn fmdx-phone-only" data-create-files title="Add files to this project: PDFs, photos, spreadsheets"><i class="fas fa-arrow-up-from-bracket"></i> Upload</button>' : ''}
-            <button type="button" class="fmdx-btn ${filesUpload ? 'fmdx-desk-only' : ''}" data-create-upload title="A PDF or photo of a paper document; add fields during review"><i class="fas fa-arrow-up-from-bracket"></i> Upload</button>
-            ${scanner ? '<button type="button" class="fmdx-btn fmdx-phone-only" data-create-scan title="Scan a paper document with the camera, or a picture of one"><i class="fas fa-camera"></i> Scan</button>' : ''}
+            <div class="fmdx-create-top">
+              ${filesUpload ? '<button type="button" class="fmdx-btn fmdx-phone-only" data-create-files title="Add files to this project: PDFs, photos, spreadsheets"><i class="fas fa-arrow-up-from-bracket"></i> Upload</button>' : ''}
+              <button type="button" class="fmdx-btn ${filesUpload ? 'fmdx-desk-only' : ''}" data-create-upload title="A PDF or photo of a paper document; add fields during review"><i class="fas fa-arrow-up-from-bracket"></i> Upload</button>
+              ${scanner ? '<button type="button" class="fmdx-btn fmdx-phone-only" data-create-scan title="Scan a paper document with the camera, or a picture of one"><i class="fas fa-camera"></i> Scan</button>' : ''}
+              ${folder ? '<button type="button" class="fmdx-btn" data-create-folder title="A folder for this project\'s documents and files"><i class="fas fa-folder-plus"></i> Folder</button>' : ''}
+            </div>
           </div>
           ${pinned.length ? `
             <p class="fmdx-section-label">Pinned</p>
@@ -3220,6 +3228,7 @@
         });
         // The file picker opens inside the same tap, so the browser allows it.
         body.querySelector('[data-create-files]')?.addEventListener('click', () => { modal.close(); options.onUploadFiles(); });
+        body.querySelector('[data-create-folder]')?.addEventListener('click', () => { modal.close(); options.onCreateFolder(); });
       }
 
       /** The organization edits its own types here: name, color, departments, order, and where each template is filed. */
@@ -6502,7 +6511,7 @@
 
     if (embedded) {
       embed.onReady?.({
-        openCreateModal: (prefill = {}, opts = {}) => openCreateModal(objectValue(prefill), { onUploadFiles: typeof opts?.onUploadFiles === 'function' ? opts.onUploadFiles : null, onAddFiles: typeof opts?.onAddFiles === 'function' ? opts.onAddFiles : null, onFinish: typeof opts?.onFinish === 'function' ? opts.onFinish : null }),
+        openCreateModal: (prefill = {}, opts = {}) => openCreateModal(objectValue(prefill), { onUploadFiles: typeof opts?.onUploadFiles === 'function' ? opts.onUploadFiles : null, onAddFiles: typeof opts?.onAddFiles === 'function' ? opts.onAddFiles : null, onCreateFolder: typeof opts?.onCreateFolder === 'function' ? opts.onCreateFolder : null, onFinish: typeof opts?.onFinish === 'function' ? opts.onFinish : null }),
         openCreateInline: (host, prefill = {}, opts = {}) => openCreateModal(objectValue(prefill), { inlineHost: host, onClose: opts.onClose }),
         openDocument: (doc, opts = {}) => {
           // Standalone sessions track their documents locally (no server list)
