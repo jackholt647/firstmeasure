@@ -1197,7 +1197,7 @@
       .mt-supplier-card-actions{flex:none;display:flex;align-items:center;gap:6px}.mt-supplier-card-sent{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#067647}
       .mt-card-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#344054;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}.mt-card-btn:hover:not(:disabled){border-color:#98a2b3}.mt-card-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.mt-card-btn:disabled{opacity:.5;cursor:not-allowed}.mt-card-btn.copied{border-color:#12b76a;color:#067647}.mt-card-btn.failed{border-color:#f04438;color:#b42318}
       .mt-supplier-card-body{padding:10px 12px;font-size:11px;line-height:1.5;color:#344054}.mt-email-facts{display:flex;flex-wrap:wrap;gap:4px 14px}
-      .mt-order-head{gap:12px}.mt-order-head .mt-order-methods{flex:none;flex-wrap:nowrap;gap:4px;padding:3px;border:1px solid #e4e7ec;border-radius:10px;background:#f9fafb}.mt-order-head .mt-order-methods button{height:30px;padding:0 12px;border:0;border-radius:7px;background:transparent;box-shadow:none;white-space:nowrap}.mt-order-head .mt-order-methods button:hover{background:#fff;color:#101828}.mt-order-head .mt-order-methods button.active{background:#fff;color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 1px 2px rgba(16,24,40,.12),inset 0 0 0 1px rgba(var(--primary-rgb,217,48,37),.35)}
+      .mt-order-head{gap:12px}.mt-order-head .mt-order-methods{flex:none;flex-wrap:nowrap;gap:4px;padding:3px;border:1px solid #e4e7ec;border-radius:10px;background:#f9fafb}.mt-order-head .mt-order-methods button{height:30px;padding:0 12px;border:0;border-radius:7px;background:transparent;box-shadow:none;white-space:nowrap}.mt-order-head .mt-order-methods button:hover{background:#fff;color:#101828}.mt-order-head .mt-order-methods button:focus{outline:none}.mt-order-head .mt-order-methods button:focus-visible{box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.35)}.mt-order-head .mt-order-methods button.active{background:#fff;color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 1px 2px rgba(16,24,40,.12),inset 0 0 0 1px rgba(var(--primary-rgb,217,48,37),.35)}
       .mt-email-panel>.mt-email-compose{flex:1 1 0;min-height:0}.mt-email-compose{display:flex;flex-direction:column;border:1px solid #e4e7ec;border-radius:11px;background:#fff;overflow:hidden}.mt-email-compose.is-sent{border-color:#a6f4c5}
       .mt-email-head{flex:none;border-bottom:1px solid #e4e7ec;background:#fff}.mt-email-row{min-height:40px;display:flex;align-items:center;gap:10px;padding:4px 12px;font-size:13px;color:#101828}.mt-email-row+.mt-email-row{border-top:1px solid #f2f4f7}.mt-email-label{flex:none;width:64px;font-size:12px;color:#667085}
       .mt-email-to{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:7px;overflow:hidden;white-space:nowrap}.mt-email-to strong{font-weight:600;overflow:hidden;text-overflow:ellipsis}.mt-email-to em{font-style:normal;color:#667085;overflow:hidden;text-overflow:ellipsis}.mt-email-to em.missing{color:#b42318}.mt-email-to-input{flex:1 1 auto;min-width:0;height:30px;border:1px solid #d0d5dd;border-radius:7px;padding:0 9px;font:inherit;font-size:13px;color:#101828;background:#fff}.mt-email-to-input:focus{outline:none;border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
@@ -5814,12 +5814,17 @@
     finally { windows.forEach((win) => { win.__fmCommsSetupStart = ''; }); }
     rerenderOrderDialog(button);
   }
-  // The Setup tag on Choose supplier, when the organization has no suppliers yet.
+  // The Setup tag on Choose supplier, when the organization has no suppliers yet: the supplier setup
+  // (guided experience operations.suppliers.setup) in its own full-width window above this one.
   async function openSupplierSetup(button){
     if (button) button.disabled = true;
-    const url = supplierSettingsUrl();
-    if (url) rootWindow.open(url, '_blank', 'noopener');
-    else showToast('No suppliers yet', 'Add them under Settings, Price Book, Suppliers.', false);
+    let outcome = null;
+    try { outcome = await window.FirstMateSupplierColumns?.openSetup?.(); } catch (_) { outcome = { status: 'failed' }; }
+    if (!outcome || outcome.status === 'unavailable') {
+      const url = supplierSettingsUrl();
+      if (url) rootWindow.open(url, '_blank', 'noopener');
+      else showToast('No suppliers yet', 'Ask someone who manages company settings to add them under Settings, Price Book, Suppliers.', false);
+    }
     await loadSuppliers(true);
     rerenderOrderDialog(button);
   }
