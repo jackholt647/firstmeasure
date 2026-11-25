@@ -109,6 +109,12 @@ by hand until the website sends it (a tracking token later).
   `POST /instances/:id/snapshot` saves what it went through as a preset at a
   layer; `POST /instances/:id/open` signs in as it again.
 
+- **From the dev console** (`libraries/dev-console/sections/signup-suite.js`;
+  on a phone: shake, then "Open the full dev menu"): launch at a layer from
+  a preset, or switch to a recent Suite organization. The launch's session
+  cookies replace this page's, so the phone app's web view switches to the
+  new organization too; nothing signs out first.
+
 The Suite's routes are development-only and guarded like the sandbox's
 (`signup-suite/api.ts`). Run `tests/signup-journey.test.ts` and
 `tests/signup-suite.test.ts` for changes here.
