@@ -11,7 +11,12 @@
  *     onChange(suppliers)       after a supplier gains or drops an item, or a price is typed
  *     onPriceSheet(supplier)    the column's "Price sheet" button
  *     emptyText                 what a column with no items says (default "No products yet.")
+ *     orderEmail                each column also asks for the supplier's order email (supplier.order_email)
  *   -> { update(suppliers), destroy() }
+ *
+ *   window.FirstMateSupplierColumns.openSetup({ signal })
+ *     The supplier setup (operations.suppliers.setup) in a full-width window over whatever is open (the Order
+ *     Materials window's "Choose supplier" setup tag, GP-231). Resolves with the setup's outcome once it closes.
  *
  *   window.FirstMateSupplierTools.mount(host, { orgId, pricebook, toast, reload, colors })
  *     The organization's saved suppliers as columns, for the Materials settings: what each carries from the price
@@ -36,6 +41,7 @@
   const L = (key, fallback) => root.FirstMateGuides?.L ? root.FirstMateGuides.L(key, fallback) : (root.PlatformLanguage?.text?.(NS, key, fallback) ?? fallback);
   const H = (key, fallback) => root.FirstMateGuides?.copyHtml ? root.FirstMateGuides.copyHtml(key, fallback) : esc(L(key, fallback));
   const reduced = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const initials = (name) => clean(name).split(/\s+/).filter((word) => /^[A-Za-z0-9]/.test(word)).slice(0, 2).map((word) => word[0].toUpperCase()).join('') || '?';
 
   const css = `
@@ -51,6 +57,14 @@
     .gxsc-badge{flex:none;width:26px;height:26px;border-radius:7px;background:var(--supplier,#344054);color:#fff;display:grid;place-items:center;font:800 11px/1 system-ui,sans-serif;letter-spacing:.02em}
     .gxsc-badge img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:7px}
     .gxsc-head strong{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .gxsc-email{flex:none;display:flex;align-items:center;gap:7px;margin:6px 8px 2px;height:30px;padding:0 9px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#98a2b3;font-size:12px}
+    .gxsc-email:focus-within{border-color:var(--supplier,#344054)}
+    .gxsc-email input{flex:1;min-width:0;border:0;padding:0;font:inherit;font-size:12.5px;color:#101828;background:transparent;outline:none}
+    .gxsc-email input[aria-invalid=true]{color:#b42318}
+    .gxsc-setup-dialog{border:0;padding:0;background:transparent;overflow:visible;max-width:none;max-height:none;width:min(1440px,calc(100vw - 48px));height:min(920px,calc(100vh - 48px))}
+    .gxsc-setup-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(5px)}
+    .gxsc-setup-pane{position:relative;width:100%;height:100%;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 30px 90px rgba(15,23,42,.3)}
+    @media(max-width:640px){.gxsc-setup-dialog{width:100vw;height:100vh}.gxsc-setup-pane{border-radius:0}}
     .gxsc-body{flex:1 1 auto;overflow:auto;padding:2px 8px 8px;min-height:0}
     .gxsc-foot{flex:none;padding:8px 10px;border-top:1px solid #f2f4f7}
     .gxsc-sheet{width:100%;height:32px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
@@ -109,6 +123,7 @@
       const carried = new Set(supplier.item_ids);
       return `<section class="gxsc-col" data-supplier="${esc(supplier.key)}" style="--supplier:${esc(supplier.color || '#344054')}" aria-label="${esc(supplier.name)}">
         <header class="gxsc-head"><span class="gxsc-badge" aria-hidden="true">${supplier.logo && /^(data:image\/|https?:|\/)/.test(String(supplier.logo)) ? `<img src="${esc(supplier.logo)}" alt="">` : esc(initials(supplier.name))}</span><strong title="${esc(supplier.name)}">${esc(supplier.name)}</strong></header>
+        ${options.orderEmail ? `<label class="gxsc-email" title="${esc(L('gx_sc_order_email_tip', 'Where material orders to this supplier are emailed'))}"><i class="fas fa-envelope" aria-hidden="true"></i><input type="email" data-order-email maxlength="320" autocomplete="off" value="${esc(supplier.order_email || '')}" placeholder="${esc(L('gx_sc_order_email', 'Order email (optional)'))}" aria-label="${esc(supplier.name)}: ${esc(L('gx_sc_order_email_label', 'Order email'))}"></label>` : ''}
         <div class="gxsc-body">${items.length ? groups().map(([group, entries]) => `<div class="gxsc-group">${esc(group)}</div>${entries.map((item) => `<label class="gxsc-item" data-carried="${carried.has(item.id)}"><input type="checkbox" data-carry="${esc(item.id)}" ${carried.has(item.id) ? 'checked' : ''} aria-label="${esc(supplier.name)}: ${esc(item.name)}"><span title="${esc(item.name)}">${esc(item.label || item.name)}</span><span class="gxsc-price"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" inputmode="decimal" data-cost="${esc(item.id)}" value="${esc(supplier.prices[item.id] ?? supplier.base_prices?.[item.id] ?? item.price ?? '')}" aria-label="${esc(L('gx_sc_cost', 'Cost'))}: ${esc(item.name)}${item.unit ? ` / ${esc(item.unit)}` : ''}">${item.unit ? `<small>/ ${esc(item.unit)}</small>` : ''}</span></label>`).join('')}`).join('') : `<div class="gxsc-empty">${options.emptyText ? esc(options.emptyText) : H('gx_sc_no_items', 'No products yet.')}</div>`}</div>
         ${options.onPriceSheet && !(options.singleSheetElsewhere && suppliers.length === 1) ? `<div class="gxsc-foot"><button type="button" class="gxsc-sheet" data-sheet="${esc(supplier.key)}" title="${esc(L('gx_sc_sheet_title', 'Do you have a supplier price sheet?'))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${H('gx_sc_sheet_upload', 'Upload price sheet')}</button></div>` : ''}
       </section>`;
@@ -144,6 +159,9 @@
       }
       const cost = event.target.closest('[data-cost]');
       if (cost) { const value = Number(cost.value); if (Number.isFinite(value) && value >= 0) supplier.prices[cost.dataset.cost] = value; }
+      // An order email that is not an address is not kept (the supplier writer would refuse the whole save).
+      const email = event.target.closest('[data-order-email]');
+      if (email) { const value = clean(email.value); const ok = !value || EMAIL.test(value); email.setAttribute('aria-invalid', String(!ok)); supplier.order_email = ok ? value : ''; }
       notify();
     });
     el.addEventListener('click', (event) => {
@@ -204,7 +222,45 @@
   function sheetMessage({ id, name }){
     return `${L('gx_sc_sheet_message', 'Here is my price sheet from')} ${clean(name) || L('gx_sc_this_supplier', 'this supplier')}${clean(id) ? ` (supplier id ${clean(id)})` : ''}. ${L('gx_sc_sheet_ask', 'Please set this supplier\u2019s costs from it. These are costs, not sell prices, so no markup.')}`;
   }
-  root.FirstMateSupplierColumns = { mount, priceSheet, sheetMessage };
+  /**
+   * The supplier setup (guided experience operations.suppliers.setup) in a window of its own, as wide as the Order
+   * Materials window, over whatever is open in this page (a <dialog> shown modally goes above an open one). It plays
+   * inside that window with this page's guide player (the `container` option); with only the portal's player around
+   * this frame it plays over the window instead. Resolves with the setup's outcome ({ status: 'completed' | 'dismissed'
+   * | 'unavailable' | ... }) once the window has closed. `signal` aborting closes it.
+   */
+  async function openSetup({ signal, id = 'operations.suppliers.setup' } = {}){
+    const guides = root.FirstMateGuides;
+    const again = { replay: true, force: true };
+    if (typeof guides?.play !== 'function') {
+      let top = null;
+      try { top = root.top?.FirstMateGuides || null; } catch (_) {}
+      return typeof top?.play === 'function' ? top.play(id, again) : { status: 'unavailable' };
+    }
+    injectCss(document);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'gxsc-setup-dialog';
+    dialog.setAttribute('data-fmr-ignore', '');
+    dialog.setAttribute('aria-label', L('gx_ops_suppliers_title', 'Set up your suppliers'));
+    dialog.innerHTML = '<div class="gxsc-setup-pane"></div>';
+    // Escape belongs to the setup (it asks before closing); the window never closes on it by itself.
+    dialog.addEventListener('cancel', (event) => event.preventDefault());
+    const stop = new AbortController();
+    const abort = () => stop.abort();
+    signal?.addEventListener?.('abort', abort, { once: true });
+    document.body.appendChild(dialog);
+    try {
+      dialog.showModal();
+      return await guides.play(id, { ...again, container: dialog.firstElementChild, signal: stop.signal });
+    } catch (error) {
+      return { status: 'failed', error };
+    } finally {
+      signal?.removeEventListener?.('abort', abort);
+      if (dialog.open) dialog.close();
+      dialog.remove();
+    }
+  }
+  root.FirstMateSupplierColumns = { mount, priceSheet, sheetMessage, openSetup };
 
   // Column accents for well-known suppliers (the brand colours in the config library entry pricebook_setup/roofing.suppliers).
   const KNOWN_COLORS = { 'abc supply': '#C8102E', 'srs distribution': '#E35205', 'srs building products': '#E35205', 'beacon (qxo)': '#003A70', 'beacon': '#003A70', 'the home depot': '#F96302', 'home depot': '#F96302', "lowe's": '#004990', 'lowe’s': '#004990', 'gulfeagle supply': '#00539B', 'convoy supply': '#D2232A' };
