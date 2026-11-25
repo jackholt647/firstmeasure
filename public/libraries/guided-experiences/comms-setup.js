@@ -98,7 +98,7 @@ const css = `
 .gxc-busy{display:flex;align-items:center;gap:12px;padding:18px 16px;border-radius:16px;background:#f9fafb;color:#475467}
 .gxc-error{color:#b42318;font-size:13px;min-height:1em}
 .gxc-note{font-size:12.5px;color:#667085}
-@media(max-width:640px){.gxc-choose{grid-template-columns:minmax(0,1fr)}.gxc-tip{max-width:calc(100vw - 32px)}.gxc-ways{gap:8px}.gxc-way{padding:14px 4px 12px}.gxc-way strong{font-size:13px}.gxc-row{flex-wrap:wrap}.gxc-row>div{flex-basis:calc(100% - 40px)}.gxc-row .gxc-btn{margin-left:40px}.gxc-actions .gxc-btn{flex:1 1 auto}.gxc-actions .gxc-spacer{display:none}}
+@media(max-width:640px){.gxc-choose{grid-template-columns:minmax(0,1fr)}.gxc-tip{max-width:calc(100vw - 32px)}.gxc-ways{gap:8px}.gxc-way{padding:14px 4px 12px}.gxc-way strong{font-size:13px}.gxc-row{flex-wrap:wrap}.gxc-row>div{flex-basis:calc(100% - 40px)}.gxc-row .gxc-btn{margin-left:40px}.gxc-actions .gxc-btn{flex:1 1 auto}.gxc-actions .gxc-spacer{display:none}.gxc-plans{gap:10px}.gxc-plan{gap:6px;padding:14px}.gxc-plan b{font-size:16px}}
 /* Each channel's tooltip sits over its own card (under it where the step has no room above), kept inside the row: place(). */
 @keyframes gxcFade{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.gxc *{animation:none!important;transition:none!important}}
@@ -377,6 +377,13 @@ export function mount(el, ctx){
   }
   function drawBilling(){
     title(L('gx_comms_billing_title', 'Add a texting plan'));
+    // Reopened on this page (a reload, a live redraw: ctx.place), the plans are not loaded yet: load them first, and where
+    // none are for sale go back to the done page (GP-252: it showed no plans and "Ask whoever manages billing").
+    if (!billing) {
+      el.innerHTML = '<div class="gxs-module-loading"><span class="gxs-spin" aria-hidden="true"></span></div>';
+      void billingAvailable().then((available) => { if (alive && page === 'billing') { if (available) drawBilling(); else show('done', backTo); } });
+      return;
+    }
     const data = object(billing?.data), current = currentPlan();
     const card = object(data.payment_details).has_payment_method === true;
     const money = (plan) => new Intl.NumberFormat(undefined, { style: 'currency', currency: plan.currency || 'USD' }).format(Number(plan.monthly_cents || 0) / 10 ** (plan.minor_digits ?? 2));
