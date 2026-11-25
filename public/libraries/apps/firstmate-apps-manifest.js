@@ -47,7 +47,7 @@
     versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
     versionedBundle('../project-trays/activity-presenter.js', '20261012-notes-separation-v1'),
-    versionedBundle('../project-trays/project-trays.js', '20261123-gp155-call-tray')
+    versionedBundle('../project-trays/project-trays.js', '20261125-gp259-camera')
   ];
   const fieldApprovalBundles = [
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
@@ -169,7 +169,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261119-gp62-done-in-strip'), versionedBundle('photos/project.js', '20261118-fm560-pin-top')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp259-camera'), versionedBundle('photos/project.js', '20261125-gp259-camera')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
@@ -310,7 +310,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261124-gp170-theme'), versionedBundle('project-request/app.js', '20261124-gp215-viewer-keep')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261124-gp170-theme'), versionedBundle('project-request/app.js', '20261125-gp259-camera')]
     },
     {
       id: 'firstmeasure.order',
