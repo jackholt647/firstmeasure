@@ -169,7 +169,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp259-toggles'), versionedBundle('photos/project.js', '20261125-gp259-photo-edit')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp273-scan'), versionedBundle('photos/project.js', '20261125-gp259-photo-edit')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
@@ -221,7 +221,7 @@
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
-        versionedBundle('documents/project.js', '20261125-gp231-private-send')
+        versionedBundle('documents/project.js', '20261125-gp273-scan')
       ]
     },
     {
