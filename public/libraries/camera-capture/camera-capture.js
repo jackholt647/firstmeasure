@@ -875,7 +875,7 @@
         if (settings.haptics) navigator.vibrate?.(5);
         draw(); syncControls();
       };
-      scroll.addEventListener('click', (event) => { const button = event.target.closest('[data-fmc-tag]'); if (button) { button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true')); setTimeout(() => toggle(button.dataset.fmcTag), 90); } });
+      scroll.addEventListener('click', (event) => { const button = event.target.closest('[data-fmc-tag]'); if (button) toggle(button.dataset.fmcTag); });
       field.addEventListener('input', draw);
       sheet.querySelector('form').addEventListener('submit', (event) => {
         event.preventDefault();
