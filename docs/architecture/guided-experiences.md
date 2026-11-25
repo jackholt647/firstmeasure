@@ -72,7 +72,9 @@ An **experience** (`experienceSchema`):
   `subtitle`, `say` (the agent's lines, programmatic), `options` (fixed data) or
   `source` (filled on the server), `selects` (the keys it writes), `required`.
   Either kind may have `next`: a step id, or `branches` whose `when` reads
-  `selections.*`, decided on the server with `work/conditions.ts`. Either kind
+  `selections.*`, decided on the server with `work/conditions.ts`. A `next`, a
+  branch's `to` or `otherwise` may be `$finish`: the setup finishes after that
+  step (GP-275: the checklists setup ends after the last picked checklist). Either kind
   may have `eligibility` (`capabilities`, `permissions`, each required, `a|b`
   either), checked like an experience's when it is resolved: a step the person
   cannot have is never sent, so a setup plays without it and a tour never points
@@ -505,8 +507,8 @@ Library entries `guided_experience/checklists.setup`, `checklists.punchlist_tuto
   has roofing items. Then one `edit_<use case>` page per picked checklist (branches on
   `selections.checklist_use_cases`), titled "Here's your … checklist": the default checklist as it will be, to change
   by typing or by dictating, with how to dictate on the first one. Dictating asks `/checklists/voice` in mode
-  `draft` what to add and writes nothing. Last, `review` shows the defaults side by side and says every new project
-  starts with them. Completion: `checklists.setup.apply` (`workforce/checklists-setup.ts`) saves them as the
+  `draft` what to add and writes nothing. After the last picked checklist the setup finishes (`$finish`; the
+  `review` page that showed them side by side was taken out in GP-275). Completion: `checklists.setup.apply` (`workforce/checklists-setup.ts`) saves them as the
   organization's default checklists and adds them to that project once each (source key `setup:<use case>`, which
   the Checklists app marks with a quiet Default tag, `data-fmcl-default`), then plays the punch list tour and the
   tour. Playing it again changes only its own picks. **Checklist settings** (the gear on the Checklists tab,

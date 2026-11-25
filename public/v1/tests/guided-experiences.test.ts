@@ -44,6 +44,21 @@ test("definitions are checked when registered", async () => {
   bad({ steps: [{ ...TOUR.steps[0], targets: [], cases: [{ targets: [] }] }] }, /too_small|at least/i);
 });
 
+test("a step or a branch may go to $finish: the setup finishes there, with no step after (GP-275)", async () => {
+  const { experienceSchema } = await import("../guided-experiences/contracts.js"), service = await import("../guided-experiences/service.js");
+  const steps = TOUR.steps.map((step) => ({ ...step, next: undefined })) as any[];
+  steps[0].next = { branches: [{ when: { "selections.pick": "two" }, to: "two" }, { when: { "selections.pick": "none" }, to: "$finish" }], otherwise: "$finish" };
+  steps[1].next = "$finish";
+  const tour = experienceSchema.parse({ ...TOUR, steps });
+  const variant = tour.variants[0]!;
+  assert.equal(service.nextStep(tour, variant, "one", { pick: "two" }), "two");
+  assert.equal(service.nextStep(tour, variant, "one", { pick: "none" }), null, "a branch to $finish ends it");
+  assert.equal(service.nextStep(tour, variant, "one", { pick: "other" }), null, "so does otherwise");
+  assert.equal(service.nextStep(tour, variant, "two", {}), null, "and a fixed next");
+  assert.equal(service.nextStep(tour, variant, "three", {}), "four", "a step without next still goes on in order");
+  assert.equal(experienceSchema.safeParse({ ...TOUR, steps: [{ ...TOUR.steps[0], next: "$elsewhere" }] }).success, false, "$finish is the only target that is not a step");
+});
+
 test("the chooser is deterministic, splits by weight, filters by conditions and keeps a remembered variant", async () => {
   const { experienceSchema } = await import("../guided-experiences/contracts.js"), { bucketOf, chooseVariant, regionForState } = await import("../guided-experiences/chooser.js");
   const tour = experienceSchema.parse(TOUR);

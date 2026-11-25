@@ -16,8 +16,11 @@ const selector = z.string().trim().min(1).max(400);
 const conditions = z.unknown().superRefine((value, context) => {
   for (const issue of validateConditions(value)) context.addIssue({ code: z.ZodIssueCode.custom, message: issue });
 });
+/** Where a `next` or a branch goes to finish the setup there, with no step after (GP-275); never a step's id. */
+export const FINISH_STEP = "$finish";
+const target = z.union([id, z.literal(FINISH_STEP)]);
 /** A step's next step: one id, or the first branch whose conditions match the selections so far, then `otherwise`. */
-const next = z.union([id, z.object({ branches: z.array(z.object({ when: conditions, to: id }).strict()).min(1).max(12), otherwise: id.optional() }).strict()]);
+const next = z.union([target, z.object({ branches: z.array(z.object({ when: conditions, to: target }).strict()).min(1).max(12), otherwise: target.optional() }).strict()]);
 
 /** `announcement`: one step, a billboard the person closes or acts on. Played once; never a per-app modal of its own. */
 export const KINDS = ["overlay", "modal", "agentic", "announcement"] as const;
@@ -267,7 +270,7 @@ export const experienceSchema = z.object({
     if (!n) return [];
     return typeof n === "string" ? [n] : [...n.branches.map((entry) => entry.to), ...(n.otherwise ? [n.otherwise] : [])];
   };
-  for (const step of value.steps) for (const to of refs(step)) if (!ids.has(to)) context.addIssue({ code: z.ZodIssueCode.custom, message: `Step ${step.id} goes to ${to}, which is not a step.` });
+  for (const step of value.steps) for (const to of refs(step)) if (to !== FINISH_STEP && !ids.has(to)) context.addIssue({ code: z.ZodIssueCode.custom, message: `Step ${step.id} goes to ${to}, which is not a step.` });
   const variants = new Set<string>();
   for (const entry of value.variants) {
     if (variants.has(entry.id)) context.addIssue({ code: z.ZodIssueCode.custom, message: `Two variants are called ${entry.id}.` });
