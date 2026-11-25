@@ -77,7 +77,6 @@
     chatConversations:[], activeChatId:'', chatPicking:false,
     chatVoice:{ mode:'attachment', max_seconds:120 },
     search:{ open:false, query:'', results:[], busy:false },
-    agent:{ open:false, threadId:'', messages:[], busy:false, error:'' },
     // Content signatures for the incremental poll (syncView): a poll tick
     // only touches the DOM when the corresponding signature changed, and
     // then only the list / message containers — never composers.
@@ -180,20 +179,13 @@
       .fmco-search:focus-within{border-color:var(--primary,#d93025);box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.12)}
       .fmco-search i{color:#98a2b3;font-size:12px}
       .fmco-search input{border:0;outline:none;font:inherit;font-size:12.5px;padding:7px 0;background:transparent;flex:1;min-width:0}
-      .fmco-ai-btn{border:1px solid #d8dee8;background:#fff;border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:800;color:#344054;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
-      .fmco-ai-btn:hover{background:#f8fafc}
-      .fmco-head>.fmco-search,.fmco-head>.fmco-ai-btn,.fmco-head>[data-co-settings]{box-sizing:border-box;height:34px}
+      .fmco-head>.fmco-search,.fmco-head>[data-co-settings]{box-sizing:border-box;height:34px}
       .fmco-head>[data-co-settings]{width:34px;padding:0;justify-content:center;border-radius:9px}
-      .fmco-ai-btn.active{background:var(--primary,#d93025);border-color:transparent;color:var(--on-primary,#fff)}
-      .fmco-head-icon,.fmco-phone-only,.fmco-ai-btn[hidden]{display:none}
+      .fmco-head-icon,.fmco-phone-only{display:none}
       .fmco-body{flex:1;min-height:0;display:flex}
       .fmco-content{flex:1;min-width:0;min-height:0;overflow-y:auto;padding:16px}
       /* FM-594: the project's Calls (comms/workspace.js) sit on the tab like every other channel: no second background or padding. */
       .fmco-content:has(>.fmcm){padding:0}.fmco-content>.fmcm{background:transparent;min-height:0}.fmco-content>.fmcm>.fmcm-view{padding:16px}
-      .fmco-agent-col{width:340px;flex:0 0 auto;border-left:1px solid #e4e7ec;background:#fff;display:flex;flex-direction:column;min-height:0}
-      /* display:flex would otherwise override the [hidden] attribute and
-         leave a permanently blank right column. */
-      .fmco-agent-col[hidden]{display:none!important}
       .fmco-ai-chip{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:900;letter-spacing:.05em;color:#6d28d9;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:999px;padding:1px 7px;text-transform:uppercase;vertical-align:1px}
       .fmco-auto-chip{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:900;letter-spacing:.05em;color:#0369a1;background:#e0f2fe;border:1px solid #bae6fd;border-radius:999px;padding:1px 7px;text-transform:uppercase;vertical-align:1px}
       .fmco-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
@@ -319,18 +311,6 @@
       .fmco-msg-file>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       a.fmco-msg-file:hover{text-decoration:underline}
       .fmco-voice{height:38px;display:inline-flex;align-items:center;gap:5px}.fmco-voice small{font-size:9px}.fmco-voice-mount:empty{display:none}.fmco-msg-audio{margin-top:6px;min-width:220px}
-      .fmco-agent-head{padding:11px 14px;border-bottom:1px solid #eef1f4;display:flex;align-items:center;justify-content:space-between;flex:0 0 auto}
-      .fmco-agent-title{font-size:12px;font-weight:900;display:flex;align-items:center;gap:8px;color:#101828}
-      .fmco-agent-title i{color:var(--primary-readable,var(--primary,#d93025))}
-      .fmco-agent-msgs{flex:1;min-height:0;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
-      .fmco-agent-msg{border-radius:11px;padding:9px 12px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
-      .fmco-agent-msg.user{align-self:flex-end;background:var(--primary,#d93025);color:var(--on-primary,#fff);max-width:85%}
-      .fmco-agent-msg.assistant{align-self:flex-start;background:#f2f4f7;max-width:95%}
-      .fmco-agent-msg.pending{opacity:.6;font-style:italic}
-      .fmco-agent-composer{border-top:1px solid #eef1f4;padding:10px 12px;display:flex;gap:7px;flex:0 0 auto}
-      .fmco-agent-composer textarea{flex:1;border:1px solid #d0d5dd;border-radius:9px;padding:8px 11px;font:inherit;font-size:12.5px;resize:none;min-height:38px;max-height:120px;outline:none}
-      .fmco-agent-send{width:38px;height:38px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);cursor:pointer;flex:0 0 auto}
-      .fmco-agent-send:disabled{opacity:.5;cursor:default}
       .fmco-result-snippet{font-size:11.5px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .fmco-result-snippet b{color:#101828}
       .fmco-left{display:grid;gap:12px;padding:2px 0 14px}
@@ -447,9 +427,9 @@
       @keyframes fmco-shake{0%,100%{transform:none}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
       @keyframes fmco-fly{0%{transform:none;opacity:1}45%{transform:translate(14px,-12px) rotate(8deg);opacity:0}46%{transform:translate(-10px,8px);opacity:0}100%{transform:none;opacity:1}}
       @keyframes fmco-shimmer{from{background-position:120% 0}to{background-position:-20% 0}}
-      .fmco-tab,.fmco-btn,.fmco-ai-btn,.fmco-icon-btn,.fmco-contact-chip,.fmco-card-open{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease,filter .16s ease,opacity .16s ease}
+      .fmco-tab,.fmco-btn,.fmco-icon-btn,.fmco-contact-chip,.fmco-card-open{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease,filter .16s ease,opacity .16s ease}
       .fmco-thread-row,.fmco-feed-row{transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .12s ease}
-      .fmco-tab:active,.fmco-btn:active:not(:disabled),.fmco-ai-btn:active,.fmco-icon-btn:active:not(:disabled),.fmco-contact-chip:active:not(:disabled){transform:scale(.95)}
+      .fmco-tab:active,.fmco-btn:active:not(:disabled),.fmco-icon-btn:active:not(:disabled),.fmco-contact-chip:active:not(:disabled){transform:scale(.95)}
       .fmco-thread-row:active,.fmco-feed-row:active{transform:scale(.985)}
       .fmco-thread-row:hover{box-shadow:0 2px 8px rgba(16,24,40,.06)}
       .fmco-thread-row.active{box-shadow:0 0 0 3px rgba(var(--primary-rgb,217 48 37),.10)}
@@ -484,24 +464,22 @@
       .fmco-rich-send.is-sending i{animation:fmco-fly .55s cubic-bezier(.4,0,.2,1)}
       @media (prefers-reduced-motion:reduce){
         .fmco-shell *:not(.fa-spin),.fmco-shell *::before,.fmco-shell *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important}
-        .fmco-tab:active,.fmco-btn:active:not(:disabled),.fmco-ai-btn:active,.fmco-icon-btn:active:not(:disabled),.fmco-contact-chip:active:not(:disabled),.fmco-thread-row:active,.fmco-feed-row:active{transform:none}
+        .fmco-tab:active,.fmco-btn:active:not(:disabled),.fmco-icon-btn:active:not(:disabled),.fmco-contact-chip:active:not(:disabled),.fmco-thread-row:active,.fmco-feed-row:active{transform:none}
       }
-      @media(max-width:1180px){.fmco-agent-col{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-14px 0 30px rgba(16,24,40,.12)}}
       @media(max-width:900px){.fmco-split{grid-template-columns:1fr}.fmco-split .fmco-thread-view{display:none}.fmco-split.thread-mode .fmco-thread-view{display:flex}.fmco-split.thread-mode .fmco-list-col{display:none}
         .fmco-split.thread-mode .fmco-thread-view.fmco-enter{animation:fmco-slide-in .3s cubic-bezier(.2,.8,.2,1) both}.fmco-split.thread-mode .fmco-thread-view.fmco-enter>*{animation:none}
         .fmco-list-col.fmco-back{animation:fmco-slide-back .28s cubic-bezier(.2,.8,.2,1) both}}
       /* Phone (the platform's 760px window breakpoint), like Photos and Docs:
-         one header row (the tab icon, a flexible search, Ask AI and settings
-         as icons), the channels as a strip that scrolls sideways, and an open
-         thread or the AI panel takes the whole tab. */
+         one header row (the tab icon, a flexible search and settings as an
+         icon), the channels as a strip that scrolls sideways, and an open
+         thread takes the whole tab. */
       @media(max-width:760px){
         .fmco-head{gap:8px;padding:10px 12px 0;flex-wrap:wrap}
         .fmco-head-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;height:32px;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px}
         .fmco-head-spacer{display:none}
         .fmco-search{order:1;flex:1 1 auto;min-width:0;height:36px;border-radius:10px}
         .fmco-search input{font-size:13px;padding:0}
-        .fmco-head>.fmco-ai-btn,.fmco-head>[data-co-settings]{order:2;flex:none;width:36px;height:36px;padding:0;justify-content:center;border-radius:10px}
-        .fmco-ai-btn>span{display:none}
+        .fmco-head>[data-co-settings]{order:2;flex:none;width:36px;height:36px;padding:0;justify-content:center;border-radius:10px}
         .fmco-tabs{order:3;flex:1 1 100%;gap:6px;margin:0 -12px;padding:2px 12px 10px;scroll-padding:0 12px}
         .fmco-tab{height:34px;padding:0 13px;border-color:#e4e7ec;background:#fff;border-radius:999px;font-size:12.5px}
         .fmco-tab.active{border-color:var(--primary,#d93025)}
@@ -542,15 +520,12 @@
         .fmco-composer-row{flex-wrap:wrap;justify-content:flex-end}
         .fmco-composer-row>.fmco-composer-hint{order:9;flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
         .fmco-composer .fmco-btn{min-height:38px}
-        .fmco-input,.fmco-textarea,.fmco-recipient-input,.fmco-agent-composer textarea{font-size:16px}
+        .fmco-input,.fmco-textarea,.fmco-recipient-input{font-size:16px}
         .fmco-rich-box .fm-ch-rich-editor,.fmco-rich-plain{font-size:16px}
         .fmco-icon-btn{width:38px;height:38px;font-size:16px}
         .fmco-recipient-row{grid-template-columns:50px minmax(0,1fr)}
         .fmco-recipient-row.has-tip{grid-template-columns:50px minmax(0,1fr) auto}
         .fmco-hint-btn{width:40px;height:40px;margin-right:0;font-size:16px}
-        .fmco-agent-col{position:absolute;inset:0;width:auto;z-index:30;border-left:0;box-shadow:none}
-        .fmco-agent-head{padding:10px 12px}
-        .fmco-agent-head .fmco-btn{width:36px;height:36px;padding:0;justify-content:center;border-radius:10px}
         .fmco-content>.fmcm>.fmcm-view:has(>.fmco-split.thread-mode){padding:0}
         .fmcm .fmco-call-filters select{height:38px;border-radius:10px;font-size:16px}
         .fmcm .fmco-split .fmco-list-col>.fmco-btn.primary{min-height:40px;border-radius:10px;font-size:13px}
@@ -576,12 +551,10 @@
           <div class="fmco-tabs" data-co-tabs></div>
           <div class="fmco-head-spacer"></div>
           <label class="fmco-search"><i class="fa-solid fa-magnifying-glass"></i><input type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("comms","m_ba670f4714e86b","Search all communications…") ?? "Search all communications…")}" data-co-search></label>
-          <button type="button" class="fmco-ai-btn" data-co-ai-toggle hidden><i class="fa-solid fa-wand-magic-sparkles"></i><span>${(globalThis.PlatformLanguage?.htmlText("comms","m_fe8a5736f9bbac","Ask AI") ?? "Ask AI")}</span></button>
           <button type="button" class="fmco-btn" data-co-settings aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_c4955421e825c8","Project communication settings") ?? "Project communication settings")}"><i class="fa-solid fa-gear"></i></button>
         </div>
         <div class="fmco-body">
           <div class="fmco-content" data-co-content></div>
-          <div class="fmco-agent-col" data-co-agent hidden></div>
         </div>
       </div>
     `;
@@ -602,11 +575,6 @@
     host.querySelectorAll('[data-co-tab]').forEach((button) => {
       button.addEventListener('click', () => setView(button.dataset.coTab, { pushRoute:true }));
     });
-    const aiButton = state.panelRoot?.querySelector('[data-co-ai-toggle]');
-    if (aiButton) {
-      aiButton.hidden = !can('comms.agent');
-      aiButton.classList.toggle('active', state.agent.open);
-    }
   }
 
   function setView(view, options = {}){
@@ -861,7 +829,7 @@
 
   function render(){
     if (!state.mounted) return;
-    renderAgentPanel();
+    renderTabs();
     const root = contentRoot();
     if (!root) return;
     // Texts' setup panel and Calls are drawn with communications.css: keep the loading state until it has loaded (GP-8).
@@ -2433,96 +2401,6 @@
     });
   }
 
-  // AI agent panel ------------------------------------------------------------
-
-  function renderAgentPanel(){
-    const host = state.panelRoot?.querySelector('[data-co-agent]');
-    if (!host) return;
-    host.hidden = !state.agent.open;
-    renderTabs();
-    if (!state.agent.open) return;
-    host.innerHTML = `
-      <div class="fmco-agent-head">
-        <span class="fmco-agent-title"><i class="fa-solid fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("comms","m_4a042d7afc906b","Comms AI") ?? "Comms AI")}</span>
-        <button type="button" class="fmco-btn" data-co-agent-close><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div class="fmco-agent-msgs" data-co-agent-scroll>
-        ${String(state.agent.error ? `<div class="fmco-error">${esc(state.agent.error)}</div>` : '')}
-        ${String(state.agent.messages.length ? state.agent.messages.map((message) => rootWindow.FirstMateAgentChat
-          ? rootWindow.FirstMateAgentChat.messageHtml(message, { prefix:'fmco-agent', userClass:'fmco-agent-msg user', assistantClass:'fmco-agent-msg assistant' })
-          : `<div class="fmco-agent-msg ${clean(message.role) === 'user' ? 'user' : 'assistant'}${message.pending ? ' pending' : ''}">${esc(clean(message.content))}</div>`
-        ).join('') : `<div class="fmco-empty" style="padding:20px"><i class="fa-solid fa-wand-magic-sparkles"></i><p>${(globalThis.PlatformLanguage?.htmlText("comms","m_de3e46c965f4d6","Ask anything about this project’s communications — or ask me to reply, schedule, or follow up.") ?? "Ask anything about this project’s communications — or ask me to reply, schedule, or follow up.")}</p></div>`)}
-      </div>
-      <div class="fmco-agent-composer">
-        <textarea placeholder="${(globalThis.PlatformLanguage?.htmlText("comms","m_dfdbb257902462","Ask about these conversations…") ?? "Ask about these conversations…")}" data-co-agent-input></textarea>
-        <button type="button" class="fmco-agent-send" data-co-agent-send ${String(state.agent.busy ? 'disabled' : '')}><i class="fa-solid fa-paper-plane"></i></button>
-      </div>
-    `;
-    rootWindow.FirstMateAgentChat?.injectBaseCss?.('fmco-agent');
-    rootWindow.FirstMateAgentChat?.bindActions?.(host, state.agent.messages);
-    host.querySelector('[data-co-agent-close]')?.addEventListener('click', () => { state.agent.open = false; renderAgentPanel(); });
-    const input = host.querySelector('[data-co-agent-input]');
-    const send = async () => {
-      const text = clean(input?.value);
-      if (!text || state.agent.busy) return;
-      state.agent.busy = true;
-      state.agent.messages.push({ role:'user', content:text });
-      state.agent.messages.push({ role:'assistant', content:'Working…', pending:true });
-      if (input) input.value = '';
-      renderAgentPanel();
-      try {
-        if (!state.agent.threadId) {
-          const created = await api2().agent.createThread(orgId(), projectId());
-          state.agent.threadId = clean(object(created.thread).id);
-        }
-        const result = await api2().agent.send(orgId(), projectId(), state.agent.threadId, { message:text });
-        state.agent.messages = state.agent.messages.filter((message) => !message.pending);
-        const assistant = object(result.assistant_message);
-        state.agent.messages.push({ id: clean(assistant.id), role:'assistant', content: clean(assistant.content) || 'Done.', data: object(assistant.data) });
-        // Agent actions may have changed the feed (sent messages, drafts).
-        loadView().catch(() => null);
-      } catch (error) {
-        state.agent.messages = state.agent.messages.filter((message) => !message.pending);
-        state.agent.messages.push({ role:'assistant', content: error?.message || 'The comms agent is unavailable right now.' });
-      }
-      state.agent.busy = false;
-      renderAgentPanel();
-    };
-    host.querySelector('[data-co-agent-send]')?.addEventListener('click', send);
-    input?.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
-    });
-    const scroll = host.querySelector('[data-co-agent-scroll]');
-    if (scroll) scroll.scrollTop = scroll.scrollHeight;
-  }
-
-  function bindAgentToggle(){
-    const button = state.panelRoot?.querySelector('[data-co-ai-toggle]');
-    if (!button || button.dataset.coBound === '1') return;
-    button.dataset.coBound = '1';
-    button.addEventListener('click', async () => {
-      state.agent.open = !state.agent.open;
-      state.agent.error = '';
-      renderAgentPanel();
-      if (state.agent.open && !state.agent.threadId) {
-        try {
-          const result = await api2().agent.threads(orgId(), projectId());
-          const threads = Array.isArray(result.threads) ? result.threads : [];
-          if (threads.length) {
-            state.agent.threadId = clean(threads[0].id);
-            const detail = await api2().agent.thread(orgId(), projectId(), state.agent.threadId);
-            state.agent.messages = (Array.isArray(detail.messages) ? detail.messages : [])
-              .map((message) => ({ id:clean(message.id), role:clean(message.role), content:clean(message.content), data:object(message.data) }));
-          }
-        } catch (error) {
-          // A blank panel with no explanation reads as "broken" — say why.
-          state.agent.error = error?.message || 'Could not load the AI conversation history.';
-        }
-        renderAgentPanel();
-      }
-    });
-  }
-
   // Left column ---------------------------------------------------------------
 
   const NOTIFY_ROLES = [
@@ -2749,7 +2627,6 @@
     // The host may pre-render panelHtml() into the panel before mount runs,
     // so header bindings happen here — idempotently via a marker attribute.
     bindSearch();
-    bindAgentToggle();
     const settingsButton=state.panelRoot?.querySelector('[data-co-settings]');
     if(settingsButton&&!settingsButton.dataset.bound){settingsButton.dataset.bound='1';settingsButton.onclick=()=>{
       const ui=Portal.CommunicationsUI;if(!ui)return;
@@ -2810,7 +2687,6 @@
     state.activeChatId = '';
     state.chatPicking = false;
     state.search = { open:false, query:'', results:[], busy:false };
-    state.agent = { open:false, threadId:'', messages:[], busy:false };
     state.settings = { overrides:null, saving:false, loaded:false };
     state.voiceSettings = { sms:'attachment', email:'dictation' };
     state.pendingVoice = { chat:null };
