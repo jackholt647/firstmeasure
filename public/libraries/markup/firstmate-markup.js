@@ -219,6 +219,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
 .fm-photo-markup-layer .fm-photo-markup-format.is-above{transform:translateY(calc(-100% + 4px))}
 .fm-photo-markup-layer.is-active .fm-photo-markup-format.text-control-visible{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity .14s ease,transform .2s var(--fm-markup-ease),visibility 0s}
 .fm-photo-markup-layer.is-active .fm-photo-markup-format.is-above.text-control-visible{transform:translateY(-100%)}
+.fm-photo-markup-layer.is-dragging :is(.fm-photo-markup-text,.fm-photo-markup-handle,.fm-photo-markup-text-size,.fm-photo-markup-text-delete,.fm-photo-markup-format){transition:none}
 .fm-photo-markup-layer .fm-photo-markup-format button{position:relative;display:grid;place-items:center;flex:none;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;box-shadow:none;font:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;transition:background-color .12s ease,color .12s ease}
 .fm-photo-markup-layer .fm-photo-markup-format button:hover{background:#f2f4f7;color:#101828}
 .fm-photo-markup-layer .fm-photo-markup-format button[aria-pressed="true"]{background:color-mix(in srgb,var(--fm-markup-accent-color) 14%,#fff);color:var(--fm-markup-accent-color)}
@@ -1201,12 +1202,16 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     }
     // The formatting bar sits just under its box, or just over it when the box is near the bottom of the surface.
     placeFormatBar(bar, item = {}, height = item.height){
-      const layerHeight = Math.max(1, this.layer?.getBoundingClientRect?.().height || 600);
-      const bottom = Number(item.y || 0) + Number(height || 0);
-      const above = (1 - bottom) * layerHeight < 52 && Number(item.y || 0) * layerHeight > 52;
+      const { above, left, top } = this.formatBarPlacement(item, height);
       bar.classList.toggle('is-above', above);
-      bar.style.left = `${(Number(item.x || 0) * 100).toFixed(3)}%`;
-      bar.style.top = above ? `calc(${(Number(item.y || 0) * 100).toFixed(3)}% - 8px)` : `calc(${(bottom * 100).toFixed(3)}% + 8px)`;
+      bar.style.left = left;
+      bar.style.top = top;
+    }
+    formatBarPlacement(item = {}, height = item.height, layerHeight = this.layer?.getBoundingClientRect?.().height){
+      const h = Math.max(1, layerHeight || 600);
+      const bottom = Number(item.y || 0) + Number(height || 0);
+      const above = (1 - bottom) * h < 52 && Number(item.y || 0) * h > 52;
+      return { above, left: `${(Number(item.x || 0) * 100).toFixed(3)}%`, top: above ? `calc(${(Number(item.y || 0) * 100).toFixed(3)}% - 8px)` : `calc(${(bottom * 100).toFixed(3)}% + 8px)` };
     }
     textBoxFromDiagonal(item = {}, point = {}) {
       const { rect, minWidth, minHeight, maxWidth, maxHeight } = this.textBoxBounds(item);
@@ -1803,6 +1808,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         const style = `stroke:${escapeHtml(item.color || '#111')};stroke-width:${escapeHtml(String(item.size || 2.8))}`;
         return Object.values(parts).map((part) => `<line class="fm-photo-markup-arrow" data-markup-id="${escapeHtml(item.id)}" x1="${(part.x1 * 100).toFixed(3)}" y1="${(part.y1 * 100).toFixed(3)}" x2="${(part.x2 * 100).toFixed(3)}" y2="${(part.y2 * 100).toFixed(3)}" style="${style}"></line>`).join('');
       }).join('') + eraserPath;
+      // Every element below is drawn again on each pointer move of a drag. It is born with the classes it ends up
+      // with (hovered, controls visible, bar above), and transitions are off while dragging, so nothing animates
+      // in again on every frame (GP-238).
+      this.layer.classList.toggle('is-dragging', !!(this.dragging || this.creatingText));
+      const shownId = this.hoveredTextId || '';
       this.redrawing = true;
       try { this.layer.querySelectorAll('.fm-photo-markup-text,.fm-photo-markup-handle,.fm-photo-markup-text-size,.fm-photo-markup-text-delete,.fm-photo-markup-format').forEach((node) => node.remove()); }
       finally { this.redrawing = false; }
@@ -1814,7 +1824,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         const heightStyle = height != null ? `height:${(height * 100).toFixed(3)}%;` : '';
         const content = item.html ? sanitizeMarkupHtml(item.html) : escapeMarkupText(item.text || '');
         const placing = this.creatingText?.item?.id === item.id ? ' is-placing' : '';
-        this.layer.insertAdjacentHTML('beforeend', `<div class="fm-photo-markup-text${placing}" data-markup-id="${escapeHtml(item.id)}" contenteditable="true" spellcheck="true" style="left:${(item.x * 100).toFixed(3)}%;top:${(item.y * 100).toFixed(3)}%;width:${(width * 100).toFixed(3)}%;${heightStyle}max-width:${(Math.max(0.12, 0.98 - item.x) * 100).toFixed(3)}%;color:${escapeHtml(item.color || '#111')};font-weight:${item.bold === false ? 400 : 700};font-style:${item.italic ? 'italic' : 'normal'};font-size:${fontSize.toFixed(1)}px;padding:${padding.y.toFixed(1)}px ${padding.x.toFixed(1)}px">${content}</div>`);
+        const hovered = this.active && shownId && item.id === shownId ? ' is-hovered' : '';
+        this.layer.insertAdjacentHTML('beforeend', `<div class="fm-photo-markup-text${placing}${hovered}" data-markup-id="${escapeHtml(item.id)}" contenteditable="true" spellcheck="true" style="left:${(item.x * 100).toFixed(3)}%;top:${(item.y * 100).toFixed(3)}%;width:${(width * 100).toFixed(3)}%;${heightStyle}max-width:${(Math.max(0.12, 0.98 - item.x) * 100).toFixed(3)}%;color:${escapeHtml(item.color || '#111')};font-weight:${item.bold === false ? 400 : 700};font-style:${item.italic ? 'italic' : 'normal'};font-size:${fontSize.toFixed(1)}px;padding:${padding.y.toFixed(1)}px ${padding.x.toFixed(1)}px">${content}</div>`);
       });
       const layerRect = this.layer.getBoundingClientRect();
       this.layer.querySelectorAll('.fm-photo-markup-text').forEach((el) => {
@@ -1832,10 +1843,12 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       });
       this.items.filter((item) => item.type === 'text').forEach((item) => {
         const { width, height } = this.textBoxRenderBox(item);
+        const shown = shownId && item.id === shownId ? ' text-control-visible' : '';
+        const bar = this.formatBarPlacement(item, height, layerRect.height);
         this.layer.insertAdjacentHTML('beforeend', `
-          <div class="fm-photo-markup-handle" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="text-move" style="left:${(Number(item.x || 0) * 100).toFixed(3)}%;top:${(Number(item.y || 0) * 100).toFixed(3)}%"></div>
-          <button type="button" class="fm-photo-markup-text-delete" data-markup-delete data-markup-id="${escapeHtml(item.id)}" aria-label="Delete text box" style="left:${((Number(item.x || 0) + width) * 100).toFixed(3)}%;top:${(Number(item.y || 0) * 100).toFixed(3)}%"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
-          <div class="fm-photo-markup-format" data-markup-format data-markup-id="${escapeHtml(item.id)}" role="toolbar" aria-label="Text formatting">
+          <div class="fm-photo-markup-handle${shown}" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="text-move" style="left:${(Number(item.x || 0) * 100).toFixed(3)}%;top:${(Number(item.y || 0) * 100).toFixed(3)}%"></div>
+          <button type="button" class="fm-photo-markup-text-delete${shown}" data-markup-delete data-markup-id="${escapeHtml(item.id)}" aria-label="Delete text box" style="left:${((Number(item.x || 0) + width) * 100).toFixed(3)}%;top:${(Number(item.y || 0) * 100).toFixed(3)}%"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+          <div class="fm-photo-markup-format${bar.above ? ' is-above' : ''}${shown}" data-markup-format data-markup-id="${escapeHtml(item.id)}" role="toolbar" aria-label="Text formatting" style="left:${bar.left};top:${bar.top}">
             <button type="button" data-text-format="bold" aria-label="Bold" aria-pressed="${item.bold !== false}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7V5Zm0 7h7a3.5 3.5 0 0 1 0 7H7v-7Z"/></svg></button>
             <button type="button" data-text-format="italic" aria-label="Italic" aria-pressed="${!!item.italic}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5h8M6 19h8M14.5 5l-5 14"/></svg></button>
             <span class="fm-markup-sep" aria-hidden="true"></span>
@@ -1844,12 +1857,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
             <div class="fm-markup-font-size" role="group" aria-label="Text size"><button type="button" data-text-format="smaller" aria-label="Decrease text size"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input type="number" data-text-font-size aria-label="Text size" min="8" max="160" step="1" value="${Math.round(Number(item.fontPx)||this.textFontPx(item.size||1.5))}"><button type="button" data-text-format="larger" aria-label="Increase text size"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div>
             <div class="fm-markup-colors" role="group" aria-label="Text colour">${[...MARKUP_DEFAULT_COLORS, ...markupRecentColors()].map((color) => `<button type="button" data-text-color="${color}" aria-label="${color}" aria-pressed="${color === normalizeColor(item.color)}" style="background:${color}"></button>`).join('')}</div>
           </div>
-          <div class="fm-photo-markup-text-size" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="text-size" aria-hidden="true" style="left:${((Number(item.x || 0) + width) * 100).toFixed(3)}%;top:${((Number(item.y || 0) + height) * 100).toFixed(3)}%"></div>
+          <div class="fm-photo-markup-text-size${shown}" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="text-size" aria-hidden="true" style="left:${((Number(item.x || 0) + width) * 100).toFixed(3)}%;top:${((Number(item.y || 0) + height) * 100).toFixed(3)}%"></div>
         `);
-      });
-      this.items.filter((item) => item.type === 'text').forEach((item) => {
-        const bar = this.layer.querySelector(`[data-markup-format][data-markup-id="${CSS.escape(item.id)}"]`);
-        if (bar) this.placeFormatBar(bar, item, this.textBoxRenderBox(item).height);
       });
       this.showTextControls(this.hoveredTextId);
       this.layer.querySelectorAll('.fm-photo-markup-text').forEach((el) => {
