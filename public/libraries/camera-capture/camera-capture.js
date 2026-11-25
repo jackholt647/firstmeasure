@@ -25,9 +25,21 @@
  *   session.close();                  // ends the session
  *   const entries = await session;    // (or session.done) resolves when it closes
  *
- * Modes (GP-259): `modes: ['photo', 'video', 'scan']` (default ['photo']) lists what the carousel under the shutter
- * offers; Video needs MediaRecorder and an `upload` (or projectId) that takes video files. A scan is a photo taken
- * with the scanning hint over the preview and the tag "Document". Each entry says which: entry.kind.
+ * Modes (GP-259): `modes: ['photo', 'video', 'scan', 'walkthrough']` (default ['photo']) lists what the carousel under
+ * the shutter offers; Video needs MediaRecorder and an `upload` (or projectId) that takes video files. A scan is a photo
+ * taken with the scanning hint over the preview and the tag "Document". Each entry says which: entry.kind.
+ *
+ * Walkthrough (GP-265): a dictated transcript with the photos taken during it in place. The shutter starts it (the
+ * microphone turns on, with a timer and a level meter), then takes photos; End (where flip was) stops it. The sound is
+ * recorded in one stretch between photos, and each stretch is sent to `transcribe(file, segment)` (resolves to its
+ * text) as soon as the next photo ends it, so every photo falls exactly between the words said before and after it.
+ * Photos go through `uploadWalkthroughPhoto(file, entry)` when given (else `upload`), tagged "Walkthrough", with
+ * entry.walkthrough (its walkthrough's id) and entry.at (ms from its start). On End the camera calls
+ * `saveWalkthrough(walkthrough)` in the background, with { id, startedAt, duration, tags, ready }, where `ready`
+ * resolves, once every stretch is written down and every photo has an upload outcome, to its parts in order:
+ * { kind: 'speech', start, end, text, failed } and { kind: 'photo', at, entry }. Its tile in the strip shows the
+ * save, and Retry when it threw. The mode is offered only with `saveWalkthrough` and `transcribe`. The sound itself
+ * is not kept.
  *
  * Tags (GP-259): the tag button picks tags for the photos taken next (common home-services tags, the ones
  * `knownTags()` returns, or typed ones); each entry carries them as entry.tags. Once a photo has uploaded they are
@@ -186,6 +198,24 @@
 .fmc-retry i{font-size:14px}
 .fmc-controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 .fmc-controls>:first-child{justify-self:start}.fmc-controls>:last-child{justify-self:end}
+.fmc-side{display:flex;align-items:center}
+.fmc-end{height:46px;padding:0 16px;border:0;border-radius:999px;background:#f04438;color:#fff;font:inherit;font-size:14px;font-weight:800;display:inline-flex;align-items:center;gap:7px;cursor:pointer;box-shadow:0 4px 14px rgba(240,68,56,.35);animation:fmcPop .22s ease-out;transition:transform .12s ease}
+.fmc-end:active{transform:scale(.93)}
+.fmc-end i{font-size:11px}
+.fmc-roll:disabled{opacity:.35}
+.fmc-shell[data-mode=walkthrough] .fmc-shutter::after{inset:22px;background:#f04438}
+.fmc-shell.walking .fmc-shutter::after{inset:4px;background:#fff}
+.fmc-shell.walking .fmc-rec{display:inline-flex;animation:fmcPop .2s ease-out}
+.fmc-listen{position:absolute;left:12px;right:12px;bottom:62px;z-index:4;display:flex;flex-direction:column;gap:5px;padding:10px 14px;border-radius:16px;background:rgba(16,24,40,.62);color:#fff;font-size:13px;line-height:1.4;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;opacity:0;transform:translateY(10px);visibility:hidden;transition:opacity .26s ease,transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s}
+.fmc-shell.walking .fmc-listen{opacity:1;transform:none;visibility:visible;transition:opacity .26s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
+.fmc-listen-head{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.75)}
+.fmc-level{display:flex;align-items:center;gap:2px;height:16px}
+.fmc-level span{width:3px;height:calc(3px + var(--l,0) * 13px);border-radius:2px;background:#32d583;transition:height .1s linear}
+.fmc-caption{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.fmc-caption:empty::before{content:attr(data-empty);color:rgba(255,255,255,.6)}
+.fmc-caption.fresh{animation:fmcFade .35s ease-out}
+.fmc-tile.walk{display:grid;place-items:center;background:linear-gradient(145deg,#344054,#101828);color:#fff}
+.fmc-walk-icon{font-size:22px;opacity:.9}
 .fmc-controls .fmc-round{width:46px;height:46px;font-size:18px;background:rgba(255,255,255,.12);border-color:transparent}
 .fmc-controls .fmc-round[data-fmc-switch].turn i{animation:fmcTurn .4s ease}
 .fmc-roll{position:relative;width:46px;height:46px;padding:0;border:2px solid rgba(255,255,255,.85);border-radius:12px;background:#1d2939;color:#fff;display:grid;place-items:center;font-size:17px;cursor:pointer;overflow:hidden;transition:transform .14s ease}
@@ -203,7 +233,7 @@
 .fmc-modes-track.dragging{transition:none}
 .fmc-modes button{flex:none;height:30px;padding:0 12px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.66);font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:color .22s ease,background .22s ease}
 .fmc-modes button[aria-checked=true]{color:#fdb022;background:rgba(255,255,255,.1)}
-.fmc-shell.recording .fmc-modes{opacity:.35;pointer-events:none}
+.fmc-shell.recording .fmc-modes,.fmc-shell.walking .fmc-modes{opacity:.35;pointer-events:none}
 .fmc-menu{position:absolute;top:10px;right:58px;z-index:7;width:236px;padding:6px;border-radius:16px;background:rgba(16,24,40,.88);box-shadow:0 12px 30px rgba(0,0,0,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transform-origin:top right;animation:fmcMenuIn .2s cubic-bezier(.2,.8,.2,1)}
 .fmc-menu strong{display:block;padding:8px 10px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.6)}
 .fmc-menu label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:10px;font-size:14px;cursor:pointer}
@@ -277,7 +307,7 @@
 @keyframes fmcStepIn{from{opacity:0;transform:translateY(16px)}}
 @keyframes fmcBlink{to{opacity:0}}
 @keyframes fmcTurn{from{transform:rotate(-180deg)}}
-@media(prefers-reduced-motion:reduce){.fmc-shell,.fmc-bar,.fmc-modes-track,.fmc-hint,.fmc-stage video{transition:none}.fmc-tile,.fmc-step,.fmc-ok,.fmc-done,.fmc-menu,.fmc-tags,.fmc-markup,.fmc-markup-frame,.fmc-badge,.fmc-tagline span{animation:none}.fmc-flash.fire{animation-duration:.01s}}
+@media(prefers-reduced-motion:reduce){.fmc-shell,.fmc-bar,.fmc-modes-track,.fmc-hint,.fmc-listen,.fmc-stage video{transition:none}.fmc-tile,.fmc-step,.fmc-ok,.fmc-done,.fmc-menu,.fmc-tags,.fmc-markup,.fmc-markup-frame,.fmc-badge,.fmc-tagline span{animation:none}.fmc-flash.fire{animation-duration:.01s}}
 `;
     document.head.append(style);
   }
@@ -346,6 +376,38 @@
       probe.src = url;
     });
   }
+  const audioRecorderType = () => {
+    if (typeof root.MediaRecorder === 'undefined') return '';
+    const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    return types.find((type) => { try { return root.MediaRecorder.isTypeSupported?.(type); } catch (_) { return false; } }) || '';
+  };
+  // A live microphone level on a row of bars (each bar's --l, 0 to 1, newest last). Null where it cannot run.
+  function levelMeter(audio, bars){
+    const Context = root.AudioContext || root.webkitAudioContext;
+    if (!Context || !bars.length) return null;
+    try {
+      const context = new Context();
+      const source = context.createMediaStreamSource(audio);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      let frame = 0, tick = 0;
+      const levels = bars.map(() => 0);
+      const draw = () => {
+        frame = requestAnimationFrame(draw);
+        if (++tick % 3) return;
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (const value of data) { const x = (value - 128) / 128; sum += x * x; }
+        levels.shift(); levels.push(Math.min(1, Math.sqrt(sum / data.length) * 5));
+        bars.forEach((bar, i) => bar.style.setProperty('--l', levels[i].toFixed(2)));
+      };
+      context.resume?.().catch(() => {});
+      draw();
+      return { stop(){ cancelAnimationFrame(frame); try { source.disconnect(); } catch (_) {} context.close?.().catch(() => {}); bars.forEach((bar) => bar.style.removeProperty('--l')); } };
+    } catch (_) { return null; }
+  }
   const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   // One camera session UI: viewport, controls, strip, uploads. `shell` is created here; the caller places it.
@@ -354,11 +416,14 @@
     const fullscreen = options.fullscreen === true;
     const headless = !fullscreen && options.headless === true;
     const recordType = recorderType();
+    const canWalk = typeof options.saveWalkthrough === 'function' && typeof options.transcribe === 'function'
+      && typeof root.MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
     const modes = (Array.isArray(options.modes) && options.modes.length ? options.modes : ['photo'])
-      .filter((mode, index, all) => ['photo', 'video', 'scan'].includes(mode) && all.indexOf(mode) === index)
-      .filter((mode) => mode !== 'video' || !!recordType);
+      .filter((mode, index, all) => ['photo', 'video', 'scan', 'walkthrough'].includes(mode) && all.indexOf(mode) === index)
+      .filter((mode) => mode !== 'video' || !!recordType)
+      .filter((mode) => mode !== 'walkthrough' || canWalk);
     if (!modes.includes('photo')) modes.unshift('photo');
-    const MODE_LABELS = { photo: T('mode_photo', 'Photo'), video: T('mode_video', 'Video'), scan: T('mode_scan', 'Scan') };
+    const MODE_LABELS = { photo: T('mode_photo', 'Photo'), video: T('mode_video', 'Video'), scan: T('mode_scan', 'Scan'), walkthrough: T('mode_walkthrough', 'Walkthrough') };
     const shell = document.createElement('section');
     shell.className = 'fmc-shell' + (fullscreen ? ' fullscreen' : '') + (headless ? ' headless' : '');
     shell.dataset.mode = 'photo';
@@ -383,7 +448,9 @@
           <button type="button" class="fmc-round" data-fmc-torch aria-label="${esc(T('flash', 'Flash'))}" aria-pressed="false"><i class="fas fa-bolt" aria-hidden="true"></i></button>
           <button type="button" class="fmc-round" data-fmc-tags aria-label="${esc(T('tags', 'Tags'))}" aria-expanded="false"><i class="fas fa-tag" aria-hidden="true"></i><span class="fmc-badge" aria-hidden="true"></span></button>
         </div>
-        <div class="fmc-hint" aria-hidden="true"><i class="fas fa-file-lines"></i><div><strong>${esc(T('scan_hint_title', 'Scan a document'))}</strong>${esc(T('scan_hint', 'Lay the page flat on a darker surface, fit all four corners in the frame and hold still. Take one photo per page.'))}</div></div>
+        <div class="fmc-hint" data-fmc-hint="scan" aria-hidden="true"><i class="fas fa-file-lines"></i><div><strong>${esc(T('scan_hint_title', 'Scan a document'))}</strong>${esc(T('scan_hint', 'Lay the page flat on a darker surface, fit all four corners in the frame and hold still. Take one photo per page.'))}</div></div>
+        ${modes.includes('walkthrough') ? `<div class="fmc-hint" data-fmc-hint="walkthrough" aria-hidden="true"><i class="fas fa-person-walking"></i><div><strong>${esc(T('walk_hint_title', 'Walk and talk'))}</strong>${esc(T('walk_hint', 'Tap the shutter to start, then talk as you walk the job. Take photos as you go: each one is placed where you are in what you say. Tap End when you are done; it is saved as a note.'))}</div></div>
+        <div class="fmc-listen" aria-live="polite"><div class="fmc-listen-head"><span class="fmc-level" aria-hidden="true">${'<span></span>'.repeat(7)}</span><span>${esc(T('walk_listening', 'Listening'))}</span></div><p class="fmc-caption" data-empty="${esc(T('walk_caption_empty', 'What you say shows here after each photo.'))}"></p></div>` : ''}
         <div class="fmc-zoom" role="group" aria-label="${esc(T('zoom', 'Zoom'))}"></div>
         <div class="fmc-status" role="status" aria-live="polite"></div>
       </div>
@@ -395,7 +462,7 @@
         <div class="fmc-controls">
           <button type="button" class="fmc-roll" data-fmc-library aria-label="${esc(T('camera_roll', 'Camera roll'))}" title="${esc(T('camera_roll', 'Camera roll'))}"><i class="fas fa-images" aria-hidden="true"></i></button>
           <button type="button" class="fmc-shutter" data-fmc-shutter aria-label="${esc(T('take_photo', 'Take photo'))}" disabled></button>
-          <button type="button" class="fmc-round" data-fmc-switch aria-label="${esc(T('switch_camera', 'Switch camera'))}" title="${esc(T('switch_camera', 'Switch camera'))}"><i class="fas fa-camera-rotate" aria-hidden="true"></i></button>
+          <span class="fmc-side"><button type="button" class="fmc-round" data-fmc-switch aria-label="${esc(T('switch_camera', 'Switch camera'))}" title="${esc(T('switch_camera', 'Switch camera'))}"><i class="fas fa-camera-rotate" aria-hidden="true"></i></button><button type="button" class="fmc-end" data-fmc-end hidden><i class="fas fa-stop" aria-hidden="true"></i>${esc(T('walk_end', 'End'))}</button></span>
         </div>
         <div class="fmc-modes" role="radiogroup" aria-label="${esc(T('modes', 'Camera mode'))}" ${modes.length > 1 ? '' : 'hidden'}><div class="fmc-modes-track">${modes.map((mode) => `<button type="button" role="radio" data-fmc-mode="${mode}" aria-checked="${mode === 'photo'}">${esc(MODE_LABELS[mode])}</button>`).join('')}</div></div>
       </div>
@@ -403,10 +470,11 @@
     const $ = (sel) => shell.querySelector(sel);
     const video = $('video'), stage = $('.fmc-stage'), strip = $('.fmc-strip'), tray = $('.fmc-tray'), zoomGroup = $('.fmc-zoom'), status = $('.fmc-status');
     const shutter = $('[data-fmc-shutter]'), torchBtn = $('[data-fmc-torch]'), flip = $('[data-fmc-switch]'), doneBtn = $('[data-fmc-done]'), input = $('[data-fmc-input]');
+    const endBtn = $('[data-fmc-end]'), caption = $('.fmc-caption');
     const roll = $('[data-fmc-library]'), settingsBtn = $('[data-fmc-settings]'), tagsBtn = $('[data-fmc-tags]'), modesBox = $('.fmc-modes'), track = $('.fmc-modes-track');
     let stream = null, facing = 'environment', starting = false, torchOn = false, torchSupported = false, zoom = null, devices = 0, active = false, sessionId = '';
     let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null, mode = 'photo';
-    let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null;
+    let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null, walk = null;
     const upload = typeof options.upload === 'function' ? options.upload : (options.orgId && options.projectId ? projectUploader(options.orgId, options.projectId) : null);
     // Tags show only where they can be saved: a saveTags callback, or this camera's own project uploads.
     const canTag = typeof options.saveTags === 'function' || (!!options.orgId && !!upload && typeof options.upload !== 'function');
@@ -427,6 +495,7 @@
     }
     function stop(){
       if (recording) stopRecording();
+      if (walk) endWalkthrough();
       stream?.getTracks().forEach((track) => track.stop());
       stream = null; zoom = null; torchOn = false;
       video.srcObject = null;
@@ -479,7 +548,10 @@
       torchBtn.dataset.unsupported = String(!!stream && !torchSupported);
       torchBtn.setAttribute('aria-pressed', String(torchOn));
       flip.style.visibility = stream && devices > 1 ? '' : 'hidden';
-      flip.disabled = !!recording;
+      flip.disabled = !!recording || !!walk;
+      flip.hidden = !!walk;
+      endBtn.hidden = !walk;
+      roll.disabled = !!walk;
       const presets = zoom ? [zoom.min, ...[1, 2, 3, 5].filter((v) => v > zoom.min && v <= zoom.max)].filter((v, i, all) => all.indexOf(v) === i) : [];
       const nearest = presets.reduce((best, v) => (zoom && v <= zoom.value + 0.05 ? v : best), presets[0]);
       const label = (v) => `${Number(v.toFixed(1))}x`;
@@ -498,9 +570,12 @@
       tagsBtn.querySelector('.fmc-badge').textContent = tags.length ? String(tags.length) : '';
       $('.fmc-tagline').innerHTML = tags.map((tag) => `<span><i class="fas fa-tag"></i>${esc(tag)}</span>`).join('');
       $('.fmc-grid').hidden = !settings.grid;
-      $('.fmc-hint').classList.toggle('show', mode === 'scan' && !markup);
-      shutter.setAttribute('aria-label', mode === 'video' ? (recording ? T('stop_video', 'Stop recording') : T('record_video', 'Record video')) : mode === 'scan' ? T('scan_page', 'Scan page') : T('take_photo', 'Take photo'));
+      shell.querySelectorAll('.fmc-hint').forEach((hint) => hint.classList.toggle('show', hint.dataset.fmcHint === mode && !markup && !walk));
+      shutter.setAttribute('aria-label', mode === 'video' ? (recording ? T('stop_video', 'Stop recording') : T('record_video', 'Record video'))
+        : mode === 'scan' ? T('scan_page', 'Scan page')
+        : mode === 'walkthrough' && !walk ? T('walk_start', 'Start walkthrough') : T('take_photo', 'Take photo'));
       shell.classList.toggle('recording', !!recording);
+      shell.classList.toggle('walking', !!walk);
     }
     function applyZoom(){
       if (!zoom) return;
@@ -539,9 +614,10 @@
       tile.classList.toggle('marked', !!entry.markup?.length);
       tile.querySelectorAll('.fmc-busy,.fmc-ok,.fmc-wait,.fmc-retry,.fmc-pen,.fmc-tile-kind').forEach((node) => node.remove());
       if (entry.kind === 'video') tile.insertAdjacentHTML('beforeend', `<span class="fmc-tile-kind"><i class="fas fa-video" aria-hidden="true"></i>${esc(entry.duration ? clock(entry.duration) : '')}</span>`);
-      if (entry.kind === 'scan') tile.insertAdjacentHTML('beforeend', `<span class="fmc-tile-kind"><i class="fas fa-file-lines" aria-hidden="true"></i></span>`);
+      if (entry.walkthrough) tile.insertAdjacentHTML('beforeend', `<span class="fmc-tile-kind"><i class="fas fa-person-walking" aria-hidden="true"></i>${esc(clock(entry.at || 0))}</span>`);
+      else if (entry.kind === 'scan') tile.insertAdjacentHTML('beforeend', `<span class="fmc-tile-kind"><i class="fas fa-file-lines" aria-hidden="true"></i></span>`);
       if (entry.status === 'pending' || entry.status === 'uploading') tile.insertAdjacentHTML('beforeend', `<span class="fmc-busy" role="status" aria-label="${esc(T('uploading', 'Uploading'))}"><i></i></span>`);
-      if (entry.status === 'done' && upload) tile.insertAdjacentHTML('beforeend', '<span class="fmc-ok" aria-hidden="true"><i class="fas fa-check"></i></span>');
+      if (entry.status === 'done' && uploaderFor(entry)) tile.insertAdjacentHTML('beforeend', '<span class="fmc-ok" aria-hidden="true"><i class="fas fa-check"></i></span>');
       if (entry.status === 'waiting') tile.insertAdjacentHTML('beforeend', `<span class="fmc-wait" role="img" aria-label="${esc(T('waiting_upload', 'Saved on this device. Uploads when you are back online.'))}" title="${esc(T('waiting_upload', 'Saved on this device. Uploads when you are back online.'))}"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i></span>`);
       if (entry.status === 'failed') {
         tile.insertAdjacentHTML('beforeend', `<button type="button" class="fmc-retry" title="${esc(entry.error || '')}" aria-label="${esc(T('retry_upload', 'Upload failed. Retry'))}"><i class="fas fa-rotate-right" aria-hidden="true"></i>${esc(T('retry', 'Retry'))}</button>`);
@@ -596,8 +672,10 @@
         } catch (error) { console.warn('Camera markup was not saved', error); say(T('markup_failed', 'The markup could not be saved.')); }
       }
     }
+    const uploaderFor = (entry) => (entry.walkthrough && typeof options.uploadWalkthroughPhoto === 'function' ? options.uploadWalkthroughPhoto : upload);
     function send(entry){
-      if (!upload) { entry.status = 'done'; renderTile(entry); entry.settled = Promise.resolve(entry); return entry.settled; }
+      const uploader = uploaderFor(entry);
+      if (!uploader) { entry.status = 'done'; renderTile(entry); entry.settled = Promise.resolve(entry); return entry.settled; }
       entry.status = 'pending'; entry.error = ''; renderTile(entry);
       running++;
       queue = queue.then(async () => {
@@ -605,7 +683,7 @@
         if (!(await entry.ready)) return;
         entry.status = 'uploading'; renderTile(entry);
         try {
-          entry.result = await upload(entry.file, entry);
+          entry.result = await uploader(entry.file, entry);
           const waiting = await waitingUpload(entry.result);
           entry.queued = waiting ? waiting.id : '';
           entry.status = waiting ? 'waiting' : 'done';
@@ -623,8 +701,9 @@
     // is filled in when ready (entry.ready resolves to it, or to null when encoding failed and the entry was dropped).
     function add(file, thumbnail, extra = {}){
       const kind = extra.kind || 'photo';
-      const entryTags = [...tags, ...(kind === 'scan' && !tags.includes('Document') ? ['Document'] : [])];
+      const entryTags = [...tags, ...(kind === 'scan' && !tags.includes('Document') ? ['Document'] : []), ...(extra.walkthrough && !tags.includes('Walkthrough') ? ['Walkthrough'] : [])];
       const entry = { id: 'fmc' + (++sequence), session: sessionId, kind, tags: entryTags, markup: null, duration: extra.duration || 0, file: null, thumbnail, status: 'pending', error: '', result: null };
+      if (extra.walkthrough) { entry.walkthrough = extra.walkthrough; entry.at = extra.at || 0; }
       entry.ready = Promise.resolve(file).then((ready) => {
         entry.file = ready;
         try { options.onCapture?.(entry); } catch (error) { console.warn('Camera onCapture failed', error); }
@@ -662,8 +741,8 @@
     }
     // The shutter never waits (FM-374): the frame is copied at once and encoded to JPEG behind the next shot, and
     // uploads run one at a time in the background, so photos can be taken as fast as the person taps.
-    function capture(kind = 'photo'){
-      if (!stream || !video.videoWidth) return;
+    function capture(kind = 'photo', extra = {}){
+      if (!stream || !video.videoWidth) return null;
       const flash = $('.fmc-flash'); flash.classList.remove('fire'); void flash.offsetWidth; flash.classList.add('fire');
       if (settings.haptics) navigator.vibrate?.(10);
       try {
@@ -682,9 +761,10 @@
         const file = new Promise((resolve, reject) => canvas.toBlob((blob) => blob
           ? resolve(new File([blob], `${kind === 'scan' ? 'scan' : 'photo'}-${stamp}.jpg`, { type: 'image/jpeg', lastModified: takenAt }))
           : reject(new Error('capture')), 'image/jpeg', 0.92));
-        add(file, thumb.toDataURL('image/jpeg', 0.8), { kind });
+        return add(file, thumb.toDataURL('image/jpeg', 0.8), { ...extra, kind });
       } catch (_) {
         say(T('capture_failed', 'That photo could not be taken. Try again.'));
+        return null;
       }
     }
     // Video: the shutter starts and stops a recording of the live camera, with the microphone when it may be used.
@@ -745,8 +825,148 @@
       try { if (current.recorder?.state === 'recording') { current.recorder.requestData?.(); current.recorder.stop(); } } catch (_) {}
       finishRecording(current, !!current.recorder);
     }
+    // Walkthrough (GP-265): the microphone records one stretch per gap between photos; each stretch is written down
+    // as soon as the next photo (or End) closes it, and what came back shows as a caption while the walk goes on.
+    // (Live captions from the browser's own speech recognition are left out: Android WebView has none, and on
+    // Chrome for Android it takes the microphone from the recording.)
+    async function startWalkthrough(){
+      if (!stream || walk || markup) return;
+      if (navigator.onLine === false) { say(T('walk_offline', 'A walkthrough needs a connection to write down what you say. Try again when you are back online.')); return; }
+      const current = { id: 'fmcw' + (++sequence), startedAt: Date.now(), audio: null, type: audioRecorderType(), segments: [], parts: [], photos: 0, timer: 0, meter: null };
+      walk = current;
+      if (settings.haptics) navigator.vibrate?.(15);
+      const timerEl = $('.fmc-rec');
+      timerEl.textContent = '0:00';
+      current.timer = setInterval(() => { timerEl.textContent = clock(Date.now() - current.startedAt); }, 250);
+      caption.textContent = '';
+      closeMenu(); closeTags();
+      syncControls();
+      current.audio = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
+      if (walk !== current) { current.audio?.getTracks().forEach((track) => track.stop()); return; }
+      if (!current.audio) {
+        endWalkthrough(false);
+        say(T('walk_no_mic', 'The microphone is off for this site. Allow it in your browser settings to record a walkthrough.'), true);
+        return;
+      }
+      current.meter = levelMeter(current.audio, [...shell.querySelectorAll('.fmc-level span')]);
+      if (!nextSegment(current)) { endWalkthrough(false); say(T('walk_failed', 'This phone could not record the walkthrough.'), true); }
+    }
+    function nextSegment(current){
+      const previous = current.segments[current.segments.length - 1];
+      try {
+        const recorder = new root.MediaRecorder(current.audio, current.type ? { mimeType: current.type } : undefined);
+        const segment = { index: current.segments.length, start: Date.now() - current.startedAt, end: 0, chunks: [], recorder, text: null, failed: false };
+        segment.stopped = new Promise((resolve) => {
+          recorder.ondataavailable = (event) => { if (event.data?.size) segment.chunks.push(event.data); };
+          recorder.onstop = () => resolve();
+          recorder.onerror = () => resolve();
+        });
+        // The next stretch starts before the last one stops, so no word falls between them.
+        recorder.start();
+        current.segments.push(segment);
+        current.parts.push({ kind: 'speech', segment });
+      } catch (error) {
+        console.warn('Walkthrough recording failed', error);
+        return false;
+      }
+      if (previous) closeSegment(current, previous);
+      return true;
+    }
+    function closeSegment(current, segment){
+      if (segment.text) return segment.text;
+      segment.end = Date.now() - current.startedAt;
+      try { if (segment.recorder.state !== 'inactive') segment.recorder.stop(); } catch (_) {}
+      segment.text = segment.stopped.then(() => transcribeSegment(current, segment));
+      return segment.text;
+    }
+    async function transcribeSegment(current, segment, attempt = 0){
+      const type = String(segment.recorder.mimeType || current.type || 'audio/webm').split(';')[0];
+      const blob = new Blob(segment.chunks, { type });
+      if (segment.end - segment.start < 700 || blob.size < 1200) return '';
+      const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+      try {
+        const text = String(await options.transcribe(new File([blob], `walkthrough-${segment.index + 1}.${ext}`, { type }), segment) || '').trim();
+        if (text && walk === current) { caption.textContent = text.length > 180 ? '…' + text.slice(-180) : text; caption.classList.remove('fresh'); void caption.offsetWidth; caption.classList.add('fresh'); }
+        return text;
+      } catch (error) {
+        if (attempt < 2) { await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1))); return transcribeSegment(current, segment, attempt + 1); }
+        console.warn('Walkthrough transcription failed', error);
+        segment.failed = true;
+        return '';
+      }
+    }
+    function walkPhoto(){
+      const current = walk;
+      const at = Date.now() - current.startedAt;
+      const entry = capture('photo', { walkthrough: current.id, at });
+      if (!entry) return;
+      current.photos++;
+      current.parts.push({ kind: 'photo', entry, at });
+      if (current.audio && current.segments.length) nextSegment(current);
+    }
+    // End answers at once: the last stretch is closed and the walkthrough is written down and saved behind it.
+    function endWalkthrough(keep = true){
+      const current = walk;
+      if (!current) return;
+      walk = null;
+      clearInterval(current.timer);
+      current.meter?.stop();
+      const last = current.segments[current.segments.length - 1];
+      if (last) closeSegment(current, last);
+      void Promise.all(current.segments.map((segment) => segment.stopped)).finally(() => current.audio?.getTracks().forEach((track) => track.stop()));
+      if (settings.haptics) navigator.vibrate?.(15);
+      syncControls();
+      const duration = Date.now() - current.startedAt;
+      if (!keep || (!current.photos && duration < 1500)) return;
+      const record = {
+        id: current.id, startedAt: current.startedAt, duration, tags: tags.slice(), status: 'saving', error: '', tile: null,
+        ready: Promise.all(current.parts.map(async (part) => part.kind === 'speech'
+          ? { kind: 'speech', start: part.segment.start, end: part.segment.end, text: await part.segment.text, failed: part.segment.failed }
+          : (await part.entry.settled, { kind: 'photo', at: part.at, entry: part.entry })))
+      };
+      void saveWalk(record);
+    }
+    function saveWalk(record){
+      record.status = 'saving'; record.error = '';
+      renderWalkTile(record);
+      running++;
+      return Promise.resolve().then(() => options.saveWalkthrough(record)).then(() => { record.status = 'done'; }, (error) => {
+        record.status = 'failed'; record.error = error?.message || '';
+        console.warn('Walkthrough was not saved', error);
+        if (active) say(T('walk_save_failed', 'The walkthrough was not saved. Tap it to try again.'), true);
+        else toast(T('walk_save_failed_title', 'Walkthrough not saved'), T('walk_save_failed_closed', 'Open the camera and tap the walkthrough to try again.'));
+      }).finally(() => { running--; renderWalkTile(record); });
+    }
+    function renderWalkTile(record){
+      let tile = record.tile;
+      if (!tile) {
+        tile = document.createElement('div');
+        tile.className = 'fmc-tile walk';
+        tile.dataset.fmcWalk = record.id;
+        strip.append(tile);
+        record.tile = tile;
+        strip.scrollTo?.({ left: strip.scrollWidth, behavior: 'smooth' });
+        syncControls();
+      }
+      const time = clock(record.duration);
+      const label = record.status === 'failed' ? T('walk_tile_failed', 'Walkthrough {time}, not saved', { time })
+        : record.status === 'done' ? T('walk_tile_done', 'Walkthrough {time}, saved to notes', { time })
+        : T('walk_tile_saving', 'Walkthrough {time}, saving', { time });
+      tile.setAttribute('role', 'img');
+      tile.setAttribute('aria-label', label);
+      tile.title = label;
+      tile.dataset.status = record.status;
+      tile.classList.toggle('failed', record.status === 'failed');
+      tile.innerHTML = `<i class="fas fa-person-walking fmc-walk-icon" aria-hidden="true"></i><span class="fmc-tile-kind"><i class="fas fa-microphone" aria-hidden="true"></i>${esc(time)}</span>`
+        + (record.status === 'saving' ? '<span class="fmc-busy" aria-hidden="true"><i></i></span>' : '')
+        + (record.status === 'done' ? '<span class="fmc-ok" aria-hidden="true"><i class="fas fa-check"></i></span>' : '')
+        + (record.status === 'failed' ? `<button type="button" class="fmc-retry" aria-label="${esc(T('walk_retry', 'Walkthrough not saved. Retry'))}"><i class="fas fa-rotate-right" aria-hidden="true"></i>${esc(T('retry', 'Retry'))}</button>` : '');
+      const again = tile.querySelector('.fmc-retry');
+      if (again) again.onclick = () => { say(''); void saveWalk(record); };
+    }
     function shoot(){
       if (markup) return;
+      if (mode === 'walkthrough') { if (walk) walkPhoto(); else void startWalkthrough(); return; }
       if (mode === 'video') { if (recording) stopRecording(); else void startRecording(); return; }
       capture(mode === 'scan' ? 'scan' : 'photo');
     }
@@ -771,7 +991,7 @@
       track.style.transform = `translateX(${offset}px)`;
     }
     function setMode(next){
-      if (!modes.includes(next) || next === mode || recording || markup) return;
+      if (!modes.includes(next) || next === mode || recording || walk || markup) return;
       mode = next;
       shell.dataset.mode = mode;
       track.querySelectorAll('[data-fmc-mode]').forEach((button) => button.setAttribute('aria-checked', String(button.dataset.fmcMode === mode)));
@@ -825,7 +1045,7 @@
         settings = { ...settings, [key]: !!event.target.checked };
         writeSettings(settings);
         syncControls();
-        if (key === 'hd' && stream && !recording) { stop(); void start(); }
+        if (key === 'hd' && stream && !recording && !walk) { stop(); void start(); }
       });
       stage.append(menu);
       settingsBtn.setAttribute('aria-expanded', 'true');
@@ -964,6 +1184,7 @@
 
     shutter.onclick = shoot;
     roll.onclick = choose;
+    endBtn.onclick = () => endWalkthrough();
     $('[data-fmc-pick]').onclick = choose;
     torchBtn.onclick = () => setTorch(!torchOn);
     settingsBtn.onclick = openMenu;
@@ -982,6 +1203,7 @@
       if (tagSheet) closeTags();
       closeMenu();
       if (recording) stopRecording();
+      if (walk) endWalkthrough();
       const taken = sessionEntries.slice();
       let nextResult;
       if (typeof options.next === 'function' && taken.length) {
@@ -1126,5 +1348,5 @@
     };
   }
 
-  root.FirstMateCamera = { mount, open, commonTags: COMMON_TAGS.slice(), version: '20261125-gp259-camera' };
+  root.FirstMateCamera = { mount, open, commonTags: COMMON_TAGS.slice(), version: '20261125-gp265-walkthrough' };
 })(window);

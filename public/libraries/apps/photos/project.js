@@ -1200,6 +1200,70 @@
     window.dispatchEvent(new CustomEvent('fm:project-camera', { detail: { open: !!open, projectId: activeProjectId() } }));
   }
 
+  // Walkthrough (GP-265): a dictated transcript with the photos taken during it in place, saved as one project note
+  // tagged Walkthrough. Its photos are uploaded as that note's attachments, which the server also files in this
+  // project's Photos (owner project, slot photos), so they show here once (fm:project-note-media-uploaded).
+  const walkText = (key, fallback) => globalThis.PlatformLanguage?.text('photos', key, fallback) ?? fallback;
+  const walkClock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const walkNotes = () => {
+    const notes = window.Portal?.ProjectNotes;
+    return notes && typeof notes.add === 'function' && typeof notes.prepareUpload === 'function' ? notes : null;
+  };
+  function canWalkthrough(){
+    return !!walkNotes() && typeof window.FirstMateAudioNotes?.transcribe === 'function' && !!firstMeasurePhotoOptions().orgId;
+  }
+  async function uploadWalkthroughPhoto(file){
+    const notes = walkNotes();
+    if (!notes) throw new Error(walkText('walk_unavailable', 'Walkthroughs cannot be saved here.'));
+    await ensureProjectForWrite();
+    const prepared = await notes.prepareUpload(activeProject(), file);
+    if (!prepared?.attachment?.media_id) throw new Error(walkText('camera_not_uploaded', 'This photo was not uploaded.'));
+    return { ...prepared, media_id: prepared.attachment.media_id };
+  }
+  async function transcribeWalkthrough(file){
+    const result = await window.FirstMateAudioNotes.transcribe(firstMeasurePhotoOptions().orgId, file, {
+      prompt: 'A walkthrough of a home services job, said while taking photos.'
+    });
+    return String(result?.text ?? result ?? '').trim();
+  }
+  // Everything is written down and the photos have uploaded before the note is posted; the camera shows the wait.
+  async function saveWalkthrough(walk){
+    const notes = walkNotes();
+    const project = activeProject();
+    if (!notes || !project) throw new Error(walkText('walk_unavailable', 'Walkthroughs cannot be saved here.'));
+    const parts = await walk.ready;
+    if (walk.saved) return walk.saved;
+    let date = '';
+    try { date = new Date(walk.startedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (_) { date = new Date(walk.startedAt).toISOString().slice(0, 10); }
+    const lines = [`${walkText('walk_title', 'Walkthrough')} · ${date} · ${walkClock(walk.duration)}`];
+    const attachments = [], photos = [], segments = [];
+    let number = 0;
+    parts.forEach((part) => {
+      if (part.kind === 'speech') {
+        segments.push({ start_ms: part.start, end_ms: part.end, text: part.text || '', ...(part.failed ? { failed: true } : {}) });
+        if (part.text) lines.push(part.text);
+        else if (part.failed) lines.push(walkText('walk_part_failed', '(This part could not be written down.)'));
+        return;
+      }
+      number += 1;
+      const attachment = part.entry?.result?.attachment;
+      lines.push(`📷 ${walkText('walk_photo', 'Photo')} ${number} · ${walkClock(part.at)}`);
+      if (attachment?.id) attachments.push(attachment);
+      photos.push({ number, at_ms: part.at, media_id: attachment?.media_id || '', attachment_id: attachment?.id || '', ...(attachment?.id ? {} : { missing: true }) });
+    });
+    if (lines.length === 1) lines.push(walkText('walk_nothing_said', '(Nothing was said.)'));
+    const note = notes.add(project, lines.join('\n\n'), notes.GROUPS, [], ['walkthrough'], {
+      attachments,
+      metadata: { walkthrough: { version: 1, started_at: new Date(walk.startedAt).toISOString(), duration_ms: walk.duration, tags: walk.tags || [], photos, segments } }
+    });
+    if (!note) throw new Error(walkText('walk_not_saved', 'The walkthrough could not be saved.'));
+    walk.saved = note;
+    showToast(walkText('walk_saved_title', 'Walkthrough saved'), photos.some((photo) => photo.missing)
+      ? walkText('walk_saved_missing', 'It is in Notes. A photo did not upload and is left out.')
+      : walkText('walk_saved', 'It is in Notes, with its photos in Photos.'), true);
+    return note;
+  }
+
   // The phone camera (FirstMateCamera) lives beside the gallery, not in it, so gallery re-renders (one per
   // finished upload) never stop the camera. Photos go through addPhotoFiles, the tab's upload pipeline.
   function mountProjectCamera(galleryRoot){
@@ -1211,14 +1275,24 @@
     state.camera = window.FirstMateCamera.mount(host, {
       label: globalThis.PlatformLanguage?.text("photos","camera_bar","Take photos") ?? "Take photos",
       headless: true,
-      modes: ['photo', 'video', 'scan'],
+      modes: ['photo', 'video', 'scan', ...(canWalkthrough() ? ['walkthrough'] : [])],
       knownTags: projectPhotoTags,
       upload: async (file) => {
         const [photo] = await addPhotoFiles([file], { rethrow: true });
         if (!photo) throw new Error(globalThis.PlatformLanguage?.text("photos","camera_not_uploaded","This photo was not uploaded.") ?? "This photo was not uploaded.");
         return photo;
       },
-      saveTags: async (entry, tags, mediaId) => { await saveProjectPhotoTags(mediaId, tags); if (state.active) renderPhotoGallery(); },
+      // A walkthrough photo reached Photos through its note, not this tab's list: its tags go on the media record
+      // and the list reads them back, rather than saving a list that may not have the photo yet.
+      saveTags: async (entry, tags, mediaId) => {
+        if (!entry.walkthrough) { await saveProjectPhotoTags(mediaId, tags); if (state.active) renderPhotoGallery(); return; }
+        await window.PlatformAPI?.media?.updateTags?.(firstMeasurePhotoOptions().orgId, mediaId, tags);
+        state.mediaHydrationPromise = null;
+        if (state.active) hydrateOwnedProjectMedia();
+      },
+      uploadWalkthroughPhoto,
+      transcribe: transcribeWalkthrough,
+      saveWalkthrough,
       saveMarkup: (entry, items, mediaId) => window.FirstMateMarkup?.saveMarkup?.(firstMeasurePhotoOptions().orgId, mediaId, items),
       onOpen: () => announceCamera(true),
       onClose: () => announceCamera(false)
