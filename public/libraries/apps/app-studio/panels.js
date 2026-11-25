@@ -400,7 +400,7 @@
       const description = h('textarea', { class: 'aps-textarea', rows: '3', maxlength: '600', ariaLabel: 'What the app does', onInput: () => { draft.description = description.value; } });
       description.value = draft.description;
       const icons = h('div', { class: 'aps-icons', role: 'group', 'aria-label': 'Icon' });
-      const swatches = h('div', { class: 'aps-swatches', role: 'group', 'aria-label': 'Colour' });
+      const swatches = h('div', { class: 'aps-swatches', role: 'group', 'aria-label': 'Color' });
       const paint = () => {
         fill(icons, ...ctx.icons.map((name) => h('button', { type: 'button', 'aria-pressed': String(draft.icon === name), title: name.replace(/^fa-/, '').replace(/-/g, ' '), onClick: () => { draft.icon = name; paint(); } }, icon(name))));
         fill(swatches, ...ctx.colors.map((color) => h('button', { type: 'button', style: { background: color }, 'aria-pressed': String(draft.color === color), title: color, onClick: () => { draft.color = color; paint(); } })));

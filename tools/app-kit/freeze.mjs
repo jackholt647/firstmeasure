@@ -14,13 +14,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../p
 const [version, flag] = process.argv.slice(2);
 if (!/^[1-9][0-9]{0,2}$/.test(String(version))) { console.error("Usage: node tools/app-kit/freeze.mjs <version> [--check]"); process.exit(2); }
 
+const TEXT = /\.(?:html|css|js|json|md|txt|svg)$/i;
 function hashes(dir) {
   const out = {};
   const walk = (folder, prefix) => {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (entry.isDirectory()) walk(path.join(folder, entry.name), `${prefix}${entry.name}/`);
-      // Line endings are normalized so a checkout on Windows and one on Linux agree.
-      else out[prefix + entry.name] = createHash("sha256").update(fs.readFileSync(path.join(folder, entry.name), "utf8").replace(/\r\n/g, "\n")).digest("hex");
+      // Text is hashed with line endings normalized, so a checkout on Windows and one on Linux agree; fonts and pictures by their bytes.
+      else out[prefix + entry.name] = createHash("sha256").update(TEXT.test(entry.name) ? fs.readFileSync(path.join(folder, entry.name), "utf8").replace(/\r\n/g, "\n") : fs.readFileSync(path.join(folder, entry.name))).digest("hex");
     }
   };
   walk(dir, "");

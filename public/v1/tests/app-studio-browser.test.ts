@@ -250,6 +250,36 @@ test("someone builds an app in App Studio: set it up, the assistant writes it, t
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(500);
   await shot(page, "11-workspace-1280");
+  assert.equal(await page.locator(".aps").getAttribute("data-mode"), "three");
+
+  // The layout follows the room it has. Too narrow for three panes: the conversations become a drawer and the
+  // conversation keeps a readable width (it was squeezed to 180px beside a portal sidebar before this).
+  const widthOf = (selector: string) => page.locator(selector).evaluate((node) => Math.round(node.getBoundingClientRect().width));
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.waitForFunction(() => document.querySelector(".aps")?.getAttribute("data-mode") === "two");
+  assert.ok(await widthOf(".aps-chat") >= 330, `the conversation has room: ${await widthOf(".aps-chat")}`);
+  assert.ok(await widthOf(".aps-side") >= 320, `so does the app: ${await widthOf(".aps-side")}`);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".aps-threads")!).visibility === "hidden");
+  await shot(page, "13-workspace-800");
+  await page.locator(".aps-chat-head").getByRole("button", { name: "Conversations" }).click();
+  await page.locator(".aps-thread", { hasText: "New conversation" }).waitFor();
+  await page.waitForTimeout(250);
+  await shot(page, "14-workspace-800-conversations");
+  await page.locator(".aps-scrim").click({ position: { x: 600, y: 300 } });
+  await page.waitForFunction(() => document.querySelector(".aps-work")?.getAttribute("data-threads") === "closed");
+  // Room for one pane: a switch chooses between the assistant and the app, and Publish brings the app forward.
+  await page.setViewportSize({ width: 560, height: 900 });
+  await page.waitForFunction(() => document.querySelector(".aps")?.getAttribute("data-mode") === "stack");
+  assert.equal(await page.locator(".aps-side").isVisible(), false);
+  assert.ok(await widthOf(".aps-chat") >= 540);
+  await shot(page, "15-workspace-560-assistant");
+  await page.locator(".aps-switch").getByRole("tab", { name: "App" }).click();
+  assert.equal(await page.locator(".aps-chat").isVisible(), false);
+  assert.ok(await widthOf(".aps-side") >= 540);
+  await shot(page, "16-workspace-560-app");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForFunction(() => document.querySelector(".aps")?.getAttribute("data-mode") === "three");
+
   await page.getByRole("button", { name: "All apps" }).click();
   await page.locator(".aps-card-title", { hasText: "Job board" }).waitFor();
   await shot(page, "12-home-1280");

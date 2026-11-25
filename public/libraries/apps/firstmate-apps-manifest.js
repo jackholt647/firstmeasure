@@ -441,9 +441,9 @@
       fullBleed: true,
       params: { studioApp: { history: 'push' }, studioThread: { history: 'replace' }, studioPanel: { history: 'replace' } },
       bundles: [
-        versionedBundle('app-studio/styles.js', '20261124-app-studio-1'),
-        versionedBundle('app-studio/panels.js', '20261124-app-studio-1'),
-        versionedBundle('app-studio/studio.js', '20261124-app-studio-1')
+        versionedBundle('app-studio/styles.js', '20261124-app-studio-2'),
+        versionedBundle('app-studio/panels.js', '20261124-app-studio-2'),
+        versionedBundle('app-studio/studio.js', '20261124-app-studio-2')
       ]
     },
     {
