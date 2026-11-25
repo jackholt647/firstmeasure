@@ -220,7 +220,7 @@
   }
 
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
-  const SCANNER_VERSION = '20261125-gp273-scan';
+  const SCANNER_VERSION = '20261125-gp273-review';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready){
     if (ready()) return Promise.resolve(true);

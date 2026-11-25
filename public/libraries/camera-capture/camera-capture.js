@@ -79,6 +79,11 @@
  *
  * The step's `remove(entry)` takes a photo out of the session (and its strip), for a step that lets people drop one.
  *
+ * Scans as documents (GP-273): with `scanReview(scans, step)` (FirstMateDocumentScanner.review), a Scan is a page
+ * of a document rather than a photo: it is not uploaded, and Done first shows the review over the scans in the same
+ * kind of step panel (false goes back to the camera). The scans then leave the session, saved or discarded; the
+ * session's other photos go on to `next` and onDone as usual.
+ *
  * `onStarted(live)`, optional, is called each time the camera has started (live true) or could not (false), so a
  * caller can hold heavier work back until the camera is on screen (the quick project camera, FM-559).
  *
@@ -738,7 +743,9 @@
         } catch (error) { console.warn('Camera markup was not saved', error); say(T('markup_failed', 'The markup could not be saved.')); }
       }
     }
-    const uploaderFor = (entry) => (entry.walkthrough && typeof options.uploadWalkthroughPhoto === 'function' ? options.uploadWalkthroughPhoto : upload);
+    // With scanReview, a scan is a page of a document, not a photo: it is never uploaded, and Done reviews it.
+    const scanPage = (entry) => entry.kind === 'scan' && typeof options.scanReview === 'function';
+    const uploaderFor = (entry) => (scanPage(entry) ? null : entry.walkthrough && typeof options.uploadWalkthroughPhoto === 'function' ? options.uploadWalkthroughPhoto : upload);
     function send(entry){
       const uploader = uploaderFor(entry);
       if (!uploader) { entry.status = 'done'; renderTile(entry); entry.settled = Promise.resolve(entry); return entry.settled; }
@@ -1305,9 +1312,12 @@
       closeMenu();
       if (recording) stopRecording();
       if (walk) endWalkthrough();
-      const taken = sessionEntries.slice();
-      let nextResult;
-      if (typeof options.next === 'function' && taken.length) {
+      const remove = (entry) => {
+        entries = entries.filter((item) => item !== entry); sessionEntries = sessionEntries.filter((item) => item !== entry);
+        strip.querySelector(`[data-fmc-entry="${entry?.id}"]`)?.remove(); syncControls();
+      };
+      // A step over the stopped camera (a scan's review, "what next"): resolves with its value, false for Back.
+      const runStep = async (run, list) => {
         stop();
         step?.remove();
         step = document.createElement('div');
@@ -1315,15 +1325,22 @@
         step.innerHTML = `<div class="fmc-step-head"><button type="button" class="fmc-round" data-fmc-step-back aria-label="${esc(T('back_to_camera', 'Back to the camera'))}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button><strong></strong></div><div class="fmc-step-body"></div>`;
         shell.append(step);
         const back = new Promise((resolve) => { step.querySelector('[data-fmc-step-back]').onclick = () => resolve(false); });
-        const api = {
-          element: step, body: step.querySelector('.fmc-step-body'), setTitle: (text) => { step.querySelector('strong').textContent = String(text || ''); }, close: () => {},
-          remove: (entry) => {
-            entries = entries.filter((item) => item !== entry); sessionEntries = sessionEntries.filter((item) => item !== entry);
-            strip.querySelector(`[data-fmc-entry="${entry?.id}"]`)?.remove(); syncControls();
-          }
-        };
-        nextResult = await Promise.race([Promise.resolve().then(() => options.next(taken, api)), back]);
+        const api = { element: step, body: step.querySelector('.fmc-step-body'), setTitle: (text) => { step.querySelector('strong').textContent = String(text || ''); }, close: () => {}, remove };
+        const result = await Promise.race([Promise.resolve().then(() => run(list, api)), back]);
         step?.remove(); step = null;
+        return result;
+      };
+      // Scans first (GP-273): the pages become one document, then leave the session whether it was saved or discarded.
+      const scans = sessionEntries.filter(scanPage);
+      if (scans.length) {
+        const scanned = await runStep(options.scanReview, scans);
+        if (scanned === false) { void start(); return; }
+        scans.forEach(remove);
+      }
+      const taken = sessionEntries.slice();
+      let nextResult;
+      if (typeof options.next === 'function' && taken.length) {
+        nextResult = await runStep(options.next, taken);
         if (nextResult === false) { void start(); return; }
       }
       hide();

@@ -12,6 +12,9 @@
  *   });
  *   // result: what `save` returned, or null when the person discarded the scan or closed the camera with no pages
  *
+ *   // Only the review, in a camera of the caller's own (the Photos camera's Scan, GP-273):
+ *   FirstMateCamera.mount(host, { modes: ['photo', 'scan'], scanReview: FirstMateDocumentScanner.review({ save }) });
+ *
  * Gated by the organization flag documents.scanner; the caller decides (documents/project.js). Everything here
  * runs on the device: nothing is uploaded until `save`.
  *
@@ -549,10 +552,12 @@
   }
   const safeFileName = (name) => (String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Scan') + '.pdf';
 
-  function open(options = {}){
-    if (typeof options.save !== 'function') throw new Error('FirstMateDocumentScanner.open needs save(file).');
-    const Camera = root.FirstMateCamera;
-    if (!Camera?.open) return Promise.reject(new Error('The camera is not available.'));
+  /** The review on its own, as a camera's step: `review({ save })` returns `(entries, step) => result` for a
+   *  FirstMateCamera `next` or `scanReview` (the Photos camera's Scan, GP-273). It resolves false to go back to
+   *  the camera (Add pages, or every page removed), { discarded: true }, or { saved: true, value } with what
+   *  `save` returned. Crops, order, look and name are kept between trips back to the camera. */
+  function review(options = {}){
+    if (typeof options.save !== 'function') throw new Error('FirstMateDocumentScanner.review needs save(file).');
     styles();
     // Review state that outlives a trip back to the camera: entry id -> page.
     const pages = new Map();
@@ -684,7 +689,7 @@
           const fileName = safeFileName(name || defaultName());
           const file = new File([buildPdf(out)], fileName, { type: 'application/pdf', lastModified: Date.now() });
           saved = await options.save(file, { pages: out.length, name: fileName.replace(/\.pdf$/, '') });
-          resolve({ saved: true });
+          resolve({ saved: true, value: saved });
         } catch (failure) {
           console.warn('Document scan could not be saved', failure);
           busy = false;
@@ -783,7 +788,14 @@
 
       renderList();
     });
+    return next;
+  }
 
+  function open(options = {}){
+    if (typeof options.save !== 'function') throw new Error('FirstMateDocumentScanner.open needs save(file).');
+    const Camera = root.FirstMateCamera;
+    if (!Camera?.open) return Promise.reject(new Error('The camera is not available.'));
+    const next = review(options);
     return new Promise((resolve) => {
       Camera.open({
         title: options.title || T('title', 'Scan paper'),
@@ -792,14 +804,15 @@
         modes: ['scan'],
         overlay: liveGuide,
         next,
-        onDone: (_entries, result) => resolve(result?.saved ? saved : null)
+        onDone: (_entries, result) => resolve(result?.saved ? result.value : null)
       });
     });
   }
 
   root.FirstMateDocumentScanner = {
     open,
-    version: '20261125-gp273-scan',
+    review,
+    version: '20261125-gp273-review',
     _internals: { detectPage, orderQuad, convexHull, largestQuad, homography, pageSize, warp, enhance, buildPdf, polygonArea, safeFileName }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
