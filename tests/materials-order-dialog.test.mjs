@@ -1,0 +1,46 @@
+// The Order Materials window (materials/project.js), GP-244: a supplier with no order email takes one in To and keeps it,
+// the attached purchase order opens its tab, the shopping list's Checklists note is a tooltip, and the supplier menu's
+// ⋯ opens Operations settings › Suppliers for whoever may change them.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const source = fs.readFileSync(path.join(root, 'public/libraries/apps/materials/project.js'), 'utf8');
+const body = (name) => {
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `${name} exists`);
+  const next = source.indexOf('\n  function ', start + 10);
+  return source.slice(start, next < 0 ? undefined : next);
+};
+
+test('a supplier with no order email takes one in To, saved to the supplier or its location', () => {
+  assert.match(body('renderOrderEmail'), /group\.choice\.email \? [^:]+: renderMissingOrderEmail\(group\.choice\.target\)/);
+  assert.match(body('renderMissingOrderEmail'), /data-mt-supplier-email=/);
+  assert.match(body('renderMissingOrderEmail'), /canManageSuppliers\(\)/);
+  const save = body('saveSupplierOrderEmail');
+  assert.match(save, /api\.saveLocation\(orgId\(\), target\.supplier\.id, target\.location\.id, \{ name: [^}]*order_email: email, expected_revision: target\.location\.revision \}\)/);
+  assert.match(save, /api\.save\(orgId\(\), target\.supplier\.id, \{ name: [^}]*order_email: email, expected_revision: target\.supplier\.revision \}\)/);
+  // Enter in the field saves; it must not submit the window's form (which would close the dialog).
+  assert.match(source, /\[data-mt-supplier-email\]'\)\.forEach\(\(input\) => input\.addEventListener\('keydown', \(event\) => \{\s*if \(event\.key !== 'Enter'\) return;\s*event\.preventDefault\(\);/);
+});
+
+test('the attached purchase order has an edit button that opens the Purchase order tab on that supplier', () => {
+  assert.match(body('renderOrderEmail'), /class="mt-email-file-edit" data-mt-edit-po="\$\{escapeHtml\(orderGroupKey\(group\)\)\}"/);
+  assert.match(source, /\[data-mt-edit-po\]'\)\.forEach\(\(button\) => button\.addEventListener\('click', \(event\) => \{\s*event\.preventDefault\(\);\s*state\.orderPoKey = button\.dataset\.mtEditPo;\s*state\.orderTab = 'po';/);
+});
+
+test('the shopping list says where it is saved in a tooltip, not on the page', () => {
+  const panel = body('renderShoppingPanel');
+  assert.match(panel, /<span>\$\{escapeHtml\(orderDateLabel\(\)\)\}\$\{savedMark\}<\/span>/);
+  assert.match(panel, /mt-shop-note" title="\$\{escapeHtml\(saved\)\}"/);
+});
+
+test('the supplier menu offers Manage suppliers only to whoever may open Operations settings › Suppliers', () => {
+  assert.match(body('toggleOrderSupplierMenu'), /const manage = canOpenSupplierSettings\(\) \? [^:]*data-supplier-manage[^:]*: '';/);
+  assert.match(body('canOpenSupplierSettings'), /FirstMateMaterialsSettings\?\.sections\?\.\(materialsSettingsOptions\(\)\)\?\.includes\?\.\('suppliers'\)/);
+  const open = body('openSupplierSettingsFromOrder');
+  assert.match(open, /FirstMateMaterialsSettings\?\.open\?\.\(\{ \.\.\.materialsSettingsOptions\(\), section: 'suppliers'/);
+  assert.match(open, /onClose: [^\n]*loadSuppliers\(true\)[^\n]*syncOrderDialog\(true\)/);
+});
