@@ -285,3 +285,41 @@ test('no Walkthrough where it cannot be saved or written down', async (t) => {
   });
   assert.deepEqual(modes, [['photo'], ['photo'], ['photo', 'walkthrough']]);
 });
+
+// GP-259 (Jack's second pass): the shutter answers on the tap (the photo's tile is in the strip before the tap's task
+// ends), markup takes over the whole camera, and a refused microphone is said in a card rather than failing quietly.
+test('the tile shows on the tap, markup covers the camera, a refused microphone opens a card', async (t) => {
+  const page = await phone(t);
+  await page.evaluate(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__micAsks = 0;
+    navigator.mediaDevices.getUserMedia = (constraints) => {
+      if (constraints?.audio) { window.__micAsks++; return Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })); }
+      return real(constraints);
+    };
+    window.FirstMateMarkup = { mountQuickMarkup: (host, options) => { window.__markup = options; host.innerHTML = '<div class="qm"></div>'; return { destroy(){} }; } };
+    window.__cam = FirstMateCamera.mount(document.getElementById('host'), { headless: true, modes: ['photo', 'video'], upload: window.__upload, saveMarkup: () => {} });
+    window.__cam.open();
+  });
+  await liveCamera(page);
+  const sameTask = await page.evaluate(() => { document.querySelector('[data-fmc-shutter]').click(); return document.querySelectorAll('.fmc-tile').length; });
+  assert.equal(sameTask, 1, 'the tile is there in the tap itself');
+  await page.waitForFunction(() => window.__cam.entries()[0]?.file?.size > 0 && !!document.querySelector('.fmc-tile img')?.getAttribute('src'));
+
+  await page.click('.fmc-tile [data-fmc-pen]');
+  assert.ok(await page.evaluate(() => !!window.__markup && !!document.querySelector('.fmc-shell>.fmc-markup .qm')), 'markup opened on the tap');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fmc-tools')).visibility), 'hidden', 'no shutter or strip while marking up');
+  await page.evaluate(() => window.__markup.onCancel());
+  await page.waitForFunction(() => !document.querySelector('.fmc-markup'));
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fmc-tools')).visibility), 'visible');
+
+  // Choosing Video asks for the microphone at once; refused, a card says so and Try again asks again.
+  await page.click('[data-fmc-mode="video"]');
+  await page.waitForSelector('.fmc-ask');
+  assert.match(await page.textContent('.fmc-ask'), /Microphone needed/);
+  const asked = await page.evaluate(() => window.__micAsks);
+  await page.click('[data-fmc-ask-retry]');
+  await page.waitForFunction((n) => window.__micAsks > n && !!document.querySelector('.fmc-ask:not(.leaving)'), asked);
+  await page.click('[data-fmc-ask-close]');
+  await page.waitForFunction(() => !document.querySelector('.fmc-ask'));
+});

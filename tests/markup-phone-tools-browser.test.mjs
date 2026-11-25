@@ -214,3 +214,26 @@ test('quick markup (the camera\'s pen) has the phone row and hands its items to 
     await browser.close();
   }
 });
+
+// GP-259: on a phone a video's Edit video button floats over the stage beside Details. It once sat in the stage's
+// flex row, which pushed the video 21px left and the button off the right edge once the video had loaded.
+test('the phone viewer shows Edit video on screen without moving the video', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await viewerPage(browser);
+    await page.evaluate(() => {
+      window.FirstMateVideoEditor = { isSupported: () => true, open: () => null };
+      window.__viewer = window.FirstMateMarkup.openPhotoViewer({ photos: [{ id: 'v1', src: '/full/video.webm', mime_type: 'video/webm', media_type: 'video' }], index: 0 });
+    });
+    await page.waitForSelector('.fm-photo-modal.video-active [data-video-edit]', { state: 'visible' });
+    const box = await page.evaluate(() => {
+      const dock = document.querySelector('.fm-photo-modal [data-video-editdock]');
+      const button = dock.querySelector('[data-video-edit]').getBoundingClientRect();
+      return { position: getComputedStyle(dock).position, left: button.left, right: button.right, width: innerWidth, label: dock.textContent.trim() };
+    });
+    assert.equal(box.position, 'absolute');
+    assert.ok(box.left >= 0 && box.right <= box.width, `on screen: ${JSON.stringify(box)}`);
+    assert.match(box.label, /Edit video/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
