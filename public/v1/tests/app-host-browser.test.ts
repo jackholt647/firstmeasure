@@ -342,6 +342,37 @@ for (const source of ["inline", "host"] as const) test(`an app cannot leave its 
   assert.deepEqual(failures, [], "no way of navigating gets a request out, moves the page, or puts another document in the app's place");
 });
 
+test("the app's document fills the frame the page gave it, and a kit dialog covers all of it", async () => {
+  // The app's document sits one frame inside the guard. It must still be exactly the size of the page's frame, with
+  // the kit's overlays fixed to it, at a desktop and a phone size.
+  const main = `import { fm, ui } from "firstmate";
+export default function start({ root }) {
+  const open = ui.button({ label: "Open", onClick: () => ui.dialog({ title: "A dialog", body: [ui.textarea({ label: "Note" })], actions: [{ label: "Save", primary: true }] }) });
+  open.id = "open";
+  root.append(ui.page({ title: "Long", body: [open] }));
+}
+`;
+  const { page } = await open(browser, { "app.json": JSON.stringify({ manifest: 1, kit: "1", surfaces: { portal_tab: { entry: "src/main.js" } } }), "src/main.js": main });
+  for (const [width, height] of [[1200, 800], [390, 780]] as const) {
+    await page.setViewportSize({ width, height });
+    const frame = inside(page);
+    await frame.locator("#open").click();
+    await frame.locator(".fm-dialog").waitFor();
+    await page.waitForTimeout(250);
+    const box = await page.locator(`iframe[data-fm-app="${APP}"]`).boundingBox();
+    const seen = await frame.locator("body").evaluate(`(() => { const rect = (node) => { const r = node.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
+      return { view: [window.innerWidth, window.innerHeight], overlay: rect(document.querySelector(".fm-overlay")), position: getComputedStyle(document.querySelector(".fm-overlay")).position, dialog: rect(document.querySelector(".fm-dialog")),
+        guardScrolls: document.documentElement.scrollHeight > window.innerHeight + 1 }; })()`) as
+      { view: number[]; overlay: number[]; position: string; dialog: number[]; guardScrolls: boolean };
+    assert.deepEqual(seen.view, [Math.round(box!.width), Math.round(box!.height)], `the app's document is the size of the page's frame at ${width}px`);
+    assert.deepEqual([seen.position, seen.overlay], ["fixed", [0, 0, seen.view[0], seen.view[1]]], `a dialog's backdrop covers the whole app at ${width}px: ${JSON.stringify(seen)}`);
+    assert.ok(seen.dialog[1] > 0 && seen.dialog[1] + seen.dialog[3] <= seen.view[1] && seen.dialog[0] >= 0 && seen.dialog[0] + seen.dialog[2] <= seen.view[0], `the dialog is on screen at ${width}px: ${JSON.stringify(seen)}`);
+    assert.equal(seen.guardScrolls, false, `nothing is cut off or scrolled by the frames around the app at ${width}px`);
+    await frame.locator(".fm-dialog-head button").click();
+  }
+  await page.close();
+});
+
 test("the frame falls back to the page's own copy when the content host is off, unreachable, wrong or the page is offline", async () => {
   const done = (page: Page) => inside(page).locator("#done").waitFor({ timeout: 20000 });
   const started = async (options: OpenOptions) => {
