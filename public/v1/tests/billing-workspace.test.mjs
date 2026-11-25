@@ -61,6 +61,10 @@ test('cohesive workspace responds to filters, month races, failures, invoice det
     },{credits,platform});
     assert.equal(await page.getByRole('heading',{name:'Monthly statement',exact:true}).count(),1);
     assert.equal(await page.getByRole('navigation',{name:'Billing views'}).count(),0);
+    // GP-224: the Settings style of Notifications: no Refresh button, rectangular buttons of normal height (no pills).
+    assert.equal(await page.getByRole('button',{name:'Refresh',exact:true}).count(),0);
+    const shape=await page.getByRole('button',{name:'Add subscription',exact:true}).evaluate(el=>{const s=getComputedStyle(el);return {radius:parseFloat(s.borderTopLeftRadius),height:el.getBoundingClientRect().height};});
+    assert.ok(shape.radius<=8&&shape.height<=36,JSON.stringify(shape));
     await page.getByRole('button',{name:'Manage',exact:true}).click();assert.equal(await page.evaluate(()=>window.topupOpened),true);
     await page.getByLabel('Filter history').selectOption('subscriptions');assert.equal(await page.locator('tbody tr').count(),1);
     await page.getByRole('button',{name:'Details',exact:true}).click();await page.getByRole('dialog',{name:'Subscription invoice'}).waitFor();assert.ok((await page.getByRole('dialog').innerText()).includes('SMS'));await page.getByRole('button',{name:'Close Subscription invoice'}).click();
