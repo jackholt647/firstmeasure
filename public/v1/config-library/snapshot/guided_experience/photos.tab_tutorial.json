@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "photos.tab_tutorial",
-  "revision": 4,
-  "sha256": "2726a25d44756d8492d3f0aff03452962bcfa6671dd3a263f38a4aeb0d442fd8",
+  "revision": 5,
+  "sha256": "30235d976f6a357158fabb9ff37975fceeeeaad713bf340515063a5a38c19e78",
   "title": "Photos tour",
-  "updated_at": "2026-11-19T18:04:21.489Z",
+  "updated_at": "2026-11-25T20:21:09.776Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "photos.tab_tutorial",
@@ -69,6 +69,23 @@
           "#rPhotoFeedMount [data-photo-feed-upload]",
           "#rPhotoUploadBtn",
           "#rPhotoUploadEmpty"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "search",
+        "title": {
+          "key": "gx_pt_search_title",
+          "text": "Search anything"
+        },
+        "body": {
+          "key": "gx_pt_search_body",
+          "text": "Search for anything: what's in a photo as well as its tags. AI-powered search finds a ladder, a water stain or the words on a sign, even with no tags."
+        },
+        "targets": [
+          "#rPhotoFeedMount .pf-search"
         ],
         "placement": "auto",
         "advance": "next",
