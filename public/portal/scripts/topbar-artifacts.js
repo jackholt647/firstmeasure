@@ -31,7 +31,8 @@
     { id:'scope', label:(globalThis.PlatformLanguage?.text("platform","m_7b531fdbf47e2b","Scopes") ?? "Scopes"), singular:'Scope template', icon:'fa-layer-group' },
     { id:'channel', label:(globalThis.PlatformLanguage?.text("platform","m_dc8b4f6c066b30","Channels") ?? "Channels"), singular:'Channel', icon:'fa-hashtag' },
     { id:'setting', label:(globalThis.PlatformLanguage?.text("platform","m_7d461dc7d355cc","Settings") ?? "Settings"), singular:'Setting', icon:'fa-gear' },
-    { id:'user', label:(globalThis.PlatformLanguage?.text("platform","m_50ab7fe67b1e45","Users") ?? "Users"), singular:'User', icon:'fa-user-group' }
+    { id:'user', label:(globalThis.PlatformLanguage?.text("platform","m_50ab7fe67b1e45","Users") ?? "Users"), singular:'User', icon:'fa-user-group' },
+    { id:'photo', label:(globalThis.PlatformLanguage?.text("platform","m_be4cfb58b9c4d7","Photos") ?? "Photos"), singular:'Photo', icon:'fa-image' }
   ];
   const TYPE_MAP = Object.fromEntries(TYPES.map((type) => [type.id, type]));
 
@@ -196,6 +197,22 @@
     return [...groups.flat().filter((item) => matches(item, query)), ...settings].slice(0, Number(options.limit) || 80);
   }
 
+  // Photos found by what is in them (v1/media-search): asked of the server for each search, not matched here.
+  // A project photo opens in its project's Photos tab, an unpaired one in the Feed.
+  async function searchPhotos(query, options = {}){
+    const orgId = clean(options.orgId);
+    if (!orgId || !offer.sources.has('photo') || typeof root.PlatformAPI?.search?.photos !== 'function') return [];
+    const answer = await root.PlatformAPI.search.photos(orgId, { query, limit:options.limit || 24, ...(options.signal ? { signal:options.signal } : {}) });
+    if (!answer?.available) return [];
+    return array(answer.results).map((photo) => row(
+      'photo', photo.media_id, clean(photo.title, 'Photo'), clean(photo.project_title, photo.project_address), [],
+      photo.project_id
+        ? { project:photo.project_id, projectTab:'photos', projectNote:null, photo:photo.media_id, photoScope:'project' }
+        : { tab:'photos_feed', photo:photo.media_id, photoScope:'feed' },
+      photo
+    ));
+  }
+
   function open(result){
     if (result?.type === 'setting') return root.FirstMateSettingsSearch?.open?.(result.raw?.setting, { source:'global-artifact-search' }) === true;
     if (!result?.route || !root.Portal?.navigation?.navigate) return false;
@@ -204,7 +221,7 @@
   }
 
   root.FirstMateArtifactSearch = {
-    TYPES:Object.freeze(TYPES), type:(id) => TYPE_MAP[id], search, open, loadOffered, available, offered:offeredType,
+    TYPES:Object.freeze(TYPES), type:(id) => TYPE_MAP[id], search, searchPhotos, open, loadOffered, available, offered:offeredType,
     clearCache:() => { cache.clear(); offer = { ...offer, key:'' }; }
   };
 })(window);

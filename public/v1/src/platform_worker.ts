@@ -50,6 +50,8 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: "agent-jobs", interval: 1000, run: () => agents.drainChannelAgentJobs() },
   { name: "agent-awaits", interval: 60000, run: () => agents.sweepAgentAwaits() },
   { name: "agent-schedules", interval: 60000, run: () => agents.sweepAgentSchedules() },
+  // Photo search index (docs/architecture/media-search.md): new and changed photos within seconds.
+  { name: "media-search-index", interval: 10000, run: async () => (await import("../media-search/indexer.js")).indexMediaTick({ log: (message, detail) => app.log.warn({ detail }, message) }) },
   { name: "session-replay-index", interval: 60000, run: async () => (await import("../session-replay/insights/jobs.js")).indexPendingReplaySessions({ log: (message, error) => app.log.warn({ error }, message) }) }
 ];
 let stopping = false;

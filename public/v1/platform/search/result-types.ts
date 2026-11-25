@@ -20,7 +20,7 @@ import { hasAppAccess, hasPermission, type PlatformAuthContext } from "../auth.j
 import { effectiveCapabilities } from "../capabilities.js";
 
 /** The result types the search box shows as filters. */
-export type SearchResultType = "project" | "contact" | "equipment" | "event" | "document" | "scope" | "channel" | "setting" | "user";
+export type SearchResultType = "project" | "contact" | "equipment" | "event" | "document" | "scope" | "channel" | "setting" | "user" | "photo";
 
 export type SearchSourceContext = { ctx: PlatformAuthContext; orgId: string; branchId: string };
 
@@ -45,6 +45,11 @@ async function scopeTemplatesChosen({ ctx, orgId, branchId }: SearchSourceContex
   return enabled.length > 1;
 }
 
+/** Photos are found by what is in them once photo search can run and has indexed some (docs/architecture/media-search.md). */
+async function photosIndexed({ orgId }: SearchSourceContext) {
+  return (await import("../../media-search/search.js")).photoSearchOffered(orgId);
+}
+
 export const SEARCH_SOURCES: readonly SearchSource[] = Object.freeze([
   { id: "project", type: "project", capabilities: ["apps.projects"] },
   { id: "contact", type: "contact", capabilities: ["platform.contacts"] },
@@ -58,7 +63,8 @@ export const SEARCH_SOURCES: readonly SearchSource[] = Object.freeze([
   { id: "scope", type: "scope", capabilities: ["platform.expanded_access", "apps.projects"], available: scopeTemplatesChosen },
   { id: "channel", type: "channel", capabilities: ["apps.channels"], app: "portal.channels" },
   { id: "setting", type: "setting" },
-  { id: "user", type: "user", capabilities: ["platform.photos_feed"], app: "portal.photos_feed" }
+  { id: "user", type: "user", capabilities: ["platform.photos_feed"], app: "portal.photos_feed" },
+  { id: "photo", type: "photo", capabilities: ["platform.project_photos"], app: "project.photos", available: photosIndexed }
 ]);
 
 /** Placements that keep a portal tab out of the apps menu and the left column. */

@@ -1,7 +1,7 @@
 {
   "summary": {
     "routes": {
-      "total": 1999,
+      "total": 2000,
       "by_kind": {
         "any:login_only": 172,
         "any:login_only+handler_checks": 388,
@@ -23,6 +23,7 @@
         "app(portal.crm):login_only": 3,
         "app(portal.crm):login_only+handler_checks": 7,
         "app(portal.crm):permission": 16,
+        "app(portal.photos_feed|project.photos):login_only": 1,
         "app(portal.viewer|project.customer_portal|project.map|project.photos):permission": 1,
         "app(project.measurements):login_only": 131,
         "app(project.measurements):login_only+handler_checks": 7,
@@ -782,6 +783,7 @@
     "GET /v1/platform/organizations/:orgId/media/:mediaId/file": {"file":"platform/api.ts","gates":[{"app":"contact.media|portal.crew_receipts|portal.photos_feed|portal.receipts|portal.viewer|project.crew_materials|project.photos"}],"checks":["hasPermission(dynamic)"],"kind":"app(contact.media|portal.crew_receipts|portal.photos_feed|portal.receipts|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks"},
     "GET /v1/platform/organizations/:orgId/media/:mediaId/logo": {"file":"platform/api.ts","kind":"no_platform_session"},
     "GET /v1/platform/organizations/:orgId/media/:mediaId/markup/:layerId": {"file":"platform/api.ts","gates":[{"app":"contact.media|portal.photos_feed|portal.viewer|project.photos"}],"checks":["hasPermission(dynamic)"],"kind":"app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only+handler_checks"},
+    "GET /v1/platform/organizations/:orgId/media/search": {"file":"media-search/routes.ts","gates":[{"app":"portal.photos_feed|project.photos"}],"kind":"app(portal.photos_feed|project.photos):login_only"},
     "GET /v1/platform/organizations/:orgId/media/storage": {"file":"platform/api.ts","gates":[{"app":"contact.media|portal.photos_feed|portal.viewer|project.photos"}],"kind":"app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only"},
     "GET /v1/platform/organizations/:orgId/notification-assistant": {"file":"platform/api.ts","gates":[{"app":"any","capability":"apps.notifications"}],"kind":"any:login_only"},
     "GET /v1/platform/organizations/:orgId/notification-assistant/threads/:threadId": {"file":"platform/api.ts","gates":[{"app":"any","capability":"apps.notifications"}],"kind":"any:login_only"},

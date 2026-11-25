@@ -721,6 +721,18 @@ vocabulary. Run `tests/session-replay-browser.test.mjs`,
 `tests/session-replay.test.ts` and `tests/session-replay-archive.test.ts` for
 changes here.
 
+## Photo search by content
+
+Read [photo search](docs/architecture/media-search.md) before changing how photos are
+indexed or searched by what is in them. Each photo is embedded once per
+organization into `platform_media_embeddings` (pgvector) with its project as a
+column: a project search is the same index filtered, and a move never embeds
+again. The worker's `media-search-index` task keeps it current from
+`platform_media.updated_at`; never embed from an upload route. Results pass the
+Photos app's own visibility (`resolveFeedSource`, the project's photo list). Photos
+and searches must use the same model (`model` on every row). Run
+`tests/media-search.test.ts` for changes here.
+
 ## Session replay search
 
 Read [session replay search](docs/architecture/session-replay-search.md) before
