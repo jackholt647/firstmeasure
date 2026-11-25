@@ -131,7 +131,7 @@ import { customerPortalDocumentId as portalDocumentIdFor, normalizePortalSetting
 import "./portal_widgets.js";
 import { syncPortalProjection } from "./portal_projection.js";
 import { projectTabRelevance, tabIsRelevant, type TabRelevance } from "./portal_tab_relevance.js";
-import { customerPresentationFromDocument, documentSignatureRequirement } from "../documents/presentation.js";
+import { customerPresentationFromDocument, documentRequirementsStatus, documentSignatureRequirement } from "../documents/presentation.js";
 import { documentCapabilityState, filterOutputDefinitionsByCapabilities, publicDocumentCapabilityState } from "../documents/capability_policy.js";
 import { documentTypeIsPrivate } from "../documents/types/registry.js";
 import { readPortalPunchDefaults } from "./portal_punch.js";
@@ -2175,9 +2175,9 @@ app.get("/auth/google/config", async () => ({
   app.get("/organizations/:orgId/projects/:projectId/customer-portal", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    await requirePlatformAuth(request, { orgId, permission: "view_reports" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_reports" });
     const portal = await ensureCustomerPortalRecord(orgId, projectId, {}, publicRequestBaseUrl(request));
-    return { ok: true, ...portal };
+    return { ok: true, ...portal, documents: await customerPortalStaffDocuments(orgId, projectId, asObject(portal.portal).shared_items, ctx) };
   });
 
   app.post("/organizations/:orgId/projects/:projectId/customer-portal", async (request, reply) => {
@@ -2187,16 +2187,16 @@ app.get("/auth/google/config", async () => ({
     const body = objectBodySchema.parse(request.body ?? {});
     const portal = await ensureCustomerPortalRecord(orgId, projectId, { ...body, actor_user_id: ctx.userId }, publicRequestBaseUrl(request));
     reply.code(201);
-    return { ok: true, ...portal };
+    return { ok: true, ...portal, documents: await customerPortalStaffDocuments(orgId, projectId, asObject(portal.portal).shared_items, ctx) };
   });
 
   app.patch("/organizations/:orgId/projects/:projectId/customer-portal", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: collectionWritePermission("projects") });
-    const body = objectBodySchema.parse(request.body ?? {});
+    const body = await prepareCustomerPortalDocumentShares(orgId, projectId, objectBodySchema.parse(request.body ?? {}), ctx);
     const portal = await updateCustomerPortalRecord(orgId, projectId, { ...body, actor_user_id: ctx.userId }, publicRequestBaseUrl(request));
-    return { ok: true, ...portal };
+    return { ok: true, ...portal, documents: await customerPortalStaffDocuments(orgId, projectId, asObject(portal.portal).shared_items, ctx) };
   });
 
   // Staff side of the punch-list lifecycle. The customer owns submit + accept;
@@ -2356,6 +2356,8 @@ app.get("/auth/google/config", async () => ({
     const instance = asObject(await readDocumentInstance(found.orgId, documentId).catch(() => null));
     // An agreement of another project does not exist as far as this portal is concerned.
     if (!cleanText(instance.id) || cleanText(instance.project_id) !== cleanText(portalData.project_id)) throw notFound("document_not_found", "That agreement was not found.");
+    // Nor does one the company has not sent or shared to this portal (GP-242).
+    if (!portalDocumentShare(documentId, instance, portalData.shared_items).visible) throw notFound("document_not_found", "That agreement was not found.");
     const { issuePortalSigningAccess } = await import("../documents/signing/service.js");
     return { ok: true, ...(await issuePortalSigningAccess(found.orgId, documentId)) };
   });
@@ -5980,12 +5982,14 @@ function customerPortalView(document: JsonObject, baseUrl: string): JsonObject {
   };
 }
 
-function normalizeSharedItems(items: unknown): Array<{ type: string; item_id: string; shared_at: string; shared_by: string; include_markup: boolean }> {
+type PortalSharedItem = { type: string; item_id: string; shared_at: string; shared_by: string; include_markup: boolean; hidden?: boolean };
+
+function normalizeSharedItems(items: unknown): PortalSharedItem[] {
   const seen = new Set<string>();
   const shared = Array.isArray(items) ? items : [];
   return shared
     .map((entry) => asObject(entry))
-    .map((entry) => ({
+    .map((entry): PortalSharedItem => ({
       type: cleanText(entry.type || "media") || "media",
       item_id: cleanText(entry.item_id || entry.itemId || entry.media_id || entry.mediaId || entry.id),
       shared_at: cleanText(entry.shared_at || entry.sharedAt),
@@ -5993,7 +5997,9 @@ function normalizeSharedItems(items: unknown): Array<{ type: string; item_id: st
       // Existing shares predate this field and should receive the new customer-facing default.
       include_markup: entry.include_markup === undefined && entry.includeMarkup === undefined
         ? true
-        : parseBooleanField(entry.include_markup ?? entry.includeMarkup, true)
+        : parseBooleanField(entry.include_markup ?? entry.includeMarkup, true),
+      // A document entry is the company's explicit choice (GP-242): shared, or hidden even though it was sent.
+      ...(cleanText(entry.type) === "document" ? { hidden: entry.hidden === true } : {})
     }))
     .filter((entry) => {
       if (!entry.item_id) return false;
@@ -6075,6 +6081,17 @@ async function updateCustomerPortalRecord(orgId: string, projectId: string, inpu
   }
   if (unshareMedia.size) {
     sharedItems = sharedItems.filter((item) => !(item.type === "media" && unshareMedia.has(item.item_id)));
+  }
+  // Documents (GP-242): sharing and hiding are both kept as the company's explicit choice, so hiding a
+  // document that was sent keeps it out of the portal, and sharing one that was never sent puts it there.
+  const documentChoices = [
+    ...normalizeStringArray(input.share_document_ids || input.shareDocumentIds).map((id) => [id, false] as const),
+    ...normalizeStringArray(input.unshare_document_ids || input.unshareDocumentIds).map((id) => [id, true] as const)
+  ];
+  for (const [documentId, hidden] of documentChoices) {
+    const existing = sharedItems.find((item) => item.type === "document" && item.item_id === documentId);
+    if (existing) Object.assign(existing, { hidden, shared_at: now, shared_by: actorUserId });
+    else sharedItems.push({ type: "document", item_id: documentId, shared_at: now, shared_by: actorUserId, include_markup: true, hidden });
   }
   if (Array.isArray(input.shared_items || input.sharedItems)) {
     sharedItems = normalizeSharedItems(input.shared_items || input.sharedItems);
@@ -6964,7 +6981,7 @@ async function publicProjectPunchLists(orgId: string, projectId: string) {
     });
 }
 
-async function publicPortalResources(orgId: string, project: JsonObject, preview: boolean, portalCustomerSchedulingEnabled = false) {
+async function publicPortalResources(orgId: string, project: JsonObject, preview: boolean, portalCustomerSchedulingEnabled = false, sharedItems: unknown = []) {
   const projectId = cleanText(project.id);
   const branchId = cleanText(project.branch_id || "default") || "default";
   const [schedulingModule, companyCustomerSchedulingEnabled] = await Promise.all([
@@ -6978,7 +6995,7 @@ async function publicPortalResources(orgId: string, project: JsonObject, preview
       .filter((event) => cleanText(event.project_id || event.projectId) === projectId)
     : [];
   const scheduleEvents = (await publicProjectSchedule(project, calendarEvents, scheduling, companyCustomerSchedulingEnabled && portalCustomerSchedulingEnabled, orgId));
-  const engineDocuments = await publicProjectEngineDocuments(orgId, projectId, preview);
+  const engineDocuments = await publicProjectEngineDocuments(orgId, projectId, preview, sharedItems);
   return {
     // Keep public serializers narrow: never expose raw project documents or private internal project fields.
     proposals: await publicProjectProposals(project, preview),
@@ -7060,14 +7077,126 @@ async function publicProjectPayments(orgId: string, projectId: string, engineDoc
   }
 }
 
-const PUBLIC_DOCUMENT_STATUSES = new Set(["sent", "viewed", "in_progress", "signed", "completed"]);
+/**
+ * Whether the customer sees a document in their portal (GP-242). Only the company's explicit acts
+ * share one: sending it, or sharing it from the project's Customer portal tab. Hiding it there wins
+ * over a send. A document's status says nothing about this: a scope of work completed in the office
+ * was never the customer's.
+ */
+export type PortalDocumentShare = "sent" | "shared" | "hidden" | "not_shared";
+export function portalDocumentShare(documentId: string, data: JsonObject, sharedItems: unknown): { visible: boolean; share: PortalDocumentShare } {
+  if (documentTypeIsPrivate(data.document_type)) return { visible: false, share: "not_shared" };
+  const choice = normalizeSharedItems(sharedItems).find((item) => item.type === "document" && item.item_id === documentId);
+  if (choice) return choice.hidden ? { visible: false, share: "hidden" } : { visible: true, share: "shared" };
+  if (cleanText(asObject(data.delivery).sent_at)) return { visible: true, share: "sent" };
+  return { visible: false, share: "not_shared" };
+}
+
+/**
+ * What a document asks of the customer and whether it was done, from its fields alone (GP-242):
+ * "signed" only when it has a signature field and it is filled, "paid" only when it has a payment
+ * field and it is paid. A document with neither (marketing material, a plain report) is neither.
+ */
+export function portalDocumentCustomerState(data: JsonObject, payments: JsonObject[] = [], paymentDue: JsonObject | null = null, stored: JsonObject = data) {
+  const listOf = (value: JsonObject) => {
+    const listed = documentRequirementsStatus(value).requirements;
+    return (Array.isArray(listed) ? listed : []).map((req) => asObject(req));
+  };
+  // A field the organization's capabilities turn off asks nothing of the customer, but one that was
+  // filled before stays filled.
+  const active = new Set(listOf(data).map((req) => cleanText(req.key)));
+  const requirements = listOf(stored).filter((req) => req.satisfied === true || active.has(cleanText(req.key)));
+  const signatures = requirements.filter((req) => cleanText(req.type) === "signature");
+  const paymentFields = requirements.filter((req) => cleanText(req.type) === "payment");
+  const signature = !signatures.length ? "none"
+    : signatures.some((req) => req.satisfied === true) && !signatures.some((req) => req.required === true && req.satisfied !== true) ? "signed"
+      : "pending";
+  const payment = !paymentFields.length ? "none"
+    : paymentDue ? "due"
+      : (payments.length || paymentFields.some((req) => req.satisfied === true)) ? "paid"
+        : "none";
+  return { signature, payment };
+}
+
+/**
+ * The project's documents as the Customer portal tab lists them (GP-242): each with whether the
+ * customer sees it and why. Documents outside the person's department access are left out.
+ */
+async function customerPortalStaffDocuments(orgId: string, projectId: string, sharedItems: unknown, ctx: PlatformAuthContext | null) {
+  if (!projectId) return [] as JsonObject[];
+  const { requireDocumentDepartmentAccess } = await import("../documents/service.js");
+  const records = await listDocuments(orgId, "documents").catch(() => []);
+  const out: JsonObject[] = [];
+  for (const record of records) {
+    const data = asObject(record.data);
+    const id = cleanText(record.id);
+    if (cleanText(data.project_id) !== projectId || documentTypeIsPrivate(data.document_type)) continue;
+    if (ctx) {
+      try { requireDocumentDepartmentAccess(ctx, { id, ...data }); } catch { continue; }
+    }
+    const share = portalDocumentShare(id, data, sharedItems);
+    const delivery = asObject(data.delivery);
+    const status = cleanText(data.status);
+    const canceled = status === "void";
+    // Canceled work the customer never had, or that was hidden when it was canceled, is not theirs to see.
+    if (canceled && (!cleanText(delivery.sent_at) || cleanText(asObject(data.cancellation).customer_visibility) === "hidden")) continue;
+    out.push({
+      id,
+      title: cleanText(data.title),
+      document_type: cleanText(data.document_type),
+      status: canceled ? "canceled" : status,
+      share: share.share,
+      shared: share.visible,
+      sent_at: cleanText(delivery.sent_at),
+      pdf: { latest_media_id: cleanText(asObject(data.pdf).latest_media_id) },
+      created_at: cleanText(record.created_at || data.created_at),
+      updated_at: cleanText(record.updated_at || data.updated_at)
+    });
+  }
+  out.sort((a, b) => cleanText(b.updated_at).localeCompare(cleanText(a.updated_at)));
+  return out;
+}
+
+/**
+ * Checks the documents a share names before it is saved: each must be this project's, not private,
+ * and within the person's department access. A document shared without ever being sent gets a
+ * snapshot, the frozen copy the portal shows (a sent one keeps the copy that was sent).
+ */
+async function prepareCustomerPortalDocumentShares(orgId: string, projectId: string, input: JsonObject, ctx: PlatformAuthContext) {
+  const share = normalizeStringArray(input.share_document_ids || input.shareDocumentIds);
+  const hide = normalizeStringArray(input.unshare_document_ids || input.unshareDocumentIds);
+  if (!share.length && !hide.length) return input;
+  const { readDocumentInstance } = await import("../documents/storage.js");
+  const { createSnapshot, requireDocumentDepartmentAccess } = await import("../documents/service.js");
+  const check = async (documentId: string) => {
+    const instance = asObject(await readDocumentInstance(orgId, documentId).catch(() => null));
+    if (!cleanText(instance.id) || cleanText(instance.project_id) !== projectId || documentTypeIsPrivate(instance.document_type)) {
+      throw notFound("document_not_found", "That document is not one of this project's.");
+    }
+    requireDocumentDepartmentAccess(ctx, instance);
+    return instance;
+  };
+  for (const documentId of hide) await check(documentId);
+  for (const documentId of share) {
+    const instance = await check(documentId);
+    if (cleanText(instance.status) === "void") throw badRequest("document_canceled", "A canceled document cannot be shared.");
+    const delivery = asObject(instance.delivery);
+    if (!cleanText(delivery.sent_at) || !cleanText(delivery.public_token)) {
+      await createSnapshot(orgId, documentId, { reason: "portal_share" }, ctx).catch((error) => {
+        // A document locked for signing keeps the copy it already has.
+        if (!cleanText(delivery.public_token)) throw error;
+      });
+    }
+  }
+  return { ...input, share_document_ids: share, unshare_document_ids: hide };
+}
 
 /**
  * Document-engine documents delivered to the customer for this project.
  * Only token references are exposed; the portal fetches snapshot content
  * from /v1/documents/public/:token.
  */
-async function publicProjectEngineDocuments(orgId: string, projectId: string, preview: boolean) {
+async function publicProjectEngineDocuments(orgId: string, projectId: string, preview: boolean, sharedItems: unknown = []) {
   if (!projectId) return [] as JsonObject[];
   const documentCapabilities = publicDocumentCapabilityState(await documentCapabilityState(orgId));
   const records = await listDocuments(orgId, "documents").catch(() => []);
@@ -7079,8 +7208,8 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
       output_defs: filterOutputDefinitionsByCapabilities(asObject(storedData.output_defs), documentCapabilities)
     };
     if (cleanText(data.project_id) !== projectId) continue;
-    // A private document (a purchase order to a supplier, GP-231) is never the customer's.
-    if (documentTypeIsPrivate(data.document_type)) continue;
+    // Only what the company sent or shared, never what it did not hide (a private document, GP-231, never).
+    if (!portalDocumentShare(cleanText(record.id), data, sharedItems).visible) continue;
     const status = cleanText(data.status);
     const delivery = asObject(data.delivery);
     // Canceled work stays visible (as canceled, token already revoked) unless
@@ -7088,7 +7217,6 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
     if (status === "void") {
       const cancellation = asObject(data.cancellation);
       if (cleanText(cancellation.customer_visibility) === "hidden") continue;
-      if (!cleanText(delivery.sent_at)) continue;
       out.push({
         id: cleanText(record.id),
         document_type: cleanText(data.document_type),
@@ -7096,6 +7224,7 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
         status: "canceled",
         presentation: customerPresentationFromDocument(data),
         signature_requirement: { required: false, required_count: 0, pending_count: 0, required_keys: [], pending_keys: [] },
+        customer_state: { signature: "none", payment: "none" },
         has_workflow: false,
         public_token: "",
         payments: [],
@@ -7105,8 +7234,6 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
       });
       continue;
     }
-    if (!preview && !PUBLIC_DOCUMENT_STATUSES.has(status)) continue;
-    if (preview && !PUBLIC_DOCUMENT_STATUSES.has(status) && status !== "issued") continue;
     // A preview reads the document through a read-only link, never the customer's own.
     const publicToken = cleanText(delivery.public_token) && preview
       ? (await import("../documents/preview-links.js")).previewDocumentToken(cleanText(delivery.public_token))
@@ -7154,11 +7281,13 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
       status,
       presentation: customerPresentationFromDocument(data),
       signature_requirement: documentSignatureRequirement(data),
+      customer_state: portalDocumentCustomerState(data, payments, paymentDue, storedData),
       has_workflow: !!cleanText(asObject(data.workflow_ref).workflow_id),
       public_token: publicToken,
       payments,
       payment_due: paymentDue,
       sent_at: cleanText(delivery.sent_at),
+      viewed_at: cleanText(delivery.first_viewed_at),
       updated_at: cleanText(record.updated_at)
     });
   }
@@ -7212,7 +7341,7 @@ async function publicPortalProjectBundle(
   const settings = portalSettingsFor(orgDefaults, portalData);
   const customerSchedulingEnabled = settings.scheduling.enabled && settings.scheduling.reschedule;
   const sharedMedia = await publicPortalMedia(orgId, project, portalData, portalUuid, preview, apiBaseUrl);
-  const resources = await publicPortalResources(orgId, project, preview, customerSchedulingEnabled);
+  const resources = await publicPortalResources(orgId, project, preview, customerSchedulingEnabled, portalData.shared_items);
   const uploads = visiblePortalUploads(portalData);
   const [portalPages, relevance, feedback] = await Promise.all([
     loadProjectPortalPages(orgId, project),

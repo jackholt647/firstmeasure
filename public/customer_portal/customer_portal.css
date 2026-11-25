@@ -676,6 +676,7 @@ button, input { font: inherit; }
 }
 .cp-schedule-status.complete { background: #ecfdf3; color: #067647; }
 .cp-schedule-status.cancelled { background: #f1f5f9; color: #64748b; }
+.cp-schedule-status.past { background: #f2f4f7; color: #475467; }
 .cp-schedule-status.confirmed { background: #eff8ff; color: #175cd3; }
 .cp-schedule-status.estimated { background: #fff7ed; color: #b45309; }
 .cp-schedule-time { color: var(--cp-text); font-size: 12px; font-weight: 850; line-height: 1.45; }

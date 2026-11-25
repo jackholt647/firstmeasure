@@ -1928,7 +1928,9 @@
     adoptProject,
     panelHtml,
     mountFileGallery,
-    mountDocumentGallery
+    mountDocumentGallery,
+    // Document covers in another surface's own tiles (the Customer portal tab's documents, GP-242).
+    mountDocumentPreviews
   };
 
   Portal.modules = Portal.modules || {};

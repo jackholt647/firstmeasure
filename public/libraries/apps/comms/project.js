@@ -1750,8 +1750,15 @@
   const fileKey = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const withoutTableWidths = (markdown) => String(markdown || '').replace(/^<!--fm-table-widths:[\d.,]+-->$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 
+  // GP-243: a link the draft names in `buttons` (its URLs; composeEmail's `button`) is drawn and sent as a button.
+  const EMAIL_BUTTON_STYLE = 'display:inline-block;margin:6px 0;padding:10px 18px;border-radius:6px;background:#155eef;color:#ffffff;font-weight:600;text-decoration:none';
+  function styleEmailButtons(root, buttons){
+    if (!Array.isArray(buttons) || !buttons.length) return;
+    root.querySelectorAll('a[href]').forEach((link) => { if (buttons.includes(link.getAttribute('href'))) link.setAttribute('style', EMAIL_BUTTON_STYLE); });
+  }
+
   /** The email as sent: Markdown without the editor's table-width notes, and the same body as inline-styled HTML. */
-  function emailBodies(markdown){
+  function emailBodies(markdown, buttons){
     const text = withoutTableWidths(markdown);
     const render = composerWidgets()?.renderBody;
     if (!render || !text) return { text, html:'' };
@@ -1766,6 +1773,7 @@
       [...node.attributes].forEach((attribute) => { if (!['href', 'target', 'rel', 'style'].includes(attribute.name)) node.removeAttribute(attribute.name); });
       if (styles[node.tagName]) node.setAttribute('style', [node.getAttribute('style'), styles[node.tagName]].filter(Boolean).join(';'));
     });
+    styleEmailButtons(box, buttons);
     return { text, html:`<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#101828">${box.innerHTML}</div>` };
   }
 
@@ -1813,6 +1821,7 @@
     if (widgets?.formatBar) mount.append(widgets.formatBar(editor, channel === 'sms' ? SMS_FORMATS : undefined));
     mount.append(editor);
     if (draft.body) editor.value = draft.body;
+    styleEmailButtons(editor, draft.buttons);
     editor.addEventListener('input', () => { draft.body = editor.value; });
     // A text is plain: the browser's bold, italic and underline shortcuts would show formatting it never sends.
     if (channel === 'sms') editor.addEventListener('keydown', (event) => { if ((event.ctrlKey || event.metaKey) && !event.altKey && ['b', 'i', 'u'].includes(event.key.toLowerCase())) event.preventDefault(); });
@@ -2014,7 +2023,7 @@
       item = { channel:'sms', text, preview:image?.preview || '', audio:!!audio, who:outboundName(conversation?.messages),
         participants:kind === 'sms-compose' ? to.map((address) => ({ address, name:contactNameForPhone(address) })) : conversation?.participants || [] };
     } else {
-      const { text, html } = emailBodies(draft.body);
+      const { text, html } = emailBodies(draft.body, draft.buttons);
       const attachments = draft.files.map((file) => ({ media_id:file.media_id }));
       const body = text || (attachments.length ? draft.files.map((file) => file.name).join('\n') : '');
       let payload, recipients;
@@ -2864,6 +2873,7 @@
     state.emailComposeOpen = false;
     state.emailDraft = { to:'', cc:'', bcc:'', subject:'', body:'', files:[] };
     state.emailReply = { threadId:'', body:'', files:[] };
+    state.pendingCompose = null;
     state.sms = null;
     state.phone = null;
     state.activeSmsId = '';
@@ -2908,8 +2918,23 @@
     else {beginSmsDraft();state.smsDraft.to=clean(recipient);}
     setView(channel,{pushRoute:true});
   }
+  // GP-243: another tab starts a new email here, filled in (the Customer portal tab's Email): `body` is Markdown and
+  // `button` ({ label, url }) is added below it as a button. Without email set up the Overview opens, with its
+  // Set up email card, and the draft opens once that setup turns email on.
+  function composeEmail(input = {}){
+    const { to = '', subject = '', body = '', button = null } = input;
+    state.pendingCompose = null;
+    if (!visibleTabs().some((tab) => tab.id === 'email')) { state.pendingCompose = input; setView('overview', { pushRoute:true }); return false; }
+    beginEmailDraft();
+    const url = clean(button?.url).replace(/\(/g, '%28').replace(/\)/g, '%29');
+    const link = url ? `[${clean(button.label || url).replace(/([\[\]\\])/g, '\\$1')}](${url})` : '';
+    Object.assign(state.emailDraft, { to:clean(to), subject:clean(subject), body:[String(body || '').trim(), link].filter(Boolean).join('\n\n'), buttons:url ? [url] : [] });
+    setView('email', { pushRoute:true });
+    return true;
+  }
   const api = {
     openContactDraft,
+    composeEmail,
     mount,
     setActive,
     activate: () => setActive(true),
@@ -2951,6 +2976,7 @@
   // The Communications setup turned a channel on: show its tab and drop its setup card.
   rootWindow.addEventListener('fm:comms:setup-changed', () => {
     if (!state.mounted) return;
+    if (state.pendingCompose && visibleTabs().some((tab) => tab.id === 'email')) { composeEmail(state.pendingCompose); return; }
     renderTabs();
     if (state.view === 'overview') render();
     else if (state.view === 'sms') loadView().catch(() => null);

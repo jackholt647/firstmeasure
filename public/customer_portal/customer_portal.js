@@ -450,6 +450,24 @@
     };
     return labels[cleanText(status)] || cleanText(status) || 'Sent';
   }
+  // What the customer is told about a document (GP-242). "Signed" and "Paid" come only from the
+  // document's own fields, a filled signature field or a paid payment field (customer_state, from the
+  // server); a document with neither (marketing material, a plain report) shows no state at all.
+  // Its status is the company's workflow and never says what the customer did.
+  function documentCustomerStatus(doc){
+    const status = cleanText(doc?.status).toLowerCase();
+    if (['canceled', 'cancelled', 'void'].includes(status) || (doc && !cleanText(doc.public_token))) return { label: documentStatusLabel('canceled'), className: 'canceled' };
+    if (status === 'declined' || status === 'expired') return { label: documentStatusLabel(status), className: 'canceled' };
+    const customer = doc?.customer_state && typeof doc.customer_state === 'object' ? doc.customer_state : {};
+    const signed = customer.signature === 'signed';
+    const paid = customer.payment === 'paid';
+    if (customer.signature === 'pending') return { label: 'Awaiting signature', className: 'action' };
+    if (customer.payment === 'due') return { label: signed ? 'Signed · Payment due' : 'Payment due', className: 'action', signed };
+    if (signed && paid) return { label: 'Signed and paid', className: 'done', signed, paid };
+    if (signed) return { label: 'Signed', className: 'done', signed };
+    if (paid) return { label: 'Paid', className: 'done', paid };
+    return null;
+  }
   function activePortalDocument(){
     const descriptor = tabs().find((tab) => tab.id === state.activeTab) || {};
     const docs = documentList(activeProjectPayload(), descriptor.groupId);
@@ -1089,12 +1107,12 @@
       const token = cleanText(doc.public_token);
       const canceled = cleanText(doc.status) === 'canceled' || !token;
       const isActive = !canceled && token === activeToken;
-      const statusClass = ['signed', 'completed'].includes(cleanText(doc.status)) ? 'done' : (canceled ? 'canceled' : '');
+      const customerStatus = documentCustomerStatus(doc);
       return `
         <button type="button" class="cp-doc-card ${isActive ? 'active' : ''} ${canceled ? 'is-canceled' : ''}"${canceled ? ' disabled aria-disabled="true"' : ` data-document-token="${escapeHtml(token)}"`}>
           <span class="cp-doc-card-type">${escapeHtml(documentTypeLabel(doc.document_type))}</span>
           <strong>${escapeHtml(cleanText(doc.title) || documentTypeLabel(doc.document_type))}</strong>
-          <span class="cp-doc-card-status ${statusClass}">${escapeHtml(documentStatusLabel(doc.status))}</span>
+          ${customerStatus ? `<span class="cp-doc-card-status ${customerStatus.className === 'action' ? '' : customerStatus.className}">${escapeHtml(customerStatus.label)}</span>` : ''}
         </button>
       `;
     }).join('');
@@ -2547,8 +2565,9 @@
     if (['cancelled', 'canceled'].includes(status)) return { label:(globalThis.PlatformLanguage?.text("customer-portal","m_9863f11d60b2fa","Cancelled") ?? "Cancelled"), className:'cancelled' };
     if (cleanText(event.category).toLowerCase() === 'completion') return { label:(globalThis.PlatformLanguage?.text("customer-portal","m_849879a8ce169d","Estimated") ?? "Estimated"), className:'estimated' };
     if (status === 'confirmed') return { label:(globalThis.PlatformLanguage?.text("customer-portal","m_2ac28976b8db5d","Confirmed") ?? "Confirmed"), className:'confirmed' };
+    // Over is not done (GP-242): only the company marks an appointment completed.
     const end = new Date(event.end_at || event.start_at || '');
-    if (Number.isFinite(end.getTime()) && end.getTime() < Date.now()) return { label:(globalThis.PlatformLanguage?.text("customer-portal","m_3c4d2141b2fa1c","Completed") ?? "Completed"), className:'complete' };
+    if (Number.isFinite(end.getTime()) && end.getTime() < Date.now()) return { label:'Past', className:'past' };
     return { label:(globalThis.PlatformLanguage?.text("customer-portal","m_6abe57e6a307d5","Scheduled") ?? "Scheduled"), className:'scheduled' };
   }
   function scheduleEventCard(event = {}, index = 0){
@@ -2646,7 +2665,7 @@
         <div class="cp-schedule-past">
           <button type="button" class="cp-schedule-past-toggle" data-schedule-past aria-expanded="${state.schedulePastOpen ? 'true' : 'false'}">
             <i class="fa-solid ${state.schedulePastOpen ? 'fa-chevron-down' : 'fa-chevron-right'}" aria-hidden="true"></i>
-            <span>${((v2,v3,v4) => globalThis.PlatformLanguage?.htmlText("customer-portal","m_d3ce763a1f0c3c",`${v2} ${v3} completed item${v4}`,{v2,v3,v4}) ?? `${v2} ${v3} completed item${v4}`)(state.schedulePastOpen ? 'Hide' : 'Show',past.length,past.length === 1 ? '' : 's')}</span>
+            <span>${escapeHtml(`${state.schedulePastOpen ? 'Hide' : 'Show'} ${past.length} past item${past.length === 1 ? '' : 's'}`)}</span>
           </button>
           ${state.schedulePastOpen ? `<div class="cp-schedule-timeline is-past">${past.map(scheduleEventCard).join('')}</div>` : ''}
         </div>
@@ -2911,15 +2930,16 @@
     if (!token || ['declined', 'expired', 'canceled', 'cancelled', 'void'].includes(status)) return null;
     const title = cleanText(doc?.title) || documentTypeLabel(doc?.document_type);
     const requirement = doc?.signature_requirement && typeof doc.signature_requirement === 'object' ? doc.signature_requirement : {};
-    const finished = ['signed', 'completed'].includes(status);
+    // Done only from what the customer did (GP-242): signed its signature fields, or opened it.
     const needsSignature = requirement.required === true;
+    const opened = Boolean(cleanText(doc?.viewed_at)) || ['viewed', 'in_progress'].includes(status);
     const complete = needsSignature
-      ? finished || Number(requirement.pending_count || 0) <= 0
-      : finished || status === 'viewed';
+      ? cleanText(doc?.customer_state?.signature) === 'signed' || Number(requirement.pending_count || 0) <= 0
+      : opened;
     return {
       id: `document:${cleanText(doc?.id) || token}`,
       label: needsSignature ? `Review and sign ${title}` : `Review ${title}`,
-      detail: complete ? (needsSignature ? 'Signature received' : documentStatusLabel(status)) : documentStatusLabel(status),
+      detail: needsSignature ? (complete ? 'Signature received' : 'Awaiting signature') : (complete ? 'Opened' : 'Ready to review'),
       complete,
       tab: documentTabId(doc),
       documentToken: token
@@ -3017,14 +3037,10 @@
           const tabId = documentTabId(doc) || 'documents';
           const title = cleanText(doc?.title) || documentTypeLabel(doc?.document_type);
           const typeLabel = documentTypeLabel(doc?.document_type);
-          const statusLabel = documentStatusLabel(status);
-          const isSigned = ['signed', 'completed'].includes(status);
-          const badgeClass = isSigned
-            ? 'signed'
-            : (['declined', 'expired', 'canceled', 'cancelled', 'void'].includes(status)
-              ? 'canceled'
-              : (['sent', 'viewed', 'in_progress'].includes(status) ? 'action' : ''));
-          const dateStr = normalizeDate(doc?.signed_at || doc?.completed_at || doc?.sent_at || doc?.updated_at || doc?.created_at);
+          const customerStatus = documentCustomerStatus(doc);
+          const isSigned = customerStatus?.signed === true;
+          const badgeClass = customerStatus ? (customerStatus.className === 'done' ? 'signed' : customerStatus.className) : '';
+          const dateStr = normalizeDate(doc?.sent_at || doc?.updated_at || doc?.created_at);
           const subtitle = [typeLabel, dateStr].filter(Boolean).join(' · ');
           return `
             <button type="button" class="cp-summary-doc-card${canceled ? ' is-canceled' : ''}" ${canceled ? 'disabled aria-disabled="true"' : `data-step-target="${escapeHtml(tabId)}" data-step-document="${escapeHtml(token)}"`}>
@@ -3034,7 +3050,7 @@
               <span class="cp-summary-doc-body">
                 <span class="cp-summary-doc-top">
                   <strong class="cp-summary-doc-title">${escapeHtml(title)}</strong>
-                  <span class="cp-summary-doc-badge ${badgeClass}">${isSigned ? '<i class="fa-solid fa-check" aria-hidden="true"></i> ' : ''}${escapeHtml(statusLabel)}</span>
+                  ${customerStatus ? `<span class="cp-summary-doc-badge ${badgeClass}">${customerStatus.className === 'done' ? '<i class="fa-solid fa-check" aria-hidden="true"></i> ' : ''}${escapeHtml(customerStatus.label)}</span>` : ''}
                 </span>
                 ${subtitle ? `<span class="cp-summary-doc-meta">${escapeHtml(subtitle)}</span>` : ''}
                 <span class="cp-summary-doc-cta">${isSigned ? 'View signed document' : 'Open document'} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>

@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "customer_portal.tab_tutorial",
-  "revision": 2,
-  "sha256": "883c51ebc5791e1aa0459a214a3aecd3e2e8c0170455085cefc571cd272c99e3",
+  "revision": 3,
+  "sha256": "7d06e623642b9b54cb8b21f41149949a079eb4cae4b18ee4289114d2463fb8e0",
   "title": "Customer Portal tour",
-  "updated_at": "2026-11-19T18:04:22.652Z",
+  "updated_at": "2026-11-25T05:23:51.770Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "customer_portal.tab_tutorial",
@@ -135,6 +135,23 @@
           ],
           "permissions": []
         }
+      },
+      {
+        "id": "documents",
+        "title": {
+          "key": "gx_cpt_docs_title",
+          "text": "Documents they see"
+        },
+        "body": {
+          "key": "gx_cpt_docs_body",
+          "text": "Only documents you send or share here reach their portal. Share or hide any of them; a crossed eye means the customer can't see it."
+        },
+        "targets": [
+          "[data-cpo-docs]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
       },
       {
         "id": "history",

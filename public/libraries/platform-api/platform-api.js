@@ -3151,6 +3151,13 @@
     unshareMedia(orgId, projectId, mediaIds = []){
       return customerPortals.update(orgId, projectId, { unshare_media_ids: Array.isArray(mediaIds) ? mediaIds : [mediaIds] });
     },
+    // A document is in the portal only when sent or shared; hiding keeps even a sent one out (GP-242).
+    shareDocuments(orgId, projectId, documentIds = []){
+      return customerPortals.update(orgId, projectId, { share_document_ids: Array.isArray(documentIds) ? documentIds : [documentIds] });
+    },
+    unshareDocuments(orgId, projectId, documentIds = []){
+      return customerPortals.update(orgId, projectId, { unshare_document_ids: Array.isArray(documentIds) ? documentIds : [documentIds] });
+    },
     activity(orgId, projectId){
       return request(orgPath(orgId, `/projects/${enc(projectId)}/customer-portal/activity`));
     },
