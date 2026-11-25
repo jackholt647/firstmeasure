@@ -17951,7 +17951,9 @@
     "m_markup_tags": "Tags",
     "m_markup_text": "Text",
     "m_markup_thickness": "Line thickness",
-    "m_markup_timestamp": "Timestamp"
+    "m_markup_timestamp": "Timestamp",
+    "m_markup_cancel": "Cancel",
+    "m_markup_done": "Done"
   },
   "platform-api": {
     "m_7b2459374254fa": {

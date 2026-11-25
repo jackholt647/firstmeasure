@@ -185,3 +185,32 @@ test('phone markup is a bottom row with a More sheet; the desktop column has nei
     await browser.close();
   }
 });
+
+test('quick markup (the camera\'s pen) has the phone row and hands its items to onDone', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await viewerPage(browser);
+    const result = await page.evaluate(async () => {
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:600px';
+      document.body.appendChild(host);
+      let done = null, cancelled = false;
+      const quick = window.FirstMateMarkup.mountQuickMarkup(host, { src: '/thumb/0', placeholder: '/thumb/0', onDone: (items) => { done = items; }, onCancel: () => { cancelled = true; } });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const labels = [...host.querySelectorAll('.r-proposal-markup-tools > *')].filter((node) => getComputedStyle(node).display !== 'none' && getComputedStyle(node).position !== 'absolute').map((node) => node.textContent.trim());
+      quick.editor.placeSticker('star');
+      host.querySelector('[data-markup-toggle]').click();
+      const left = host.children.length;
+      quick.destroy();
+      return { labels, done: done?.map((item) => item.sticker), cancelled, left, after: host.children.length };
+    });
+    assert.deepEqual(result.labels.sort(), ['Arrow', 'Colour', 'Draw', 'More', 'Text']);
+    assert.deepEqual(result.done, ['star']);
+    assert.equal(result.cancelled, false);
+    assert.equal(result.left, 1);
+    assert.equal(result.after, 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

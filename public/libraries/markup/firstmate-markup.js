@@ -969,6 +969,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-markup-more-extra .fm-photo-tags:empty{display:flex}
       .fm-markup-more-comment{width:100%;min-height:46px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid #eaecf0;border-radius:14px;background:#f9fafb;color:#344054;font:inherit;font-size:13px;font-weight:650;text-align:left;cursor:pointer;transition:transform .12s ease,background .14s ease}
       .fm-markup-more-comment i{font-size:15px;color:#667085}.fm-markup-more-comment span:last-child{margin-left:auto;color:#98a2b3;font-weight:600;font-variant-numeric:tabular-nums}
+      .fm-photo-modal.fm-quick-markup{--fmv-bg:#000;--fmv-stage:#000;--fmv-glass:rgba(255,255,255,.16);--fmv-glass-hover:rgba(255,255,255,.26);--fmv-glass-fg:#fff;--fmv-glass-line:rgba(255,255,255,.18);border-radius:inherit}
+      .fm-photo-modal.fm-quick-markup.markup-active .fm-photo-stage{padding:8px 8px 74px}
+      .fm-photo-modal.fm-quick-markup .r-proposal-markupdock.expanded{padding-bottom:10px}
+      .fm-photo-modal.fm-quick-markup .fm-quick-markup-cancel{position:absolute;left:10px;top:10px;z-index:62;width:40px;height:40px;border-radius:999px;color:#fff;background:var(--fmv-glass);border:1px solid var(--fmv-glass-line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+      .fm-photo-modal.fm-quick-markup .fm-markup-more{max-height:86%}
       @keyframes fmMarkupBarIn{from{opacity:0;transform:translateY(14px)}}
       @media(prefers-reduced-motion:reduce){.fm-photo-modal :is(.fmv-placeholder,.fmv-img-loader,.r-proposal-markupdock,.fm-markup-more,.fm-markup-more-scrim,.r-proposal-markup-tool,.r-proposal-markup-pop){animation:none!important;transition:none!important}.fm-photo-modal.image-loading .fmv-img-loader{animation:fmvSpin 1.6s linear infinite!important}}
       @keyframes fmPhotoSheetIn{from{opacity:0;transform:translateY(20px)}}
@@ -4329,6 +4334,83 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     };
   }
 
+  // A photo marked up in place (GP-259's camera: the pen on a session thumbnail), with the phone viewer's bottom row
+  // and More sheet. Fills `host`; the photo fits inside, shown blurred from `placeholder` until `src` has loaded.
+  // Done hands the items to onDone (the format saveMarkup takes) and Cancel calls onCancel; the caller saves and
+  // removes it (destroy()).
+  function mountQuickMarkup(host, options = {}){
+    if (!host || host.nodeType !== 1) throw new Error('mountQuickMarkup needs a host element.');
+    injectStyles();
+    const el = document.createElement('div');
+    el.className = 'fm-photo-modal is-inline is-mobile fm-quick-markup';
+    el.innerHTML = `
+      <div class="fm-photo-modal-shell"><div class="fmv-main"><div class="fm-photo-stage" data-photo-stage>
+        <img class="fmv-placeholder" data-photo-placeholder alt="" aria-hidden="true" draggable="false" hidden>
+        <img data-photo-img alt="" draggable="false">
+        <span class="fmv-img-loader" aria-hidden="true"></span>
+        <button type="button" class="fm-photo-iconbtn fm-quick-markup-cancel" data-quick-markup-cancel aria-label="${escapeHtml(markupText('m_markup_cancel', 'Cancel'))}"><i class="fas fa-times"></i></button>
+      </div></div></div>`;
+    if (root.getComputedStyle?.(host).position === 'static') host.style.position = 'relative';
+    host.appendChild(el);
+    const stage = el.querySelector('[data-photo-stage]');
+    const img = el.querySelector('[data-photo-img]');
+    const placeholder = el.querySelector('[data-photo-placeholder]');
+    const editor = new PhotoMarkup(stage, {
+      items: Array.isArray(options.items) ? options.items : [],
+      color: options.color,
+      size: 1.5,
+      dock: { position: 'dock-bottom-right', expand: 'expand-left' },
+      moreHost: el.querySelector('.fm-photo-modal-shell'),
+      timestamp: options.timestamp || (() => formatDateTime(new Date()))
+    });
+    // The layer covers exactly the fitted photo.
+    const fit = () => {
+      const stageRect = stage.getBoundingClientRect(), imgRect = img.getBoundingClientRect();
+      if (!imgRect.width || !imgRect.height) return;
+      Object.assign(editor.layer.style, { inset: 'auto', left: `${imgRect.left - stageRect.left}px`, top: `${imgRect.top - stageRect.top}px`, width: `${imgRect.width}px`, height: `${imgRect.height}px` });
+      editor.refreshTextBoxLayout?.();
+    };
+    const observer = typeof root.ResizeObserver === 'function' ? new root.ResizeObserver(() => requestAnimationFrame(fit)) : null;
+    observer?.observe(stage);
+    const loaded = () => {
+      img.classList.remove('is-loading');
+      el.classList.remove('image-loading');
+      placeholder.classList.add('is-done');
+      setTimeout(() => { placeholder.hidden = true; }, 340);
+      requestAnimationFrame(() => { fit(); editor.renderLayer(); });
+    };
+    img.addEventListener('load', loaded);
+    img.addEventListener('error', loaded);
+    const src = cleanText(options.src) || cleanText(options.placeholder);
+    const thumb = cleanText(options.placeholder);
+    img.src = src;
+    if (!(img.complete && img.naturalWidth)) {
+      img.classList.add('is-loading');
+      el.classList.add('image-loading');
+      if (thumb && thumb !== src) { placeholder.src = thumb; placeholder.hidden = false; }
+    } else requestAnimationFrame(loaded);
+    editor.setActive(true);
+    // Its check button is Done here, not "stop marking up".
+    const done = editor.toggleBtn.cloneNode(true);
+    editor.toggleBtn.replaceWith(done);
+    editor.toggleBtn = done;
+    done.setAttribute('aria-label', markupText('m_markup_done', 'Done'));
+    let finished = false;
+    const finish = (items) => {
+      if (finished) return;
+      finished = true;
+      if (Array.isArray(items)) options.onDone?.(items);
+      else options.onCancel?.();
+    };
+    done.addEventListener('click', () => { editor.setMore(false); finish(editor.cloneItems()); });
+    el.querySelector('[data-quick-markup-cancel]').addEventListener('click', () => finish(null));
+    return {
+      editor,
+      items: () => editor.cloneItems(),
+      destroy(){ finished = true; observer?.disconnect(); editor.destroy(); el.remove(); }
+    };
+  }
+
   function proposalDockHtml(){
     return `
       <div class="r-proposal-markupdock" id="rProposalMarkupDock">
@@ -4364,6 +4446,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     openMediaViewer,
     openPhotoViewer,
     mountMediaCarousel,
+    mountQuickMarkup,
     loadMarkup,
     saveMarkup,
     loadComments,
