@@ -191,6 +191,53 @@ test('on a phone the workspace header is the total and icons; desktop keeps the 
   } finally { await browser.close(); }
 });
 
+// GP-235: when the lists are narrow (Activity or the rail open beside them) the header's one row does not fit, and
+// fitWorkspaceHeader makes it compact: the total is just its figure, the Labor setup tab and its Setup tag are icons,
+// and Category, Schedule and Closeout are icons, each keeping its tooltip and aria-label. Wide, every label shows.
+test('a header whose row does not fit turns compact: icons and the figure; wide it keeps every label', async () => {
+  const rule = (prefix) => { const at = source.indexOf(`      ${prefix}`); assert.ok(at > 0, `${prefix} is styled`); return source.slice(at, source.indexOf('\n', at)).trim(); };
+  const compactAt = source.indexOf('      /* GP-235:');
+  assert.ok(compactAt > 0, 'the compact header styles are found');
+  const compactCss = source.slice(compactAt, source.indexOf('\n', source.indexOf('.mt-workspace-header.is-compact .mt-projected-total{', compactAt)));
+  const fitAt = source.indexOf('  function fitWorkspaceHeader(');
+  assert.ok(fitAt > 0, 'fitWorkspaceHeader is found');
+  const fit = source.slice(fitAt, source.indexOf('\n  }\n', fitAt) + 4);
+  const header = source.slice(source.indexOf('<header class="mt-workspace-header">'), source.indexOf('</header>`;', source.indexOf('<header class="mt-workspace-header">')));
+  assert.match(header, /class="mt-projected-total" data-fm-tooltip="Projected total: [^"]+"><span>Projected total<\/span>/, 'the total explains itself in a tooltip, not a title');
+  assert.doesNotMatch(header, /mt-projected-total" title=/);
+  const css = [rule('.mt-workspace-header{'), rule('.mt-icon-toggles{'), rule('.mt-workspace-header button{padding:4px 8px}'), rule('.mt-projected-total{'), rule('.mt-workspace-actions .mt-schedule-job{'), rule('.mt-workspace-actions .mt-closeout{'), compactCss].join('\n');
+  const markup = `<!doctype html><html><head><style>${css}</style></head><body style="margin:0"><div class="mt-app" data-materials-root style="width:1000px">
+    <header class="mt-workspace-header"><div class="mt-projected-total"><span>Projected total</span><strong>$12,345.67</strong></div><div class="mt-collapsed-pills">
+    <button type="button" class="mt-setup-tab" data-mt-open-setup="labor" aria-label="Set up Labor"><i class="fas fa-helmet-safety"></i><span class="mt-setup-name"> Labor</span><span class="mt-setup-badge" aria-hidden="true"><i class="fas fa-screwdriver-wrench mt-setup-badge-icon"></i><span class="mt-setup-badge-text">Setup</span></span></button>
+    <button type="button" data-mt-restore-type="equipment" aria-label="Show Equipment"><i class="fas fa-truck-pickup"></i><span class="mt-pill-name"> Equipment</span></button></div><div class="mt-workspace-actions">
+    <button type="button" data-mt-new-category aria-label="New category"><i class="fas fa-plus" aria-hidden="true"></i><span>Category</span></button>
+    <button type="button" class="mt-schedule-job" data-mt-schedule-job aria-label="Schedule this job"><i class="fas fa-calendar-days" aria-hidden="true"></i><span>Schedule</span></button>
+    <button type="button" class="mt-closeout" data-mt-closeout aria-label="Close out project"><i class="fas fa-flag-checkered" aria-hidden="true"></i><span>Closeout</span></button>
+    </div></header></div><script>const materialRoot = () => document.querySelector('[data-materials-root]');\n${fit}</script></body></html>`;
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1200, height: 400 } });
+    await tab.setContent(markup);
+    const read = (width) => tab.evaluate((width) => {
+      materialRoot().style.width = width + 'px';
+      fitWorkspaceHeader();
+      const header = document.querySelector('.mt-workspace-header'), shown = (el) => getComputedStyle(el).display !== 'none';
+      return { compact: header.classList.contains('is-compact'), fits: header.scrollWidth <= header.clientWidth + 1, height: Math.round(header.getBoundingClientRect().height),
+        label: shown(document.querySelector('.mt-projected-total span')), names: [...document.querySelectorAll('.mt-setup-name,.mt-pill-name,.mt-setup-badge-text,.mt-workspace-actions button>span')].map(shown),
+        badgeIcon: shown(document.querySelector('.mt-setup-badge-icon')), widths: [...document.querySelectorAll('.mt-workspace-actions button,.mt-collapsed-pills button')].map((b) => Math.round(b.getBoundingClientRect().width)) };
+    }, width);
+    const wide = await read(1000);
+    assert.deepEqual([wide.compact, wide.fits, wide.label, wide.badgeIcon], [false, true, true, false], 'a wide header keeps its labels and the Setup tag');
+    assert.ok(wide.names.every(Boolean), `every name shows: ${wide.names}`);
+    const narrow = await read(430);
+    assert.deepEqual([narrow.compact, narrow.fits, narrow.label, narrow.badgeIcon], [true, true, false, true], 'a narrow header is compact and fits');
+    assert.ok(narrow.names.every((name) => !name), `no names show: ${narrow.names}`);
+    assert.ok(narrow.widths.every((width) => width <= 40), `the buttons are icons: ${narrow.widths}`);
+    assert.ok(narrow.height <= wide.height + 2, `the header stays one row: ${narrow.height} vs ${wide.height}`);
+    assert.equal((await read(1000)).compact, false, 'widening again brings the labels back');
+  } finally { await browser.close(); }
+});
+
 // FM-436: on a phone the quick price book is a full-screen modal on a dimmed page, with a header of its title, list and
 // two square buttons; typing a search refills it without reopening it, and Esc closes it, not the project window under it.
 // Wider screens keep the panel floating over the lists.
