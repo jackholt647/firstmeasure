@@ -1139,12 +1139,28 @@
          * window: its ring hugs it on every side rather than running off one edge and standing 6px away on the other.
          */
         const rectOf = (el) => {
-          const r = el.getBoundingClientRect(), W = root.innerWidth, H = root.innerHeight, inset = 3;
+          const { r, shape } = content(el), W = root.innerWidth, H = root.innerHeight, inset = 3;
           const flush = r.left < inset || r.top < inset || r.right > W - inset || r.bottom > H - inset, pad = flush ? 0 : 6;
           const out = (room) => Math.max(0, Math.min(pad, room));
           const x = Math.max(inset, r.left - out(r.left - inset)), y = Math.max(inset, r.top - out(r.top - inset));
           const right = Math.min(W - inset, r.right + out(W - inset - r.right)), bottom = Math.min(H - inset, r.bottom + out(H - inset - r.bottom));
-          return { x, y, w: Math.max(0, right - x), h: Math.max(0, bottom - y), r: Math.min(14, parseFloat(getComputedStyle(el).borderTopLeftRadius || '0') + 4) };
+          return { x, y, w: Math.max(0, right - x), h: Math.max(0, bottom - y), r: Math.min(14, parseFloat(getComputedStyle(shape).borderTopLeftRadius || '0') + 4) };
+        };
+        /**
+         * What a target shows. A strip that scrolls sideways and has no box of its own (no background, no border: the
+         * Comms tab's channel chips on a phone, GP-225) is its items: its padding and the empty end of the strip are not
+         * part of it, so the ring goes round the visible items instead of running from one edge of the page to the other.
+         */
+        const content = (el) => {
+          const r = el.getBoundingClientRect(), style = getComputedStyle(el);
+          const bare = /auto|scroll/.test(style.overflowX) && style.backgroundImage === 'none' && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(style.backgroundColor)
+            && ['Top', 'Right', 'Bottom', 'Left'].every((side) => !parseFloat(style[`border${side}Width`]));
+          if (!bare) return { r, shape: el };
+          const items = [...el.children].map((child) => [child, child.getBoundingClientRect()])
+            .filter(([, c]) => c.width > 0 && c.height > 0 && c.right > r.left && c.left < r.right && c.bottom > r.top && c.top < r.bottom);
+          if (!items.length) return { r, shape: el };
+          const edge = (pick, side) => pick(...items.map(([, c]) => c[side]));
+          return { r: { left: Math.max(r.left, edge(Math.min, 'left')), top: Math.max(r.top, edge(Math.min, 'top')), right: Math.min(r.right, edge(Math.max, 'right')), bottom: Math.min(r.bottom, edge(Math.max, 'bottom')) }, shape: items[0][0] };
         };
         const rr = (h) => { const r = Math.min(h.r, h.w / 2, h.h / 2); return `M${h.x + r},${h.y}h${h.w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h.h - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${h.w - 2 * r}a${r},${r} 0 0 1 -${r},-${r}v-${h.h - 2 * r}a${r},${r} 0 0 1 ${r},-${r}z`; };
         // One hole per target, except a target inside another found target: the dim is drawn even-odd, so a hole
