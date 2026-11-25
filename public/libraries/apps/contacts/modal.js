@@ -852,9 +852,9 @@
     const mount = $('#fmContactTags');
     if (!mount) return;
     const tags = contactTags();
-    const label=tag=>tag==='org'?orgLabel():state.catalog.find(row=>row.id===tag)?.label || tag;
+    const label=tag=>tag==='org'?orgLabel():catalogLabel(state.catalog.find(row=>row.id===tag)) || tag;
     mount.innerHTML = tags.map(tag=>`<span class="fm-contact-tag" data-contact-tag="${escapeHtml(tag)}">${escapeHtml(label(tag))}<button type="button" aria-label="Remove ${escapeHtml(label(tag))}"><i class="fas fa-times"></i></button></span>`).join('')
-      + `<select class="fm-contact-tag-input" id="fmContactTagInput" aria-label="Add managed tag"><option value="">Add tag…</option>${state.catalog.filter(row=>row.enabled!==false && !tags.includes(row.id)).map(row=>`<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('')}</select>`;
+      + `<select class="fm-contact-tag-input" id="fmContactTagInput" aria-label="Add managed tag"><option value="">Add tag…</option>${state.catalog.filter(row=>row.enabled!==false && !tags.includes(row.id)).map(row=>`<option value="${escapeHtml(row.id)}">${escapeHtml(catalogLabel(row))}</option>`).join('')}</select>`;
     mount.querySelectorAll('[data-contact-tag] button').forEach(button=>button.addEventListener('click',()=>removeContactTag(button.closest('[data-contact-tag]').dataset.contactTag)));
     $('#fmContactTagInput')?.addEventListener('change',event=>addContactTag(event.target.value));
     const importMeta = $('#fmContactImportMeta');
@@ -1087,6 +1087,8 @@
     }catch(error){setMeta(error.message);}
   }
   function orgLabel(){return window.PlatformTerminology?.get?.('contacts.org','Org') || 'Org';}
+  // GP-257: the `vendor` tag is the Materials supplier; unless the organization renamed the tag, it says the supplier term.
+  function catalogLabel(row){return row?.id==='vendor'&&['Supplier','Vendor',''].includes(cleanText(row.label))?(window.PlatformTerminology?.get?.('materials.supplier','Supplier') || 'Supplier'):cleanText(row?.label);}
   function setProfileInput(ref){
     const input=$('[data-fm-cf-input="profile_photo"]');if(!input)return;
     if(ref){const option=new Option('Profile photo',JSON.stringify(ref),true,true);input.appendChild(option);}else input.value='';
