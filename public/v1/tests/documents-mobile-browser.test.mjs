@@ -207,6 +207,9 @@ async function openNewDialog(page, { phone = false, flags = {} } = {}) {
       const openWorkflowView = () => {};
       const templateDefinition = async () => ({ params: {} });
       const paramFieldHtml = () => '';
+      const loadProposalSetup = () => null;
+      const guidesRuntime = () => null;
+      const startDocumentScan = (templateId, type, { onAddFiles, onDone }) => { window.calls.push(['scan', type, typeof onAddFiles]); onDone?.(); };
     `;
     window.openCreate = new Function(`${helpers}\n${typeCode}\n${modalCode}\n${pickerDataCode}\n${createCode}\nreturn openCreateModal;`)();
     window.openCreate({}, { onUploadFiles: () => window.calls.push(['files']), onAddFiles: () => ({ saved: true }) });
@@ -367,7 +370,7 @@ test('Documents keeps delivered reports when the legacy document list is unavail
   } finally { await browser.close(); }
 });
 
-test('on a phone New is a tray from the bottom and offers one Upload, no Blank or Scan paper', async () => {
+test('on a phone New is a tray from the bottom and offers one Upload, no Blank (and no Scan without the scanner)', async () => {
   const browser = await launch();
   try {
     const { page, errors, context } = await pageFor(browser, PHONE);
@@ -388,24 +391,38 @@ test('on a phone New is a tray from the bottom and offers one Upload, no Blank o
   } finally { await browser.close(); }
 });
 
-// FM-562: New offers no Scan paper, whatever the scanner and intake flags say; the phone keeps one Upload, the files one.
-test('on a phone New has no Scan paper, with or without the document scanner', async () => {
+// GP-273 (FM-562 had taken it out): with the document scanner and somewhere for a scan to go, a phone's New offers
+// Scan beside its one Upload. Through the paper intake it asks what kind of document first; into the project's files
+// it opens the scanner at once. With nowhere to go there is no Scan.
+test('on a phone New offers Scan with the document scanner, and only where a scan can be saved', async () => {
   const browser = await launch();
   try {
-    for (const flags of [{ 'documents.scanner': true, 'platform.project_docs': true }, { 'documents.scanner': true, 'documents.ingestion': true }, { 'documents.scanner': true }]) {
+    for (const [flags, scan] of [
+      [{ 'documents.scanner': true, 'platform.project_docs': true }, [['scan', '', 'function']]],
+      [{ 'documents.scanner': true, 'documents.ingestion': true }, [['scan', 'proposal', 'function']]],
+      [{ 'documents.scanner': true }, null],
+      [{ 'documents.ingestion': true, 'platform.project_docs': true }, null]
+    ]) {
       const { page, errors, context } = await pageFor(browser, PHONE);
       await openNewDialog(page, { phone: true, flags });
-      assert.equal(await page.locator('[data-create-scan], [data-create-blank]').count(), 0);
+      assert.equal(await page.locator('[data-create-blank]').count(), 0);
       const buttons = await page.locator('.fmdx-create-top > .fmdx-btn').evaluateAll((list) => list.filter((b) => b.getClientRects().length).map((b) => b.innerText.trim()));
-      assert.deepEqual(buttons, ['Upload']);
+      assert.deepEqual(buttons, scan ? ['Upload', 'Scan'] : ['Upload'], JSON.stringify(flags));
       assert.equal(await page.locator('[data-create-upload]').isVisible(), false, 'the phone keeps one Upload: the files one');
+      if (scan) {
+        assert.ok(await page.locator('.fmdx-create-body, [data-create-body]').evaluate((el) => el.scrollWidth <= el.clientWidth), 'nothing scrolls sideways');
+        await page.locator('[data-create-scan]').tap();
+        if (flags['documents.ingestion']) await page.locator('[data-menu-type="proposal"]').tap();
+        assert.deepEqual(await page.evaluate(() => window.calls), scan);
+        assert.equal(await page.locator('.fmdx-modal-back').count(), 0, 'the dialog closes for the camera');
+      }
       assert.deepEqual(errors, []);
       await context.close();
     }
   } finally { await browser.close(); }
 });
 
-test('on a desktop the document scanner changes nothing: Upload', async () => {
+test('on a desktop the document scanner changes nothing: Upload, no Scan', async () => {
   const browser = await launch();
   try {
     const { page, errors } = await pageFor(browser, DESKTOP);
