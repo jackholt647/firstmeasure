@@ -18542,7 +18542,18 @@
     "m_168d40a0d47a96": "Saving is not available here.",
     "m_499773c0da7033": "Export failed",
     "m_a722da44f0411e": "Video editing is not supported in this browser.",
-    "m_afc766e06d0a79": "Not supported"
+    "m_afc766e06d0a79": "Not supported",
+    "m_8a9f855ea0adbb": "Thin pen",
+    "m_91bb79067f836e": "Medium pen",
+    "m_99b72db20e3bbc": "Thick pen",
+    "m_5bab3e72de1ebf": "Save",
+    "m_721db262291175": "This device can’t save edited videos yet. You can still trim and mark up to preview; open the video on a computer to save it as a new clip.",
+    "m_aef70f7de91a93": "Draw",
+    "m_d085255851a912": " Undo",
+    "m_687e1653230514": " Clear",
+    "m_0727122946e4ec": "Keep this screen open until it finishes.",
+    "m_0b6a5ec8fbd6e1": "This device can’t save edited videos yet. Open the video on a computer to save it as a new clip.",
+    "m_78ed70f44ef04d": "Can’t save here"
   },
   "visual-editor": {
     "m_cbef679b21abb4": "Cancel",
