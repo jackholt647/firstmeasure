@@ -194,6 +194,7 @@ test("Project checklists support audiences, ratings, notes, and role permissions
 
     const ownerView = await owner.request("GET", base);
     assert.equal(ownerView.checklists.length, 3);
+    assert.equal(ownerView.show_shopping_lists, true, "shopping lists show in the Checklists tab by default (GP-231)");
     workChecklist = ownerView.checklists.find((entry: Json) => entry.source_key === "scope:repairs:work");
     safetyChecklist = ownerView.checklists.find((entry: Json) => entry.source_key === "scope:repairs:safety");
     completionChecklist = ownerView.checklists.find((entry: Json) => entry.source_key === "scope:repairs:completion");

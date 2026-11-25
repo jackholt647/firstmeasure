@@ -4,7 +4,8 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { createDocumentInstance, patchDocumentInstance, resolveDocumentInstance } from "../documents/service.js";
-import { readDocumentInstance } from "../documents/storage.js";
+import { readDocumentInstance, readDocumentTemplate, readDocumentWorkflow, readDocumentWorkflowVersion } from "../documents/storage.js";
+import { ensureDefaultDocumentAssets } from "../documents/library-copies.js";
 import { renderTemplatedArtifact } from "../documents/artifacts.js";
 import { libraryData } from "../config-library/library.js";
 import { sendProjectEmail, sendProjectSms } from "../comms/service.js";
@@ -123,7 +124,8 @@ async function writePurchaseOrder(orgId: string, projectId: string, input: Purch
   const metadata = { source_system: "materials", purchase_order_key: input.key, material_list_ids: input.list_ids };
   const document = existing
     ? await patchDocumentInstance(orgId, id, { title, params, metadata }, ctx)
-    : (await createDocumentInstance(orgId, projectId, { id, document_type: "purchase_order", template_id: PO_TEMPLATE, workflow_id: null, title, params, metadata }, ctx)).document;
+    // It runs the template's workflow (wfl_purchase_order), so it opens in Documents as it does in the order window.
+    : (await createDocumentInstance(orgId, projectId, { id, document_type: "purchase_order", template_id: PO_TEMPLATE, title, params, metadata }, ctx)).document;
   return { id, document, params, title, poNumber };
 }
 
@@ -137,6 +139,22 @@ export async function preparePurchaseOrder(orgId: string, projectId: string, raw
     default_terms: PURCHASE_ORDER_DEFAULT_TERMS(),
     preview: { resolved_definition: resolved.resolved_definition, widget_data: resolved.widget_data, theme: resolved.theme, theme_vars: resolved.theme_vars, params: asObject(resolved.scope).params || written.params }
   };
+}
+
+/**
+ * The purchase order's workflow (GP-231): the order window embeds it, as Finances embeds the invoice's. It is the one
+ * the organization's purchase order template names (config library: tpl_purchase_order_default → wfl_purchase_order);
+ * null when there is none, and the window shows its own fields.
+ */
+export async function purchaseOrderWorkflow(orgId: string) {
+  await ensureDefaultDocumentAssets(orgId).catch(() => null);
+  const template = await readDocumentTemplate(orgId, PO_TEMPLATE).catch(() => null);
+  const workflowId = text(asObject(template?.metadata).default_workflow_id);
+  const workflow = workflowId ? await readDocumentWorkflow(orgId, workflowId).catch(() => null) : null;
+  const version = Number(workflow?.current_version || 0);
+  if (!version) return null;
+  const definition = asObject(asObject(await readDocumentWorkflowVersion(orgId, workflowId, version).catch(() => null)).definition);
+  return Array.isArray(definition.steps) && definition.steps.length ? { id: workflowId, version, definition } : null;
 }
 
 export async function renderPurchaseOrderPdf(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
@@ -167,6 +185,8 @@ export async function sendSupplierOrderEmail(orgId: string, projectId: string, r
     to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}),
     ...(input.idempotency_key ? { idempotency_key: input.idempotency_key } : {}),
     source: { type: "user", user_id: ctx.userId, id: "materials_order" },
+    // GP-231: the project's Comms shows this thread as a supplier's (comms/service.ts emailThreadAudience).
+    metadata: { audience: "supplier" },
     ...(pdf ? { attachments: [{ name: pdf.fileName, content_type: pdf.contentType, content: pdf.bytes }] } : {})
   }, ctx);
   return { ...asObject(sent), purchase_order: pdf ? { document_id: pdf.documentId, po_number: pdf.poNumber, file_name: pdf.fileName } : null };

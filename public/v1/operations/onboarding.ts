@@ -107,8 +107,10 @@ export function registerOperationsSetupPublication() {
         if (seen.has(nameKey)) continue;
         seen.add(nameKey);
         const existing = current.find(row => row.name.toLowerCase() === nameKey);
+        // Where Order Materials emails its orders (GP-231): kept only when it is an address; never clears a saved one.
+        const orderEmail = z.string().trim().max(320).email().safeParse((entry as { order_email?: unknown }).order_email);
         const result = await invokeAction({ ...ctx, mode: 'command' }, { action: 'suppliers.supplier.save', target },
-          { name: entry.name, ...(existing ? { id: existing.id, expected_revision: existing.revision } : {}) },
+          { name: entry.name, ...(orderEmail.success ? { order_email: orderEmail.data } : {}), ...(existing ? { id: existing.id, expected_revision: existing.revision } : {}) },
           { idempotencyKey: `${execution.receiptId}:supplier:${index}` });
         saved.push(result);
       }

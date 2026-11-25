@@ -58,6 +58,7 @@ import {
 import { documentRequirementsStatus, documentSignatureRequirement } from "../documents/presentation.js";
 import { documentCapabilityState, filterOutputDefinitionsByCapabilities } from "../documents/capability_policy.js";
 import { assignableMatchesPolicy, normalizeAssignmentPolicy } from "./assignability.js";
+import { readDefaultChecklistSettings } from "./checklist-defaults.js";
 import { activeResourceGroupsForUser, assignedProjectWorkEvents, assignedSalesAppointmentEvents, projectWorkEvents } from "./assignment_scope.js";
 import { listResourceGroups } from "./storage.js";
 import { resolveAssignableSubjects } from "./service.js";
@@ -552,6 +553,9 @@ async function checklistCollectionPayload(orgId: string, projectId: string, acto
         && await isCapabilityEnabled(orgId, "checklists.crew_send").catch(() => false)
     },
     department_context: relevantDepartmentContext(actor.ctx),
+    // Order materials' shopping lists are project checklists too; the office Checklists tab leaves them out when the
+    // organization turned this off in Checklist settings (GP-231). The crew app always shows the ones assigned to them.
+    show_shopping_lists: (await readDefaultChecklistSettings(orgId).catch(() => null))?.showShoppingLists !== false,
     checklists: checklists.map(enrich),
     deleted_checklists: deletedChecklists.map(enrich)
   };

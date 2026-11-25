@@ -49,7 +49,7 @@ import {
   readDocumentWorkflowVersion,
   readDocumentFolderItem
 } from "./storage.js";
-import { documentType, type DocumentTypeDefinition } from "./types/registry.js";
+import { documentType, documentTypeIsPrivate, type DocumentTypeDefinition } from "./types/registry.js";
 import { registerBuiltinDocumentWidgetResolvers, publicDocumentPortalUrl } from "./widgets/builtins.js";
 import {
   resolveDocumentWidgetData,
@@ -2200,12 +2200,17 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
   // A company with no contact on file still has the person sending: they are
   // who a signer reaches for a paper copy until the company sets its own.
   const senderContact = cleanText(asObject(ctx.identity).email) || cleanText(asObject(ctx.user).email) || cleanText(asObject(asObject(ctx.userDocument).data).email);
+  // A private document (a purchase order, GP-231) goes only as a PDF: no portal link, which is the customer's.
+  const privateType = documentTypeIsPrivate(before.document_type);
   input = {
     ...input,
     ...(cleanText(input.consent_contact) || cleanText(asObject(before.metadata).consent_contact) || !senderContact || ctx.userId === "system_automation" ? {} : { consent_contact_fallback: senderContact }),
-    include_pdf: input.include_pdf ?? defaults.send_include_pdf,
-    include_portal: input.include_portal ?? defaults.send_include_portal
+    include_pdf: privateType ? true : input.include_pdf ?? defaults.send_include_pdf,
+    include_portal: privateType ? false : input.include_portal ?? defaults.send_include_portal
   };
+  if (privateType && !asArray(input.recipients).some((recipient) => cleanText(asObject(recipient).email))) {
+    throw badRequest("document_recipient_required", "Name who gets this document: it is never sent to the customer's portal.");
+  }
   const applied = FMDocModel.applyOverrides(await templateDefinitionFor(orgId, before), asArray(before.overrides));
   const inferred = inferSignatureDefinitions(asObject(applied.document), asObject(before.output_defs));
   if (JSON.stringify(inferred) !== JSON.stringify(before.output_defs)) before = await saveDocumentInstance(orgId, documentId, { ...before, output_defs: inferred });

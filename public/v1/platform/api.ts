@@ -133,6 +133,7 @@ import { syncPortalProjection } from "./portal_projection.js";
 import { projectTabRelevance, tabIsRelevant, type TabRelevance } from "./portal_tab_relevance.js";
 import { customerPresentationFromDocument, documentSignatureRequirement } from "../documents/presentation.js";
 import { documentCapabilityState, filterOutputDefinitionsByCapabilities, publicDocumentCapabilityState } from "../documents/capability_policy.js";
+import { documentTypeIsPrivate } from "../documents/types/registry.js";
 import { readPortalPunchDefaults } from "./portal_punch.js";
 import {
   assertCanAcceptPunchList,
@@ -7078,6 +7079,8 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
       output_defs: filterOutputDefinitionsByCapabilities(asObject(storedData.output_defs), documentCapabilities)
     };
     if (cleanText(data.project_id) !== projectId) continue;
+    // A private document (a purchase order to a supplier, GP-231) is never the customer's.
+    if (documentTypeIsPrivate(data.document_type)) continue;
     const status = cleanText(data.status);
     const delivery = asObject(data.delivery);
     // Canceled work stays visible (as canceled, token already revoked) unless

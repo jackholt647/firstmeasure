@@ -404,9 +404,22 @@ export function emailSnippet(text: unknown) {
   return plain.length > 200 ? `${plain.slice(0, 199).trimEnd()}…` : plain;
 }
 
+/**
+ * GP-231: who a project email thread is with. "supplier" when any email in it was a supplier order (sent from Order
+ * materials, `source.id` materials_order, or marked `metadata.audience` supplier), so the supplier's replies in the
+ * thread count too; "customer" when someone on it is one of the project's contacts; otherwise "other".
+ */
+export function emailThreadAudience(messages: Json[], participants: unknown, contacts: Json[]): "customer" | "supplier" | "other" {
+  if (messages.some((message) => cleanText(asObject(message.source).id) === "materials_order" || cleanText(asObject(message.metadata).audience) === "supplier")) return "supplier";
+  const people = asArray(participants).map(asObject).filter((participant) => cleanText(participant.type) !== "internal" && cleanText(participant.type) !== "bcc");
+  const addresses = new Set(contacts.map((contact) => normalizeEmailAddress(contact.email)).filter(Boolean));
+  return people.some((participant) => cleanText(participant.contact_id) || addresses.has(normalizeEmailAddress(participant.address))) ? "customer" : "other";
+}
+
 export async function projectEmailThreads(orgId: string, projectId: string, userId = "") {
   const conversations = (await listConversationRecords(orgId, { project_id: projectId, limit: 250 }))
     .filter((conversation) => ["email", "omnichannel"].includes(cleanText(conversation.channel_strategy)));
+  const contacts = conversations.length ? (await projectPrimaryContact(orgId, projectId).catch(() => null))?.contacts || [] : [];
   return (await Promise.all(conversations.map(async (conversation) => {
     const messages = (await listMessageRecords(orgId, { conversation_id: cleanText(conversation.id), channel: "email", limit: 500 }));
     if (!messages.length) return null;
@@ -416,6 +429,7 @@ export async function projectEmailThreads(orgId: string, projectId: string, user
       subject: cleanText(conversation.subject) || cleanText(messages[messages.length - 1]?.subject) || "(no subject)",
       status: conversation.status,
       participants: conversation.participants,
+      audience: emailThreadAudience(messages, conversation.participants, contacts),
       message_count: messages.length,
       last_message: commsMessageView(messages[0]!),
       last_message_at: conversation.last_message_at || messages[0]?.created_at,
