@@ -403,7 +403,17 @@
     // Written soon after each pause in typing, so the preview follows the words (GP-168), and on change as before.
     let last = String(value ?? ''), timer = 0;
     const write = () => { clearTimeout(timer); if (!control || control.value === last) return; last = control.value; ctx.write(control.value); };
-    control?.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(write, 150); });
+    // A box of several lines grows with its words, up to a point, so text that has the room never scrolls (GP-231).
+    const fit = () => {
+      if (!multiline || !control?.isConnected || !control.clientWidth) return;
+      control.style.height = 'auto';
+      control.style.height = `${Math.min(Math.max(control.scrollHeight + 2, 58), 420)}px`;
+    };
+    // Fitted once it is laid out (a host may attach the workflow a moment after it mounts).
+    let tries = 0;
+    const fitWhenShown = () => { if (control?.clientWidth) fit(); else if (++tries < 40) requestAnimationFrame(fitWhenShown); };
+    if (multiline) requestAnimationFrame(fitWhenShown);
+    control?.addEventListener('input', () => { fit(); clearTimeout(timer); timer = setTimeout(write, 150); });
     control?.addEventListener('change', write);
     return { validate: () => requiredError(ctx) };
   });
