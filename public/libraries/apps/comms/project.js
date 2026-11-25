@@ -356,6 +356,7 @@
       .fmco-mail-who-filter.on i{color:var(--primary-readable,var(--primary,#d93025))}
       .fmco-who-tag{flex:none;display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:999px;border:1px solid #f2ca72;background:#fff7e0;color:#7a4b00;font-size:10px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
       .fmco-who-tag i{font-size:9px}
+      .fmco-mail-foot-left{display:inline-flex;align-items:center;gap:6px;min-width:0}
       .fmco-mail-row.supplier,.fmco-mail-row.supplier.active{border-left:3px solid #f0b429}
       .fmco-mail-head .fmco-who-tag{margin-left:8px;vertical-align:2px}
       .fmco-mail-peek{position:absolute;z-index:25;width:min(480px,calc(100% - 320px));min-width:300px;max-height:min(420px,calc(100% - 8px));box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);pointer-events:none}
@@ -1366,11 +1367,11 @@
         return `
         <button type="button" class="fmco-thread-row fmco-mail-row${unread ? ' unread' : ''}${supplier ? ' supplier' : ''}${thread && thread.id === item.id ? ' active' : ''}${fresh.has(clean(item.id)) ? ' fmco-new' : ''}" data-co-thread="${esc(clean(item.id))}">
           <span class="fmco-mail-top">
-            <span class="fmco-mail-who">${supplier ? supplierTagHtml() : ''}<span>${esc(emailPeople(item.participants))}</span>${count > 1 ? `<span class="fmco-mail-count">${count}</span>` : ''}</span>
+            <span class="fmco-mail-who"><span>${esc(emailPeople(item.participants))}</span>${count > 1 ? `<span class="fmco-mail-count">${count}</span>` : ''}</span>
             ${people.some((person) => person.name) ? `<span class="fmco-mail-addr" title="${esc(addresses)}">${esc(addresses)}</span>` : ''}
           </span>
           <span class="fmco-mail-snippet">${esc(clean(item.snippet) || emailLine(object(item.last_message).text).slice(0, 200) || (globalThis.PlatformLanguage?.text("comms","m_1fd5d8b93e36dd","No message text") ?? "No message text"))}</span>
-          <span class="fmco-mail-foot"><span>${item.has_attachments ? `<i class="fa-solid fa-paperclip" aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_0b5cae7c72c6a9","Has attachments") ?? "Has attachments")}"></i>` : ''}${unread ? `<span class="fmco-sr-only">${(globalThis.PlatformLanguage?.htmlText("comms","m_e6bd48170f22a4","Unread") ?? "Unread")}</span>` : ''}</span><time datetime="${esc(clean(item.last_message_at))}">${esc(timeLabel(item.last_message_at))}</time></span>
+          <span class="fmco-mail-foot"><span class="fmco-mail-foot-left">${supplier ? supplierTagHtml() : ''}${item.has_attachments ? `<i class="fa-solid fa-paperclip" aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_0b5cae7c72c6a9","Has attachments") ?? "Has attachments")}"></i>` : ''}${unread ? `<span class="fmco-sr-only">${(globalThis.PlatformLanguage?.htmlText("comms","m_e6bd48170f22a4","Unread") ?? "Unread")}</span>` : ''}</span><time datetime="${esc(clean(item.last_message_at))}">${esc(timeLabel(item.last_message_at))}</time></span>
         </button>
       `;
       }).join('') : `<div class="fmco-empty"><i class="fa-solid fa-envelope-open"></i><p>${empty}</p></div>`)}
