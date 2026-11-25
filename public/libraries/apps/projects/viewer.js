@@ -377,6 +377,9 @@
   }
 
   const ViewerCSS = `
+    /* The app's own width chooses its layout (container v-app), not the viewport: a docked window beside it
+       narrows the page as much as a phone does (GP-239). isPhoneLayout() reads the same width. */
+    .v-app{container:v-app / inline-size;height:100%;min-height:0}
     .v-wrap{container-type:inline-size;box-sizing:border-box;min-width:0;width:100%; max-width:1500px; margin:0 auto; height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden;color:#101828}
     .v-report-search{box-sizing:border-box;width:100%;min-width:0;flex-shrink:0;border:1px solid #dadce0;border-radius:12px;padding:10px 12px;font:inherit;font-size:16px;background:#fff;color:#202124}
     .v-search{position:relative;flex-shrink:0;min-width:0;z-index:6}
@@ -749,10 +752,11 @@
     .v-pgbtn.disabled{opacity:.35; cursor:default; pointer-events:none}
 
     /* ==========================================================
-       MOBILE RESPONSIVE — max-width: 820px
-       All mobile overrides below. Desktop is completely unaffected.
+       MOBILE RESPONSIVE: the app is at most 820px wide (a phone, or a
+       desktop page narrowed by a docked window, GP-239). Layout follows the
+       app's own width (container v-app); the report modal follows the viewport.
        ========================================================== */
-    @media (max-width: 820px){
+    @container v-app (max-width: 820px){
 
       /* --- Mobile control strip --- */
       .v-wrap{
@@ -803,7 +807,7 @@
         gap:12px;
         padding-bottom:12px;
       }
-      @media (min-width: 480px){
+      @container v-app (min-width: 480px){
         .v-grid{
           grid-template-columns:repeat(2, 1fr);
         }
@@ -957,6 +961,8 @@
       }
       .v-stage-card:active{transform:scale(0.985)}
 
+    }
+    @media (max-width: 820px){
       /* --- Modal: full screen, stacked --- */
       .v-overlay{
         align-items:flex-end;
@@ -1123,6 +1129,8 @@
       .v-instant-loading{left:50%; right:auto; top:50%; bottom:auto; width:auto; transform:translate(-50%,-50%); padding:0}
       .v-instant-loading.error{width:calc(100% - 24px); padding:18px 16px}
 
+    }
+    @container v-app (max-width: 820px){
       /* --- Pagination: compact --- */
       .v-pagination{
         padding:12px 0 6px;
@@ -1172,7 +1180,7 @@
     }
 
     /* Extra-small phones */
-    @media (max-width: 380px){
+    @container v-app (max-width: 380px){
       .v-grid{
         grid-template-columns:1fr !important;
       }
@@ -1184,7 +1192,7 @@
        and icon, so the content starts with one compact row: the board picker
        (when there is one), the view switcher as icons and Manage view.
        ========================================================== */
-    @media (max-width: 820px){
+    @container v-app (max-width: 820px){
       .v-wrap{column-gap:8px}
       .v-title{display:none}
       .v-head{grid-column:1 / -1;grid-row:1;justify-content:flex-end;padding:0;min-width:0}
@@ -1196,8 +1204,7 @@
       .v-view-switch .v-btn{width:40px;height:36px;padding:0;justify-content:center;font-size:14px;transition:background .18s ease,color .18s ease}
       .v-view-switch .v-btn .btn-label,#vManageView .btn-label{display:none}
       .v-actions #vManageView{width:38px;padding:0;justify-content:center;font-size:14px;border-radius:11px}
-      .v-stage-card[draggable="true"] .v-stage-drag-handle{display:none}
-      .v-manage-panel{top:44px;width:min(390px,calc(100vw - 24px))}
+      .v-manage-panel{top:44px;width:min(390px,calc(100cqw - 8px))}
       #vResults:has(.v-stages-shell){padding-top:10px;box-sizing:border-box}
       .v-mobile-stage-option{min-height:34px;padding:6px 10px;border-radius:10px}
       .v-stages-shell{gap:8px}
@@ -1206,15 +1213,6 @@
       .v-lrow{position:relative;align-items:stretch;text-align:left;gap:4px!important;padding:10px 12px!important}
       .v-lrow .v-lcell[data-empty]{display:none}
       .v-lrow .v-laddr1{font-size:13px}
-      .v-lrow:has(>.v-camera){padding-right:54px!important}
-      .v-lrow>.v-camera{position:absolute;right:10px;top:50%;margin-top:-17px}
-      /* Take photos: on a phone every card offers the camera for its project. */
-      .v-camera{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 auto;box-sizing:border-box;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .14s ease,background .14s ease,color .14s ease}
-      .v-camera:hover,.v-camera:focus-visible{color:var(--primary-readable,var(--primary,#d93025));outline:none;border-color:rgba(var(--primary-rgb,217,48,37),.35)}
-      .v-camera:active{transform:scale(.9);background:#f2f4f7}
-      .v-card-end{display:inline-flex;align-items:center;gap:10px}
-      .v-stage-card-foot{align-items:center}
-      .v-foot{align-items:center}
       /* List: stages with no projects fold into one line after the ones that have some. */
       .v-list-empty-groups{margin-top:8px}
       .v-list-empty-toggle{width:100%;display:flex;align-items:center;gap:10px;min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px dashed #d0d5dd;border-radius:10px;background:#f8fafc;color:#475467;font-family:inherit;font-size:13px;font-weight:1000;line-height:1.2;text-align:left;cursor:pointer}
@@ -1234,6 +1232,20 @@
       .v-tile-compact .v-thumb img{display:block;position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
       .v-tile-compact .v-badge{padding:4px 9px;font-size:10px}
       .v-tile-compact .v-body{padding-top:10px}
+    }
+    /* A phone itself (the viewport): touch-only drag handles go, every card offers the camera
+       and Manage view is a bottom sheet. A narrow desktop app keeps the dropdown panel. */
+    @media (max-width: 820px){
+      .v-stage-card[draggable="true"] .v-stage-drag-handle{display:none}
+      .v-lrow:has(>.v-camera){padding-right:54px!important}
+      .v-lrow>.v-camera{position:absolute;right:10px;top:50%;margin-top:-17px}
+      /* Take photos: on a phone every card offers the camera for its project. */
+      .v-camera{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 auto;box-sizing:border-box;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .14s ease,background .14s ease,color .14s ease}
+      .v-camera:hover,.v-camera:focus-visible{color:var(--primary-readable,var(--primary,#d93025));outline:none;border-color:rgba(var(--primary-rgb,217,48,37),.35)}
+      .v-camera:active{transform:scale(.9);background:#f2f4f7}
+      .v-card-end{display:inline-flex;align-items:center;gap:10px}
+      .v-stage-card-foot{align-items:center}
+      .v-foot{align-items:center}
       /* Manage view: a bottom sheet (a popover in the top layer) with our own dropdowns. */
       .v-manage-panel:popover-open{position:fixed;inset:auto 0 0 0;margin:0;width:auto;max-width:none;max-height:min(82vh,680px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:8px 18px calc(20px + env(safe-area-inset-bottom,0px));border:0;border-radius:20px 20px 0 0;background:#fff;color:#101828;box-shadow:0 -14px 40px rgba(16,24,40,.22);gap:14px;animation:vManageSheetUp .26s cubic-bezier(.2,.8,.2,1)}
       .v-manage-panel:popover-open::backdrop{background:rgba(15,23,42,.34)}
@@ -1282,7 +1294,7 @@
     .v-wrap.is-map .v-report-search{padding:8px 12px;font-size:14px;border-radius:10px}
     .v-wrap.is-map .v-actions{grid-column:4;grid-row:1;flex-wrap:nowrap}
     @keyframes v-chrome-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-    @media (max-width: 820px){
+    @container v-app (max-width: 820px){
       .v-wrap.is-map{display:block;--v-glass:rgba(242,244,247,.92)}
       .v-wrap.is-map .v-chrome{left:10px;right:10px;top:10px;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;pointer-events:none}
       .v-wrap.is-map .v-title{display:none}
@@ -1294,6 +1306,21 @@
       .v-wrap.is-map .v-view-switch .v-btn{background:transparent}
       .v-wrap.is-map .v-view-switch .v-btn+.v-btn{border-left-color:rgba(15,23,42,.07)}
       .v-wrap.is-map .v-view-switch .v-btn.active{background:rgba(var(--primary-rgb,217,48,37),.12)}
+    }
+    /* A desktop Map with less room (a docked window beside it, GP-239): the floating header drops
+       its title (the sidebar names the app) and the board picker narrows, then the view buttons
+       and Manage view become icons, their names tooltips. Never one control over another. */
+    @container v-app (min-width: 821px) and (max-width: 1120px){
+      .v-wrap.is-map .v-chrome{grid-template-columns:auto minmax(0,1fr) auto}
+      .v-wrap.is-map .v-title{display:none}
+      .v-wrap.is-map .v-stages-summary{grid-column:1;min-width:0}
+      .v-wrap.is-map .v-search{grid-column:2}
+      .v-wrap.is-map .v-actions{grid-column:3}
+    }
+    @container v-app (min-width: 821px) and (max-width: 980px){
+      .v-wrap.is-map .v-view-switch .v-btn{width:40px;padding:0;justify-content:center;font-size:14px}
+      .v-wrap.is-map .v-view-switch .v-btn .btn-label,.v-wrap.is-map #vManageView .btn-label{display:none}
+      .v-wrap.is-map .v-actions #vManageView{width:38px;padding:0;justify-content:center;font-size:14px}
     }
     @media (prefers-reduced-motion: reduce){
       .v-wrap.is-map .v-chrome{animation:none}
@@ -5121,9 +5148,21 @@
     if (!name || nameIsAddress(name, line1, displayAddressLine2(p))) return line1 || name || String(p.address || '');
     return name;
   }
-  // A phone (the same 820px breakpoint as the CSS): List and Tiles are rendered for it.
+  // The phone layout (the same 820px breakpoint as the CSS, @container v-app): List and Tiles are
+  // rendered for it. It follows the app's own width, so a desktop page narrowed by a docked window
+  // takes it too (GP-239); before the app is laid out, the viewport decides.
+  const PHONE_LAYOUT_MAX = 820;
+  function appLayoutWidth(){
+    const host = panelEl?.querySelector('.v-app');
+    return host ? host.getBoundingClientRect().width : 0;
+  }
   function isPhoneLayout(){
-    try { return window.matchMedia('(max-width: 820px)').matches; } catch (error) { return false; }
+    const width = appLayoutWidth();
+    return width > 0 ? width <= PHONE_LAYOUT_MAX : isPhoneViewport();
+  }
+  // A phone itself: Manage view opens as a bottom sheet only there.
+  function isPhoneViewport(){
+    try { return window.matchMedia(`(max-width: ${PHONE_LAYOUT_MAX}px)`).matches; } catch (error) { return false; }
   }
   // On a phone every view names a project the same way (as the map, its tray and the
   // Stages cards do): the project's name, then its address on the line beneath.
@@ -5582,7 +5621,7 @@
       });
       board.querySelectorAll(':scope > .v-stage-col').forEach((column, i) => {
         column.classList.toggle('is-mobile-active', i === index);
-        column.inert = matchMedia('(max-width: 820px)').matches && i !== index;
+        column.inert = isPhoneLayout() && i !== index;
       });
     };
     // The native label scroller is the sole position and animation clock for both tracks.
@@ -5714,7 +5753,7 @@
       };
       switcher.addEventListener('touchstart', () => stopSettle(), { passive:true });
       board.addEventListener('touchstart', (event) => {
-        if (event.touches.length !== 1 || !matchMedia('(max-width: 820px)').matches) return;
+        if (event.touches.length !== 1 || !isPhoneLayout()) return;
         // Stop an in-flight tap or release animation at its current, shared position.
         const caught = settle ? settle.target : null;
         stopSettle(true);
@@ -6187,7 +6226,7 @@
   function renderManageViewPanel(){
     renderManageViewPanelContent();
     const panel=$('#vManageViewPanel',panelEl);
-    if (panel && panel.innerHTML && isPhoneLayout()) enhanceManageViewSheet(panel);
+    if (panel && panel.innerHTML && isPhoneViewport()) enhanceManageViewSheet(panel);
   }
   // On a phone Manage view is a bottom sheet: a close button, and each choice is our own
   // dropdown (a button that opens its options in the sheet) in place of a native select.
@@ -6309,20 +6348,37 @@
     }
     syncCompactTooltips();
   }
-  // On a phone the view buttons are icons; their names become tooltips.
-  const compactQuery = (() => { try { return window.matchMedia('(max-width: 820px)'); } catch (error) { return null; } })();
+  // When the view buttons and Manage view are icons (a phone, or an app with too little room),
+  // their names become tooltips.
   function syncCompactTooltips(){
-    const compact = !!compactQuery?.matches;
     panelEl?.querySelectorAll('.v-view-switch .v-btn, #vManageView').forEach((button) => {
+      const label = button.querySelector('.btn-label');
+      const compact = !!label && getComputedStyle(label).display === 'none';
       if (compact) button.setAttribute('data-fm-tooltip', button.getAttribute('aria-label') || '');
       else button.removeAttribute('data-fm-tooltip');
     });
   }
-  compactQuery?.addEventListener?.('change', () => {
-    syncCompactTooltips();
-    // List and Tiles are rendered for a phone or a desktop; crossing the breakpoint redraws them.
-    if (panelEl && (viewMode === 'list' || viewMode === 'tiles')) renderResults();
-  });
+  // The app's width changes with the window, a docked window beside it or the sidebar.
+  let layoutObserver = null;
+  function observeAppLayout(){
+    layoutObserver?.disconnect(); layoutObserver = null;
+    const host = panelEl?.querySelector('.v-app');
+    if (!host || typeof ResizeObserver !== 'function') return;
+    let phone = null;
+    layoutObserver = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect?.width || 0;
+      if (!width) return;
+      syncCompactTooltips();
+      const next = width <= PHONE_LAYOUT_MAX;
+      if (phone === null) { phone = next; return; }
+      if (next === phone) return;
+      phone = next;
+      // List and Tiles are rendered for the phone or the desktop layout; crossing the breakpoint redraws them.
+      if (viewMode === 'list' || viewMode === 'tiles') renderResults();
+      else if (viewMode === 'stages') $('#vMobileStageSwitcher', panelEl)?.__carousel?.paint();
+    });
+    layoutObserver.observe(host);
+  }
   function setView(mode, options = {}){
     const previousMode = viewMode;
     if (!options.followDefault) { viewModeChosen = true; if (VIEW_MODES.has(mode)) chosenViewMode = mode; }
@@ -8256,7 +8312,7 @@
     enforceDraftsHidden();
 
     panelEl.innerHTML = `
-      <div class="v-wrap">
+      <div class="v-app"><div class="v-wrap">
         <div class="v-chrome">
         <div class="v-head" data-app-header>
           <div class="v-title"><i class="fas fa-folder-open" aria-hidden="true"></i><h1>${(globalThis.PlatformLanguage?.htmlText("projects","m_1a8d3340c06415","My Projects") ?? "My Projects")}</h1></div>
@@ -8280,7 +8336,7 @@
         </div>
         <div id="vResults"><div class="v-grid" id="vGrid"><div style="grid-column:1/-1; text-align:center; color:#999; padding:40px 0; font-weight:900;"><i class="fas fa-spinner fa-spin" style="font-size:22px; margin-bottom:10px;"></i><br>${(globalThis.PlatformLanguage?.htmlText("projects","m_63e5f4717baad3","Loading projects…") ?? "Loading projects…")}</div></div></div>
         <div id="vPagination" class="v-pagination"></div>
-      </div>
+      </div></div>
       <div class="v-overlay" id="vOverlay">
         <div class="v-modal" role="dialog" aria-modal="true">
           <div class="v-m-side">
@@ -8342,6 +8398,7 @@
         </div>
       </div>
     `;
+    observeAppLayout();
 
     if (!panelEl.__vCameraBound) { panelEl.__vCameraBound = true; bindProjectCamera(panelEl); }
     const reportSearch = $('#vReportSearch', panelEl);
@@ -8378,7 +8435,7 @@
       managePanel.hidden=false;
       manageButton.setAttribute('aria-expanded','true');
       renderManageViewPanel();
-      if (isPhoneLayout() && typeof managePanel.showPopover === 'function') {
+      if (isPhoneViewport() && typeof managePanel.showPopover === 'function') {
         managePanel.setAttribute('popover','manual');
         try { managePanel.showPopover(); } catch(error) { managePanel.removeAttribute('popover'); }
         managePanel.querySelector('.v-dd-trigger, button, select, input')?.focus({ preventScroll:true });
