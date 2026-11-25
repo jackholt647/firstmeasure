@@ -473,7 +473,14 @@
     "m_6ee551e3f3fa0f": "A shopping list from Order materials: check items off as they are picked up. Hide shopping lists here in Checklist settings.",
     "m_5d498c22a26717": " Show shopping lists",
     "m_adf46e4f16e448": "Shopping lists from Order materials are checklists too. Turn this off to keep them out of the Checklists tab; the people they are assigned to still get them.",
-    "m_73d5ddfa776af2": "Show shopping lists"
+    "m_73d5ddfa776af2": "Show shopping lists",
+    "m_ead6d3b487e677": "More",
+    "m_8861fd2daaa620": "Who completes and customer access",
+    "m_9c9b98b1f4e8c9": "Document",
+    "m_0d10302ea8e7d7": {
+      "message": "{v0} of {v1} done",
+      "format": "icu"
+    }
   },
   "comms": {
     "m_3ec5c7fbb09941": "Call from this device",
