@@ -1201,6 +1201,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
    * - comms-setup (FM-491, FM-510, GP-138), appointments-setup (FM-515, GP-85), equipment-setup (GP-15),
    *   workforce-setup (GP-28; a pay sheet calls the agent in), sales-team-setup (GP-144), team-setup (GP-176, the same module for any other role).
    * - the price book setup's steps (pricebook-setup.js).
+   * - the supplier setup's steps (supplier-setup.js, GP-246).
    */
   const FLOW_MODULES = {
     'operations-path': { path: './operations-setup.js?v=20261125-gp247', fill: false },
@@ -1221,7 +1222,11 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'material-defaults': { path: './pricebook-setup.js?v=20261125-gp231', pages: false },
     'default-material': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
     'supplier-columns': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
-    'labor-assignees': { path: './pricebook-setup.js?v=20261125-gp231', pages: false }
+    'labor-assignees': { path: './pricebook-setup.js?v=20261125-gp231', pages: false },
+    // The supplier setup (GP-246): the same steps as Settings › Suppliers, one page each.
+    'supplier-pick': { path: './supplier-setup.js?v=20261125-gp246', pages: false },
+    'supplier-products': { path: './supplier-setup.js?v=20261125-gp246', pages: false },
+    'supplier-ordering': { path: './supplier-setup.js?v=20261125-gp246', pages: false }
   };
   for (const [id, flow] of Object.entries(FLOW_MODULES)) registerWidget(id, {
     handlesNavigation: flow.pages !== false, fill: !!flow.fill,
