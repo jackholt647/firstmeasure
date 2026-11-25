@@ -513,7 +513,9 @@
   /** Read the person's apps and add, replace or remove them here. Safe to call again whenever something may have changed. */
   function registerApps() {
     if (registering) return registering;
-    registering = (async () => {
+    // Cleared after the run settles, never inside it: a run that returns before its first await would otherwise
+    // clear the slot before it is filled, and every later call would get that finished run back.
+    const run = (async () => {
       try {
         if (!orgId() || !root.PlatformAPI?.request || !runtime()?.registerApp) return;
         if (Portal.can && Portal.can('apps.studio') !== true) { for (const entry of registered.values()) try { entry.off(); } catch (_) {} registered.clear(); return; }
@@ -532,9 +534,11 @@
         if (changed) { try { Portal.tabs?.renderTabs?.(); } catch (_) {} root.dispatchEvent(new CustomEvent('fm:custom-apps:updated', { detail: { ids: [...registered.keys()] } })); }
       } catch (_) {
         // Offline with nothing saved, or signed out: there is nothing to add.
-      } finally { registering = null; }
+      }
     })();
-    return registering;
+    registering = run;
+    run.finally(() => { if (registering === run) registering = null; });
+    return run;
   }
 
   let liveFor = '', stopLive = null;
@@ -548,7 +552,7 @@
     stopLive = root.PlatformRealtime.subscribe(org, 'app-studio.app.', (message) => { if (clean(message?.topic).endsWith('.published')) { clearTimeout(timer); timer = setTimeout(() => void registerApps(), 400); } });
   }
   function boot() { void registerApps(); watchPublished(); }
-  ['fm:app-entitlements:updated', 'fm:capabilities:updated'].forEach((name) => root.addEventListener(name, boot));
+  ['fm:app-entitlements:updated', 'fm:capabilities:updated', 'fm:app-flags:updated', 'fm:platform-session:updated'].forEach((name) => root.addEventListener(name, boot));
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   root.FirstMateAppHost = { mount, registerApps, loadKit, setDevelopment, developmentIds, mounted: () => [...mounted] };
