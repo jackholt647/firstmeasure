@@ -18,11 +18,12 @@ const obj = (value: unknown): JsonObject => value && typeof value === "object" &
 const str = (value: unknown) => String(value ?? "").trim();
 
 /**
- * How close a photo must be to count as a match. Gemini Embedding 2 puts a photo that shows the words at about
- * 0.35-0.45 and unrelated photos at 0.25-0.33, so a photo matches when it clears the floor and is near the best one.
+ * How close a photo must be to count as a match. With Gemini Embedding 2 the photo that shows the words scores about
+ * 0.36-0.46 and the rest of a library 0.28-0.35 (GP-260 measurements), so a match clears the floor and is close to
+ * the best one. Tune both against real job photos; `tests/media-search.test.ts` pins the rule.
  */
-export const MATCH_FLOOR = 0.3;
-export const MATCH_WINDOW = 0.07;
+export const MATCH_FLOOR = 0.33;
+export const MATCH_WINDOW = 0.035;
 const CANDIDATES = 200;
 const QUERY_CACHE_MS = 30 * 60_000;
 const QUERY_CACHE_SIZE = 1000;
