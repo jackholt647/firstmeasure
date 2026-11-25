@@ -1,6 +1,6 @@
 {
   "current": "1",
   "versions": [
-    { "id": "1", "status": "draft", "released": "", "files": {}, "notes": "The first kit: SDK (fm), UI builders (ui), FirstMate tokens and components, Montserrat and Font Awesome 6.0.0 solid icons." }
+    { "id": "1", "status": "draft", "released": "", "files": {}, "notes": "The first kit: SDK (fm), UI builders (ui), FirstMate tokens and components, Montserrat and Font Awesome Free 6.0.0 solid icons (icons.css is its all.min.css and fonts/fa-solid-900.woff2 its solid font, both unchanged, kept inside the kit)." }
   ]
 }

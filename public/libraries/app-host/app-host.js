@@ -73,8 +73,9 @@
         // Fonts and icons make the app look right but are not needed to run it: a miss (first use while offline) falls back to system fonts.
         const fonts = (await Promise.all((manifest.fonts || []).map(async (font) => { try { return { family: font.family, weight: font.weight || 'normal', style: font.style || 'normal', buffer: await fetchBuffer(new URL(font.url, location.origin).href) }; } catch (_) { return null; } }))).filter(Boolean);
         let iconCss = '';
-        // The page's own stylesheet link may have left a copy in the browser's cache that a script is not allowed to read:
-        // the second try goes around the cache.
+        // The kit's own icon stylesheet (its @font-face rules are dropped: the font arrives as bytes with the others).
+        // A copy in the browser's cache that a script may not read is possible while an older kit.json still names an
+        // outside address: the second try goes around the cache.
         const iconText = async (cache) => (await (async () => { const response = await fetch(manifest.iconCss, { credentials: 'omit', cache: cache || 'default' }); if (!response.ok) throw new Error(String(response.status)); return response.text(); })()).replace(/@font-face\s*\{[^}]*\}/g, '');
         try { iconCss = manifest.iconCss ? await iconText().catch(() => iconText('reload')) : ''; } catch (_) { iconCss = ''; }
         const complete = fonts.length === (manifest.fonts || []).length && (!manifest.iconCss || !!iconCss);
