@@ -174,7 +174,7 @@ test("someone builds an app in App Studio: set it up, the assistant writes it, t
   assert.deepEqual(await page.locator(".aps-chip span").allTextContents().then((all) => all.filter((entry) => entry.includes("/") || entry.includes(".json")).sort()), ["app.json", "src/main.js"]);
 
   // The preview is the real thing, in its frame, with the organization's colour.
-  const frame = page.frameLocator('.aps-stage iframe[data-fm-app]');
+  const frame = page.frameLocator('.aps-stage iframe[data-fm-app]').frameLocator("iframe");
   await frame.locator("#made").waitFor({ timeout: 20000 });
   assert.equal(await frame.locator("#made").textContent(), "Hello from the assistant");
   assert.equal(await frame.locator(".fm-page-icon").evaluate((node) => getComputedStyle(node).backgroundColor), "rgb(31, 111, 235)");

@@ -57,7 +57,44 @@ allows no network of any kind (`default-src 'none'`, `connect-src 'none'`, no ou
 pictures or frames, no forms, no `eval`). Both locks hold on their own; `tests/app-host-browser.test.ts` has a
 hostile app try every way out in real Chrome and asserts that no request leaves.
 
-The frame gets one `MessagePort`, handed over when it loads. The host sends the kit, the app's built code and the
+**The guard.** Those two locks do not stop a document from loading another address into its own frame
+(`location.href = …`, a clicked link, a refresh tag, the Navigation API): the sandbox allows a frame to navigate
+itself, and no policy a document carries can forbid it. The browser checks such a load against the policy of the
+document *around* the frame. So `shell.html` is a guard and nothing else. It never holds or runs app code. It
+carries the app's real document in a `<template>`, loads that as `srcdoc` into a second
+`<iframe sandbox="allow-scripts">` it creates, and passes the host's port straight in. The kit and the app run in
+that inner frame:
+
+    portal page  >  frame made by app-host.js: the guard (shell.html)  >  frame made by the guard: kit + app
+
+- A load of any address into the app's frame is checked against the guard's `frame-src 'none'` and refused before a
+  request is sent. That covers every address: another site, the content host, FirstMate's own site, `data:` and
+  `blob:`. `srcdoc` itself is not an address, so the guard's own frame loads under that policy.
+- The app's frame cannot touch the guard. It is sandboxed again, so it has an origin of its own (reading
+  `window.parent.document` throws), and a sandboxed frame may not navigate a frame around it, so it cannot make the
+  guard load anything either. If it could, that load would be checked against the portal page, which has no such
+  policy: this is why the inner frame must keep its own `sandbox` attribute and must never get
+  `allow-top-navigation` or `allow-same-origin`.
+- The app's document repeats the same policy in its own `<meta>`, so it is locked by itself as well, and a frame an
+  app makes inside itself is refused the same way.
+- When the app's frame loads a second time, the document the guard made is gone (the browser left its own
+  "blocked" page there, or the app reloaded or blanked itself). The guard removes the frame and shows one plain
+  line, "This app stopped because it tried to load another page in its place…". A server preview reports that line
+  as what is on screen. The guard has no port (it gave it away), so the host is not told; opening the app again
+  starts it fresh.
+
+The second isolation test in `tests/app-host-browser.test.ts` tries 38 ways of navigating, each in a fresh frame
+after a real click and carrying the organization's name, for both sources, and asserts that no request leaves, the
+portal page is not moved and no other document appears in the app's place (`FM_TEST_VERBOSE=1` prints what Chrome
+says it refused for each). `tests/app-kit.test.mjs` pins the guard's shape. This is verified in Chrome only: that a
+frame's navigation is checked against the policy of the document around it is how Chrome enforces `frame-src`, and
+Firefox and Safari have not been tested.
+
+Never move app code into the guard's document, never have the guard read the port or anything the app's frame
+posts at it, and never give the page's frame or the guard's frame a `src` the app can influence.
+
+The app's frame gets one `MessagePort`: the page hands it to the guard when the guard loads, and the guard hands it
+on, keeping nothing. The host sends the kit, the app's built code and the
 context over it; after that every `fm.*` call is a message on that port. The host passes data requests to the gateway
 with the app id it mounted (the frame cannot name another) and does the page's own work itself (FirstMate's toasts
 and dialogs, opening a project or contact, handing a permitted picture in as a blob). A message that did not come
@@ -103,8 +140,9 @@ permissions it is denied and the single `MessagePort` are the same code for both
 
 **Message origins.** A sandboxed frame has no origin from either source (`self.origin` is `"null"`), so the page
 cannot address its first message to an origin and does not try: `postMessage({ fm: 'init' }, '*', [port])` carries
-one end of a new channel and nothing else. Nothing is sent on the channel until the shell answers `ready` on it,
-the shell only takes that message from `window.parent`, and the page never reads a `message` event on its window:
+one end of a new channel and nothing else. Nothing is sent on the channel until the shell answers `ready` on it
+(the guard passes the port to the app's document, which answers), the guard and the app's document each take that
+message only from their own `window.parent`, and the page never reads a `message` event on its window:
 what a frame posts at the page arrives with origin `"null"` and is ignored. A document that is not the shell gets an
 empty channel and the page falls back. What the content host is trusted with is exactly what the page's own copy
 of the shell is trusted with: after `ready` it is handed the kit, the app's code and the context, so the content
@@ -267,10 +305,8 @@ app's writes. This path has not been exercised end to end on a device.
 
 - The content host serves on development but has no certificate yet, so the setting is off everywhere and every
   frame still runs from `srcdoc` ([the content host](#the-content-host)).
-- A frame can navigate itself. Found 2026-11-24 while testing the content host, and true of both sources: app code
-  can set `location.href` to an outside address, which sends one request carrying whatever it put in the address
-  and then shows that site inside the app's frame. The sandbox allows a frame to navigate itself and a document's
-  own policy cannot forbid it; the isolation test did not try it. Not fixed.
+- The guard ([the frame](#the-frame)) is verified in Chrome only. An app that navigates its frame (even a plain
+  link to another site) stops with the guard's line; the kit has no call for opening an outside address yet.
 - Offline writes from apps; app-side code that runs on the server; a marketplace; billing; connecting a person's own
   model subscription.
 - Kit version 1 is not frozen yet.
@@ -281,7 +317,7 @@ app's writes. This path has not been exercised end to end on a device.
 ## Tests
 
 `tests/app-studio.test.ts` (the permission rules through the real routes, the build, the repository, the example
-apps, the content host setting), `tests/app-host-browser.test.ts` (the sandbox for both frame sources, the fallback
-to `srcdoc`, live refresh, the documents), `tests/app-studio-browser.test.ts`
+apps, the content host setting), `tests/app-host-browser.test.ts` (the sandbox for both frame sources, every way of
+navigating out for both, the fallback to `srcdoc`, live refresh, the documents), `tests/app-studio-browser.test.ts`
 (the Studio end to end with a scripted model, and an outside agent over MCP), `tests/app-studio-stress.test.ts`
 (many callers at once) and, at the repository root, `tests/app-kit.test.mjs` (frozen versions, the shell's policy).
