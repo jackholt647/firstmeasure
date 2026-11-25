@@ -2574,7 +2574,11 @@
     "m_6c9ffb3d517f10": "Nota guardada",
     "m_3b44027b035a28": "La nota se ha añadido al historial del proyecto.",
     "m_eba695c553b0b3": "Error al subir",
-    "m_8373af9614b53c": "Error con la nota de audio"
+    "m_8373af9614b53c": "Error con la nota de audio",
+    "m_125c945f2583c5": {
+      "message": "Entrega de {v0}",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residencial",
@@ -4312,7 +4316,11 @@
     "m_e3f33bfdf56cf1": "Comprobando disponibilidad…",
     "m_f40ba07aaa433a": "Disponibilidad no disponible",
     "m_a7c91be49bc6e0": "El equipo debe quedar libre después de asignarlo.",
-    "m_a47e2e5f42303b": "Calendario del proyecto"
+    "m_a47e2e5f42303b": "Calendario del proyecto",
+    "m_125c945f2583c5": {
+      "message": "Entrega de {v0}",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Nota:",
@@ -5394,7 +5402,11 @@
     "m_d957e47b7fba31": "Cerrar proyectos pendientes de programar",
     "m_59ae500cc30197": "Panel de planificación no disponible",
     "m_4249990706c50e": "Planificación",
-    "m_b06faf127e1505": "Configuración"
+    "m_b06faf127e1505": "Configuración",
+    "m_125c945f2583c5": {
+      "message": "Entrega de {v0}",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Cargando tu tablero…",

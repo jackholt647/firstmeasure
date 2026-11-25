@@ -468,7 +468,12 @@
     "m_980cb65630546e": {
       "message": "Stop adding \"{v0}\" to projects? Projects that have it keep it.",
       "format": "icu"
-    }
+    },
+    "m_5396febe26b252": "Shopping list",
+    "m_6ee551e3f3fa0f": "A shopping list from Order materials: check items off as they are picked up. Hide shopping lists here in Checklist settings.",
+    "m_5d498c22a26717": " Show shopping lists",
+    "m_adf46e4f16e448": "Shopping lists from Order materials are checklists too. Turn this off to keep them out of the Checklists tab; the people they are assigned to still get them.",
+    "m_73d5ddfa776af2": "Show shopping lists"
   },
   "comms": {
     "m_3ec5c7fbb09941": "Call from this device",
@@ -1386,7 +1391,10 @@
     "m_86f1c669a4feed": "This call is showing in another window.",
     "m_00954ab71dd9e0": "Show it here",
     "m_76dbe358f51c1f": "The phone is not available here.",
-    "m_6d11754e227adb": "What can we help you with?"
+    "m_6d11754e227adb": "What can we help you with?",
+    "m_e84d1166828e15": "Show emails with",
+    "m_ee089efa867b5d": "Supplier",
+    "m_5d8878de2a3bda": "An email with a supplier, not the customer"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -3947,7 +3955,8 @@
     "m_f0cd67d228d884": "Tutorial",
     "m_4aaef822b47692": "FirstMate Assistant",
     "m_b34fe21ea2f9e3": "Partners",
-    "m_a677e3388e9b31": "Automations Hub"
+    "m_a677e3388e9b31": "Automations Hub",
+    "m_f1586a53cd5e9e": "App Studio"
   },
   "firstmeasure": {
     "m_0747045bf3d919": "New Project",
@@ -5261,7 +5270,38 @@
       "message": "Units: {v6}. Switch.",
       "format": "icu"
     },
-    "m_7e784f9b5540ab": "error"
+    "m_7e784f9b5540ab": "error",
+    "m_125c945f2583c5": {
+      "message": "{v0} Delivery",
+      "format": "icu"
+    },
+    "m_b06faf127e1505": "Setup",
+    "m_bc97faa55f9bda": "Set up your suppliers",
+    "m_3672133b3ecba8": "Email is not set up",
+    "m_bf6ae3d5f0754b": "Set up email under Comms to send orders from here.",
+    "m_bd1afbd3c9088c": "No suppliers yet",
+    "m_dd2997a82743fc": "Ask someone who manages company settings to add them under Settings, Price Book, Suppliers.",
+    "m_3b0488885aba4e": "Supplier's email address",
+    "m_623322801cc131": "Send the order to",
+    "m_96355aa641efdd": "Nothing attached",
+    "m_58a79700ced6fe": "Email to",
+    "m_b33f426782627d": "Where this comes from",
+    "m_990058ac7fb168": "Next number",
+    "m_979bca6edd1e65": "Shown above the lines",
+    "m_cc042f59615931": "Gate code, where to drop it, who to call",
+    "m_69bdd98c3ff80c": "Picked up",
+    "m_3459a29844f335": {
+      "message": " Assign to {v2}",
+      "format": "icu"
+    },
+    "m_1dfa23bab6ced7": "Refresh: see what has been picked up",
+    "m_9a9e1a5f7cda8b": "Copy this email to paste into your own mail",
+    "m_1e1f14f17be90e": "Check the email address",
+    "m_9975eb0b82d743": {
+      "message": "{v0} is not an email address.",
+      "format": "icu"
+    },
+    "m_2def005d755a14": "Could not save the shopping list"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -7691,7 +7731,11 @@
       "format": "icu"
     },
     "m_3857d0627a9a94": "Assignee already booked",
-    "m_ad0f31306728f6": "Drag the bars on the event to change its length."
+    "m_ad0f31306728f6": "Drag the bars on the event to change its length.",
+    "m_125c945f2583c5": {
+      "message": "{v0} Delivery",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Note:",
@@ -9119,7 +9163,11 @@
       "message": "{v0} is now on {v1}.",
       "format": "icu"
     },
-    "m_14ae42747fae7c": "Project not linked"
+    "m_14ae42747fae7c": "Project not linked",
+    "m_125c945f2583c5": {
+      "message": "{v0} Delivery",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Loading your board…",
@@ -14410,7 +14458,38 @@
     "m_5ca097b55b40ec": "Review plan",
     "m_347a1f3e7b5234": "Payments are handled securely by Stripe. Plans renew monthly until cancelled.",
     "m_b402e11eed74c1": "Review plan ",
-    "m_3d94747cd1fad9": "Review & pay"
+    "m_3d94747cd1fad9": "Review & pay",
+    "m_3ba5c8a9809241": {
+      "message": "Add this TXT record{v1}{v2}",
+      "format": "icu"
+    },
+    "m_efcdb43f5b176f": {
+      "message": "This domain’s DNS is at {v1} now. {v2}, find its nameservers (usually beside DNS), choose custom nameservers and enter these two.",
+      "format": "icu"
+    },
+    "m_f69442acc92470": "Most hosts add ",
+    "m_b1a27c68b5ec0f": " to a name themselves: type only the part before it (or ",
+    "m_c72303677323d2": " for the domain itself).",
+    "m_e3f33bfdf56cf1": "Checking availability…",
+    "m_6d9e1f8ecfcc8f": "Finding more options…",
+    "m_3f3a5d2d83e05e": {
+      "message": "See {v0} more ",
+      "format": "icu"
+    },
+    "m_4b2a2a627e5751": {
+      "message": "Due today{v1}",
+      "format": "icu"
+    },
+    "m_0d6161667159c2": {
+      "message": "{v2} USD",
+      "format": "icu"
+    },
+    "m_207de241393590": " Confirm the registration below.",
+    "m_51b6ac51564eda": {
+      "message": "Waiting for the registrar to confirm the owner{v0}",
+      "format": "icu"
+    },
+    "m_1271c221e9fe82": "Payment pending"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -17664,6 +17743,36 @@
     "m_ee4881acd73e59": {
       "message": "Delete \"{v0}\" and take it off {v1} line{v2}?",
       "format": "icu"
+    },
+    "m_a24ba3d61bd87b": "Materials ",
+    "m_1cb79d02efa456": "Labor ",
+    "m_f9c9e76d4a1bb2": "Cost ",
+    "m_4f0fb8323b70dd": "Margin ",
+    "m_f98c0dcc69be56": {
+      "message": "{v0} without a cost",
+      "format": "icu"
+    },
+    "m_ae9d4faba5f1a6": "These lines have no cost in the price book, so neither their cost nor their price is counted here",
+    "m_02569bd14d59c7": "A modifier adjusts the quantity of every line it applies to, such as waste. Lines it touched show its badge.",
+    "m_222ad930c7ea88": "No modifiers yet. Lines generated from the price book carry the ones it defines, such as waste; add your own, such as Steep +50%.",
+    "m_b36351ca75fad2": {
+      "message": "This quantity was typed. A change here applies the modifiers to {v0} {v1}.",
+      "format": "icu"
+    },
+    "m_e821e8fccce561": " Add modifier",
+    "m_ddb7c9bb87ac18": " Settings",
+    "m_b3462ab4669700": {
+      "message": "Modifiers {v1}",
+      "format": "icu"
+    },
+    "m_6290719711de40": "Show",
+    "m_b6bc5e41f746e2": {
+      "message": " Modifiers on this line {v0}",
+      "format": "icu"
+    },
+    "m_8e14cec529ab32": {
+      "message": "Take {v4} off",
+      "format": "icu"
     }
   },
   "insights": {
@@ -17783,7 +17892,8 @@
     "m_4ecc62f00b105d": "Italic",
     "m_b4d977edd26627": "Text size",
     "m_24a5a5fd84aef4": "Decrease text size",
-    "m_6319e95533b14c": "Increase text size"
+    "m_6319e95533b14c": "Increase text size",
+    "m_eabc76ca73cf97": "Text colour"
   },
   "platform-api": {
     "m_7b2459374254fa": {
@@ -18371,7 +18481,8 @@
     "m_121372231b5699": "Back",
     "m_3742924668fb10": "Close",
     "m_b06faf127e1505": "Setup",
-    "m_db664f55e13784": "Finish this step:"
+    "m_db664f55e13784": "Finish this step:",
+    "m_dd0c616953d455": "&times;"
   },
   "video-editor": {
     "m_6ddc97e52c9c21": "Free",
@@ -19984,7 +20095,7 @@
     "billing_subscription_review_required": "This subscription needs a billing review before it can be changed here.",
     "billing_checkout_pending": "Finish or cancel your pending checkout first.",
     "billing_resume_required": "Resume this subscription before changing its plan.",
-    "billing_storage_too_large": "Your stored media exceeds this plan. Remove files or choose a larger plan before downgrading.",
+    "billing_storage_too_large": "Your stored data exceeds this plan. Remove files or choose a larger plan before downgrading.",
     "billing_currency_mismatch": "Existing subscriptions use another billing currency. Contact support before changing currency.",
     "billing_quote_expired": "Refresh the review before checking out.",
     "billing_checkout_expired": "Review the subscription again to start a new checkout.",
@@ -21245,7 +21356,41 @@
     "lead_setup_denied": "Company settings access is required to set up leads.",
     "payments_setup_denied": "Company settings access is required to set up payments.",
     "report_not_ready": "This report is not ready yet.",
-    "automations_setup_pipeline_missing": "The MVP platform's pipeline is not in the config library."
+    "automations_setup_pipeline_missing": "The MVP platform's pipeline is not in the config library.",
+    "app_diff_to": "Say which commit to show.",
+    "app_read_query": "The read request could not be decoded.",
+    "app_build_denied": "Building apps needs the Build custom apps permission.",
+    "disclosure_name_required": "Type your name to accept.",
+    "app_not_found": "This app does not exist.",
+    "disclosure_required": "Accept the App Studio terms before making an app.",
+    "app_surface_required": "Choose where the app appears.",
+    "app_revision_conflict": "Someone else changed this app. Reload it.",
+    "app_empty": "This app has no files yet.",
+    "app_publish_blocked": "This app cannot be published yet.",
+    "app_thread_not_found": "This conversation was not found.",
+    "app_thread_failed": "The conversation could not be started. Try again.",
+    "app_message_empty": "Say what you would like to build or change.",
+    "app_message_too_long": "That message is too long. Send it in smaller parts.",
+    "assistant_unavailable": "The assistant is not set up on this server.",
+    "app_turn_not_found": "That request was not found.",
+    "app_doc_not_found": "That document does not exist.",
+    "kit_unknown": "That kit version does not exist.",
+    "app_not_published": "This app is not available.",
+    "app_storage_full": "This app's storage is full.",
+    "app_not_built": "This app does not build yet.",
+    "app_bundle_changed": "This build has been replaced. Load the app again.",
+    "app_package_changed": "This package's files do not match its fingerprint.",
+    "app_permission_unknown": "This app does not declare that permission.",
+    "app_permission_unused": "None of this app's operations use that permission.",
+    "app_grant_exceeds_own": "You can only give a permission you hold yourself.",
+    "app_grant_no_deny": "A platform permission cannot be taken away inside an app. Remove the entry to return to the person's own access.",
+    "app_grant_subject": "That person or role is not valid.",
+    "app_key_not_found": "That key was not found or is already revoked.",
+    "invalid_app_key": "This App Studio access key is not valid, has expired, was revoked, or its owner can no longer build apps.",
+    "app_commit_not_found": "That point in the app's history does not exist.",
+    "app_commit_empty": "A save needs at least one file.",
+    "app_head_moved": "The app changed since you read it. Read the files again and reapply your change.",
+    "publication_app_grant_required": "A custom app request needs its app grant."
   },
   "notifications": {
     "document_greeting": {
@@ -23112,5 +23257,130 @@
     "m_7e784f9b5540ab": "error",
     "m_549ccd0e27a3d4": "Yes",
     "m_2f0222913078f4": "No"
+  },
+  "app-host": {
+    "m_19c26fa692ea35": "That request is too large.",
+    "m_1456e6a4bc0a1e": "That read has too many conditions. Ask for less at once.",
+    "m_dfdc1e592b4972": "Projects cannot be opened from here.",
+    "m_6e12da4bc19d2a": "Contacts cannot be opened from here.",
+    "m_7ec386ec92e5c0": "This app has not declared \"media\": true in app.json.",
+    "m_3c121738123192": "That picture id is not valid.",
+    "m_9ec7d3e64763a7": "That picture is not available.",
+    "m_e3aedea8277e25": "Only pictures can be shown.",
+    "m_673bc24fbd56f2": {
+      "message": "The app kit does not know \"{v0}\".",
+      "format": "icu"
+    },
+    "m_85dc066fc590b9": "This app is asking for too much at once.",
+    "m_4a8fae5d86a251": "timeout"
+  },
+  "app-studio": {
+    "m_afff48796c3165": "Preview",
+    "m_357a58f2b3675d": "Files",
+    "m_3fe33cd11f8a29": "History",
+    "m_5bd0f9ffc3867a": "Console",
+    "m_aa817c98b65c06": "Publish",
+    "m_d05d9d6311a993": "Access",
+    "m_7d461dc7d355cc": "Settings",
+    "m_3a2c49fc82680e": "Leave without saving your edit?",
+    "m_0bf4824fc9cc8b": "Unsaved edit",
+    "m_0651167fb6415a": "Contact id",
+    "m_c98533ad557b0a": "Contact to open it on",
+    "m_286f235cc79de7": "Reload",
+    "m_c1febf98044684": "Open the development version where it lives in FirstMate",
+    "m_617321f03ed72f": "Choose a project to open it on",
+    "m_ac23922478ad0a": "The development version is now showing in FirstMate for you. It says so at the top, with a button to go back.",
+    "m_b4e54589824dc5": "success",
+    "m_de2b8df92b2dfe": "Add a picture",
+    "m_0c1a25cf3f5688": "Delete this file",
+    "m_39b192d8eac13f": {
+      "message": "Edit {v0}",
+      "format": "icu"
+    },
+    "m_77fbc7dfe658bc": {
+      "message": "{v0}: edit by hand",
+      "format": "icu"
+    },
+    "m_47bbabb50774cf": "Saved.",
+    "m_7e784f9b5540ab": "error",
+    "m_2788c25160c8a8": "Where should the new file go? For example src/views/board.js or styles/board.css.",
+    "m_8a36cc23ce4b03": "New file",
+    "m_9371f2f363c714": "Pictures can be up to 600 KB. Make it smaller and try again.",
+    "m_d2d7f64709de55": {
+      "message": "Added. Use it with fm.asset(\"{v0}\").",
+      "format": "icu"
+    },
+    "m_43d376ab885e62": {
+      "message": "Delete {v0}? You can get it back from History.",
+      "format": "icu"
+    },
+    "m_12731d2196e2ee": "Delete file",
+    "m_0533f32577df31": {
+      "message": "Put every file back the way it was at \"{v0}\"? This is saved as a new point in history, so you can undo it the same way.",
+      "format": "icu"
+    },
+    "m_4873debf27f207": "Restore this version",
+    "m_d95e4509c4d319": "Restored.",
+    "m_80dff1ef74c218": "What changed in this version (optional)",
+    "m_68c22c140ee651": "Notes for this version",
+    "m_fe79bdeeebda16": {
+      "message": "Version {v0} is live.",
+      "format": "icu"
+    },
+    "m_31bc966e4504ad": "The permission someone needs for this part",
+    "m_266788aba15764": {
+      "message": "Make version {v0} the one everyone runs again? It is published as a new version; your development files do not change.",
+      "format": "icu"
+    },
+    "m_d78bbea2bbcdd7": "Go back to this version",
+    "m_d3dcf97a055b92": "Take this app down? It disappears for everyone except people who build apps. You can publish it again at any time.",
+    "m_8c533bdf7df406": "Take it down",
+    "m_f1e113020bc7af": "The app is no longer published.",
+    "m_1a0e04672e39f3": "Person or role",
+    "m_1fcb7a26ee0089": "Who",
+    "m_e134287c19ac38": "On or off",
+    "m_4756ebd0a7323b": "App name",
+    "m_426344d86809b6": "What the app does",
+    "m_c923b45a0d4c82": "Archive this app? It is taken away from everyone until someone restores it.",
+    "m_5546a92389e386": "Archive",
+    "m_a4f3d8a7d64392": "Copied.",
+    "m_a861bf39400e1a": "Copy it by hand: select the text.",
+    "m_2003c56591d978": "Revoke this key? The agent using it stops at its next request.",
+    "m_357bd354702084": "Revoke key",
+    "m_8ea3593df29f35": "Name this key so you know which agent it is for.",
+    "m_cbfe42e88491ce": "New access key",
+    "m_f1586a53cd5e9e": "App Studio",
+    "m_295c7a3bd8c421": "Dialog",
+    "m_3742924668fb10": "Close",
+    "m_4cad7b3b8e1372": "Global app",
+    "m_200131262770e4": "Project view",
+    "m_14edeaaa62be18": "Contact view",
+    "m_141c3f69e7f80c": "Tray",
+    "m_f7b979e096039c": "Before you build",
+    "m_f1cab6ba27a10b": "Type your full name",
+    "m_2d2dbe7ed3c8d7": "Your full name",
+    "m_d0a2b370d7ba93": "New app",
+    "m_7eee5e8bf59e93": "Crew punch list",
+    "m_ecede89b48bab5": "A list on every project where the crew ticks off what is left before we call it done, with a photo for each item.",
+    "m_d584c8078e8c55": "The app was imported. Check it, then publish it when you are ready.",
+    "m_3c8606c2bf453f": "Hide conversations",
+    "m_84e4d3109d655d": "New conversation",
+    "m_a87c079dd57c2d": "Describe what to build or change",
+    "m_31bff04148f1fd": "Message the assistant",
+    "m_ada0cd6c0d11fc": "Model",
+    "m_c23a056552a09f": "Send",
+    "m_ee81752261cfa1": "Conversations",
+    "m_a151b65da51bfd": "All apps",
+    "m_ead6d3b487e677": "More",
+    "m_e32e6dab52dcf9": "Rename",
+    "m_4fc60207629a44": "Delete",
+    "m_4cd5e2d9c65130": "Conversation",
+    "m_d884269f6fa799": "Name this conversation",
+    "m_1a79999583ca0b": "Delete this conversation? The files it changed stay as they are.",
+    "m_1ed3e4b78a6353": "Delete conversation",
+    "m_6e4b0902558edd": "See what changed",
+    "m_63cc3ad1acca49": "Put the files back the way they were before this request? Later changes are undone too. Nothing is lost: you can restore any version from History.",
+    "m_2cc9af4aad2773": "Undo these changes",
+    "m_f8073aad713cf9": "The files are back the way they were."
   }
 }

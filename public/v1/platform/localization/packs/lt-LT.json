@@ -2570,7 +2570,11 @@
     "m_6c9ffb3d517f10": "Pastaba išsaugota",
     "m_3b44027b035a28": "Projekto pastaba įtraukta į istoriją.",
     "m_eba695c553b0b3": "Nepavyko įkelti",
-    "m_8373af9614b53c": "Nepavyko įrašyti garso pastabos"
+    "m_8373af9614b53c": "Nepavyko įrašyti garso pastabos",
+    "m_125c945f2583c5": {
+      "message": "{v0} pristatymas",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Gyvenamasis",
@@ -4312,7 +4316,11 @@
     "m_e3f33bfdf56cf1": "Tikrinamas prieinamumas…",
     "m_f40ba07aaa433a": "Prieinamumas nepatikrintas",
     "m_a7c91be49bc6e0": "Įranga turi būti grąžinta po priskyrimo.",
-    "m_a47e2e5f42303b": "Projekto tvarkaraštis"
+    "m_a47e2e5f42303b": "Projekto tvarkaraštis",
+    "m_125c945f2583c5": {
+      "message": "{v0} pristatymas",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Pastaba:",
@@ -5398,7 +5406,11 @@
     "m_d957e47b7fba31": "Uždaryti planuojamų projektų sąrašą",
     "m_59ae500cc30197": "Suvestinė nepasiekiama",
     "m_4249990706c50e": "Planavimas",
-    "m_b06faf127e1505": "Sąranka"
+    "m_b06faf127e1505": "Sąranka",
+    "m_125c945f2583c5": {
+      "message": "{v0} pristatymas",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Įkeliama jūsų darbų lenta…",

@@ -2570,7 +2570,11 @@
     "m_6c9ffb3d517f10": "Notiz gespeichert",
     "m_3b44027b035a28": "Projektnotiz zum Verlauf hinzugefügt.",
     "m_eba695c553b0b3": "Upload fehlgeschlagen",
-    "m_8373af9614b53c": "Audionotiz fehlgeschlagen"
+    "m_8373af9614b53c": "Audionotiz fehlgeschlagen",
+    "m_125c945f2583c5": {
+      "message": "{v0} Lieferung",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Wohngebäude",
@@ -4312,7 +4316,11 @@
     "m_e3f33bfdf56cf1": "Verfügbarkeit wird geprüft …",
     "m_f40ba07aaa433a": "Verfügbarkeit nicht verfügbar",
     "m_a7c91be49bc6e0": "Die Ausrüstung muss nach der Zuweisung wieder freigegeben werden.",
-    "m_a47e2e5f42303b": "Projektzeitplan"
+    "m_a47e2e5f42303b": "Projektzeitplan",
+    "m_125c945f2583c5": {
+      "message": "{v0} Lieferung",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Hinweis:",
@@ -5398,7 +5406,11 @@
     "m_d957e47b7fba31": "Projektliste zum Einplanen schließen",
     "m_59ae500cc30197": "Dashboard nicht verfügbar",
     "m_4249990706c50e": "Terminplanung",
-    "m_b06faf127e1505": "Einrichtung"
+    "m_b06faf127e1505": "Einrichtung",
+    "m_125c945f2583c5": {
+      "message": "{v0} Lieferung",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Arbeitsplantafel wird geladen …",

@@ -2570,7 +2570,11 @@
     "m_6c9ffb3d517f10": "Muistiinpano tallennettu",
     "m_3b44027b035a28": "Projektimuistiinpano lisättiin historiaan.",
     "m_eba695c553b0b3": "Lataus epäonnistui",
-    "m_8373af9614b53c": "Äänimuistiinpanon luominen epäonnistui"
+    "m_8373af9614b53c": "Äänimuistiinpanon luominen epäonnistui",
+    "m_125c945f2583c5": {
+      "message": "{v0} toimitus",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Asuinrakennus",
@@ -4312,7 +4316,11 @@
     "m_e3f33bfdf56cf1": "Tarkistetaan saatavuutta…",
     "m_f40ba07aaa433a": "Saatavuus ei ole käytettävissä",
     "m_a7c91be49bc6e0": "Kalusto on vapautettava sen määrittämisen jälkeen.",
-    "m_a47e2e5f42303b": "Projektin aikataulu"
+    "m_a47e2e5f42303b": "Projektin aikataulu",
+    "m_125c945f2583c5": {
+      "message": "{v0} toimitus",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Huomautus:",
@@ -5398,7 +5406,11 @@
     "m_d957e47b7fba31": "Sulje aikataulutettavat projektit",
     "m_59ae500cc30197": "Koontinäyttö ei ole käytettävissä",
     "m_4249990706c50e": "Aikataulutus",
-    "m_b06faf127e1505": "Asetukset"
+    "m_b06faf127e1505": "Asetukset",
+    "m_125c945f2583c5": {
+      "message": "{v0} toimitus",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Ladataan työtauluasi…",

@@ -2458,7 +2458,11 @@
     "m_6c9ffb3d517f10": "Note enregistrée",
     "m_3b44027b035a28": "La note a été ajoutée à l’historique du projet.",
     "m_eba695c553b0b3": "Échec du téléversement",
-    "m_8373af9614b53c": "Échec de la note audio"
+    "m_8373af9614b53c": "Échec de la note audio",
+    "m_125c945f2583c5": {
+      "message": "Livraison : {v0}",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Résidentiel",
@@ -4168,7 +4172,11 @@
     "m_e3f33bfdf56cf1": "Vérification des disponibilités…",
     "m_f40ba07aaa433a": "Disponibilités indisponibles",
     "m_a7c91be49bc6e0": "L’équipement doit être libéré après son affectation.",
-    "m_a47e2e5f42303b": "Calendrier du projet"
+    "m_a47e2e5f42303b": "Calendrier du projet",
+    "m_125c945f2583c5": {
+      "message": "Livraison : {v0}",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Remarque :",
@@ -5217,7 +5225,11 @@
     "m_d957e47b7fba31": "Fermer la liste des projets à planifier",
     "m_59ae500cc30197": "Tableau de bord indisponible",
     "m_4249990706c50e": "Planification",
-    "m_b06faf127e1505": "Configuration"
+    "m_b06faf127e1505": "Configuration",
+    "m_125c945f2583c5": {
+      "message": "Livraison : {v0}",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Chargement de votre tableau…",

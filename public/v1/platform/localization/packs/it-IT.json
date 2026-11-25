@@ -2490,7 +2490,11 @@
     "m_6c9ffb3d517f10": "Nota salvata",
     "m_3b44027b035a28": "Nota del progetto aggiunta alla cronologia.",
     "m_eba695c553b0b3": "Caricamento non riuscito",
-    "m_8373af9614b53c": "Registrazione audio non riuscita"
+    "m_8373af9614b53c": "Registrazione audio non riuscita",
+    "m_125c945f2583c5": {
+      "message": "Consegna: {v0}",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residenziale",
@@ -4140,7 +4144,11 @@
     "m_e3f33bfdf56cf1": "Verifica della disponibilità…",
     "m_f40ba07aaa433a": "Disponibilità non disponibile",
     "m_a7c91be49bc6e0": "L'attrezzatura deve essere restituita dopo l'assegnazione.",
-    "m_a47e2e5f42303b": "Calendario del progetto"
+    "m_a47e2e5f42303b": "Calendario del progetto",
+    "m_125c945f2583c5": {
+      "message": "Consegna: {v0}",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Nota:",
@@ -5186,7 +5194,11 @@
     "m_d957e47b7fba31": "Chiudi i progetti da pianificare",
     "m_59ae500cc30197": "Dashboard non disponibile",
     "m_4249990706c50e": "Pianificazione",
-    "m_b06faf127e1505": "Configurazione"
+    "m_b06faf127e1505": "Configurazione",
+    "m_125c945f2583c5": {
+      "message": "Consegna: {v0}",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Caricamento della bacheca…",
