@@ -515,6 +515,8 @@
 
   const REGISTER = { portal_tab: registerTab, project_view: registerProjectView, contact_view: registerContactView, tray: registerTray };
   let registering = null, registeredFor = '';
+  const loadedAt = Date.now();
+  let landedOn = (() => { try { const tab = new URLSearchParams(location.search).get('tab') || ''; return /^custom_capp_[a-z0-9]{12}$/.test(tab) ? tab : ''; } catch (_) { return ''; } })();
   /** Read the person's apps and add, replace or remove them here. Safe to call again whenever something may have changed. */
   function registerApps() {
     if (registering) return registering;
@@ -537,6 +539,15 @@
           try { registered.set(id, { off: REGISTER[surface.kind](app, surface), key }); changed = true; } catch (error) { console.warn(`Custom app ${id} could not be added.`, error); }
         }
         if (changed) { try { Portal.tabs?.renderTabs?.(); } catch (_) {} root.dispatchEvent(new CustomEvent('fm:custom-apps:updated', { detail: { ids: [...registered.keys()] } })); }
+        // A link straight to a custom app (or a refresh on one) was read by the portal before the app was here, so it
+        // fell back to the home app. Once, and only just after the page loads, go where the address asked.
+        if (landedOn && Date.now() - loadedAt < 15000) {
+          const wantedTab = landedOn; landedOn = '';
+          const here = new URLSearchParams(location.search).get('tab');
+          if (here !== wantedTab && [...wanted.values()].some(({ app, surface }) => surface.kind === 'portal_tab' && `custom_${app.id}` === wantedTab)) {
+            try { if (Portal.navigation?.navigate) Portal.navigation.navigate({ tab: wantedTab }, { source: 'custom-app-link', ownedKeys: ['tab'] }); else Portal.tabs?.activateTab?.(wantedTab); } catch (_) {}
+          }
+        }
       } catch (_) {
         // Offline with nothing saved, or signed out: there is nothing to add.
       }
