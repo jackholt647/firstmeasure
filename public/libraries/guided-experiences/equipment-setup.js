@@ -37,13 +37,13 @@ const css = `
 .gxe-group h3{margin:0;font-size:11.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:#667085}
 /* The kinds, compact (GP-258): an icon and a name, the hint in its tooltip, as many columns as the sheet takes. Only
    the name's span is laid out here: the icon and the tick are spans with rules of their own. */
-.gxe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:8px}
+.gxe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:8px}
 .gxe-cellk{position:relative;display:flex;min-width:0}
 .gxe-tile{position:relative;flex:1 1 auto;display:flex;align-items:center;gap:10px;min-width:0;min-height:56px;padding:8px 38px 8px 8px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;font:inherit;text-align:left;color:#101828;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .2s,transform .15s}
 .gxe-tile:hover{border-color:#c4c9d2;transform:translateY(-1px)}
 .gxe-tile:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .gxe-tile>span:not(.gxe-icon):not(.gxe-tick){display:block;min-width:0}
-.gxe-tile strong{display:block;font-size:13.5px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.gxe-tile strong{display:block;font-size:13.5px;font-weight:700;line-height:1.25;overflow-wrap:break-word}
 .gxe-tile .gxe-icon{width:38px;height:38px;border-radius:11px;font-size:16px}
 .gxe-tile[aria-pressed=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 1px var(--primary,#d93025)}
 .gxe-tick{position:absolute;top:calc(50% - 11px);right:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;box-sizing:border-box;transition:background .15s,border-color .15s}

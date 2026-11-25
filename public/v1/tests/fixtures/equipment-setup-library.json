@@ -358,25 +358,6 @@
                 ]
               },
               {
-                "id": "magnetic_sweeper",
-                "group": "site",
-                "label": {
-                  "key": "gx_eqs_kind_magnetic_sweeper",
-                  "text": "Magnetic sweepers"
-                },
-                "hint": {
-                  "key": "gx_eqs_kind_magnetic_sweeper_hint",
-                  "text": "Pick up nails from the yard and driveway."
-                },
-                "icon": "fa-magnet",
-                "kind": "tool",
-                "category": "tools",
-                "industries": [
-                  "roofing",
-                  "exteriors"
-                ]
-              },
-              {
                 "id": "aerial_lift",
                 "group": "site",
                 "label": {
