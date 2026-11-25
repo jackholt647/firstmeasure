@@ -218,6 +218,10 @@
       @container mts (max-width:820px){.mts-body:not(.no-agent):not(.agent-collapsed){grid-template-columns:minmax(0,1fr) 280px}.mts-tab{padding:0 10px}.mts-suppliers{padding:12px;gap:12px}}
       @media(max-width:760px){.mts-overlay{padding:0}.mts-modal{border-radius:0}.mts-head h2{display:none}.mts-tabs{margin-left:0}.mts-tab span,.mts-agent-toggle span{display:none}.mts-body{grid-template-columns:minmax(0,1fr) 0}.mts-body:not(.agent-collapsed):not(.no-agent){grid-template-columns:0 minmax(0,1fr)}.mts-body:not(.agent-collapsed):not(.no-agent) .mts-panes{visibility:hidden}.mts-agent{border-left:0}.mts-cat{grid-template-columns:38px minmax(0,1fr) 34px}.mts-cat-sources{grid-column:2 / -1;justify-content:flex-start}}
       @media(prefers-reduced-motion:reduce){.mts-overlay,.mts-modal,.mts-ink,.mts-tab,.mts-body{transition:none!important}.mts-pane.is-entering,.mts-cat{animation:none!important}}
+      /* A setup with its own agent playing in the shown sub-tab (the price book setup, GP-230): one agent, the setup's. */
+      .mts-body:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]){grid-template-columns:minmax(0,1fr) 0!important}
+      .mts-body:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]) .mts-agent{visibility:hidden;border-left:0}
+      .mts-body:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]) .mts-panes{visibility:visible}
     `;
     document.head.append(style);
   }
