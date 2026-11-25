@@ -874,3 +874,17 @@ the published list in the organization's cached capability state.
 
 **Why it can wait.** Nothing is read at all while the switch is off, and the staleness only ever delays a change that
 a person made on purpose seconds earlier; nothing is granted by it that was not granted before.
+
+## Photo search scans an organization's vectors
+
+**Today.** A photo search (`nearest` in `public/v1/media-search/store.ts`, GP-260) compares the words with every
+indexed photo of the organization, or of one project, exactly: a B-tree on `(organization_id, project_id)` picks the
+rows and pgvector computes each distance. A project has tens to hundreds of photos (under a millisecond); an
+organization with 100,000 photos is a scan of about 150 MB of `halfvec(768)` rows, tens of milliseconds.
+
+**Where the change goes.** An HNSW index on `embedding` (`halfvec_cosine_ops`) used for organization-wide searches
+with pgvector's iterative scans (`hnsw.iterative_scan`), keeping the exact scan for a project. It returns nearly but
+not exactly the same nearest photos, so it needs a recall check against the exact answer before it replaces it.
+
+**Why it can wait.** No organization has more than a few hundred indexed photos yet, search is never asked for
+anything wider than one organization, and the exact answer is the reference an index would be checked against.

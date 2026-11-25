@@ -186,6 +186,30 @@
     return '';
   }
   function orgId(){ return cleanText(APP.userOrgId || APP.orgId || window.__APP?.userOrgId || window.__APP?.orgId); }
+  // Search by what is in a photo (v1/media-search): once typing pauses, the server answers which photos of the
+  // organization (or of one project) show the words; they match alongside the text match. Where photo search
+  // cannot run the answer is empty and only the text match is used.
+  function photoContentSearch(holder, query, projectId, onChange){
+    const text = cleanText(query).toLowerCase();
+    holder.contentMatch ||= { query:'', ids:new Map() };
+    clearTimeout(holder.contentMatchTimer);
+    if (text.length < 2 || typeof window.PlatformAPI?.search?.photos !== 'function' || !orgId()) {
+      if (holder.contentMatch.ids.size) { holder.contentMatch = { query:'', ids:new Map() }; onChange(); }
+      return;
+    }
+    if (holder.contentMatch.query === text) return;
+    holder.contentMatchTimer = setTimeout(async () => {
+      const answer = await window.PlatformAPI.search.photos(orgId(), { query:text, projectId, limit:100 }).catch(() => null);
+      if (cleanText(holder.query).toLowerCase() !== text) return;
+      holder.contentMatch = { query:text, ids:new Map((answer?.available ? answer.results : []).map((result) => [cleanText(result.media_id), result.score])) };
+      if (holder.contentMatch.ids.size) onChange();
+    }, 350);
+  }
+  function photoContentMatches(holder, query, item){
+    const match = holder.contentMatch;
+    if (!match?.ids.size || match.query !== query) return false;
+    return match.ids.has(cleanText(item.photo?.media_id)) || match.ids.has(mediaRouteId(item.photo));
+  }
   function photoIdentity(photo = {}){
     return cleanText(photo.media_id || photo.id || photo.src || photo.thumb);
   }
@@ -1678,7 +1702,7 @@
     // Unpaired photos lead the list (their group is at the top), so selection and the viewer reach them too.
     const unassigned = visibleUnassigned();
     if (!query) return [...unassigned, ...modeItems];
-    return [...unassigned, ...modeItems.filter((item) => item.search.includes(query) || itemTags(item).some((tag) => tag.toLowerCase().includes(query.replace(/^#/, ''))))];
+    return [...unassigned, ...modeItems.filter((item) => item.search.includes(query) || itemTags(item).some((tag) => tag.toLowerCase().includes(query.replace(/^#/, ''))) || photoContentMatches(state, query, item))];
   }
   function selectedItems(){
     const selected = state.selected || new Set();
@@ -4576,6 +4600,7 @@
       state.query = event.target.value || '';
       state.visible = PAGE_SIZE;
       renderDynamic();
+      photoContentSearch(state, state.query, '', renderDynamic);
     });
     rootEl.querySelector('[data-photo-feed-upload]')?.addEventListener('click', () => {
       if (typeof state.onUpload === 'function') state.onUpload();
@@ -5364,7 +5389,7 @@
         .filter((item) => options.trashMode ? isPhotoTrashed(item.photo) : !isPhotoTrashed(item.photo))
         .filter((item) => !local.visibleTags.size || itemTags(item).some((tag) => local.visibleTags.has(normalizeMediaTags([tag])[0])));
       if (!query) return pinnedFirst(modeItems);
-      return pinnedFirst(modeItems.filter((item) => item.search.includes(query) || itemTags(item).some((tag) => tag.toLowerCase().includes(query.replace(/^#/, '')))));
+      return pinnedFirst(modeItems.filter((item) => item.search.includes(query) || itemTags(item).some((tag) => tag.toLowerCase().includes(query.replace(/^#/, ''))) || photoContentMatches(local, query, item)));
     };
     // options.groupByDay: true (default) splits the gallery into day sections;
     // false, or a function of the density returning false, shows one section.
@@ -5997,6 +6022,8 @@
       panel.querySelector('input[type="search"]')?.addEventListener('input', (event) => {
         local.query = event.target.value || '';
         renderBody();
+        // A project's Photos tab (routeScope 'project') also finds its photos by what is in them.
+        if (cleanText(options.routeScope) === 'project' && cleanText(project.id)) photoContentSearch(local, local.query, cleanText(project.id), renderBody);
       });
       panel.querySelectorAll('.pf-density [data-density]').forEach((btn) => btn.addEventListener('click', () => {
         local.density = btn.dataset.density || 'comfortable';

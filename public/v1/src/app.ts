@@ -16,6 +16,7 @@ import { registerCrmAppApi } from "../crm/api.js";
 import { registerGuidedExperiencesApi } from "../guided-experiences/api.js";
 import { registerConfigLibraryApi } from "../config-library/api.js";
 import { registerRoutingApi } from "../routing/api.js";
+import { registerMediaSearchApi } from "../media-search/routes.js";
 import { registerPublicLinksApi } from "../public-links/api.js";
 import { registerPayrollApi } from "../payroll/api.js";
 import { registerMessagingApi } from "../messaging/api.js";
@@ -254,6 +255,7 @@ export async function buildApp() {
   void app.register(registerMessagingApi, { prefix: "/v1/messaging" });
   void app.register(registerPayrollApi, { prefix: "/v1/payroll" });
   void app.register(registerRoutingApi, { prefix: "/v1/platform" });
+  void app.register(registerMediaSearchApi, { prefix: "/v1/platform" });
   void app.register(registerScopesApi, { prefix: "/v1/scopes" });
   void app.register(registerCrmAppApi, { prefix: "/v1/crm" });
   void app.register(registerGuidedExperiencesApi, { prefix: "/v1/guided-experiences" });

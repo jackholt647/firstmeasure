@@ -570,6 +570,19 @@
         throw error;
       });
     },
+    // Photos found by what is in them, across the organization or in one project (v1/media-search/routes.ts).
+    // Answers { available:false } where photo search cannot run; callers then keep their text match.
+    photos(orgId, options = {}){
+      const params = new URLSearchParams();
+      params.set('q', cleanText(options.q || options.query));
+      const projectId = cleanText(options.projectId || options.project_id);
+      if (projectId) params.set('project_id', projectId);
+      const limit = Number(options.limit || 0);
+      if (Number.isFinite(limit) && limit > 0) params.set('limit', String(Math.floor(limit)));
+      return request(orgPath(orgId, `/media/search?${params.toString()}`), {
+        ...(options.signal ? { signal: options.signal } : {})
+      });
+    },
     // The result types and sources the global search offers this person (platform/search/result-types.ts).
     types(orgId, options = {}){
       const branchId = cleanText(options.branchId || options.branch_id);

@@ -1254,6 +1254,21 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return rows.join('');
   }
 
+  function ensureSearchPhotoStyles(){
+    if (document.getElementById('ptbSearchPhotoStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'ptbSearchPhotoStyles';
+    style.textContent = `
+      .ptb-search-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:8px 10px 10px;border-bottom:1px solid #eaecf0}
+      .ptb-search-item.ptb-search-photo{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;padding:0;border-radius:10px;overflow:hidden;background:#f2f4f7}
+      .ptb-search-item.ptb-search-photo img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#eaecf0}
+      .ptb-search-item.ptb-search-photo span{padding:0 6px 6px;font-size:11px;font-weight:700;color:#475467;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .ptb-search-item.ptb-search-photo:hover,.ptb-search-item.ptb-search-photo:focus-visible{background:#eaecf0}
+      .mobile-platform-search .ptb-search-photos{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px 12px}
+    `;
+    document.head.appendChild(style);
+  }
+
   function ensureSearchOfferStyles(){
     if (document.getElementById('ptbSearchOfferStyles')) return;
     const style = document.createElement('style');
@@ -1428,7 +1443,19 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     const query = cleanText(input?.value);
     const offerCreate = !!query && enabledSearchTypes.has('project')
       && !results.some((result) => cleanText(result.type || 'project') === 'project');
-    const html = results.map((result, index) => {
+    // Photos found by what is in them lead the list as a strip of thumbnails (FirstMateArtifactSearch.searchPhotos).
+    const photos = results.filter((result) => cleanText(result.type) === 'photo');
+    if (photos.length) ensureSearchPhotoStyles();
+    const photoHtml = photos.length ? `<div class="ptb-search-photos" role="group" aria-label="${escapeHtml(resultLabel('photo'))}">${photos.map((result, index) => {
+      const key = `photo:${result.id || index}`;
+      searchResultCache.set(key, result);
+      const label = [result.title, result.subtitle].filter(Boolean).join(' · ');
+      return `<button type="button" class="ptb-search-item ptb-search-photo" data-search-result="${escapeHtml(key)}" aria-label="${escapeHtml(label)}">
+          <img src="${escapeHtml(result.raw?.thumb_url || '')}" alt="" loading="lazy" decoding="async">
+          <span>${escapeHtml(result.subtitle || result.title)}</span>
+        </button>`;
+    }).join('')}</div>` : '';
+    const html = photoHtml + results.filter((result) => cleanText(result.type) !== 'photo').map((result, index) => {
       const requestedType = cleanText(result.type);
       const type = window.FirstMateArtifactSearch?.type?.(requestedType) ? requestedType : 'project';
       const key = `${type}:${result.id || index}`;
@@ -1521,7 +1548,20 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     }
     const artifactResults = await artifactPromise;
     if (sequence !== searchSequence) return;
-    renderSearchResults(input, box, [...platformResults, ...artifactResults]);
+    const textResults = [...platformResults, ...artifactResults];
+    renderSearchResults(input, box, textResults);
+    // Photos come from a server search of what is in them: asked once typing pauses, added when they arrive.
+    if (enabledSearchTypes.has('photo') && offered('photo') && window.FirstMateArtifactSearch?.searchPhotos) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (sequence !== searchSequence) return;
+      const photos = await window.FirstMateArtifactSearch.searchPhotos(query, {
+        orgId:orgId(), ...(searchRequest ? { signal: searchRequest.signal } : {})
+      }).catch(() => []);
+      if (sequence !== searchSequence || !photos.length) return;
+      const focused = box.contains(document.activeElement) ? document.activeElement?.dataset?.searchResult : '';
+      renderSearchResults(input, box, [...photos, ...textResults]);
+      if (focused) box.querySelector(`[data-search-result="${CSS.escape(focused)}"]`)?.focus();
+    }
   }
 
   function activeNotificationHtml(item){
