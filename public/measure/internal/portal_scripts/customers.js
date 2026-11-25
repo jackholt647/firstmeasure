@@ -1668,9 +1668,7 @@
       e.preventDefault();
       const lo = Math.min(lastClickedIndex, idx);
       const hi = Math.max(lastClickedIndex, idx);
-      if (!(e.ctrlKey || e.metaKey)) {
-        selectedIds.clear();
-      }
+      // Adds to the selection: earlier picks outside the range stay (GP-240)
       for (let i = lo; i <= hi; i++){
         const org = visibleOrgsList[i];
         if (org) selectedIds.add(org.id);
