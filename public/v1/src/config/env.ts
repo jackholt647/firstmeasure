@@ -278,6 +278,11 @@ export const env = {
   openaiAssistantAgentModel: process.env.OPENAI_ASSISTANT_AGENT_MODEL ?? "gpt-6-luna",
   openaiAssistantAgentEffort: process.env.OPENAI_ASSISTANT_AGENT_EFFORT ?? "medium",
   openaiAssistantAgentTimeoutMs: readNumber("OPENAI_ASSISTANT_AGENT_TIMEOUT_MS", 150_000),
+  // App Studio's coding assistant (docs/architecture/app-studio.md). The models a person can pick, as "id" or
+  // "id=Label" separated by commas; the first is the default.
+  appStudioModels: process.env.APP_STUDIO_MODELS ?? "gpt-6.1-terra=GPT-6.1 Terra,gpt-6.2-sol=GPT-6.2 Sol,gpt-5.3-codex=GPT-5.3 Codex,gpt-6.1-sol=GPT-6.1 Sol,gpt-6-luna=GPT-6 Luna (fast)",
+  appStudioAgentEffort: process.env.APP_STUDIO_AGENT_EFFORT ?? "medium",
+  appStudioAgentTimeoutMs: readNumber("APP_STUDIO_AGENT_TIMEOUT_MS", 240_000),
   // The document designer agent (workflow/template/document copilot) mirrors
   // the assistant defaults; it emits whole definitions so it gets a generous
   // output budget via its loop config rather than a different model.

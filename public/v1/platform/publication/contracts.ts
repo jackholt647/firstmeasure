@@ -3,7 +3,8 @@ import type { DepartmentResource } from '../../workforce/department-access.js';
 
 /** Public, serializable contracts. Domain objects and credentials never cross this boundary. */
 export type JsonSchema = Record<string, unknown>;
-export type ExecutionKind = "api" | "work" | "agent" | "module";
+/** `app` is an organization's custom app acting for the person viewing it (docs/architecture/app-studio.md). */
+export type ExecutionKind = "api" | "work" | "agent" | "module" | "app";
 export type Effect = "read" | "compute" | "write" | "external";
 export type TargetScope = "global" | "organization" | "project";
 export type TargetRef = {
@@ -35,7 +36,12 @@ export type PublicationContext = {
   executionDepth?: number;
   /** Created only by trusted server code; never deserialize this from an HTTP/code payload. */
   system?: SystemGrant;
+  /** A custom app's declared operations. Created only by `appPublicationContext`; it narrows `auth`, never widens it. */
+  app?: AppGrant;
 };
+
+/** What a custom app may ask for: the published operations its manifest declares, for one organization. */
+export type AppGrant = Readonly<{ appId: string; organizationId: string; operations: readonly string[] }>;
 
 export type AccessPolicy = {
   scopes: readonly TargetScope[];

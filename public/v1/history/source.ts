@@ -41,5 +41,6 @@ export function currentChangeSource(userId = ""): ChangeSource {
 
 /** How a published action's caller is recorded. */
 export function changeKindForExecution(kind: string): ChangeKind {
-  return kind === "agent" ? "agent" : kind === "work" ? "automation" : kind === "module" ? "module" : "person";
+  // A custom app is an organization's own code acting for a person: recorded as a module, with the app named as the tool.
+  return kind === "agent" ? "agent" : kind === "work" ? "automation" : kind === "module" || kind === "app" ? "module" : "person";
 }

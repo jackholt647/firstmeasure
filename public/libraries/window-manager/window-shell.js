@@ -276,7 +276,9 @@
         divider.onpointerup=divider.onpointercancel=divider.onlostpointercapture=()=>{divider.onpointermove=null;};container.append(divider);dividers.push(divider);
       });onChange?.(current.map(p=>p.tab));root.dispatchEvent(new Event('resize'));
     }
-    return {apply,available:()=>definitions.map(d=>d.tab),get state(){return current.map(p=>({...p}));}};
+    // A view registered after the window was built (an organization's own app) joins the same set, hidden until chosen.
+    function add(item){if(!item?.tab||!item.element||definitions.some(d=>d.tab===item.tab))return false;item.element.classList.add('fm-shell-pane');item.element.hidden=true;container.append(item.element);definitions.push(item);return true;}
+    return {apply,add,available:()=>definitions.map(d=>d.tab),get state(){return current.map(p=>({...p}));}};
   }
   // Optional tray declarations use trusted application renderers, never raw HTML
   // from an open request. Each entity owns its context and access checks.

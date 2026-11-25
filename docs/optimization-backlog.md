@@ -845,3 +845,32 @@ store, artifact catalog, call recordings, payroll exports, document history) and
 sum media in SQL instead of loading documents.
 
 **Why it can wait.** Organizations hold thousands of media records at most today; the sums are single indexed queries.
+
+## App Studio: a build is kept whole in its row, and a turn lives in one process
+
+**Today.** `app_studio_builds` and `app_studio_versions` keep a build's script, stylesheet and pictures as one JSON
+text per row (up to 4 MB), and the gateway reads the whole version to answer a request (kept in memory for the 300
+most recent). `app_studio_previews` keeps each screenshot as base64 text, 24 per app. An assistant turn runs in the
+web process that started it: a restart ends it, and Stop reaches only a turn on the same process. Every tool call the
+assistant makes is also kept as an action receipt with its whole result (file contents included).
+
+**Where the change goes.** Put bundles and screenshots in object storage keyed by hash and keep only the manifest and
+requirements in the row; run turns as leased jobs on the platform worker, with stop as a flag the job checks; give
+read-only assistant tools a way to skip the receipt.
+
+**Why it can wait.** Apps are small and few per organization, the version cache covers the hot path, and a lost turn
+only loses work not yet saved (every edit is a commit as it happens).
+
+## App Studio: the organization's published apps are read on sign-in paths
+
+**Today.** With the App Studio switch on, building a person's access (`buildAuthContext`) asks for the organization's
+published apps: one query, cached per process for 15 seconds (`publishedApps` in `app-studio/apps.ts`). A request
+that needs a published version's permission check also rebuilds the publisher's and each giver's access, cached for
+30 seconds (`currentAuthOf` in `app-studio/permissions.ts`). Caches are per process, so a publish or a revoked
+permission can take that long to reach another web node.
+
+**Where the change goes.** Invalidate both caches from the realtime events App Studio already publishes, and keep
+the published list in the organization's cached capability state.
+
+**Why it can wait.** Nothing is read at all while the switch is off, and the staleness only ever delays a change that
+a person made on purpose seconds earlier; nothing is granted by it that was not granted before.

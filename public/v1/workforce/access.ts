@@ -8,7 +8,7 @@ import { availableOfferedApps, effectiveCapabilities } from '../platform/capabil
 import { libraryData } from '../config-library/library.js';
 import type { AppWelcome } from '../config-library/kinds/app_welcome.js';
 import { placeholderWelcome } from '../platform/app-experience/offers.js';
-import { appDefinitions, canonicalAppId, type AppDefinition, type AppSurface } from "../platform/app-experience/registry.js";
+import { appDefinitions, canonicalAppId, organizationAppDefinitions, type AppDefinition, type AppSurface } from "../platform/app-experience/registry.js";
 import { deviceTypeIds, isDeviceTypeId, type DeviceId } from "../platform/app-experience/devices.js";
 import { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS } from "./permission-keys.js";
 
@@ -894,8 +894,8 @@ export function appEnabledForOrganization(app: Pick<AppDefinition, "capabilities
 }
 
 /** The apps an organization has switched on, in registry order. */
-export function organizationAppCatalog(effectiveByKey: Record<string, unknown>, options: { surface?: AppSurface } = {}) {
-  return appDefinitions()
+export function organizationAppCatalog(effectiveByKey: Record<string, unknown>, options: { surface?: AppSurface; extraApps?: readonly AppDefinition[] } = {}) {
+  return [...appDefinitions(), ...(options.extraApps || [])]
     .filter((app) => appEnabledForOrganization(app, effectiveByKey))
     .filter((app) => !options.surface || app.surface === options.surface);
 }
@@ -915,13 +915,15 @@ export function resolveAppEntitlements(input: {
   membership?: MembershipAppLayer[];
   overrides?: Record<string, AppSetting>;
   permissions?: PermissionMap;
+  /** The organization's own apps (App Studio), resolved through the same layers as the platform's. */
+  extraApps?: readonly AppDefinition[];
 }): EffectiveAppEntitlement[] {
   const roles = (input.roles || []).filter((role) => role.status === "active");
   const membership = input.membership || [];
   const overrides = input.overrides || {};
   const permissions = input.permissions || {};
   const offered = new Set(input.offeredAppIds || []);
-  return appDefinitions().filter(app => appEnabledForOrganization(app, input.effectiveByKey) || offered.has(app.id)).map((app): EffectiveAppEntitlement => {
+  return [...appDefinitions(), ...(input.extraApps || [])].filter(app => appEnabledForOrganization(app, input.effectiveByKey) || offered.has(app.id)).map((app): EffectiveAppEntitlement => {
     const visible: Record<DeviceId, boolean> = {};
     const deviceSources: Record<DeviceId, AppSettingSource> = {};
     const roleSettings = roles.flatMap((role) => {
@@ -1026,7 +1028,7 @@ export function resolveAppEntitlements(input: {
 export async function resolveAccessProfile(
   orgIdValue: string,
   userDataValue: unknown,
-  options: { effectiveByKey?: Record<string, unknown>; offeredAppIds?: readonly string[] } = {}
+  options: { effectiveByKey?: Record<string, unknown>; offeredAppIds?: readonly string[]; extraApps?: readonly AppDefinition[] } = {}
 ): Promise<ResolvedAccessProfile> {
   const orgId = (await ensureAccessDefaults(orgIdValue));
   const user = unwrappedUserData(userDataValue);
@@ -1060,6 +1062,7 @@ export async function resolveAccessProfile(
   const effectiveByKey = options.effectiveByKey || (await effectiveCapabilities(orgId, cleanText(user.id || user.user_id) || undefined)).effectiveByKey;
   const entitlements = resolveAppEntitlements({
     effectiveByKey,
+    extraApps: options.extraApps || await organizationAppDefinitions(orgId, effectiveByKey),
     offeredAppIds: options.offeredAppIds || await availableOfferedApps(orgId, cleanText(user.id || user.user_id) || undefined),
     roles: [...roles, ...scopedRoles.filter((role) => !roles.includes(role))],
     membership,

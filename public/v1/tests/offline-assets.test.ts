@@ -103,7 +103,10 @@ test("the manifest lists this checkout's browser files with their hashes, and no
   // What is left out.
   const none = (label: string, test: (name: string) => boolean) => assert.deepEqual(names.filter(test), [], label);
   none("PHP", (name) => name.endsWith(".php"));
-  none("Markdown and notes", (name) => /\.(md|txt|map|html|eot)$/.test(name) || /\/LICENSE/.test(name));
+  // One HTML file is kept on purpose: the frame an organization's own app starts from (docs/architecture/app-studio.md).
+  none("Markdown and notes", (name) => (/\.(md|txt|map|html|eot)$/.test(name) && !/^\/app-kit\/v\d+\/shell\.html$/.test(name)) || /\/LICENSE/.test(name));
+  assert.ok(names.includes("/app-kit/v1/shell.html") && names.includes("/app-kit/v1/kit.js") && names.includes("/app-kit/v1/kit.css") && names.includes("/app-kit/v1/kit.json"), "the app kit is kept, so a custom app opens offline");
+  assert.equal(names.some((name) => name.startsWith("/app-kit/") && name.includes("/docs/")), false, "the kit's documents are for models, not for the device");
   none("the measure editor", (name) => name.startsWith("/measure/"));
   none("marketing pages and samples", (name) => /^\/portal\/(landing\/(?!shared\/)|marketing\/|samples\/)/.test(name));
   none("call background effects", (name) => name.startsWith("/libraries/calls-runtime/effects/"));

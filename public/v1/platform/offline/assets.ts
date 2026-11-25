@@ -33,7 +33,9 @@ export const ASSET_RULES = {
     "/fonts.css",
     "/fonts/**",
     "/images/**",
-    "/favicon.ico"
+    "/favicon.ico",
+    // What an organization's own apps run on (docs/architecture/app-studio.md): the frame shell, kit script and styles.
+    "/app-kit/**"
   ],
   exclude: [
     { match: "**/*.php", reason: "Server pages. A person's shell is saved by the service worker, not listed here." },
@@ -41,7 +43,7 @@ export const ASSET_RULES = {
     { match: "**/*.txt", reason: "Licences and notes." },
     { match: "**/LICENSE*", reason: "Licences." },
     { match: "**/*.map", reason: "Source maps." },
-    { match: "**/*.html", reason: "Development previews and embed pages; no portal page needs one offline." },
+    { match: "**/*.html", except: "/app-kit/**", reason: "Development previews and embed pages; no portal page needs one offline. The app kit's frame shell is the exception: a custom app starts from it." },
     { match: "**/*.eot", reason: "A font format no supported browser asks for." },
     { match: "**/package.json", reason: "Build files." },
     { match: "**/package-lock.json", reason: "Build files." },

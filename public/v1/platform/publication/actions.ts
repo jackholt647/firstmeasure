@@ -77,7 +77,8 @@ export async function authorizeAction(ctx: PublicationContext, ref: ActionRef): 
   if (ref.action.startsWith('external.')) await (await import('../../integrations/publication.js')).loadConnectionPublications(ctx.organizationId);
   const def = definitions.get(`${ref.action}@${ref.version || latest.get(ref.action)}`);
   if (!def) throw notFound("action_not_found", "The requested action version is unavailable.");
-  if (!def.executionKinds.includes(ctx.executionKind)) throw forbidden("action_execution_kind_denied", "This action is unavailable in this runtime.");
+  // A custom app runs what the person could run through the API, and nothing that is agent-, work- or module-only.
+  if (!def.executionKinds.includes(ctx.executionKind === "app" ? "api" : ctx.executionKind)) throw forbidden("action_execution_kind_denied", "This action is unavailable in this runtime.");
   if (ctx.mode !== "command" && (def.effect === "write" || def.effect === "external")) throw forbidden("action_effect_denied", "Evaluation cannot perform actions with side effects.");
   await authorizePublication(ctx, ref.target, def.policy, def.id);
   return describe(def);
@@ -120,7 +121,7 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
   }
   try {
     // What the action changes is recorded as its caller's: a person, an agent, an automation or a module (project history).
-    const value = jsonClone((await withChangeSource({ kind: changeKindForExecution(ctx.executionKind), action: def.id, invocation_id: receiptId, ...(ctx.auth?.userId ? { user_id: ctx.auth.userId } : {}) }, async () => def.execute(ctx, ref.target, clean as Record<string, unknown>, { receiptId, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) }))) ?? null);
+    const value = jsonClone((await withChangeSource({ kind: changeKindForExecution(ctx.executionKind), action: def.id, invocation_id: receiptId, ...(ctx.auth?.userId ? { user_id: ctx.auth.userId } : {}), ...(ctx.app ? { tool: `app:${ctx.app.appId}` } : {}) }, async () => def.execute(ctx, ref.target, clean as Record<string, unknown>, { receiptId, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) }))) ?? null);
     validateJson(def.outputSchema, value, "action output");
     if (store) await store.prepare("UPDATE publication_action_receipts SET state='succeeded',result_json=?,updated_at=? WHERE id=?").run(JSON.stringify(value), new Date().toISOString(), receiptId);
     return { value, receipt: { id: receiptId, status: "succeeded" as const, replayed: false, action: def.id, version: def.version, implementation: def.implementation } };

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- FirstMate app kit v1: the document every custom app runs in (docs/architecture/app-studio.md, "The frame").
+     It is loaded in a sandboxed frame with no origin of its own. This policy is the second lock: no network of any
+     kind, no outside scripts, styles, fonts or pictures, no forms that post, no frames. Everything the app needs is
+     handed over the one message port its host gives it. This file is frozen with the kit version. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>FirstMate app</title>
+<style>
+/* Nothing here may style what the kit styles: rules outside a cascade layer would win over the kit's. */
+#fm-boot{position:fixed;inset:0;display:grid;place-items:center}
+#fm-boot i{width:22px;height:22px;border-radius:50%;border:2px solid rgba(16,24,40,.14);border-top-color:rgba(16,24,40,.5);animation:fm-boot .8s linear infinite}
+@keyframes fm-boot{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#fm-boot i{animation-duration:2.4s}}
+</style>
+</head>
+<body>
+<div id="fm-boot" aria-hidden="true"><i></i></div>
+<div id="fm-app"></div>
+<script>
+(function () {
+  'use strict';
+  var started = false;
+  function style(text, id) {
+    if (!text) return;
+    var node = document.createElement('style');
+    node.id = id;
+    node.textContent = text;
+    document.head.appendChild(node);
+  }
+  function script(text, id) {
+    if (!text) return;
+    var node = document.createElement('script');
+    node.id = id;
+    node.textContent = text;
+    document.head.appendChild(node);
+  }
+  function onMessage(event) {
+    // Only the page that owns this frame can start it, and only once.
+    if (started || event.source !== window.parent || !event.data || event.data.fm !== 'init' || !event.ports || !event.ports[0]) return;
+    started = true;
+    window.removeEventListener('message', onMessage);
+    var port = event.ports[0];
+    port.onmessage = function (message) {
+      var data = message.data || {};
+      if (data.t !== 'boot') return;
+      port.onmessage = null;
+      try {
+        style(data.kitCss, 'fm-kit-style');
+        style(data.iconCss, 'fm-icon-style');
+        style(data.appCss, 'fm-app-style');
+        self.__fmBoot = { port: port, context: data.context || {}, assets: data.assets || {}, fonts: data.fonts || [], entry: data.entry || '' };
+        script(data.kitJs, 'fm-kit-script');
+        if (!self.__fmKit) throw new Error('The app kit did not load.');
+        self.__fmKit.prepare();
+        script(data.appJs, 'fm-app-script');
+        self.__fmKit.start();
+      } catch (error) {
+        try { port.postMessage({ t: 'fatal', message: String(error && error.message || error) }); } catch (_) {}
+      }
+    };
+    port.postMessage({ t: 'ready', kit: 1 });
+  }
+  window.addEventListener('message', onMessage);
+})();
+</script>
+</body>
+</html>

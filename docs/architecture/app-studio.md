@@ -1,0 +1,217 @@
+# App Studio: an organization's own apps
+
+Built 2026-11-24. App Studio lets an organization write and run its own apps inside FirstMate: real code, kept in a
+small repository per app, written mostly by an AI coding assistant, and shown beside FirstMate's own apps. This is the
+implementation guide. Read it before changing anything under `public/v1/app-studio/`, `public/libraries/app-host/`,
+`public/libraries/apps/app-studio/` or `public/app-kit/`.
+
+The organization switch is `apps.studio` (off unless an organization turns it on; it needs expanded access). The
+permissions are `build_custom_apps` (make and change apps, run their development versions) and `manage_custom_apps`
+(publish, choose who has an app, give its permissions).
+
+## The rules everything else follows
+
+1. **An app only ever acts as the person using it.** Never as whoever wrote or published it. Their permissions decide
+   every read and action, exactly as in the rest of FirstMate.
+2. **An app can only ask for what it declared.** Its manifest lists every published data export and action it uses;
+   anything else is refused before any permission is looked at.
+3. **Nobody publishes what they could not do themselves.** Publishing is refused for every declared operation the
+   publisher could not use. A published version stops answering for an operation its publisher can no longer use,
+   until someone who can publishes it again.
+4. **Extra access is given, never implied.** A person can be given one of the permissions an app needs *in that app
+   only*, by someone who holds it. It is off until given and lasts only while the giver still holds it.
+5. **The gate is outside the app.** App code runs where it has no session, no storage and no network, so nothing in
+   it can reach around the gate. The checks are on the server and in FirstMate's own page, never in app code.
+6. **People decide what agents cannot.** Publishing, who has an app, and giving permissions are human actions. No
+   assistant or outside agent has a tool for them.
+
+## The pieces
+
+| Piece | Where | What it is |
+|---|---|---|
+| Contracts | `app-studio/contracts.ts` | The manifest (`app.json`), paths, limits, the terms. |
+| Store | `app-studio/storage.ts` | One SQL store, `app_studio`, every table keyed by organization first. |
+| Repository | `app-studio/repository.ts` | Blobs, commits (each holds its whole tree), diff, restore. |
+| Build | `app-studio/bundle.ts` | Files to one script, one stylesheet and pictures. Never runs app code. |
+| Apps and versions | `app-studio/apps.ts` | Create, publish, take down; published apps as App experience definitions. |
+| Permissions | `app-studio/permissions.ts` | What a manifest needs, the publisher check, per-app grants. |
+| Gateway | `app-studio/gateway.ts` | Answers a running app, as the signed-in person. |
+| Frame, kit | `public/app-kit/v1/` | The sandboxed document, the SDK (`fm`), UI builders (`ui`), styles, and the documents models read. |
+| Host | `public/libraries/app-host/app-host.js` | Runs a frame in the portal and relays its requests; adds custom apps to menus, windows and the top bar. |
+| Studio | `public/libraries/apps/app-studio/` | The desktop app where apps are built. |
+| Assistant | `app-studio/assistant.ts`, `tools.ts` | A coding agent on the shared runtime; one tool set for it and for outside agents. |
+| Outside agents | `app-studio/remote.ts` | Per-app access keys, plain HTTP and MCP. |
+| Preview | `app-studio/preview.ts` | Runs the development version in headless Chrome on the server. |
+| Routes | `app-studio/api.ts`, `extensions.ts` | `/v1/app-studio`. |
+
+## The frame
+
+A custom app is other people's code, so it never runs in the portal page. `app-host.js` creates an
+`<iframe sandbox="allow-scripts">`: with no `allow-same-origin` the document has no origin, so it has no cookies, no
+storage, no service worker and no way into the page around it. Its document is the kit's `shell.html`, whose policy
+allows no network of any kind (`default-src 'none'`, `connect-src 'none'`, no outside scripts, styles, fonts,
+pictures or frames, no forms, no `eval`). Both locks hold on their own; `tests/app-host-browser.test.ts` has a
+hostile app try every way out in real Chrome and asserts that no request leaves.
+
+The frame gets one `MessagePort`, handed over when it loads. The host sends the kit, the app's built code and the
+context over it; after that every `fm.*` call is a message on that port. The host passes data requests to the gateway
+with the app id it mounted (the frame cannot name another) and does the page's own work itself (FirstMate's toasts
+and dialogs, opening a project or contact, handing a permitted picture in as a blob). A message that did not come
+over the port does nothing. The host runs at most 8 requests at a time per frame and queues 200.
+
+Fonts are handed in as bytes and registered with `FontFace`, so the frame needs no font address. Icons are Font
+Awesome 6.0.0's stylesheet with its `@font-face` rules removed.
+
+**The content host.** `1m8usercontent.com` was registered on 2026-11-24 (Cloudflare DNS) to serve the frame's
+document from a separate site as a second layer: `GET /v1/app-studio/frame/v<N>/shell.html` answers with the same
+policy as headers, including `sandbox`. The host library does not use it yet: it loads the shell as `srcdoc`, which
+works offline and needs no second origin. Switching a frame's `src` to the content host is a change in
+`app-host.js` only. Before that, the content host needs a server block that serves nothing but that path, and a
+certificate. Production pointing is a separate decision.
+
+## The kit
+
+`public/app-kit/v<N>/` is what apps run on: `shell.html`, `kit.js` (the SDK and UI builders), `kit.css` (tokens and
+components), `kit.json` (fonts and icons) and `docs/`. An app names the kit version it was written against
+(`"kit": "1"`) and keeps getting exactly those files, so changing FirstMate's own libraries never changes a custom
+app. `public/app-kit/versions.json` lists the versions; a **frozen** version carries the hash of every file and
+`tests/app-kit.test.mjs` fails if one changes. To change the kit, copy the folder to the next number and edit the
+copy. `node tools/app-kit/freeze.mjs <N>` freezes a version. Version 1 is a draft until it is frozen: freeze it
+before any customer's app depends on it.
+
+Styles are enforced by the cascade, not by trust. `kit.css` declares `@layer app, kit;` and puts its rules in `kit`;
+the build wraps an app's stylesheets in `@layer app`. A later layer wins, so an app can style its own classes but
+cannot restyle a kit component. The build also refuses `@import`, `@font-face`, `font-family`, `!important` (which
+would reverse the layer order), `@layer`, redefining a `--fm-` token, and any `url()` that is not one of the app's
+own pictures. The organization's colours are set on the document by the kit from what the host sends.
+
+The kit's copy (a few words such as "Loading") is English only and frozen with the version.
+
+## The repository and the build
+
+An app's files are content-addressed blobs (per organization: a hash from one organization never reads another's
+file) and a line of commits. Each commit holds its whole tree, so any commit can be read, built or restored without
+walking history. Nothing is rewritten: restoring is a new commit whose tree is an earlier one. A save names the head
+it saw (`expected_head`) and is refused if someone else saved first. Every change by the assistant or an outside
+agent is its own commit, tagged with the conversation and turn, which is what "Undo these changes" restores to.
+
+`buildApp` compiles each script on its own (TypeScript's `transpileModule`, to CommonJS) and links modules by path.
+An import is the kit (`"firstmate"`), one of the app's own files, or a build error: there are no packages and no
+addresses. It never executes app code. Errors carry the file and line, mapped back through the compiler's source
+map. A build is a pure function of the files, so it is cached by commit. `typescript` is a runtime dependency for
+this reason.
+
+A **version** is a commit's build, frozen with its manifest and what it requires. Publishing again from an earlier
+commit is how an app goes back; versions are never edited.
+
+## Permissions
+
+`manifestRequirements` turns a manifest into the operations it declares and the permission keys those need.
+
+- **Publishing** (`publishApp`): the build must pass; every declared operation must exist, be open to apps and be
+  usable by the publisher (`publisherIssues`). Some actions are closed to every app whoever publishes
+  (`BLOCKED_ACTIONS`: setup and sandbox seeding, adding people, connecting accounts, refunds, agent tools).
+- **A call** (`gateway.ts`, `operationContext`): the person has the app (App experience) or is building it; the
+  operation is declared by the running version; for a published version its publisher could still use it today; then
+  the publication layer is asked with `appPublicationContext`.
+- **The publication layer** (`platform/publication/context.ts`): `ExecutionKind` gains `app`. A context of that kind
+  must carry an app grant issued by `appPublicationContext` (it cannot be built from JSON) and `authorizePublication`
+  refuses any operation the grant does not list, then applies every ordinary check as the person. An app runs the
+  actions a person can run through the API and nothing that is agent-, work- or module-only. What an app changes is
+  recorded in history as a module, with the app named as the tool.
+- **Grants in one app** (`setGrant`, `viewerGrants`, `authForOperation`): a row gives a platform permission to a
+  person or a role in one app. It can only be made by someone who holds the permission and `manage_custom_apps`, only
+  for a permission one of the app's operations needs, and it counts only while that giver still holds both. For a
+  call, the person's authority is widened by the granted keys *that operation* needs and they lack, for that call
+  only. An organization outside expanded access never gets anything added.
+- **The app's own permissions**: switches a manifest declares, given the same way, read with
+  `fm.permissions.has(key)`. They are enforced by app code, so they shape behaviour and never guard FirstMate's data.
+
+The organization is always the session's; a request that names one is refused.
+
+## App experience
+
+Published apps join App experience per organization through `registerOrganizationAppSource`
+(`platform/app-experience/registry.ts`). They are not in `appDefinitions()`, which stays the platform's own apps,
+the same for everyone and pinned by tests. Each place an app appears is one definition with an id no platform app
+can have, `custom.<app id>.<tab|project|contact|tray>`, resolved through the same layers as any app (default, roles,
+groups and departments, the person). `tray` is a new surface. An app's `visibility` (`everyone` or `selected`) is its
+`default_visible`. Nothing is read unless the switch is on, and the list is cached for 15 seconds per organization.
+
+In the browser, `app-host.js` asks `GET runtime/apps` for the person's apps and registers each place: a portal tab
+(apps menu, pinnable to the left column, marked Custom), a project view, a contact view
+(`Portal.modules.contacts.registerView`, added for this) and a top bar tray. It asks again when a publish or
+take-down is announced.
+
+## Live refresh, development and published versions
+
+Saving changes the **development version** (the newest commit). Only people with `build_custom_apps` can run it, as
+themselves; it has its own `fm.storage`. Everyone else runs the **published version**.
+
+App Studio tells pages what changed as platform events on the one stream (ids only, never code or data):
+`app-studio.app.<id>.head`, `.published`, `.console`, and `app-studio.turn.<thread>` to the person who started a
+turn. A development frame reloads itself when the head moves; a published frame offers "A new version is ready" and
+never reloads by itself. A builder can open the development version where the app lives ("Open in FirstMate"): it
+says so at the top, with a way back.
+
+## The assistant and outside agents
+
+The assistant is the agent `app_studio` on the shared runtime (`agents/runtime.ts`), with no platform tools. Its
+tools (`app-studio/tools.ts`) read and change one app's files, check the build, search and describe the published
+catalog, read real data and dry-run actions through the gateway on the development channel, render a server preview,
+and read history. A turn runs in the background and reports its steps as events; a conversation is an agent thread
+whose subject is the app. The model is chosen per conversation from `APP_STUDIO_MODELS` (first is the default).
+
+The shared runtime gained four small things for this, all optional for other agents: `model(run)`,
+`loop.maxToolCalls`, `onProgress`, a `signal` on a turn, and pictures a tool returns for the model to look at
+(`model_images`).
+
+An **outside agent** uses the same tools with an access key (`fmak_…`) a builder made for one app: plain HTTP at
+`/v1/app-studio/remote` and MCP at `/v1/app-studio/remote/mcp`. A key is its creator, on that app, as they are now:
+revoking it or taking away their access stops the agent at its next call. Only its hash is stored. Its changes are
+commits named for the key.
+
+A **preview** (`preview.ts`) loads the real host library, kit and frame in headless Chrome; the page around them is a
+stand-in whose requests are answered in-process as the person the run is for. Reads are real; every action and
+stored value is a dry run. It returns a picture, the words on screen, what the app asked for, console lines and the
+result of scripted steps.
+
+## What models are told
+
+Models never see FirstMate's source. They get:
+
+- **The kit's documents** (`public/app-kit/v1/docs/`: guide, sdk, ui, style, data, examples), frozen with the kit and
+  written for models. `tests/app-host-browser.test.ts` fails if they miss or misname a kit function;
+  `tests/app-studio.test.ts` builds every example against today's catalog.
+- **The catalog, live.** `find_operations` and `describe_operation` read the publication registries at call time, so
+  what a model is told about data and actions is always what is published now, with nothing to keep in step.
+
+## Packages
+
+`package.ts` exports an app as one JSON document: its details and the files of one commit, with a digest. No grants,
+stored data, keys, conversations or history. Importing makes a new, unpublished app whose people review and publish
+it under their own permissions. This is the unit a marketplace would list; nothing else about a marketplace is built.
+
+## Offline
+
+The kit's files are in the offline set (`/app-kit/**`), and what the runtime reads are GETs, which the service
+worker keeps like any other read. So an app a person has opened opens again offline, with the reads it made before.
+Actions and `fm.storage` writes need a connection and fail with `offline`: there is no offline contract for an
+app's writes. This path has not been exercised end to end on a device.
+
+## Not built, and known limits
+
+- The content host is registered but not serving, and frames do not use it (above).
+- Offline writes from apps; app-side code that runs on the server; a marketplace; billing; connecting a person's own
+  model subscription.
+- Kit version 1 is not frozen yet.
+- App Studio's own page copy is plain English, not in the language catalogs.
+- A turn runs in the web process that started it: a restart ends it (the conversation says so), and Stop only
+  reaches a turn on the same process. See the [optimization backlog](../optimization-backlog.md) for this and the other shortcuts.
+
+## Tests
+
+`tests/app-studio.test.ts` (the permission rules through the real routes, the build, the repository, the example
+apps), `tests/app-host-browser.test.ts` (the sandbox, live refresh, the documents), `tests/app-studio-browser.test.ts`
+(the Studio end to end with a scripted model, and an outside agent over MCP), `tests/app-studio-stress.test.ts`
+(many callers at once) and, at the repository root, `tests/app-kit.test.mjs` (frozen versions, the shell's policy).

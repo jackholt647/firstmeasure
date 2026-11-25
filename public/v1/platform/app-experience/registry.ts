@@ -15,7 +15,8 @@
 import { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS } from "../../workforce/permission-keys.js";
 import { deviceTypeIds, type DeviceId } from "./devices.js";
 
-export type AppSurface = "portal_tab" | "project_modal" | "contact_modal";
+/** `tray` is a panel opened from the top bar. Only an organization's own apps (App Studio) use it today. */
+export type AppSurface = "portal_tab" | "project_modal" | "contact_modal" | "tray";
 export type JsonObject = Record<string, unknown>;
 
 /** A setting of an app that is not a permission, such as whether Today shows a time clock. */
@@ -129,6 +130,8 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.equipment", "Equipment", "fa-truck-pickup", 57, { terminology_key: "equipment.portal_tab", description: "Equipment, its use and its upkeep.", capabilities: ["apps.equipment"] }),
   tab("portal.training", "Training", "fa-graduation-cap", 58, { terminology_key: "training.portal_tab", description: "Courses assigned to you.", capabilities: ["apps.training"] }),
   tab("portal.training_studio", "Training Studio", "fa-chalkboard-user", 59, { terminology_key: "training.studio_portal_tab", description: "Build and assign training courses.", capabilities: ["training.studio"], devices: DESKTOP_ONLY }),
+  // docs/architecture/app-studio.md. Building needs the Build custom apps permission, which the app checks itself.
+  tab("portal.app_studio", "App Studio", "fa-cubes", 61, { description: "Build and publish your organization's own apps with an AI coding assistant.", capabilities: ["apps.studio"], devices: DESKTOP_ONLY }),
   tab("portal.pricebook", "Pricebook", "fa-book", 61, { terminology_key: "pricebook.pricebook", description: "The organization price book, full screen. It is also in Settings.", capabilities: ["platform.pricebook"] }),
   // Every automation by pipeline and stage, one big settings page (GP-72: a placeholder for now). In More apps, not
   // pinned to the left column (its manifest placement); Checklist settings' "See Advanced Controls" opens it.
@@ -251,6 +254,21 @@ export function appIds() {
 /** The apps the apps overlay may list: portal tabs that do not say `launcher: false`. */
 export function launcherAppIds() {
   return APP_SOURCE.filter((entry) => entry.surface === "portal_tab" && entry.launcher !== false).map((entry) => entry.id);
+}
+
+/**
+ * Apps an organization made for itself (docs/architecture/app-studio.md). They are not in `appDefinitions()`: that list
+ * is the platform's own apps, the same for everyone and pinned by tests. A custom app's id starts with `custom.` and it
+ * resolves through the same layers (default, roles, groups and departments, the person) once it is merged in.
+ */
+export type OrganizationAppSource = (organizationId: string, effectiveByKey: Record<string, unknown>) => Promise<AppDefinition[]>;
+let organizationAppSource: OrganizationAppSource | null = null;
+export function registerOrganizationAppSource(source: OrganizationAppSource | null) { organizationAppSource = source; }
+export const CUSTOM_APP_PREFIX = "custom.";
+export async function organizationAppDefinitions(organizationId: string, effectiveByKey: Record<string, unknown>): Promise<AppDefinition[]> {
+  if (!organizationAppSource || !organizationId) return [];
+  // A custom app can never take a platform app's id, and a failure to load them never breaks sign-in.
+  try { return (await organizationAppSource(organizationId, effectiveByKey)).filter((app) => app.id.startsWith(CUSTOM_APP_PREFIX)); } catch { return []; }
 }
 
 export function canonicalAppId(value: unknown) {
