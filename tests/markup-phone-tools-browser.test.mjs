@@ -237,3 +237,48 @@ test('the phone viewer shows Edit video on screen without moving the video', asy
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-259: the More sheet's Crop / Rotate / Adjust open the photo editor at once; Save bakes a quarter turn, the crop and
+// the colours into a new JPEG beside the original and moves the photo's markup onto it.
+test('the photo editor crops, turns and adjusts, then saves an edited copy with the markup moved', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await viewerPage(browser);
+    await page.evaluate(() => {
+      window.__uploads = []; window.__saves = [];
+      window.__APP = { userOrgId: 'org_1' };
+      window.PlatformAPI = { media: {
+        saveMarkup: async (org, id, layer, data) => { window.__saves.push({ id, items: data.items }); return { ok: true }; },
+        getMarkup: async () => ({ layer: { data: { items: [{ id: 'a', type: 'arrow', x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.4, color: '#f00', size: 2 }] } } }),
+        upload: async (org, file) => { const bitmap = await createImageBitmap(file); window.__uploads.push({ type: file.type, width: bitmap.width, height: bitmap.height }); return { media: { id: 'media_new' } }; },
+        referenceFromUpload: (upload) => ({ media_id: upload.media.id, src: '/full/9', thumb: '/thumb/9' })
+      } };
+      window.__viewer = window.FirstMateMarkup.openPhotoViewer({ photos: [{ id: 'p0', media_id: 'media_0', src: '/full/0', thumb: '/thumb/0', mime_type: 'image/jpeg', media_type: 'image' }], index: 0 });
+    });
+    await page.waitForFunction(() => window.__viewer.markup?.items?.length === 1);
+    await page.locator('.fm-photo-modal [data-markup-toggle]').first().tap();
+    await page.locator('[data-markup-more-toggle]').first().tap();
+    await page.locator('[data-markup-photo-edit-tool="rotate"]').tap();
+    await page.waitForSelector('.fm-pe[data-tool="rotate"]');
+    await page.locator('[data-pe-rotate="1"]').tap();
+    await page.waitForFunction(() => { const c = document.querySelector('.fm-pe canvas'); return c && c.height > c.width; });
+    await page.locator('[data-pe-tab="crop"]').tap();
+    await page.locator('[data-pe-ratio="square"]').tap();
+    await page.locator('[data-pe-tab="adjust"]').tap();
+    await page.locator('[data-pe-adjust="saturation"]').tap();
+    await page.locator('[data-pe-range]').evaluate((range) => { range.value = '-100'; range.dispatchEvent(new Event('input', { bubbles: true })); });
+    assert.equal(await page.textContent('[data-pe-value="saturation"]'), '-100');
+    await page.locator('[data-pe-save]').tap();
+    await page.waitForFunction(() => window.__uploads.length === 1 && window.__saves.some((save) => save.id === 'media_new'));
+    const [upload] = await page.evaluate(() => window.__uploads);
+    assert.equal(upload.type, 'image/jpeg');
+    assert.equal(upload.width, upload.height, 'a square crop');
+    assert.ok(upload.width >= 590 && upload.width <= 600, `the short side of an 800x600 photo: ${upload.width}`);
+    const moved = (await page.evaluate(() => window.__saves.find((save) => save.id === 'media_new'))).items[0];
+    assert.ok(moved.x1 > 0.5, `the arrow turned with the photo: ${JSON.stringify(moved)}`);
+    // The pure helpers: a quarter turn maps the top-left corner to the top-right.
+    const turned = await page.evaluate(() => window.FirstMateMarkup.transformMarkupItems([{ type: 'arrow', x1: 0, y1: 0, x2: 0.5, y2: 0.5 }], 1));
+    assert.deepEqual([turned[0].x1, turned[0].y1], [1, 0]);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

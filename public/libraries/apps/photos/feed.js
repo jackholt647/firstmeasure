@@ -2370,6 +2370,23 @@
     if (!variants || typeof variants !== 'object') return null;
     return Array.isArray(variants) ? variants.map(String) : Object.keys(variants);
   }
+  // GP-259: a photo whose markup the server drew into its thumbnails (`thumb_<size>_markup`) shows them, so the markup
+  // reads as part of the picture in every gallery, not only right after it was saved on this page.
+  function storedMarkupRevision(photo){
+    if (!photo?.media_id || isVideoMedia(photo)) return '';
+    const names = photoVariantNames(photo) || [];
+    const revision = cleanText(photo.markup_thumbnail?.revision);
+    if (!revision && !names.some((name) => /^thumb_\d+_markup$/.test(name))) return '';
+    return revision || cleanText(photo.updated_at) || '1';
+  }
+  function hasMarkupThumb(photo){
+    if (!photo?.media_id) return false;
+    if (!markupThumbnailRevisions.has(photo.media_id)) {
+      const revision = storedMarkupRevision(photo);
+      if (revision) markupThumbnailRevisions.set(photo.media_id, revision);
+    }
+    return markupThumbnailRevisions.has(photo.media_id);
+  }
   // Thumbnail sizes (longest side) the server rendered for a photo. Thumbnails are only made for large images;
   // a photo that lists none has none. Without a list, the media settings' default sizes (a size an image lacks is
   // served from its original); a video without a list only ever had the 320 one asked for.
@@ -2382,7 +2399,7 @@
   function photoThumb(item, size = 320){
     const sizes = photoThumbSizes(item.photo);
     const width = sizes.find((entry) => entry >= size) || sizes[sizes.length - 1] || 320;
-    if (item.photo?.media_id && !isVideoMedia(item.photo) && markupThumbnailRevisions.has(item.photo.media_id) && window.PlatformAPI?.media?.markupThumbnailUrl) {
+    if (item.photo?.media_id && !isVideoMedia(item.photo) && hasMarkupThumb(item.photo) && window.PlatformAPI?.media?.markupThumbnailUrl) {
       return window.PlatformAPI.media.markupThumbnailUrl(orgId(), item.photo.media_id, width, markupThumbnailRevisions.get(item.photo.media_id) || '');
     }
     if (photoVariantNames(item.photo) && !sizes.length) return photoOriginal(item);
@@ -2400,7 +2417,7 @@
     const largest = sizes[sizes.length - 1] || 0;
     const fits = sizes.find((size) => size >= needed * 0.85) || (largest >= needed * 0.75 ? largest : 0);
     const names = photoVariantNames(photo);
-    if (fits || !sizes.length || !names || isVideoMedia(photo) || markupThumbnailRevisions.has(photo.media_id) || navigator.onLine === false) {
+    if (fits || !sizes.length || !names || isVideoMedia(photo) || hasMarkupThumb(photo) || navigator.onLine === false) {
       return { src:photoThumb(item, fits || needed), px:fits || largest || Infinity };
     }
     const display = names.find((name) => /^display_\d+$/.test(name));
@@ -3129,6 +3146,10 @@
     if (entries.length === 1 && isSatelliteMedia(entries[0].media || entries[0].mediaItem?.photo)) return feedText('feed_media_satellite_added','Satellite image added');
     return feedText('feed_media_added_auto','{media} added',{media:uploadCountLabel(entries)}).replace(/^./,(c)=>c.toUpperCase());
   }
+  // GP-259: photos taken with the app's camera were taken, not uploaded.
+  function takenWithCamera(entries = []){
+    return entries.length > 0 && entries.every((entry) => objectValue(objectValue(entry.media || entry.mediaItem?.photo).metadata).capture === 'camera');
+  }
   function uploadCountLabel(entries){
     const videos=entries.filter((entry)=>isVideoMedia(entry.media)).length;
     const photos=entries.length-videos;
@@ -3215,7 +3236,7 @@
     }
     const author=postAuthor(post),photos=post.entries.filter((entry)=>entry.kind==='media');
     const action=photos.length
-      ? (author.system ? mediaAddedText(photos) : `${author.name} uploaded ${uploadCountLabel(photos)}`)
+      ? (author.system ? mediaAddedText(photos) : `${author.name} ${takenWithCamera(photos) ? 'took' : 'uploaded'} ${uploadCountLabel(photos)}`)
       : post.kind==='note' ? `${author.name} added a note:`
       : post.kind==='activity' ? feedActivitySummary(post.event)
       : post.pairedEvent && !['media.uploaded','document.ingested','receipt.uploaded'].includes(cleanText(post.pairedEvent.type)) ? feedActivitySummary(post.pairedEvent)
@@ -3321,7 +3342,7 @@
     const amount=doc ? firstText(doc.total_formatted,doc.amount_formatted,doc.contract_value,doc.total,doc.amount) : firstText(activityPayload(post.event || {}).amount_formatted,activityPayload(post.event || {}).amount);
     const amountCents=Number(doc?.total_cents ?? doc?.amount_cents ?? activityPayload(post.event || {}).amount_cents);
     const money=Number.isFinite(amountCents)?new Intl.NumberFormat(undefined,{style:'currency',currency:doc?.currency || activityPayload(post.event || {}).currency || 'USD'}).format(amountCents/100):amount;
-    const body=post.kind==='manual' ? manualPostBodyHtml(post.manual) : photos.length ? `<p class="pf-post-caption">Uploaded ${uploadCountLabel(photos)}</p><div class="pf-post-collage count-${Math.min(photos.length,4)}">${photos.slice(0,4).map((entry,i)=>`<button type="button" class="pf-thumb" data-photo-feed-id="${escapeHtml(entry.mediaItem.id)}" aria-label="Open ${isVideoMedia(entry.media)?'video':'photo'} ${i+1}">${mediaThumbHtml(entry.mediaItem)}${i===3&&photos.length>4?`<span class="pf-post-overflow">+${photos.length-4}</span>`:''}</button>`).join('')}</div>` : post.kind==='document' ? `<div class="pf-post-document"><span class="pf-post-document-icon"><i class="fas ${escapeHtml(doc.icon || 'fa-file-contract')}"></i></span><div><small>${escapeHtml(doc.type_label || 'Document')}</small><strong>${escapeHtml(doc.title || 'Document')}</strong>${money?`<b class="pf-post-value">${escapeHtml(money)}</b>`:''}<button type="button" class="pf-action" data-feed-document-id="${escapeHtml(post.entries.find(entry=>entry.kind==='document')?.id || doc.id)}">Open document</button></div></div>` : `<div class="pf-post-event"><i class="fas ${escapeHtml(feedActivityIcon(post.event))}"></i><p>${escapeHtml(feedActivitySummary(post.event))}</p>${money?`<b class="pf-post-value">${escapeHtml(money)}</b>`:''}</div>`;
+    const body=post.kind==='manual' ? manualPostBodyHtml(post.manual) : photos.length ? `<p class="pf-post-caption">${takenWithCamera(photos) ? 'Took' : 'Uploaded'} ${uploadCountLabel(photos)}</p><div class="pf-post-collage count-${Math.min(photos.length,4)}">${photos.slice(0,4).map((entry,i)=>`<button type="button" class="pf-thumb" data-photo-feed-id="${escapeHtml(entry.mediaItem.id)}" aria-label="Open ${isVideoMedia(entry.media)?'video':'photo'} ${i+1}">${mediaThumbHtml(entry.mediaItem)}${i===3&&photos.length>4?`<span class="pf-post-overflow">+${photos.length-4}</span>`:''}</button>`).join('')}</div>` : post.kind==='document' ? `<div class="pf-post-document"><span class="pf-post-document-icon"><i class="fas ${escapeHtml(doc.icon || 'fa-file-contract')}"></i></span><div><small>${escapeHtml(doc.type_label || 'Document')}</small><strong>${escapeHtml(doc.title || 'Document')}</strong>${money?`<b class="pf-post-value">${escapeHtml(money)}</b>`:''}<button type="button" class="pf-action" data-feed-document-id="${escapeHtml(post.entries.find(entry=>entry.kind==='document')?.id || doc.id)}">Open document</button></div></div>` : `<div class="pf-post-event"><i class="fas ${escapeHtml(feedActivityIcon(post.event))}"></i><p>${escapeHtml(feedActivitySummary(post.event))}</p>${money?`<b class="pf-post-value">${escapeHtml(money)}</b>`:''}</div>`;
     const reactions=current.root?.reactions || [],liked=reactions.find(r=>r.emoji==='👍');
     const location=post.kind==='manual' ? `<span class="pf-post-scope"><i class="fas ${post.manual?.metadata?.feed_department_id?'fa-people-group':'fa-building'}"></i>${escapeHtml(manualPostScope(post.manual))}</span>` : feedProjectLinkHtml(post.project,post.projectId,false,true);
     return `<article class="pf-post" data-feed-post="${escapeHtml(post.id)}">
@@ -6140,6 +6161,9 @@
     rebuildProjectDisplayLabels();
   });
   window.addEventListener('fm:media-video-saved', () => {
+    if (state.loaded && !state.loading) void load();
+  });
+  window.addEventListener('fm:media-photo-edited', () => {
     if (state.loaded && !state.loading) void load();
   });
   window.addEventListener('fm:media-renamed', (event) => {

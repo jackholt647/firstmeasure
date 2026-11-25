@@ -532,6 +532,7 @@ export function mountRailPhotos(stage, ctx = {}) {
       ['fm:project-media-upload-resolved', (event, api) => { if (!event.detail?.projectId || event.detail.projectId === api.env.projectId()) api.refresh(); }],
       ['fm:project-note-media-uploaded', (event, api) => { if (clean(event.detail?.projectId) === api.env.projectId()) api.refresh(); }],
       ['fm:media-video-saved', (event, api) => { const id = clean(event.detail?.projectId); if (!id || id === api.env.projectId()) api.refresh(); }],
+      ['fm:media-photo-edited', (event, api) => { const id = clean(event.detail?.projectId); if (!id || id === api.env.projectId()) api.refresh(); }],
       ['fm:media-renamed', (event, api) => { if (api.items.some((item) => clean(item.media_id) === clean(event.detail?.mediaId))) api.refresh(); }],
       ['fm:media-markup-saved', (event, api) => { if (api.items.some((item) => clean(item.media_id) === clean(event.detail?.mediaId))) api.refresh(); }],
       ['fm:photos:changed', (_event, api) => api.refresh()]

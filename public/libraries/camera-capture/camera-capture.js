@@ -333,7 +333,7 @@
       return media.upload(orgId, file, {
         ownerType: 'project', ownerId: projectId, slot: 'photos', collection: 'projects', scope: 'projects', replaceSlot: false,
         thumbnails: true, ...(video ? {} : { compression: { quality: 0.88, max_width: 2400, max_height: 2400 } }),
-        metadata: { field: 'photos', document_collection: 'projects', document_id: projectId, source: 'project_camera_capture', media_type: video ? 'video' : 'image', mime_type: file.type || 'image/jpeg', ...(entry?.tags?.length ? { tags: entry.tags.slice() } : {}), uploaded_by_name: app.userName || '', uploaded_by_email: app.userEmail || '', uploaded_by_user_id: app.userId || app.user_id || '', uploaded_at: new Date().toISOString() }
+        metadata: { field: 'photos', document_collection: 'projects', document_id: projectId, source: 'project_camera_capture', capture: 'camera', media_type: video ? 'video' : 'image', mime_type: file.type || 'image/jpeg', ...(entry?.tags?.length ? { tags: entry.tags.slice() } : {}), uploaded_by_name: app.userName || '', uploaded_by_email: app.userEmail || '', uploaded_by_user_id: app.userId || app.user_id || '', uploaded_at: new Date().toISOString() }
       });
     };
   }
@@ -1213,14 +1213,15 @@
       if (entry.file) state.url = URL.createObjectURL(entry.file);
       const Markup = root.FirstMateMarkup;
       const finish = (items) => closeMarkup(state, items);
-      panel.querySelector('[data-fmc-markup-cancel]').onclick = () => finish(null);
+      panel.querySelector('[data-fmc-markup-cancel]').onclick = () => finish(keptItems(state));
       if (typeof Markup.mountQuickMarkup === 'function') {
         const host = document.createElement('div');
         host.className = 'fmc-markup-quick';
         panel.append(host);
         panel.querySelector('.fmc-markup-bar').hidden = true;
         panel.querySelector('.fmc-markup-area').hidden = true;
-        state.editor = Markup.mountQuickMarkup(host, { src: state.url || entry.thumbnail, placeholder: entry.thumbnail, items: entry.markup || [], onDone: (items) => finish(items), onCancel: () => finish(null) });
+        // × keeps what was drawn (GP-259: no OK needed); nothing drawn leaves the photo as it was.
+        state.editor = Markup.mountQuickMarkup(host, { src: state.url || entry.thumbnail, placeholder: entry.thumbnail, items: entry.markup || [], onDone: (items) => finish(items), onCancel: () => finish(keptItems(state)) });
         if (!state.url) void entry.ready.then((file) => {
           if (!file || markup !== state) return;
           state.url = URL.createObjectURL(file);
@@ -1253,6 +1254,13 @@
         img.src = state.url; img.classList.remove('blur');
       });
     }
+    function keptItems(state){
+      try {
+        const items = typeof state.editor?.items === 'function' ? state.editor.items() : (state.editor?.cloneItems ? state.editor.cloneItems() : null);
+        if (!Array.isArray(items)) return null;
+        return items.length || state.entry.markup?.length ? items : null;
+      } catch (_) { return null; }
+    }
     function closeMarkup(state, items){
       if (!state || markup !== state) return;
       markup = null;
@@ -1270,7 +1278,7 @@
         void afterUpload(entry);
       }
       syncControls();
-      if (active && !stream) void start();
+      if (active && !stream && !document.hidden) void start();
     }
 
     shutter.onclick = shoot;
@@ -1346,7 +1354,7 @@
       else if (menu) closeMenu();
       else void finish();
     };
-    const onVisibility = () => { if (!active) return; if (document.hidden) stop(); else void start(); };
+    const onVisibility = () => { if (!active) return; if (document.hidden) { if (markup) closeMarkup(markup, keptItems(markup)); stop(); } else void start(); };
     const onResize = () => { if (active) centerMode(false); };
 
     function show(){
