@@ -398,7 +398,7 @@ const registerWidget = (id, widget) => widgets.set(id, widget);
       const known = new Set(items.map((item) => item.id));
       let chosen = array(selections.suppliers).map((entry) => {
         const preset = presets.find((candidate) => candidate.id === entry.preset);
-        return { key: preset ? preset.id : `custom:${slug(entry.name)}`, preset: preset?.id, name: clean(entry.name) || preset?.name, color: preset?.color || '#475467', kind: preset?.kind || 'custom', item_ids: array(entry.item_ids).filter((id) => known.has(id)), prices: { ...object(entry.prices) }, base_prices: object(preset?.prices) };
+        return { key: preset ? preset.id : `custom:${slug(entry.name)}`, preset: preset?.id, name: clean(entry.name) || preset?.name, color: preset?.color || '#475467', kind: preset?.kind || 'custom', item_ids: array(entry.item_ids).filter((id) => known.has(id)), prices: { ...object(entry.prices) }, base_prices: object(preset?.prices), order_email: clean(entry.order_email) };
       }).filter((entry) => entry.name && (shingle || !entry.preset));
       const typePlaceholder = shingle ? L('gx_sup_type_own', 'Another supplier? Type it and press Enter') : L('gx_sup_type_first', 'Type your supplier’s name and press Enter');
       const emptyText = shingle ? H('gx_sup_none_2', 'Pick the suppliers you buy from above, and each one’s products appear here.') : H('gx_sup_none_custom', 'Add the suppliers you buy from. Each one can take a price sheet, and the agent turns it into price book items.');
@@ -406,7 +406,9 @@ const registerWidget = (id, widget) => widgets.set(id, widget);
       const colsEl = el.querySelector('.gxs-supplier-cols');
       let columns = null;
       const summary = () => chosen.map((entry) => entry.name).join(', ');
-      const report = () => change({ suppliers: chosen.map((entry) => ({ ...(entry.preset ? { preset: entry.preset } : {}), name: entry.name, item_ids: entry.item_ids, prices: entry.prices })) }, summary());
+      // The order email is where Order Materials emails a supplier's orders (GP-231): asked for, optionally, when the
+      // step's options say `order_email: true` (its setup's apply action must take it).
+      const report = () => change({ suppliers: chosen.map((entry) => ({ ...(entry.preset ? { preset: entry.preset } : {}), name: entry.name, item_ids: entry.item_ids, prices: entry.prices, ...(clean(entry.order_email) ? { order_email: clean(entry.order_email) } : {}) })) }, summary());
       const sync = () => {
         el.querySelectorAll('[data-preset]').forEach((pill) => pill.setAttribute('aria-pressed', String(chosen.some((entry) => entry.preset === pill.dataset.preset))));
         el.querySelector('.gxs-supplier-custom').innerHTML = chosen.filter((entry) => !entry.preset).map((entry) => `<span class="gxs-chip gxs-supplier-tag" aria-pressed="true">${esc(entry.name)}<button type="button" data-remove="${esc(entry.key)}" aria-label="${esc(L('gx_sup_remove', 'Remove'))} ${esc(entry.name)}">&times;</button></span>`).join('');
@@ -417,7 +419,7 @@ const registerWidget = (id, widget) => widgets.set(id, widget);
         if (!root.FirstMateSupplierColumns) { colsEl.textContent = ''; report(); return; }
         // With one supplier the agent's own upload line covers its price sheet, so the column does not repeat it;
         // without a catalog every column keeps its own upload, as that is how its items arrive.
-        if (!columns) columns = root.FirstMateSupplierColumns.mount(colsEl, { suppliers: chosen, items, singleSheetElsewhere: shingle, emptyText: shingle ? '' : L('gx_sc_no_items_sheet', 'Upload this supplier’s price sheet and the agent adds what it sells to your price book.'), onChange: (next) => { chosen = next; report(); }, ...(priceSheet ? { onPriceSheet: (supplier) => priceSheet(supplier) } : {}) });
+        if (!columns) columns = root.FirstMateSupplierColumns.mount(colsEl, { suppliers: chosen, items, singleSheetElsewhere: shingle, orderEmail: options.order_email === true, emptyText: shingle ? '' : L('gx_sc_no_items_sheet', 'Upload this supplier’s price sheet and the agent adds what it sells to your price book.'), onChange: (next) => { chosen = next; report(); }, ...(priceSheet ? { onPriceSheet: (supplier) => priceSheet(supplier) } : {}) });
         else columns.update(chosen);
         report();
       };
