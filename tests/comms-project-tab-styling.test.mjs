@@ -17,7 +17,7 @@ const rule = (selector) => {
 };
 
 test('filled accents use the primary color, not black', () => {
-  for (const selector of ['.fmco-btn.primary', '.fmco-msg.outbound', '.fmco-agent-msg.user', '.fmco-agent-send', '.fmco-ai-btn.active']) {
+  for (const selector of ['.fmco-btn.primary', '.fmco-msg.outbound']) {
     const body = rule(selector);
     assert.match(body, /background:var\(--primary,/, `${selector} background`);
     assert.match(body, /color:var\(--on-primary,/, `${selector} text`);
@@ -37,7 +37,7 @@ test('a phone layout exists at the platform window breakpoint', () => {
   const start = css.indexOf('@media(max-width:760px){');
   assert.ok(start > 0, 'no phone block');
   const phone = css.slice(start, css.indexOf('\n      }\n', start));
-  for (const piece of ['.fmco-head-icon{display:inline-flex', '.fmco-ai-btn>span{display:none}', '.fmco-tabs{order:3;flex:1 1 100%', '.fmco-agent-col{position:absolute;inset:0', '.fmco-phone-only{display:inline-flex}']) {
+  for (const piece of ['.fmco-head-icon{display:inline-flex', '.fmco-tabs{order:3;flex:1 1 100%', '.fmco-phone-only{display:inline-flex}']) {
     assert.ok(phone.includes(piece), `phone block lacks ${piece}`);
   }
   assert.match(source, /<span class="fmco-head-icon" aria-hidden="true">/);
@@ -177,4 +177,15 @@ test('email rows have no left gutter for the unread dot', () => {
   assert.match(rule('.fmco-mail-row.unread .fmco-mail-who:before'), /content:'';flex:none;align-self:center;width:7px;height:7px;[^}]*background:var\(--primary,/);
   assert.doesNotMatch(css, /\.fmco-mail-row\{[^}]*padding:[^;}]* 24px[;}]/, 'a 24px left gutter is back');
   assert.doesNotMatch(css, /\.fmco-mail-row(\.unread)?:before/, 'the dot is back in the row gutter');
+});
+
+// GP-232: the project window has one AI, the Agent tray (project-trays.js); the Comms tab has no Ask AI button
+// or AI panel of its own. Messages an AI sent keep their AI chip.
+test('the Comms tab has no Ask AI button or AI panel of its own', () => {
+  for (const gone of ['data-co-ai-toggle', 'data-co-agent ', 'data-co-agent>', 'data-co-agent-send', 'fmco-ai-btn', 'fmco-agent-', 'state.agent', 'm_fe8a5736f9bbac', '.agent.createThread(', '.agent.send(']) {
+    assert.ok(!source.includes(gone), `${gone} is back in the Comms tab`);
+  }
+  assert.match(source, /class="fmco-ai-chip"/);
+  const trays = fs.readFileSync(path.join(root, 'public/libraries/project-trays/project-trays.js'), 'utf8');
+  assert.match(trays, /\['agent',\{id:'agent',label:'Agent',icon:'fa-wand-magic-sparkles',capability:'apps.assistant'\}\]/);
 });
