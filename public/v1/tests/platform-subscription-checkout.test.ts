@@ -65,6 +65,22 @@ test("stale quotes, changed amounts, wrong tenants and mismatched payments fail 
     await caps.saveCapabilityValues("checkout_guards",{"apps.assistant":false});await assert.rejects(billing.quoteSubscription("checkout_guards",ai.id),{code:"billing_feature_unavailable"});
   }finally{f.restore();}
 });
+test("an abandoned Stripe checkout never locks the organization out (GP-228)",async()=>{
+  const f=stripeBillingFixture();try{
+    await org("checkout_abandoned");f.paid=false;
+    const first=await billing.quoteSubscription("checkout_abandoned",sms.id);const left=await billing.acceptSubscription("checkout_abandoned",first.id,"owner");assert.ok("pending" in left&&left.pending);
+    // The person went Back from Stripe (or its page never loaded): reviewing again is allowed, and only accepting expires the old session.
+    const again=await billing.quoteSubscription("checkout_abandoned",sms.id);assert.equal([...f.sessions.values()][0].status,"open");
+    const retry=await billing.acceptSubscription("checkout_abandoned",again.id,"owner");assert.ok("url" in retry&&retry.url);assert.equal(f.creates,2);
+    const sessions=[...f.sessions.values()];assert.equal(sessions[0].status,"expired");assert.equal(sessions[1].status,"open");
+    assert.equal((await store.record<any>("checkout_abandoned","purchase",first.id)).status,"expired");assert.equal((await store.record<any>("checkout_abandoned","purchase",again.id)).status,"pending");
+    // A session paid in the meantime is recorded as paid, never expired, and the stale review fails closed.
+    const other=await billing.quoteSubscription("checkout_abandoned",ai.id);sessions[1].payment_status="paid";sessions[1].status="complete";const paidSub=f.subscriptions.get(sessions[1].subscription);paidSub.status="active";paidSub.latest_invoice.status="paid";
+    await assert.rejects(billing.acceptSubscription("checkout_abandoned",other.id,"owner"),{code:"billing_quote_changed"});
+    assert.equal((await store.record<any>("checkout_abandoned","purchase",again.id)).status,"paid");assert.equal(sessions[1].status,"complete");assert.equal(f.creates,2);
+    assert.equal((await store.records("checkout_abandoned","subscription")).length,1);
+  }finally{f.restore();}
+});
 test("free products activate without contacting Stripe",async()=>{
   const f=stripeBillingFixture();try{await org("checkout_free");const q=await billing.quoteSubscription("checkout_free",free.id);assert.equal(q.due_now_cents,0);await billing.acceptSubscription("checkout_free",q.id,"owner");assert.equal(f.calls.length,0);assert.equal((await store.records("checkout_free","subscription")).length,1);}finally{f.restore();}
 });

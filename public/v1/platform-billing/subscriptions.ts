@@ -21,6 +21,10 @@ const objectId = (value:any):string => typeof value==="string"?value:String(valu
 const hash = (value:unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const iso = (seconds:number) => new Date(seconds*1000).toISOString();
 const pending = (p:Purchase) => p.status==="prepared" || p.status==="pending";
+// GP-228: a Stripe Checkout someone left (Back from Stripe, a page that never loaded) holds no money and
+// must not lock the organization out. Accepting another checkout expires it first (releaseCheckouts).
+const abandonable = (p:Purchase) => p.status==="pending" && !!p.session_id;
+const blocking = (p:Purchase) => pending(p) && !abandonable(p);
 const active = (s:Subscription) => !s.ends_at || s.ends_at>now();
 async function purchasable(org:string,price:Price) {
   if(!resolveCapabilities(await rawCapabilityValues(org)).effectiveByKey[price.capability_key]) throw conflict("billing_feature_unavailable","This feature must be enabled for your organization before it can be added.");
@@ -72,7 +76,7 @@ export async function quoteSubscription(org:string, priceId:string) {
   const price=await priceForOrganization(org,catalogPrice!);
   const profile=await organizationProfile(org);
   await purchasable(org,price);
-  if((await records<Purchase>(org,"purchase")).some(pending) || (await records<any>(org,"stripe-cancel")).some(c=>!c.complete) || (await records<any>(org,"stripe-resume")).some(r=>!r.complete)) throw conflict("billing_checkout_pending","Finish or cancel your pending checkout first.");
+  if((await records<Purchase>(org,"purchase")).some(blocking) || (await records<any>(org,"stripe-cancel")).some(c=>!c.complete) || (await records<any>(org,"stripe-resume")).some(r=>!r.complete)) throw conflict("billing_checkout_pending","Finish or cancel your pending checkout first.");
   const current=await state(org);
   const replacing=current.subscriptions.find(s=>s.product_id===price.product_id);
   if(replacing?.price.id===price.id) throw conflict("billing_subscription_exists");
@@ -116,6 +120,7 @@ export async function acceptSubscription(org:string, quoteId:string, actor:strin
     const next=await preview(quote.subscription_id,quote.stripe_price_id,quote.proration_date,quote.replaces_item_id);validAmount(next,quote.price.currency);
     if(next.amount_due!==quote.due_now_cents || next.subtotal!==quote.subtotal_cents) throw conflict("billing_quote_changed","The amount changed. Refresh the review before checking out.");
   }
+  await releaseCheckouts(org,quote.id);
   purchase=await billingStore().transaction(async()=>{
     const existing=await record<Purchase>(org,"purchase",quote.id);if(existing)return existing;
     if((await records<Purchase>(org,"purchase")).some(pending) || (await records<any>(org,"stripe-cancel")).some(c=>!c.complete) || (await records<any>(org,"stripe-resume")).some(r=>!r.complete)) throw conflict("billing_checkout_pending");
@@ -125,7 +130,7 @@ export async function acceptSubscription(org:string, quoteId:string, actor:strin
     if(hash(local)!==hash(current.subscriptions)) throw conflict("billing_quote_changed");
     const fields:Record<string,string>=quote.subscription_id?{
       ...(quote.replaces_item_id?{"items[0][id]":quote.replaces_item_id}:{}),"items[0][price]":quote.stripe_price_id||"","items[0][quantity]":"1",payment_behavior:"pending_if_incomplete",proration_behavior:"always_invoice",proration_date:String(quote.proration_date),"expand[0]":"latest_invoice"
-    }:{mode:"subscription","adaptive_pricing[enabled]":quote.adaptive_pricing?"true":"false","line_items[0][price]":quote.stripe_price_id||"","line_items[0][quantity]":"1","payment_method_types[0]":"card",success_url:`${checkoutBase()}&billing_checkout=${quote.id}`,cancel_url:`${checkoutBase()}&billing_checkout=${quote.id}`,expires_at:String(Math.floor(Date.now()/1000)+1800),client_reference_id:org,
+    }:{mode:"subscription","adaptive_pricing[enabled]":quote.adaptive_pricing?"true":"false","line_items[0][price]":quote.stripe_price_id||"","line_items[0][quantity]":"1","payment_method_types[0]":"card",success_url:`${checkoutBase()}&billing_checkout=${quote.id}`,cancel_url:`${checkoutBase()}&billing_checkout=${quote.id}&billing_checkout_cancelled=1`,expires_at:String(Math.floor(Date.now()/1000)+1800),client_reference_id:org,
       "metadata[billing_kind]":"platform_subscription","metadata[organization_id]":org,"metadata[purchase_id]":quote.id,"subscription_data[metadata][billing_kind]":"platform_subscription","subscription_data[metadata][organization_id]":org,"subscription_data[metadata][purchase_id]":quote.id,"payment_method_collection":"always"};
     // A separate platform customer keeps payment method changes isolated from
     // FirstMeasure credit purchases and automatic top-ups.
@@ -241,6 +246,14 @@ export async function cancelPurchase(org:string,id:string) {
   if(p.session_id) await stripe("POST",`checkout/sessions/${p.session_id}/expire`,{},`expire-${hash([org,id])}`);
   else if(p.invoice_id) await stripe("POST",`invoices/${p.invoice_id}/void`,{},`void-${hash([org,id])}`);
   await reconcilePurchase(org,p);
+}
+/** Expires every other open Checkout Session before a new one starts, so only one can ever be paid. One paid in
+ * the meantime is recorded as paid and one Stripe will not expire stays pending: both still block the new checkout. */
+async function releaseCheckouts(org:string,keep:string) {
+  for(const p of await records<Purchase>(org,"purchase")) if(p.id!==keep && abandonable(p)) {
+    try {await cancelPurchase(org,p.id);}
+    catch {/* reconciliation decides; the pending check under the lock refuses if it is still open */}
+  }
 }
 export async function cancelRecurring(org:string,id:string,actor:string) {
   const local=await record<Subscription>(org,"subscription",id);if(!local)throw notFound("billing_subscription_missing");

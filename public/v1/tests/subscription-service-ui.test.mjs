@@ -59,3 +59,42 @@ test('unified subscription controls show tiers, allowances, automatic payments a
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+// GP-228: a checkout left pending never strands the review. The conflict offers Resume/Cancel in place, and a page
+// that comes back from Stripe (back/forward cache, or the phone app returning from the browser) gets its buttons back.
+test('a pending checkout can be cancelled from the review, and coming back from Stripe re-enables it',{skip:process.env.SKIP_BILLING_BROWSER==='1'},async()=>{
+ let executablePath;for(const candidate of [process.env.CHROME_PATH,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].filter(Boolean))try{await access(candidate);executablePath=candidate;break;}catch{}
+ assert.ok(executablePath);const browser=await chromium.launch({executablePath,headless:true});
+ try{
+ const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ // The review runs in a frame, as comms setup runs it in the project window. Stripe Checkout cannot run framed, so the
+ // whole page must go. Stripe is answered with 204, so the page stays as it would after Back.
+ const stripeFrames=[];await page.route('https://checkout.stripe.com/**',route=>{stripeFrames.push(route.request().frame()===page.mainFrame()?'top':'frame');return route.fulfill({status:204});});
+ await page.route('https://portal.test/**',route=>route.fulfill({contentType:'text/html',body:route.request().url().endsWith('/frame')?'<body></body>':'<body style="margin:0"><iframe src="/frame" style="border:0;width:390px;height:844px"></iframe></body>'}));
+ await page.goto('https://portal.test/');const frame=page.frames().find(f=>f.url().endsWith('/frame'));await frame.waitForLoadState();
+ await frame.evaluate(()=>{
+ const price={id:'sms_v1',product_id:'sms',name:'SMS Basic',description:'',monthly_cents:3000,currency:'USD',rates:[],published:true,version:1};
+ window.calls=[];let pending=true;
+ window.PlatformAPI={baseUrl:()=>'/v1/platform',appFlags:{load:async()=>{}},request:async(url,options)=>{
+ window.calls.push((options.method||'GET')+' '+url.replace(/^.*\/organizations\/fixture/,''));
+ if(url.includes('/subscription-quotes')){if(pending){const error=new Error('Finish or cancel your pending checkout first.');error.status=409;error.data={ok:false,error:'billing_checkout_pending'};throw error;}return {quote:{id:'quote',price,items:[{name:'SMS Basic',monthly_cents:3000,added:true}],current_monthly_cents:0,new_monthly_cents:3000,due_now_cents:3000,renewal_at:null}};}
+ if(url.endsWith('/cancel')){pending=false;return {ok:true};}
+ if(url.endsWith('/subscription-checkouts'))return {ok:true,pending:true,url:'https://checkout.stripe.com/c/pay/fixture'};
+ return {can_manage:true,prices:[price],subscriptions:[],purchases:pending?[{id:'11111111-1111-4111-8111-111111111111',name:'SMS Basic',status:'pending'}]:[]};
+ }};
+ });
+ await frame.addScriptTag({path:path.resolve('../libraries/apps/settings/platform-billing.js')});
+ await frame.evaluate(()=>{window.reviewResult=window.FirstMatePlatformBilling.review({orgId:'fixture',priceId:'sms_v1'});});
+ await frame.getByRole('button',{name:'Resume checkout'}).waitFor();await frame.getByRole('button',{name:'Cancel checkout'}).click();
+ await frame.getByRole('heading',{name:'Due today'}).waitFor();
+ assert.ok(await frame.evaluate(()=>window.calls.includes('POST /subscription-checkouts/11111111-1111-4111-8111-111111111111/cancel')));
+ await frame.getByRole('button',{name:'Continue to checkout'}).click();
+ await frame.waitForFunction(()=>window.calls.includes('POST /subscription-checkouts'));
+ await frame.waitForFunction(()=>document.querySelector('[data-accept]')?.disabled===true);
+ assert.deepEqual(stripeFrames,['top']);
+ await frame.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+ await frame.waitForFunction(()=>document.querySelector('[data-accept]')?.disabled===false);
+ assert.match(await frame.locator('[data-pbx-status]').innerText(),/still open/);
+ await frame.getByRole('button',{name:'Back',exact:true}).click();assert.equal(await frame.evaluate(()=>window.reviewResult),false);
+ assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
