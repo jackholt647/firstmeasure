@@ -69,7 +69,7 @@
     callsHandle:null,
     loading:false, error:'',
     overview:null,
-    emailThreads:[], emailThread:null, emailComposeOpen:false, emailOpenMessages:new Set(),
+    emailThreads:[], emailThread:null, emailComposeOpen:false, emailOpenMessages:new Set(), emailWho:'all',
     emailDraft:{ to:'', cc:'', bcc:'', subject:'', body:'', files:[] },
     emailReply:{ threadId:'', body:'', files:[] },
     sms:null, activeSmsId:'', smsComposeOpen:false, smsDraft:{ to:'', body:'', files:[] }, smsReply:{ threadId:'', body:'', files:[] },
@@ -365,6 +365,19 @@
       .fmco-mail-row.unread .fmco-mail-who{font-weight:900;color:#101828}.fmco-mail-row.unread .fmco-mail-addr{color:#344054}
       .fmco-mail-row.unread .fmco-mail-snippet{color:#344054}
       .fmco-mail-row.unread .fmco-mail-foot time{color:var(--primary-readable,var(--primary,#d93025));font-weight:800}
+      /* GP-231: New email with the who filter beside it; supplier threads (material orders) are marked as the supplier's. */
+      .fmco-mail-tools{flex:none;display:flex;gap:6px;align-items:stretch}
+      .fmco-mail-tools>[data-co-compose]{flex:1 1 auto;min-width:0}
+      .fmco-mail-who-filter{position:relative;flex:none;display:flex;align-items:center}
+      .fmco-mail-who-filter i{position:absolute;left:10px;font-size:11px;color:#667085;pointer-events:none}
+      .fmco-mail-who-filter select{height:100%;min-height:30px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;padding:0 26px 0 28px;font:inherit;font-size:12px;font-weight:700;color:#344054;cursor:pointer;outline:none;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,#667085 50%),linear-gradient(135deg,#667085 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 9px) 50%;background-size:4px 4px;background-repeat:no-repeat}
+      .fmco-mail-who-filter select:focus-visible{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.14)}
+      .fmco-mail-who-filter.on select{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025))}
+      .fmco-mail-who-filter.on i{color:var(--primary-readable,var(--primary,#d93025))}
+      .fmco-who-tag{flex:none;display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:999px;border:1px solid #f2ca72;background:#fff7e0;color:#7a4b00;font-size:10px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+      .fmco-who-tag i{font-size:9px}
+      .fmco-mail-row.supplier,.fmco-mail-row.supplier.active{border-left:3px solid #f0b429}
+      .fmco-mail-head .fmco-who-tag{margin-left:8px;vertical-align:2px}
       .fmco-mail-peek{position:absolute;z-index:25;width:min(480px,calc(100% - 320px));min-width:300px;max-height:min(420px,calc(100% - 8px));box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);pointer-events:none}
       .fmco-mail-peek[hidden]{display:none}
       .fmco-mail-peek .fmco-mail-card{border:0;box-shadow:none;border-radius:0;flex:1;min-height:0;overflow:hidden}
@@ -714,7 +727,7 @@
       } else if (state.view === 'email') {
         const result = await api2().email.threads(orgId(), projectId());
         const threads = Array.isArray(result.threads) ? result.threads : [];
-        const listSignature = signatureOf(threads.map((thread) => [thread.id, thread.message_count, thread.last_message_at, thread.unread_count, thread.snippet]));
+        const listSignature = signatureOf(threads.map((thread) => [thread.id, thread.message_count, thread.last_message_at, thread.unread_count, thread.snippet, thread.audience]));
         if (listSignature !== state.sync.emailList) {
           state.sync.emailList = listSignature;
           state.emailThreads = threads;
@@ -1369,26 +1382,44 @@
     const thread = state.emailThread;
     const starting = state.pending.filter((item) => item.channel === 'email' && isPending(item.thread));
     const fresh = markNew('list:email', [...starting.map((item) => item.key), ...state.emailThreads.map((item) => clean(item.id))]);
+    const who = EMAIL_WHO.some(([id]) => id === state.emailWho) ? state.emailWho : 'all';
+    const threads = who === 'all' ? state.emailThreads : state.emailThreads.filter((item) => emailThreadAudience(item) === who);
+    const filter = `<label class="fmco-mail-who-filter${who === 'all' ? '' : ' on'}" title="Show emails with"><i class="fa-solid fa-filter" aria-hidden="true"></i><select data-co-email-who aria-label="Show emails with">${EMAIL_WHO.map(([id, label]) => `<option value="${id}"${id === who ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
+    const empty = who === 'all' || !state.emailThreads.length ? (globalThis.PlatformLanguage?.htmlText("comms","m_4aeca6bca783d6","No email threads yet.") ?? "No email threads yet.") : esc(EMAIL_WHO.find(([id]) => id === who)[2]);
     return `
-      <button type="button" class="fmco-btn primary" data-co-compose style="justify-content:center"><i class="fa-solid fa-pen"></i>${(globalThis.PlatformLanguage?.htmlText("comms","m_71e31660564d5a","New email") ?? "New email")}</button>
+      <div class="fmco-mail-tools"><button type="button" class="fmco-btn primary" data-co-compose style="justify-content:center"><i class="fa-solid fa-pen"></i>${(globalThis.PlatformLanguage?.htmlText("comms","m_71e31660564d5a","New email") ?? "New email")}</button>${filter}</div>
       ${String(starting.map((item) => pendingRowHtml(item, clean(thread?.id) === item.key, fresh.has(item.key), true)).join(''))}
-      ${String(state.emailThreads.length || starting.length ? state.emailThreads.map((item) => {
+      ${String(threads.length || starting.length ? threads.map((item) => {
         const count = Number(item.message_count || 0);
         const unread = Number(item.unread_count || 0) > 0;
         const people = emailPeopleList(item.participants);
         const addresses = people.map((person) => person.address).join(', ');
+        const supplier = emailThreadAudience(item) === 'supplier';
         return `
-        <button type="button" class="fmco-thread-row fmco-mail-row${unread ? ' unread' : ''}${thread && thread.id === item.id ? ' active' : ''}${fresh.has(clean(item.id)) ? ' fmco-new' : ''}" data-co-thread="${esc(clean(item.id))}">
+        <button type="button" class="fmco-thread-row fmco-mail-row${unread ? ' unread' : ''}${supplier ? ' supplier' : ''}${thread && thread.id === item.id ? ' active' : ''}${fresh.has(clean(item.id)) ? ' fmco-new' : ''}" data-co-thread="${esc(clean(item.id))}">
           <span class="fmco-mail-top">
-            <span class="fmco-mail-who"><span>${esc(emailPeople(item.participants))}</span>${count > 1 ? `<span class="fmco-mail-count">${count}</span>` : ''}</span>
+            <span class="fmco-mail-who">${supplier ? supplierTagHtml() : ''}<span>${esc(emailPeople(item.participants))}</span>${count > 1 ? `<span class="fmco-mail-count">${count}</span>` : ''}</span>
             ${people.some((person) => person.name) ? `<span class="fmco-mail-addr" title="${esc(addresses)}">${esc(addresses)}</span>` : ''}
           </span>
           <span class="fmco-mail-snippet">${esc(clean(item.snippet) || emailLine(object(item.last_message).text).slice(0, 200) || (globalThis.PlatformLanguage?.text("comms","m_1fd5d8b93e36dd","No message text") ?? "No message text"))}</span>
           <span class="fmco-mail-foot"><span>${item.has_attachments ? `<i class="fa-solid fa-paperclip" aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_0b5cae7c72c6a9","Has attachments") ?? "Has attachments")}"></i>` : ''}${unread ? `<span class="fmco-sr-only">${(globalThis.PlatformLanguage?.htmlText("comms","m_e6bd48170f22a4","Unread") ?? "Unread")}</span>` : ''}</span><time datetime="${esc(clean(item.last_message_at))}">${esc(timeLabel(item.last_message_at))}</time></span>
         </button>
       `;
-      }).join('') : `<div class="fmco-empty"><i class="fa-solid fa-envelope-open"></i><p>${(globalThis.PlatformLanguage?.htmlText("comms","m_4aeca6bca783d6","No email threads yet.") ?? "No email threads yet.")}</p></div>`)}
+      }).join('') : `<div class="fmco-empty"><i class="fa-solid fa-envelope-open"></i><p>${empty}</p></div>`)}
     `;
+  }
+
+  // GP-231: who an email thread is with, for the filter beside New email. The server decides (comms/service.ts
+  // emailThreadAudience: a material order's thread is the supplier's); a thread listed before it did is the customer's
+  // when someone on it is one of the project's contacts.
+  const EMAIL_WHO = [['all', 'All', ''], ['customer', 'Customer', 'No emails with the customer.'], ['supplier', 'Supplier', 'No emails with suppliers.'], ['other', 'Other', 'No other emails.']];
+  function emailThreadAudience(item){
+    const audience = clean(item?.audience);
+    if (['customer', 'supplier', 'other'].includes(audience)) return audience;
+    return emailPeopleList(item?.participants).some((person) => contactNameFor(person.address)) || (Array.isArray(item?.participants) && item.participants.some((participant) => clean(participant.contact_id))) ? 'customer' : 'other';
+  }
+  function supplierTagHtml(){
+    return '<span class="fmco-who-tag" title="An email with a supplier, not the customer"><i class="fa-solid fa-store" aria-hidden="true"></i>Supplier</span>';
   }
 
   /** The project contact's name for an email address, when one of the project's contacts has it. */
@@ -1440,6 +1471,15 @@
 
   function bindEmailList(scope){
     scope.querySelector('[data-co-compose]')?.addEventListener('click', () => { beginEmailDraft(); render(); });
+    scope.querySelector('[data-co-email-who]')?.addEventListener('change', (event) => {
+      state.emailWho = clean(event.target.value) || 'all';
+      // The select has the focus, which patchContainer would refuse; the list is redrawn here and the focus put back.
+      const list = event.target.closest('[data-co-list]');
+      if (!list) return;
+      list.innerHTML = emailListHtml();
+      bindEmailList(list);
+      list.querySelector('[data-co-email-who]')?.focus();
+    });
     scope.querySelectorAll('[data-co-thread]').forEach((button) => {
       button.addEventListener('click', () => {
         hideEmailPeek();
@@ -1970,7 +2010,7 @@
 
   function emailHeadHtml(thread){
     return `<div class="fmco-thread-head fmco-mail-head">
-              <div style="min-width:0"><div class="fmco-thread-title">${String(esc(clean(thread.subject) || '(no subject)'))}</div><div class="fmco-recipient-summary" title="${String(esc(emailPeopleList(thread.participants).map((person) => person.name ? person.name + ' <' + person.address + '>' : person.address).join(', ')))}">${((v2) => globalThis.PlatformLanguage?.htmlText("comms","m_4a4203a7cc18a9",`With ${v2}`,{v2}) ?? `With ${v2}`)(esc(emailPeople(thread.participants)))}</div></div>
+              <div style="min-width:0"><div class="fmco-thread-title">${String(esc(clean(thread.subject) || '(no subject)'))}${emailThreadAudience(state.emailThreads.find((item) => clean(item.id) === clean(thread.id)) || thread) === 'supplier' ? supplierTagHtml() : ''}</div><div class="fmco-recipient-summary" title="${String(esc(emailPeopleList(thread.participants).map((person) => person.name ? person.name + ' <' + person.address + '>' : person.address).join(', ')))}">${((v2) => globalThis.PlatformLanguage?.htmlText("comms","m_4a4203a7cc18a9",`With ${v2}`,{v2}) ?? `With ${v2}`)(esc(emailPeople(thread.participants)))}</div></div>
               <button type="button" class="fmco-btn" data-co-thread-close><i class="fa-solid fa-xmark"></i></button>
             </div>`;
   }
