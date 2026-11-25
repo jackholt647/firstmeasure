@@ -24,7 +24,7 @@ const material = { id: 'material', name: 'Materials', icon: 'fa-boxes-stacked', 
 const labor = { id: 'labor', name: 'Labor', icon: 'fa-helmet-safety', color: '#175cd3' };
 const equipment = { id: 'equipment', name: 'Equipment', icon: 'fa-truck-pickup', color: '#0f766e' };
 const done = { suppliers: { complete: false }, equipment: { complete: true }, workforce: { complete: true } };
-const tabs = (html) => [...html.matchAll(/<button type="button" class="mt-setup-tab" data-mt-open-setup="([^"]+)" style="--tab-color:([^"]+)"[^>]*>(.*?)<\/button>/g)].map((m) => ({ type: m[1], color: m[2], badge: /<span class="mt-setup-badge"[^>]*>Setup<\/span>$/.test(m[3]) }));
+const tabs = (html) => [...html.matchAll(/<button type="button" class="mt-setup-tab" data-mt-open-setup="([^"]+)" style="--tab-color:([^"]+)"[^>]*>(.*?)<\/button>/g)].map((m) => ({ type: m[1], color: m[2], badge: /<span class="mt-setup-badge"[^>]*><i class="fas fa-screwdriver-wrench mt-setup-badge-icon"><\/i><span class="mt-setup-badge-text">Setup<\/span><\/span>$/.test(m[3]) }));
 
 test('no labor column and no equipment fleet: both are header tabs with a Setup tag, and equipment is not a list', () => {
   const tags = load({ categories: [material, equipment], setup: { ...done, equipment: { complete: false } } });
