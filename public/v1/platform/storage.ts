@@ -1735,6 +1735,24 @@ export async function saveMediaVideoPoster(orgId: string, mediaId: string, image
   return { media, created: true };
 }
 
+/**
+ * GP-267: writes what a vision model saw in a photo (platform/media_descriptions.ts). `mutate` gets the record's
+ * metadata inside the write lock and returns the next metadata, or null to leave the record as it is. Nothing else
+ * on the record changes.
+ */
+export async function mutateMediaDescriptionMetadata(orgId: string, mediaId: string, mutate: (metadata: JsonObject) => JsonObject | null) {
+  const normalizedOrgId = sanitizeId(orgId, "organization_id");
+  const normalizedMediaId = sanitizeId(mediaId, "media_id");
+  let changed = false;
+  const media = await mutateMediaMetadata(normalizedOrgId, normalizedMediaId, (latest) => {
+    const next = mutate(asObject(latest.metadata));
+    if (!next) return latest;
+    changed = true;
+    return { ...latest, metadata: next };
+  });
+  return { media, changed };
+}
+
 /** Moves a media item to another owner of the same type, as a contact or project merge does. */
 export async function reassignMediaOwner(orgId: string, mediaId: string, ownerId: string) {
   const normalizedOrgId = sanitizeId(orgId, "organization_id");

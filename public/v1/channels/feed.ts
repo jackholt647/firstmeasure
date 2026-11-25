@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { requirePlatformAuth, hasPermission, can, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import { listDocuments, listMedia, readDocument, readMediaMetadata, storeMediaUpload } from "../platform/storage.js";
+import { queueMissingMediaDescriptions } from "../platform/media_descriptions.js";
 import { canReadReceiptMedia, canSeeUnassignedPhoto, isUnassignedPhoto } from "../platform/media_access.js";
 import { readEventRecord, listEventRecords } from "../work/storage.js";
 import { grantFeedRoot } from "./feed-access.js";
@@ -282,6 +283,8 @@ export function registerFeedRoutes(app:FastifyInstance) {
     const manualPosts=channel ? await channels.hydrateMessages(ctx,channel,manualRecords) : [];
     const visibleDepartments=groups.departments.filter(department=>visibleDepartmentIds.includes(department.id));
     const visibleSettings={...settings,department_activity_types:Object.fromEntries(visibleDepartmentIds.map(id=>[id,settings.department_activity_types[id] ?? null]))};
+    // GP-267: describe a few listed photos that have no description yet (platform/media_descriptions.ts).
+    queueMissingMediaDescriptions(ctx.orgId,[...permittedMedia,...unassignedMedia]);
     return {ok:true,projects,media:permittedMedia,unassigned_media:unassignedMedia,can_assign_media:canUseScopedPermission(ctx,"manage_projects"),events:permittedEvents,department_context:feedDepartmentContext(ctx),users:[...directory.values()],views:allowedViews,can_comment:feedPermission(ctx,"comment_feed"),can_react:feedPermission(ctx,"react_feed"),can_post:feedPermission(ctx,"comment_feed"),manual_posts:manualPosts,departments:visibleDepartments,user_departments:groups.user_departments,member_department_ids:memberDepartments,post_settings:visibleSettings,activity_options:await configuredFeedActivityOptions(ctx,permittedEvents.map(event=>str(event.type)),[...(settings.company_activity_types || []),...Object.values(visibleSettings.department_activity_types).flatMap(types=>types || [])]),can_manage_post_settings:canManageFeed(ctx),can_manage_feed:canManageFeed(ctx),can_view_all_departments:canViewAllFeedDepartments(ctx),post_departments:groups.departments.filter(department=>memberDepartments.includes(department.id)),default_activity_types:defaultFeedPostActivityTypes};
   });
   app.get(prefix+"/settings",async request=>{
