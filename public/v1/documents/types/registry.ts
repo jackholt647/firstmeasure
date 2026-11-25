@@ -16,7 +16,17 @@ export type DocumentTypeDefinition = {
   default_workflow_id?: string;
   seeded_templates?: string[];
   behaviors?: { on_signed?: string[] };
+  /**
+   * Never the customer's (GP-231): kept out of their portal, and sent only as a PDF to the people the sender names
+   * (a purchase order goes to its supplier), with no portal link.
+   */
+  private?: boolean;
 };
+
+/** A document of this type is never shown or linked to the customer. */
+export function documentTypeIsPrivate(id: unknown) {
+  return documentType(String(id ?? ""))?.private === true;
+}
 
 const registry = new Map<string, DocumentTypeDefinition>();
 
@@ -220,9 +230,11 @@ registerDocumentType("payment_receipt", {
   seeded_templates: ["tpl_payment_receipt_default"]
 });
 
-// Written by the Materials order window (materials/ordering.ts), never started by
-// hand: one purchase order per supplier on an order, and the shopping list
-// someone takes to pick materials up. Neither is signed.
+// One purchase order per supplier on an order, written by the Materials order
+// window (materials/ordering.ts) or started in Documents; both run the
+// template's workflow (wfl_purchase_order, config library) and go to the
+// supplier, never to the customer (GP-231). The shopping list is written by
+// the order window only. Neither is signed.
 registerDocumentType("purchase_order", {
   label: "Purchase Order",
   icon: "fa-file-invoice",
@@ -240,7 +252,8 @@ registerDocumentType("purchase_order", {
   },
   output_schema: {},
   default_theme_id: "thm_clean",
-  seeded_templates: ["tpl_purchase_order_default"]
+  seeded_templates: ["tpl_purchase_order_default"],
+  private: true
 });
 
 registerDocumentType("shopping_list", {

@@ -419,7 +419,9 @@ export const roofingSelectionsSchema = z.object({
     preset: z.string().max(60).optional(),
     name: z.string().trim().min(1).max(200),
     item_ids: z.array(z.string().max(160)).max(500).default([]),
-    prices: z.record(z.number().finite().min(0).max(100000)).default({})
+    prices: z.record(z.number().finite().min(0).max(100000)).default({}),
+    /** Where Order Materials emails this supplier's orders (GP-231). Optional; never clears one already saved. */
+    order_email: z.string().trim().max(320).email().or(z.literal("")).optional()
   }).strict()).max(12).default([]),
   /** Who does the labor and how each is paid: saved through labor.setup.apply (labor/labor-setup.ts), as the person. */
   labor: z.object({ assignees: z.array(z.unknown()).max(40).default([]), skipped: z.boolean().optional() }).strict().optional()
@@ -683,7 +685,7 @@ async function saveSetupSuppliers(ctx: PublicationContext, selections: RoofingSe
       const dollars = choice.prices[itemId] ?? (saved != null ? saved / 100 : preset?.prices[itemId]);
       offerings.set(itemId, { item_id: itemId, sku: offerings.get(itemId)?.sku || "", price_cents: dollars === undefined ? null : Math.round(dollars * 100) });
     }
-    const input = { ...(current ? { id: current.id, expected_revision: current.revision } : {}), name: current?.name || choice.name, roles: current?.roles?.length ? current.roles : ["material_supplier"], offerings: [...offerings.values()] };
+    const input = { ...(current ? { id: current.id, expected_revision: current.revision } : {}), name: current?.name || choice.name, roles: current?.roles?.length ? current.roles : ["material_supplier"], offerings: [...offerings.values()], ...(choice.order_email ? { order_email: choice.order_email } : {}) };
     const key = `pricebook-setup:${ctx.organizationId}:${choice.name.toLowerCase()}:${JSON.stringify(input).length}:${Date.now()}`;
     const result = await invokeAction(command, { action: "suppliers.supplier.save", target: { scope: "organization", organizationId: ctx.organizationId } }, input, { idempotencyKey: key }) as { value?: { id?: string } };
     saved.push({ id: String(result.value?.id || current?.id || ""), name: input.name, items: input.offerings.length });

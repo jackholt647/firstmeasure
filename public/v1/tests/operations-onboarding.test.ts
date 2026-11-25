@@ -39,6 +39,12 @@ test('Operations offers equipment without activating it, keeps labor hidden, and
   await invokeAction(ctx, ref, input, { idempotencyKey: 'supplier-setup' });
   await invokeAction(ctx, ref, input, { idempotencyKey: 'supplier-setup' });
   assert.equal((await (await import('../materials/suppliers.js')).listSuppliers(orgId)).length, 1);
+  // GP-231: an order email typed in the setup is saved (Order Materials emails it); a bad or empty one never clears it.
+  await invokeAction(ctx, ref, { suppliers: [{ name: 'My supplier', order_email: 'orders@supplier.test' }] }, { idempotencyKey: 'supplier-setup-email' });
+  await invokeAction(ctx, ref, { suppliers: [{ name: 'My supplier', order_email: 'not an email' }, { name: 'Second supplier', order_email: '' }] }, { idempotencyKey: 'supplier-setup-bad-email' });
+  const withEmail = await (await import('../materials/suppliers.js')).listSuppliers(orgId);
+  assert.equal(withEmail.find(row => row.name === 'My supplier')?.order_email, 'orders@supplier.test');
+  assert.equal(withEmail.find(row => row.name === 'Second supplier')?.order_email, '');
   const status = await setup.operationsSetupStatus(ctx, {});
   assert.equal(status.setup.suppliers.complete, true);
   assert.equal(status.setup.equipment.complete, false);

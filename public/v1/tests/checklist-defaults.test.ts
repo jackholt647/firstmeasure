@@ -164,3 +164,24 @@ test("Checklist settings edit a default checklist and start new ones (GP-72)", a
   assert.equal(made.title, "Roof tear-off");
   assert.deepEqual(made.items.map((item: any) => item.title), ["Tarp the landscaping"]);
 });
+
+test("Order materials' shopping lists show in the Checklists tab unless turned off (GP-231)", async () => {
+  const { invokeAction } = await import("../platform/publication/actions.js");
+  const { userPublicationContext } = await import("../platform/publication/context.js");
+  const defaults = await import("../workforce/checklist-defaults.js");
+  let calls = 0;
+  const save = async (input: Record<string, unknown>) => {
+    const result: any = await invokeAction(userPublicationContext(owner, { mode: "command" }), { action: "checklists.defaults.save", target: { scope: "organization", organizationId: ORG } }, input, { idempotencyKey: `gp231-${++calls}` });
+    assert.equal(result.receipt?.status, "succeeded", JSON.stringify(result));
+    return result.value;
+  };
+  assert.equal((await defaults.readChecklistDefaultsView(ORG)).show_shopping_lists, true, "on until someone turns it off");
+  const off = await save({ show_shopping_lists: false });
+  assert.equal(off.show_shopping_lists, false);
+  assert.equal((await defaults.readDefaultChecklistSettings(ORG)).showShoppingLists, false);
+  // Other saves and playing the setup again keep it.
+  await save({ create: { title: "Gutter check" } });
+  await defaults.saveSetupDefaults(ORG, [setupList("crew_safety", "Safety")], "owner");
+  assert.equal((await defaults.readChecklistDefaultsView(ORG)).show_shopping_lists, false);
+  assert.equal((await save({ show_shopping_lists: true })).show_shopping_lists, true);
+});

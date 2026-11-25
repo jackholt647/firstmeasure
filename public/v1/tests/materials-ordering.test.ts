@@ -152,6 +152,18 @@ test("the supplier email carries the purchase order PDF when asked", async () =>
 
   const plain = await client.request("POST", `${base}/supplier-emails`, { to: "orders@abc.example.test", subject: "Order", text: "Table in the body only.", idempotency_key: "order_email_2" });
   assert.equal(plain.purchase_order, null);
+
+  // GP-231: the project's Email lists supplier orders as the supplier's, for the who filter.
+  const threads = await client.request("GET", `/v1/comms/organizations/${orgId}/projects/${projectId}/email/threads`);
+  const supplierThreads = threads.threads.filter((thread: any) => [sent.message.conversation_id, plain.message.conversation_id].includes(thread.id));
+  assert.equal(supplierThreads.length, 2);
+  assert.ok(supplierThreads.every((thread: any) => thread.audience === "supplier"), JSON.stringify(supplierThreads.map((thread: any) => thread.audience)));
+  const { emailThreadAudience } = await import("../comms/service.js");
+  const contacts = [{ id: "contact_jane", email: "jane@example.test" }];
+  assert.equal(emailThreadAudience([{ direction: "inbound", source: { type: "webhook" } }], [{ address: "Jane@Example.test", type: "to" }], contacts), "customer");
+  assert.equal(emailThreadAudience([{ direction: "outbound" }], [{ address: "someone@else.test", type: "to", contact_id: "contact_2" }], []), "customer");
+  assert.equal(emailThreadAudience([{ direction: "outbound" }], [{ address: "inspector@city.test", type: "to" }, { address: "jane@example.test", type: "bcc" }], contacts), "other");
+  assert.equal(emailThreadAudience([{ direction: "inbound" }, { direction: "outbound", metadata: { audience: "supplier" } }], [{ address: "jane@example.test", type: "to" }], contacts), "supplier");
 });
 
 test("a shopping list is a checklist by supplier that its link shows and, when allowed, checks off", async () => {

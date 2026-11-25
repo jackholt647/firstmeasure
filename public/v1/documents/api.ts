@@ -668,7 +668,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
         param_schema: type.param_schema,
         output_schema: type.output_schema,
         default_theme_id: type.default_theme_id || null,
-        default_workflow_id: type.default_workflow_id || null
+        default_workflow_id: type.default_workflow_id || null,
+        private: type.private === true
       })),
       themes,
       workflows,

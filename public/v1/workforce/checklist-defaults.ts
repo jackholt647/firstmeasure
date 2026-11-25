@@ -7,6 +7,8 @@
  *
  *   checklists: [definition]                    what each default says, keyed by `key` (the setup's use case for its own)
  *   pipelines:  { <scope template id>: { checklists: { <key>: "all" | [stage id] } } }
+ *   show_shopping_lists: false              only when someone turned it off: Order materials' shopping lists, which
+ *                                           are project checklists too, then stay out of the Checklists tab (GP-231)
  *
  * A pipeline is a scope template and its stages are the template's stage nodes. A pipeline with no entry of its own
  * keeps what every organization had before: each default checklist is added when one of its scopes starts. Once
@@ -86,7 +88,7 @@ export async function readDefaultChecklistSettings(orgId: string) {
     if (!parsed.success) continue;
     pipelines[templateId] = { ...parsed.data, checklists: Object.fromEntries(Object.entries(parsed.data.checklists).filter(([key]) => seen.has(key))) };
   }
-  return { exists: !!stored, revision: Number(stored?.revision || 0), data, checklists, pipelines };
+  return { exists: !!stored, revision: Number(stored?.revision || 0), data, checklists, pipelines, showShoppingLists: data.show_shopping_lists !== false };
 }
 
 export function projectDefinitions(chosen: DefaultChecklist[]): ProjectChecklistDefinition[] {
@@ -170,7 +172,7 @@ export async function saveSetupDefaults(orgId: string, chosen: Array<z.infer<typ
   const pipelines = Object.fromEntries(Object.entries(current.pipelines).map(([id, pipeline]) =>
     [id, { ...pipeline, checklists: { ...pipeline.checklists, ...Object.fromEntries(added.map((key) => [key, "all"])) } }]));
   await saveBranchModule(orgId, "default", STARTING_CHECKLISTS_MODULE, {
-    data: { use_cases: chosen.map((entry) => entry.use_case), checklists: [...chosen, ...own].slice(0, MAX_DEFAULTS), pipelines, updated_by: actorUserId }
+    data: { use_cases: chosen.map((entry) => entry.use_case), checklists: [...chosen, ...own].slice(0, MAX_DEFAULTS), pipelines, ...(current.showShoppingLists ? {} : { show_shopping_lists: false }), updated_by: actorUserId }
   }, { replace: true });
 }
 
@@ -235,7 +237,8 @@ export async function readChecklistDefaultsView(orgId: string, projectId = "") {
       items: entry.items
     })),
     default_pipeline_id: defaultId,
-    pipelines
+    pipelines,
+    show_shopping_lists: settings.showShoppingLists
   };
 }
 
@@ -250,7 +253,9 @@ const saveInput = z.object({
   /** Change what one default says (GP-72): the fields given replace the stored ones; `items` is the whole list. */
   update: z.object(definitionFields).partial().extend({ key: z.string().regex(KEY) }).strict().optional(),
   /** Start a new, empty default checklist (GP-72). */
-  create: z.object({ title: definitionFields.title }).strict().optional()
+  create: z.object({ title: definitionFields.title }).strict().optional(),
+  /** Whether Order materials' shopping lists show in the project Checklists tab (GP-231); they do unless turned off. */
+  show_shopping_lists: z.boolean().optional()
 }).strict();
 type SaveInput = z.infer<typeof saveInput>;
 
@@ -326,7 +331,7 @@ export async function saveChecklistDefaults(orgId: string, projectId: string, in
   }
   await saveBranchModule(orgId, "default", STARTING_CHECKLISTS_MODULE, {
     ...(current.exists ? { expected_revision: current.revision } : {}),
-    data: { ...current.data, checklists, pipelines, updated_by: actorUserId }
+    data: { ...current.data, checklists, pipelines, ...(input.show_shopping_lists === undefined ? {} : { show_shopping_lists: input.show_shopping_lists }), updated_by: actorUserId }
   }, { replace: true });
   return { ...(await readChecklistDefaultsView(orgId, projectId)), added, created };
 }
@@ -353,7 +358,7 @@ export function registerChecklistDefaultsPublication() {
   } });
   registerAction({
     id: "checklists.defaults.save", version: "1", domain: "work", implementation: backendImplementationDigest(),
-    description: "Change the organization's default checklists: change what one says (`update`: title, items, sign-off, who sees it), start a new empty one (`create`), set which stages of one pipeline each default is added in (\"all\" or stage ids; null puts the pipeline back to adding every default when a scope starts), make one of the target project's checklists a default, or stop using defaults. A new default is on for all stages of every pipeline someone set up. Projects keep the lists they already have.",
+    description: "Change the organization's default checklists: change what one says (`update`: title, items, sign-off, who sees it), start a new empty one (`create`), set which stages of one pipeline each default is added in (\"all\" or stage ids; null puts the pipeline back to adding every default when a scope starts), make one of the target project's checklists a default, stop using defaults, or show or hide Order materials' shopping lists in the Checklists tab (`show_shopping_lists`). A new default is on for all stages of every pipeline someone set up. Projects keep the lists they already have.",
     inputSchema: json(saveInput), outputSchema: { type: "object" },
     executionKinds: ["api", "agent", "module"],
     policy: { scopes: ["organization", "project"], permissions: ["manage_projects"], capabilities: ["apps.checklists"], authorize: projectExists },

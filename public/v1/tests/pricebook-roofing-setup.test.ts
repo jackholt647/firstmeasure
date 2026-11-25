@@ -290,13 +290,14 @@ test("the suppliers step saves each supplier through its own writer, and a price
   const target = { scope: "organization" as const, organizationId: ORG };
   const base = { trade: "roofing", brands: ["gaf"], defaults: { shingle: "lib-shingle-gaf-uhdz" } };
   const done = await invokeAction(userPublicationContext(owner, { mode: "command" }), { action: "pricebook.setup.apply", target }, { ...base,
-    suppliers: [{ preset: "home_depot", name: "The Home Depot", item_ids: ["lib-shingle-gaf-hdz", "lib-shingle-gaf-uhdz"], prices: { "lib-shingle-gaf-hdz": 40.5 } }, { name: "Smith Roofing Supply", item_ids: [] }] }, { idempotencyKey: "setup-suppliers-1" }) as any;
+    suppliers: [{ preset: "home_depot", name: "The Home Depot", item_ids: ["lib-shingle-gaf-hdz", "lib-shingle-gaf-uhdz"], prices: { "lib-shingle-gaf-hdz": 40.5 } }, { name: "Smith Roofing Supply", item_ids: [], order_email: "orders@smith.test" }] }, { idempotencyKey: "setup-suppliers-1" }) as any;
   assert.equal(done.value.suppliers.length, 2);
   let suppliers = await listSuppliers(ORG);
   const homeDepot = suppliers.find((supplier) => supplier.name === "The Home Depot")!;
   assert.deepEqual(homeDepot.offerings.map((row) => row.item_id).sort(), ["lib-shingle-gaf-hdz", "lib-shingle-gaf-uhdz"]);
   assert.equal(homeDepot.offerings.find((row) => row.item_id === "lib-shingle-gaf-hdz")!.price_cents, 4050, "a typed cost, in cents, not marked up");
   assert.deepEqual(suppliers.find((supplier) => supplier.name === "Smith Roofing Supply")!.offerings, [], "a typed supplier starts empty");
+  assert.equal(suppliers.find((supplier) => supplier.name === "Smith Roofing Supply")!.order_email, "orders@smith.test", "its order email is saved for Order Materials (GP-231)");
   // The cost typed in a supplier's column is the price book cost (the prices step is gone): cost and sell, no markup.
   const book = (await (await import("../pricebook/storage.js")).getOrganizationPricebook(ORG)).catalog.items.find((item: any) => item.id === "lib-shingle-gaf-hdz") as any;
   assert.equal(book.internal_cost, 40.5);

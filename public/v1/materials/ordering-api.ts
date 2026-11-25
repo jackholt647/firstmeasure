@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { recordPublicLinkAccess } from "../public-links/service.js";
-import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, preparePurchaseOrder, publicShoppingList, readShoppingList, renderPurchaseOrderPdf, renderShoppingListPdf, sendSupplierOrderEmail, shareShoppingList } from "./ordering.js";
+import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, preparePurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderPurchaseOrderPdf, renderShoppingListPdf, sendSupplierOrderEmail, shareShoppingList } from "./ordering.js";
 import { shoppingListAppHtml } from "./shopping-list-page.js";
 
 function getParam(params: unknown, key: string) {
@@ -19,6 +19,11 @@ export function registerMaterialOrderingApi(app: FastifyInstance) {
   app.post(`${project}/purchase-orders/preview`, async (request) => {
     const ctx = await requirePlatformAuth(request, { orgId: getParam(request.params, "orgId"), csrf: true, permission: "manage_projects" });
     return { ok: true, ...await preparePurchaseOrder(ctx.orgId, getParam(request.params, "projectId"), request.body, ctx) };
+  });
+
+  app.get("/organizations/:orgId/purchase-orders/workflow", async (request) => {
+    const ctx = await requirePlatformAuth(request, { orgId: getParam(request.params, "orgId"), permission: "manage_projects" });
+    return { ok: true, workflow: await purchaseOrderWorkflow(ctx.orgId) };
   });
 
   app.post(`${project}/purchase-orders/pdf`, async (request, reply) => {
