@@ -168,6 +168,8 @@ Neither needs a permission. A plain browser has neither: the tray falls back to 
 
 ## Android
 
+The next Android build adds `MODIFY_AUDIO_SETTINGS` (GP-259): Android's web view refuses the page's microphone (`getUserMedia({ audio })`, used by camera videos, walkthroughs and audio notes) without it, even when `RECORD_AUDIO` is granted. Until a build with it is installed, the camera explains the refused microphone and offers the app settings.
+
 Version 1.0.9 (version code 10) adds the development tools above (`shake`, `screenshot`) to development builds; production builds are unchanged.
 
 Version 1.0.8 (version code 9) adds the offline capabilities described under Offline: background uploads through WorkManager
