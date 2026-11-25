@@ -304,6 +304,17 @@ function wrapMarkupThumbnailText(value: unknown, maxWidth: number, fontSize: num
   return output.length ? output : [" "];
 }
 
+// Sticker glyphs, white on a disc of the sticker's colour; keep in step with MARKUP_STICKERS in
+// public/libraries/markup/firstmate-markup.js.
+const MARKUP_STICKER_GLYPHS: Record<string, { color: string; d: string; fill?: boolean }> = {
+  check: { color: "#16a34a", d: "M6.8 12.4l3.4 3.4 7-7.4" },
+  x: { color: "#dc2626", d: "M8 8l8 8M16 8l-8 8" },
+  warning: { color: "#f59e0b", d: "M12 6.6v6.8M12 17.3v.2" },
+  up: { color: "#2563eb", d: "M12 17.6V6.8M7.2 11.4L12 6.6l4.8 4.8" },
+  damage: { color: "#b42318", d: "M13.6 5.6l-3.4 5.2 3.6 1.4-3.8 6.2" },
+  star: { color: "#eab308", d: "M12 5.6l1.95 4.1 4.45.55-3.27 3.08.86 4.42L12 15.6l-3.99 2.15.86-4.42L5.6 10.25l4.45-.55z", fill: true }
+};
+
 function markupThumbnailSvg(data: JsonObject, width: number, height: number) {
   const items = Array.isArray(data.items) ? data.items.map((entry) => asObject(entry)) : [];
   if (!items.length) return "";
@@ -324,6 +335,38 @@ function markupThumbnailSvg(data: JsonObject, width: number, height: number) {
       markupArrowParts(item).forEach((part) => {
         elements.push(`<line x1="${(part.x1 * width).toFixed(2)}" y1="${(part.y1 * height).toFixed(2)}" x2="${(part.x2 * width).toFixed(2)}" y2="${(part.y2 * height).toFixed(2)}" stroke="${markupXml(color)}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round"/>`);
       });
+      return;
+    }
+    if (item.type === "rect" || item.type === "ellipse") {
+      const strokeWidth = Math.max(1, markupNumber(item.size, 2.2) * strokeScale);
+      const left = Math.min(markupUnit(item.x1), markupUnit(item.x2)) * width;
+      const top = Math.min(markupUnit(item.y1), markupUnit(item.y2)) * height;
+      const boxWidth = Math.abs(markupUnit(item.x2) - markupUnit(item.x1)) * width;
+      const boxHeight = Math.abs(markupUnit(item.y2) - markupUnit(item.y1)) * height;
+      const stroke = `fill="none" stroke="${markupXml(color)}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linejoin="round"`;
+      elements.push(item.type === "rect"
+        ? `<rect x="${left.toFixed(2)}" y="${top.toFixed(2)}" width="${boxWidth.toFixed(2)}" height="${boxHeight.toFixed(2)}" ${stroke}/>`
+        : `<ellipse cx="${(left + boxWidth / 2).toFixed(2)}" cy="${(top + boxHeight / 2).toFixed(2)}" rx="${(boxWidth / 2).toFixed(2)}" ry="${(boxHeight / 2).toFixed(2)}" ${stroke}/>`);
+      return;
+    }
+    if (item.type === "polyline") {
+      const points = Array.isArray(item.points) ? item.points.map((entry) => asObject(entry)) : [];
+      if (points.length < 2) return;
+      const pathData = points.map((point, index) => `${index ? "L" : "M"}${(markupUnit(point.x) * width).toFixed(2)} ${(markupUnit(point.y) * height).toFixed(2)}`).join(" ");
+      const strokeWidth = Math.max(1, markupNumber(item.size, 2.2) * strokeScale);
+      elements.push(`<path d="${pathData}" fill="none" stroke="${markupXml(color)}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+      return;
+    }
+    if (item.type === "sticker") {
+      // The same disc and glyph the markup layer draws (FirstMateMarkup MARKUP_STICKERS), in a 24-unit box.
+      const glyph = MARKUP_STICKER_GLYPHS[String(item.sticker || "")] || MARKUP_STICKER_GLYPHS.check;
+      const boxWidth = markupNumber(item.width, 0.12) * width;
+      const boxHeight = markupNumber(item.height, 0.12) * height;
+      const size = Math.max(4, Math.min(boxWidth, boxHeight));
+      const left = markupUnit(item.x) * width + (boxWidth - size) / 2;
+      const top = markupUnit(item.y) * height + (boxHeight - size) / 2;
+      const glyphPaint = glyph.fill ? `fill="#fff" stroke="none"` : `fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"`;
+      elements.push(`<g transform="translate(${left.toFixed(2)} ${top.toFixed(2)}) scale(${(size / 24).toFixed(4)})"><circle cx="12" cy="12" r="11" fill="${markupXml(markupColor(item.color, glyph.color))}" stroke="#fff" stroke-width="1.4"/><path d="${glyph.d}" ${glyphPaint}/></g>`);
       return;
     }
     if (item.type !== "text") return;

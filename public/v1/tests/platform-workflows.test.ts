@@ -368,7 +368,14 @@ test("customer portal photo shares include markup by default with an API-only op
   const mediaId = upload.media.id;
   const markup = {
     schema: 1,
-    items: [{ id: "stroke_portal", type: "stroke", color: "#d93025", size: 2.2, points: [{ x: 0.1, y: 0.2 }, { x: 0.8, y: 0.7 }] }]
+    items: [
+      { id: "stroke_portal", type: "stroke", color: "#d93025", size: 2.2, points: [{ x: 0.1, y: 0.2 }, { x: 0.8, y: 0.7 }] },
+      // GP-261's phone markup shapes draw into the markup thumbnail too.
+      { id: "rect_portal", type: "rect", color: "#2563eb", size: 2.2, x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.3 },
+      { id: "ellipse_portal", type: "ellipse", color: "#15803d", size: 2.2, x1: 0.5, y1: 0.5, x2: 0.9, y2: 0.8 },
+      { id: "line_portal", type: "polyline", color: "#111111", size: 2.2, points: [{ x: 0.1, y: 0.9 }, { x: 0.4, y: 0.7 }, { x: 0.7, y: 0.9 }] },
+      { id: "sticker_portal", type: "sticker", sticker: "warning", color: "#f59e0b", x: 0.4, y: 0.4, width: 0.12, height: 0.12 }
+    ]
   };
   const marked = await client.request("PUT", `/v1/platform/organizations/${orgId}/media/${mediaId}/markup/photo_markup`, { data: markup });
   assert.ok(marked.media.variants.original);

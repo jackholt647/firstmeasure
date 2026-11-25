@@ -13,8 +13,20 @@
   const ERASER_STROKE_WIDTH = 6;
   const ERASER_RADIUS = ERASER_STROKE_WIDTH / 200;
   const TEXT_SIZE_WIDTH_SCALE = 0.024;
+  // Stickers: a white glyph on a disc of the sticker's colour, in a 24-unit box. The layer, downloads
+  // (drawMarkupItems) and the server's markup thumbnails (platform/storage.ts MARKUP_STICKER_GLYPHS) draw the same.
+  const MARKUP_STICKERS = {
+    check: { color: '#16a34a', d: 'M6.8 12.4l3.4 3.4 7-7.4', label: ['m_markup_sticker_check', 'Check'] },
+    x: { color: '#dc2626', d: 'M8 8l8 8M16 8l-8 8', label: ['m_markup_sticker_x', 'Wrong'] },
+    warning: { color: '#f59e0b', d: 'M12 6.6v6.8M12 17.3v.2', label: ['m_markup_sticker_warning', 'Warning'] },
+    up: { color: '#2563eb', d: 'M12 17.6V6.8M7.2 11.4L12 6.6l4.8 4.8', label: ['m_markup_sticker_up', 'Up'] },
+    damage: { color: '#b42318', d: 'M13.6 5.6l-3.4 5.2 3.6 1.4-3.8 6.2', label: ['m_markup_sticker_damage', 'Damage'] },
+    star: { color: '#eab308', d: 'M12 5.6l1.95 4.1 4.45.55-3.27 3.08.86 4.42L12 15.6l-3.99 2.15.86-4.42L5.6 10.25l4.45-.55z', fill: true, label: ['m_markup_sticker_star', 'Star'] }
+  };
+  const MARKUP_LINE_TYPES = ['stroke', 'polyline', 'rect', 'ellipse'];
 
   function cleanText(value){ return String(value ?? '').trim(); }
+  function markupText(key, fallback){ return globalThis.PlatformLanguage?.text('markup', key, fallback) ?? fallback; }
   function escapeHtml(value){
     return cleanText(value).replace(/[&<>"']/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
   }
@@ -241,6 +253,12 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
 .fm-photo-markup-layer .fm-markup-colors button:hover{transform:scale(1.12)}
 .fm-photo-markup-layer .fm-markup-colors button[aria-pressed="true"]{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--fm-markup-accent-color)}
 .fm-photo-markup-layer .fm-photo-markup-handle:not([data-markup-handle^="text-"]){opacity:.75}
+.fm-photo-markup-layer .fm-photo-markup-handle.is-last{background:var(--fm-markup-accent-color);opacity:1;box-shadow:0 0 0 4px color-mix(in srgb,var(--fm-markup-accent-color) 25%,transparent)}
+.fm-photo-markup-layer .fm-photo-markup-sticker{position:absolute;z-index:12;box-sizing:border-box;touch-action:none;filter:drop-shadow(0 2px 4px rgba(15,23,42,.28))}
+.fm-photo-markup-layer .fm-photo-markup-sticker>svg{display:block;width:100%;height:100%;overflow:visible}
+.fm-photo-markup-layer.is-active .fm-photo-markup-sticker{pointer-events:auto;cursor:grab}
+.fm-photo-markup-layer.is-active .fm-photo-markup-sticker:active{cursor:grabbing}
+.r-proposal-markupdock .r-proposal-markup-label,.r-proposal-markupdock [data-markup-more-toggle],.fm-markup-more,.fm-markup-more-scrim{display:none}
 .fm-photo-markup-layer .fm-photo-markup-handle:not([data-markup-handle^="text-"]):hover{opacity:1}
 @keyframes fm-markup-pop{from{opacity:0;transform:translateY(-4px) scale(.96)}to{opacity:1;transform:none}}
 @media (pointer:coarse){.fm-photo-markup-layer :is(.fm-photo-markup-handle,.fm-photo-markup-text-size){width:16px;height:16px}.fm-photo-markup-layer .fm-photo-markup-text-delete{width:28px;height:28px}.fm-photo-markup-layer .fm-photo-markup-format button{width:34px;height:34px}}
@@ -397,6 +415,38 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           ctx.lineTo(part.x2 * W, part.y2 * H);
           ctx.stroke();
         });
+      } else if (item.type === 'rect' || item.type === 'ellipse' || item.type === 'polyline') {
+        ctx.lineWidth = Math.max(1, Number(item.size || 2.2) * strokeScale);
+        ctx.beginPath();
+        if (item.type === 'polyline') {
+          (Array.isArray(item.points) ? item.points : []).forEach((point, index) => {
+            const x = Number(point.x || 0) * W, y = Number(point.y || 0) * H;
+            if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+          });
+        } else {
+          const box = shapeBox(item);
+          if (item.type === 'rect') ctx.rect(box.left * W, box.top * H, (box.right - box.left) * W, (box.bottom - box.top) * H);
+          else ctx.ellipse((box.left + box.right) / 2 * W, (box.top + box.bottom) / 2 * H, Math.max(0.5, (box.right - box.left) / 2 * W), Math.max(0.5, (box.bottom - box.top) / 2 * H), 0, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+      } else if (item.type === 'sticker') {
+        const sticker = MARKUP_STICKERS[item.sticker] || MARKUP_STICKERS.check;
+        const boxW = Number(item.width || 0.12) * W, boxH = Number(item.height || 0.12) * H;
+        const size = Math.max(4, Math.min(boxW, boxH));
+        ctx.translate(Number(item.x || 0) * W + (boxW - size) / 2, Number(item.y || 0) * H + (boxH - size) / 2);
+        ctx.scale(size / 24, size / 24);
+        ctx.beginPath();
+        ctx.arc(12, 12, 11, 0, Math.PI * 2);
+        ctx.fillStyle = normalizeColor(item.color) || sticker.color;
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+        if (typeof Path2D === 'function') {
+          const glyph = new Path2D(sticker.d);
+          if (sticker.fill) { ctx.fillStyle = '#fff'; ctx.fill(glyph); }
+          else { ctx.lineWidth = 2.6; ctx.stroke(glyph); }
+        }
       } else if (item.type === 'text' && cleanText(item.text)) {
         const x = Number(item.x || 0) * W;
         const y = Number(item.y || 0) * H;
@@ -837,6 +887,90 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-photo-modal.is-phone.chrome-hidden:not(.markup-active) :is(.fm-photo-top,.fm-photo-mobile-bar,.fm-photo-nav,.r-proposal-markupdock,.fm-video-editdock){opacity:0;pointer-events:none}
       .fm-photo-modal.is-phone.chrome-hidden:not(.markup-active) .fm-photo-top{transform:translateY(-8px)}
       .fm-photo-modal.is-phone.chrome-hidden:not(.markup-active) .fm-photo-mobile-bar{transform:translateY(8px)}
+      /* GP-261: the photo appears at once. A blurred thumbnail (the tapped tile's own image when opened from one)
+         stands in, with a small loader, until the full image has loaded and fades in over it. */
+      .fm-photo-stage img[data-photo-img]{position:relative;z-index:1}
+      .fm-photo-stage img[data-photo-img].is-loading{transition:none}
+      .fm-photo-stage .fmv-placeholder{position:absolute;inset:0;z-index:0;width:100%;height:100%;box-sizing:border-box;padding:inherit;object-fit:contain;filter:blur(8px);opacity:1;pointer-events:none;user-select:none;transition:opacity .3s ease}
+      .fm-photo-stage .fmv-placeholder.is-done{opacity:0}
+      .fm-photo-stage .fmv-img-loader{position:absolute;left:50%;top:50%;z-index:2;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:999px;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.08);opacity:0;pointer-events:none;transition:opacity .16s ease}
+      .fm-photo-modal:not(.is-phone) .fmv-img-loader{border-color:rgba(16,24,40,.14);border-top-color:var(--fmv-accent)}
+      .fm-photo-modal.image-loading .fmv-img-loader{opacity:1;transition-delay:.12s;animation:fmvSpin .8s linear infinite}
+      .fm-photo-modal.image-loading .fm-photo-markup-layer{opacity:0}
+      .fm-photo-modal.is-phone.zoom-opening{animation:fmvBackdropIn .3s ease both}
+      .fm-photo-modal.is-phone.zoom-opening :is(.fm-photo-modal-shell,.fm-photo-stage){background:transparent}
+      .fm-photo-modal.is-phone.zoom-opening .fm-photo-markup-layer{opacity:0}
+      .fm-photo-modal.is-phone.zoom-opening :is(.fm-photo-top,.fm-photo-mobile-bar,.r-proposal-markupdock,.fm-photo-nav,.fm-video-editdock,.fmv-img-loader){animation:fmvChromeIn .26s ease .14s both}
+      @keyframes fmvBackdropIn{from{background-color:rgba(0,0,0,0)}}
+      @keyframes fmvChromeIn{from{opacity:0}}
+      @keyframes fmvSpin{to{transform:rotate(360deg)}}
+      /* Every control answers the press at once. */
+      .fm-photo-modal :is(.fm-photo-iconbtn,.fm-photo-nav,.fmv-toolbtn,.fm-photo-details-btn,.fmv-thumb,.r-proposal-markup-btn,.r-proposal-markup-tool,.fm-photo-tag-add,button.fm-photo-tag,.fmv-pager button,.fmv-zoom button,.r-proposal-markup-color,.fmv-rename-btn,.fm-photo-sheet-handle>button):active:not(:disabled){transform:scale(.92);transition-duration:.06s}
+      .fm-photo-modal .fm-photo-actions-menu button:active:not(:disabled){background:var(--fmv-line)}
+      .fm-markup-more :is(.fm-markup-more-tool,[data-markup-sticker],.fm-markup-more-comment,.r-proposal-markup-color):active{transform:scale(.94);transition-duration:.06s}
+      /* GP-261: on a phone, markup is one row along the bottom (Text, Arrow, Draw, Colour, More, Done); More opens a
+         sheet with the other tools, stickers, colour, thickness, tags and a comment. The desktop column is unchanged. */
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded{left:0;right:0;top:auto;bottom:0;width:auto;display:flex;align-items:center;gap:4px;padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);background:rgba(12,14,18,.82);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);border-top:1px solid rgba(255,255,255,.08);animation:fmMarkupBarIn .26s cubic-bezier(.2,.8,.2,1)}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-btn{order:9;width:46px;height:46px;flex:none;border-radius:999px;border:0;background:var(--primary,#d93025);color:var(--on-primary,#fff);transform:none;font-size:17px;box-shadow:0 6px 18px -6px rgba(0,0,0,.5)}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tools{position:static;flex:1;min-width:0;display:flex;flex-direction:row;align-items:center;justify-content:space-around;gap:0;pointer-events:auto}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded :is(.r-proposal-markup-tools>.r-proposal-markup-tool,[data-markup-color-wrap]>.r-proposal-markup-tool){width:56px;height:50px;flex:none;flex-direction:column;gap:4px;border:0;border-radius:14px;background:transparent;color:rgba(255,255,255,.82);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:17px;opacity:1;transform:none;transition:background .14s ease,color .14s ease,transform .12s ease}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded :is(.r-proposal-markup-tools>.r-proposal-markup-tool,[data-markup-color-wrap]>.r-proposal-markup-tool):active{transform:scale(.9)}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded :is(.r-proposal-markup-tools>.r-proposal-markup-tool,[data-markup-color-wrap]>.r-proposal-markup-tool).active{background:rgba(255,255,255,.14);color:#fff}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tool.active>i{color:var(--primary-on-dark,color-mix(in srgb,var(--primary,#d93025) 70%,#fff))}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock:not(.expanded) .r-proposal-markup-tools{visibility:hidden}
+      .fm-photo-modal.is-mobile.markup-active .fm-photo-stage{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 68px)}
+      .fm-photo-modal.is-phone.markup-active .fm-photo-stage{padding-top:calc(env(safe-area-inset-top,0px) + 58px)}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-label{display:block;font-size:10.5px;font-weight:650;line-height:1;letter-spacing:.01em;white-space:nowrap}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded [data-markup-more-toggle]{display:flex}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded :is([data-markup-tool="eraser"],[data-markup-clear],[data-markup-size-wrap]){display:none}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded [data-markup-tool="text"]{order:1}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded [data-markup-tool="arrow"]{order:2}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded [data-markup-tool="pen"]{order:3}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded [data-markup-color-wrap]{order:4;position:static}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded [data-markup-more-toggle]{order:5}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tool.swatch{overflow:visible}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tool-swatch{position:static;inset:auto;display:block;width:20px;height:20px;flex:none;border-radius:999px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tools>:is([data-markup-undo],[data-markup-redo]){position:absolute;bottom:calc(100% + 12px);width:42px;height:42px;flex-direction:row;gap:0;border-radius:999px;border:1px solid var(--fmv-glass-line);background:var(--fmv-glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff;font-size:15px}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tools>[data-markup-undo]{left:12px}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tools>[data-markup-redo]{left:60px}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-tools>:is([data-markup-undo],[data-markup-redo]):disabled{opacity:.38;transform:none;background:var(--fmv-glass);color:#fff}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-pop{left:50%;right:auto;top:auto;bottom:calc(100% + 12px);transform:translate(-50%,8px) scale(.96)}
+      .fm-photo-modal.is-mobile .r-proposal-markupdock.expanded .r-proposal-markup-pop.visible{transform:translate(-50%,0)}
+      .fm-photo-modal.is-mobile .fm-markup-more-scrim{display:block;position:absolute;inset:0;z-index:66;background:rgba(0,0,0,.42);opacity:0;pointer-events:none;transition:opacity .24s ease}
+      .fm-photo-modal.is-mobile .fm-markup-more-scrim.is-open{opacity:1;pointer-events:auto}
+      .fm-photo-modal.is-mobile .fm-markup-more{display:flex;flex-direction:column;position:absolute;left:0;right:0;bottom:0;z-index:67;max-height:min(78%,620px);box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom,0px);border-radius:18px 18px 0 0;background:#fff;color:#101828;box-shadow:0 -18px 48px rgba(0,0,0,.32);transform:translateY(calc(100% + 24px));visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}
+      .fm-photo-modal.is-mobile .fm-markup-more.is-open{transform:translateY(var(--fm-more-drag,0px));visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+      .fm-photo-modal.is-mobile .fm-markup-more.is-dragging{transition:none}
+      .fm-markup-more-handle{flex:none;height:26px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+      .fm-markup-more-handle>span{width:38px;height:4px;border-radius:2px;background:#d0d5dd}
+      .fm-markup-more-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 16px 16px}
+      .fm-markup-more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+      .fm-markup-more-tool{height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border:1px solid #eaecf0;border-radius:14px;background:#f9fafb;color:#344054;font:inherit;font-size:12px;font-weight:650;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .14s ease,border-color .14s ease,color .14s ease,transform .12s ease}
+      .fm-markup-more-tool i{font-size:18px;color:#475467}
+      .fm-markup-more-tool.active{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}
+      .fm-markup-more-tool.active i{color:inherit}
+      .fm-markup-more-section{margin-top:16px}
+      .fm-markup-more-section h4{display:flex;align-items:center;gap:8px;margin:0 0 9px;font-size:12px;font-weight:700;letter-spacing:.02em;color:#475467}
+      .fm-markup-more-section h4 span{margin-left:auto;font-variant-numeric:tabular-nums;color:#98a2b3;font-weight:600}
+      .fm-markup-stickers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+      .fm-markup-stickers button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 0;border:0;border-radius:12px;background:transparent;color:#475467;font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,background .14s ease}
+      .fm-markup-stickers button svg{width:38px;height:38px;filter:drop-shadow(0 2px 4px rgba(15,23,42,.22))}
+      .fm-markup-more-colors .r-proposal-markup-colorbox,.fm-markup-more-colors .r-proposal-markup-recent{display:grid;grid-template-columns:repeat(6,34px);justify-content:space-between;gap:8px}
+      .fm-markup-more-colors .r-proposal-markup-recent{margin-bottom:8px}.fm-markup-more-colors .r-proposal-markup-recent.empty{display:none}
+      .fm-markup-more-colors .r-proposal-markup-color{position:relative;width:34px;height:34px;border-radius:999px;border:1px solid rgba(15,23,42,.1);cursor:pointer;transition:transform .14s ease,box-shadow .14s ease}
+      .fm-markup-more-colors .r-proposal-markup-color.custom{background:conic-gradient(#ff6b6b,#ffd166,#06d6a0,#118ab2,#9b5de5,#ff6b6b)}
+      .fm-markup-more-colors .r-proposal-markup-color input{position:absolute;inset:0;opacity:0;cursor:pointer}
+      .fm-markup-more-colors .r-proposal-markup-color.is-selected{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary,#d93025)}
+      .fm-markup-more-size{display:flex;align-items:center;gap:12px}
+      .fm-markup-more-size svg{width:64px;height:20px;flex:none}
+      .fm-markup-more-size input{flex:1;min-width:0;accent-color:var(--primary,#d93025)}
+      .fm-markup-more-extra:empty{display:none}
+      .fm-markup-more-extra .fm-photo-tags{margin-top:0}
+      .fm-markup-more-extra .fm-photo-tags:empty{display:flex}
+      .fm-markup-more-comment{width:100%;min-height:46px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid #eaecf0;border-radius:14px;background:#f9fafb;color:#344054;font:inherit;font-size:13px;font-weight:650;text-align:left;cursor:pointer;transition:transform .12s ease,background .14s ease}
+      .fm-markup-more-comment i{font-size:15px;color:#667085}.fm-markup-more-comment span:last-child{margin-left:auto;color:#98a2b3;font-weight:600;font-variant-numeric:tabular-nums}
+      @keyframes fmMarkupBarIn{from{opacity:0;transform:translateY(14px)}}
+      @media(prefers-reduced-motion:reduce){.fm-photo-modal :is(.fmv-placeholder,.fmv-img-loader,.r-proposal-markupdock,.fm-markup-more,.fm-markup-more-scrim,.r-proposal-markup-tool,.r-proposal-markup-pop){animation:none!important;transition:none!important}.fm-photo-modal.image-loading .fmv-img-loader{animation:fmvSpin 1.6s linear infinite!important}}
       @keyframes fmPhotoSheetIn{from{opacity:0;transform:translateY(20px)}}
       @keyframes fmPhotoViewerIn{from{opacity:0;transform:scale(.985)}}
       @keyframes fmvIn{from{opacity:0}}
@@ -858,6 +992,25 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       left: { x1: x2, y1: y2, x2: x2 - Math.cos(angle - a) * len, y2: y2 - Math.sin(angle - a) * len },
       right: { x1: x2, y1: y2, x2: x2 - Math.cos(angle + a) * len, y2: y2 - Math.sin(angle + a) * len }
     };
+  }
+  // Rectangles and ellipses are kept as the two corners they were drawn between, like an arrow's two ends.
+  function shapeBox(item = {}){
+    const x1 = Number(item.x1 || 0), y1 = Number(item.y1 || 0), x2 = Number(item.x2 || 0), y2 = Number(item.y2 || 0);
+    return { left: Math.min(x1, x2), top: Math.min(y1, y2), right: Math.max(x1, x2), bottom: Math.max(y1, y2) };
+  }
+  // The line an item is drawn with, as points, for hit tests and the eraser.
+  function markupLinePoints(item = {}){
+    if (item.type === 'stroke' || item.type === 'polyline') return Array.isArray(item.points) ? item.points : [];
+    const box = shapeBox(item);
+    if (item.type === 'rect') return [{ x: box.left, y: box.top }, { x: box.right, y: box.top }, { x: box.right, y: box.bottom }, { x: box.left, y: box.bottom }, { x: box.left, y: box.top }];
+    if (item.type !== 'ellipse') return [];
+    const cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2, rx = (box.right - box.left) / 2, ry = (box.bottom - box.top) / 2;
+    return Array.from({ length: 49 }, (_, i) => ({ x: cx + Math.cos(i / 48 * Math.PI * 2) * rx, y: cy + Math.sin(i / 48 * Math.PI * 2) * ry }));
+  }
+  function stickerSvg(item = {}){
+    const sticker = MARKUP_STICKERS[item.sticker] || MARKUP_STICKERS.check;
+    const glyph = sticker.fill ? 'fill="#fff" stroke="none"' : 'fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"';
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="${escapeHtml(normalizeColor(item.color) || sticker.color)}" stroke="#fff" stroke-width="1.4"/><path d="${sticker.d}" ${glyph}/></svg>`;
   }
   function distanceToSegment(point, a, b){
     const dx = b.x - a.x;
@@ -892,8 +1045,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
   }
   function itemIntersectsPoint(item, point, tolerance = ERASER_RADIUS){
     if (!item || !point) return false;
-    if (item.type === 'stroke') {
-      const points = Array.isArray(item.points) ? item.points : [];
+    if (MARKUP_LINE_TYPES.includes(item.type)) {
+      const points = markupLinePoints(item);
       const hitRadius = tolerance + markupStrokeRadius(item);
       if (points.length === 1) return Math.hypot(point.x - points[0].x, point.y - points[0].y) <= hitRadius;
       for (let i = 1; i < points.length; i += 1) {
@@ -907,7 +1060,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         distanceToSegment(point, { x: Number(part.x1 || 0), y: Number(part.y1 || 0) }, { x: Number(part.x2 || 0), y: Number(part.y2 || 0) }) <= hitRadius
       ));
     }
-    if (item.type === 'text') {
+    if (item.type === 'text' || item.type === 'sticker') {
       return pointInRect(point, expandedRectSegments(item, tolerance));
     }
     return false;
@@ -915,8 +1068,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
   function itemIntersectsEraserSegment(item, a, b, tolerance = ERASER_RADIUS){
     if (!item || !a || !b) return false;
     if (Math.hypot(Number(a.x || 0) - Number(b.x || 0), Number(a.y || 0) - Number(b.y || 0)) < 0.0001) return itemIntersectsPoint(item, a, tolerance);
-    if (item.type === 'stroke') {
-      const points = Array.isArray(item.points) ? item.points : [];
+    if (MARKUP_LINE_TYPES.includes(item.type)) {
+      const points = markupLinePoints(item);
       const hitRadius = tolerance + markupStrokeRadius(item);
       if (points.length === 1) return distanceToSegment(points[0], a, b) <= hitRadius;
       for (let i = 1; i < points.length; i += 1) {
@@ -930,7 +1083,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         distanceBetweenSegments(a, b, { x: Number(part.x1 || 0), y: Number(part.y1 || 0) }, { x: Number(part.x2 || 0), y: Number(part.y2 || 0) }) <= hitRadius
       ));
     }
-    if (item.type === 'text') {
+    if (item.type === 'text' || item.type === 'sticker') {
       const rect = expandedRectSegments(item, tolerance);
       return pointInRect(a, rect) || pointInRect(b, rect) || rect.edges.some(([c, d]) => segmentsIntersect(a, b, c, d));
     }
@@ -951,6 +1104,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.erasing = false;
       this.eraserPoints = [];
       this.savedTextRange = null;
+      this.polylineId = '';
       this.history = [];
       this.historyIndex = -1;
       this.render();
@@ -999,7 +1153,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.toggleBtn?.setAttribute('data-fm-tooltip', label);
       const icon = this.toggleBtn?.querySelector('i');
       if (icon) icon.className = this.active ? 'fas fa-check' : 'fas fa-pen';
-      if (!this.active) { this.closePops(); this.showTextControls(''); }
+      if (!this.active) { this.closePops(); this.showTextControls(''); this.setMore(false); this.finishPolyline(); }
     }
     point(event){
       const rect = this.layer.getBoundingClientRect();
@@ -1014,7 +1168,17 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           x: clamp(Number(point.x || 0), 0, 1),
           y: clamp(Number(point.y || 0), 0, 1)
         }));
-      } else if (item.type === 'arrow') {
+      } else if (item.type === 'polyline') {
+        item.points = (Array.isArray(item.points) ? item.points : []).map((point) => ({
+          x: clamp(Number(point.x || 0), 0, 1),
+          y: clamp(Number(point.y || 0), 0, 1)
+        }));
+      } else if (item.type === 'sticker') {
+        item.width = clamp(Number(item.width || 0.12), 0.02, 0.9);
+        item.height = clamp(Number(item.height || 0.12), 0.02, 0.9);
+        item.x = clamp(Number(item.x || 0), 0, 1 - item.width);
+        item.y = clamp(Number(item.y || 0), 0, 1 - item.height);
+      } else if (item.type === 'arrow' || item.type === 'rect' || item.type === 'ellipse') {
         item.x1 = clamp(Number(item.x1 || 0), 0, 1);
         item.y1 = clamp(Number(item.y1 || 0), 0, 1);
         item.x2 = clamp(Number(item.x2 || 0), 0, 1);
@@ -1365,60 +1529,44 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.dock = document.createElement('div');
       const dock = this.options.dock || {};
       this.dock.className = `r-proposal-markupdock ${dock.position || 'dock-top-right'} ${dock.expand || 'expand-down'}`;
+      // Labels and the More button show only in the phone viewer's bottom bar (GP-261); the desktop column is icons.
+      const label = (key, fallback) => `<span class="r-proposal-markup-label">${escapeHtml(markupText(key, fallback))}</span>`;
       this.dock.innerHTML = `
         <button type="button" class="r-proposal-markup-btn" data-markup-toggle aria-label="Markup" aria-expanded="false" data-fm-tooltip="Markup"><i class="fas fa-pen"></i></button>
         <div class="r-proposal-markup-tools">
-          <button type="button" class="r-proposal-markup-tool active" data-markup-tool="pen" data-fm-tooltip="Pen"><i class="fas fa-pen"></i></button>
-          <button type="button" class="r-proposal-markup-tool" data-markup-tool="arrow" data-fm-tooltip="Arrow"><i class="fas fa-arrow-right"></i></button>
-          <button type="button" class="r-proposal-markup-tool" data-markup-tool="text" data-fm-tooltip="Text"><i class="fas fa-font"></i></button>
-          <div style="position:relative"><button type="button" class="r-proposal-markup-tool" data-markup-size data-fm-tooltip="Size"><span class="r-proposal-markup-tool-size">${this.size.toFixed(1)}x</span></button><div class="r-proposal-markup-pop"><div class="r-proposal-markup-slider"><input type="range" min="1" max="8" step="0.1" value="${this.size}"></div></div></div>
-          <div style="position:relative"><button type="button" class="r-proposal-markup-tool swatch" data-markup-color-toggle data-fm-tooltip="Color"><span class="r-proposal-markup-tool-swatch" style="background:${this.color}"></span></button><div class="r-proposal-markup-pop" data-markup-color-pop>${markupColorPaletteHtml(this.color)}</div></div>
+          <button type="button" class="r-proposal-markup-tool active" data-markup-tool="pen" data-fm-tooltip="Pen"><i class="fas fa-pen"></i>${label('m_markup_draw', 'Draw')}</button>
+          <button type="button" class="r-proposal-markup-tool" data-markup-tool="arrow" data-fm-tooltip="Arrow"><i class="fas fa-arrow-right"></i>${label('m_markup_arrow', 'Arrow')}</button>
+          <button type="button" class="r-proposal-markup-tool" data-markup-tool="text" data-fm-tooltip="Text"><i class="fas fa-font"></i>${label('m_markup_text', 'Text')}</button>
+          <div style="position:relative" data-markup-size-wrap><button type="button" class="r-proposal-markup-tool" data-markup-size data-fm-tooltip="Size"><span class="r-proposal-markup-tool-size">${this.size.toFixed(1)}x</span></button><div class="r-proposal-markup-pop"><div class="r-proposal-markup-slider"><input type="range" min="1" max="8" step="0.1" value="${this.size}" data-markup-size-range></div></div></div>
+          <div style="position:relative" data-markup-color-wrap><button type="button" class="r-proposal-markup-tool swatch" data-markup-color-toggle data-fm-tooltip="Color"><span class="r-proposal-markup-tool-swatch" style="background:${this.color}"></span>${label('m_markup_colour', 'Colour')}</button><div class="r-proposal-markup-pop" data-markup-color-pop>${markupColorPaletteHtml(this.color)}</div></div>
           <button type="button" class="r-proposal-markup-tool" data-markup-tool="eraser" data-fm-tooltip="Eraser"><i class="fas fa-eraser"></i></button>
           <button type="button" class="r-proposal-markup-tool" data-markup-undo data-fm-tooltip="Undo"><i class="fas fa-undo"></i></button>
           <button type="button" class="r-proposal-markup-tool" data-markup-redo data-fm-tooltip="Redo"><i class="fas fa-redo"></i></button>
           <button type="button" class="r-proposal-markup-tool" data-markup-clear data-fm-tooltip="Clear"><i class="fas fa-trash"></i></button>
+          <button type="button" class="r-proposal-markup-tool" data-markup-more-toggle aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml(markupText('m_markup_more_label', 'More markup tools'))}"><i class="fas fa-ellipsis"></i>${label('m_markup_more', 'More')}</button>
         </div>`;
       this.root.appendChild(this.dock);
+      if (this.options.moreHost) this.renderMore(this.options.moreHost);
       this.toggleBtn = this.dock.querySelector('[data-markup-toggle]');
       this.toggleBtn.addEventListener('click', () => this.setActive(!this.active));
       this.dock.querySelector('[data-markup-undo]')?.addEventListener('click', () => this.undo());
       this.dock.querySelector('[data-markup-redo]')?.addEventListener('click', () => this.redo());
-      this.dock.querySelector('[data-markup-clear]')?.addEventListener('click', async () => {
-        const confirmed = !this.items.length || await (root.PlatformUI?.confirm?.((globalThis.PlatformLanguage?.text("markup","m_0b10d3bd82b959","Clear markup from this photo?") ?? "Clear markup from this photo?"), {
-          title: (globalThis.PlatformLanguage?.text("markup","m_c382d65e7987e6","Clear markup") ?? "Clear markup"),
-          okLabel: 'Clear',
-          danger: true
-        }) || root.confirm((globalThis.PlatformLanguage?.text("markup","m_0b10d3bd82b959","Clear markup from this photo?") ?? "Clear markup from this photo?")));
-        if (confirmed) {
-          this.items = [];
-          this.renderLayer();
-          this.pushHistory();
-          this.emitChange();
-        }
-      });
-      this.dock.querySelectorAll('[data-markup-tool]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.closePops();
-          this.tool = btn.dataset.markupTool || 'pen';
-          this.dock.querySelectorAll('[data-markup-tool]').forEach((item) => item.classList.toggle('active', item === btn));
-          this.setActive(true);
-        });
-      });
+      this.dock.querySelector('[data-markup-clear]')?.addEventListener('click', () => this.clearAll());
+      this.dock.querySelectorAll('[data-markup-tool]').forEach((btn) => btn.addEventListener('click', () => this.setTool(btn.dataset.markupTool)));
+      this.dock.querySelector('[data-markup-more-toggle]')?.addEventListener('click', () => { this.closePops(); this.setMore(!this.moreOpen); });
       const sizePop = this.dock.querySelector('[data-markup-size]')?.nextElementSibling;
       this.dock.querySelector('[data-markup-size]')?.addEventListener('click', () => {
         const shouldShow = !sizePop?.classList.contains('visible');
         this.closePops(sizePop);
         sizePop?.classList.toggle('visible', shouldShow);
       });
-      sizePop?.querySelector('input')?.addEventListener('input', (event) => {
-        this.size = Number(event.target.value) || this.size;
-        this.dock.querySelector('.r-proposal-markup-tool-size').textContent = `${this.size.toFixed(1)}x`;
-      });
+      sizePop?.querySelector('input')?.addEventListener('input', (event) => this.setSize(event.target.value));
       const colorPop = this.dock.querySelector('[data-markup-color-toggle]')?.nextElementSibling;
       this.dock.querySelector('[data-markup-color-toggle]')?.addEventListener('click', () => {
         const shouldShow = !colorPop?.classList.contains('visible');
         this.closePops(colorPop);
         colorPop?.classList.toggle('visible', shouldShow);
+        this.setMore(false);
       });
       this.bindColorPalette(colorPop);
       this.layer.addEventListener('pointerdown', (event) => this.onDown(event));
@@ -1479,16 +1627,182 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.renderLayer();
       this.updateHistoryButtons();
     }
+    toolButtons(){
+      return [...(this.dock?.querySelectorAll('[data-markup-tool]') || []), ...(this.more?.querySelectorAll('[data-markup-tool]') || [])];
+    }
+    setTool(tool){
+      this.closePops();
+      this.tool = cleanText(tool) || 'pen';
+      if (this.tool !== 'polyline') this.finishPolyline();
+      this.toolButtons().forEach((button) => button.classList.toggle('active', button.dataset.markupTool === this.tool));
+      // On a phone the More button stands in for the tool picked from its sheet.
+      const more = this.dock?.querySelector('[data-markup-more-toggle]');
+      const picked = this.more?.querySelector(`[data-markup-tool="${CSS.escape(this.tool)}"] i`);
+      more?.classList.toggle('active', !!picked);
+      const icon = more?.querySelector('i');
+      if (icon) icon.className = picked ? picked.className : 'fas fa-ellipsis';
+      this.setActive(true);
+    }
+    setSize(value){
+      this.size = clamp(Number(value) || this.size, 1, 8);
+      [this.dock, this.more].forEach((host) => host?.querySelectorAll('[data-markup-size-range]').forEach((input) => {
+        if (Number(input.value) !== this.size) input.value = String(this.size);
+      }));
+      const label = this.dock?.querySelector('.r-proposal-markup-tool-size');
+      if (label) label.textContent = `${this.size.toFixed(1)}x`;
+      const shown = this.more?.querySelector('[data-markup-size-value]');
+      if (shown) shown.textContent = `${this.size.toFixed(1)}x`;
+      this.more?.querySelector('[data-markup-size-preview]')?.setAttribute('stroke-width', (this.size * 1.6).toFixed(2));
+    }
+    async clearAll(){
+      const confirmed = !this.items.length || await (root.PlatformUI?.confirm?.((globalThis.PlatformLanguage?.text("markup","m_0b10d3bd82b959","Clear markup from this photo?") ?? "Clear markup from this photo?"), {
+        title: (globalThis.PlatformLanguage?.text("markup","m_c382d65e7987e6","Clear markup") ?? "Clear markup"),
+        okLabel: 'Clear',
+        danger: true
+      }) || root.confirm((globalThis.PlatformLanguage?.text("markup","m_0b10d3bd82b959","Clear markup from this photo?") ?? "Clear markup from this photo?")));
+      if (confirmed) {
+        this.polylineId = '';
+        this.items = [];
+        this.renderLayer();
+        this.pushHistory();
+        this.emitChange();
+      }
+    }
+    // The phone's More sheet (GP-261): shapes, timestamp, stickers, colour, line thickness and whatever the host
+    // adds (the viewer's tags and comment). It lives in options.moreHost, outside the drawing surface, so it scrolls.
+    renderMore(host){
+      const doc = host.ownerDocument || document;
+      const tool = (name, icon, key, fallback) => `<button type="button" class="fm-markup-more-tool" data-markup-tool="${name}"><i class="${icon}"></i><span>${escapeHtml(markupText(key, fallback))}</span></button>`;
+      this.moreScrim = doc.createElement('div');
+      this.moreScrim.className = 'fm-markup-more-scrim';
+      this.more = doc.createElement('div');
+      this.more.className = 'fm-markup-more';
+      this.more.setAttribute('role', 'dialog');
+      this.more.setAttribute('aria-label', markupText('m_markup_more_label', 'More markup tools'));
+      this.more.innerHTML = `
+        <div class="fm-markup-more-handle" data-markup-more-handle><span></span></div>
+        <div class="fm-markup-more-body">
+          <div class="fm-markup-more-grid">
+            ${tool('ellipse', 'far fa-circle', 'm_markup_circle', 'Circle')}
+            ${tool('rect', 'far fa-square', 'm_markup_rectangle', 'Rectangle')}
+            ${tool('polyline', 'fas fa-draw-polygon', 'm_markup_segments', 'Segments')}
+            <button type="button" class="fm-markup-more-tool" data-markup-timestamp><i class="far fa-clock"></i><span>${escapeHtml(markupText('m_markup_timestamp', 'Timestamp'))}</span></button>
+            ${tool('eraser', 'fas fa-eraser', 'm_markup_eraser', 'Eraser')}
+            <button type="button" class="fm-markup-more-tool" data-markup-clear><i class="fas fa-trash"></i><span>${escapeHtml(markupText('m_markup_clear_all', 'Clear all'))}</span></button>
+          </div>
+          <section class="fm-markup-more-section"><h4>${escapeHtml(markupText('m_markup_stickers', 'Stickers'))}</h4><div class="fm-markup-stickers">${Object.entries(MARKUP_STICKERS).map(([key, sticker]) => {
+            const name = markupText(sticker.label[0], sticker.label[1]);
+            return `<button type="button" data-markup-sticker="${key}" aria-label="${escapeHtml(name)}">${stickerSvg({ sticker: key })}<span>${escapeHtml(name)}</span></button>`;
+          }).join('')}</div></section>
+          <section class="fm-markup-more-section"><h4>${escapeHtml(markupText('m_markup_colour', 'Colour'))}</h4><div class="fm-markup-more-colors" data-markup-color-pop>${markupColorPaletteHtml(this.color)}</div></section>
+          <section class="fm-markup-more-section"><h4>${escapeHtml(markupText('m_markup_thickness', 'Line thickness'))} <span data-markup-size-value>${this.size.toFixed(1)}x</span></h4><div class="fm-markup-more-size"><svg viewBox="0 0 64 20" aria-hidden="true" style="color:${escapeHtml(this.color)}"><line data-markup-size-preview x1="8" y1="10" x2="56" y2="10" stroke="currentColor" stroke-linecap="round" stroke-width="${(this.size * 1.6).toFixed(2)}"/></svg><input type="range" min="1" max="8" step="0.1" value="${this.size}" data-markup-size-range aria-label="${escapeHtml(markupText('m_markup_thickness', 'Line thickness'))}"></div></section>
+          <div class="fm-markup-more-extra" data-markup-more-extra></div>
+        </div>`;
+      host.append(this.moreScrim, this.more);
+      this.more.inert = true;
+      this.more.querySelectorAll('[data-markup-tool]').forEach((button) => button.addEventListener('click', () => {
+        this.setTool(button.dataset.markupTool);
+        this.setMore(false);
+      }));
+      this.more.querySelector('[data-markup-timestamp]')?.addEventListener('click', () => { this.setMore(false); this.stampTimestamp(); });
+      this.more.querySelector('[data-markup-clear]')?.addEventListener('click', () => { this.setMore(false); this.clearAll(); });
+      this.more.querySelectorAll('[data-markup-sticker]').forEach((button) => button.addEventListener('click', () => {
+        this.setMore(false);
+        this.placeSticker(button.dataset.markupSticker);
+      }));
+      this.more.querySelector('[data-markup-size-range]')?.addEventListener('input', (event) => this.setSize(event.target.value));
+      this.bindColorPalette(this.more.querySelector('[data-markup-color-pop]'));
+      this.moreScrim.addEventListener('click', () => this.setMore(false));
+      // Drag the handle down to close, like the viewer's details sheet.
+      const handle = this.more.querySelector('[data-markup-more-handle]');
+      let drag = null;
+      handle.addEventListener('pointerdown', (event) => {
+        drag = { id: event.pointerId, y: event.clientY, dy: 0 };
+        try { handle.setPointerCapture(event.pointerId); } catch (_) {}
+        this.more.classList.add('is-dragging');
+      });
+      handle.addEventListener('pointermove', (event) => {
+        if (drag?.id !== event.pointerId) return;
+        drag.dy = Math.max(0, event.clientY - drag.y);
+        this.more.style.setProperty('--fm-more-drag', `${drag.dy}px`);
+      });
+      const drop = (event) => {
+        if (drag?.id !== event.pointerId) return;
+        const close = drag.dy > 70 || (drag.dy < 6 && event.type === 'pointerup');
+        drag = null;
+        this.more.classList.remove('is-dragging');
+        this.more.style.removeProperty('--fm-more-drag');
+        if (close) this.setMore(false);
+      };
+      handle.addEventListener('pointerup', drop);
+      handle.addEventListener('pointercancel', drop);
+    }
+    setMore(open){
+      const next = !!open && !!this.more;
+      if (next === !!this.moreOpen && (!this.more || this.more.classList.contains('is-open') === next)) return;
+      this.moreOpen = next;
+      this.more?.classList.toggle('is-open', next);
+      this.moreScrim?.classList.toggle('is-open', next);
+      if (this.more) this.more.inert = !next;
+      this.dock?.querySelector('[data-markup-more-toggle]')?.setAttribute('aria-expanded', String(next));
+      if (next && typeof this.options.onMoreOpen === 'function') this.options.onMoreOpen(this.more.querySelector('[data-markup-more-extra]'));
+    }
+    // A segmented line takes a point per tap until another tool is picked or its last point is tapped again; one
+    // with a single point is dropped.
+    finishPolyline(){
+      const id = this.polylineId;
+      this.polylineId = '';
+      if (!id) return;
+      const item = this.items.find((entry) => entry.id === id);
+      if (item && (item.points || []).length < 2) {
+        this.items = this.items.filter((entry) => entry !== item);
+        this.pushHistory();
+        this.emitChange();
+      }
+      this.renderLayer();
+    }
+    // Stamps when the photo was taken (options.timestamp) as a text box in its bottom-left corner.
+    stampTimestamp(){
+      if (!this.layer) return;
+      this.setActive(true);
+      const text = cleanText(typeof this.options.timestamp === 'function' ? this.options.timestamp() : this.options.timestamp) || formatDateTime(new Date());
+      const rect = this.layer.getBoundingClientRect();
+      const fontPx = this.textFontPx(this.size);
+      const item = { id: uid('text'), type: 'text', x: 0.03, y: 0.9, text, html: '', color: this.color, size: this.size, fontPx, fontWidthRatio: fontPx / Math.max(1, rect.width), timestamp: true };
+      this.fitTextBoxToContent(item, { fontSize: fontPx });
+      item.y = clamp(0.97 - Number(item.height || 0.05), 0, 0.995 - Number(item.height || 0.05));
+      this.items.push(item);
+      this.renderLayer();
+      this.pushHistory();
+      this.emitChange();
+      return item;
+    }
+    // A sticker lands in the middle of the photo (a little lower for each one already there); drag it into place.
+    placeSticker(key){
+      if (!this.layer || !MARKUP_STICKERS[key]) return null;
+      this.setActive(true);
+      const rect = this.layer.getBoundingClientRect();
+      const width = clamp(56 / Math.max(1, rect.width), 0.06, 0.3);
+      const height = width * Math.max(1, rect.width) / Math.max(1, rect.height);
+      const stacked = this.items.filter((entry) => entry.type === 'sticker' && Math.abs(Number(entry.x) - (0.5 - width / 2)) < 0.01).length;
+      const item = { id: uid('sticker'), type: 'sticker', sticker: key, color: MARKUP_STICKERS[key].color, x: 0.5 - width / 2, y: clamp(0.5 - height / 2 + stacked * height * 0.6, 0, 1 - height), width, height };
+      this.items.push(item);
+      this.renderLayer();
+      this.pushHistory();
+      this.emitChange();
+      return item;
+    }
     setColor(color){
       this.color = normalizeColor(color) || this.color;
       rememberMarkupColor(this.color);
       this.applyColorToTextSelection(this.color);
       this.dock.querySelector('.r-proposal-markup-tool-swatch').style.background = this.color;
-      const colorPop = this.dock.querySelector('[data-markup-color-pop]');
-      if (colorPop) {
+      [this.dock, this.more].forEach((host) => host?.querySelectorAll('[data-markup-color-pop]').forEach((colorPop) => {
         colorPop.innerHTML = markupColorPaletteHtml(this.color);
         this.bindColorPalette(colorPop);
-      }
+      }));
+      const preview = this.more?.querySelector('.fm-markup-more-size svg');
+      if (preview) preview.style.color = this.color;
     }
     bindColorPalette(colorPop){
       if (!colorPop) return;
@@ -1497,7 +1811,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         if (!event.target.closest?.('input[type="color"]')) event.preventDefault();
       });
       colorPop.querySelectorAll('[data-markup-color]').forEach((btn) => {
-        btn.addEventListener('click', () => this.setColor(btn.dataset.markupColor));
+        btn.addEventListener('click', () => {
+          this.setColor(btn.dataset.markupColor);
+          // A phone's colour button opens a small palette: a pick closes it.
+          if (this.dock?.closest?.('.fm-photo-modal.is-mobile') && this.dock.contains(colorPop)) this.closePops();
+        });
       });
       colorPop.querySelector('input[type="color"]')?.addEventListener('input', (event) => this.setColor(event.target.value));
     }
@@ -1544,6 +1862,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       clearTimeout(this.textHideTimer);
       this.layer?.remove();
       this.dock?.remove();
+      this.more?.remove();
+      this.moreScrim?.remove();
     }
     formatText(control, kind, value){
       if(!this.active)return;
@@ -1650,6 +1970,22 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           startPointerWidthPx: item?.type === 'text' && handle.dataset.markupHandle === 'text-size' ? Math.max(1, (point.x - Number(item.x || 0)) * Math.max(1, rect.width || 900)) : 0,
           startPointerHeightPx: item?.type === 'text' && handle.dataset.markupHandle === 'text-size' ? Math.max(1, (point.y - Number(item.y || 0)) * Math.max(1, rect.height || 600)) : 0
         };
+        if (item?.type === 'sticker') Object.assign(this.dragging, { offsetX: point.x - Number(item.x || 0), offsetY: point.y - Number(item.y || 0) });
+        if (handle.dataset.markupHandle === 'joint') Object.assign(this.dragging, { index: Number(handle.dataset.joint) || 0, start: point, moved: false });
+        return;
+      }
+      if (this.tool === 'polyline') {
+        let item = this.items.find((entry) => entry.id === this.polylineId && entry.type === 'polyline');
+        if (!item) {
+          item = { id: uid('line'), type: 'polyline', points: [], color: this.color, size: this.size };
+          this.items.push(item);
+          this.polylineId = item.id;
+        }
+        item.points.push(point);
+        // The new point follows the finger until it lifts.
+        this.dragging = { id: item.id, kind: 'joint', index: item.points.length - 1, start: point, moved: true };
+        this.layer.setPointerCapture?.(event.pointerId);
+        this.renderLayer();
         return;
       }
       if (this.tool === 'text') {
@@ -1684,8 +2020,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         this.layer.setPointerCapture?.(event.pointerId);
         return;
       }
-      this.drawing = this.tool === 'arrow'
-        ? { id: uid('arrow'), type: 'arrow', x1: point.x, y1: point.y, x2: point.x, y2: point.y, color: this.color, size: this.size }
+      this.drawing = ['arrow', 'rect', 'ellipse'].includes(this.tool)
+        ? { id: uid(this.tool), type: this.tool, x1: point.x, y1: point.y, x2: point.x, y2: point.y, color: this.color, size: this.size }
         : { id: uid('stroke'), type: 'stroke', points: [point], color: this.color, size: this.size };
       this.items.push(this.drawing);
       this.renderLayer();
@@ -1709,14 +2045,24 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       if (this.dragging) {
         const item = this.items.find((entry) => entry.id === this.dragging.id);
         if (!item) return;
-        if (item.type === 'arrow') {
-          if (this.dragging.kind === 'arrow-start') {
+        if (item.type === 'arrow' || item.type === 'rect' || item.type === 'ellipse') {
+          if (this.dragging.kind === 'arrow-start' || this.dragging.kind === 'shape-start') {
             item.x1 = point.x;
             item.y1 = point.y;
-          } else if (this.dragging.kind === 'arrow-end') {
+          } else if (this.dragging.kind === 'arrow-end' || this.dragging.kind === 'shape-end') {
             item.x2 = point.x;
             item.y2 = point.y;
           }
+        } else if (item.type === 'polyline' && this.dragging.kind === 'joint') {
+          const rect = this.layer.getBoundingClientRect();
+          const start = this.dragging.start || point;
+          // A tap on a joint (finishing the line) must not nudge it.
+          if (!this.dragging.moved && Math.hypot((point.x - start.x) * rect.width, (point.y - start.y) * rect.height) < 6) return;
+          this.dragging.moved = true;
+          if (item.points?.[this.dragging.index]) item.points[this.dragging.index] = point;
+        } else if (item.type === 'sticker') {
+          item.x = point.x - Number(this.dragging.offsetX || 0);
+          item.y = point.y - Number(this.dragging.offsetY || 0);
         } else if (item.type === 'text') {
           if (this.dragging.kind === 'text-size') {
             const box = this.textBoxFromResizeDrag(item, point, this.dragging);
@@ -1748,7 +2094,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         return;
       }
       if (!this.drawing) return;
-      if (this.drawing.type === 'arrow') {
+      if (this.drawing.type !== 'stroke') {
         this.drawing.x2 = point.x;
         this.drawing.y2 = point.y;
       } else {
@@ -1773,6 +2119,20 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         this.renderLayer(); this.pushHistory(); this.emitChange();
         this.layer.querySelector(`.fm-photo-markup-text[data-markup-id="${item.id}"]`)?.focus();
         return;
+      }
+      // Tapping the last point of the line being drawn ends it.
+      if (this.dragging?.kind === 'joint' && !this.dragging.moved && this.dragging.id === this.polylineId) {
+        const line = this.items.find((entry) => entry.id === this.polylineId);
+        if (line && this.dragging.index === (line.points || []).length - 1) {
+          this.dragging = null;
+          this.finishPolyline();
+          return;
+        }
+      }
+      // A rectangle or circle tapped rather than drawn is nothing.
+      if (this.drawing && (this.drawing.type === 'rect' || this.drawing.type === 'ellipse')) {
+        const box = shapeBox(this.drawing);
+        if (box.right - box.left < 0.012 && box.bottom - box.top < 0.012) this.items = this.items.filter((entry) => entry !== this.drawing);
       }
       if (this.drawing || this.dragging || this.erasing) {
         this.drawing = null;
@@ -1807,6 +2167,15 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         const parts = arrowParts(item);
         const style = `stroke:${escapeHtml(item.color || '#111')};stroke-width:${escapeHtml(String(item.size || 2.8))}`;
         return Object.values(parts).map((part) => `<line class="fm-photo-markup-arrow" data-markup-id="${escapeHtml(item.id)}" x1="${(part.x1 * 100).toFixed(3)}" y1="${(part.y1 * 100).toFixed(3)}" x2="${(part.x2 * 100).toFixed(3)}" y2="${(part.y2 * 100).toFixed(3)}" style="${style}"></line>`).join('');
+      }).join('') + this.items.filter((item) => ['rect', 'ellipse', 'polyline'].includes(item.type)).map((item) => {
+        const attrs = `class="fm-photo-markup-path" data-markup-id="${escapeHtml(item.id)}" style="stroke:${escapeHtml(item.color || '#111')};stroke-width:${escapeHtml(String(item.size || 2.2))}"`;
+        if (item.type === 'polyline') {
+          const points = Array.isArray(item.points) ? item.points : [];
+          return `<path ${attrs} d="${svgPath(points.length === 1 ? [points[0], points[0]] : points)}"></path>`;
+        }
+        const box = shapeBox(item);
+        if (item.type === 'rect') return `<rect ${attrs} x="${(box.left * 100).toFixed(3)}" y="${(box.top * 100).toFixed(3)}" width="${((box.right - box.left) * 100).toFixed(3)}" height="${((box.bottom - box.top) * 100).toFixed(3)}"></rect>`;
+        return `<ellipse ${attrs} cx="${((box.left + box.right) * 50).toFixed(3)}" cy="${((box.top + box.bottom) * 50).toFixed(3)}" rx="${((box.right - box.left) * 50).toFixed(3)}" ry="${((box.bottom - box.top) * 50).toFixed(3)}"></ellipse>`;
       }).join('') + eraserPath;
       // Every element below is drawn again on each pointer move of a drag. It is born with the classes it ends up
       // with (hovered, controls visible, bar above), and transitions are off while dragging, so nothing animates
@@ -1814,8 +2183,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.layer.classList.toggle('is-dragging', !!(this.dragging || this.creatingText));
       const shownId = this.hoveredTextId || '';
       this.redrawing = true;
-      try { this.layer.querySelectorAll('.fm-photo-markup-text,.fm-photo-markup-handle,.fm-photo-markup-text-size,.fm-photo-markup-text-delete,.fm-photo-markup-format').forEach((node) => node.remove()); }
+      try { this.layer.querySelectorAll('.fm-photo-markup-text,.fm-photo-markup-handle,.fm-photo-markup-text-size,.fm-photo-markup-text-delete,.fm-photo-markup-format,.fm-photo-markup-sticker').forEach((node) => node.remove()); }
       finally { this.redrawing = false; }
+      this.items.filter((item) => item.type === 'sticker').forEach((item) => {
+        this.layer.insertAdjacentHTML('beforeend', `<div class="fm-photo-markup-sticker" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="sticker-move" style="left:${(Number(item.x || 0) * 100).toFixed(3)}%;top:${(Number(item.y || 0) * 100).toFixed(3)}%;width:${(Number(item.width || 0.12) * 100).toFixed(3)}%;height:${(Number(item.height || 0.12) * 100).toFixed(3)}%">${stickerSvg(item)}</div>`);
+      });
       this.items.filter((item) => item.type === 'text').forEach((item) => {
         const metrics = this.textMetrics(item);
         const { width, height } = this.textBoxRenderBox(item);
@@ -1840,6 +2212,15 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           <div class="fm-photo-markup-handle" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="arrow-start" style="left:${(Number(item.x1 || 0) * 100).toFixed(3)}%;top:${(Number(item.y1 || 0) * 100).toFixed(3)}%"></div>
           <div class="fm-photo-markup-handle" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="arrow-end" style="left:${(Number(item.x2 || 0) * 100).toFixed(3)}%;top:${(Number(item.y2 || 0) * 100).toFixed(3)}%"></div>
         `);
+      });
+      const handleHtml = (item, kind, x, y, extra = '') => `<div class="fm-photo-markup-handle${extra}" data-markup-id="${escapeHtml(item.id)}" data-markup-handle="${kind}" style="left:${(Number(x || 0) * 100).toFixed(3)}%;top:${(Number(y || 0) * 100).toFixed(3)}%"></div>`;
+      this.items.filter((item) => item.type === 'rect' || item.type === 'ellipse').forEach((item) => {
+        this.layer.insertAdjacentHTML('beforeend', handleHtml(item, 'shape-start', item.x1, item.y1) + handleHtml(item, 'shape-end', item.x2, item.y2));
+      });
+      this.items.filter((item) => item.type === 'polyline').forEach((item) => {
+        const points = Array.isArray(item.points) ? item.points : [];
+        const drawing = item.id === this.polylineId;
+        this.layer.insertAdjacentHTML('beforeend', points.map((point, index) => handleHtml(item, 'joint', point.x, point.y, drawing && index === points.length - 1 ? ' is-last' : '').replace('data-markup-handle="joint"', `data-markup-handle="joint" data-joint="${index}"`)).join(''));
       });
       this.items.filter((item) => item.type === 'text').forEach((item) => {
         const { width, height } = this.textBoxRenderBox(item);
@@ -2102,6 +2483,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     try { return (await documentMarkupStore(photo, { projectId, orgId: options.orgId }).load()) || {}; }
     catch (_) { return {}; }
   }
+  // The element last pressed, so a viewer opened by tapping a tile can grow out of that tile (GP-261).
+  let lastPress = null;
+  if (typeof document !== 'undefined') document.addEventListener('pointerdown', (event) => { lastPress = { target: event.target, at: Date.now() }; }, { capture: true, passive: true });
+  function reducedMotion(){ return !!root.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; }
+
   class MediaViewer {
     constructor(options = {}){
       this.photos = Array.isArray(options.photos) ? options.photos.slice() : [];
@@ -2143,9 +2529,120 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.markupSavePromise = Promise.resolve();
       this.pdf = null;
       this.mediaFacts = {};
+      this.openOrigin = this.host ? null : this.resolveOrigin(options.origin);
       injectStyles();
       this.renderShell();
       this.show(this.index);
+      this.playOpenZoom();
+    }
+    // Where the viewer was opened from: options.origin (an element or a rect), else the tile pressed a moment ago.
+    // Its image, already on screen, stands in for the photo until the full one has loaded.
+    resolveOrigin(given){
+      let el = given && given.nodeType === 1 ? given : null;
+      const givenRect = !el && given && Number.isFinite(Number(given.width)) ? given : null;
+      if (!el && !givenRect && lastPress && Date.now() - lastPress.at < 1500) el = lastPress.target?.closest?.('button,a,[role="button"],[data-photo-feed-id]') || lastPress.target;
+      if (el?.closest?.('.fm-photo-modal')) return null;
+      let img = el ? (el.tagName === 'IMG' ? el : el.querySelector?.('img')) : null;
+      if (img && !(img.complete && img.naturalWidth)) img = null;
+      const box = (img || el)?.getBoundingClientRect?.() || givenRect;
+      if (!box || box.width < 24 || box.height < 24) return null;
+      const style = img || el ? root.getComputedStyle?.(img || el) : null;
+      return {
+        index: this.index,
+        rect: { left: box.left, top: box.top, width: box.width, height: box.height },
+        src: img ? cleanText(img.currentSrc || img.src) : '',
+        aspect: img?.naturalWidth && img?.naturalHeight ? img.naturalWidth / img.naturalHeight : 0,
+        radius: parseFloat(style?.borderTopLeftRadius) || 0
+      };
+    }
+    // On a phone the photo grows out of the tile it was opened from while the black backdrop fades in.
+    playOpenZoom(){
+      const origin = this.openOrigin;
+      this.openOrigin = null;
+      if (!origin || !this.el || !this.mobile || this.inline || reducedMotion() || origin.index !== this.index || mediaKind(this.current()) !== 'image') return;
+      const img = this.el.querySelector('[data-photo-img]');
+      const placeholder = this.el.querySelector('[data-photo-placeholder]');
+      const loading = this.el.classList.contains('image-loading') && placeholder && !placeholder.hidden;
+      const target = loading ? placeholder : img;
+      if (!target?.animate || (!loading && !(img.complete && img.naturalWidth))) return;
+      this.updateBounds();
+      const E = target.getBoundingClientRect();
+      if (!E.width || !E.height) return;
+      let F = { left: E.left, top: E.top, width: E.width, height: E.height };
+      if (loading) {
+        const aspect = origin.aspect || origin.rect.width / Math.max(1, origin.rect.height);
+        const width = Math.min(E.width, E.height * aspect), height = width / aspect;
+        F = { left: E.left + (E.width - width) / 2, top: E.top + (E.height - height) / 2, width, height };
+      }
+      const T = origin.rect;
+      const scale = Math.max(T.width / F.width, T.height / F.height);
+      const cx = F.left + F.width / 2 - E.left, cy = F.top + F.height / 2 - E.top;
+      const tx = T.left + T.width / 2 - E.left - scale * cx, ty = T.top + T.height / 2 - E.top - scale * cy;
+      const vw = Math.min(F.width, T.width / scale), vh = Math.min(F.height, T.height / scale);
+      const cl = cx - vw / 2, ct = cy - vh / 2;
+      const fl = F.left - E.left, ft = F.top - E.top;
+      const px = (value) => `${Math.max(0, value).toFixed(2)}px`;
+      const from = { transform: `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px) scale(${scale.toFixed(4)})`, clipPath: `inset(${px(ct)} ${px(E.width - cl - vw)} ${px(E.height - ct - vh)} ${px(cl)} round ${px(origin.radius / scale)})` };
+      const to = { transform: 'translate(0px,0px) scale(1)', clipPath: `inset(${px(ft)} ${px(E.width - fl - F.width)} ${px(E.height - ft - F.height)} ${px(fl)} round 0px)` };
+      if (loading) { from.filter = 'blur(0px)'; to.filter = 'blur(8px)'; }
+      target.style.transformOrigin = '0 0';
+      this.el.classList.add('zoom-opening');
+      this.zoomingIn = true;
+      const done = () => {
+        target.style.transformOrigin = '';
+        this.zoomingIn = false;
+        // The viewer's own fade-in must not start again when the class goes.
+        if (this.el) this.el.style.animation = 'none';
+        this.el?.classList.remove('zoom-opening');
+        if (this.revealAfterZoom) { this.revealAfterZoom = false; this.onImageLoaded(); }
+      };
+      try { target.animate([from, to], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished.then(done, done); }
+      catch (_) { done(); }
+    }
+    startImageLoading(photo, url){
+      const placeholder = this.el?.querySelector?.('[data-photo-placeholder]');
+      this.el?.classList.add('image-loading');
+      if (!placeholder) return;
+      clearTimeout(this.placeholderTimer);
+      const fromTile = this.openOrigin?.index === this.index ? this.openOrigin.src : '';
+      const thumb = fromTile || thumbUrl(photo);
+      if (thumb && thumb !== url) {
+        placeholder.classList.remove('is-done');
+        if (placeholder.getAttribute('src') !== thumb) placeholder.src = thumb;
+        placeholder.hidden = false;
+      } else {
+        placeholder.hidden = true;
+        placeholder.removeAttribute('src');
+      }
+    }
+    // The full image is in: it fades in over the blurred thumbnail, which then goes.
+    endImageLoading(immediate = false){
+      this.el?.classList.remove('image-loading');
+      const placeholder = this.el?.querySelector?.('[data-photo-placeholder]');
+      if (!placeholder || placeholder.hidden) return;
+      clearTimeout(this.placeholderTimer);
+      if (immediate || reducedMotion()) { placeholder.hidden = true; return; }
+      placeholder.classList.add('is-done');
+      this.placeholderTimer = setTimeout(() => { if (placeholder.classList.contains('is-done')) placeholder.hidden = true; }, 340);
+    }
+    // The photos either side load while this one is looked at, so paging shows them at once.
+    prefetchNeighbours(){
+      const n = this.photos.length;
+      if (n < 2 || this.closed) return;
+      this.prefetched = this.prefetched || new Set();
+      this.prefetchImages = this.prefetchImages || [];
+      [this.index + 1, this.index - 1].forEach((i) => {
+        const photo = this.photos[(i % n + n) % n];
+        if (!photo || mediaKind(photo) !== 'image' || this.customRenderer(photo, 'image', photoUrl(photo, 'original'))) return;
+        [thumbUrl(photo), photoUrl(photo, 'original')].forEach((src) => {
+          if (!src || this.prefetched.has(src) || this.prefetched.size > 80) return;
+          this.prefetched.add(src);
+          const image = new Image();
+          image.decoding = 'async';
+          image.src = src;
+          this.prefetchImages = [...this.prefetchImages.slice(-5), image];
+        });
+      });
     }
     current(){ return this.photos[this.index] || {}; }
     currentProject(){
@@ -2410,12 +2907,14 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           if (img.getAttribute('src') !== url) {
             img.classList.add('is-loading');
             img.src = url;
+            if (!(img.complete && img.naturalWidth)) this.startImageLoading(photo, url);
           }
           img.alt = this.mediaDisplayName(photo);
           if (img.complete && img.naturalWidth) this.onImageLoaded();
         } else {
           img.removeAttribute('src');
           img.classList.remove('is-loading');
+          this.endImageLoading(true);
         }
       }
       if (video) {
@@ -2524,6 +3023,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.el.classList.remove('video-active', 'has-strip');
       const img = this.el.querySelector('[data-photo-img]');
       if (img) { img.hidden = true; img.removeAttribute('src'); }
+      this.endImageLoading(true);
       const video = this.el.querySelector('[data-photo-video]');
       if (video) { video.pause?.(); video.hidden = true; video.removeAttribute('src'); }
       const frame = this.el.querySelector('[data-media-frame]');
@@ -2661,7 +3161,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     onImageLoaded(){
       const img = this.el?.querySelector?.('[data-photo-img]');
       if (!img) return;
+      // Opening from a tile, the thumbnail finishes growing before the full image replaces it.
+      if (this.zoomingIn && img.classList.contains('is-loading')) { this.revealAfterZoom = true; return; }
       img.classList.remove('is-loading');
+      this.endImageLoading();
+      this.prefetchNeighbours();
       if (img.naturalWidth && mediaKind(this.current()) === 'image') {
         this.mediaFacts = { ...this.mediaFacts, width: img.naturalWidth, height: img.naturalHeight };
         this.renderChips();
@@ -2927,11 +3431,34 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         .replace(/^[_-]+|[_-]+$/g, '')
         .slice(0, 64)).filter(Boolean))].slice(0, 50);
     }
-    renderTags(photo = this.current()){
-      const host = this.el?.querySelector?.('[data-photo-tags]');
+    // The details sheet's tags, and on a phone the same tags in the markup More sheet.
+    bindTagsHost(host){
       if (!host) return;
+      host.addEventListener('click', (event) => {
+        const remove = event.target?.closest?.('[data-photo-tag-remove]');
+        if (remove) {
+          const key = remove.dataset.photoTagRemove;
+          this.setPhotoTags(this.photoTags(this.current()).filter((tag) => this.tagKey(tag) !== key));
+          return;
+        }
+        if (event.target?.closest?.('[data-photo-tag-add]')) {
+          const input = host.querySelector('[data-photo-tag-input]');
+          this.setPhotoTags([...this.photoTags(this.current()), input?.value || '']);
+        }
+      });
+      host.addEventListener('keydown', (event) => {
+        if (!event.target?.matches?.('[data-photo-tag-input]') || !['Enter', ','].includes(event.key)) return;
+        event.preventDefault();
+        this.setPhotoTags([...this.photoTags(this.current()), event.target.value || '']);
+      });
+    }
+    renderTags(photo = this.current()){
+      this.el?.querySelectorAll?.('[data-photo-tags]').forEach((host) => this.renderTagsInto(host, photo));
+    }
+    renderTagsInto(host, photo = this.current()){
       const tags = this.displayTags(photo);
       const editable = typeof this.onTagsChange === 'function' && !!cleanText(photo.media_id || photo.mediaId || photo.id);
+      host.closest('[data-markup-more-tags]')?.toggleAttribute('hidden', !editable && !tags.length);
       host.innerHTML = `
         ${tags.map((tag) => editable
           ? `<button type="button" class="fm-photo-tag" data-photo-tag-remove="${String(escapeHtml(tag.key))}" title="${(globalThis.PlatformLanguage?.htmlText("markup","m_cc0fe15c22053c","Remove tag") ?? "Remove tag")}"><i class="fas fa-tag"></i>${String(escapeHtml(tag.label))} <i class="fas fa-xmark"></i></button>`
@@ -3078,7 +3605,9 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
               </div>
             </div>
             <div class="fm-photo-stage" data-photo-stage>
+              <img class="fmv-placeholder" data-photo-placeholder alt="" aria-hidden="true" draggable="false" hidden>
               <img data-photo-img alt="" draggable="false">
+              <span class="fmv-img-loader" data-photo-loader aria-hidden="true"></span>
               <video data-photo-video hidden controls autoplay playsinline preload="metadata"></video>
               <iframe data-media-frame hidden title="${(globalThis.PlatformLanguage?.htmlText("markup","m_95d2aa503390fe","File preview") ?? "File preview")}"></iframe>
               <div class="fmv-pdf-host" data-media-pdf hidden></div>
@@ -3151,6 +3680,9 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.markup = new PhotoMarkup(this.el.querySelector('[data-photo-stage]'), {
         dock: { position: 'dock-bottom-right', expand: 'expand-left' },
         size: 1.5,
+        moreHost: this.el.querySelector('.fm-photo-modal-shell'),
+        timestamp: () => formatDateTime(uploader(this.current()).at),
+        onMoreOpen: (extra) => this.renderMarkupMoreExtra(extra),
         onChange: (items) => {
           const photo = this.current();
           this.scheduleMarkupSave(photo, items);
@@ -3163,7 +3695,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.scheduleLayoutRefresh();
       const img = this.el.querySelector('[data-photo-img]');
       img?.addEventListener('load', () => this.onImageLoaded());
-      img?.addEventListener('error', () => img.classList.remove('is-loading'));
+      img?.addEventListener('error', () => { img.classList.remove('is-loading'); this.endImageLoading(); });
+      const placeholder = this.el.querySelector('[data-photo-placeholder]');
+      placeholder?.addEventListener('error', () => { placeholder.hidden = true; });
+      // Touch presses show :active on iOS only when the page listens for touches.
+      this.el.addEventListener('touchstart', () => {}, { passive: true });
       const video = this.el.querySelector('[data-photo-video]');
       video?.addEventListener('loadedmetadata', () => {
         if (mediaKind(this.current()) !== 'video') return;
@@ -3224,24 +3760,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         event.currentTarget.setAttribute('aria-pressed', String(on));
         if (on) setTimeout(() => side.querySelector('.pn-tools input[type=search]')?.focus?.(), 30);
       });
-      const tagsHost = this.el.querySelector('[data-photo-tags]');
-      tagsHost?.addEventListener('click', (event) => {
-        const remove = event.target?.closest?.('[data-photo-tag-remove]');
-        if (remove) {
-          const key = remove.dataset.photoTagRemove;
-          this.setPhotoTags(this.photoTags(this.current()).filter((tag) => this.tagKey(tag) !== key));
-          return;
-        }
-        if (event.target?.closest?.('[data-photo-tag-add]')) {
-          const input = this.el.querySelector('[data-photo-tag-input]');
-          this.setPhotoTags([...this.photoTags(this.current()), input?.value || '']);
-        }
-      });
-      tagsHost?.addEventListener('keydown', (event) => {
-        if (!event.target?.matches?.('[data-photo-tag-input]') || !['Enter', ','].includes(event.key)) return;
-        event.preventDefault();
-        this.setPhotoTags([...this.photoTags(this.current()), event.target.value || '']);
-      });
+      this.bindTagsHost(this.el.querySelector('[data-photo-tags]'));
       if (this.projectLinkEnabled) {
         this.el.querySelector('[data-photo-project]')?.addEventListener('click', () => {
           const project = this.currentProject();
@@ -3449,7 +3968,10 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           const dir = g.dx < 0 ? 1 : -1;
           restore(false);
           this.show(this.index + dir);
-          if (!reduced()) img.animate?.([{ transform: `translateX(${dir * 48}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+          // The next photo slides in: its blurred thumbnail while the full image loads.
+          const placeholder = el.querySelector('[data-photo-placeholder]');
+          const incoming = el.classList.contains('image-loading') && placeholder && !placeholder.hidden ? placeholder : img;
+          if (!reduced()) incoming.animate?.([{ transform: `translateX(${dir * 48}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
           return;
         }
         restore(true);
@@ -3485,11 +4007,36 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       handle?.addEventListener('pointercancel', dropSheet);
       el.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
+        if (this.markup?.moreOpen) { event.preventDefault(); event.stopPropagation(); this.markup.setMore(false); return; }
         const menu = el.querySelector('[data-photo-actions-menu]');
         if (menu?.classList.contains('visible')) { event.preventDefault(); event.stopPropagation(); this.closeMenu(); return; }
         if (el.classList.contains('sheet-open')) { event.preventDefault(); event.stopPropagation(); this.setSheet(false); }
       }, true);
       sync();
+    }
+    // The markup More sheet's own part on a phone: the photo's tags (the same editor as the details sheet) and a way
+    // to comment, which opens the details sheet at its composer.
+    renderMarkupMoreExtra(extra){
+      if (!extra || !this.el) return;
+      if (!extra.dataset.ready) {
+        extra.dataset.ready = '1';
+        extra.innerHTML = `<section class="fm-markup-more-section" data-markup-more-tags><h4>${escapeHtml(markupText('m_markup_tags', 'Tags'))}</h4><div class="fm-photo-tags" data-photo-tags></div></section><section class="fm-markup-more-section" data-markup-more-comments><button type="button" class="fm-markup-more-comment" data-markup-more-comment><i class="far fa-comment"></i><span>${escapeHtml(markupText('m_markup_add_comment', 'Comment on this photo'))}</span><span data-markup-more-comment-count></span></button></section>`;
+        this.bindTagsHost(extra.querySelector('[data-photo-tags]'));
+        extra.querySelector('[data-markup-more-comment]')?.addEventListener('click', () => this.commentFromMarkup());
+      }
+      this.renderTagsInto(extra.querySelector('[data-photo-tags]'), this.current());
+      const count = extra.querySelector('[data-markup-more-comment-count]');
+      if (count) count.textContent = cleanText(this.el.querySelector('[data-comment-count]')?.textContent);
+      const comments = this.el.querySelector('[data-photo-comments]');
+      extra.querySelector('[data-markup-more-comments]')?.toggleAttribute('hidden', !comments || !!comments.querySelector('.fmv-comments-off'));
+    }
+    commentFromMarkup(){
+      this.markup?.setMore(false);
+      this.setSheet(true);
+      setTimeout(() => {
+        if (!this.el?.classList.contains('sheet-open')) return;
+        this.el.querySelector('.fm-photo-side .pn-composer [contenteditable="true"],.fm-photo-side .pn-composer textarea')?.focus?.();
+      }, 340);
     }
     setSheet(open){
       if (!this.el) return;
