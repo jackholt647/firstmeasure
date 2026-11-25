@@ -453,13 +453,6 @@
       { label:docsText('docs_folder_delete_ok', 'Delete'), icon:'fa-trash', danger:true, run:() => deleteFolder(id) }
     ]);
   }
-  /** New, with folders on: a document (the New document sheet) or a folder. */
-  function newMenu(anchor, startDocument){
-    openMenu(anchor, [
-      { label:docsText('docs_new_document', 'Document'), icon:'fa-file-medical', run:startDocument },
-      { label:docsText('docs_new_folder', 'Folder'), icon:'fa-folder-plus', run:() => createFolder() }
-    ]);
-  }
   /** Above the gallery: where you are (Documents › Permits) with Back, and this folder's folders. */
   function foldersIntroHtml(){
     if (!foldersActive()) return '';
@@ -2129,13 +2122,13 @@
         tooltip:withFolders ? docsText('docs_new_tooltip', 'New document or folder') : (globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"),
         showLabel:true,
         // On a phone this is the only New/Upload button: the New dialog
-        // offers Upload beside Blank (the desktop keeps its own Upload).
-        // With folders on, New asks first: a document or a folder (GP-272).
-        onClick:() => {
-          const startDocument = () => startNewDocument({ onUploadFiles:() => input?.click(), onAddFiles:(files) => addFiles(files) });
-          if (!withFolders) return startDocument();
-          newMenu(gallery.querySelector('[data-gallery-toolbar-action="new_document"]'), startDocument);
-        }
+        // offers Upload beside Scan (the desktop keeps its own Upload).
+        // With folders on, Folder is in the same dialog, no menu first (GP-277).
+        onClick:() => startNewDocument({
+          onUploadFiles:() => input?.click(),
+          onAddFiles:(files) => addFiles(files),
+          ...(withFolders ? { onCreateFolder:() => createFolder() } : {})
+        })
       }] : (withFolders ? [{
         id:'new_folder',
         label:docsText('docs_new_folder', 'Folder'),

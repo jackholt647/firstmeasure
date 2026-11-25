@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 // Folders in a project's Docs tab (GP-272), over the shared gallery with the server stubbed: folders show above the
-// documents of the folder you are in, a folder opens with a breadcrumb and Back, New offers Document or Folder, a
+// documents of the folder you are in, a folder opens with a breadcrumb and Back, New's sheet offers Folder (GP-277), a
 // document New makes and a file uploaded in a folder go into it, ticked documents Move, a mouse drags documents onto
 // a folder, and with the flag (documents.project_folders) off the tab is flat, as before.
 
@@ -87,7 +87,7 @@ const shown = (page) => page.evaluate(() => ({
 }));
 const calls = (page) => page.evaluate(() => window.store.calls.filter((call) => call[0] !== 'list'));
 
-test('on a phone: folders above the documents, open one, Back, New › Folder, and new documents go into the open folder', async () => {
+test('on a phone: folders above the documents, open one, Back, Folder in the New sheet, and new documents go into the open folder', async () => {
   const browser = await launch();
   try {
     const { page, errors } = await pageFor(browser, PHONE);
@@ -105,20 +105,21 @@ test('on a phone: folders above the documents, open one, Back, New › Folder, a
     const crumbBox = await page.locator('.fm-doc-crumbs').boundingBox();
     assert.ok(crumbBox.width <= 433 && crumbBox.x >= 0, 'the breadcrumb fits the phone');
 
-    // New asks: a document or a folder. A folder made here is made inside Permits.
+    // New opens the one New sheet at once, with Folder in it (GP-277): no menu first. A folder made here is made
+    // inside Permits.
     await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
-    await page.waitForSelector('.fm-doc-menu');
-    assert.deepEqual(await page.locator('.fm-doc-menu-item').allTextContents(), ['Document', 'Folder']);
+    assert.equal(await page.locator('.fm-doc-menu').count(), 0, 'no Document/Folder menu first');
+    assert.equal(await page.evaluate(() => window.created.length), 1, 'the New sheet opened');
+    assert.equal(await page.evaluate(() => typeof window.created[0].opts.onCreateFolder), 'function', 'the sheet offers Folder');
     await page.evaluate(() => window.answers.push('Signed'));
-    await page.locator('.fm-doc-menu-item', { hasText: 'Folder' }).tap();
+    await page.evaluate(() => window.created[0].opts.onCreateFolder());
     await page.waitForFunction(() => document.querySelectorAll('.fm-doc-folder').length === 1);
     assert.deepEqual((await calls(page)).at(-1), ['create', 'Signed', 'dfo_permits']);
     assert.deepEqual((await shown(page)).folders, ['Signed']);
 
-    // New › Document opens the New document sheet; what the engine then makes is filed here.
+    // A document started from the New sheet is filed here.
     await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
-    await page.locator('.fm-doc-menu-item', { hasText: 'Document' }).tap();
-    assert.equal(await page.evaluate(() => window.created.length), 1, 'the New document sheet opened');
+    assert.equal(await page.evaluate(() => window.created.length), 2, 'the New sheet opened');
     await page.evaluate(() => window.docsEmbed.onDocumentCreated({ id: 'd9', title: 'Change order' }));
     await page.waitForFunction(() => window.store.placements['engine:d9'] === 'dfo_permits');
 
@@ -203,6 +204,7 @@ test('with the flag off the tab is flat and New opens the New document sheet at 
     await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
     assert.equal(await page.locator('.fm-doc-menu').count(), 0, 'no menu');
     assert.equal(await page.evaluate(() => window.created.length), 1, 'the New document sheet opened');
+    assert.equal(await page.evaluate(() => window.created[0].opts.onCreateFolder), undefined, 'no Folder in it');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

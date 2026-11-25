@@ -174,10 +174,10 @@ const modalCode = documentsSource.slice(documentsSource.indexOf('  function open
 const createCode = between('    async function openCreateModal(', '    function setEditorFocus(');
 const pickerDataCode = between('    function loadPickerData(', '    async function templateDefinition(');
 
-async function openNewDialog(page, { phone = false, flags = {} } = {}) {
+async function openNewDialog(page, { phone = false, flags = {}, folder = false } = {}) {
   await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><main></main>`);
   if (phone) await page.evaluate(() => document.documentElement.setAttribute('data-fm-doc-phone', ''));
-  await page.evaluate(({ typeCode, modalCode, createCode, pickerDataCode, flags }) => {
+  await page.evaluate(({ typeCode, modalCode, createCode, pickerDataCode, flags, folder }) => {
     window.calls = [];
     window.flags = flags;
     const helpers = `
@@ -212,8 +212,8 @@ async function openNewDialog(page, { phone = false, flags = {} } = {}) {
       const startDocumentScan = (templateId, type, { onAddFiles, onDone }) => { window.calls.push(['scan', type, typeof onAddFiles]); onDone?.(); };
     `;
     window.openCreate = new Function(`${helpers}\n${typeCode}\n${modalCode}\n${pickerDataCode}\n${createCode}\nreturn openCreateModal;`)();
-    window.openCreate({}, { onUploadFiles: () => window.calls.push(['files']), onAddFiles: () => ({ saved: true }) });
-  }, { typeCode, modalCode, createCode, pickerDataCode, flags });
+    window.openCreate({}, { onUploadFiles: () => window.calls.push(['files']), onAddFiles: () => ({ saved: true }), ...(folder ? { onCreateFolder: () => window.calls.push(['folder']) } : {}) });
+  }, { typeCode, modalCode, createCode, pickerDataCode, flags, folder });
   await page.waitForSelector('[data-tpl-search]');
 }
 
@@ -386,6 +386,38 @@ test('on a phone New is a tray from the bottom and offers one Upload, no Blank (
     await page.locator('[data-create-files]').tap();
     assert.deepEqual(await page.evaluate(() => window.calls), [['files']]);
     assert.equal(await page.locator('.fmdx-modal-back').count(), 0, 'the dialog closes for the file picker');
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally { await browser.close(); }
+});
+
+// GP-277: the Docs tab's New is one sheet called New: Search on its own row, then Upload, Scan and Folder in one row
+// under it, then the templates. Folder is there only when the host makes folders (it passes onCreateFolder).
+test('on a phone the New sheet has Search, then Upload, Scan and Folder in one row, then the templates', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors, context } = await pageFor(browser, PHONE);
+    await openNewDialog(page, { phone: true, folder: true, flags: { 'documents.scanner': true, 'platform.project_docs': true } });
+    assert.equal((await page.locator('.fmdx-create-modal h2').innerText()).trim(), 'New');
+    await page.waitForTimeout(400);
+    // Measured at once: the tray is still settling a moment after it opens.
+    const layout = await page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+      return {
+        search: box(document.querySelector('.fmdx-create-search')),
+        buttons: [...document.querySelectorAll('.fmdx-create-top > .fmdx-btn')].filter((b) => b.getClientRects().length).map((b) => ({ text: b.innerText.trim(), ...box(b) })),
+        tile: box(document.querySelector('[data-pick-template]'))
+      };
+    });
+    assert.deepEqual(layout.buttons.map((b) => b.text), ['Upload', 'Scan', 'Folder']);
+    assert.equal(new Set(layout.buttons.map((b) => b.top)).size, 1, 'one row');
+    assert.ok(layout.search.bottom <= layout.buttons[0].top, 'Search is above them');
+    assert.ok(layout.tile.top >= layout.buttons[0].bottom, 'the templates are below them');
+    assert.ok(await page.locator('[data-create-body]').evaluate((el) => el.scrollWidth <= el.clientWidth), 'nothing scrolls sideways');
+    await page.locator('[data-create-folder]').tap();
+    assert.deepEqual(await page.evaluate(() => window.calls), [['folder']]);
+    assert.equal(await page.locator('.fmdx-modal-back').count(), 0, 'the sheet closes for the folder name');
+    assert.equal(await page.locator('[data-create-folder]').count(), 0);
     assert.deepEqual(errors, []);
     await context.close();
   } finally { await browser.close(); }
