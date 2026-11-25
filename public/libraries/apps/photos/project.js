@@ -1169,22 +1169,75 @@
     });
   }
 
+  // A photo's tags, saved on its media record and kept on the project's photo list.
+  async function saveProjectPhotoTags(mediaId, tags){
+    if (!mediaId || typeof window.PlatformAPI?.media?.updateTags !== 'function') throw new Error('Media tagging is not available.');
+    const result = await window.PlatformAPI.media.updateTags(firstMeasurePhotoOptions().orgId, mediaId, tags);
+    const next = projectPhotosList().map((entry) => projectPhotoId(entry) === mediaId ? {
+      ...entry,
+      tags,
+      metadata: { ...(entry.metadata || {}), tags }
+    } : entry);
+    setProjectPhotosList(next);
+    const project = activeProject();
+    if (project) project.photos = next.map(serializablePhoto);
+    callHost('persistProject') || window.persistActiveBaseProject?.();
+    return result;
+  }
+
+  // Every tag already on this project's photos, most used first: the camera offers them first (GP-259).
+  function projectPhotoTags(){
+    const counts = new Map();
+    projectPhotosList().forEach((photo) => {
+      const tags = [...(Array.isArray(photo?.tags) ? photo.tags : []), ...(Array.isArray(photo?.metadata?.tags) ? photo.metadata.tags : [])];
+      new Set(tags.map((tag) => String(tag || '').trim()).filter(Boolean)).forEach((tag) => counts.set(tag, (counts.get(tag) || 0) + 1));
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
+  }
+
+  // The camera is open (GP-259): the project window goes dark and gives the camera its bottom bar.
+  function announceCamera(open){
+    window.dispatchEvent(new CustomEvent('fm:project-camera', { detail: { open: !!open, projectId: activeProjectId() } }));
+  }
+
   // The phone camera (FirstMateCamera) lives beside the gallery, not in it, so gallery re-renders (one per
   // finished upload) never stop the camera. Photos go through addPhotoFiles, the tab's upload pipeline.
   function mountProjectCamera(galleryRoot){
     const host = galleryRoot?.parentElement;
     if (!host || !window.FirstMateCamera?.mount) return;
     if (state.camera?.bar?.isConnected && state.camera.bar.parentElement === host) return;
+    if (state.camera?.isOpen?.()) announceCamera(false);
     state.camera?.destroy?.();
     state.camera = window.FirstMateCamera.mount(host, {
       label: globalThis.PlatformLanguage?.text("photos","camera_bar","Take photos") ?? "Take photos",
+      headless: true,
+      modes: ['photo', 'video', 'scan'],
+      knownTags: projectPhotoTags,
       upload: async (file) => {
         const [photo] = await addPhotoFiles([file], { rethrow: true });
         if (!photo) throw new Error(globalThis.PlatformLanguage?.text("photos","camera_not_uploaded","This photo was not uploaded.") ?? "This photo was not uploaded.");
         return photo;
-      }
+      },
+      saveTags: async (entry, tags, mediaId) => { await saveProjectPhotoTags(mediaId, tags); if (state.active) renderPhotoGallery(); },
+      saveMarkup: (entry, items, mediaId) => window.FirstMateMarkup?.saveMarkup?.(firstMeasurePhotoOptions().orgId, mediaId, items),
+      onOpen: () => announceCamera(true),
+      onClose: () => announceCamera(false)
     });
   }
+
+  // Straight into the camera (the camera button in the project's phone bottom bar, GP-259). The tab may still be
+  // drawing its gallery, so this waits a moment for the camera to be there.
+  async function openCamera(){
+    if (!state.camera?.bar?.isConnected) { ensureMounted(); if (!galleryShown()) renderPhotoGallery(); }
+    for (let i = 0; i < 40 && !state.camera?.bar?.isConnected; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (i === 4 && state.active && !galleryShown()) renderPhotoGallery();
+    }
+    if (!state.camera?.bar?.isConnected) return false;
+    if (!state.camera.isOpen()) state.camera.open();
+    return true;
+  }
+  function closeCamera(){ if (state.camera?.isOpen?.()) state.camera.close(); }
 
   function injectPinnedCss(){
     const css = `
@@ -1367,20 +1420,7 @@
           if (pinnedFields().some((field) => pinnedIds(field).some((id) => !available.has(id)))) refreshPinnedValues();
           refreshPinnedSurfaces();
         },
-        onTagsChange: async ({ photo, tags }) => {
-          const mediaId = projectPhotoId(photo);
-          if (!mediaId || typeof window.PlatformAPI?.media?.updateTags !== 'function') throw new Error('Media tagging is not available.');
-          const result = await window.PlatformAPI.media.updateTags(firstMeasurePhotoOptions().orgId, mediaId, tags);
-          const next = projectPhotosList().map((entry) => projectPhotoId(entry) === mediaId ? {
-            ...entry,
-            tags,
-            metadata: { ...(entry.metadata || {}), tags }
-          } : entry);
-          setProjectPhotosList(next);
-          project.photos = next.map(serializablePhoto);
-          callHost('persistProject') || window.persistActiveBaseProject?.();
-          return result;
-        },
+        onTagsChange: ({ photo, tags }) => saveProjectPhotoTags(projectPhotoId(photo), tags),
         onViewerOpen: (viewer) => {
           setActiveViewer(viewer);
           setProjectPhotoFocus(true, viewer);
@@ -1893,6 +1933,9 @@
     activate: (context = {}) => setActive(true, context),
     deactivate: (context = {}) => setActive(false, context),
     render: renderPhotoGallery,
+    openCamera,
+    closeCamera,
+    cameraOpen: () => !!state.camera?.isOpen?.(),
     reset,
     unmount,
     context

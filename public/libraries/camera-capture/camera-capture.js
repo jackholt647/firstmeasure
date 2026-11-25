@@ -1,6 +1,7 @@
-/* FirstMate camera capture: a phone camera for taking photos into the platform, in the look of the
- * FirstMeasure exteriors capture (dark viewport, round shutter, the photos just taken in a strip above it, with
- * Done at the strip's right end where a thumb reaches it, GP-62).
+/* FirstMate camera capture: a phone camera for taking photos into the platform, in the look of a phone's own camera
+ * (GP-259): a rounded live preview with settings, flash and tags in its top-right corner and zoom along its bottom,
+ * then the photos just taken in a strip (Done at its right end, where a thumb reaches it, GP-62), the camera roll,
+ * a plain white shutter and the flip button, and under them the modes (Photo, Video, Scan) to swipe between.
  * The bar that opens it is drawn in the organization's colours (--primary, with a --secondary accent),
  * and keeps above whatever the host puts at the bottom of the screen (--fm-safe-bottom, see project-trays).
  *
@@ -14,6 +15,8 @@
  *     onDone(entries, nextResult) {},             // optional: when the camera closes, with this session's photos
  *     next: async (entries, step) => value,       // optional "what next" step after Done (see below)
  *     label: 'Take photos',                       // optional bar text
+ *     headless: true,                             // optional: no top bar; the host's own header stands in (the project window)
+ *     onOpen() {}, onClose() {},                  // optional: the camera opened / closed
  *   });
  *   cam.open(); cam.close(); cam.destroy(); cam.entries();
  *
@@ -21,6 +24,19 @@
  *   const session = FirstMateCamera.open({ orgId, projectId, projectTitle, onDone(entries, nextResult) {}, upload, next });
  *   session.close();                  // ends the session
  *   const entries = await session;    // (or session.done) resolves when it closes
+ *
+ * Modes (GP-259): `modes: ['photo', 'video', 'scan']` (default ['photo']) lists what the carousel under the shutter
+ * offers; Video needs MediaRecorder and an `upload` (or projectId) that takes video files. A scan is a photo taken
+ * with the scanning hint over the preview and the tag "Document". Each entry says which: entry.kind.
+ *
+ * Tags (GP-259): the tag button picks tags for the photos taken next (common home-services tags, the ones
+ * `knownTags()` returns, or typed ones); each entry carries them as entry.tags. Once a photo has uploaded they are
+ * saved with `saveTags(entry, tags, mediaId)`, else on the media record through PlatformAPI.media (with orgId).
+ *
+ * Markup (GP-259): each photo in the strip has a pen that opens it in the preview area for a quick markup
+ * (FirstMateMarkup.mountQuickMarkup when the markup library has it, else its PhotoMarkup). Done keeps the markup
+ * on the entry (entry.markup) and saves it once the photo has uploaded: `saveMarkup(entry, items, mediaId)`, else
+ * FirstMateMarkup.saveMarkup with orgId.
  *
  * Uploading: with `upload`, each photo is passed to it (one at a time, in order) and the strip shows
  * progress, a check when done and Retry when it threw. With no `upload` and a projectId, photos go into
@@ -37,10 +53,10 @@
  * `entry.ready` resolves to the file once it is encoded (null when it could not be), and `entry.settled` resolves
  * once its upload has an outcome (status 'done', 'waiting' or 'failed'). Nothing may call a photo saved before
  * then. A photo that fails after the camera closed is reported in a toast; the page asks before it is left while
- * an upload still runs.
+ * an upload still runs. A video still recording when Done is tapped is stopped and kept.
  *
- * An entry is { id, session, file, thumbnail, status: 'pending'|'uploading'|'waiting'|'done'|'failed'|'dropped', error, result,
- * queued, ready, settled }. `session` names the camera session (one per opening) it was taken in; 'dropped' is a
+ * An entry is { id, session, kind, tags, markup, file, thumbnail, status: 'pending'|'uploading'|'waiting'|'done'|'failed'|'dropped',
+ * error, result, queued, ready, settled }. `session` names the camera session (one per opening) it was taken in; 'dropped' is a
  * photo that could not be encoded and has left the session.
  *
  * "What next": when the person taps Done and `next` is given, the camera stops and shows a step panel
@@ -70,6 +86,12 @@
   const T = (key, fallback, vars) => fill(globalThis.PlatformLanguage?.text?.('camera-capture', key, fallback, vars) ?? fallback, vars);
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MOBILE = '(max-width: 760px)';
+  const SETTINGS_KEY = 'fm.camera.settings.v1';
+  // Tags people in home services put on job photos most, in the order they look for them.
+  const COMMON_TAGS = ['Front', 'Back', 'Left', 'Right', 'Roof', 'Exterior', 'Interior', 'Before', 'During', 'After', 'Damage', 'Leak',
+    'Water damage', 'Gutters', 'Siding', 'Windows', 'Doors', 'Chimney', 'Attic', 'Basement', 'Garage', 'Kitchen', 'Bathroom', 'Deck',
+    'Foundation', 'Driveway', 'Fence', 'Landscaping', 'HVAC', 'Electrical', 'Plumbing', 'Materials', 'Measurements', 'Permit',
+    'Inspection', 'Safety', 'Dumpster', 'Completed', 'Document'];
   let sequence = 0;
 
   function styles(){
@@ -92,54 +114,151 @@
 .fmc-shell.fullscreen{position:fixed;inset:0;z-index:2147483300;display:flex;flex-direction:column;background:#000;color:#fff;overflow:hidden;clip-path:none;opacity:0;transform:translateY(28px);pointer-events:none;transition:opacity .2s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
 .fmc-shell.fullscreen.open{opacity:1;transform:none;pointer-events:auto}
 .fmc-shell *{box-sizing:border-box}
-.fmc-head{position:relative;z-index:4;display:flex;align-items:center;gap:8px;min-height:50px;padding:calc(env(safe-area-inset-top,0px) + 6px) 10px 6px;background:#0b111b;flex:none}
-.fmc-shell:not(.fullscreen) .fmc-head{position:absolute;left:0;right:0;top:0;background:linear-gradient(rgba(0,0,0,.55),transparent);padding-top:10px}
+.fmc-shell button{-webkit-tap-highlight-color:transparent}
+.fmc-head{position:relative;z-index:4;display:flex;align-items:center;gap:8px;min-height:50px;padding:calc(env(safe-area-inset-top,0px) + 6px) 10px 6px;background:#000;flex:none}
+.fmc-shell:not(.fullscreen) .fmc-head{position:absolute;left:6px;right:6px;top:0;background:none;padding-top:10px;pointer-events:none}
+.fmc-shell:not(.fullscreen) .fmc-head>*{pointer-events:auto}
 .fmc-head-title{flex:1;min-width:0;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmc-head-title small{display:block;font-size:11px;font-weight:500;color:rgba(255,255,255,.65)}
-.fmc-round{flex:none;width:40px;height:40px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font:inherit;font-size:16px;cursor:pointer;backdrop-filter:blur(10px);-webkit-tap-highlight-color:transparent}
+.fmc-round{flex:none;width:40px;height:40px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font:inherit;font-size:16px;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .14s ease,background .2s ease,color .2s ease,opacity .2s ease}
+.fmc-round:active{transform:scale(.9)}
 .fmc-round[aria-pressed=true]{background:#fdb022;border-color:#fdb022;color:#101828}
 .fmc-round:disabled{opacity:.35}
 .fmc-round[hidden],.fmc-shell [hidden]{display:none!important}
-.fmc-shell .fmc-done{flex:none;align-self:center;display:inline-flex;align-items:center;gap:7px;height:48px;padding:0 18px;border:0;border-radius:999px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:15px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent;animation:fmcPop .24s ease-out}
+.fmc-shell .fmc-done{flex:none;align-self:center;display:inline-flex;align-items:center;gap:7px;height:48px;padding:0 18px;border:0;border-radius:999px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:15px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);animation:fmcPop .24s ease-out;transition:transform .12s ease}
 .fmc-shell .fmc-done:active{transform:scale(.95)}
-.fmc-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:linear-gradient(145deg,#1d2939,#101828);touch-action:none}
-.fmc-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;visibility:hidden;transform-origin:center}
-.fmc-stage.live video{visibility:visible}
+.fmc-stage{position:relative;flex:1;min-height:0;margin:0 6px;border-radius:20px;overflow:hidden;background:linear-gradient(145deg,#1d2939,#101828);touch-action:none;isolation:isolate}
+.fmc-shell.headless .fmc-stage{margin-top:6px}
+.fmc-shell.fullscreen .fmc-stage{margin-top:0}
+.fmc-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;visibility:hidden;transform-origin:center;transition:transform .18s ease-out}
+.fmc-stage.live video{visibility:visible;animation:fmcFade .3s ease-out}
+.fmc-stage.mirror video{scale:-1 1}
 .fmc-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3}
 .fmc-flash.fire{animation:fmcFlash .32s ease-out}
+.fmc-grid{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.33% - .5px),rgba(255,255,255,.4) calc(33.33% - .5px),rgba(255,255,255,.4) calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),rgba(255,255,255,.4) calc(66.66% - .5px),rgba(255,255,255,.4) calc(66.66% + .5px),transparent calc(66.66% + .5px)),linear-gradient(transparent calc(33.33% - .5px),rgba(255,255,255,.4) calc(33.33% - .5px),rgba(255,255,255,.4) calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),rgba(255,255,255,.4) calc(66.66% - .5px),rgba(255,255,255,.4) calc(66.66% + .5px),transparent calc(66.66% + .5px))}
 .fmc-idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:#cbd5e1}
 .fmc-idle>i{font-size:30px}
 .fmc-idle p{margin:0;max-width:280px;font-size:14px;line-height:1.45}
 .fmc-stage.live .fmc-idle{display:none}
 .fmc-pick{height:44px;padding:0 18px;border:0;border-radius:12px;background:#fff;color:#101828;font:inherit;font-size:14px;font-weight:700;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
-.fmc-tools{position:relative;z-index:4;flex:none;display:flex;flex-direction:column;gap:10px;padding:10px 12px calc(var(--fmc-safe,env(safe-area-inset-bottom,0px)) + 14px);background:#000}
+.fmc-ctrls{position:absolute;top:10px;right:10px;z-index:5;display:flex;flex-direction:column;gap:8px}
+.fmc-ctrls .fmc-round{width:40px;height:40px;font-size:15px;background:rgba(0,0,0,.42);border-color:rgba(255,255,255,.18)}
+.fmc-ctrls .fmc-round[data-unsupported=true]{opacity:.45}
+.fmc-ctrls .fmc-round[aria-expanded=true]{background:#fff;color:#101828;border-color:#fff}
+.fmc-badge{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:10px;font-weight:800;line-height:17px;text-align:center;animation:fmcPop .24s ease-out}
+.fmc-badge:empty{display:none}
+.fmc-tagline{position:absolute;top:12px;left:12px;right:62px;z-index:4;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}
+.fmc-shell:not(.fullscreen):not(.headless) .fmc-tagline{top:58px}
+.fmc-tagline span{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:11.5px;font-weight:700;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:fmcPop .22s ease-out}
+.fmc-tagline i{font-size:9px;opacity:.8}
+.fmc-rec{position:absolute;top:12px;left:50%;z-index:5;display:none;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:8px;background:#d92d20;color:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;transform:translateX(-50%)}
+.fmc-rec::before{content:'';width:8px;height:8px;border-radius:50%;background:#fff;animation:fmcBlink 1s steps(2,start) infinite}
+.fmc-shell.recording .fmc-rec{display:inline-flex;animation:fmcPop .2s ease-out}
+.fmc-zoom{position:absolute;left:50%;bottom:12px;z-index:4;display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.38);transform:translateX(-50%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:bottom .28s cubic-bezier(.2,.8,.2,1)}
+.fmc-zoom:empty{display:none}
+.fmc-zoom button{min-width:34px;height:34px;padding:0 6px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;transition:background .18s ease,color .18s ease,transform .18s ease}
+.fmc-zoom button[aria-pressed=true]{background:rgba(0,0,0,.6);color:#fdb022;transform:scale(1.12)}
+.fmc-hint{position:absolute;left:12px;right:12px;bottom:62px;z-index:4;display:flex;gap:11px;align-items:flex-start;padding:12px 14px;border-radius:16px;background:rgba(16,24,40,.62);color:#fff;font-size:12.5px;line-height:1.4;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .26s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
+.fmc-hint.show{opacity:1;transform:none}
+.fmc-hint>i{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.16);font-size:14px}
+.fmc-hint strong{display:block;font-size:13.5px;margin-bottom:2px}
+.fmc-status{position:absolute;left:12px;right:12px;top:44px;z-index:6;margin:0 auto;max-width:300px;padding:8px 12px;border-radius:12px;background:rgba(16,24,40,.78);color:#fff;font-size:12px;line-height:1.4;text-align:center;pointer-events:none;animation:fmcFade .2s ease-out}
+.fmc-status:empty{display:none}
+.fmc-tools{position:relative;z-index:4;flex:none;display:flex;flex-direction:column;gap:10px;padding:10px 12px calc(var(--fmc-safe,env(safe-area-inset-bottom,0px)) + 8px);background:#000}
 .fmc-shell.fullscreen{--fmc-safe:env(safe-area-inset-bottom,0px)}
 .fmc-tray{display:flex;align-items:center;gap:10px;min-height:0}
-.fmc-strip{flex:1;min-width:0;display:flex;gap:8px;min-height:0;overflow-x:auto;overflow-y:hidden;padding:2px 2px 2px 2px;scrollbar-width:none;overscroll-behavior-x:contain}
+.fmc-strip{flex:1;min-width:0;display:flex;gap:8px;min-height:0;overflow-x:auto;overflow-y:hidden;padding:2px;scrollbar-width:none;overscroll-behavior-x:contain}
 .fmc-strip::-webkit-scrollbar{display:none}
 .fmc-strip:empty{display:none}
 .fmc-tile{position:relative;flex:0 0 64px;width:64px;height:64px;border-radius:12px;overflow:hidden;background:#1d2939;border:2px solid transparent;animation:fmcTileIn .26s cubic-bezier(.2,.8,.2,1)}
 .fmc-tile img{width:100%;height:100%;object-fit:cover;display:block}
 .fmc-tile.failed{border-color:#f04438}
+.fmc-tile.marked{border-color:var(--primary,#d93025)}
+.fmc-tile-kind{position:absolute;left:4px;bottom:4px;display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 5px;border-radius:5px;background:rgba(0,0,0,.6);color:#fff;font-size:9px;font-weight:700}
+.fmc-pen{position:absolute;top:3px;right:3px;z-index:2;width:26px;height:26px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.94);color:#101828;font-size:11px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .12s ease}
+.fmc-pen:active{transform:scale(.86)}
+.fmc-tile.marked .fmc-pen{background:var(--primary,#d93025);color:#fff}
 .fmc-busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(16,24,40,.45)}
 .fmc-busy i{width:20px;height:20px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:fmcSpin .8s linear infinite}
 .fmc-ok{position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:#12b76a;color:#fff;font-size:9px;animation:fmcPop .3s ease-out}
 .fmc-wait{position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(16,24,40,.78);color:#fff;font-size:9px;animation:fmcPop .3s ease-out}
 .fmc-retry{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:rgba(153,43,38,.78);color:#fff;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
 .fmc-retry i{font-size:14px}
-.fmc-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
-.fmc-row>:first-child{justify-self:start}.fmc-row>:last-child{justify-self:end}
-.fmc-library{width:48px;height:48px;border:1px dashed rgba(255,255,255,.6);border-radius:12px;background:rgba(255,255,255,.06);color:#fff;display:grid;place-items:center;font-size:18px;cursor:pointer}
-.fmc-shutter{width:68px;height:68px;border:5px solid #fff;outline:2px solid var(--primary,#d93025);outline-offset:0;border-radius:50%;background:var(--primary,#d93025);color:#fff;font-size:22px;cursor:pointer;transition:transform .12s ease;-webkit-tap-highlight-color:transparent}
-.fmc-shutter:active{transform:scale(.92)}
+.fmc-controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.fmc-controls>:first-child{justify-self:start}.fmc-controls>:last-child{justify-self:end}
+.fmc-controls .fmc-round{width:46px;height:46px;font-size:18px;background:rgba(255,255,255,.12);border-color:transparent}
+.fmc-controls .fmc-round[data-fmc-switch].turn i{animation:fmcTurn .4s ease}
+.fmc-roll{position:relative;width:46px;height:46px;padding:0;border:2px solid rgba(255,255,255,.85);border-radius:12px;background:#1d2939;color:#fff;display:grid;place-items:center;font-size:17px;cursor:pointer;overflow:hidden;transition:transform .14s ease}
+.fmc-roll:active{transform:scale(.9)}
+.fmc-roll img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:fmcFade .3s ease-out}
+.fmc-shutter{position:relative;width:76px;height:76px;padding:0;border:4px solid #fff;border-radius:50%;background:transparent;cursor:pointer;touch-action:manipulation}
+.fmc-shutter::after{content:'';position:absolute;inset:4px;border-radius:50%;background:#fff;transition:inset .22s cubic-bezier(.2,.8,.2,1),border-radius .22s ease,background .22s ease,transform .1s ease}
+.fmc-shutter:active::after{transform:scale(.88)}
 .fmc-shutter:disabled{opacity:.45}
-.fmc-zoom{align-self:center;display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(16,24,40,.66)}
-.fmc-zoom:empty{display:none}
-.fmc-zoom button{min-width:38px;height:30px;border:0;border-radius:999px;background:transparent;color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
-.fmc-zoom button[aria-pressed=true]{background:#fff;color:#101828}
-.fmc-status{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;padding:8px 12px;border-radius:12px;background:rgba(16,24,40,.72);color:#fff;font-size:12px;line-height:1.4;text-align:center;pointer-events:none}
-.fmc-status:empty{display:none}
-.fmc-step{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:#fff;color:#101828;animation:fmcStepIn .28s cubic-bezier(.2,.8,.2,1)}
+.fmc-shell[data-mode=video] .fmc-shutter::after{background:#f04438}
+.fmc-shell.recording .fmc-shutter::after{inset:21px;border-radius:7px;background:#f04438}
+.fmc-modes{position:relative;height:30px;overflow:hidden;touch-action:pan-y;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
+.fmc-modes[hidden]{display:none!important}
+.fmc-modes-track{position:absolute;left:0;top:0;display:flex;gap:6px;height:100%;transition:transform .34s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.fmc-modes-track.dragging{transition:none}
+.fmc-modes button{flex:none;height:30px;padding:0 12px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.66);font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:color .22s ease,background .22s ease}
+.fmc-modes button[aria-checked=true]{color:#fdb022;background:rgba(255,255,255,.1)}
+.fmc-shell.recording .fmc-modes{opacity:.35;pointer-events:none}
+.fmc-menu{position:absolute;top:10px;right:58px;z-index:7;width:236px;padding:6px;border-radius:16px;background:rgba(16,24,40,.88);box-shadow:0 12px 30px rgba(0,0,0,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transform-origin:top right;animation:fmcMenuIn .2s cubic-bezier(.2,.8,.2,1)}
+.fmc-menu strong{display:block;padding:8px 10px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+.fmc-menu label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:10px;font-size:14px;cursor:pointer}
+.fmc-menu label:active{background:rgba(255,255,255,.08)}
+.fmc-menu label i{width:18px;text-align:center;color:rgba(255,255,255,.75)}
+.fmc-menu label span{flex:1}
+.fmc-menu input{position:absolute;opacity:0;pointer-events:none}
+.fmc-switch{flex:none;position:relative;width:38px;height:22px;border-radius:999px;background:rgba(255,255,255,.22);transition:background .2s ease}
+.fmc-switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.fmc-menu input:checked+.fmc-switch{background:#32d583}
+.fmc-menu input:checked+.fmc-switch::after{transform:translateX(16px)}
+.fmc-menu input:focus-visible+.fmc-switch{outline:2px solid #fff;outline-offset:2px}
+.fmc-tags{position:absolute;left:0;right:0;bottom:0;z-index:9;display:flex;flex-direction:column;max-height:78%;padding:6px 14px calc(var(--fmc-safe,env(safe-area-inset-bottom,0px)) + 14px);border-radius:20px 20px 0 0;background:#151b26;color:#fff;box-shadow:0 -14px 40px rgba(0,0,0,.5);animation:fmcSheetIn .32s cubic-bezier(.2,.8,.2,1)}
+.fmc-tags.leaving{animation:fmcSheetOut .22s ease-in forwards}
+.fmc-tags-grip{flex:none;width:40px;height:5px;margin:4px auto 8px;border-radius:999px;background:rgba(255,255,255,.25)}
+.fmc-tags-head{flex:none;display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.fmc-tags-head strong{flex:1;font-size:17px}
+.fmc-tags-head button{height:36px;padding:0 16px;border:0;border-radius:999px;background:#fff;color:#101828;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.fmc-tags-note{flex:none;margin:0 0 10px;font-size:12px;color:rgba(255,255,255,.6)}
+.fmc-tags-add{flex:none;display:flex;gap:8px;margin-bottom:12px}
+.fmc-tags-add input{flex:1;min-width:0;height:42px;padding:0 14px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:15px;outline:none}
+.fmc-tags-add input:focus{border-color:rgba(255,255,255,.5)}
+.fmc-tags-add button{flex:none;width:42px;height:42px;border:0;border-radius:12px;background:var(--primary,#d93025);color:#fff;font-size:15px;cursor:pointer}
+.fmc-tags-add button:disabled{opacity:.4}
+.fmc-tags-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.fmc-tags-group{margin-bottom:12px}
+.fmc-tags-group>span{display:block;margin-bottom:7px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.55)}
+.fmc-tags-list{display:flex;flex-wrap:wrap;gap:7px}
+.fmc-tag{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:transparent;color:#fff;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease}
+.fmc-tag:active{transform:scale(.94)}
+.fmc-tag[aria-pressed=true]{background:#fff;border-color:#fff;color:#101828}
+.fmc-tag[aria-pressed=true]::before{content:'\\2713';font-size:12px}
+.fmc-markup{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:#0b0f17;animation:fmcFade .2s ease-out}
+.fmc-markup.leaving{animation:fmcFadeOut .18s ease-in forwards}
+.fmc-markup-bar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px}
+.fmc-markup-bar strong{flex:1;text-align:center;font-size:15px}
+.fmc-markup-bar button{height:36px;padding:0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:transform .12s ease}
+.fmc-markup-bar button:active{transform:scale(.94)}
+.fmc-markup-bar [data-fmc-markup-done]{background:#fff;color:#101828}
+.fmc-markup-area{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:6px 6px 64px}
+.fmc-markup-frame{position:relative;max-width:100%;max-height:100%;animation:fmcZoomIn .28s cubic-bezier(.2,.8,.2,1)}
+.fmc-markup-frame>img{display:block;width:100%;height:100%;border-radius:10px;object-fit:contain;transition:filter .3s ease}
+.fmc-markup .fm-photo-markup-layer{position:absolute;inset:0;z-index:2;touch-action:none;border-radius:10px;overflow:hidden}
+.fmc-markup-frame>img.blur{filter:blur(8px)}
+.fmc-markup-quick{position:absolute;inset:0}
+.fmc-markup .r-proposal-markupdock{position:absolute;left:50%;right:auto;top:auto;bottom:-58px;z-index:3;transform:translateX(-50%)}
+.fmc-markup .r-proposal-markup-btn{display:none}
+.fmc-markup .r-proposal-markup-tools{display:flex!important;flex-direction:row;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.12);opacity:1!important;visibility:visible!important;max-height:none!important;max-width:none!important;transform:none!important;position:static!important}
+.fmc-markup .r-proposal-markup-tool{width:40px;height:40px;border:0;border-radius:50%;background:none;color:#fff;font-size:15px;display:grid;place-items:center;cursor:pointer}
+.fmc-markup .r-proposal-markup-tool.active{background:#fff;color:#101828}
+.fmc-markup .r-proposal-markup-tool[data-markup-size],.fmc-markup .r-proposal-markup-tool[data-markup-clear]{display:none}
+.fmc-markup .r-proposal-markup-tool-swatch{display:block;width:20px;height:20px;border-radius:50%;border:2px solid #fff}
+.fmc-markup .r-proposal-markup-pop{position:absolute;bottom:48px;left:50%;transform:translateX(-50%);display:none;padding:8px;border-radius:14px;background:#1d2939}
+.fmc-markup .r-proposal-markup-pop.visible{display:block}
+.fmc-step{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;background:#fff;color:#101828;animation:fmcStepIn .28s cubic-bezier(.2,.8,.2,1)}
 .fmc-step-head{display:flex;align-items:center;gap:8px;min-height:52px;padding:calc(var(--fm-window-safe-top,env(safe-area-inset-top,0px)) + 6px) 10px 6px;border-bottom:1px solid #eaecf0}
 .fmc-shell:not(.fullscreen) .fmc-step-head{padding-top:6px}
 .fmc-step-head strong{flex:1;min-width:0;font-size:16px}
@@ -149,29 +268,38 @@
 @keyframes fmcSpin{to{transform:rotate(360deg)}}
 @keyframes fmcTileIn{from{opacity:0;transform:translateY(10px) scale(.9)}}
 @keyframes fmcPop{from{transform:scale(.4);opacity:0}}
+@keyframes fmcFade{from{opacity:0}}
+@keyframes fmcFadeOut{to{opacity:0}}
+@keyframes fmcZoomIn{from{opacity:.4;transform:scale(.9)}}
+@keyframes fmcMenuIn{from{opacity:0;transform:scale(.9)}}
+@keyframes fmcSheetIn{from{transform:translateY(100%)}}
+@keyframes fmcSheetOut{to{transform:translateY(100%)}}
 @keyframes fmcStepIn{from{opacity:0;transform:translateY(16px)}}
-@media(prefers-reduced-motion:reduce){.fmc-shell,.fmc-bar{transition:none}.fmc-tile,.fmc-step,.fmc-ok,.fmc-done{animation:none}.fmc-flash.fire{animation-duration:.01s}}
+@keyframes fmcBlink{to{opacity:0}}
+@keyframes fmcTurn{from{transform:rotate(-180deg)}}
+@media(prefers-reduced-motion:reduce){.fmc-shell,.fmc-bar,.fmc-modes-track,.fmc-hint,.fmc-stage video{transition:none}.fmc-tile,.fmc-step,.fmc-ok,.fmc-done,.fmc-menu,.fmc-tags,.fmc-markup,.fmc-markup-frame,.fmc-badge,.fmc-tagline span{animation:none}.fmc-flash.fire{animation-duration:.01s}}
 `;
     document.head.append(style);
   }
 
   // The project upload pipeline's ownership and metadata, for a project the page has not loaded.
   function projectUploader(orgId, projectId){
-    return async (file) => {
+    return async (file, entry) => {
       const media = root.PlatformAPI?.media;
       if (!media?.upload) throw new Error(T('upload_unavailable', 'Uploading is not available here.'));
       const app = root.__APP || {};
+      const video = String(file.type || '').startsWith('video/');
       return media.upload(orgId, file, {
         ownerType: 'project', ownerId: projectId, slot: 'photos', collection: 'projects', scope: 'projects', replaceSlot: false,
-        thumbnails: true, compression: { quality: 0.88, max_width: 2400, max_height: 2400 },
-        metadata: { field: 'photos', document_collection: 'projects', document_id: projectId, source: 'project_camera_capture', media_type: 'image', mime_type: file.type || 'image/jpeg', uploaded_by_name: app.userName || '', uploaded_by_email: app.userEmail || '', uploaded_by_user_id: app.userId || app.user_id || '', uploaded_at: new Date().toISOString() }
+        thumbnails: true, ...(video ? {} : { compression: { quality: 0.88, max_width: 2400, max_height: 2400 } }),
+        metadata: { field: 'photos', document_collection: 'projects', document_id: projectId, source: 'project_camera_capture', media_type: video ? 'video' : 'image', mime_type: file.type || 'image/jpeg', ...(entry?.tags?.length ? { tags: entry.tags.slice() } : {}), uploaded_by_name: app.userName || '', uploaded_by_email: app.userEmail || '', uploaded_by_user_id: app.userId || app.user_id || '', uploaded_at: new Date().toISOString() }
       });
     };
   }
 
   // The offline queue's entry for the upload behind a result (a media record, a photo, or an upload answer), or
   // null when the photo went straight to the server. Never waits on a page the offline worker does not control.
-  const recordId = (result) => String(result?.media?.id || result?.media_id || result?.id || '').trim();
+  const recordId = (result) => String(result?.media?.id || result?.media_id || result?.photo?.media_id || result?.id || '').trim();
   async function waitingUpload(result){
     const offline = root.PlatformOffline;
     const id = recordId(result);
@@ -185,26 +313,78 @@
   root.addEventListener?.('beforeunload', (event) => { if (running > 0) { event.preventDefault(); event.returnValue = ''; } });
   const toast = (title, text) => { try { root.Portal?.ui?.showToast?.(title, text, false); } catch (_) {} };
 
+  function readSettings(){
+    try { return { grid: false, stamp: false, haptics: true, hd: false, ...JSON.parse(root.localStorage?.getItem(SETTINGS_KEY) || '{}') }; }
+    catch (_) { return { grid: false, stamp: false, haptics: true, hd: false }; }
+  }
+  function writeSettings(settings){ try { root.localStorage?.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {} }
+  const cleanTag = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const recorderType = () => {
+    if (typeof root.MediaRecorder === 'undefined') return '';
+    const types = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    return types.find((type) => { try { return root.MediaRecorder.isTypeSupported?.(type); } catch (_) { return false; } }) || '';
+  };
+  // The first frame of a video file, as a small JPEG data URL ('' when the browser cannot read it).
+  function videoThumbnail(file){
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const probe = document.createElement('video');
+      let finished = false;
+      const end = (value) => { if (finished) return; finished = true; URL.revokeObjectURL(url); probe.removeAttribute('src'); resolve(value); };
+      probe.muted = true; probe.playsInline = true; probe.preload = 'auto';
+      probe.onloadeddata = () => { try { probe.currentTime = Math.min(0.1, (probe.duration || 1) / 2); } catch (_) { end(''); } };
+      probe.onseeked = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 192; canvas.height = Math.max(1, Math.round(192 * (probe.videoHeight || 1) / (probe.videoWidth || 1)));
+          canvas.getContext('2d').drawImage(probe, 0, 0, canvas.width, canvas.height);
+          end(canvas.toDataURL('image/jpeg', 0.8));
+        } catch (_) { end(''); }
+      };
+      probe.onerror = () => end('');
+      setTimeout(() => end(''), 6000);
+      probe.src = url;
+    });
+  }
+  const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
   // One camera session UI: viewport, controls, strip, uploads. `shell` is created here; the caller places it.
   function createSession(options = {}){
     styles();
     const fullscreen = options.fullscreen === true;
+    const headless = !fullscreen && options.headless === true;
+    const recordType = recorderType();
+    const modes = (Array.isArray(options.modes) && options.modes.length ? options.modes : ['photo'])
+      .filter((mode, index, all) => ['photo', 'video', 'scan'].includes(mode) && all.indexOf(mode) === index)
+      .filter((mode) => mode !== 'video' || !!recordType);
+    if (!modes.includes('photo')) modes.unshift('photo');
+    const MODE_LABELS = { photo: T('mode_photo', 'Photo'), video: T('mode_video', 'Video'), scan: T('mode_scan', 'Scan') };
     const shell = document.createElement('section');
-    shell.className = 'fmc-shell' + (fullscreen ? ' fullscreen' : '');
+    shell.className = 'fmc-shell' + (fullscreen ? ' fullscreen' : '') + (headless ? ' headless' : '');
+    shell.dataset.mode = 'photo';
     shell.setAttribute('role', fullscreen ? 'dialog' : 'region');
     shell.setAttribute('aria-label', T('camera', 'Camera'));
     shell.inert = true;
     const title = String(options.title || '');
     shell.innerHTML = `
-      <header class="fmc-head">
+      ${headless ? '' : `<header class="fmc-head">
         <button type="button" class="fmc-round" data-fmc-back aria-label="${esc(fullscreen ? T('close_camera', 'Close camera') : T('back', 'Back'))}"><i class="fas ${fullscreen ? 'fa-xmark' : 'fa-chevron-left'}" aria-hidden="true"></i></button>
         <div class="fmc-head-title">${title ? `${esc(title)}${options.subtitle ? `<small>${esc(options.subtitle)}</small>` : ''}` : ''}</div>
-        <button type="button" class="fmc-round" data-fmc-torch aria-label="${esc(T('torch', 'Light'))}" aria-pressed="false" hidden><i class="fas fa-bolt" aria-hidden="true"></i></button>
-      </header>
+      </header>`}
       <div class="fmc-stage">
         <video autoplay muted playsinline aria-label="${esc(T('preview', 'Live camera preview'))}"></video>
+        <div class="fmc-grid" hidden></div>
         <div class="fmc-idle"><i class="fas fa-camera" aria-hidden="true"></i><p data-fmc-message>${esc(T('starting', 'Starting the camera…'))}</p><button type="button" class="fmc-pick" data-fmc-pick hidden><i class="fas fa-images" aria-hidden="true"></i>${esc(T('choose_photos', 'Choose photos'))}</button></div>
         <div class="fmc-flash"></div>
+        <div class="fmc-tagline" aria-hidden="true"></div>
+        <div class="fmc-rec" role="timer" aria-live="off">0:00</div>
+        <div class="fmc-ctrls">
+          <button type="button" class="fmc-round" data-fmc-settings aria-label="${esc(T('settings', 'Camera settings'))}" aria-expanded="false"><i class="fas fa-gear" aria-hidden="true"></i></button>
+          <button type="button" class="fmc-round" data-fmc-torch aria-label="${esc(T('flash', 'Flash'))}" aria-pressed="false"><i class="fas fa-bolt" aria-hidden="true"></i></button>
+          <button type="button" class="fmc-round" data-fmc-tags aria-label="${esc(T('tags', 'Tags'))}" aria-expanded="false"><i class="fas fa-tag" aria-hidden="true"></i><span class="fmc-badge" aria-hidden="true"></span></button>
+        </div>
+        <div class="fmc-hint" aria-hidden="true"><i class="fas fa-file-lines"></i><div><strong>${esc(T('scan_hint_title', 'Scan a document'))}</strong>${esc(T('scan_hint', 'Lay the page flat on a darker surface, fit all four corners in the frame and hold still. Take one photo per page.'))}</div></div>
+        <div class="fmc-zoom" role="group" aria-label="${esc(T('zoom', 'Zoom'))}"></div>
         <div class="fmc-status" role="status" aria-live="polite"></div>
       </div>
       <div class="fmc-tools">
@@ -212,19 +392,21 @@
           <div class="fmc-strip" aria-label="${esc(T('taken', 'Photos taken'))}"></div>
           <button type="button" class="fmc-done" data-fmc-done hidden></button>
         </div>
-        <div class="fmc-zoom" role="group" aria-label="${esc(T('zoom', 'Zoom'))}"></div>
-        <div class="fmc-row">
-          <button type="button" class="fmc-library" data-fmc-library aria-label="${esc(T('choose_photos', 'Choose photos'))}" title="${esc(T('choose_photos', 'Choose photos'))}"><i class="fas fa-images" aria-hidden="true"></i></button>
-          <button type="button" class="fmc-shutter" data-fmc-shutter aria-label="${esc(T('take_photo', 'Take photo'))}" disabled><i class="fas fa-camera" aria-hidden="true"></i></button>
-          <button type="button" class="fmc-round" data-fmc-switch aria-label="${esc(T('switch_camera', 'Switch camera'))}" title="${esc(T('switch_camera', 'Switch camera'))}" hidden><i class="fas fa-camera-rotate" aria-hidden="true"></i></button>
+        <div class="fmc-controls">
+          <button type="button" class="fmc-roll" data-fmc-library aria-label="${esc(T('camera_roll', 'Camera roll'))}" title="${esc(T('camera_roll', 'Camera roll'))}"><i class="fas fa-images" aria-hidden="true"></i></button>
+          <button type="button" class="fmc-shutter" data-fmc-shutter aria-label="${esc(T('take_photo', 'Take photo'))}" disabled></button>
+          <button type="button" class="fmc-round" data-fmc-switch aria-label="${esc(T('switch_camera', 'Switch camera'))}" title="${esc(T('switch_camera', 'Switch camera'))}"><i class="fas fa-camera-rotate" aria-hidden="true"></i></button>
         </div>
+        <div class="fmc-modes" role="radiogroup" aria-label="${esc(T('modes', 'Camera mode'))}" ${modes.length > 1 ? '' : 'hidden'}><div class="fmc-modes-track">${modes.map((mode) => `<button type="button" role="radio" data-fmc-mode="${mode}" aria-checked="${mode === 'photo'}">${esc(MODE_LABELS[mode])}</button>`).join('')}</div></div>
       </div>
-      <input type="file" accept="image/*" capture="environment" multiple hidden data-fmc-input>`;
+      <input type="file" accept="image/*${modes.includes('video') ? ',video/*' : ''}" multiple hidden data-fmc-input>`;
     const $ = (sel) => shell.querySelector(sel);
     const video = $('video'), stage = $('.fmc-stage'), strip = $('.fmc-strip'), tray = $('.fmc-tray'), zoomGroup = $('.fmc-zoom'), status = $('.fmc-status');
     const shutter = $('[data-fmc-shutter]'), torchBtn = $('[data-fmc-torch]'), flip = $('[data-fmc-switch]'), doneBtn = $('[data-fmc-done]'), input = $('[data-fmc-input]');
-    let stream = null, facing = 'environment', starting = false, torchOn = false, zoom = null, devices = 0, active = false, sessionId = '';
-    let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null;
+    const roll = $('[data-fmc-library]'), settingsBtn = $('[data-fmc-settings]'), tagsBtn = $('[data-fmc-tags]'), modesBox = $('.fmc-modes'), track = $('.fmc-modes-track');
+    let stream = null, facing = 'environment', starting = false, torchOn = false, torchSupported = false, zoom = null, devices = 0, active = false, sessionId = '';
+    let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null, mode = 'photo';
+    let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null;
     const upload = typeof options.upload === 'function' ? options.upload : (options.orgId && options.projectId ? projectUploader(options.orgId, options.projectId) : null);
     let removeOverlay = null;
     try { removeOverlay = typeof options.overlay === 'function' ? options.overlay({ stage, video }) : null; } catch (error) { console.warn('Camera overlay failed', error); }
@@ -241,21 +423,24 @@
       shutter.disabled = true;
     }
     function stop(){
+      if (recording) stopRecording();
       stream?.getTracks().forEach((track) => track.stop());
       stream = null; zoom = null; torchOn = false;
       video.srcObject = null;
+      video.style.transform = '';
       stage.classList.remove('live');
       shutter.disabled = true;
       syncControls();
     }
     async function start(){
-      if (starting || !active) return;
+      if (starting || !active || markup) return;
       if (!navigator.mediaDevices?.getUserMedia) { fallback(T('no_camera_api', 'This browser cannot open the camera. Choose photos instead.')); started(false); return; }
       starting = true;
       $('[data-fmc-message]').textContent = T('starting', 'Starting the camera…');
       $('[data-fmc-pick]').hidden = true;
       try {
-        const next = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+        const size = settings.hd ? { width: { ideal: 3840 }, height: { ideal: 2160 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        const next = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, ...size } });
         if (!active) { next.getTracks().forEach((track) => track.stop()); return; }
         stop();
         stream = next;
@@ -264,10 +449,15 @@
         stage.classList.add('live');
         shutter.disabled = false;
         const track = stream.getVideoTracks()[0];
-        const caps = track?.getCapabilities?.() || {}, settings = track?.getSettings?.() || {};
-        if (settings.facingMode) facing = settings.facingMode;
-        zoom = caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max, step: caps.zoom.step || 0.1, value: settings.zoom || caps.zoom.min } : null;
-        torchBtn.dataset.supported = String(!!caps.torch);
+        const caps = track?.getCapabilities?.() || {}, current = track?.getSettings?.() || {};
+        if (current.facingMode) facing = current.facingMode;
+        stage.classList.toggle('mirror', facing === 'user');
+        // A camera without a zoom control (iPhones, most front cameras) zooms digitally: the preview is scaled and
+        // the photo cropped to what it shows.
+        zoom = caps.zoom && caps.zoom.max > caps.zoom.min
+          ? { min: caps.zoom.min, max: caps.zoom.max, step: caps.zoom.step || 0.1, value: current.zoom || caps.zoom.min, digital: false }
+          : { min: 1, max: 5, step: 0.1, value: 1, digital: true };
+        torchSupported = !!caps.torch;
         devices = (await navigator.mediaDevices.enumerateDevices?.().catch(() => []) || []).filter((device) => device.kind === 'videoinput').length;
       } catch (error) {
         const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
@@ -283,29 +473,51 @@
     }
     function started(live){ try { options.onStarted?.(live); } catch (error) { console.warn('Camera onStarted failed', error); } }
     function syncControls(){
-      torchBtn.hidden = !stream || torchBtn.dataset.supported !== 'true';
+      torchBtn.dataset.unsupported = String(!!stream && !torchSupported);
       torchBtn.setAttribute('aria-pressed', String(torchOn));
-      flip.hidden = !stream || devices < 2;
+      flip.style.visibility = stream && devices > 1 ? '' : 'hidden';
+      flip.disabled = !!recording;
       const presets = zoom ? [zoom.min, ...[1, 2, 3, 5].filter((v) => v > zoom.min && v <= zoom.max)].filter((v, i, all) => all.indexOf(v) === i) : [];
+      const nearest = presets.reduce((best, v) => (zoom && v <= zoom.value + 0.05 ? v : best), presets[0]);
       const label = (v) => `${Number(v.toFixed(1))}x`;
-      zoomGroup.innerHTML = presets.length > 1 ? presets.map((v) => `<button type="button" data-zoom="${v}" aria-pressed="${Math.abs(v - zoom.value) < 0.05}" aria-label="${esc(T('zoom_to', 'Zoom {level}', { level: label(v) }))}">${label(v)}</button>`).join('') : '';
+      zoomGroup.innerHTML = stream && presets.length > 1 ? presets.map((v) => {
+        const on = Math.abs(v - nearest) < 0.01;
+        const shown = on && Math.abs(zoom.value - v) > 0.05 ? zoom.value : v;
+        return `<button type="button" data-zoom="${v}" aria-pressed="${on}" aria-label="${esc(T('zoom_to', 'Zoom {level}', { level: label(v) }))}">${label(shown)}</button>`;
+      }).join('') : '';
       const count = sessionEntries.length;
       doneBtn.hidden = !count;
       doneBtn.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i>${esc(count ? `${T('done', 'Done')} · ${count}` : T('done', 'Done'))}`;
       tray.hidden = !count && !strip.children.length;
+      const last = entries[entries.length - 1];
+      const rollImg = roll.querySelector('img');
+      if (last?.thumbnail && rollImg?.getAttribute('src') !== last.thumbnail) { roll.innerHTML = '<img alt="">'; roll.querySelector('img').src = last.thumbnail; }
+      tagsBtn.querySelector('.fmc-badge').textContent = tags.length ? String(tags.length) : '';
+      $('.fmc-tagline').innerHTML = tags.map((tag) => `<span><i class="fas fa-tag"></i>${esc(tag)}</span>`).join('');
+      $('.fmc-grid').hidden = !settings.grid;
+      $('.fmc-hint').classList.toggle('show', mode === 'scan' && !markup);
+      shutter.setAttribute('aria-label', mode === 'video' ? (recording ? T('stop_video', 'Stop recording') : T('record_video', 'Record video')) : mode === 'scan' ? T('scan_page', 'Scan page') : T('take_photo', 'Take photo'));
+      shell.classList.toggle('recording', !!recording);
     }
-    async function setZoom(value){
+    function applyZoom(){
+      if (!zoom) return;
+      if (zoom.digital) { video.style.transform = zoom.value > 1.001 ? `scale(${zoom.value})` : ''; return; }
       const track = stream?.getVideoTracks()[0];
-      if (!zoom || !track) return;
+      track?.applyConstraints({ advanced: [{ zoom: zoom.value }] }).catch(() => say(T('zoom_failed', 'This camera could not change zoom.')));
+    }
+    function setZoom(value){
+      if (!zoom || !stream) return;
       zoom.value = Math.max(zoom.min, Math.min(zoom.max, value));
-      try { await track.applyConstraints({ advanced: [{ zoom: zoom.value }] }); } catch (_) { say(T('zoom_failed', 'This camera could not change zoom.')); }
+      applyZoom();
       syncControls();
     }
     async function setTorch(on){
       const track = stream?.getVideoTracks()[0];
       if (!track) return;
-      try { await track.applyConstraints({ advanced: [{ torch: !!on }] }); torchOn = !!on; } catch (_) { say(T('torch_failed', 'The light could not be turned on.')); }
-      syncControls();
+      if (!torchSupported) { say(facing === 'user' ? T('no_flash_front', 'The front camera has no flash.') : T('no_flash', 'This camera has no flash.')); return; }
+      // The button answers at once; the light follows.
+      torchOn = !!on; syncControls();
+      try { await track.applyConstraints({ advanced: [{ torch: !!on }] }); } catch (_) { torchOn = false; syncControls(); say(T('torch_failed', 'The flash could not be turned on.')); }
     }
     function renderTile(entry){
       let tile = strip.querySelector(`[data-fmc-entry="${entry.id}"]`);
@@ -314,19 +526,26 @@
         tile.className = 'fmc-tile';
         tile.dataset.fmcEntry = entry.id;
         tile.innerHTML = '<img alt="">';
-        tile.querySelector('img').src = entry.thumbnail;
-        tile.querySelector('img').alt = T('photo_n', 'Photo {number}', { number: entries.indexOf(entry) + 1 });
+        tile.querySelector('img').alt = entry.kind === 'video' ? T('video_n', 'Video {number}', { number: entries.indexOf(entry) + 1 }) : T('photo_n', 'Photo {number}', { number: entries.indexOf(entry) + 1 });
         strip.append(tile);
         strip.scrollTo?.({ left: strip.scrollWidth, behavior: 'smooth' });
       }
+      const img = tile.querySelector('img');
+      if (entry.thumbnail && img.getAttribute('src') !== entry.thumbnail) img.src = entry.thumbnail;
       tile.classList.toggle('failed', entry.status === 'failed');
-      tile.querySelector('.fmc-busy')?.remove(); tile.querySelector('.fmc-ok')?.remove(); tile.querySelector('.fmc-wait')?.remove(); tile.querySelector('.fmc-retry')?.remove();
+      tile.classList.toggle('marked', !!entry.markup?.length);
+      tile.querySelectorAll('.fmc-busy,.fmc-ok,.fmc-wait,.fmc-retry,.fmc-pen,.fmc-tile-kind').forEach((node) => node.remove());
+      if (entry.kind === 'video') tile.insertAdjacentHTML('beforeend', `<span class="fmc-tile-kind"><i class="fas fa-video" aria-hidden="true"></i>${esc(entry.duration ? clock(entry.duration) : '')}</span>`);
+      if (entry.kind === 'scan') tile.insertAdjacentHTML('beforeend', `<span class="fmc-tile-kind"><i class="fas fa-file-lines" aria-hidden="true"></i></span>`);
       if (entry.status === 'pending' || entry.status === 'uploading') tile.insertAdjacentHTML('beforeend', `<span class="fmc-busy" role="status" aria-label="${esc(T('uploading', 'Uploading'))}"><i></i></span>`);
       if (entry.status === 'done' && upload) tile.insertAdjacentHTML('beforeend', '<span class="fmc-ok" aria-hidden="true"><i class="fas fa-check"></i></span>');
       if (entry.status === 'waiting') tile.insertAdjacentHTML('beforeend', `<span class="fmc-wait" role="img" aria-label="${esc(T('waiting_upload', 'Saved on this device. Uploads when you are back online.'))}" title="${esc(T('waiting_upload', 'Saved on this device. Uploads when you are back online.'))}"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i></span>`);
       if (entry.status === 'failed') {
         tile.insertAdjacentHTML('beforeend', `<button type="button" class="fmc-retry" title="${esc(entry.error || '')}" aria-label="${esc(T('retry_upload', 'Upload failed. Retry'))}"><i class="fas fa-rotate-right" aria-hidden="true"></i>${esc(T('retry', 'Retry'))}</button>`);
         tile.querySelector('.fmc-retry').onclick = () => retry(entry);
+      } else if (canMarkUp(entry)) {
+        tile.insertAdjacentHTML('beforeend', `<button type="button" class="fmc-pen" data-fmc-pen aria-label="${esc(T('mark_up', 'Mark up this photo'))}"><i class="fas fa-pen" aria-hidden="true"></i></button>`);
+        tile.querySelector('.fmc-pen').onclick = (event) => { event.stopPropagation(); void openMarkup(entry); };
       }
     }
     // A photo the queue holds is sent again by the queue; one that never got there is uploaded again from here
@@ -339,7 +558,7 @@
     // The queue's news about this session's waiting photos.
     const queueEntry = (detail) => entries.find((entry) => entry.queued && entry.queued === detail?.id);
     const stopQueueEvents = [
-      root.PlatformOffline?.on?.('synced', (detail) => { const entry = queueEntry(detail); if (!entry) return; entry.status = 'done'; entry.queued = ''; renderTile(entry); }),
+      root.PlatformOffline?.on?.('synced', (detail) => { const entry = queueEntry(detail); if (!entry) return; entry.status = 'done'; entry.queued = ''; renderTile(entry); void afterUpload(entry); }),
       root.PlatformOffline?.on?.('failed', (detail) => {
         const entry = queueEntry(detail);
         if (!entry) return;
@@ -353,6 +572,27 @@
         strip.querySelector(`[data-fmc-entry="${entry.id}"]`)?.remove(); syncControls();
       })
     ];
+    // What was added to a photo before it reached the server (its tags, its markup) is saved once it has.
+    async function afterUpload(entry){
+      const id = recordId(entry.result);
+      if (entry.status !== 'done' || !id) return;
+      if (entry.tags?.length && !entry.tagsSaved) {
+        entry.tagsSaved = true;
+        try {
+          if (typeof options.saveTags === 'function') await options.saveTags(entry, entry.tags.slice(), id);
+          else if (options.orgId && root.PlatformAPI?.media?.updateTags) await root.PlatformAPI.media.updateTags(options.orgId, id, entry.tags.slice());
+        } catch (error) { entry.tagsSaved = false; console.warn('Camera tags were not saved', error); }
+      }
+      if (entry.markup && entry.markupSaved !== entry.markup) {
+        const items = entry.markup;
+        try {
+          if (typeof options.saveMarkup === 'function') await options.saveMarkup(entry, items, id);
+          else if (options.orgId && root.FirstMateMarkup?.saveMarkup) await root.FirstMateMarkup.saveMarkup(options.orgId, id, items);
+          else return;
+          entry.markupSaved = items;
+        } catch (error) { console.warn('Camera markup was not saved', error); say(T('markup_failed', 'The markup could not be saved.')); }
+      }
+    }
     function send(entry){
       if (!upload) { entry.status = 'done'; renderTile(entry); entry.settled = Promise.resolve(entry); return entry.settled; }
       entry.status = 'pending'; entry.error = ''; renderTile(entry);
@@ -371,14 +611,17 @@
         renderTile(entry);
         if (entry.status === 'waiting') say(T('waiting_upload', 'Saved on this device. Uploads when you are back online.'));
         else if (!entries.some((item) => item.status === 'failed')) say('');
+        void afterUpload(entry);
       }).finally(() => { running--; });
       entry.settled = queue.then(() => entry, () => entry);
       return entry.settled;
     }
     // file is a File, or a promise of one for a photo still encoding (capture): the entry shows at once and its file
     // is filled in when ready (entry.ready resolves to it, or to null when encoding failed and the entry was dropped).
-    function add(file, thumbnail){
-      const entry = { id: 'fmc' + (++sequence), session: sessionId, file: null, thumbnail, status: 'pending', error: '', result: null };
+    function add(file, thumbnail, extra = {}){
+      const kind = extra.kind || 'photo';
+      const entryTags = [...tags, ...(kind === 'scan' && !tags.includes('Document') ? ['Document'] : [])];
+      const entry = { id: 'fmc' + (++sequence), session: sessionId, kind, tags: entryTags, markup: null, duration: extra.duration || 0, file: null, thumbnail, status: 'pending', error: '', result: null };
       entry.ready = Promise.resolve(file).then((ready) => {
         entry.file = ready;
         try { options.onCapture?.(entry); } catch (error) { console.warn('Camera onCapture failed', error); }
@@ -395,51 +638,347 @@
       void send(entry);
       return entry;
     }
+    // The part of the camera's frame the preview shows at the current digital zoom.
+    function frameCrop(){
+      const w = video.videoWidth, h = video.videoHeight, z = zoom?.digital ? zoom.value : 1;
+      const cw = Math.round(w / z), ch = Math.round(h / z);
+      return { sx: Math.round((w - cw) / 2), sy: Math.round((h - ch) / 2), sw: cw, sh: ch };
+    }
+    function stampPhoto(context, width, height){
+      const when = new Date();
+      let text = '';
+      try { text = when.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { text = when.toISOString().slice(0, 16).replace('T', ' '); }
+      const lines = [text, String(options.title || '').trim()].filter(Boolean);
+      const size = Math.max(14, Math.round(width * 0.026));
+      context.font = `700 ${size}px Inter, system-ui, sans-serif`;
+      context.textAlign = 'right'; context.textBaseline = 'bottom';
+      context.shadowColor = 'rgba(0,0,0,.75)'; context.shadowBlur = size * 0.35;
+      context.fillStyle = '#fff';
+      lines.reverse().forEach((line, i) => context.fillText(line, width - size, height - size - i * size * 1.3));
+      context.shadowBlur = 0;
+    }
     // The shutter never waits (FM-374): the frame is copied at once and encoded to JPEG behind the next shot, and
     // uploads run one at a time in the background, so photos can be taken as fast as the person taps.
-    function capture(){
+    function capture(kind = 'photo'){
       if (!stream || !video.videoWidth) return;
       const flash = $('.fmc-flash'); flash.classList.remove('fire'); void flash.offsetWidth; flash.classList.add('fire');
-      navigator.vibrate?.(10);
+      if (settings.haptics) navigator.vibrate?.(10);
       try {
+        const crop = frameCrop();
         const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-        canvas.getContext('2d').drawImage(video, 0, 0);
+        canvas.width = crop.sw; canvas.height = crop.sh;
+        const context = canvas.getContext('2d');
+        if (facing === 'user') { context.translate(canvas.width, 0); context.scale(-1, 1); }
+        context.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        if (settings.stamp) stampPhoto(context, canvas.width, canvas.height);
         const thumb = document.createElement('canvas');
         thumb.width = 192; thumb.height = Math.max(1, Math.round(192 * canvas.height / canvas.width));
         thumb.getContext('2d').drawImage(canvas, 0, 0, thumb.width, thumb.height);
         const stamp = new Date().toISOString().replace(/[:.]/g, '-'), takenAt = Date.now();
         const file = new Promise((resolve, reject) => canvas.toBlob((blob) => blob
-          ? resolve(new File([blob], `photo-${stamp}.jpg`, { type: 'image/jpeg', lastModified: takenAt }))
+          ? resolve(new File([blob], `${kind === 'scan' ? 'scan' : 'photo'}-${stamp}.jpg`, { type: 'image/jpeg', lastModified: takenAt }))
           : reject(new Error('capture')), 'image/jpeg', 0.92));
-        add(file, thumb.toDataURL('image/jpeg', 0.8));
+        add(file, thumb.toDataURL('image/jpeg', 0.8), { kind });
       } catch (_) {
         say(T('capture_failed', 'That photo could not be taken. Try again.'));
       }
     }
+    // Video: the shutter starts and stops a recording of the live camera, with the microphone when it may be used.
+    async function startRecording(){
+      if (!stream || recording) return;
+      const startedAt = Date.now();
+      recording = { recorder: null, chunks: [], startedAt, timer: 0, audio: null, thumb: '', done: null };
+      if (settings.haptics) navigator.vibrate?.(15);
+      syncControls();
+      const crop = frameCrop();
+      try {
+        const thumb = document.createElement('canvas');
+        thumb.width = 192; thumb.height = Math.max(1, Math.round(192 * crop.sh / crop.sw));
+        thumb.getContext('2d').drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, thumb.width, thumb.height);
+        recording.thumb = thumb.toDataURL('image/jpeg', 0.8);
+      } catch (_) {}
+      const current = recording;
+      const timerEl = $('.fmc-rec');
+      timerEl.textContent = '0:00';
+      current.timer = setInterval(() => { timerEl.textContent = clock(Date.now() - startedAt); }, 250);
+      current.audio = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
+      if (recording !== current) { current.audio?.getTracks().forEach((track) => track.stop()); return; }
+      if (!current.audio) say(T('no_sound', 'Recording without sound: the microphone is off for this site.'));
+      try {
+        const tracks = [...stream.getVideoTracks(), ...(current.audio?.getAudioTracks() || [])];
+        const recorder = new root.MediaRecorder(new MediaStream(tracks), { mimeType: recordType, videoBitsPerSecond: 4000000 });
+        current.recorder = recorder;
+        current.done = new Promise((resolve) => {
+          recorder.ondataavailable = (event) => { if (event.data?.size) current.chunks.push(event.data); };
+          recorder.onstop = () => resolve();
+        });
+        recorder.start(1000);
+      } catch (error) {
+        console.warn('Camera recording failed', error);
+        finishRecording(current, false);
+        say(T('record_failed', 'This camera could not record video.'));
+      }
+    }
+    function finishRecording(current, keep){
+      clearInterval(current.timer);
+      current.audio?.getTracks().forEach((track) => track.stop());
+      if (recording === current) recording = null;
+      syncControls();
+      if (!keep) return;
+      const duration = Date.now() - current.startedAt;
+      const type = (current.recorder?.mimeType || recordType || 'video/webm').split(';')[0];
+      const ext = type.includes('mp4') ? 'mp4' : 'webm';
+      const stamp = new Date(current.startedAt).toISOString().replace(/[:.]/g, '-');
+      const file = (current.done || Promise.resolve()).then(() => {
+        if (!current.chunks.length) throw new Error('empty');
+        return new File(current.chunks, `video-${stamp}.${ext}`, { type, lastModified: current.startedAt });
+      });
+      add(file, current.thumb, { kind: 'video', duration });
+    }
+    function stopRecording(){
+      const current = recording;
+      if (!current) return;
+      try { if (current.recorder?.state === 'recording') { current.recorder.requestData?.(); current.recorder.stop(); } } catch (_) {}
+      finishRecording(current, !!current.recorder);
+    }
+    function shoot(){
+      if (markup) return;
+      if (mode === 'video') { if (recording) stopRecording(); else void startRecording(); return; }
+      capture(mode === 'scan' ? 'scan' : 'photo');
+    }
     function choose(){ input.value = ''; input.click(); }
     input.addEventListener('change', () => {
       for (const file of input.files || []) {
-        if (!String(file.type || '').startsWith('image/')) continue;
-        add(file, URL.createObjectURL(file));
+        const type = String(file.type || '');
+        if (type.startsWith('image/')) add(file, URL.createObjectURL(file));
+        else if (type.startsWith('video/') && modes.includes('video')) {
+          const entry = add(file, '', { kind: 'video' });
+          void videoThumbnail(file).then((thumb) => { if (thumb) { entry.thumbnail = thumb; renderTile(entry); syncControls(); } });
+        }
       }
     });
-    // Pinch on the viewport zooms when the camera supports it.
+
+    // Modes: tap one, or swipe the row (or the preview) sideways.
+    function centerMode(animate = true){
+      const button = track.querySelector(`[data-fmc-mode="${mode}"]`);
+      if (!button) return;
+      track.classList.toggle('dragging', !animate);
+      const offset = modesBox.clientWidth / 2 - (button.offsetLeft + button.offsetWidth / 2);
+      track.style.transform = `translateX(${offset}px)`;
+    }
+    function setMode(next){
+      if (!modes.includes(next) || next === mode || recording || markup) return;
+      mode = next;
+      shell.dataset.mode = mode;
+      track.querySelectorAll('[data-fmc-mode]').forEach((button) => button.setAttribute('aria-checked', String(button.dataset.fmcMode === mode)));
+      if (settings.haptics) navigator.vibrate?.(5);
+      centerMode();
+      syncControls();
+    }
+    const stepMode = (direction) => setMode(modes[Math.max(0, Math.min(modes.length - 1, modes.indexOf(mode) + direction))]);
+    track.addEventListener('click', (event) => { const button = event.target.closest('[data-fmc-mode]'); if (button) setMode(button.dataset.fmcMode); });
+    let swipe = null;
+    const swipeStart = (event) => { if (event.touches.length === 1 && modes.length > 1) swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY }; };
+    const swipeEnd = (event) => {
+      if (!swipe) return;
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - swipe.x, dy = touch.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) stepMode(dx < 0 ? 1 : -1);
+    };
+    modesBox.addEventListener('touchstart', swipeStart, { passive: true });
+    modesBox.addEventListener('touchend', swipeEnd);
+
+    // Pinch on the viewport zooms; a sideways swipe changes the mode.
     let pinch = null;
     const distance = (event) => Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
-    stage.addEventListener('touchstart', (event) => { if (zoom && event.touches.length === 2) { pinch = { d: distance(event), z: zoom.value }; event.preventDefault(); } }, { passive: false });
-    stage.addEventListener('touchmove', (event) => { if (pinch && event.touches.length === 2) { event.preventDefault(); void setZoom(pinch.z * distance(event) / Math.max(1, pinch.d)); } }, { passive: false });
-    stage.addEventListener('touchend', (event) => { if (event.touches.length < 2) pinch = null; });
-    shutter.onclick = capture;
-    $('[data-fmc-library]').onclick = choose;
+    stage.addEventListener('touchstart', (event) => {
+      if (markup || event.target.closest('.fmc-ctrls,.fmc-zoom,.fmc-menu')) return;
+      if (zoom && event.touches.length === 2) { swipe = null; pinch = { d: distance(event), z: zoom.value }; event.preventDefault(); }
+      else swipeStart(event);
+    }, { passive: false });
+    stage.addEventListener('touchmove', (event) => { if (pinch && event.touches.length === 2) { event.preventDefault(); setZoom(pinch.z * distance(event) / Math.max(1, pinch.d)); } }, { passive: false });
+    stage.addEventListener('touchend', (event) => { if (event.touches.length < 2) pinch = null; if (!markup) swipeEnd(event); });
+
+    // Settings: a small card beside the controls; it closes on any tap outside it.
+    function closeMenu(){ menu?.remove(); menu = null; settingsBtn.setAttribute('aria-expanded', 'false'); }
+    function openMenu(){
+      if (menu) { closeMenu(); return; }
+      closeTags();
+      menu = document.createElement('div');
+      menu.className = 'fmc-menu';
+      menu.setAttribute('role', 'group');
+      menu.setAttribute('aria-label', T('settings', 'Camera settings'));
+      const row = (key, icon, text) => `<label><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(text)}</span><input type="checkbox" data-fmc-setting="${key}" ${settings[key] ? 'checked' : ''}><span class="fmc-switch" aria-hidden="true"></span></label>`;
+      menu.innerHTML = `<strong>${esc(T('settings', 'Camera settings'))}</strong>
+        ${row('grid', 'fa-border-all', T('setting_grid', 'Grid lines'))}
+        ${row('stamp', 'fa-calendar-day', T('setting_stamp', 'Date stamp on photos'))}
+        ${row('hd', 'fa-expand', T('setting_hd', 'Highest resolution'))}
+        ${row('haptics', 'fa-mobile-screen', T('setting_haptics', 'Vibrate on capture'))}`;
+      menu.addEventListener('change', (event) => {
+        const key = event.target?.dataset?.fmcSetting;
+        if (!key) return;
+        settings = { ...settings, [key]: !!event.target.checked };
+        writeSettings(settings);
+        syncControls();
+        if (key === 'hd' && stream && !recording) { stop(); void start(); }
+      });
+      stage.append(menu);
+      settingsBtn.setAttribute('aria-expanded', 'true');
+    }
+    shell.addEventListener('pointerdown', (event) => { if (menu && !menu.contains(event.target) && !settingsBtn.contains(event.target)) closeMenu(); }, true);
+
+    // Tags: a sheet with the common tags, the ones used before and a box to type new ones.
+    function closeTags(){
+      if (!tagSheet) return;
+      const sheet = tagSheet; tagSheet = null;
+      tagsBtn.setAttribute('aria-expanded', 'false');
+      sheet.classList.add('leaving');
+      setTimeout(() => sheet.remove(), 220);
+    }
+    function openTags(){
+      if (tagSheet) { closeTags(); return; }
+      closeMenu();
+      let known = [];
+      try { known = (typeof options.knownTags === 'function' ? options.knownTags() : options.knownTags) || []; } catch (_) {}
+      known = [...new Set((Array.isArray(known) ? known : []).map(cleanTag).filter(Boolean))];
+      const sheet = document.createElement('div');
+      sheet.className = 'fmc-tags';
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-label', T('tags', 'Tags'));
+      sheet.innerHTML = `<div class="fmc-tags-grip" aria-hidden="true"></div>
+        <div class="fmc-tags-head"><strong>${esc(T('tags', 'Tags'))}</strong><button type="button" data-fmc-tags-done>${esc(T('done', 'Done'))}</button></div>
+        <p class="fmc-tags-note">${esc(T('tags_note', 'Added to the photos you take next.'))}</p>
+        <form class="fmc-tags-add"><input type="text" enterkeyhint="done" maxlength="40" autocomplete="off" placeholder="${esc(T('tag_placeholder', 'Type a tag'))}" aria-label="${esc(T('new_tag', 'New tag'))}"><button type="submit" aria-label="${esc(T('add_tag', 'Add tag'))}" disabled><i class="fas fa-plus" aria-hidden="true"></i></button></form>
+        <div class="fmc-tags-scroll"></div>`;
+      const scroll = sheet.querySelector('.fmc-tags-scroll'), field = sheet.querySelector('input'), addBtn = sheet.querySelector('.fmc-tags-add button');
+      const draw = () => {
+        const query = cleanTag(field.value).toLowerCase();
+        const match = (tag) => !query || tag.toLowerCase().includes(query);
+        const lower = new Set(tags.map((tag) => tag.toLowerCase()));
+        const chip = (tag) => `<button type="button" class="fmc-tag" data-fmc-tag="${esc(tag)}" aria-pressed="${lower.has(tag.toLowerCase())}">${esc(tag)}</button>`;
+        const used = known.filter((tag) => match(tag));
+        const common = COMMON_TAGS.filter((tag) => match(tag) && !known.some((k) => k.toLowerCase() === tag.toLowerCase()));
+        const group = (label, list) => list.length ? `<div class="fmc-tags-group"><span>${esc(label)}</span><div class="fmc-tags-list">${list.map(chip).join('')}</div></div>` : '';
+        scroll.innerHTML = group(T('tags_selected', 'Selected'), tags) + group(T('tags_used', 'Used before'), used.filter((tag) => !lower.has(tag.toLowerCase()))) + group(T('tags_common', 'Common'), common.filter((tag) => !lower.has(tag.toLowerCase())));
+        addBtn.disabled = !query;
+      };
+      const toggle = (tag) => {
+        const clean = cleanTag(tag);
+        if (!clean) return;
+        const at = tags.findIndex((item) => item.toLowerCase() === clean.toLowerCase());
+        tags = at >= 0 ? tags.filter((_, i) => i !== at) : [...tags, clean];
+        if (settings.haptics) navigator.vibrate?.(5);
+        draw(); syncControls();
+      };
+      scroll.addEventListener('click', (event) => { const button = event.target.closest('[data-fmc-tag]'); if (button) { button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true')); setTimeout(() => toggle(button.dataset.fmcTag), 90); } });
+      field.addEventListener('input', draw);
+      sheet.querySelector('form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const clean = cleanTag(field.value);
+        if (!clean) return;
+        if (!tags.some((item) => item.toLowerCase() === clean.toLowerCase())) toggle(clean);
+        if (!known.some((item) => item.toLowerCase() === clean.toLowerCase())) known.unshift(clean);
+        field.value = ''; draw();
+      });
+      sheet.querySelector('[data-fmc-tags-done]').onclick = closeTags;
+      sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeTags(); } });
+      draw();
+      shell.append(sheet);
+      tagSheet = sheet;
+      tagsBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    // Quick markup: a photo from the strip, in the preview area, with the markup tools; Done keeps it on the photo.
+    const canMarkUp = (entry) => entry.kind !== 'video' && !!(root.FirstMateMarkup?.mountQuickMarkup || root.FirstMateMarkup?.PhotoMarkup)
+      && (typeof options.saveMarkup === 'function' || !!options.orgId);
+    async function openMarkup(entry){
+      if (markup || !canMarkUp(entry)) return;
+      closeMenu(); closeTags();
+      if (recording) stopRecording();
+      const panel = document.createElement('div');
+      panel.className = 'fmc-markup';
+      panel.innerHTML = `<div class="fmc-markup-bar"><button type="button" data-fmc-markup-cancel>${esc(T('cancel', 'Cancel'))}</button><strong>${esc(T('markup_title', 'Mark up'))}</strong><button type="button" data-fmc-markup-done>${esc(T('done', 'Done'))}</button></div><div class="fmc-markup-area"><div class="fmc-markup-frame"><img alt="" class="blur"></div></div>`;
+      const area = panel.querySelector('.fmc-markup-area'), frame = panel.querySelector('.fmc-markup-frame'), img = frame.querySelector('img');
+      img.src = entry.thumbnail;
+      const state = { entry, panel, editor: null, url: '', resize: null };
+      markup = state;
+      stage.append(panel);
+      syncControls();
+      // The thumbnail shows at once, softened, and the full photo replaces it when it is ready.
+      const fit = () => {
+        const w = img.naturalWidth || 4, h = img.naturalHeight || 3;
+        const box = area.getBoundingClientRect();
+        const maxW = Math.max(1, box.width - 12), maxH = Math.max(1, box.height - 70);
+        const scale = Math.min(maxW / w, maxH / h);
+        frame.style.width = `${Math.round(w * scale)}px`; frame.style.height = `${Math.round(h * scale)}px`;
+      };
+      state.resize = fit;
+      root.addEventListener('resize', fit);
+      if (img.complete) fit(); else img.onload = fit;
+      const file = await entry.ready;
+      if (markup !== state) return;
+      if (file) {
+        state.url = URL.createObjectURL(file);
+        const full = new Image();
+        full.onload = () => { if (markup !== state) return; img.src = state.url; img.classList.remove('blur'); fit(); };
+        full.src = state.url;
+      }
+      const Markup = root.FirstMateMarkup;
+      const finish = (items) => closeMarkup(state, items);
+      if (typeof Markup.mountQuickMarkup === 'function') {
+        const host = document.createElement('div');
+        host.className = 'fmc-markup-quick';
+        panel.append(host);
+        panel.querySelector('.fmc-markup-bar').hidden = true;
+        state.editor = Markup.mountQuickMarkup(host, { src: state.url || entry.thumbnail, placeholder: entry.thumbnail, items: entry.markup || [], onDone: (items) => finish(items), onCancel: () => finish(null) });
+      } else {
+        const editor = new Markup.PhotoMarkup(frame, { items: entry.markup || [], size: 1.5, dock: { position: 'dock-bottom-right', expand: 'expand-left' } });
+        editor.setActive(true);
+        state.editor = editor;
+        panel.querySelector('[data-fmc-markup-done]').onclick = () => finish(editor.cloneItems ? editor.cloneItems() : editor.items);
+      }
+      panel.querySelector('[data-fmc-markup-cancel]').onclick = () => finish(null);
+    }
+    function closeMarkup(state, items){
+      if (!state || markup !== state) return;
+      markup = null;
+      try { state.editor?.destroy?.(); } catch (_) {}
+      root.removeEventListener('resize', state.resize);
+      state.panel.classList.add('leaving');
+      setTimeout(() => { state.panel.remove(); if (state.url) URL.revokeObjectURL(state.url); }, 180);
+      if (Array.isArray(items)) {
+        const entry = state.entry;
+        entry.markup = items.length ? items : (entry.markup ? [] : null);
+        renderTile(entry);
+        if (entry.markup && items.length) say(T('markup_kept', 'Markup added. It is saved with the photo.'));
+        void afterUpload(entry);
+      }
+      syncControls();
+      if (active && !stream) void start();
+    }
+
+    shutter.onclick = shoot;
+    roll.onclick = choose;
     $('[data-fmc-pick]').onclick = choose;
     torchBtn.onclick = () => setTorch(!torchOn);
-    flip.onclick = async () => { facing = facing === 'environment' ? 'user' : 'environment'; stop(); await start(); };
-    zoomGroup.onclick = (event) => { const button = event.target.closest('[data-zoom]'); if (button) void setZoom(Number(button.dataset.zoom)); };
+    settingsBtn.onclick = openMenu;
+    tagsBtn.onclick = openTags;
+    flip.onclick = async () => {
+      if (recording) return;
+      flip.classList.remove('turn'); void flip.offsetWidth; flip.classList.add('turn');
+      facing = facing === 'environment' ? 'user' : 'environment'; stop(); await start();
+    };
+    zoomGroup.onclick = (event) => { const button = event.target.closest('[data-zoom]'); if (button) setZoom(Number(button.dataset.zoom)); };
 
     // Done closes at once (FM-473): photos still encoding or uploading are handed on as they are and finish behind it.
     async function finish(){
       if (!active || step) return;
+      if (markup) { closeMarkup(markup, null); }
+      if (tagSheet) closeTags();
+      closeMenu();
+      if (recording) stopRecording();
       const taken = sessionEntries.slice();
       let nextResult;
       if (typeof options.next === 'function' && taken.length) {
@@ -481,18 +1020,27 @@
           : (failed === 1 ? T('late_failed_retry_one', 'A photo did not upload. Open the camera and tap it to retry.') : T('late_failed_retry', '{count} photos did not upload. Open the camera and tap them to retry.', { count: failed })));
       });
     }
-    $('[data-fmc-back]').onclick = finish;
+    if (!headless) $('[data-fmc-back]').onclick = finish;
     doneBtn.onclick = finish;
-    const onKey = (event) => { if (event.key === 'Escape' && active) { event.preventDefault(); event.stopPropagation(); void finish(); } };
+    const onKey = (event) => {
+      if (event.key !== 'Escape' || !active) return;
+      event.preventDefault(); event.stopPropagation();
+      if (markup) closeMarkup(markup, null);
+      else if (tagSheet) closeTags();
+      else if (menu) closeMenu();
+      else void finish();
+    };
     const onVisibility = () => { if (!active) return; if (document.hidden) stop(); else void start(); };
+    const onResize = () => { if (active) centerMode(false); };
 
     function show(){
       if (active) return;
       active = true;
       sessionId = 'fmcs' + (++sequence);
       shell.inert = false;
-      requestAnimationFrame(() => shell.classList.add('open'));
+      requestAnimationFrame(() => { shell.classList.add('open'); centerMode(false); });
       root.addEventListener('keydown', onKey, true);
+      root.addEventListener('resize', onResize);
       document.addEventListener('visibilitychange', onVisibility);
       options.onOpen?.();
       void start();
@@ -502,9 +1050,11 @@
       active = false;
       stop();
       if (torchOn) torchOn = false;
+      closeMenu();
       shell.classList.remove('open');
       shell.inert = true;
       root.removeEventListener('keydown', onKey, true);
+      root.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
       options.onClose?.();
     }
@@ -512,6 +1062,7 @@
       shell, show, finish,
       get active(){ return active; },
       entries: () => entries.slice(),
+      setMode,
       destroy(){ hide(); step?.remove(); shell.remove(); stopQueueEvents.forEach((stop) => stop?.()); if (typeof removeOverlay === 'function') removeOverlay(); }
     };
   }
@@ -547,6 +1098,7 @@
       close: () => session.finish(),
       isOpen: () => session.active,
       entries: () => session.entries(),
+      setMode: (mode) => session.setMode(mode),
       repaint,
       destroy(){ root.removeEventListener('fm:theme:updated', repaint); session.destroy(); bar.remove(); host.classList.remove('fmc-host', 'fmc-open'); }
     };
@@ -571,5 +1123,5 @@
     };
   }
 
-  root.FirstMateCamera = { mount, open, version: '20261119-done-in-strip' };
+  root.FirstMateCamera = { mount, open, commonTags: COMMON_TAGS.slice(), version: '20261125-gp259-camera' };
 })(window);

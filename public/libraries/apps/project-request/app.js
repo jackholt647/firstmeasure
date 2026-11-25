@@ -2625,6 +2625,15 @@ window.PlatformCommerce.onReady(async function(){
       .r-mobile-visit-identity-copy strong{font-size:17px;color:#101828}.r-mobile-visit-identity-copy small{font-size:11px;font-weight:750;color:#667085}
       .r-mobile-project-header-action{margin-left:auto;min-height:34px;padding:0 12px;border:1px solid rgba(var(--primary-rgb,217,48,37),.24);border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:inline-flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-size:12px;font-weight:1000;white-space:nowrap;cursor:pointer}
       .r-mobile-project-header-action[hidden]{display:none!important}
+      /* GP-259: the camera open in the project window. The header turns dark around the black camera and keeps the
+         project's icon, its address and the X; the app tiles and the project details are out of reach. */
+      .r-overlay.r-camera-mode .r-modal-header,.r-overlay.r-camera-mode .r-mobile-project-title{background:#000!important;border-color:#000!important;color:#fff!important;transition:background .25s ease,color .25s ease}
+      .r-overlay.r-camera-mode .r-tabbar,.r-overlay.r-camera-mode .r-mobile-project-title,.r-overlay.r-camera-mode .r-window-identity .fmo-slot,.r-overlay.r-camera-mode .r-window-identity .r-project-tags,.r-overlay.r-camera-mode .r-window-identity :is(#rProjectStageBar,.r-project-stage-bar),.r-overlay.r-camera-mode .fm-window-controls button:not([data-window-action=close]){display:none!important}
+      .r-overlay.r-camera-mode .r-window-identity,.r-overlay.r-camera-mode .r-window-identity *{color:#fff!important;border-color:transparent!important}
+      .r-overlay.r-camera-mode #rProjectIdentityTrigger{pointer-events:none}
+      .r-overlay.r-camera-mode #rProjectIdentityTrigger :is(i,svg),.r-overlay.r-camera-mode #rProjectIdentityTrigger::after{display:none!important}
+      .r-overlay.r-camera-mode .fm-window-controls button[data-window-action=close]{background:rgba(255,255,255,.12)!important;border-color:transparent!important;color:#fff!important}
+      .r-overlay.r-camera-mode .fm-window-controls button[data-window-action=close] i{color:#fff!important}
       .r-mobile-project-header-action i{font-size:11px}
       .r-mobile-project-info-toggle{margin-left:0;min-width:0;max-width:64%;padding:0;border:0;background:transparent;color:#475467;display:inline-flex;align-items:center;justify-content:flex-end;gap:10px;font:inherit;cursor:pointer}
       .r-mobile-project-header-action[hidden] + .r-mobile-project-info-toggle{margin-left:auto}
@@ -9548,12 +9557,40 @@ window.PlatformCommerce.onReady(async function(){
     showToast((globalThis.PlatformLanguage?.text("project-request","m_6c9ffb3d517f10","Note saved") ?? "Note saved"), (globalThis.PlatformLanguage?.text("project-request","m_3b44027b035a28","Project note added to the history.") ?? "Project note added to the history."), true);
   }
 
+  // The camera button in the phone bottom bar (GP-259): straight into the Photos tab's camera. The window goes
+  // dark at once (the tap's answer) and stays so while the camera is open; the header keeps only the project's
+  // icon, its address and the X, which closes the camera.
+  let projectCameraOpen = false;
+  function setProjectCameraMode(open){
+    projectCameraOpen = !!open;
+    $('#rOverlay')?.classList.toggle('r-camera-mode', projectCameraOpen);
+  }
+  async function openProjectCamera(){
+    setProjectCameraMode(true);
+    if (activePreviewTab !== 'photos') setActivePreviewTab('photos', { source:'project-tab' });
+    let opened = false;
+    for (let i = 0; i < 40 && !opened; i++) {
+      const tab = window.Portal?.ProjectPhotosTab;
+      if (tab?.openCamera) { opened = await tab.openCamera(); break; }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!opened && !window.Portal?.ProjectPhotosTab?.cameraOpen?.()) setProjectCameraMode(false);
+    return opened;
+  }
+  window.addEventListener('fm:project-camera', (event) => setProjectCameraMode(!!event.detail?.open));
+  document.addEventListener('click', (event) => {
+    if (!projectCameraOpen || !event.target?.closest?.('#rOverlay [data-window-action=close]')) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    window.Portal?.ProjectPhotosTab?.closeCamera?.();
+    if (!window.Portal?.ProjectPhotosTab?.cameraOpen?.()) setProjectCameraMode(false);
+  }, true);
+
   let projectPresenceStop = null;
   let projectPresenceKey = '';
   let projectPresenceUsers = [];
   function syncProjectPresence(){
     const trayShell = document.getElementById("rMapWrap");
-    if (!projectContentPane && !projectTrays && trayShell && window.FirstMateProjectTrays) projectTrays = window.FirstMateProjectTrays.mount(trayShell, {content:$('#rOverlay .r-project-body'),getProject:() => activeBaseProject, getActiveTab:()=>activePreviewTab, isMinimized:()=>projectModalWindow?.state?.mode==='minimized', ensureProject:() => ensureProjectForWrite(), orgId:projectOrgId()});
+    if (!projectContentPane && !projectTrays && trayShell && window.FirstMateProjectTrays) projectTrays = window.FirstMateProjectTrays.mount(trayShell, {content:$('#rOverlay .r-project-body'),getProject:() => activeBaseProject, getActiveTab:()=>activePreviewTab, isMinimized:()=>projectModalWindow?.state?.mode==='minimized', ensureProject:() => ensureProjectForWrite(), orgId:projectOrgId(), camera:{available:() => projectPhotosEnabled() && projectModalTabShown('photos'), open:() => openProjectCamera()}});
     projectTrays?.update();
     $('#rOverlay')?.classList.toggle('has-project-trays',!!projectTrays);
     const projectId = activeProjectRouteId();
