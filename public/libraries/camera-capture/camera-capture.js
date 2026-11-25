@@ -26,8 +26,9 @@
  *   const entries = await session;    // (or session.done) resolves when it closes
  *
  * Modes (GP-259): `modes: ['photo', 'video', 'scan', 'walkthrough']` (default ['photo']) lists what the carousel under
- * the shutter offers; Video needs MediaRecorder and an `upload` (or projectId) that takes video files. A scan is a photo
- * taken with the scanning hint over the preview and the tag "Document". Each entry says which: entry.kind.
+ * the shutter offers, starting on the first (only Scan for the document scanner); Video needs MediaRecorder and an `upload` (or projectId) that takes video files. A scan is a photo
+ * taken with the scanning hint over the preview and the tag "Document"; in Scan, a picture chosen with the camera roll
+ * button is a scan too. Each entry says which: entry.kind.
  *
  * Walkthrough (GP-265): a dictated transcript with the photos taken during it in place. The shutter starts it (the
  * microphone turns on, with a timer and a level meter), then takes photos; End (where flip was) stops it. The sound is
@@ -234,15 +235,15 @@
 .fmc-modes button{flex:none;height:30px;padding:0 12px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.66);font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:color .22s ease,background .22s ease}
 .fmc-modes button[aria-checked=true]{color:#fdb022;background:rgba(255,255,255,.1)}
 .fmc-shell.recording .fmc-modes,.fmc-shell.walking .fmc-modes{opacity:.35;pointer-events:none}
-.fmc-menu{position:absolute;top:10px;right:58px;z-index:7;width:min(260px,calc(100% - 70px));padding:6px;border-radius:16px;background:rgba(16,24,40,.88);box-shadow:0 12px 30px rgba(0,0,0,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transform-origin:top right;animation:fmcMenuIn .2s cubic-bezier(.2,.8,.2,1)}
+.fmc-menu{position:absolute;top:10px;right:58px;z-index:7;width:236px;padding:6px;border-radius:16px;background:rgba(16,24,40,.88);box-shadow:0 12px 30px rgba(0,0,0,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transform-origin:top right;animation:fmcMenuIn .2s cubic-bezier(.2,.8,.2,1)}
 .fmc-menu strong{display:block;padding:8px 10px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.6)}
 .fmc-menu label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:10px;font-size:14px;cursor:pointer}
 .fmc-menu label:active{background:rgba(255,255,255,.08)}
 .fmc-menu label i{width:18px;text-align:center;color:rgba(255,255,255,.75)}
-.fmc-menu label>span:not(.fmc-switch){flex:1;min-width:0}
+.fmc-menu label span{flex:1}
 .fmc-menu input{position:absolute;opacity:0;pointer-events:none}
-.fmc-menu .fmc-switch{flex:0 0 40px;position:relative;width:40px;height:24px;border-radius:999px;background:rgba(255,255,255,.22);transition:background .2s ease}
-.fmc-switch::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.fmc-switch{flex:none;position:relative;width:38px;height:22px;border-radius:999px;background:rgba(255,255,255,.22);transition:background .2s ease}
+.fmc-switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .fmc-menu input:checked+.fmc-switch{background:#32d583}
 .fmc-menu input:checked+.fmc-switch::after{transform:translateX(16px)}
 .fmc-menu input:focus-visible+.fmc-switch{outline:2px solid #fff;outline-offset:2px}
@@ -433,11 +434,11 @@
       .filter((mode, index, all) => ['photo', 'video', 'scan', 'walkthrough'].includes(mode) && all.indexOf(mode) === index)
       .filter((mode) => mode !== 'video' || !!recordType)
       .filter((mode) => mode !== 'walkthrough' || canWalk);
-    if (!modes.includes('photo')) modes.unshift('photo');
+    if (!modes.length) modes.push('photo');
     const MODE_LABELS = { photo: T('mode_photo', 'Photo'), video: T('mode_video', 'Video'), scan: T('mode_scan', 'Scan'), walkthrough: T('mode_walkthrough', 'Walkthrough') };
     const shell = document.createElement('section');
     shell.className = 'fmc-shell' + (fullscreen ? ' fullscreen' : '') + (headless ? ' headless' : '');
-    shell.dataset.mode = 'photo';
+    shell.dataset.mode = modes[0];
     shell.setAttribute('role', fullscreen ? 'dialog' : 'region');
     shell.setAttribute('aria-label', T('camera', 'Camera'));
     shell.inert = true;
@@ -459,7 +460,7 @@
           <button type="button" class="fmc-round" data-fmc-torch aria-label="${esc(T('flash', 'Flash'))}" aria-pressed="false"><i class="fas fa-bolt" aria-hidden="true"></i></button>
           <button type="button" class="fmc-round" data-fmc-tags aria-label="${esc(T('tags', 'Tags'))}" aria-expanded="false"><i class="fas fa-tag" aria-hidden="true"></i><span class="fmc-badge" aria-hidden="true"></span></button>
         </div>
-        <div class="fmc-hint" data-fmc-hint="scan" aria-hidden="true"><i class="fas fa-file-lines"></i><div><strong>${esc(T('scan_hint_title', 'Scan a document'))}</strong>${esc(T('scan_hint', 'Lay the page flat on a darker surface, fit all four corners in the frame and hold still. Take one photo per page.'))}</div></div>
+        <div class="fmc-hint" data-fmc-hint="scan" aria-hidden="true"><i class="fas fa-file-lines"></i><div><strong>${esc(T('scan_hint_title', 'Scan a document'))}</strong>${esc(T('scan_hint', 'Lay the page flat on a darker surface, fit all four corners in the frame and hold still. Take one photo per page, or choose one you already have with the photos button.'))}</div></div>
         ${modes.includes('walkthrough') ? `<div class="fmc-hint" data-fmc-hint="walkthrough" aria-hidden="true"><i class="fas fa-person-walking"></i><div><strong>${esc(T('walk_hint_title', 'Walk and talk'))}</strong>${esc(T('walk_hint', 'Tap the shutter to start, then talk as you walk the job. Take photos as you go: each one is placed where you are in what you say. Tap End when you are done; it is saved as a note.'))}</div></div>
         <div class="fmc-listen" aria-live="polite"><div class="fmc-listen-head"><span class="fmc-level" aria-hidden="true">${'<span></span>'.repeat(7)}</span><span>${esc(T('walk_listening', 'Listening'))}</span></div><p class="fmc-caption" data-empty="${esc(T('walk_caption_empty', 'What you say shows here after each photo.'))}"></p></div>` : ''}
         <div class="fmc-zoom" role="group" aria-label="${esc(T('zoom', 'Zoom'))}"></div>
@@ -475,7 +476,7 @@
           <button type="button" class="fmc-shutter" data-fmc-shutter aria-label="${esc(T('take_photo', 'Take photo'))}" disabled></button>
           <span class="fmc-side"><button type="button" class="fmc-round" data-fmc-switch aria-label="${esc(T('switch_camera', 'Switch camera'))}" title="${esc(T('switch_camera', 'Switch camera'))}"><i class="fas fa-camera-rotate" aria-hidden="true"></i></button><button type="button" class="fmc-end" data-fmc-end hidden><i class="fas fa-stop" aria-hidden="true"></i>${esc(T('walk_end', 'End'))}</button></span>
         </div>
-        <div class="fmc-modes" role="radiogroup" aria-label="${esc(T('modes', 'Camera mode'))}" ${modes.length > 1 ? '' : 'hidden'}><div class="fmc-modes-track">${modes.map((mode) => `<button type="button" role="radio" data-fmc-mode="${mode}" aria-checked="${mode === 'photo'}">${esc(MODE_LABELS[mode])}</button>`).join('')}</div></div>
+        <div class="fmc-modes" role="radiogroup" aria-label="${esc(T('modes', 'Camera mode'))}" ${modes.length > 1 ? '' : 'hidden'}><div class="fmc-modes-track">${modes.map((mode) => `<button type="button" role="radio" data-fmc-mode="${mode}" aria-checked="${mode === modes[0]}">${esc(MODE_LABELS[mode])}</button>`).join('')}</div></div>
       </div>
       <input type="file" accept="image/*${modes.includes('video') ? ',video/*' : ''}" multiple hidden data-fmc-input>`;
     const $ = (sel) => shell.querySelector(sel);
@@ -484,7 +485,7 @@
     const endBtn = $('[data-fmc-end]'), caption = $('.fmc-caption');
     const roll = $('[data-fmc-library]'), settingsBtn = $('[data-fmc-settings]'), tagsBtn = $('[data-fmc-tags]'), modesBox = $('.fmc-modes'), track = $('.fmc-modes-track');
     let stream = null, facing = 'environment', starting = false, torchOn = false, torchSupported = false, zoom = null, devices = 0, active = false, sessionId = '';
-    let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null, mode = 'photo';
+    let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null, mode = modes[0];
     let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null, walk = null;
     // The microphone (GP-259): asked for as soon as Video or Walkthrough is chosen, so the phone's prompt comes then and a
     // recording starts on the tap. Each recording takes its own copy of the one live microphone stream.
@@ -1052,7 +1053,8 @@
     input.addEventListener('change', () => {
       for (const file of input.files || []) {
         const type = String(file.type || '');
-        if (type.startsWith('image/')) add(file, URL.createObjectURL(file));
+        // In Scan, a picture chosen from the device is a page like one taken with the shutter.
+        if (type.startsWith('image/')) add(file, URL.createObjectURL(file), mode === 'scan' ? { kind: 'scan' } : {});
         else if (type.startsWith('video/') && modes.includes('video')) {
           const entry = add(file, '', { kind: 'video' });
           void videoThumbnail(file).then((thumb) => { if (thumb) { entry.thumbnail = thumb; renderTile(entry); syncControls(); } });
@@ -1117,7 +1119,7 @@
         ${row('grid', 'fa-border-all', T('setting_grid', 'Grid lines'))}
         ${row('stamp', 'fa-calendar-day', T('setting_stamp', 'Date stamp on photos'))}
         ${row('hd', 'fa-expand', T('setting_hd', 'Highest resolution'))}
-        ${row('haptics', 'fa-mobile-alt', T('setting_haptics', 'Vibrate on capture'))}`;
+        ${row('haptics', 'fa-mobile-screen', T('setting_haptics', 'Vibrate on capture'))}`;
       menu.addEventListener('change', (event) => {
         const key = event.target?.dataset?.fmcSetting;
         if (!key) return;
