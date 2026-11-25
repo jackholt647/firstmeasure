@@ -456,7 +456,7 @@
   /** New, with folders on: a document (the New document sheet) or a folder. */
   function newMenu(anchor, startDocument){
     openMenu(anchor, [
-      { label:docsText('docs_new_document', 'Document'), icon:'fa-file-circle-plus', run:startDocument },
+      { label:docsText('docs_new_document', 'Document'), icon:'fa-file-medical', run:startDocument },
       { label:docsText('docs_new_folder', 'Folder'), icon:'fa-folder-plus', run:() => createFolder() }
     ]);
   }
