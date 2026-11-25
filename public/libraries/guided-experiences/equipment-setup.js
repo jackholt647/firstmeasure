@@ -15,6 +15,11 @@ const object = (value) => value && typeof value === 'object' && !Array.isArray(v
 const clean = (value) => String(value ?? '').trim();
 const slug = (value) => clean(value).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50);
 const MAX_UNITS = 50, MAX_LOCATIONS = 20;
+// The icons a kind of one's own can have (Font Awesome 6.0, as the portal loads it; the Equipment app's type icons).
+const OWN_ICONS = ['fa-toolbox', 'fa-truck-pickup', 'fa-van-shuttle', 'fa-truck', 'fa-truck-moving', 'fa-trailer', 'fa-truck-monster', 'fa-tractor',
+  'fa-snowplow', 'fa-car', 'fa-dumpster', 'fa-toilet', 'fa-bolt', 'fa-plug', 'fa-gas-pump', 'fa-fan', 'fa-screwdriver-wrench', 'fa-wrench',
+  'fa-hammer', 'fa-gears', 'fa-ruler-combined', 'fa-paint-roller', 'fa-brush', 'fa-broom', 'fa-helmet-safety', 'fa-fire-extinguisher',
+  'fa-dolly', 'fa-pallet', 'fa-boxes-stacked', 'fa-magnet', 'fa-water', 'fa-lightbulb', 'fa-solar-panel', 'fa-camera', 'fa-laptop', 'fa-box'];
 
 const css = `
 .gxe{display:flex;flex-direction:column;gap:16px;min-width:0;padding:2px 0 8px;color:#101828}
@@ -30,19 +35,42 @@ const css = `
 .gxe-link:hover{background:#f9fafb}
 .gxe-group{display:flex;flex-direction:column;gap:8px}
 .gxe-group h3{margin:0;font-size:11.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:#667085}
-.gxe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-.gxe-tile{position:relative;display:flex;align-items:flex-start;gap:12px;min-height:68px;padding:12px 40px 12px 12px;border:1px solid #e4e7ec;border-radius:13px;background:#fff;font:inherit;text-align:left;color:#101828;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .2s,transform .15s}
+/* The kinds, compact (GP-258): an icon and a name, the hint in its tooltip, as many columns as the sheet takes. Only
+   the name's span is laid out here: the icon and the tick are spans with rules of their own. */
+.gxe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:8px}
+.gxe-cellk{position:relative;display:flex;min-width:0}
+.gxe-tile{position:relative;flex:1 1 auto;display:flex;align-items:center;gap:10px;min-width:0;min-height:56px;padding:8px 38px 8px 8px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;font:inherit;text-align:left;color:#101828;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .2s,transform .15s}
 .gxe-tile:hover{border-color:#c4c9d2;transform:translateY(-1px)}
 .gxe-tile:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-.gxe-tile span{display:flex;flex-direction:column;gap:2px;min-width:0}
-.gxe-tile strong{font-size:14px;font-weight:700;line-height:1.25}
-.gxe-tile small{font-size:12px;color:#667085;line-height:1.35}
+.gxe-tile>span:not(.gxe-icon):not(.gxe-tick){display:block;min-width:0}
+.gxe-tile strong{display:block;font-size:13.5px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.gxe-tile .gxe-icon{width:38px;height:38px;border-radius:11px;font-size:16px}
 .gxe-tile[aria-pressed=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 1px var(--primary,#d93025)}
-.gxe-tick{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;transition:background .15s,border-color .15s}
-.gxe-tick svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;opacity:0;transition:opacity .15s}
+.gxe-tick{position:absolute;top:calc(50% - 11px);right:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;box-sizing:border-box;transition:background .15s,border-color .15s}
+.gxe-tick svg{display:block;width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;opacity:0;transition:opacity .15s}
 [aria-pressed=true]>.gxe-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
 [aria-pressed=true]>.gxe-tick svg{opacity:1}
 .gxe-icon{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025);font-size:17px}
+/* The person's own kinds: the icon opens the editor, and a pen over the tile does too, shown on hover. */
+.gxe-iconbtn{position:absolute;left:8px;top:calc(50% - 19px);width:38px;height:38px;border:0;border-radius:11px;background:transparent;cursor:pointer}
+.gxe-iconbtn:hover,.gxe-iconbtn:focus-visible{box-shadow:0 0 0 2px var(--primary,#d93025);outline:none}
+.gxe-pen{position:absolute;top:-9px;right:-7px;z-index:1;width:26px;height:26px;border:1px solid #d0d5dd;border-radius:50%;background:#fff;color:#344054;font-size:11px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(16,24,40,.14);cursor:pointer;opacity:0;transform:scale(.85);transition:opacity .15s,transform .15s}
+.gxe-cellk:hover>.gxe-pen,.gxe-cellk:focus-within>.gxe-pen{opacity:1;transform:none}
+.gxe-pen:hover{color:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+.gxe-pen:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
+@media(hover:none){.gxe-pen{opacity:1;transform:none}}
+.gxe-editor{grid-column:1 / -1;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--primary,#d93025);border-radius:13px;background:#fff;box-shadow:0 0 0 1px var(--primary,#d93025)}
+.gxe-editor-row{display:flex;align-items:center;gap:10px}
+.gxe-editor label{font-size:12px;font-weight:700;color:#475467}
+.gxe-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:6px}
+.gxe-icons button{height:38px;border:1px solid #e4e7ec;border-radius:9px;background:#fff;color:#344054;font-size:15px;cursor:pointer}
+.gxe-icons button:hover{border-color:#c4c9d2}
+.gxe-icons button[aria-pressed=true]{border-color:var(--primary,#d93025);color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);box-shadow:0 0 0 1px var(--primary,#d93025)}
+.gxe-editor .gxe-actions{margin-top:0}
+.gxe-editor .gxe-btn{height:36px;padding:0 14px;font-size:13px}
+.gxe-btn.danger{color:#b42318}
+/* The equipment page wants room: the modal widens to fit more columns, so a kind of one's own never needs a scroll. */
+.gxs[data-kind=modal] .gxs-sheet:has([data-gxe-page=equipment]){width:min(1200px,calc(100vw - 32px))}
 .gxe-own{display:flex;gap:8px}
 .gxe-table{display:flex;flex-direction:column;border:1px solid #eaecf0;border-radius:13px;background:#fff;overflow:hidden}
 .gxe-trow{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--cols,1),minmax(92px,120px));align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #f2f4f7}
@@ -80,7 +108,7 @@ const css = `
 .gxe-error:empty{display:none}
 .gxe-note{font-size:12.5px}
 /* A phone: each kind's name on its own line, its counts below it, each named by its location. */
-@media(max-width:560px){.gxe-grid{grid-template-columns:minmax(0,1fr)}.gxe-trow{grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));row-gap:8px}.gxe-trow .gxe-name,.gxe-rented{grid-column:1 / -1}.gxe-trow.head{display:none}.gxe-at{display:block}.gxe-actions .gxe-btn{flex:1 1 auto}}
+@media(max-width:560px){.gxe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gxe-trow{grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));row-gap:8px}.gxe-trow .gxe-name,.gxe-rented{grid-column:1 / -1}.gxe-trow.head{display:none}.gxe-at{display:block}.gxe-actions .gxe-btn{flex:1 1 auto}}
 @media(prefers-reduced-motion:reduce){.gxe *{transition:none!important}}
 `;
 const tick = '<span class="gxe-tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg></span>';
@@ -104,7 +132,7 @@ export function mount(el, ctx){
   const orgId = String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ctx.orgId || '');
   const options = object(ctx.options);
   const groups = array(options.groups);
-  let alive = true, busy = false, page = 0, kinds = [], locations = [], picked = new Set(), counts = {}, own = [], result = null;
+  let alive = true, busy = false, page = 0, kinds = [], locations = [], picked = new Set(), counts = {}, own = [], result = null, editing = '';
   const pages = ['locations', 'equipment', 'units', 'done'];
   // Where this setup is, for a live redraw and for an issue filed from it (guided-setup.js ctx.place).
   ctx.place?.keep?.(() => ({ page: pages[page], locations, own, picked: [...picked], counts, result }));
@@ -131,7 +159,9 @@ export function mount(el, ctx){
     };
   }
   function report(){ ctx.change?.(selections(), chosen().map((kind) => kind.label).join(', ')); }
-  function go(to){ page = Math.max(0, Math.min(to, pages.length - 1)); draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
+  function go(to){ page = Math.max(0, Math.min(to, pages.length - 1)); editing = ''; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
+  // Back from the first page is the step before this one (the setup steps it asked first), so every page has a Back (GP-258).
+  const canLeaveBack = () => ctx.canBack?.() === true;
   const backButton = () => `<button type="button" class="gxe-btn" data-gxe-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>`;
 
   // ── Where do you keep your equipment? ──────────────────────────────────
@@ -144,8 +174,9 @@ export function mount(el, ctx){
       ${locations.length < MAX_LOCATIONS ? `<button type="button" class="gxe-link" data-gxe-loc-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('gx_eqs_location_add', 'Add a location'))}</button>` : ''}
       <p class="gxe-note">${esc(L('gx_eqs_locations_note', 'You can add each one’s address in Equipment › Facilities.'))}</p>
       ${errorLine}
-      <div class="gxe-actions"><span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-next>${esc(L('gx_ui_continue', 'Continue'))}</button></div>
+      <div class="gxe-actions">${canLeaveBack() ? backButton() : ''}<span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-next>${esc(L('gx_ui_continue', 'Continue'))}</button></div>
     </div>`;
+    el.querySelector('[data-gxe-back]')?.addEventListener('click', () => ctx.back?.());
     el.querySelectorAll('[data-gxe-loc-name]').forEach((input) => input.addEventListener('input', () => {
       const row = locations.find((entry) => entry.key === input.closest('[data-gxe-loc]').dataset.gxeLoc); if (row) row.name = input.value; report();
     }));
@@ -169,9 +200,29 @@ export function mount(el, ctx){
   }
 
   // ── What equipment do you use? ─────────────────────────────────────────
+  // A kind is its icon and name; its hint is the tooltip (GP-258). A kind of one's own not in the fleet yet can be renamed
+  // or given another icon: its icon and a pen over the tile open the editor in its place.
+  const editable = (kind) => own.includes(kind) && !kind.existing;
   function tile(kind){
-    return `<button type="button" class="gxe-tile" data-gxe-kind="${esc(kind.id)}" aria-pressed="${picked.has(kind.id)}">${icon(kind.icon)}<span><strong>${esc(kind.label)}</strong>${kind.hint ? `<small>${esc(kind.hint)}</small>` : ''}</span>${tick}</button>`;
+    if (editing === kind.id) return editor(kind);
+    const tip = kind.hint ? ` title="${esc(kind.hint)}"` : '';
+    const button = `<button type="button" class="gxe-tile" data-gxe-kind="${esc(kind.id)}" aria-pressed="${picked.has(kind.id)}"${tip}>${icon(kind.icon)}<span><strong>${esc(kind.label)}</strong></span>${tick}</button>`;
+    if (!editable(kind)) return `<div class="gxe-cellk">${button}</div>`;
+    const edit = esc(L('gx_eqs_own_edit', 'Edit {name}', { name: kind.label }));
+    return `<div class="gxe-cellk">${button}<button type="button" class="gxe-iconbtn" data-gxe-edit="${esc(kind.id)}" aria-label="${esc(L('gx_eqs_own_icon_change', 'Change the icon'))}" title="${esc(L('gx_eqs_own_icon_change', 'Change the icon'))}"></button><button type="button" class="gxe-pen" data-gxe-edit="${esc(kind.id)}" aria-label="${edit}" title="${edit}"><i class="fas fa-pen" aria-hidden="true"></i></button></div>`;
   }
+  function editor(kind){
+    const icons = OWN_ICONS.includes(kind.icon) ? OWN_ICONS : [kind.icon, ...OWN_ICONS];
+    return `<div class="gxe-editor" data-gxe-editor="${esc(kind.id)}">
+      <label for="gxe-own-name">${esc(L('gx_eqs_own_name', 'Name'))}</label>
+      <div class="gxe-editor-row"><span data-gxe-editor-icon>${icon(kind.icon)}</span><input id="gxe-own-name" class="gxe-input" data-gxe-editor-name maxlength="80" autocomplete="off" value="${esc(kind.label)}"></div>
+      <label>${esc(L('gx_eqs_own_icon', 'Icon'))}</label>
+      <div class="gxe-icons" role="group" aria-label="${esc(L('gx_eqs_own_icon', 'Icon'))}">${icons.map((name) => `<button type="button" data-gxe-pick-icon="${esc(name)}" aria-pressed="${name === kind.icon}" aria-label="${esc(name.replace(/^fa-/, '').replace(/-/g, ' '))}"><i class="fas ${esc(name)}" aria-hidden="true"></i></button>`).join('')}</div>
+      <div class="gxe-actions"><button type="button" class="gxe-btn danger" data-gxe-editor-remove><i class="fas fa-trash-can" aria-hidden="true"></i>${esc(L('gx_eqs_own_remove', 'Remove'))}</button><span class="gxe-spacer"></span><button type="button" class="gxe-btn" data-gxe-editor-cancel>${esc(L('gx_ui_cancel', 'Cancel'))}</button><button type="button" class="gxe-btn primary" data-gxe-editor-save>${esc(L('gx_ui_save', 'Save'))}</button></div>
+    </div>`;
+  }
+  function edit(id){ editing = id; draw(); const input = el.querySelector('[data-gxe-editor-name]'); input?.focus(); input?.select(); }
+  function closeEditor(){ const id = editing; editing = ''; draw(); el.querySelector(`[data-gxe-edit="${CSS.escape(id)}"].gxe-pen`)?.focus({ preventScroll: true }); }
   function drawEquipment(){
     title(L('gx_eqs_equipment_title', 'What equipment do you use?'));
     const sections = groups.length
@@ -189,13 +240,42 @@ export function mount(el, ctx){
       const id = button.dataset.gxeKind; if (picked.has(id)) picked.delete(id); else picked.add(id);
       button.setAttribute('aria-pressed', String(picked.has(id))); report();
     }));
+    el.querySelectorAll('[data-gxe-edit]').forEach((button) => button.addEventListener('click', () => edit(button.dataset.gxeEdit)));
+    const box = el.querySelector('[data-gxe-editor]');
+    if (box) {
+      const kind = own.find((entry) => entry.id === editing);
+      let chosenIcon = kind.icon;
+      box.querySelectorAll('[data-gxe-pick-icon]').forEach((button) => button.addEventListener('click', () => {
+        chosenIcon = button.dataset.gxePickIcon;
+        box.querySelectorAll('[data-gxe-pick-icon]').forEach((node) => node.setAttribute('aria-pressed', String(node === button)));
+        box.querySelector('[data-gxe-editor-icon]').innerHTML = icon(chosenIcon);
+      }));
+      const save = () => {
+        const name = box.querySelector('[data-gxe-editor-name]'), label = clean(name.value).replace(/[<>]/g, '');
+        if (!label) { name.focus(); return; }
+        // The id stays as it was added: only the name and icon the equipment is made with change.
+        kind.label = label; kind.icon = chosenIcon; picked.add(kind.id); report(); closeEditor();
+      };
+      box.querySelector('[data-gxe-editor-name]').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); save(); } });
+      box.querySelector('[data-gxe-editor-save]').addEventListener('click', save);
+      box.querySelector('[data-gxe-editor-cancel]').addEventListener('click', closeEditor);
+      box.querySelector('[data-gxe-editor-remove]').addEventListener('click', () => {
+        own = own.filter((entry) => entry !== kind); picked.delete(kind.id); delete counts[kind.id]; editing = ''; report(); draw();
+        el.querySelector('[data-gxe-own] input')?.focus();
+      });
+    }
     el.querySelector('[data-gxe-own]').addEventListener('submit', (event) => {
       event.preventDefault();
       const input = event.target.elements.own, label = clean(input.value).replace(/[<>]/g, '');
       const id = `custom_${slug(label)}`;
       if (!label || id === 'custom_') { input.focus(); return; }
-      if (!all().some((kind) => kind.id === id)) own.push({ id, label, icon: 'fa-toolbox', kind: 'other', units: true });
-      picked.add(id); report(); draw();
+      // Added means used: it comes in checked (GP-258), and so does a kind already offered under that name.
+      const same = all().find((kind) => kind.id === id || clean(kind.label).toLowerCase() === label.toLowerCase());
+      if (!same) own.push({ id, label, icon: 'fa-toolbox', kind: 'other', units: true });
+      const added = same?.id || id;
+      picked.add(added);
+      if (!counts[added]) counts[added] = Object.fromEntries(locations.map((loc, at) => [loc.key, at === 0 ? 1 : 0]));
+      report(); draw();
       el.querySelector('[data-gxe-own] input')?.focus();
     });
     el.querySelector('[data-gxe-back]').addEventListener('click', () => go(page - 1));
@@ -323,7 +403,8 @@ export function mount(el, ctx){
   }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxe">${errorLine}</div>`; fail(error); } });
   return {
     valid: () => true,
-    escape: () => busy,
+    // Escape closes the editor of a kind of one's own first.
+    escape: () => { if (busy) return true; if (editing) { closeEditor(); return true; } return false; },
     // The phone's back walks these pages first; once the equipment is written there is nothing to go back to.
     backDepth: () => pages[page] === 'done' ? 0 : page,
     back(){ if (pages[page] === 'done' || page === 0) return false; go(page - 1); return true; },
