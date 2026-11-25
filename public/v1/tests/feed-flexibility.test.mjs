@@ -39,7 +39,7 @@ test('Feed uses current terminology and configured scope titles without exposing
 });
 
 test('existing signature switches match canonical document signatures by type or tags',()=>{
-  const state={density:'posts',feedScope:'company',postSettings:{company_activity_types:['proposal.signed','contract.signed']}};
+  const state={density:'posts',feedHidden:new Set(['sales']),departments:[{id:'sales',label:'Sales'}],postSettings:{company_activity_types:['proposal.signed','contract.signed']}};
   const allowed=new Function('state','DEFAULT_POST_ACTIVITY_TYPES','cleanText','firstText','objectValue','activityPayload','feedEntryDepartments',block('automaticPostType','  function feedEntries(')+';return automaticPostEnabled;')(state,new Set(),clean,first,value=>value||{},event=>event.payload||{},()=>[]);
   const event=payload=>({kind:'activity',event:{type:'document.signed',payload}});
   assert.equal(allowed(event({document_type:'proposal'})),true);
@@ -48,4 +48,39 @@ test('existing signature switches match canonical document signatures by type or
   assert.equal(allowed(event({document_type:'inspection_report'})),false);
   state.postSettings.company_activity_types=[];
   assert.equal(allowed(event({document_type:'proposal'})),false);
+});
+
+// GP-233: whose activity the feed shows is a list of boxes in the Filter menu (company activity, then each
+// department), all on by default; the department search shows only when there are more than fit.
+test('Activity from is checkboxes for company and each department, with a search only for many departments',()=>{
+  const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const feedText=(key,fallback)=>fallback;
+  const start=source.indexOf('  const FEED_AUDIENCE_SEARCH_AT'),scopeBlock=source.slice(start,source.indexOf('  const DEFAULT_POST_ACTIVITY_TYPES',start));
+  const make=new Function('state','cleanText','feedEntryDepartments','orgId','localStorage','DEFAULT_ACTIVITY_FILTERS',scopeBlock+';return {feedEntryInScope,feedFiltersNarrowed,FEED_AUDIENCE_SEARCH_AT};');
+  const html=new Function('state','cleanText','escapeHtml','feedText','FEED_AUDIENCE_SEARCH_AT',block('feedAudienceHtml','  function feedPostFormatBarHtml(')+';return feedAudienceHtml;');
+  const departments=count=>Array.from({length:count},(_,index)=>({id:`d${index}`,label:`Department ${index}`}));
+  const state={departments:departments(3),memberDepartmentIds:['d1'],feedHidden:new Set(),audienceQuery:'',visibleActivity:new Set(['a'])};
+  const scope=make(state,clean,entry=>entry.departments||[],()=>'org',{getItem:()=>null,setItem:()=>{}},['a']);
+  let menu=html(state,clean,escapeHtml,feedText,scope.FEED_AUDIENCE_SEARCH_AT)();
+  assert.equal((menu.match(/data-feed-audience="/g)||[]).length,4,'company plus three departments');
+  assert.equal((menu.match(/class="pf-shown-check"/g)||[]).length,4,'each is a checkbox');
+  assert.equal((menu.match(/class="active"/g)||[]).length,4,'all on by default');
+  assert.doesNotMatch(menu,/data-feed-audience-search/,'no search for three departments');
+  assert.match(menu,/data-feed-audience-action="mine"/,'Only my departments is offered');
+  assert.doesNotMatch(source,/pf-feed-scope|data-feed-scope/,'the separate Show menu is gone');
+  state.departments=departments(scope.FEED_AUDIENCE_SEARCH_AT+1);
+  menu=html(state,clean,escapeHtml,feedText,scope.FEED_AUDIENCE_SEARCH_AT)();
+  assert.match(menu,/data-feed-audience-search/,'a search above many departments');
+  state.departments=[];
+  assert.equal(html(state,clean,escapeHtml,feedText,scope.FEED_AUDIENCE_SEARCH_AT)(),'','no section without departments');
+  // An entry shows while its company or one of its departments is on.
+  state.departments=departments(3);
+  assert.equal(scope.feedEntryInScope({departments:['d0']}),true);
+  assert.equal(scope.feedFiltersNarrowed(),false);
+  state.feedHidden=new Set(['company','d0']);
+  assert.equal(scope.feedFiltersNarrowed(),true,'a box off lights up Filter');
+  assert.equal(scope.feedEntryInScope({departments:[]}),false,'company activity hidden');
+  assert.equal(scope.feedEntryInScope({departments:['d0']}),false);
+  assert.equal(scope.feedEntryInScope({departments:['d0','d1']}),true,'one department on is enough');
+  assert.equal(scope.feedEntryInScope({departments:['gone']}),false,'an unknown department counts as company activity');
 });

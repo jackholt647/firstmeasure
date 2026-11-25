@@ -44,7 +44,7 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   await page.waitForFunction(()=>document.querySelectorAll('.pf-feed-card').length>=10).catch(async error=>{throw new Error(`${error.message}; page errors: ${errors.join(' | ')}; feed: ${(await page.locator('#feed').textContent()).slice(0,400)}`);});
   assert.equal(await page.locator('.pf-search').count(),0);
   assert.equal(await page.locator('[data-feed-department]').count(),0);
-  assert.equal(await page.locator('[data-feed-scope]').count(),1);
+  assert.equal(await page.locator('[data-feed-scope],.pf-feed-scope-menu').count(),0,'no separate Show menu (GP-233)');
   assert.equal(await page.locator('.pf-feed-scopebar').count(),0);
   const cols=()=>page.locator('.pf-feed-grid').first().evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
   const tileBounds=()=>page.evaluate(()=>{
@@ -72,7 +72,7 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   assert.equal(await page.getByRole('button',{name:'Filter',exact:true}).count(),1);
   await page.getByRole('button',{name:'Filter',exact:true}).click();
   assert.equal(await page.locator('.pf-shown-head strong').textContent(),'Filters');
-  assert.equal(await page.locator('.pf-shown-section-head').count(),0);
+  assert.deepEqual(await page.locator('.pf-shown-section-head strong').allTextContents(),['Activity from'],'the only section is Activity from (GP-233)');
   assert.equal(await page.locator('[data-feed-filter-group="activity"][data-feed-filter-id]').count()>0,true);
   assert.equal(await page.getByText('Media tags',{exact:true}).count(),0);
   await page.locator('.pf-shown-head strong').click();
@@ -224,18 +224,17 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   assert.equal(await page.evaluate(()=>window.lastOpenedProject.project.id),'project','Posts opens the selected photo in its project');
   assert.equal(await page.evaluate(()=>window.viewerOpens || 0),0);
   assert.ok(await page.locator('.pf-create-post').evaluate(element=>element.getBoundingClientRect().right <= document.querySelector('.pf-density').getBoundingClientRect().left),'Post sits at the left edge of the right-hand controls');
-  assert.ok(await page.locator('[data-feed-scope]').evaluate(element=>element.getBoundingClientRect().right <= document.querySelector('.pf-create-post').getBoundingClientRect().left),'Show sits to the left of Post');
-  await page.locator('[data-feed-scope]').click();
-  assert.equal(await page.locator('[data-feed-scope]').evaluate(element=>getComputedStyle(element).borderTopWidth),'0px');
-  assert.equal(await page.getByText('Company board',{exact:true}).count(),0);
-  assert.equal(await page.getByRole('searchbox',{name:'Find a department'}).count(),1);
-  await page.getByRole('searchbox',{name:'Find a department'}).fill('Sale');
-  assert.equal(await page.locator('[data-feed-scope-option="sales"]').isVisible(),true);
-  assert.equal(await page.getByText('Company birthday board').count(),1,'department search does not filter feed posts');
+  // GP-233: Activity from (company and each department) is a list of boxes in the Filter menu, all on.
+  await page.locator('[data-feed-shown]').click();
+  assert.deepEqual(await page.locator('[data-feed-audience]').evaluateAll(list=>list.map(e=>[e.dataset.feedAudience,e.getAttribute('aria-pressed')])),[['company','true'],['sales','true']]);
+  assert.equal(await page.getByRole('searchbox',{name:'Find a department'}).count(),0,'no search for one department');
+  await page.locator('[data-feed-audience="company"]').click();
+  assert.equal(await page.getByText('Company birthday board').count(),0,'company activity off hides the company post');
+  assert.equal(await page.locator('[data-feed-shown]').evaluate(e=>e.classList.contains('active')),true);
+  await page.locator('[data-feed-audience="company"]').click();
+  assert.equal(await page.getByText('Company birthday board').count(),1);
   await page.locator('.pf-title').click();
-  assert.equal(await page.locator('.pf-feed-scope-menu').count(),0,'clicking outside closes the audience menu');
-  await page.locator('[data-feed-scope]').click();
-  await page.locator('[data-feed-scope]').click();
+  assert.equal(await page.locator('[data-feed-shown-menu]').count(),0,'clicking outside closes the Filter menu');
   assert.equal(await page.locator('.pf-post-overflow').count(),1);
   assert.equal(await page.locator('.pf-post-document').count(),0,'unselected document activity does not become a post');
   assert.equal(await page.locator('.pf-post').first().locator('.pf-actor-avatar img').getAttribute('src'),'/avatar.svg');
@@ -533,9 +532,9 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   });
   await page.waitForFunction(()=>document.querySelector('[data-density="posts"][aria-pressed="true"]'));
   for(const name of ['Small tiles','Large tiles','List','Mosaic']) assert.equal(await page.getByRole('button',{name,exact:true}).count(),0,`${name} is hidden for posts-only access`);
-  await page.getByRole('button',{name:/Show Company and my departments/}).click();
-  assert.equal(await page.getByRole('option',{name:'All company activity',exact:true}).count(),0);
-  await page.getByRole('option',{name:'Company and my departments',exact:true}).click();
+  await page.locator('[data-feed-shown]').click();
+  assert.deepEqual(await page.locator('[data-feed-audience]').evaluateAll(list=>list.map(e=>e.dataset.feedAudience)),['company','sales'],'company and the departments this person can see');
+  await page.locator('[data-feed-shown-close]').click();
   await page.evaluate(()=>{
     const previous=window.ChannelsAPI.feed.catalog;
     window.ChannelsAPI.feed.catalog=async()=>({...await previous(),can_view_all_departments:true,departments:[{id:'sales',label:'Sales'},{id:'roofing',label:'Roofing'}],member_department_ids:['sales'],user_departments:{sam:['roofing']},post_settings:{company_activity_types:[],department_activity_types:{roofing:['media.uploaded']}}});

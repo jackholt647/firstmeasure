@@ -32,6 +32,7 @@ async function contactsPage(browser,options){
    media:{fileUrl:()=>''}
   };
  });
+ await page.addScriptTag({content:await readFile(new URL('apps/contacts/contact-types.js',lib),'utf8')});
  await page.addScriptTag({content:await readFile(new URL('apps/contacts/app.js',lib),'utf8')});
  await page.waitForFunction(()=>window.ctApp);
  await page.evaluate(()=>window.ctApp.mount(document.getElementById('ct')));
@@ -45,7 +46,7 @@ test('My Contacts on a phone: no doubled title, one control row, tappable rows, 
   const {page,errors}=await contactsPage(browser,PHONE);
   assert.equal(await page.locator('.ct-title').isVisible(),false,'the mobile header carries the title and icon');
   assert.equal(await page.locator('.ct-mobile-count').textContent(),'3 contacts');
-  const row=await page.evaluate(()=>[...document.querySelectorAll('.ct-mobile-count,.ct-segment,[data-ct-open-import],[data-ct-manage]>summary')].map(e=>{const r=e.getBoundingClientRect();return{top:Math.round(r.top+r.height/2),right:r.right};}));
+  const row=await page.evaluate(()=>[...document.querySelectorAll('.ct-mobile-count,.ct-segment,[data-contact-type-filter],[data-ct-open-import],[data-ct-manage]>summary')].map(e=>{const r=e.getBoundingClientRect();return{top:Math.round(r.top+r.height/2),right:r.right};}));
   assert.equal(new Set(row.map(r=>r.top)).size,1,'count and controls share one row');
   assert.ok(row.every(r=>r.right<=390),'the control row fits the phone');
   assert.deepEqual(await page.locator('#ctViewTiles,#ctViewList,[data-ct-open-import],[data-ct-manage]>summary').evaluateAll(e=>e.map(b=>b.getAttribute('aria-label'))),['Tiles','List','Import contacts','Manage view'],'icon-only controls keep their names');
@@ -60,6 +61,25 @@ test('My Contacts on a phone: no doubled title, one control row, tappable rows, 
   assert.equal(await page.locator('.ct-table-row').filter({hasText:'Jordan Rivera'}).locator('.ct-row-meta').textContent(),'No projects');
   assert.ok(await noOverflow(page),'no horizontal scroll');
   await shot(page,'contacts-list-390');
+  // GP-233: the contact-type filter (contact-types.js) replaces Manage view's Show select. It opens as a sheet listing
+  // each type with its count (types with none under More types); unticking one hides those contacts.
+  assert.equal(await page.locator('#ctFilter').count(),0,'no Show select');
+  assert.equal(await page.locator('[data-contact-type-filter]').textContent(),'All');
+  await page.locator('[data-contact-type-filter]').tap();
+  await page.waitForSelector('[data-contact-type-menu]');
+  await page.waitForTimeout(350);
+  assert.deepEqual(await page.locator('[data-contact-type-menu] .fm-ctf-opt').evaluateAll(e=>e.map(b=>[b.dataset.contactType,b.querySelector('em').textContent,b.getAttribute('aria-checked')])),[['customer','2','true'],['tag:vip','1','true'],['other','1','true']],'types with contacts (the organization\'s own tags are types), all on');
+  assert.equal(await page.locator('[data-contact-type-more]').textContent(),'More types (2)','leads and suppliers have none');
+  assert.equal(await page.locator('[data-contact-type-menu]').evaluate(e=>Math.round(e.getBoundingClientRect().bottom)),844,'a bottom sheet on a phone');
+  await shot(page,'contacts-types-390');
+  await page.locator('[data-contact-type="customer"]').tap();
+  assert.deepEqual(await page.locator('.ct-table-row strong').allTextContents(),['Avery Morgan','Jordan Rivera'],'customers hidden, unless they are of a type still shown');
+  assert.equal(await page.locator('[data-contact-type-filter]').textContent(),'2 types');
+  await page.locator('[data-contact-type="customer"]').tap();
+  assert.equal(await page.locator('.ct-table-row').count(),3);
+  await page.mouse.click(200,150);
+  assert.equal(await page.locator('[data-contact-type-menu]').count(),0,'tapping outside closes it');
+  assert.equal(await page.evaluate(()=>window.opened.length),0,'and opens nothing underneath');
   await avery.locator('.ct-row-meta').click();
   assert.equal(await page.evaluate(()=>window.opened.at(-1)?.contact.id),'c1','tapping the row opens the contact');
   await avery.locator('.ct-chip').first().click();
@@ -292,8 +312,8 @@ test('Feed on a phone: title only in the mobile header, one control row, List an
   assert.equal(await page.locator('.pf-title').isVisible(),false,'no in-content title or icon');
   assert.deepEqual(await offered(page),['List','Tiles']);
   assert.equal(await shown(page),'large','a saved mosaic view shows as Tiles');
-  const row=await page.evaluate(()=>[...document.querySelectorAll('[data-feed-scope],.pf-density,[data-feed-shown]')].map(e=>{const r=e.getBoundingClientRect();return{mid:Math.round(r.top+r.height/2),right:r.right};}));
-  assert.equal(new Set(row.map(r=>r.mid)).size,1,'scope, views and filter share one row');
+  const row=await page.evaluate(()=>[...document.querySelectorAll('.pf-density,[data-feed-shown]')].map(e=>{const r=e.getBoundingClientRect();return{mid:Math.round(r.top+r.height/2),right:r.right};}));
+  assert.equal(new Set(row.map(r=>r.mid)).size,1,'views and filter share one row');
   assert.ok(row.every(r=>r.right<=390));
   assert.ok(await noOverflow(page));
   await shot(page,'feed-tiles-390');
@@ -313,10 +333,11 @@ test('Feed on a phone: title only in the mobile header, one control row, List an
   assert.equal(await page.evaluate(()=>window.routes.at(-1).feedListOrganize),'project','sort by project from the Filters sheet');
   await shot(page,'feed-list-filters-390');
   await page.locator('[data-feed-shown-close]').click();
-  await page.locator('[data-feed-scope]').click();
-  assert.equal(await page.locator('.pf-feed-scope-menu').evaluate(e=>getComputedStyle(e).position),'fixed','the audience menu is a bottom sheet');
-  assert.equal(await page.evaluate(()=>document.activeElement?.matches('[data-feed-scope-search]')),false,'the keyboard stays down');
-  await page.locator('[data-feed-scope]').click();
+  // GP-233: Activity from is part of the Filters sheet.
+  await page.getByRole('button',{name:'Filter',exact:true}).click();
+  assert.equal(await page.locator('[data-feed-shown-menu] [data-feed-audience]').count(),2,'company and the department in the sheet');
+  assert.equal(await page.evaluate(()=>document.activeElement?.matches('input')),false,'the keyboard stays down');
+  await page.locator('[data-feed-shown-close]').click();
   await page.setViewportSize({width:360,height:740});
   assert.ok(await noOverflow(page),'no horizontal scroll at 360');
   await page.setViewportSize({width:1600,height:1000});

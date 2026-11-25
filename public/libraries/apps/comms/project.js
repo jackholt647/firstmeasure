@@ -69,7 +69,7 @@
     callsHandle:null,
     loading:false, error:'',
     overview:null,
-    emailThreads:[], emailThread:null, emailComposeOpen:false, emailOpenMessages:new Set(), emailWho:'all',
+    emailThreads:[], emailThread:null, emailComposeOpen:false, emailOpenMessages:new Set(), typeHidden:{}, contactTypes:{ key:'', kinds:null, records:new Map() },
     emailDraft:{ to:'', cc:'', bcc:'', subject:'', body:'', files:[] },
     emailReply:{ threadId:'', body:'', files:[] },
     sms:null, activeSmsId:'', smsComposeOpen:false, smsDraft:{ to:'', body:'', files:[] }, smsReply:{ threadId:'', body:'', files:[] },
@@ -354,15 +354,12 @@
       .fmco-mail-row.unread .fmco-mail-who{font-weight:900;color:#101828}.fmco-mail-row.unread .fmco-mail-addr{color:#344054}
       .fmco-mail-row.unread .fmco-mail-snippet{color:#344054}
       .fmco-mail-row.unread .fmco-mail-foot time{color:var(--primary-readable,var(--primary,#d93025));font-weight:800}
-      /* GP-231: New email with the who filter beside it; supplier threads (material orders) are marked as the supplier's. */
+      /* GP-231: New email with the who filter beside it; supplier threads (material orders) are marked as the supplier's.
+         GP-233: the filter is the contact-type filter (contacts/contact-types.js), beside New email and New text, and in Calls. */
       .fmco-mail-tools{flex:none;display:flex;gap:6px;align-items:stretch}
-      .fmco-mail-tools>[data-co-compose]{flex:1 1 auto;min-width:0}
-      .fmco-mail-who-filter{position:relative;flex:none;display:flex;align-items:center}
-      .fmco-mail-who-filter i{position:absolute;left:10px;font-size:11px;color:#667085;pointer-events:none}
-      .fmco-mail-who-filter select{height:100%;min-height:30px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;padding:0 26px 0 28px;font:inherit;font-size:12px;font-weight:700;color:#344054;cursor:pointer;outline:none;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,#667085 50%),linear-gradient(135deg,#667085 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 9px) 50%;background-size:4px 4px;background-repeat:no-repeat}
-      .fmco-mail-who-filter select:focus-visible{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.14)}
-      .fmco-mail-who-filter.on select{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025))}
-      .fmco-mail-who-filter.on i{color:var(--primary-readable,var(--primary,#d93025))}
+      .fmco-mail-tools>[data-co-compose],.fmco-mail-tools>[data-co-sms-compose]{flex:1 1 auto;min-width:0}
+      .fmco-mail-tools>.fm-ctf-button{flex:none;max-width:46%}
+      .fmco-call-filters .fm-ctf-button{min-height:32px}
       .fmco-who-tag{flex:none;display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:999px;border:1px solid #f2ca72;background:#fff7e0;color:#7a4b00;font-size:10px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
       .fmco-who-tag i{font-size:9px}
       .fmco-mail-foot-left{display:inline-flex;align-items:center;gap:6px;min-width:0}
@@ -953,7 +950,7 @@
     else if (state.view === 'sms') renderSms(root);
     else if (state.view === 'chat') renderChat(root);
     else if (state.view === 'calls' && !projectId()) root.innerHTML = draftCallsHtml();
-    else if (state.view === 'calls' && !state.callsHandle) state.callsHandle=Portal.CommunicationsWorkspace.mount(root,{projectId:projectId()});
+    else if (state.view === 'calls' && !state.callsHandle) state.callsHandle=Portal.CommunicationsWorkspace.mount(root,{projectId:projectId(),contactTypes:callTypes()});
     if (typing) focusEnd(root.querySelector(`[data-co-composer-input="${CSS.escape(typing)}"]`));
     // GP-12: a new view, or a view whose data has just replaced its loading state, moves in rather than snapping.
     const drawn = state.search.open ? 'search' : `${state.view}:${root.querySelector(':scope > .fmco-empty .fa-spin') ? 'loading' : 'ready'}`;
@@ -1456,10 +1453,9 @@
     const thread = state.emailThread;
     const starting = state.pending.filter((item) => item.channel === 'email' && isPending(item.thread));
     const fresh = markNew('list:email', [...starting.map((item) => item.key), ...state.emailThreads.map((item) => clean(item.id))]);
-    const who = EMAIL_WHO.some(([id]) => id === state.emailWho) ? state.emailWho : 'all';
-    const threads = who === 'all' ? state.emailThreads : state.emailThreads.filter((item) => emailThreadAudience(item) === who);
-    const filter = `<label class="fmco-mail-who-filter${who === 'all' ? '' : ' on'}" title="Show emails with"><i class="fa-solid fa-filter" aria-hidden="true"></i><select data-co-email-who aria-label="Show emails with">${EMAIL_WHO.map(([id, label]) => `<option value="${id}"${id === who ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
-    const empty = who === 'all' || !state.emailThreads.length ? (globalThis.PlatformLanguage?.htmlText("comms","m_4aeca6bca783d6","No email threads yet.") ?? "No email threads yet.") : esc(EMAIL_WHO.find(([id]) => id === who)[2]);
+    const threads = typedItems('email', state.emailThreads);
+    const filter = typeFilterHtml('email', state.emailThreads);
+    const empty = threads.length === state.emailThreads.length ? (globalThis.PlatformLanguage?.htmlText("comms","m_4aeca6bca783d6","No email threads yet.") ?? "No email threads yet.") : (globalThis.PlatformLanguage?.htmlText("comms","contacts_type_no_email","No emails with the contacts shown.") ?? "No emails with the contacts shown.");
     return `
       <div class="fmco-mail-tools"><button type="button" class="fmco-btn primary" data-co-compose style="justify-content:center"><i class="fa-solid fa-pen"></i>${(globalThis.PlatformLanguage?.htmlText("comms","m_71e31660564d5a","New email") ?? "New email")}</button>${filter}</div>
       ${String(starting.map((item) => pendingRowHtml(item, clean(thread?.id) === item.key, fresh.has(item.key), true)).join(''))}
@@ -1468,7 +1464,7 @@
         const unread = Number(item.unread_count || 0) > 0;
         const people = emailPeopleList(item.participants);
         const addresses = people.map((person) => person.address).join(', ');
-        const supplier = emailThreadAudience(item) === 'supplier';
+        const supplier = itemTypes('email', item).includes('supplier');
         return `
         <button type="button" class="fmco-thread-row fmco-mail-row${unread ? ' unread' : ''}${supplier ? ' supplier' : ''}${thread && thread.id === item.id ? ' active' : ''}${fresh.has(clean(item.id)) ? ' fmco-new' : ''}" data-co-thread="${esc(clean(item.id))}">
           <span class="fmco-mail-top">
@@ -1483,14 +1479,92 @@
     `;
   }
 
-  // GP-231: who an email thread is with, for the filter beside New email. The server decides (comms/service.ts
-  // emailThreadAudience: a material order's thread is the supplier's); a thread listed before it did is the customer's
-  // when someone on it is one of the project's contacts.
-  const EMAIL_WHO = [['all', 'All', ''], ['customer', 'Customer', 'No emails with the customer.'], ['supplier', 'Supplier', 'No emails with suppliers.'], ['other', 'Other', 'No other emails.']];
-  function emailThreadAudience(item){
-    const audience = clean(item?.audience);
-    if (['customer', 'supplier', 'other'].includes(audience)) return audience;
-    return emailPeopleList(item?.participants).some((person) => contactNameFor(person.address)) || (Array.isArray(item?.participants) && item.participants.some((participant) => clean(participant.contact_id))) ? 'customer' : 'other';
+  // GP-233: who an email, text or call is with, by contact type (contacts/contact-types.js, docs/architecture/contacts.md
+  // "Contact types"): a supplier by the organization's supplier list, or the server's word (GP-231: a material order's
+  // thread is the supplier's); one of the project's contacts by their tags and this project (lead or customer); anyone
+  // else is Other. The filter beside New email, New text and in Calls lists each type with how many there are.
+  const ContactTypes = () => window.FirstMateContactTypes || null;
+  const TYPE_LISTS = { email:'comms-email', sms:'comms-texts', calls:'comms-calls' };
+  function typeHidden(list){
+    return state.typeHidden[list] ||= ContactTypes()?.readHidden(TYPE_LISTS[list]) || new Set();
+  }
+  /** The organization's supplier list and contact tags, and this project's contacts' records, once per project. */
+  function ensureContactTypes(){
+    const types = ContactTypes(), org = orgId();
+    if (!types || !org) return;
+    const ids = overviewContacts().map((contact) => clean(contact.id)).filter(Boolean);
+    const key = `${org}:${projectId()}:${ids.join(',')}`;
+    if (state.contactTypes.key === key) return;
+    const loading = state.contactTypes = { key, kinds:null, records:new Map(), suppliers:null };
+    const get = window.PlatformAPI?.contacts?.get;
+    Promise.all([types.load(org), ...ids.map((id) => get ? Promise.resolve(get(org, id)).then((result) => result?.contact || result).catch(() => null) : null)]).then(([kinds, ...records]) => {
+      if (state.contactTypes !== loading) return;
+      loading.kinds = kinds;
+      loading.suppliers = types.supplierIndex(kinds?.suppliers || []);
+      records.forEach((record) => { if (record?.id) loading.records.set(clean(record.id), record); });
+      redrawTypedLists();
+    }).catch(() => {});
+  }
+  function redrawTypedLists(){
+    const list = contentRoot()?.querySelector('[data-co-list]');
+    if (state.view === 'email' && list) { list.innerHTML = emailListHtml(); bindEmailList(list); }
+    else if (state.view === 'sms' && list) { list.innerHTML = smsListHtml(); bindSmsList(list); }
+    else if (state.view === 'calls') state.callsHandle?.redraw?.();
+  }
+  /** Who an item is with: [{ address, contactId }], without us. */
+  function itemPeople(list, item){
+    if (list === 'calls') return [{ address:clean(item?.customer_number), contactId:clean(item?.contact_id) }];
+    const inbox = clean(state.inboxAddress).toLowerCase();
+    return (Array.isArray(item?.participants) ? item.participants : [])
+      .filter((participant) => !['internal', 'bcc'].includes(clean(participant.type)) && clean(participant.address) && clean(participant.address).toLowerCase() !== inbox)
+      .map((participant) => ({ address:clean(participant.address), contactId:clean(participant.contact_id) }));
+  }
+  function itemTypes(list, item){
+    const types = ContactTypes();
+    if (!types) return clean(item?.audience) === 'supplier' ? ['supplier'] : [];
+    const facts = types.projectFacts(state.project || {}), suppliers = state.contactTypes.suppliers, found = new Set();
+    if (clean(item?.audience) === 'supplier') found.add('supplier');
+    for (const person of itemPeople(list, item)) {
+      if (suppliers?.of(person.address)) found.add('supplier');
+      const key = types.addressKey(person.address);
+      const contact = overviewContacts().find((entry) => (person.contactId && clean(entry.id) === person.contactId) || (key && [entry.email, entry.phone].some((value) => types.addressKey(value) === key)));
+      if (contact) types.ofContact(state.contactTypes.records.get(clean(contact.id)) || contact, { projects:[facts], suppliers }).forEach((type) => found.add(type));
+    }
+    if (!found.size && clean(item?.audience) === 'customer') types.ofContact({}, { projects:[facts] }).forEach((type) => found.add(type));
+    if (found.size > 1) found.delete('other');
+    return found.size ? [...found] : ['other'];
+  }
+  function typedItems(list, items){
+    const types = ContactTypes(), hidden = typeHidden(list);
+    return !types || !hidden.size ? items : items.filter((item) => types.shown(itemTypes(list, item), hidden));
+  }
+  function typeOptions(list, items){
+    const types = ContactTypes();
+    const titles = { email:['contacts_type_filter_email', 'Show emails with'], sms:['contacts_type_filter_texts', 'Show texts with'], calls:['contacts_type_filter_calls', 'Show calls with'] };
+    return { list:TYPE_LISTS[list], types:types.catalog(state.contactTypes.kinds?.tags || []), counts:types.counts(items, (item) => itemTypes(list, item)), hidden:typeHidden(list),
+      title:globalThis.PlatformLanguage?.text("comms", titles[list][0], titles[list][1]) ?? titles[list][1] };
+  }
+  // The project's Calls list is drawn by comms/workspace.js; it asks these for the filter's button, what shows and opening it.
+  function callTypes(){
+    if (!ContactTypes()) return null;
+    return {
+      buttonHtml:(calls) => typeFilterHtml('calls', calls),
+      shown:(call) => !typeHidden('calls').size || ContactTypes().shown(itemTypes('calls', call), typeHidden('calls')),
+      open:(button, calls, redraw) => openTypeFilter(button, 'calls', calls, redraw)
+    };
+  }
+  function typeFilterHtml(list, items){
+    if (!ContactTypes()) return '';
+    ensureContactTypes();
+    return ContactTypes().buttonHtml({ ...typeOptions(list, items), className:'fmco-type-filter' });
+  }
+  /** Opens the filter for a list; `items` reads the list's items now, `redraw` draws the list again after a change. */
+  function openTypeFilter(button, list, items, redraw){
+    ContactTypes()?.open(button, { ...typeOptions(list, items()), onChange:(hidden) => {
+      ContactTypes().saveHidden(TYPE_LISTS[list], hidden);
+      redraw();
+      ContactTypes().refresh(contentRoot(), typeOptions(list, items()));
+    } });
   }
   function supplierTagHtml(){
     return '<span class="fmco-who-tag" title="An email with a supplier, not the customer"><i class="fa-solid fa-store" aria-hidden="true"></i>Supplier</span>';
@@ -1545,15 +1619,13 @@
 
   function bindEmailList(scope){
     scope.querySelector('[data-co-compose]')?.addEventListener('click', () => { beginEmailDraft(); render(); });
-    scope.querySelector('[data-co-email-who]')?.addEventListener('change', (event) => {
-      state.emailWho = clean(event.target.value) || 'all';
-      // The select has the focus, which patchContainer would refuse; the list is redrawn here and the focus put back.
-      const list = event.target.closest('[data-co-list]');
-      if (!list) return;
-      list.innerHTML = emailListHtml();
-      bindEmailList(list);
-      list.querySelector('[data-co-email-who]')?.focus();
+    scope.querySelector('[data-contact-type-filter]')?.addEventListener('click', (event) => {
+      // The list is redrawn here (patchContainer would refuse while the menu has the focus).
+      const list = event.currentTarget.closest('[data-co-list]');
+      openTypeFilter(event.currentTarget, 'email', () => state.emailThreads, () => { if (list?.isConnected) { list.innerHTML = emailListHtml(); bindEmailList(list); } });
     });
+    // A refresh that redrew the list while its filter is open keeps the menu on the new button.
+    if (ContactTypes() && scope.querySelector('[data-contact-type-filter]')) ContactTypes().refresh(scope, typeOptions('email', state.emailThreads));
     scope.querySelectorAll('[data-co-thread]').forEach((button) => {
       button.addEventListener('click', () => {
         hideEmailPeek();
@@ -2084,7 +2156,7 @@
 
   function emailHeadHtml(thread){
     return `<div class="fmco-thread-head fmco-mail-head">
-              <div style="min-width:0"><div class="fmco-thread-title">${String(esc(clean(thread.subject) || '(no subject)'))}${emailThreadAudience(state.emailThreads.find((item) => clean(item.id) === clean(thread.id)) || thread) === 'supplier' ? supplierTagHtml() : ''}</div><div class="fmco-recipient-summary" title="${String(esc(emailPeopleList(thread.participants).map((person) => person.name ? person.name + ' <' + person.address + '>' : person.address).join(', ')))}">${((v2) => globalThis.PlatformLanguage?.htmlText("comms","m_4a4203a7cc18a9",`With ${v2}`,{v2}) ?? `With ${v2}`)(esc(emailPeople(thread.participants)))}</div></div>
+              <div style="min-width:0"><div class="fmco-thread-title">${String(esc(clean(thread.subject) || '(no subject)'))}${itemTypes('email', state.emailThreads.find((item) => clean(item.id) === clean(thread.id)) || thread).includes('supplier') ? supplierTagHtml() : ''}</div><div class="fmco-recipient-summary" title="${String(esc(emailPeopleList(thread.participants).map((person) => person.name ? person.name + ' <' + person.address + '>' : person.address).join(', ')))}">${((v2) => globalThis.PlatformLanguage?.htmlText("comms","m_4a4203a7cc18a9",`With ${v2}`,{v2}) ?? `With ${v2}`)(esc(emailPeople(thread.participants)))}</div></div>
               <button type="button" class="fmco-btn" data-co-thread-close><i class="fa-solid fa-xmark"></i></button>
             </div>`;
   }
@@ -2236,20 +2308,28 @@
     const ready = phoneChannel('texts') === 'ready';
     const starting = state.pending.filter((item) => item.channel === 'sms' && isPending(item.thread));
     const fresh = markNew('list:sms', [...starting.map((item) => item.key), ...smsConversations().map((conversation) => clean(conversation.id))]);
+    const conversations = typedItems('sms', smsConversations());
+    const filter = smsConversations().length ? typeFilterHtml('sms', smsConversations()) : '';
+    const compose = ready ? `<button type="button" class="fmco-btn primary" data-co-sms-compose style="justify-content:center"><i class="fa-solid fa-pen"></i>${(globalThis.PlatformLanguage?.htmlText("comms","m_3c10edbba72365","New text") ?? "New text")}</button>` : phoneSetupHtml('texts');
     return `
-      ${String(ready ? `<button type="button" class="fmco-btn primary" data-co-sms-compose style="justify-content:center"><i class="fa-solid fa-pen"></i>${(globalThis.PlatformLanguage?.htmlText("comms","m_3c10edbba72365","New text") ?? "New text")}</button>` : phoneSetupHtml('texts'))}
+      ${String(!filter ? compose : ready ? `<div class="fmco-mail-tools">${compose}${filter}</div>` : `${compose}<div class="fmco-mail-tools">${filter}</div>`)}
       ${String(starting.map((item) => pendingRowHtml(item, state.activeSmsId === item.key, fresh.has(item.key), false)).join(''))}
-      ${String(smsConversations().length || starting.length ? smsConversations().map((conversation) => `
+      ${String(conversations.length || starting.length ? conversations.map((conversation) => `
         <button type="button" class="fmco-thread-row${active && clean(active.id) === clean(conversation.id) ? ' active' : ''}${fresh.has(clean(conversation.id)) ? ' fmco-new' : ''}" data-co-sms-thread="${esc(clean(conversation.id))}">
           <span class="fmco-thread-subject"><span>${esc(recipientNames(conversation.participants))}</span></span>
           <span class="fmco-thread-meta"><span>${((v4,v5) => globalThis.PlatformLanguage?.htmlText("comms","m_2de5206655064d",`${v4} message${v5}`,{v4,v5}) ?? `${v4} message${v5}`)(Number(conversation.message_count || 0),Number(conversation.message_count || 0) === 1 ? '' : 's')}</span><span>${esc(timeLabel(conversation.last_message_at))}</span></span>
         </button>
-      `).join('') : ready ? `<div class="fmco-empty"><i class="fa-solid fa-comment-sms"></i><p>${(globalThis.PlatformLanguage?.htmlText("comms","m_25af8c4f012bc1","No text threads yet.") ?? "No text threads yet.")}</p></div>` : '')}
+      `).join('') : ready ? `<div class="fmco-empty"><i class="fa-solid fa-comment-sms"></i><p>${smsConversations().length ? (globalThis.PlatformLanguage?.htmlText("comms","contacts_type_no_texts","No texts with the contacts shown.") ?? "No texts with the contacts shown.") : (globalThis.PlatformLanguage?.htmlText("comms","m_25af8c4f012bc1","No text threads yet.") ?? "No text threads yet.")}</p></div>` : '')}
     `;
   }
 
   function bindSmsList(scope){
     scope.querySelector('[data-co-sms-compose]')?.addEventListener('click', () => { beginSmsDraft(); render(); });
+    scope.querySelector('[data-contact-type-filter]')?.addEventListener('click', (event) => {
+      const list = event.currentTarget.closest('[data-co-list]');
+      openTypeFilter(event.currentTarget, 'sms', smsConversations, () => { if (list?.isConnected) { list.innerHTML = smsListHtml(); bindSmsList(list); } });
+    });
+    if (ContactTypes() && scope.querySelector('[data-contact-type-filter]')) ContactTypes().refresh(scope, typeOptions('sms', smsConversations()));
     scope.querySelectorAll('[data-co-setup]').forEach((button) => {
       button.addEventListener('click', () => { void setUpChannel(button.dataset.coSetup, button); });
     });
@@ -2778,6 +2858,7 @@
     state.callsHandle?.destroy();state.callsHandle=null;
     state.view = 'overview';
     state.overview = null;
+    state.contactTypes = { key:'', kinds:null, records:new Map() };
     state.emailThreads = [];
     state.emailThread = null;
     state.emailComposeOpen = false;

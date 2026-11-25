@@ -1394,7 +1394,12 @@
     "m_6d11754e227adb": "What can we help you with?",
     "m_e84d1166828e15": "Show emails with",
     "m_ee089efa867b5d": "Supplier",
-    "m_5d8878de2a3bda": "An email with a supplier, not the customer"
+    "m_5d8878de2a3bda": "An email with a supplier, not the customer",
+    "contacts_type_no_email": "No emails with the contacts shown.",
+    "contacts_type_no_texts": "No texts with the contacts shown.",
+    "contacts_type_filter_email": "Show emails with",
+    "contacts_type_filter_texts": "Show texts with",
+    "contacts_type_filter_calls": "Show calls with"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -1550,7 +1555,27 @@
     "m_bf18bbe92ba310": "More actions",
     "m_ea57e48c6efe7a": "Add employer",
     "m_37d730ce887bee": "Add spouse",
-    "m_1435886b385a13": "Upload PDFs or files for this contact."
+    "m_1435886b385a13": "Upload PDFs or files for this contact.",
+    "contacts_type_lead": "Leads",
+    "contacts_type_customer": "Customers",
+    "contacts_type_supplier": "Suppliers",
+    "contacts_type_other": "Other",
+    "contacts_type_filter_all": "All",
+    "contacts_type_filter_some": {
+      "message": "{count} types",
+      "format": "icu"
+    },
+    "contacts_type_filter_nothing": "None",
+    "contacts_type_filter_title": "Show contacts",
+    "contacts_type_filter_none": "Hide all",
+    "contacts_type_filter_show_all": "Show all",
+    "contacts_type_filter_empty": "Nothing here yet.",
+    "contacts_type_filter_fewer": "Fewer types",
+    "contacts_type_filter_more": {
+      "message": "More types ({count})",
+      "format": "icu"
+    },
+    "contacts_type_filter_none_yet": "No contacts yet."
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -6976,7 +7001,11 @@
     "upload_failed_body": "It could not be uploaded. Try again.",
     "m_b23b8e8dca2a84": "Get more storage",
     "m_ee80681fe02186": "Ask a billing administrator to add storage in Settings › Billing › Storage.",
-    "m_d7b96319be99d8": "Could not load storage plans."
+    "m_d7b96319be99d8": "Could not load storage plans.",
+    "feed_audience_company": "Company activity",
+    "feed_audience_find": "Find a department",
+    "feed_audience_mine": "Only my departments",
+    "feed_audience_title": "Activity from"
   },
   "project-map": {
     "m_85092cc71d4661": "Shrink",
@@ -7735,7 +7764,8 @@
     "m_125c945f2583c5": {
       "message": "{v0} Delivery",
       "format": "icu"
-    }
+    },
+    "m_ec09e8718c9fed": "Could not save this schedule change."
   },
   "projects": {
     "m_f6128467e18fe0": "Note:",
@@ -21390,7 +21420,8 @@
     "app_commit_not_found": "That point in the app's history does not exist.",
     "app_commit_empty": "A save needs at least one file.",
     "app_head_moved": "The app changed since you read it. Read the files again and reapply your change.",
-    "publication_app_grant_required": "A custom app request needs its app grant."
+    "publication_app_grant_required": "A custom app request needs its app grant.",
+    "document_recipient_required": "Name who gets this document: it is never sent to the customer's portal."
   },
   "notifications": {
     "document_greeting": {

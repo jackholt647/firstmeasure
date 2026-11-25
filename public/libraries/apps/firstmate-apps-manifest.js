@@ -122,7 +122,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261118-fm546-call-default'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261118-fm545-preferences'), versionedBundle('contacts/app.js', '20261118-fm546-call-default')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261118-fm546-call-default'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261118-fm545-preferences'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261125-gp233-contact-types')]
     },
     {
       id: 'portal.photos_feed',
@@ -357,7 +357,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261119-gp81-center-cache'), versionedBundle('comms/phone-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/calling-runtime.js', '20261123-gp155-call-tray'), versionedBundle('comms/phone-modal.js', '20261119-gp64-loading'), versionedBundle('comms/workspace.js', '20261123-gp155-call-tray'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261125-gp231-who-filter')]
+      bundles: [versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261119-gp81-center-cache'), versionedBundle('comms/phone-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/calling-runtime.js', '20261123-gp155-call-tray'), versionedBundle('comms/phone-modal.js', '20261119-gp64-loading'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('comms/workspace.js', '20261125-gp233-contact-types'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261125-gp233-contact-types')]
     },
     {
       id: 'project.measurements',
@@ -568,7 +568,7 @@
         versionedBundle('comms/communications-ui.js', '20261119-gp81-center-cache'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('comms/phone-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/calling-runtime.js', '20261123-gp155-call-tray'), versionedBundle('comms/phone-modal.js', '20261119-gp64-loading'),
-        versionedBundle('comms/workspace.js', '20261123-gp155-call-tray'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
+        versionedBundle('comms/workspace.js', '20261125-gp233-contact-types'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
         versionedBundle('chat/app.js', '20261120-gp113')
       ]
     },

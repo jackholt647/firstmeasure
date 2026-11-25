@@ -1,0 +1,133 @@
+{
+  "kind": "guided_experience",
+  "id": "contacts.tab_tutorial",
+  "revision": 1,
+  "sha256": "bbce8290d9493e43ddad820cacc78161b0cbb583a005111f1dc2129c5c1004a5",
+  "title": "Contacts tour",
+  "updated_at": "2026-11-25T05:16:04.995Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "id": "contacts.tab_tutorial",
+    "version": 1,
+    "kind": "overlay",
+    "scope": "person",
+    "salt": "2026-11",
+    "title": {
+      "key": "gx_ct_tour_title",
+      "text": "Contacts tour"
+    },
+    "tab": "portal.contacts",
+    "eligibility": {
+      "capabilities": [
+        "platform.contacts"
+      ],
+      "permissions": []
+    },
+    "triggers": [
+      {
+        "kind": "tab_opened",
+        "tab": "portal.contacts",
+        "once": true,
+        "delay_ms": 0
+      }
+    ],
+    "variants": [
+      {
+        "id": "tour",
+        "weight": 1,
+        "content": {}
+      }
+    ],
+    "requires": [],
+    "steps": [
+      {
+        "id": "intro",
+        "title": {
+          "key": "gx_ct_intro_title",
+          "text": "Everyone is a contact"
+        },
+        "body": {
+          "key": "gx_ct_intro_body",
+          "text": "Customers, leads, suppliers and anyone else you work with are all contacts, kept in this one list."
+        },
+        "targets": [],
+        "placement": "center",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "kinds",
+        "title": {
+          "key": "gx_ct_kinds_title",
+          "text": "Show the kinds you want"
+        },
+        "body": {
+          "key": "gx_ct_kinds_body",
+          "text": "Leads have an open sale, customers have work with you and suppliers come from Materials. Your contact tags add kinds of their own."
+        },
+        "targets": [
+          "[data-contact-type-filter=\"contacts\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "counts",
+        "title": {
+          "key": "gx_ct_counts_title",
+          "text": "Untick to hide"
+        },
+        "body": {
+          "key": "gx_ct_counts_body",
+          "text": "Each kind shows how many you have. Untick one to hide it; kinds with none are under More types."
+        },
+        "targets": [
+          "[data-contact-type-filter=\"contacts\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "import",
+        "title": {
+          "key": "gx_ct_import_title",
+          "text": "Bring contacts in"
+        },
+        "body": {
+          "key": "gx_ct_import_body",
+          "text": "Import contacts from a file. Contacts you add to projects show up here by themselves."
+        },
+        "targets": [
+          "[data-ct-open-import]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "outro",
+        "title": {
+          "key": "gx_ct_outro_title",
+          "text": "That’s it"
+        },
+        "body": {
+          "key": "gx_ct_outro_body",
+          "text": "Open anyone to see their details and projects. To see this again, ask “Show me the contacts tutorial again”."
+        },
+        "targets": [],
+        "placement": "center",
+        "advance": "next",
+        "wait_ms": 1500
+      }
+    ],
+    "completion": {
+      "screen": "none",
+      "say": [],
+      "then": []
+    },
+    "replayable": true,
+    "reveal": []
+  }
+}
