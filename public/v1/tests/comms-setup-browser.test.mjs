@@ -530,3 +530,43 @@ test('Communications setup: phones already set up, email next or skip it',async(
     assert.deepEqual(draft.errors,[]);
   }finally{await browser.close();}
 });
+
+// GP-252: reopened on the texting plan page (a reload, a live redraw: ctx.place), the plans load first, so a phone shows
+// them with Add this plan, not an empty page that says to ask whoever manages billing; with none for sale, the done page.
+test('Communications setup: reopened on the texting plan page, the plans load first',async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const open=async(selling)=>{
+    const page=await browser.newPage({viewport:{width:433,height:870}}),errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.route('https://comms-setup.test/**',async route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname.startsWith('/libraries/'))return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../..'+url.pathname,import.meta.url),'utf8')});
+      return route.fulfill({contentType:'text/html',body:'<div class="gxs"><main id="step"></main></div>'});
+    });
+    await page.goto('https://comms-setup.test/');
+    await page.evaluate(async(selling)=>{
+      window.__APP={userOrgId:'org-test'};window.calls=[];
+      const status={phone:{texts:true,calls:true,numbers:['+12025550100'],registration:'approved'},email:{on:true,address:'acme@mail.test'},done:{phone:true,email:true}};
+      window.PlatformAPI={baseUrl:()=>'/v1/platform',publication:{invoke:async()=>({value:structuredClone(status)})},
+        request:async()=>({can_manage:true,payment_details:{},subscriptions:[],prices:selling?[{id:'sms-basic',product_id:'sms',plan_key:'basic',version:1,published:true,capability_key:'comms.sms',name:'SMS Basic',description:'1,000 texts',monthly_cents:3000,currency:'USD'}]:[]})};
+      window.FirstMatePlatformBilling={isEnabled:()=>true,review:async options=>{calls.push(options);return false;}};
+      window.DomainsAPI={config:async()=>({configured:false})};
+      const module=await import('/libraries/guided-experiences/comms-setup.js');
+      module.mount(document.querySelector('#step'),{options:{},orgId:'org-test',place:{keep(){},restored:{page:'billing'}},L:(key,fallback)=>fallback,esc:value=>String(value??''),change(){},setTitle(){},complete:async()=>{}});
+    },selling);
+    return {page,errors};
+  };
+  try{
+    const {page,errors}=await open(true);
+    await page.getByText('SMS Basic').waitFor();
+    assert.equal(await page.getByText('Ask whoever manages billing to add a texting plan.').count(),0);
+    await page.getByRole('button',{name:'Add this plan'}).click();
+    assert.deepEqual(await page.evaluate(()=>calls),[{orgId:'org-test',priceId:'sms-basic'}]);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+    const none=await open(false);
+    await none.page.getByRole('button',{name:'Go to Communications'}).waitFor();
+    assert.equal(await none.page.locator('.gxc-plans').count(),0);
+    assert.deepEqual(none.errors,[]);
+  }finally{await browser.close();}
+});
