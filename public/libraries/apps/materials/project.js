@@ -1211,7 +1211,7 @@
       .mt-email-caret{flex:none;margin-left:auto;width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:#667085;cursor:pointer}.mt-email-caret:hover{background:#f2f4f7;color:#101828}.mt-email-caret i{transition:transform .15s ease}.mt-email-head.collapsed .mt-email-caret i{transform:rotate(-90deg)}
       .mt-email-file{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border:1px solid #e4e7ec;border-radius:999px;background:#f9fafb;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mt-email-file i{color:#d92d20}.mt-email-none{flex:0 1 auto;font-size:12px;color:#98a2b3}
       .mt-email-switches{flex:none;margin-left:auto;display:flex;align-items:center;gap:14px}.mt-switch{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:#344054;cursor:pointer;user-select:none}.mt-switch input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.mt-switch-track{position:relative;flex:none;width:30px;height:18px;border-radius:999px;background:#d0d5dd;transition:background .15s ease}.mt-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.2);transition:transform .15s ease}.mt-switch input:checked+.mt-switch-track{background:var(--primary,#d93025)}.mt-switch input:checked+.mt-switch-track::after{transform:translateX(12px)}.mt-switch input:focus-visible+.mt-switch-track{box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.2)}
-      .mt-email-message{flex:1 1 auto;min-height:0;overflow:auto;padding:12px 14px;font-size:12px;line-height:1.5;color:#344054}.mt-email-message>p:first-child{margin-top:0}.mt-email-chip-sent{color:#067647}
+      .mt-email-message{flex:1 1 auto;min-height:0;overflow:auto;padding:12px 14px;font-size:12px;line-height:1.5;color:#344054}
       .mt-order-send{justify-content:flex-end;align-items:center}.mt-order-send .mt-btn{min-height:34px;padding:0 14px}.mt-order-send .mt-btn.primary{box-shadow:none}.mt-order-send .mt-btn.primary:hover:not(:disabled){box-shadow:0 4px 12px rgba(var(--primary-rgb,217,48,37),.2)}
       .mt-setup-wrap{position:relative;display:inline-flex;min-width:0}.mt-order-tile-supplier>.mt-setup-wrap{flex:1 1 0}.mt-order-tile-supplier>.mt-setup-wrap>button[data-mt-order-supplier]{width:100%}
       .mt-setup-pill,.mt-order-tile-supplier .mt-setup-pill{position:absolute;top:-9px;right:-8px;z-index:1;flex:none;width:auto;height:auto;display:inline-block;border:1px solid #f2ca72;border-radius:20px;background:#fff0cb;color:#794c00;padding:0 5px;font:inherit;font-size:9px;font-weight:700;line-height:14px;white-space:nowrap;box-shadow:0 1px 2px rgba(16,24,40,.12);cursor:pointer}.mt-setup-pill:hover,.mt-order-tile-supplier .mt-setup-pill:hover{background:#ffe6a8}
@@ -1228,6 +1228,19 @@
       .mt-shop-item{min-height:36px;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:4px 8px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;transition:border-color .2s,background .25s}.mt-shop-item.done{background:#fbfefc}.mt-shop-item.pending{opacity:.6}
       .mt-shop-check{width:18px;height:18px;flex:none;border:2px solid #d0d5dd;border-radius:5px;background:#fff;display:grid;place-items:center;color:#fff;font-size:8px;cursor:pointer;padding:0;transition:background .18s,border-color .18s,transform .12s}.mt-shop-check:active{transform:scale(.88)}.mt-shop-check:disabled{cursor:default}.mt-shop-check i{opacity:0;transform:scale(.4);transition:opacity .15s,transform .22s cubic-bezier(.34,1.56,.64,1)}.mt-shop-item.done .mt-shop-check{background:#12b76a;border-color:#12b76a}.mt-shop-item.done .mt-shop-check i{opacity:1;transform:scale(1)}
       .mt-shop-thumb{width:28px;height:28px;flex:none;border-radius:6px;background:#f2f4f7 center/cover no-repeat;display:grid;place-items:center;color:#98a2b3;font-size:11px}.mt-shop-copy{min-width:0;flex:1;display:flex;flex-direction:column}.mt-shop-copy strong{font-size:12px;font-weight:700;line-height:1.25;color:#101828}.mt-shop-copy small{margin-top:1px;color:#667085;font-size:11px;line-height:1.3;overflow-wrap:anywhere}.mt-shop-item.done .mt-shop-copy strong{color:#98a2b3;text-decoration:line-through}.mt-shop-qty{flex:none;padding-left:6px;color:#344054;font-size:12px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}.mt-shop-item.done .mt-shop-qty{color:#98a2b3}
+      /* GP-244: the order window was too dense. Rows get room, a list's quantities line up in one column, a supplier
+         without an order email takes one in To, the attached purchase order opens its tab, and the shopping list's note is a tooltip. */
+      .mt-order-tile-items{padding:4px 10px 8px}.mt-order-tile-items li{align-items:baseline;padding:6px 0;font-size:12px;line-height:1.35}.mt-order-tile-items span{flex:1 1 auto}.mt-order-tile-items em{min-width:52px;text-align:right}.mt-order-tile-items li.missing{margin:2px 0;border-bottom-color:transparent;border-radius:6px;padding-left:7px;padding-right:7px}
+      .mt-order-tile>footer{gap:8px;padding:10px 10px 11px}.mt-order-tile-when input{height:30px;font-size:12px}.mt-order-tile-supplier button{height:32px;font-size:12px}
+      .mt-order-supplier-portal .mt-labor-option{padding:8px 10px;gap:10px}.mt-order-supplier-portal .mt-labor-option>span{flex:1 1 auto}
+      .mt-email-row{min-height:46px;gap:12px;padding:6px 16px}.mt-email-label{width:68px}.mt-email-message{padding:18px 20px;font-size:13px;line-height:1.6}
+      .mt-email-add{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;max-width:420px}.mt-email-add input{flex:1 1 auto;min-width:0;height:30px;box-sizing:border-box;border:1px solid #fda29b;border-radius:7px;padding:0 9px;background:#fff;font:inherit;font-size:13px;color:#101828}.mt-email-add input:focus{outline:none;border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
+      .mt-email-add-save{flex:none;height:30px;padding:0 12px;border:1px solid var(--primary,#d93025);border-radius:7px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:12px;font-weight:600;cursor:pointer}.mt-email-add-save:disabled{opacity:.6;cursor:default}
+      .mt-email-file{padding-right:3px}.mt-email-file>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.mt-email-file-edit{flex:none;width:22px;height:22px;display:grid;place-items:center;padding:0;border:0;border-radius:999px;background:transparent;color:#667085;font-size:10px;cursor:pointer}.mt-email-file-edit:hover,.mt-email-file-edit:focus-visible{background:#eaecf0;color:#101828;outline:none}.mt-email-file .mt-email-file-edit i{color:inherit}
+      .mt-order-supplier-top{display:flex;align-items:center;gap:6px}.mt-order-supplier-top .mt-order-supplier-search{flex:1 1 auto;min-width:0}.mt-order-supplier-more{position:relative;flex:none}.mt-order-supplier-dots{width:30px;height:30px;display:grid;place-items:center;padding:0;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#475467;cursor:pointer}.mt-order-supplier-dots:hover,.mt-order-supplier-dots[aria-expanded=true]{background:#f2f4f7;color:#101828}
+      .mt-order-supplier-more-menu{position:absolute;z-index:2;top:calc(100% + 4px);right:0;min-width:180px;padding:4px;border:1px solid #e4e7ec;border-radius:9px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.16)}.mt-order-supplier-more-menu[hidden]{display:none}.mt-order-supplier-more-menu button{width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:#101828;font:inherit;font-size:12px;font-weight:600;text-align:left;cursor:pointer}.mt-order-supplier-more-menu button:hover,.mt-order-supplier-more-menu button:focus-visible{background:#f2f4f7;outline:none}.mt-order-supplier-more-menu i{width:14px;color:#667085}
+      .mt-shop-note{margin-left:6px;color:#98a2b3;font-size:11px;cursor:help}.mt-shop-note.mt-shop-saved{color:#12b76a}
+      .mt-shop-card{padding:18px}.mt-shop-actions{margin-top:12px;padding-top:10px}.mt-shop-items{gap:6px;margin-top:10px}.mt-shop-item{min-height:44px;gap:11px;padding:7px 10px}.mt-shop-heading{margin:12px 2px 4px}.mt-email-message>p:first-child{margin-top:0}.mt-email-chip-sent{color:#067647}
       @media (max-width:900px){.mt-po-layout,.mt-shop-panel{grid-template-columns:1fr;overflow:auto}.mt-po-preview{min-height:420px}.mt-supplier-cards{overflow:visible}}
       .mt-autofill strong{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}.mt-autofill em{flex:none;font-style:normal;font-size:10px;color:#98a2b3;white-space:nowrap}.mt-autofill span{flex:none;min-width:84px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums;color:#344054;white-space:nowrap}
       /* Phones: the Operations tab is its lists, a carousel (syncPhoneLists); there is no rail and no set of tabs. */
@@ -5771,7 +5784,9 @@
     portal.setAttribute('role', 'dialog');
     portal.setAttribute('aria-label', 'Choose a supplier');
     const current = orderSupplierChoice(list);
-    portal.innerHTML = `<input type="search" class="mt-order-supplier-search" placeholder="Search suppliers and locations" aria-label="Search suppliers and locations"><label class="mt-order-supplier-option"><input type="checkbox" data-supplier-partial ${menu.showPartial ? 'checked' : ''}> Show suppliers that don't carry every item</label><div class="mt-labor-options" data-supplier-rows></div><div class="mt-order-supplier-other"><input type="email" placeholder="Or send to another email address" aria-label="Another email address" value="${escapeHtml(current.target ? '' : current.email)}"><button type="button" data-supplier-custom>Use</button></div>`;
+    // GP-244: the ⋯ beside the search opens Manage suppliers (Operations settings › Suppliers) for whoever may change them.
+    const manage = canOpenSupplierSettings() ? '<span class="mt-order-supplier-more"><button type="button" class="mt-order-supplier-dots" data-supplier-more aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More"><i class="fas fa-ellipsis" aria-hidden="true"></i></button><span class="mt-order-supplier-more-menu" role="menu" hidden><button type="button" role="menuitem" data-supplier-manage><i class="fas fa-truck" aria-hidden="true"></i> Manage suppliers</button></span></span>' : '';
+    portal.innerHTML = `<div class="mt-order-supplier-top"><input type="search" class="mt-order-supplier-search" placeholder="Search suppliers and locations" aria-label="Search suppliers and locations">${manage}</div><label class="mt-order-supplier-option"><input type="checkbox" data-supplier-partial ${menu.showPartial ? 'checked' : ''}> Show suppliers that don't carry every item</label><div class="mt-labor-options" data-supplier-rows></div><div class="mt-order-supplier-other"><input type="email" placeholder="Or send to another email address" aria-label="Another email address" value="${escapeHtml(current.target ? '' : current.email)}"><button type="button" data-supplier-custom>Use</button></div>`;
     const draw = () => {
       const needle = menu.search.toLowerCase();
       const quoted = supplierTargets().filter((target) => !needle || target.name.toLowerCase().includes(needle)).map((target) => ({ target, quote: supplierQuote(target, lists, current.delivery) }));
@@ -5788,6 +5803,13 @@
     portal.querySelector('.mt-order-supplier-search').addEventListener('input', (event) => { menu.search = event.target.value; draw(); });
     portal.querySelector('[data-supplier-partial]').addEventListener('change', (event) => { menu.showPartial = event.target.checked; draw(); });
     portal.querySelector('[data-supplier-custom]').addEventListener('click', () => { const email = cleanText(portal.querySelector('.mt-order-supplier-other input').value); if (email) apply({ supplier_email: email, supplier_key: '' }); });
+    portal.querySelector('[data-supplier-more]')?.addEventListener('click', (event) => {
+      const menuNode = portal.querySelector('.mt-order-supplier-more-menu');
+      menuNode.hidden = !menuNode.hidden;
+      event.currentTarget.setAttribute('aria-expanded', String(!menuNode.hidden));
+      if (!menuNode.hidden) menuNode.querySelector('button')?.focus();
+    });
+    portal.querySelector('[data-supplier-manage]')?.addEventListener('click', () => openSupplierSettingsFromOrder(dialog));
     dialog.appendChild(portal);
     const rect = trigger.getBoundingClientRect();
     const width = portal.offsetWidth || 340;
@@ -5824,6 +5846,20 @@
     try { await guides.play('comms.setup', { replay: true }); } catch (_) { /* the setup reports its own errors */ }
     finally { windows.forEach((win) => { win.__fmCommsSetupStart = ''; }); }
     rerenderOrderDialog(button);
+  }
+  // Operations settings › Suppliers (the gear on this tab), not Settings: allowed with manage_company_settings and the price book.
+  function canOpenSupplierSettings(){
+    try { return !!window.FirstMateMaterialsSettings?.sections?.(materialsSettingsOptions())?.includes?.('suppliers'); } catch (_) { return false; }
+  }
+  // The order window is a modal dialog, which nothing can draw above, so it steps aside while the settings are open and
+  // comes back as it was, with the suppliers read again, when they close.
+  function openSupplierSettingsFromOrder(dialog){
+    closeOrderSupplierMenu();
+    captureOrderDraft(dialog);
+    const button = materialRoot()?.querySelector?.('[data-mt-materials-settings]');
+    dialog?.close?.();
+    const opened = window.FirstMateMaterialsSettings?.open?.({ ...materialsSettingsOptions(), section: 'suppliers', originRect: button?.getBoundingClientRect?.(), onClose: () => { void loadSuppliers(true).then(() => { state.orderDraftFresh = true; syncOrderDialog(true); }); } });
+    if (!opened) { state.orderDraftFresh = true; syncOrderDialog(true); }
   }
   // The Setup tag on Choose supplier, when the organization has no suppliers yet: the supplier setup
   // (guided experience operations.suppliers.setup) in its own full-width window above this one.
@@ -6263,16 +6299,48 @@
   function orderSwitch(part, label, on, hint){
     return `<label class="mt-switch" title="${escapeHtml(hint)}"><input type="checkbox" role="switch" data-mt-email-part="${part}" ${on ? 'checked' : ''}><span class="mt-switch-track" aria-hidden="true"></span><span>${escapeHtml(label)}</span></label>`;
   }
+  // GP-244: a supplier or location with no order email takes one here. It is saved to the supplier (or the location)
+  // in Settings, Price Book, Suppliers, so every later order has it; someone who cannot change suppliers is told who can.
+  function canManageSuppliers(){
+    const permissions = window.Portal?.currentUser?.permissions || {};
+    return permissions.manage_company_settings === true || (permissions['*'] === true && permissions.manage_company_settings !== false);
+  }
+  function renderMissingOrderEmail(target){
+    if (!canManageSuppliers() || !window.MaterialsAPI?.suppliers?.save) return '<em class="missing" title="Ask someone who manages company settings to add it under Settings, Price Book, Suppliers.">no order email on file</em>';
+    const whose = target.location ? `${cleanText(target.supplier.name)} · ${cleanText(target.location.name)}` : cleanText(target.supplier.name);
+    return `<span class="mt-email-add"><input type="email" data-mt-supplier-email="${escapeHtml(target.key)}" placeholder="Add their order email" aria-label="Order email for ${escapeHtml(whose)}" autocomplete="off" spellcheck="false"><button type="button" class="mt-email-add-save" data-mt-supplier-email-save="${escapeHtml(target.key)}" title="${escapeHtml(`Save it to ${whose} in Settings, Price Book, Suppliers, for every order`)}">Save</button></span>`;
+  }
+  async function saveSupplierOrderEmail(key, email){
+    const target = supplierTargets().find((entry) => entry.key === key);
+    const api = window.MaterialsAPI?.suppliers;
+    if (!target || !api) return false;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Check the email address', email ? `${email} is not an email address.` : 'Type the supplier\'s order email.', false); return false; }
+    try {
+      if (target.location) {
+        const result = await api.saveLocation(orgId(), target.supplier.id, target.location.id, { name: cleanText(target.location.name) || 'Location', order_email: email, expected_revision: target.location.revision });
+        Object.assign(target.location, result?.location || { order_email: email });
+      } else {
+        const result = await api.save(orgId(), target.supplier.id, { name: cleanText(target.supplier.name), order_email: email, expected_revision: target.supplier.revision });
+        if (result?.supplier) Object.assign(target.supplier, result.supplier); else target.supplier.order_email = email;
+      }
+      showToast('Order email saved', `${target.name} orders now go to ${email}.`, true);
+      return true;
+    } catch (error) {
+      showToast('Could not save the order email', error?.status === 403 ? 'Ask someone who manages company settings to add it under Settings, Price Book, Suppliers.' : error?.status === 409 ? 'Someone changed this supplier meanwhile. Try again.' : error?.message || 'Please try again.', false);
+      if (error?.status === 409) void loadSuppliers(true).then(() => syncOrderDialog(true));
+      return false;
+    }
+  }
   function renderOrderEmail(group){
     const options = orderEmailOptions(group);
     const ordered = group.lists.every((list) => materialListOrdered(list));
     const collapsed = !!state.orderEmailHeadCollapsed;
     const subject = orderRequestSubject(group.lists);
     const to = group.choice.target
-      ? `<span class="mt-email-to">${supplierMark(group.choice.target.supplier)}<strong>${escapeHtml(orderGroupName(group))}</strong>${group.choice.email ? `<em>${escapeHtml(group.choice.email)}</em>` : '<em class="missing">no order email on file</em>'}</span>`
+      ? `<span class="mt-email-to">${supplierMark(group.choice.target.supplier)}<strong>${escapeHtml(orderGroupName(group))}</strong>${group.choice.email ? `<em>${escapeHtml(group.choice.email)}</em>` : renderMissingOrderEmail(group.choice.target)}</span>`
       : `<input type="email" class="mt-email-to-input" data-mt-order-to value="${escapeHtml(group.choice.email)}" placeholder="Supplier's email address" aria-label="Send the order to" autocomplete="off" ${ordered ? 'disabled' : ''}>`;
     const attached = options.attach
-      ? `<span class="mt-email-file"><i class="fas fa-file-pdf" aria-hidden="true"></i> ${escapeHtml(options.poNumber ? `Purchase order ${options.poNumber}` : 'Purchase order (numbered when sent)')}</span>`
+      ? `<span class="mt-email-file"><i class="fas fa-file-pdf" aria-hidden="true"></i><span>${escapeHtml(options.poNumber ? `Purchase order ${options.poNumber}` : 'Purchase order (numbered when sent)')}</span><button type="button" class="mt-email-file-edit" data-mt-edit-po="${escapeHtml(orderGroupKey(group))}" title="Edit the purchase order" aria-label="Edit the purchase order"><i class="fas fa-pen" aria-hidden="true"></i></button></span>`
       : '<span class="mt-email-none">Nothing attached</span>';
     const switches = `<span class="mt-email-switches" role="group" aria-label="What the email carries">${orderSwitch('attach', 'PDF', options.attach, 'Attach the purchase order as a PDF')}${orderSwitch('table', 'Table in email', options.table, 'Put the items in a table in the email itself')}</span>`;
     const head = `<div class="mt-email-head${collapsed ? ' collapsed' : ''}"><div class="mt-email-row"><span class="mt-email-label">To</span>${to}${collapsed ? `<span class="mt-email-peek" title="${escapeHtml(subject)}">${escapeHtml(subject)}</span>` : ''}${ordered ? '<span class="mt-email-ordered"><i class="fas fa-circle-check" aria-hidden="true"></i> Ordered</span>' : ''}<button type="button" class="mt-email-caret" data-mt-email-collapse aria-expanded="${!collapsed}" title="${collapsed ? 'Show the subject and attachments' : 'Hide the subject and attachments'}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>${collapsed ? '' : `<div class="mt-email-row"><span class="mt-email-label">Subject</span><strong class="mt-email-subject">${escapeHtml(subject)}</strong></div><div class="mt-email-row"><span class="mt-email-label">Attached</span>${attached}${switches}</div>`}</div>`;
@@ -6331,8 +6399,10 @@
     const linkMenu = `<label class="mt-po-field"><span>They can</span><select data-mt-shop-permission><option value="check" ${shopping.permission !== 'view' ? 'selected' : ''}>Check items off</option><option value="view" ${shopping.permission === 'view' ? 'selected' : ''}>Only view the list</option></select></label><div class="mt-shop-fields"><label class="mt-po-field"><span>Name</span><input data-mt-shop-recipient="name" value="${escapeHtml(recipient.name || '')}" autocomplete="off"></label><label class="mt-po-field"><span>Email</span><input type="email" data-mt-shop-recipient="email" value="${escapeHtml(recipient.email || '')}" autocomplete="off"></label><label class="mt-po-field"><span>Mobile</span><input type="tel" data-mt-shop-recipient="phone" value="${escapeHtml(recipient.phone || '')}" autocomplete="off"></label></div><div class="mt-shop-share-actions"><button type="button" class="mt-btn" data-mt-shop-copy><i class="fas fa-link" aria-hidden="true"></i> Copy link</button><button type="button" class="mt-btn primary" data-mt-shop-send><i class="fas fa-paper-plane" aria-hidden="true"></i> Send</button></div>${link}`;
     const menu = (id, icon, label, body, on = false) => `<span class="mt-shop-menu"><button type="button" class="mt-shop-config${on ? ' on' : ''}${shopping.menu === id ? ' open' : ''}" data-mt-shop-menu="${id}" aria-expanded="${shopping.menu === id}"><i class="fas ${icon}" aria-hidden="true"></i> ${escapeHtml(label)} <i class="fas fa-chevron-down" aria-hidden="true"></i></button><div class="mt-shop-pop${shopping.menu === id ? ' open' : ''}" data-mt-shop-pop="${id}">${body}</div></span>`;
     const actions = `<div class="mt-shop-actions">${menu('who', 'fa-user-group', `Picked up by: ${whoLabel}`, who)}${menu('link', 'fa-link', shopping.link ? 'Link shared' : 'Share a link', linkMenu, !!shopping.link)}<span class="mt-shop-tools">${shopping.checklist ? '<button type="button" class="mt-shop-icon-btn" data-mt-shop-refresh title="Refresh: see what has been picked up" aria-label="Refresh"><i class="fas fa-rotate" aria-hidden="true"></i></button>' : ''}<span class="mt-shop-count" data-mt-shop-count>${done}/${total}</span></span></div>`;
+    // GP-244: where the list is saved is a tooltip on the date line, not a sentence always on show.
     const saved = shopping.checklist ? 'Saved in Checklists' : 'Saved to Checklists when you tick, assign, share or download it';
-    return `<div class="mt-shop-panel"><section class="mt-shop-card"><div class="mt-shop-head"><span class="mt-shop-icon" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span><div class="mt-shop-title"><strong>${escapeHtml(cleanText(shopping.checklist?.title) || `Pickup for ${place}`)}</strong><span>${escapeHtml(`${orderDateLabel()} · ${saved}`)}</span></div></div>${actions}<div class="mt-shop-items">${items}</div></section></div>`;
+    const savedMark = `<i class="fas ${shopping.checklist ? 'fa-circle-check mt-shop-saved' : 'fa-circle-info'} mt-shop-note" title="${escapeHtml(saved)}" aria-label="${escapeHtml(saved)}"></i>`;
+    return `<div class="mt-shop-panel"><section class="mt-shop-card"><div class="mt-shop-head"><span class="mt-shop-icon" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span><div class="mt-shop-title"><strong>${escapeHtml(cleanText(shopping.checklist?.title) || `Pickup for ${place}`)}</strong><span>${escapeHtml(orderDateLabel())}${savedMark}</span></div></div>${actions}<div class="mt-shop-items">${items}</div></section></div>`;
   }
 
   function renderOrderDialog(){
@@ -6679,6 +6749,26 @@
       state.orderDraftFresh = true;
       syncOrderDialog(true);
     });
+    root.querySelectorAll('[data-mt-supplier-email-save]').forEach((button) => button.addEventListener('click', async (event) => {
+      event.preventDefault();
+      const input = button.parentElement?.querySelector('[data-mt-supplier-email]');
+      if (button.disabled) return;
+      button.disabled = true;
+      const saved = await saveSupplierOrderEmail(button.dataset.mtSupplierEmailSave, cleanText(input?.value));
+      button.disabled = false;
+      if (saved) rerenderOrderDialog(button); else input?.focus?.();
+    }));
+    root.querySelectorAll('[data-mt-supplier-email]').forEach((input) => input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      input.parentElement?.querySelector('[data-mt-supplier-email-save]')?.click();
+    }));
+    root.querySelectorAll('[data-mt-edit-po]').forEach((button) => button.addEventListener('click', (event) => {
+      event.preventDefault();
+      state.orderPoKey = button.dataset.mtEditPo;
+      state.orderTab = 'po';
+      rerenderOrderDialog(button);
+    }));
     root.querySelector('[data-mt-email-setup]')?.addEventListener('click', (event) => { event.preventDefault(); void openOrderEmailSetup(event.currentTarget); });
     root.querySelectorAll('[data-mt-supplier-setup]').forEach((button) => button.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); void openSupplierSetup(button); }));
     root.querySelectorAll('[data-mt-copy-order]').forEach((button) => button.addEventListener('click', (event) => {
