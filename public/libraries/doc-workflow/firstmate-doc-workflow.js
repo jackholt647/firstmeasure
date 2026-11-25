@@ -2622,9 +2622,9 @@
           </div>`;
       };
       const switchHtml = (key, title, note, off = false) => `
-        <button type="button" class="fmdw-set-switch" role="switch" data-fmdw-view="${key}" aria-checked="${view[key] && !off}" ${off ? 'disabled' : ''}>
+        <button type="button" class="fmdw-set-switch" role="switch" data-fmdw-view="${key}" aria-checked="${view[key] && !off}" title="${esc(note)}" ${off ? 'disabled' : ''}>
           <span class="fmdw-toggle ${view[key] && !off ? 'on' : ''}"><i></i></span>
-          <span class="fmdw-set-copy"><strong>${esc(title)}</strong><small>${esc(note)}</small></span>
+          <span class="fmdw-set-copy"><strong>${esc(title)}</strong><i class="fas fa-circle-info fmdw-mod-info" aria-hidden="true"></i></span>
         </button>`;
       const showHtml = () => `
         ${switchHtml('prices', 'Show prices', 'Unit prices, amounts and the total.')}
@@ -5649,15 +5649,15 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
 .fmdw-set-col{display:flex;flex-direction:column;gap:10px;min-width:0}
 .fmdw-set-show{border-left:1px solid #f0f2f7;padding-left:16px;gap:4px}
 .fmdw-set-col h4{margin:0 0 2px;font-size:11px;font-weight:1000;color:#344054;display:flex;align-items:center}
-.fmdw-set-switch{display:flex;align-items:flex-start;gap:10px;width:100%;border:0;border-radius:9px;background:transparent;padding:7px 6px;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.fmdw-set-switch{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:9px;background:transparent;padding:7px 6px;font:inherit;text-align:left;color:inherit;cursor:pointer}
 .fmdw-set-switch:hover,.fmdw-set-switch:focus-visible{background:#f6f7fb;outline:0}
 .fmdw-set-switch:disabled{cursor:default;opacity:.45;background:transparent}
-.fmdw-set-switch .fmdw-toggle{width:32px;height:19px;margin-top:1px}
+.fmdw-set-switch .fmdw-toggle{width:32px;height:19px}
 .fmdw-set-switch .fmdw-toggle i{width:14px;height:14px;top:2.5px;left:3px}
 .fmdw-set-switch .fmdw-toggle.on i{left:15px}
-.fmdw-set-copy{display:flex;flex-direction:column;gap:1px;min-width:0}
+/* each switch's note is its tooltip (GP-229), not a subtitle */
+.fmdw-set-copy{display:flex;align-items:center;min-width:0}
 .fmdw-set-copy strong{font-size:12px;font-weight:1000}
-.fmdw-set-copy small{font-size:10.5px;font-weight:800;color:#667085;line-height:1.35}
 .fmdw-set-sub{display:flex;flex-direction:column;gap:2px;margin-left:16px;padding-left:8px;border-left:2px solid #f0f2f7}
 @media (max-width:600px){.fmdw-set-cols{grid-template-columns:minmax(0,1fr)}.fmdw-set-show{border-left:0;padding-left:0;border-top:1px solid #f0f2f7;padding-top:10px}}
 /* costs: a subline under a line, its group and the total; never on the document */
