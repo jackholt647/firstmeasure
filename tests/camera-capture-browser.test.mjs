@@ -217,3 +217,71 @@ test('no tag button or pen where they cannot be saved', async (t) => {
   assert.equal(await page.isVisible('[data-fmc-tags]'), false);
   assert.equal(await page.locator('.fmc-tile [data-fmc-pen]').count(), 0);
 });
+
+// GP-265: Walkthrough. The shutter starts it, then takes photos; End stops it. The sound is cut at each photo and each
+// stretch is written down on its own, so the photos fall between the words said before and after them. The camera
+// hands the walkthrough on at once and shows its save in the strip.
+test('walkthrough: one stretch of speech per gap between photos, photos in place, saved in the background', async (t) => {
+  const page = await phone(t);
+  await page.evaluate(() => {
+    window.__heard = [];
+    window.__walks = [];
+    window.__walkUploads = [];
+    window.__cam = FirstMateCamera.mount(document.getElementById('host'), {
+      headless: true, modes: ['photo', 'video', 'scan', 'walkthrough'], upload: window.__upload,
+      saveTags: () => {},
+      uploadWalkthroughPhoto: async (file, entry) => { window.__walkUploads.push({ id: entry.id, walkthrough: entry.walkthrough }); return { attachment: { id: 'att_' + entry.id, media_id: 'media_' + entry.id } }; },
+      transcribe: async (file) => { window.__heard.push({ type: file.type, size: file.size }); return `part ${window.__heard.length}`; },
+      saveWalkthrough: async (walk) => { window.__walks.push(walk); window.__parts = await walk.ready; }
+    });
+    window.__cam.open();
+  });
+  await liveCamera(page);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-fmc-mode]')].map((button) => button.dataset.fmcMode)), ['photo', 'video', 'scan', 'walkthrough']);
+  await page.click('[data-fmc-mode="walkthrough"]');
+  assert.equal(await page.isVisible('[data-fmc-hint="walkthrough"].show'), true, 'the hint explains it before it starts');
+  assert.equal(await page.getAttribute('[data-fmc-shutter]', 'aria-label'), 'Start walkthrough');
+
+  await page.click('[data-fmc-shutter]');
+  await page.waitForFunction(() => document.querySelector('.fmc-shell').classList.contains('walking'));
+  const running = await page.evaluate(() => ({
+    end: !document.querySelector('[data-fmc-end]').hidden, flip: !document.querySelector('[data-fmc-switch]').hidden,
+    hint: document.querySelector('[data-fmc-hint="walkthrough"]').classList.contains('show'), shutter: document.querySelector('[data-fmc-shutter]').getAttribute('aria-label')
+  }));
+  assert.deepEqual(running, { end: true, flip: false, hint: false, shutter: 'Take photo' }, 'End takes the place of flip and the shutter takes photos');
+  await page.evaluate(() => window.__cam.setMode('photo'));
+  assert.equal(await page.evaluate(() => document.querySelector('.fmc-shell').dataset.mode), 'walkthrough', 'the mode is locked while it runs');
+
+  await page.waitForTimeout(1600);
+  await page.click('[data-fmc-shutter]');
+  await page.waitForFunction(() => window.__walkUploads.length === 1);
+  const photo = await page.evaluate(() => { const [e] = window.__cam.entries(); return { tags: e.tags, walkthrough: !!e.walkthrough, at: e.at }; });
+  assert.deepEqual(photo.tags, ['Walkthrough']);
+  assert.ok(photo.walkthrough && photo.at >= 1400, `photo at ${photo.at} ms`);
+  assert.equal(await page.evaluate(() => window.__uploads.length), 0, 'its photo went through the walkthrough uploader only');
+  await page.waitForFunction(() => window.__heard.length === 1, null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('.fmc-caption').textContent === 'part 1');
+
+  await page.waitForTimeout(1200);
+  await page.click('[data-fmc-end]');
+  assert.equal(await page.evaluate(() => document.querySelector('.fmc-shell').classList.contains('walking')), false, 'End stops it at once');
+  assert.equal(await page.evaluate(() => window.__walks.length), 1, 'and hands it on in the same tap');
+  assert.equal(await page.evaluate(() => !!document.querySelector('.fmc-tile.walk')), true, 'its tile shows the save');
+  await page.waitForFunction(() => !!window.__parts && document.querySelector('.fmc-tile.walk').dataset.status === 'done', null, { timeout: 10000 });
+  const parts = await page.evaluate(() => window.__parts.map((part) => part.kind === 'speech' ? ['speech', part.text] : ['photo', part.entry.result.attachment.id]));
+  assert.deepEqual(parts, [['speech', 'part 1'], ['photo', await page.evaluate(() => 'att_' + window.__cam.entries()[0].id)], ['speech', 'part 2']]);
+  const heard = await page.evaluate(() => window.__heard);
+  assert.ok(heard.every((file) => file.type.startsWith('audio/') && file.size > 0), JSON.stringify(heard));
+  assert.equal(await page.evaluate(() => document.querySelector('.fmc-shell').dataset.mode), 'walkthrough');
+  await page.evaluate(() => window.__cam.setMode('photo'));
+  assert.equal(await page.evaluate(() => document.querySelector('.fmc-shell').dataset.mode), 'photo', 'the modes are free again');
+});
+
+test('no Walkthrough where it cannot be saved or written down', async (t) => {
+  const page = await phone(t);
+  const modes = await page.evaluate(() => {
+    const list = (options) => { const cam = FirstMateCamera.mount(document.getElementById('host'), { modes: ['photo', 'walkthrough'], ...options }); const found = [...cam.element.querySelectorAll('[data-fmc-mode]')].map((b) => b.dataset.fmcMode); cam.destroy(); return found; };
+    return [list({}), list({ saveWalkthrough: () => {} }), list({ saveWalkthrough: () => {}, transcribe: () => '' })];
+  });
+  assert.deepEqual(modes, [['photo'], ['photo'], ['photo', 'walkthrough']]);
+});
