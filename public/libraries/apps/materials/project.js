@@ -6424,7 +6424,8 @@
     const tabBar = manualProvider ? `<div class="mt-order-methods" role="tablist" aria-label="How to order">${ORDER_TABS.map(([id, icon, label, hint]) => `<button type="button" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'active' : ''}" data-mt-order-tab="${id}" title="${escapeHtml(hint)}"><i class="fas ${icon}" aria-hidden="true"></i> ${label}</button>`).join('')}</div>` : '';
     const panel = tab === 'po' ? renderPurchaseOrderPanel(groups) : tab === 'shopping' ? renderShoppingPanel(groups) : renderEmailPanel(groups);
     const canEmail = orderEmailReady();
-    const sendReason = !canEmail ? 'Set up email to send orders from here. Until then, copy the email and send it from your own mail.' : !sendable.length ? (pendingLists.length ? 'Choose a supplier with an order email for each list.' : 'Every selected list has already been ordered.') : '';
+    // GP-250: without email set up Send stays clickable and opens the email setup, like the Setup tag beside it.
+    const sendReason = !sendable.length ? (pendingLists.length ? 'Choose a supplier with an order email for each list.' : 'Every selected list has already been ordered.') : '';
     const markButton = `<button type="button" class="mt-btn" data-mt-order-mark title="${escapeHtml(markReason || 'Record the selected lists as ordered without sending anything.')}" ${markReason ? 'disabled' : ''}><i class="fas fa-circle-check" aria-hidden="true"></i> Mark as ordered</button>`;
     const emailGroup = tab === 'email' ? orderEmailGroup(groups) : null;
     // Copy, Mark as ordered, Send, all on the right. Send carries a Setup tag until the organization can send email.
@@ -6432,7 +6433,7 @@
       ? `${markButton}<button type="button" class="mt-btn primary" data-mt-po-download ${groups.length && hasItems ? '' : 'disabled'}><i class="fas fa-file-arrow-down" aria-hidden="true"></i> Download PO</button>`
       : tab === 'shopping'
         ? `${markButton}<button type="button" class="mt-btn primary" data-mt-shopping-download ${hasItems ? '' : 'disabled'}><i class="fas fa-file-arrow-down" aria-hidden="true"></i> Download shopping list</button>`
-        : `<button type="button" class="mt-btn" data-mt-copy-order="${escapeHtml(emailGroup ? orderGroupKey(emailGroup) : '')}" title="Copy this email to paste into your own mail" ${emailGroup ? '' : 'disabled'}><i class="fas fa-copy" aria-hidden="true"></i> Copy</button>${markButton}<span class="mt-setup-wrap"><button type="button" class="mt-btn primary" data-mt-send-all title="${escapeHtml(sendReason || (sendable.length > 1 ? `Email each of the ${sendable.length} suppliers its own order and mark their lists ordered.` : 'Email the supplier and mark its lists ordered.'))}" ${sendReason ? 'disabled' : ''}><i class="fas fa-paper-plane" aria-hidden="true"></i> ${sendable.length > 1 ? `Send all ${sendable.length}` : 'Send'}</button>${canEmail ? '' : '<button type="button" class="mt-setup-pill" data-mt-email-setup title="Set up email so orders can be sent from here">Setup</button>'}</span>`;
+        : `<button type="button" class="mt-btn" data-mt-copy-order="${escapeHtml(emailGroup ? orderGroupKey(emailGroup) : '')}" title="Copy this email to paste into your own mail" ${emailGroup ? '' : 'disabled'}><i class="fas fa-copy" aria-hidden="true"></i> Copy</button>${markButton}<span class="mt-setup-wrap"><button type="button" class="mt-btn primary" data-mt-send-all title="${escapeHtml(sendReason || (!canEmail ? 'Set up email to send orders from here. Until then, copy the email and send it from your own mail.' : sendable.length > 1 ? `Email each of the ${sendable.length} suppliers its own order and mark their lists ordered.` : 'Email the supplier and mark its lists ordered.'))}" ${sendReason ? 'disabled' : ''}><i class="fas fa-paper-plane" aria-hidden="true"></i> ${sendable.length > 1 ? `Send all ${sendable.length}` : 'Send'}</button>${canEmail ? '' : '<button type="button" class="mt-setup-pill" data-mt-email-setup title="Set up email so orders can be sent from here">Setup</button>'}</span>`;
     const footer = `<div class="mt-order-send">${footerButtons}</div>`;
     const leftWidth = state.orderLeftWidth ? `${state.orderLeftWidth}px` : `min(56%, ${340 + Math.max(0, allLists.length - 1) * 190}px)`;
     const detailsContent = `<div class="mt-order-content manual" style="--order-left:${leftWidth}">${detailsPanel}<button type="button" class="mt-order-divider" role="separator" aria-orientation="vertical" aria-label="Resize the order details and the preview" title="Drag to resize. Double-click to reset."></button><div class="mt-order-right" data-mt-order-tabpanel="${tab}">${panel}${footer}</div></div>`;
@@ -6780,6 +6781,8 @@
       if (state.saving) return;
       const button = event.currentTarget;
       captureOrderDraft(button.closest('[data-mt-order-dialog]'));
+      // Nothing is sent until email is set up: Send opens the setup, and the window redraws when it closes.
+      if (!orderEmailReady()) { event.preventDefault(); void openOrderEmailSetup(button); return; }
       const groups = orderSupplierGroups().filter((group) => group.lists.some((list) => !materialListOrdered(list)));
       await busyButton(button, 'Sending…', () => placeOrders(groups, { send: true }));
     });
