@@ -844,7 +844,16 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-photo-modal.is-mobile .fm-photo-details-btn{height:42px;display:inline-flex;align-items:center;gap:8px;padding:0 15px;border:1px solid var(--fmv-glass-line);border-radius:999px;background:var(--fmv-glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--fmv-glass-fg);font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px -10px rgba(0,0,0,.4)}
       .fm-photo-modal.is-mobile .fm-photo-details-btn i{font-size:15px}.fm-photo-modal.is-mobile .fm-photo-details-btn span{font-variant-numeric:tabular-nums;opacity:.7;font-weight:600}.fm-photo-modal.is-mobile .fm-photo-details-btn span:empty{display:none}
       .fm-photo-modal.is-mobile .r-proposal-markupdock.dock-bottom-right{right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transition:opacity .2s ease}
-      .fm-photo-modal.is-mobile .fm-video-editdock{right:12px;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transition:opacity .2s ease}
+      .fm-photo-modal.is-mobile .fm-video-editdock{right:12px;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transition:opacity .2s ease}
+      /* GP-259: the edit button sits over the stage, never in its row (in the row it pushed the video 21px left and
+         itself off screen), and on a phone it is a labelled pill beside Details. */
+      .fm-photo-modal .fm-video-editdock{position:absolute;right:18px;bottom:18px;z-index:61;display:none}
+      .fm-photo-modal.video-active .fm-video-editdock{display:block}
+      .fm-photo-modal .fm-video-editdock[hidden]{display:none!important}
+      .fm-video-edit-label{display:none}
+      .fm-photo-modal.is-mobile .fm-video-editdock [data-video-edit]{width:auto;height:46px;padding:0 18px;gap:8px;display:inline-flex;align-items:center;border-radius:999px;font-size:14px;font-weight:700;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .12s ease}
+      .fm-photo-modal.is-mobile .fm-video-editdock [data-video-edit]:active{transform:scale(.94)}
+      .fm-photo-modal.is-mobile .fm-video-edit-label{display:inline}
       .fm-photo-modal.is-mobile .r-proposal-markupdock.expand-left .r-proposal-markup-tools{top:auto;right:0;bottom:52px;flex-direction:column-reverse}
       .fm-photo-modal.is-mobile .r-proposal-markupdock.expand-left .r-proposal-markup-pop{right:52px;left:auto;top:auto;bottom:0;transform:translateX(8px) scale(.96)}
       .fm-photo-modal.is-mobile .r-proposal-markupdock.expand-left .r-proposal-markup-pop.visible{transform:none}
@@ -3625,7 +3634,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
               <div class="fmv-zoom" data-media-zoom><button type="button" data-zoom-out aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_zoom_out","Zoom out") ?? "Zoom out")}"><i class="fas fa-minus"></i></button><button type="button" data-zoom-reset title="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_zoom_fit","Fit to screen") ?? "Fit to screen")}">100%</button><button type="button" data-zoom-in aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_zoom_in","Zoom in") ?? "Zoom in")}"><i class="fas fa-plus"></i></button></div>
               <div class="fm-photo-mobile-bar"><button type="button" class="fm-photo-details-btn" data-photo-details aria-expanded="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_mobile_details_label","Details and comments") ?? "Details and comments")}"><i class="fas fa-circle-info"></i>${(globalThis.PlatformLanguage?.htmlText("markup","m_mobile_details","Details") ?? "Details")}<span data-photo-mobile-counter></span></button></div>
               <div class="fm-video-editdock" data-video-editdock hidden>
-                <button type="button" class="r-proposal-markup-btn" data-video-edit data-fm-tooltip="Edit Video" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_297d0c5325cbc2","Edit video") ?? "Edit video")}"><i class="fas fa-scissors"></i></button>
+                <button type="button" class="r-proposal-markup-btn" data-video-edit data-fm-tooltip="Edit Video" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_297d0c5325cbc2","Edit video") ?? "Edit video")}"><i class="fas fa-scissors"></i><span class="fm-video-edit-label">${(globalThis.PlatformLanguage?.htmlText("markup","m_297d0c5325cbc2","Edit video") ?? "Edit video")}</span></button>
               </div>
             </div>
             <div class="fmv-strip" data-media-strip role="listbox" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_filmstrip_label","Filmstrip") ?? "Filmstrip")}"></div>
