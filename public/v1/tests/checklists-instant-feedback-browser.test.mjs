@@ -6,6 +6,7 @@ import {chromium} from 'playwright-core';
 // FM-449: on the project Checklists tab every tap answers at once. The phone's haptic fires before anything is sent,
 // a check shows (animated) before its save answers, and a save that fails puts the row back and says why.
 const source = await readFile(new URL('../../libraries/apps/checklists/app.js', import.meta.url), 'utf8');
+const latestWrite = await readFile(new URL('../../libraries/platform-latest-write/platform-latest-write.js', import.meta.url), 'utf8');
 
 async function mount(){
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless:true});
@@ -34,6 +35,7 @@ async function mount(){
       addItemToChecklist:(...args) => later('add', args)
     }};
   });
+  await page.addScriptTag({content:latestWrite});
   await page.addScriptTag({content:source});
   await page.evaluate(() => { window.handle = checklistApp.mount({root:document.querySelector('#host'), orgId:'org', projectId:'p', currentUser:{id:'u1'}}); });
   await page.locator('[data-fmcl-item="cl::a"]').waitFor();
@@ -92,6 +94,37 @@ test('ratings, switches and new items show before the server answers', async () 
     assert.equal(await page.locator('[data-fmcl-new-item]').inputValue(), '', 'ready for the next item');
     const log = await page.evaluate(() => log);
     for (const write of ['save', 'update', 'add']) assert.equal(log[log.indexOf(write) - 1], 'haptic', `haptic before ${write}: ${log}`);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// GP-249: a tick and an untick faster than the server answers end unticked. The untick waits for the tick's save (so
+// the server cannot take them out of order) and the tick's answer never puts the check back.
+test('a quick tick and untick ends unticked, with saves in order', async () => {
+  const {browser, page, errors} = await mount();
+  try {
+    const row = page.locator('[data-fmcl-item="cl::a"]');
+    const done = () => row.evaluate((node) => node.classList.contains('done'));
+    await row.locator('[data-fmcl-toggle]').click();
+    await row.locator('[data-fmcl-toggle]').click();
+    assert.equal(await done(), false);
+    assert.equal(await page.evaluate(() => pending.length), 1, 'the untick waits for the tick');
+    await page.evaluate(() => pending[0].resolve({item:{id:'a', title:'Ridge vent installed', item_type:'todo', completed:true, completed_by_user_id:'u1'}}));
+    await page.waitForFunction(() => pending.length === 2);
+    assert.equal(await done(), false, 'the answer to the tick does not tick it again');
+    assert.deepEqual(await page.evaluate(() => pending[1].args[4]), {completed:false});
+    await page.evaluate(() => pending[1].resolve({item:{id:'a', title:'Ridge vent installed', item_type:'todo', completed:false}}));
+    await page.waitForTimeout(50);
+    assert.equal(await done(), false);
+    assert.equal(await page.locator('[data-fmcl-list="cl"] .fmcl-count').innerText(), '0/3');
+    // Tick, untick, tick while the first save is out: the server already has it, so nothing more is sent.
+    await row.locator('[data-fmcl-toggle]').click();
+    await row.locator('[data-fmcl-toggle]').click();
+    await row.locator('[data-fmcl-toggle]').click();
+    await page.evaluate(() => pending[2].resolve({item:{id:'a', title:'Ridge vent installed', item_type:'todo', completed:true, completed_by_user_id:'u1'}}));
+    await page.waitForTimeout(50);
+    assert.equal(await page.evaluate(() => pending.length), 3);
+    assert.equal(await done(), true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

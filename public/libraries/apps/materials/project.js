@@ -6208,21 +6208,56 @@
     try { api ||= window.top?.CrewAPI?.projects; } catch (_) {}
     return api?.updateItemInChecklist ? api : null;
   }
+  // Ticks the person made that are still saving win over what the list last read from the server (GP-249).
   function shoppingCheckedIds(){
     const shopping = orderShopping();
     if (shopping.checklist) shopping.checked = new Set((shopping.checklist.items || []).filter((item) => item.completed).map((item) => cleanText(item.metadata?.material_item_id)));
+    (shopping.checklist ? (shopping.checklist.items || []).map((item) => cleanText(item.metadata?.material_item_id)) : [...shopping.checked]).forEach((id) => {
+      const pending = shoppingTicks()?.pending(id);
+      if (pending && 'completed' in pending) { if (pending.completed) shopping.checked.add(id); else shopping.checked.delete(id); }
+    });
     return shopping.checked;
   }
-  async function tickShoppingItem(materialItemId, completed){
-    const shopping = orderShopping(), crew = crewChecklistAPI();
-    if (!crew) throw new Error('Checklists are not available here.');
-    const checklist = await ensureShoppingList();
-    const item = (checklist.items || []).find((entry) => cleanText(entry.metadata?.material_item_id) === materialItemId);
-    if (!item) return;
-    const result = await crew.updateItemInChecklist(orgId(), projectId(), checklist.id, item.id, { completed });
-    if (shopping.checklist !== checklist) return;
-    Object.assign(item, result?.item || { completed });
-    checklist.completed_items = (checklist.items || []).filter((entry) => entry.completed).length;
+  function paintShoppingItem(id, done){
+    const shopping = orderShopping(), root = materialRoot()?.querySelector?.('[data-mt-order-dialog]') || materialRoot();
+    if (done) shopping.checked.add(id); else shopping.checked.delete(id);
+    const row = findByData(root, '[data-mt-shop-item]', 'mtShopItem', id);
+    row?.classList.toggle('done', done);
+    row?.querySelector('[data-mt-shop-check]')?.setAttribute('aria-pressed', String(done));
+    const count = root?.querySelector?.('[data-mt-shop-count]');
+    if (count) count.textContent = `${root.querySelectorAll('[data-mt-shop-item].done').length}/${root.querySelectorAll('[data-mt-shop-item]').length}`;
+  }
+  // A tick and an untick faster than the server answers end as the person left them: one save at a time per item,
+  // and only the answer to the newest choice is shown (PlatformLatestWrite, GP-249).
+  let shoppingTickWriter = null;
+  function shoppingTicks(){
+    if (shoppingTickWriter || !window.PlatformLatestWrite) return shoppingTickWriter;
+    return shoppingTickWriter = window.PlatformLatestWrite.create({
+      send: async (materialItemId, patch) => {
+        const crew = crewChecklistAPI();
+        if (!crew) throw new Error('Checklists are not available here.');
+        const checklist = await ensureShoppingList();
+        const item = (checklist.items || []).find((entry) => cleanText(entry.metadata?.material_item_id) === materialItemId);
+        if (!item) return null;
+        const result = await crew.updateItemInChecklist(orgId(), projectId(), checklist.id, item.id, patch);
+        return { checklist, item, saved: result?.item || patch };
+      },
+      saved: (materialItemId, answer) => {
+        if (!answer || orderShopping().checklist !== answer.checklist) return;
+        Object.assign(answer.item, answer.saved);
+        answer.checklist.completed_items = (answer.checklist.items || []).filter((entry) => entry.completed).length;
+        paintShoppingItem(materialItemId, !!answer.item.completed);
+      },
+      failed: (materialItemId, error, restore) => {
+        paintShoppingItem(materialItemId, !!restore.completed);
+        showToast('Could not save the shopping list', error?.message || 'Please try again.', false);
+      }
+    });
+  }
+  function tickShoppingItem(materialItemId, completed, wasCompleted = !completed){
+    const writer = shoppingTicks();
+    if (!writer) return Promise.resolve({ ok: false, error: new Error('Checklists are not available here.') });
+    return writer.set(materialItemId, { completed }, { base: { completed: wasCompleted } });
   }
   function shoppingGroupName(group){ return group.choice.target ? group.choice.name : cleanText(group.choice.email) || 'Materials'; }
   function shoppingListInput(assignees){
@@ -6261,15 +6296,17 @@
     const promise = (async () => {
       const result = await api.createShoppingList(orgId(), projectId(), input);
       const checklist = result.shopping_list;
-      Object.assign(shopping, { checklist, fingerprint, link: null });
       const crew = crewChecklistAPI();
+      // The new list takes over only once its ticks are carried over, so a tick made meanwhile waits for this and
+      // never races it (GP-249).
       if (crew) {
         for (const item of (checklist.items || []).filter((entry) => !entry.completed && ticked.has(cleanText(entry.metadata?.material_item_id)))) {
           try { Object.assign(item, (await crew.updateItemInChecklist(orgId(), projectId(), checklist.id, item.id, { completed: true }))?.item || { completed: true }); } catch (_) {}
         }
         checklist.completed_items = (checklist.items || []).filter((entry) => entry.completed).length;
-        if (previous?.id && !previousShared) crew.removeChecklist?.(orgId(), projectId(), previous.id)?.catch?.(() => {});
       }
+      Object.assign(shopping, { checklist, fingerprint, link: null });
+      if (crew && previous?.id && !previousShared) crew.removeChecklist?.(orgId(), projectId(), previous.id)?.catch?.(() => {});
       return checklist;
     })();
     shoppingListMaking = { fingerprint, promise };
@@ -6882,22 +6919,12 @@
       event.preventDefault();
       const shopping = orderShopping(), id = cleanText(button.dataset.mtShopCheck), row = button.closest('[data-mt-shop-item]');
       const completed = !row?.classList.contains('done'), existed = !!shopping.checklist;
-      const paint = (done) => {
-        row?.classList.toggle('done', done);
-        button.setAttribute('aria-pressed', String(done));
-        if (done) shopping.checked.add(id); else shopping.checked.delete(id);
-        const count = root.querySelector('[data-mt-shop-count]');
-        if (count) count.textContent = `${root.querySelectorAll('[data-mt-shop-item].done').length}/${root.querySelectorAll('[data-mt-shop-item]').length}`;
-      };
-      paint(completed);
+      paintShoppingItem(id, completed);
       row?.classList.add('pending');
-      try {
-        await tickShoppingItem(id, completed);
-        if (!existed && button.isConnected) rerenderOrderDialog(button);
-      } catch (error) {
-        paint(!completed);
-        showToast('Could not save the shopping list', error?.message || 'Please try again.', false);
-      } finally { row?.classList.remove('pending'); }
+      const outcome = await tickShoppingItem(id, completed);
+      if (!shoppingTicks()?.busy(id)) row?.classList.remove('pending');
+      if (outcome.ok && !existed && button.isConnected) rerenderOrderDialog(button);
+      else if (!outcome.ok && !shoppingTickWriter) { paintShoppingItem(id, !completed); showToast('Could not save the shopping list', outcome.error?.message || 'Please try again.', false); }
     }));
     root.querySelectorAll('[data-mt-order-timing]').forEach((button) => button.addEventListener('click', () => {
       const scheduled = button.dataset.mtOrderTiming !== 'without_dates';

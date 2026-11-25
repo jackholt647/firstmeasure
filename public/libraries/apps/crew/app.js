@@ -1127,6 +1127,46 @@
       applyItemResult(checklistId,itemId,result.item);
       render();
     };
+    // A tick or a rating shows at once and saves behind it: one save at a time per item, and only the answer to the
+    // newest choice is shown, so a quick tick and untick ends as the person left it (PlatformLatestWrite, GP-249).
+    // A failed newest choice goes back to what the server last had.
+    const confirmedItems={};
+    let itemWrites=null;
+    const itemWriter=()=>itemWrites||=window.PlatformLatestWrite.create({
+      send:async(itemId,patch,checklistId)=>{
+        const result=await window.CrewAPI.projects.updateItemInChecklist(orgId(context),projectId(context),checklistId,itemId,patch);
+        if(clean(result?.item?.id))confirmedItems[itemId]=obj(result.item);
+        return result;
+      },
+      saved:(itemId,result,checklistId)=>{
+        if(destroyed||!clean(result?.item?.id))return;
+        applyItemResult(checklistId,itemId,result.item);
+        render();
+      },
+      failed:(itemId,error,restore,checklistId)=>{
+        if(destroyed)return;
+        if(confirmedItems[itemId])applyItemResult(checklistId,itemId,confirmedItems[itemId]);
+        showToast((globalThis.PlatformLanguage?.text("crew","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"),statusError(error),false);
+        render();
+      }
+    });
+    const tickItem=(checklistId,itemId,patch)=>{
+      const list=checklists().find((entry)=>entry.id===checklistId);
+      const index=arr(list?.items).findIndex((entry)=>entry.id===itemId);
+      if(!list||index<0)return;
+      const before=list.items[index];
+      if(!itemWriter().busy(itemId))confirmedItems[itemId]=before;
+      const next={...before,...patch};
+      if(next.item_type==='rating')next.completed=!!clean(next.rating);
+      if(next.completed&&!before.completed)Object.assign(next,{completed_by_user_id:userId(context),completed_by_name:clean(first(Portal.currentUser?.name,Portal.currentUser?.display_name,'You')),completed_at:new Date().toISOString()});
+      if(!next.completed)Object.assign(next,{completed_by_user_id:'',completed_by_name:'',completed_at:''});
+      list.items[index]=next;
+      list.completed_items=list.items.filter((entry)=>entry.completed).length;
+      render();
+      const base={};
+      Object.keys(patch).forEach((field)=>{base[field]=before[field];});
+      return itemWriter().set(itemId,patch,{base,context:checklistId});
+    };
     const itemHtml=(checklist,item)=>{
       const rating=item.item_type==='rating';
       const drawer=state(item.id);
@@ -1233,22 +1273,18 @@
           showToast((globalThis.PlatformLanguage?.text("crew","m_998cedfec4e568","Evidence required") ?? "Evidence required"),(globalThis.PlatformLanguage?.text("crew","m_802fda24f54002","Add the required files before completing this item.") ?? "Add the required files before completing this item."),false);
           render();
         };
-        row.querySelector('[data-cl-toggle]')?.addEventListener('click',async(event)=>{
+        row.querySelector('[data-cl-toggle]')?.addEventListener('click',()=>{
           if(!item.completed&&evidenceRequirements(item).some((requirement)=>!requirement.met)){blockForEvidence();return;}
-          event.currentTarget.disabled=true;
-          try{await patchItem(checklistId,itemId,{completed:!item.completed});}
-          catch(error){showToast((globalThis.PlatformLanguage?.text("crew","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"),statusError(error),false);render();}
+          tickItem(checklistId,itemId,{completed:!item.completed});
         });
-        row.querySelectorAll('[data-cl-rate]').forEach((button)=>button.addEventListener('click',async()=>{
+        row.querySelectorAll('[data-cl-rate]').forEach((button)=>button.addEventListener('click',()=>{
           const value=button.dataset.clRate;
-          try{
-            if(item.rating===value){await patchItem(checklistId,itemId,{rating:''});return;}
-            if(value==='bad'&&!clean(drawer.draft??item.note)){
-              drawer.open=true;drawer.pendingRating='bad';drawer.hint=false;drawer.focus=true;render();return;
-            }
-            if(evidenceRequirements(item).some((requirement)=>!requirement.met)){blockForEvidence();return;}
-            await patchItem(checklistId,itemId,{rating:value});
-          }catch(error){showToast((globalThis.PlatformLanguage?.text("crew","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"),statusError(error),false);render();}
+          if(item.rating===value){tickItem(checklistId,itemId,{rating:''});return;}
+          if(value==='bad'&&!clean(drawer.draft??item.note)){
+            drawer.open=true;drawer.pendingRating='bad';drawer.hint=false;drawer.focus=true;render();return;
+          }
+          if(evidenceRequirements(item).some((requirement)=>!requirement.met)){blockForEvidence();return;}
+          tickItem(checklistId,itemId,{rating:value});
         }));
         row.querySelectorAll('[data-cl-evidence-record]').forEach((button)=>button.addEventListener('click',async()=>{
           const requirement=evidenceRequirements(item).find((entry)=>entry.key===button.dataset.clEvidenceRecord);
@@ -1358,6 +1394,8 @@
     const load=async()=>{
       try{
         data=await window.CrewAPI.projects.checklists(orgId(context),projectId(context));
+        // A tick still saving shows as ticked, not as the server had it a moment before (GP-249).
+        checklists().forEach((list)=>arr(list.items).forEach((item,index)=>{const pending=itemWrites?.pending(item.id);if(pending)list.items[index]={...item,...pending,...(item.item_type==='rating'&&'rating' in pending?{completed:!!clean(pending.rating)}:{})};}));
         if(!destroyed)render();
       }catch(error){
         if(!destroyed)root.innerHTML=`<div class="crew-project-page">${stateHtml('error',statusError(error,'Could not load the checklists.'))}</div>`;
