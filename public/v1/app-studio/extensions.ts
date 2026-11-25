@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { badRequest, notFound } from "../platform/errors.js";
+import { notFound } from "../platform/errors.js";
 import { createThread, listThreads, readThread, registerAppStudioAgent, removeThread, startTurn, stopTurn, studioModels, updateThread } from "./assistant.js";
 import { clearConsole, recentConsole, recordConsole } from "./console.js";
-import { currentKitVersion, kitVersion, readKitFile } from "./kit.js";
+import { currentKitVersion, frameDocument, kitVersion, readKitFile } from "./kit.js";
 import { previewApp, previewInputSchema, readPreview } from "./preview.js";
 import { createAccessKey, handleRemoteMcp, listAccessKeys, remoteOverview, remotePreviewImage, remoteToolCall, requireKeyCaller, revokeAccessKey } from "./remote.js";
 import { appOperationCatalog } from "./permissions.js";
@@ -20,8 +20,6 @@ export type StudioRouteHelpers = {
 };
 
 const DOC_TOPICS = ["guide", "sdk", "ui", "style", "data", "examples"];
-/** The policy a frame's document is served with when it comes from the content host: the same locks as the kit's own, plus the ones only a header can set. */
-const FRAME_POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 
 /**
  * The assistant, the development console and previews, access keys, the routes outside agents call with a key, and
@@ -126,10 +124,8 @@ export async function registerAppStudioExtensions(app: FastifyInstance, helpers:
   // --- The frame's document, for the content host (a separate site that serves nothing else). It is the kit's
   // shell.html, unchanged, with the policy as headers. It needs no sign-in and says nothing about anyone.
   app.get("/frame/v:version/shell.html", async (request, reply) => {
-    const version = param(request, "version");
-    const shell = kitVersion(version) ? readKitFile(version, "shell.html") : null;
-    if (shell === null) throw badRequest("kit_unknown", "That kit version does not exist.");
-    reply.header("Content-Security-Policy", FRAME_POLICY).header("X-Content-Type-Options", "nosniff").header("Referrer-Policy", "no-referrer").header("Cross-Origin-Resource-Policy", "cross-origin").header("Cache-Control", "public, max-age=3600");
-    return reply.type("text/html; charset=utf-8").send(shell);
+    const frame = frameDocument(param(request, "version"));
+    if (!frame) throw notFound("kit_unknown", "That kit version does not exist.");
+    return reply.headers(frame.headers).type("text/html; charset=utf-8").send(frame.body);
   });
 }

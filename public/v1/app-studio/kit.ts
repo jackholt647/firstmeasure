@@ -53,3 +53,33 @@ export function readKitFile(version: string, file: string): string | null {
 }
 
 export const kitFileHash = (content: string) => createHash("sha256").update(content).digest("hex");
+
+/**
+ * The frame's document as the content host serves it (docs/architecture/app-studio.md, "The content host"): the same
+ * locks as the policy inside shell.html, plus `sandbox`, which only a header can set.
+ */
+export const FRAME_POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
+
+/**
+ * A kit version's shell with the headers it is served with, or null. A frozen version's bytes never change, so a
+ * browser may keep it for a year; a draft can still change and is kept for five minutes.
+ */
+export function frameDocument(version: string): { body: string; headers: Record<string, string> } | null {
+  const kit = kitVersion(version);
+  const body = kit ? readKitFile(version, "shell.html") : null;
+  if (!kit || body === null) return null;
+  return { body, headers: {
+    "Content-Security-Policy": FRAME_POLICY, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "cross-origin",
+    "Cache-Control": kit.status === "frozen" ? "public, max-age=31536000, immutable" : "public, max-age=300"
+  } };
+}
+
+/**
+ * The origin of the content host, from `APP_STUDIO_CONTENT_ORIGIN` (for example `https://1m8usercontent.com`), or ""
+ * when it is not set: frames then run from `srcdoc` only. It must be a bare https origin; anything else counts as unset.
+ */
+export function contentOrigin(value: string | undefined = process.env.APP_STUDIO_CONTENT_ORIGIN): string {
+  const text = String(value || "").trim().replace(/\/$/, "");
+  if (!text) return "";
+  try { const url = new URL(text); return url.protocol === "https:" && url.origin === text.toLowerCase() ? url.origin : ""; } catch { return ""; }
+}

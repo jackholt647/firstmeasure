@@ -7,6 +7,10 @@
  * file passes data requests to /v1/app-studio as the signed-in person, where the server decides, and does the few
  * things that belong to the page itself (toasts, dialogs, opening a project). The app id always comes from here,
  * never from the frame.
+ *
+ * The frame's document is the kit's shell.html. When the server names a content host (a separate site that serves
+ * that file and nothing else) and the page is online, the frame loads it from there; otherwise, and whenever that
+ * host does not answer, it is the page's own copy as `srcdoc`. The sandbox and the port are the same either way.
  */
 (function () {
   'use strict';
@@ -22,6 +26,9 @@
   const START_TIMEOUT_MS = 20000;
   const MAX_IN_FLIGHT = 8, MAX_QUEUED = 200, MAX_ARGS_BYTES = 200000, MAX_QUERY_CHARS = 6000;
   const DEV_KEY = 'fm.appStudio.development';
+  // The content host gets this long to load the shell, then this long after loading to answer on the port. A host that
+  // missed either is left alone for a minute, so one outage costs one wait and not one per frame.
+  const HOST_LOAD_MS = 6000, HOST_READY_MS = 2500, HOST_RETRY_MS = 60000;
 
   const style = document.createElement('style');
   style.textContent = `
@@ -89,6 +96,21 @@
     return kits.get(id);
   }
 
+  // --- The content host (docs/architecture/app-studio.md, "The content host"). `origin` is the session's `frame_origin`.
+  const hostDown = new Map();
+  root.addEventListener('online', () => hostDown.clear());
+  /** Where to load a kit version's shell from, or '' to use the page's own copy: the setting is off or not a bare origin of another site, the page is offline, or that host just failed. */
+  function frameAddress(origin, kitId) {
+    const value = clean(origin);
+    if (!value || navigator.onLine === false) return '';
+    let url;
+    try { url = new URL(value); } catch (_) { return ''; }
+    // Never this page's own site (the point is a separate one), and never plain http from a page that is not.
+    if (url.origin !== value || url.origin === location.origin || !(url.protocol === 'https:' || (url.protocol === 'http:' && location.protocol === 'http:'))) return '';
+    if ((hostDown.get(url.origin) || 0) > Date.now()) return '';
+    return `${url.origin}/frame/v${kitId}/shell.html`;
+  }
+
   // --- Development versions a builder opened in place (kept for the browser tab, so a project window's own page knows too).
   function developmentIds() { try { return JSON.parse(sessionStorage.getItem(DEV_KEY) || '[]').filter((id) => /^capp_[a-z0-9]{12}$/.test(id)); } catch (_) { return []; } }
   function setDevelopment(appId, on) {
@@ -125,7 +147,7 @@
   function mount(container, options = {}) {
     const appId = clean(options.appId), surface = clean(options.surface) || 'portal_tab';
     let channel = options.channel === 'development' ? 'development' : 'published';
-    const state = { destroyed: false, frame: null, port: null, session: null, started: false, generation: 0, inFlight: 0, queue: [], timer: 0, blobs: [], active: true, unsubscribe: null };
+    const state = { destroyed: false, frame: null, port: null, session: null, started: false, generation: 0, inFlight: 0, queue: [], timer: 0, hostTimer: 0, blobs: [], active: true, unsubscribe: null };
     container.classList.add('fm-app-host');
     container.dataset.surface = surface;
     const bar = document.createElement('div'); bar.className = 'fm-app-host-bar'; bar.hidden = true;
@@ -159,6 +181,7 @@
     }
     function releaseFrame() {
       clearTimeout(state.timer);
+      clearTimeout(state.hostTimer);
       state.generation += 1;
       try { state.port?.close(); } catch (_) {}
       state.port = null;
@@ -278,35 +301,56 @@
         if (generation !== state.generation) return;
         const entry = bundle.entries?.[surface];
         if (!entry) { showNote('error', text('not_here', 'This app has nothing to show here.'), ''); setState('failed'); return; }
-        const frame = document.createElement('iframe');
-        // No allow-same-origin: the frame has no origin, so no cookies, no storage and no reach into this page.
-        frame.setAttribute('sandbox', SANDBOX);
-        frame.setAttribute('referrerpolicy', 'no-referrer');
-        frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; display-capture 'none'");
-        // An accessible name, not a title: the portal turns titles into hover tooltips.
-        frame.setAttribute('aria-label', clean(session.app?.title) || 'App');
-        frame.dataset.fmApp = appId;
-        frame.addEventListener('load', () => {
-          if (generation !== state.generation || state.port) return;
-          const pipe = new MessageChannel();
-          state.port = pipe.port1;
+        // One frame, from `address` on the content host or, with none, from the page's own copy of the shell.
+        const open = (address) => {
+          const frame = document.createElement('iframe');
+          // No allow-same-origin: the frame has no origin, so no cookies, no storage and no reach into this page.
+          // That holds wherever its document came from, so nothing here depends on the content host being a different site.
+          frame.setAttribute('sandbox', SANDBOX);
+          frame.setAttribute('referrerpolicy', 'no-referrer');
+          frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; display-capture 'none'");
+          // An accessible name, not a title: the portal turns titles into hover tooltips.
+          frame.setAttribute('aria-label', clean(session.app?.title) || 'App');
+          frame.dataset.fmApp = appId;
+          frame.dataset.fmFrame = address ? 'host' : 'inline';
           let booted = false;
-          pipe.port1.onmessage = (message) => {
-            if (generation !== state.generation) return;
-            if (!booted) {
-              if (message.data?.t !== 'ready') return;
-              booted = true;
-              const fonts = kit.fonts.map((font) => ({ ...font, buffer: font.buffer.slice(0) }));
-              send({ t: 'boot', kitCss: kit.css, kitJs: kit.js, iconCss: kit.iconCss, appCss: bundle.css, appJs: bundle.js, assets: bundle.assets || {}, entry, fonts, context: contextFor() }, fonts.map((font) => font.buffer));
-              return;
-            }
-            onMessage(generation, message);
+          // The content host did not answer with the shell (unreachable, blocked, an error page, a hung connection):
+          // this app runs from the page's own copy instead, and so do the next ones for a while.
+          const inline = () => {
+            if (generation !== state.generation || state.frame !== frame || booted) return;
+            hostDown.set(new URL(address).origin, Date.now() + HOST_RETRY_MS);
+            try { state.port?.close(); } catch (_) {}
+            state.port = null;
+            frame.remove();
+            open('');
           };
-          frame.contentWindow.postMessage({ fm: 'init' }, '*', [pipe.port2]);
-        }, { once: true });
-        frame.srcdoc = kit.shell;
-        state.frame = frame;
-        box.insertBefore(frame, note);
+          frame.addEventListener('load', () => {
+            if (generation !== state.generation || state.frame !== frame || state.port) return;
+            const pipe = new MessageChannel();
+            state.port = pipe.port1;
+            pipe.port1.onmessage = (message) => {
+              if (generation !== state.generation || state.frame !== frame) return;
+              if (!booted) {
+                if (message.data?.t !== 'ready') return;
+                booted = true;
+                clearTimeout(state.hostTimer);
+                const fonts = kit.fonts.map((font) => ({ ...font, buffer: font.buffer.slice(0) }));
+                send({ t: 'boot', kitCss: kit.css, kitJs: kit.js, iconCss: kit.iconCss, appCss: bundle.css, appJs: bundle.js, assets: bundle.assets || {}, entry, fonts, context: contextFor() }, fonts.map((font) => font.buffer));
+                return;
+              }
+              onMessage(generation, message);
+            };
+            // A sandboxed frame has no origin to address, from either source, so this goes to whatever document the
+            // frame holds: all it carries is one end of a new channel. Nothing is sent on that channel until the
+            // shell answers `ready` on it, and nothing arriving any other way is ever read.
+            frame.contentWindow.postMessage({ fm: 'init' }, '*', [pipe.port2]);
+            if (address) { clearTimeout(state.hostTimer); state.hostTimer = setTimeout(inline, HOST_READY_MS); }
+          }, { once: true });
+          state.frame = frame;
+          if (address) { frame.src = address; state.hostTimer = setTimeout(inline, HOST_LOAD_MS); } else frame.srcdoc = kit.shell;
+          box.insertBefore(frame, note);
+        };
+        open(frameAddress(session.frame_origin, kit.id));
         state.timer = setTimeout(() => {
           if (generation !== state.generation || state.started) return;
           showNote('error', text('slow_start', 'This app is taking too long to start.'), '', { label: text('try_again', 'Try again'), run: () => void start() });

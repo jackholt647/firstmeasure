@@ -51,7 +51,8 @@ permissions are `build_custom_apps` (make and change apps, run their development
 
 A custom app is other people's code, so it never runs in the portal page. `app-host.js` creates an
 `<iframe sandbox="allow-scripts">`: with no `allow-same-origin` the document has no origin, so it has no cookies, no
-storage, no service worker and no way into the page around it. Its document is the kit's `shell.html`, whose policy
+storage, no service worker and no way into the page around it. Its document is the kit's `shell.html` (the page's
+own copy as `srcdoc`, or the same file from [the content host](#the-content-host) when that is turned on), whose policy
 allows no network of any kind (`default-src 'none'`, `connect-src 'none'`, no outside scripts, styles, fonts,
 pictures or frames, no forms, no `eval`). Both locks hold on their own; `tests/app-host-browser.test.ts` has a
 hostile app try every way out in real Chrome and asserts that no request leaves.
@@ -65,12 +66,72 @@ over the port does nothing. The host runs at most 8 requests at a time per frame
 Fonts are handed in as bytes and registered with `FontFace`, so the frame needs no font address. Icons are Font
 Awesome 6.0.0's stylesheet with its `@font-face` rules removed.
 
-**The content host.** `1m8usercontent.com` was registered on 2026-11-24 (Cloudflare DNS) to serve the frame's
-document from a separate site as a second layer: `GET /v1/app-studio/frame/v<N>/shell.html` answers with the same
-policy as headers, including `sandbox`. The host library does not use it yet: it loads the shell as `srcdoc`, which
-works offline and needs no second origin. Switching a frame's `src` to the content host is a change in
-`app-host.js` only. Before that, the content host needs a server block that serves nothing but that path, and a
-certificate. Production pointing is a separate decision.
+
+## The content host
+
+`1m8usercontent.com` (registered 2026-11-24, DNS at Cloudflare) is a separate site whose only job is to serve the
+frame's document, so that a custom app's frame is not a document of FirstMate's own site at all. It is a second
+layer. Nothing above depends on it: the frame is sandboxed without an origin wherever its document comes from, and
+`tests/app-host-browser.test.ts` runs the whole isolation test once for each source.
+
+**What it serves.** One address, `GET /frame/v<N>/shell.html`: the kit version's `shell.html`, unchanged, with the
+frame's policy as response headers (`FRAME_POLICY` in `app-studio/kit.ts`: the shell's own policy plus `sandbox
+allow-scripts`, which only a header can set), `nosniff`, `no-referrer` and no cookie. A frozen kit version is kept
+by browsers for a year (`immutable`: its bytes never change); a draft for five minutes. Everything else on that
+name is 404. The web server block (`deploy/digitalocean/nginx-development-usercontent.conf`) passes that one path
+to Node's `/v1/app-studio/frame/v<N>/shell.html` (`frameDocument`), sends Node no cookie, no `Authorization` and no
+body, drops any `Set-Cookie`, and reaches no other route. Never serve anything else from the content host, never
+give it a cookie or a sign-in, and never put a second address on it without the same care: its whole value is that
+there is nothing there.
+
+**The setting.** `APP_STUDIO_CONTENT_ORIGIN` on the web servers (for example `https://1m8usercontent.com`). Unset,
+which is the default everywhere, frames run from `srcdoc` exactly as before. It must be a bare `https` origin;
+anything else counts as unset (`contentOrigin`). The runtime session route adds it to its answer as `frame_origin`.
+It is added in the route and not in `runtimeSession`, so a server preview, which has no network, never gets it.
+
+**In the page** (`app-host.js`, `frameAddress` and `open` inside `start`). With a `frame_origin`, and when
+`navigator.onLine` is not false, the frame is created with `src` on the content host; `sandbox="allow-scripts"`, the
+permissions it is denied and the single `MessagePort` are the same code for both sources. The frame is marked
+`data-fm-frame="host"` or `"inline"`. The page falls back to `srcdoc` when:
+
+- the setting is empty, is the page's own origin, or is not a bare origin;
+- the page is offline (the content host is not asked at all, so opening an app offline costs nothing extra);
+- the content host does not answer with the shell: no load within 6 seconds, or a load (an error page, a captive
+  portal, a certificate the browser refuses) that does not answer `ready` on the port within 2.5 seconds. That
+  origin is then left alone for a minute, or until the browser reports the connection back, so one outage costs one
+  wait and not one per frame.
+
+**Message origins.** A sandboxed frame has no origin from either source (`self.origin` is `"null"`), so the page
+cannot address its first message to an origin and does not try: `postMessage({ fm: 'init' }, '*', [port])` carries
+one end of a new channel and nothing else. Nothing is sent on the channel until the shell answers `ready` on it,
+the shell only takes that message from `window.parent`, and the page never reads a `message` event on its window:
+what a frame posts at the page arrives with origin `"null"` and is ignored. A document that is not the shell gets an
+empty channel and the page falls back. What the content host is trusted with is exactly what the page's own copy
+of the shell is trusted with: after `ready` it is handed the kit, the app's code and the context, so the content
+host must be ours, served over TLS, and serve those bytes.
+
+**On development.** Dev's web node serves the content host (site file and installer under `deploy/digitalocean/`,
+record in `development-usercontent-host-20261124.md`). The setting is not turned on there yet: TLS for dev ends at
+the load balancer, whose certificate names only `dev.1m8.ai`, so a browser refuses `https://1m8usercontent.com`
+until that certificate exists. The record has the two ways to get one and the steps to turn the setting on.
+
+**Pointing production at it later** (none of this is done; each step needs Jack's authorization):
+
+1. Decide the names. The apex and `*` point at the development load balancer today. Production should take the
+   apex (`1m8usercontent.com`); development then moves to its own name (`dev.1m8usercontent.com`, already answered
+   by dev's site file) by changing its setting. The two never need to share a name: the shell is the same file,
+   but dev serves draft kits.
+2. A certificate for the name where production's TLS ends (the production load balancer), by whichever way dev's
+   was done.
+3. The same site file on every production web node, in the release tooling that installs `nginx-web.conf.template`
+   (not by hand: nodes are replaced), with the production upstream name. Keep it from becoming the default
+   server: on dev a site file that sorted first answered the load balancer's health check with 404 and took the
+   node out of rotation.
+4. DNS for the name to the production load balancer, then `curl -sI https://<name>/frame/v<N>/shell.html` must
+   show the policy header and every other path 404.
+5. Freeze the kit version first (`node tools/app-kit/freeze.mjs <N>`), so the document is cached for good.
+6. Set `APP_STUDIO_CONTENT_ORIGIN` in production's environment and restart the web service. Turning it off again is
+   removing the value: pages fall back to `srcdoc` with no other change.
 
 ## The kit
 
@@ -204,7 +265,12 @@ app's writes. This path has not been exercised end to end on a device.
 
 ## Not built, and known limits
 
-- The content host is registered but not serving, and frames do not use it (above).
+- The content host serves on development but has no certificate yet, so the setting is off everywhere and every
+  frame still runs from `srcdoc` ([the content host](#the-content-host)).
+- A frame can navigate itself. Found 2026-11-24 while testing the content host, and true of both sources: app code
+  can set `location.href` to an outside address, which sends one request carrying whatever it put in the address
+  and then shows that site inside the app's frame. The sandbox allows a frame to navigate itself and a document's
+  own policy cannot forbid it; the isolation test did not try it. Not fixed.
 - Offline writes from apps; app-side code that runs on the server; a marketplace; billing; connecting a person's own
   model subscription.
 - Kit version 1 is not frozen yet.
@@ -215,6 +281,7 @@ app's writes. This path has not been exercised end to end on a device.
 ## Tests
 
 `tests/app-studio.test.ts` (the permission rules through the real routes, the build, the repository, the example
-apps), `tests/app-host-browser.test.ts` (the sandbox, live refresh, the documents), `tests/app-studio-browser.test.ts`
+apps, the content host setting), `tests/app-host-browser.test.ts` (the sandbox for both frame sources, the fallback
+to `srcdoc`, live refresh, the documents), `tests/app-studio-browser.test.ts`
 (the Studio end to end with a scripted model, and an outside agent over MCP), `tests/app-studio-stress.test.ts`
 (many callers at once) and, at the repository root, `tests/app-kit.test.mjs` (frozen versions, the shell's policy).
