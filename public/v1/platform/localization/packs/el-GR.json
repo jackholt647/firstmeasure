@@ -565,6 +565,10 @@
       "message": "… και άλλα {v0}",
       "format": "icu"
     },
+    "m_1d44c767357f4a": {
+      "message": "+{v0} ακόμη",
+      "format": "icu"
+    },
     "m_1ef3679187884e": {
       "message": "{v1} έργα συνολικά",
       "format": "icu"
