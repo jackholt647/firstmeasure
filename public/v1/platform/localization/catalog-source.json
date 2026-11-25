@@ -7009,7 +7009,9 @@
     "feed_audience_company": "Company activity",
     "feed_audience_find": "Find a department",
     "feed_audience_mine": "Only my departments",
-    "feed_audience_title": "Activity from"
+    "feed_audience_title": "Activity from",
+    "pf_change_failed": "Not saved",
+    "pf_change_failed_body": "The change could not be saved. Your media is back where it was."
   },
   "project-map": {
     "m_85092cc71d4661": "Shrink",
