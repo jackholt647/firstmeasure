@@ -5662,7 +5662,12 @@
       if (!items.length) return;
       if (!(await confirmPhotoMutation(action, items.length))) return;
       const mutationOptions = { onProjectPhotosChanged: options.onProjectPhotosChanged };
-      const uploading = action === 'restore' ? new Set() : await uploadsWaiting(items.map((item) => offlineMediaId(item.photo)));
+      // Which of them never left this device (mutatePhotoItems asks again before saving): never held up for long,
+      // since either way they leave this view at once.
+      const uploading = action === 'restore' ? new Set() : await Promise.race([
+        uploadsWaiting(items.map((item) => offlineMediaId(item.photo))),
+        new Promise((resolve) => window.setTimeout(() => resolve(new Set()), 150))
+      ]);
       const waiting = new Set(items.filter((item) => uploading.has(offlineMediaId(item.photo))).map((item) => item.id));
       const before = local.items;
       await animateTilesOut(items.map((item) => item.id));
