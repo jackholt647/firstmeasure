@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "contacts.tab_tutorial",
-  "revision": 1,
-  "sha256": "bbce8290d9493e43ddad820cacc78161b0cbb583a005111f1dc2129c5c1004a5",
+  "revision": 2,
+  "sha256": "284d481a856998133a8c31a6e19b5e5e3d9772fd50114bc2a966451d373ac518",
   "title": "Contacts tour",
-  "updated_at": "2026-11-25T05:16:04.995Z",
+  "updated_at": "2026-11-25T05:49:27.722Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "contacts.tab_tutorial",
@@ -83,6 +83,7 @@
           "text": "Each kind shows how many you have. Untick one to hide it; kinds with none are under More types."
         },
         "targets": [
+          "[data-contact-type-menu]",
           "[data-contact-type-filter=\"contacts\"]"
         ],
         "placement": "auto",
