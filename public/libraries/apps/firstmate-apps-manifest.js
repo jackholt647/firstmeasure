@@ -380,7 +380,7 @@
       requiresContext: ['project'],
       bundles: [
         versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
-        versionedBundle('checklists/app.js', '20261119-gp72-default-editor')
+        versionedBundle('checklists/app.js', '20261125-gp231-shopping-lists')
       ]
     },
     {
