@@ -101,6 +101,20 @@ export async function readCompanyProfile(orgId: string): Promise<CompanyProfile>
   return profileFrom(object(current?.data), Number(current?.revision || 0), current ? String(current.updated_at || "") || null : null);
 }
 
+/**
+ * The items (scope pieces, scope templates) offered for the kinds of work the company does (GP-245): an item measured
+ * as kinds of work (`measurement_schema_ids`) is kept when the company does one of them, and an item measured as none is
+ * kept. With no kind of work answered, or no measured item matching, every item is kept. documents/project.js
+ * (loadPieceCatalog) does the same for a proposal's "What are we doing?" cards.
+ */
+export function offeredForWorkKinds<T extends { measurement_schema_ids?: readonly string[] }>(items: readonly T[], workKinds: readonly string[]): T[] {
+  const does = new Set(workKinds);
+  const measured = (item: T) => Array.isArray(item.measurement_schema_ids) && item.measurement_schema_ids.length > 0;
+  const matches = (item: T) => !!item.measurement_schema_ids?.some((kind) => does.has(kind));
+  if (!does.size || !items.some((item) => measured(item) && matches(item))) return [...items];
+  return items.filter((item) => !measured(item) || matches(item));
+}
+
 /** Saves one part of the profile. Ids must be in the catalog; "other" needs the person's words. */
 export async function saveCompanyProfile(orgId: string, input: unknown, userId: string): Promise<CompanyProfile> {
   const patch = companyProfilePatchSchema.parse(input);

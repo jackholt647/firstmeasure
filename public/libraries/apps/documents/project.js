@@ -646,13 +646,24 @@
   // vocabulary is the org's scope templates (same records the legacy builder
   // loads through PlatformAPI.scopes.list).
   const FALLBACK_PIECE_CATALOG = [
-    { id: 'roof_replacement', name: 'Roof Replacement', description: (globalThis.PlatformLanguage?.text("documents","m_374a375092faec","Replacement scope with per-structure measurements, roofing materials, deliveries, and production scheduling.") ?? "Replacement scope with per-structure measurements, roofing materials, deliveries, and production scheduling."), icon: 'fa-house-chimney', color: '#dc2626' },
-    { id: 'repairs', name: 'Repairs', description: (globalThis.PlatformLanguage?.text("documents","m_2a5b6132b2a466","Repair-first scope with a lighter workflow and closeout path.") ?? "Repair-first scope with a lighter workflow and closeout path."), icon: 'fa-screwdriver-wrench', color: '#eab308' },
-    { id: 'gutters', name: 'Gutters', description: (globalThis.PlatformLanguage?.text("documents","m_008fd0b95a704b","Gutter scope with material, run length, and installation scheduling details.") ?? "Gutter scope with material, run length, and installation scheduling details."), icon: 'fa-water', color: '#2563eb' },
-    { id: 'maintenance', name: 'Maintenance', description: (globalThis.PlatformLanguage?.text("documents","m_613cd5fd842991","Recurring or one-time maintenance work for upkeep, inspection, and minor service tasks.") ?? "Recurring or one-time maintenance work for upkeep, inspection, and minor service tasks."), icon: 'fa-clipboard-check', color: '#0d9488' },
-    { id: 'siding_replacement', name: 'Siding Replacement', description: (globalThis.PlatformLanguage?.text("documents","m_993980429157e6","Siding replacement scope for exterior wall areas, materials, color, and crew scheduling.") ?? "Siding replacement scope for exterior wall areas, materials, color, and crew scheduling."), icon: 'fa-layer-group', color: '#16a34a' },
+    { id: 'roof_replacement', name: 'Roof Replacement', description: (globalThis.PlatformLanguage?.text("documents","m_374a375092faec","Replacement scope with per-structure measurements, roofing materials, deliveries, and production scheduling.") ?? "Replacement scope with per-structure measurements, roofing materials, deliveries, and production scheduling."), icon: 'fa-house-chimney', color: '#dc2626', measurement_schema_ids: ['roofing'] },
+    { id: 'repairs', name: 'Repairs', description: (globalThis.PlatformLanguage?.text("documents","m_2a5b6132b2a466","Repair-first scope with a lighter workflow and closeout path.") ?? "Repair-first scope with a lighter workflow and closeout path."), icon: 'fa-screwdriver-wrench', color: '#eab308', measurement_schema_ids: ['roofing'] },
+    { id: 'gutters', name: 'Gutters', description: (globalThis.PlatformLanguage?.text("documents","m_008fd0b95a704b","Gutter scope with material, run length, and installation scheduling details.") ?? "Gutter scope with material, run length, and installation scheduling details."), icon: 'fa-water', color: '#2563eb', measurement_schema_ids: ['gutters'] },
+    { id: 'maintenance', name: 'Maintenance', description: (globalThis.PlatformLanguage?.text("documents","m_613cd5fd842991","Recurring or one-time maintenance work for upkeep, inspection, and minor service tasks.") ?? "Recurring or one-time maintenance work for upkeep, inspection, and minor service tasks."), icon: 'fa-clipboard-check', color: '#0d9488', measurement_schema_ids: ['roofing'] },
+    { id: 'siding_replacement', name: 'Siding Replacement', description: (globalThis.PlatformLanguage?.text("documents","m_993980429157e6","Siding replacement scope for exterior wall areas, materials, color, and crew scheduling.") ?? "Siding replacement scope for exterior wall areas, materials, color, and crew scheduling."), icon: 'fa-layer-group', color: '#16a34a', measurement_schema_ids: ['siding'] },
     { id: 'manual', name: 'Manual', description: (globalThis.PlatformLanguage?.text("documents","m_f63722d5bd52fb","Start with a blank scope and build it by hand.") ?? "Start with a blank scope and build it by hand."), icon: 'fa-pen-to-square', color: '' }
   ];
+
+  /** The pieces offered for the kinds of work the company does (GP-245; company-profile/profile.ts offeredForWorkKinds):
+   *  a piece measured as kinds of work is kept when the company does one of them, one measured as none always is, and
+   *  with no kind answered or no measured piece matching, every piece is. */
+  function offeredForWorkKinds(pieces, workKinds){
+    const does = new Set(workKinds);
+    const kinds = (piece) => Array.isArray(piece?.measurement_schema_ids) ? piece.measurement_schema_ids : [];
+    const matches = (piece) => kinds(piece).some((kind) => does.has(kind));
+    if (!does.size || !pieces.some((piece) => kinds(piece).length && matches(piece))) return pieces;
+    return pieces.filter((piece) => !kinds(piece).length || matches(piece));
+  }
 
   /** SAME generation the legacy proposal flow performs: for each selected
    *  piece, the proposals module's exported proposalBuilderScopeForTemplate
@@ -1365,6 +1376,7 @@
       editorLoading: false,
       workflowTouched: false,         // workflow wrote data since the editor last resolved
       pieceCatalog: null,             // cached scope-template piece vocabulary
+      pieceCatalogAll: null,          // every scope template, before the company's kinds of work filter it (GP-245)
       cardTotalCents: null            // live total from the last resolve (rail doc card)
     };
 
@@ -2262,6 +2274,12 @@
         project()?.branch_id,
         'default'
       );
+      // Only the work the company said it does (the company.services answer, GP-245): company-profile/profile.ts
+      // offeredForWorkKinds does the same for the Operations setups.
+      const offered = (pieces) => offeredForWorkKinds(pieces, workKinds);
+      const workKinds = await Promise.resolve(window.PlatformAPI?.publication?.read?.(orgId(), { provider: 'company-profile', export: 'profile', target: { scope: 'organization', organizationId: orgId() } }))
+        .then((result) => { const read = result?.result ?? result; return arrayValue((read?.value ?? read)?.work_kinds).map(cleanText).filter(Boolean); })
+        .catch(() => []);
       try {
         if (window.PlatformAPI?.scopes?.list) {
           const res = await window.PlatformAPI.scopes.list(orgId(), branchId, {});
@@ -2280,14 +2298,16 @@
             };
           }).filter((template) => template.id && template.enabled);
           if (templates.length) {
-            state.pieceCatalog = templates;
-            return templates;
+            state.pieceCatalogAll = templates;
+            state.pieceCatalog = offered(templates);
+            return state.pieceCatalog;
           }
         }
       } catch (error) {
         console.warn('Scope templates unavailable — using the built-in piece list', error);
       }
-      state.pieceCatalog = FALLBACK_PIECE_CATALOG.map((piece) => ({ ...piece }));
+      state.pieceCatalogAll = FALLBACK_PIECE_CATALOG.map((piece) => ({ ...piece }));
+      state.pieceCatalog = offered(state.pieceCatalogAll);
       return state.pieceCatalog;
     }
 
@@ -2497,7 +2517,9 @@
           const helpers = window.FMDocWorkflow?.structures;
           if (!helpers?.fieldsFromSchemas || !window.PlatformAPI?.publication?.read) return [];
           const templateIds = arrayValue(selection).map(objectValue).map((piece) => firstText(piece.template_id, piece.id)).filter(Boolean);
-          const catalog = arrayValue(await loadPieceCatalog());
+          await loadPieceCatalog();
+          // Every template, not only those offered: a draft may hold one chosen before the company's answer changed.
+          const catalog = arrayValue(state.pieceCatalogAll || state.pieceCatalog);
           const schemaIds = [...new Set(catalog.filter((template) => templateIds.includes(template.id)).flatMap((template) => arrayValue(template.measurement_schema_ids)))];
           if (!schemaIds.length) return [];
           if (!state.measurementVocabulary) {
