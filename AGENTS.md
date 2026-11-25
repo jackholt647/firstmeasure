@@ -734,6 +734,20 @@ administrators, or a coding agent holding an access key one of them created
 nothing else. Run `tests/session-replay-insights-browser.test.mjs` and
 `tests/session-replay-agent-access.test.ts` for changes here.
 
+## Signup journey
+
+Read [signup journey](docs/architecture/signup-journey.md) before changing
+signup workflows, their pages, how a new organization's flags are set, or the
+Signup Suite. Each layer (incoming, signup, configuration, setup) is code; the
+platform only records it. Every app flag change is recorded by the storage
+writers themselves, so set flags through the ordinary writers and never record
+them by hand; signup ends with `closeSignup`. Journey variables are loosely
+typed and may be missing: read them with the `variables.ts` helpers (or
+`ctx.journey` in a signup page), never by raw comparison, and declare a key in
+`signup-journey/declarations.ts` (after checking it is not there) before
+reading it. Run `tests/signup-journey.test.ts` and
+`tests/signup-suite.test.ts` for changes here.
+
 ## Marketing pixels
 
 The TikTok Pixel is printed on every customer portal page and landing page

@@ -74,6 +74,11 @@ export async function countFinishedPeople(orgId: string, experienceId: string) {
   const row = await guidedStore().prepare("SELECT COUNT(*) AS n FROM guided_progress WHERE organization_id=? AND experience_id=? AND subject_id<>'' AND status<>'started'").get(orgId, experienceId);
   return Number(row?.n || 0);
 }
+/** Every progress row in the organization, the organization's own and each person's (the signup journey reads it). */
+export async function listOrganizationProgress(orgId: string) {
+  const rows = await guidedStore().prepare("SELECT * FROM guided_progress WHERE organization_id=? ORDER BY started_at").all(orgId);
+  return rows.map((row) => ({ subject_id: String(row.subject_id), ...fromRow(row) }));
+}
 export async function listProgress(orgId: string, subjectIds: string[]) {
   if (!subjectIds.length) return [];
   const rows = await guidedStore().prepare(`SELECT * FROM guided_progress WHERE organization_id=? AND subject_id IN (${subjectIds.map(() => "?").join(",")})`).all(orgId, ...subjectIds);

@@ -9,6 +9,8 @@ import { registerWebsitesApi } from "../websites/api.js";
 import { registerTrainingApi } from "../training/api.js";
 import { registerStatsApi } from "../stats/api.js";
 import { registerSignupSandboxApi } from "../signup-sandbox/api.js";
+import { registerSignupJourneyApi } from "../signup-journey/api.js";
+import { registerSignupSuiteApi } from "../signup-suite/api.js";
 import { registerScopesApi } from "../scopes/api.js";
 import { registerCrmAppApi } from "../crm/api.js";
 import { registerGuidedExperiencesApi } from "../guided-experiences/api.js";
@@ -265,6 +267,8 @@ export async function buildApp() {
   });
   app.addHook("onClose", async () => { (await import("../config-library/library.js")).stopLibrarySync(); });
   void app.register(registerSignupSandboxApi, { prefix: "/v1/signup-sandbox" });
+  void app.register(registerSignupJourneyApi, { prefix: "/v1/signup-journey" });
+  void app.register(registerSignupSuiteApi, { prefix: "/v1/signup-suite" });
   void app.register(registerStatsApi, { prefix: "/v1/stats" });
   void app.register(registerTrainingApi, { prefix: "/v1/training" });
   void app.register(registerWebsitesApi, { prefix: "/v1/websites" });

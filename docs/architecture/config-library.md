@@ -237,6 +237,7 @@ made were fixed at that moment. The seeds and the generators were then deleted;
 | `terminology_namespace` (browser, append-only keys) | 46 | [terminology](terminology.md) | no (an organization stores overrides only) |
 | `app_flag_defaults`, `capability_defaults`, `capability_preset`, `capability_signup_preset` | 1, 1, 5, 1 | [app experience](app-experience.md) | no |
 | `sandbox_configuration` (declarative; setup steps name `sandbox.*` published actions) | 6 | this doc | saved sandbox workflows follow untouched |
+| `signup_suite_preset` (a starting point at one layer of the signup funnel) | 0 | [signup journey](signup-journey.md) | no (read when a test organization is launched) |
 | `measurement_definition`, `measurement_partition`, `measurement_schema`, `measurement_equivalence` (append-only) | 37, 3, 3, 1 | [measurement schemas](measurement-schemas.md) | no |
 | `work_item`, `work_schema` (append-only) | 13, 1 | [requirements](requirements.md) | no |
 | `pricebook_template`, `material_library`, `pricebook_setup` | 1, 1, 4 | [materials calculus](materials-calculus.md) | price books upgrade additively by version |

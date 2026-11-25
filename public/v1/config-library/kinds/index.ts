@@ -15,6 +15,7 @@ import { capabilityDefaultsKind } from "./capability_defaults.js";
 import { capabilityPresetKind } from "./capability_preset.js";
 import { capabilitySignupPresetKind } from "./capability_signup_preset.js";
 import { sandboxConfigurationKind } from "./sandbox_configuration.js";
+import { signupSuitePresetKind } from "./signup_suite_preset.js";
 import { materialLibraryKind } from "./material_library.js";
 import { measurementDefinitionKind } from "./measurement_definition.js";
 import { measurementEquivalenceKind } from "./measurement_equivalence.js";
@@ -54,6 +55,7 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(capabilityPresetKind);
   registerLibraryKind(capabilitySignupPresetKind);
   registerLibraryKind(sandboxConfigurationKind);
+  registerLibraryKind(signupSuitePresetKind);
   registerLibraryKind(measurementDefinitionKind);
   registerLibraryKind(measurementPartitionKind);
   registerLibraryKind(measurementSchemaKind);
