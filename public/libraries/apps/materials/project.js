@@ -5875,8 +5875,9 @@
     await loadSuppliers(true);
     rerenderOrderDialog(button);
   }
-  // One supplier's part of the order is named by who it goes to and which lists it carries.
-  function orderGroupKey(group){ return `${group.key}|${group.lists.map((list) => cleanText(list.id)).sort().join(',')}`; }
+  // One supplier's part of the order is named by the lists it carries (each list is in one part only), not by who it
+  // goes to: typing or changing the supplier's email must keep its purchase order, and the number it was given (GP-251).
+  function orderGroupKey(group){ return group.lists.map((list) => cleanText(list.id)).sort().join(','); }
   function orderGroupByKey(key){ return key ? orderSupplierGroups().find((group) => orderGroupKey(group) === key) || null : null; }
   function orderGroupName(group){ return group?.choice?.target ? group.choice.name : cleanText(group?.choice?.email) || 'No supplier chosen'; }
   function orderDateIso(date = new Date()){ return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
