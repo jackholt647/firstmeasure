@@ -1203,11 +1203,12 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
    * - the price book setup's steps (pricebook-setup.js).
    */
   const FLOW_MODULES = {
-    'operations-path': { path: './operations-setup.js?v=20261124-gp221', fill: false },
+    'operations-path': { path: './operations-setup.js?v=20261125-gp247', fill: false },
     // Before a first proposal: the proposal setup the Docs tab plays too (proposal-setup.js, GP-221).
-    'operations-proposal-setup': { path: './operations-setup.js?v=20261124-gp221', pages: false },
-    'operations-document': { path: './operations-setup.js?v=20261124-gp221', fill: true },
-    'operations-ready': { path: './operations-setup.js?v=20261124-gp221', fill: true },
+    'operations-proposal-setup': { path: './operations-setup.js?v=20261125-gp247', pages: false },
+    'operations-document': { path: './operations-setup.js?v=20261125-gp247', fill: true },
+    // The ready step is as tall as its cards (GP-247): filling the sheet left a gap above its button.
+    'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
     'comms-setup': { path: './comms-setup.js?v=20261124-gp219' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp203' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
