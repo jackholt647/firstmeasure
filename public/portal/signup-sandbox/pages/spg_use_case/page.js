@@ -19,7 +19,7 @@
       flags: { ...OFF_BUT_PHOTOS, 'platform.project_photos': true, 'platform.photos_feed': false, 'photos.markup': true, 'firstmeasure.report_orders': true } },
     { id: 'full_platform', icon: 'fa-layer-group', title: 'Run my whole business', copy: 'Projects, photos, reports, proposals, money, scheduling and your team in one place.',
       flags: {} },
-    { id: 'not_sure', icon: 'fa-compass', title: 'Not sure yet', copy: 'Start with everything and turn off what you do not need later.', flags: {} }
+    { id: 'not_sure', icon: 'fa-compass', title: 'Not sure yet', copy: 'Start with everything and turn off what you don’t need later.', flags: {} }
   ];
 
   /** Which answer starts selected, from what we knew before signup. Loose: every variable may be missing. */
