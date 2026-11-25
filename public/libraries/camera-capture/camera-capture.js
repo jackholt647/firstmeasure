@@ -249,7 +249,7 @@
 .fmc-markup .fm-photo-markup-layer{position:absolute;inset:0;z-index:2;touch-action:none;border-radius:10px;overflow:hidden}
 .fmc-markup-frame>img.blur{filter:blur(8px)}
 .fmc-markup-quick{position:absolute;inset:0}
-.fmc-markup .r-proposal-markupdock{position:absolute;left:50%;right:auto;top:auto;bottom:-58px;z-index:3;transform:translateX(-50%)}
+.fmc-markup .r-proposal-markupdock{position:absolute!important;left:50%!important;right:auto!important;top:auto!important;bottom:-58px!important;z-index:3;display:block!important;width:auto!important;transform:translateX(-50%)}
 .fmc-markup .r-proposal-markup-btn{display:none}
 .fmc-markup .r-proposal-markup-tools{display:flex!important;flex-direction:row;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.12);opacity:1!important;visibility:visible!important;max-height:none!important;max-width:none!important;transform:none!important;position:static!important}
 .fmc-markup .r-proposal-markup-tool{width:40px;height:40px;border:0;border-radius:50%;background:none;color:#fff;font-size:15px;display:grid;place-items:center;cursor:pointer}
@@ -408,6 +408,9 @@
     let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null, mode = 'photo';
     let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null;
     const upload = typeof options.upload === 'function' ? options.upload : (options.orgId && options.projectId ? projectUploader(options.orgId, options.projectId) : null);
+    // Tags show only where they can be saved: a saveTags callback, or this camera's own project uploads.
+    const canTag = typeof options.saveTags === 'function' || (!!options.orgId && !!upload && typeof options.upload !== 'function');
+    tagsBtn.hidden = !canTag;
     let removeOverlay = null;
     try { removeOverlay = typeof options.overlay === 'function' ? options.overlay({ stage, video }) : null; } catch (error) { console.warn('Camera overlay failed', error); }
 

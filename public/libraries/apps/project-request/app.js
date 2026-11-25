@@ -2628,12 +2628,13 @@ window.PlatformCommerce.onReady(async function(){
       /* GP-259: the camera open in the project window. The header turns dark around the black camera and keeps the
          project's icon, its address and the X; the app tiles and the project details are out of reach. */
       .r-overlay.r-camera-mode .r-modal-header,.r-overlay.r-camera-mode .r-mobile-project-title{background:#000!important;border-color:#000!important;color:#fff!important;transition:background .25s ease,color .25s ease}
-      .r-overlay.r-camera-mode .r-tabbar,.r-overlay.r-camera-mode .r-mobile-project-title,.r-overlay.r-camera-mode .r-window-identity .fmo-slot,.r-overlay.r-camera-mode .r-window-identity .r-project-tags,.r-overlay.r-camera-mode .r-window-identity :is(#rProjectStageBar,.r-project-stage-bar),.r-overlay.r-camera-mode .fm-window-controls button:not([data-window-action=close]){display:none!important}
+      #rOverlay.r-camera-mode #rProjectViewerTabs,#rOverlay.r-camera-mode .r-tabbar,#rOverlay.r-camera-mode .r-mobile-project-title,.r-overlay.r-camera-mode .r-window-identity .fmo-slot,.r-overlay.r-camera-mode .r-window-identity .r-project-tags,.r-overlay.r-camera-mode .r-window-identity :is(#rProjectStageBar,.r-project-stage-bar),.r-overlay.r-camera-mode .fm-window-controls button:not([data-window-action=close]){display:none!important}
       .r-overlay.r-camera-mode .r-window-identity,.r-overlay.r-camera-mode .r-window-identity *{color:#fff!important;border-color:transparent!important}
       .r-overlay.r-camera-mode #rProjectIdentityTrigger{pointer-events:none}
       .r-overlay.r-camera-mode #rProjectIdentityTrigger :is(i,svg),.r-overlay.r-camera-mode #rProjectIdentityTrigger::after{display:none!important}
       .r-overlay.r-camera-mode .fm-window-controls button[data-window-action=close]{background:rgba(255,255,255,.12)!important;border-color:transparent!important;color:#fff!important}
       .r-overlay.r-camera-mode .fm-window-controls button[data-window-action=close] i{color:#fff!important}
+      @media(hover:none){#rOverlay .fm-window-controls button[data-window-action=close]:hover{color:#101828}}
       .r-mobile-project-header-action i{font-size:11px}
       .r-mobile-project-info-toggle{margin-left:0;min-width:0;max-width:64%;padding:0;border:0;background:transparent;color:#475467;display:inline-flex;align-items:center;justify-content:flex-end;gap:10px;font:inherit;cursor:pointer}
       .r-mobile-project-header-action[hidden] + .r-mobile-project-info-toggle{margin-left:auto}
