@@ -1127,8 +1127,17 @@
         // end(): the runtime stops it at once (the tab changed). withdraw(): the server said it is not to play; it fades.
         // pause(): its context went (another surface opened); it goes at once and carries on later from `step()`.
         if (options.control) { options.control.end = () => finish('ended'); options.control.withdraw = () => finish('withdrawn', true); options.control.pause = () => finish('paused'); options.control.step = () => clean(list[index]?.id); }
+        /**
+         * Tells the page which step is about to show and what it points at (`fm:guides:step`), before its targets are
+         * looked for: a page can open what a step points at (My Contacts opens its type filter for a step that targets
+         * `[data-contact-type-menu]`, GP-256) and put it away on the next step, or when the tour ends (`step: ''`).
+         */
+        const announce = (step, targets) => {
+          try { root.dispatchEvent?.(new CustomEvent('fm:guides:step', { detail: { experienceId: clean(options.experienceId), step: clean(step), targets: array(targets).map(String) } })); } catch (_) {}
+        };
         const finish = (status, fade = false) => {
           if (ended) return; ended = true;
+          announce('', []);
           if (options.control) options.control.status = status;
           cancelAnimationFrame(animation); cancelAnimationFrame(trackFrame); root.removeEventListener('resize', redraw); root.removeEventListener('scroll', redraw, true); document.removeEventListener('keydown', key, true);
           document.removeEventListener('click', offScript, true); clearTimeout(lostTimer);
@@ -1352,6 +1361,7 @@
             // A step with cases points at, and says, whichever case is on the page: the first one found.
             const cases = array(step.cases);
             const selectors = cases.length ? cases.flatMap((entry) => array(entry.targets)) : array(step.targets);
+            announce(step.id, selectors);
             let lit = [];
             if (selectors.length) {
               const wait = !waitedForPage && direction > 0 ? Number(step.wait_ms ?? 1500) : 0;
