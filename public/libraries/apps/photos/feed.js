@@ -1691,7 +1691,7 @@
       const a = ids.indexOf(state.selectionAnchorId);
       const b = ids.indexOf(itemId);
       const [start, end] = a < b ? [a, b] : [b, a];
-      if (!event.ctrlKey && !event.metaKey) state.selected.clear();
+      // A shift range adds to what is already picked; it never drops earlier picks outside the range (GP-240).
       ids.slice(start, end + 1).forEach((id) => state.selected.add(id));
     } else {
       if (state.selected.has(itemId)) state.selected.delete(itemId);
@@ -1709,7 +1709,7 @@
       const a = ids.indexOf(state.selectionAnchorId);
       const b = ids.indexOf(itemId);
       const [start, end] = a < b ? [a, b] : [b, a];
-      if (!event.ctrlKey && !event.metaKey) state.selected.clear();
+      // A shift range adds to what is already picked; it never drops earlier picks outside the range (GP-240).
       ids.slice(start, end + 1).forEach((id) => state.selected.add(id));
     } else if (event.ctrlKey || event.metaKey) {
       if (state.selected.has(itemId)) state.selected.delete(itemId);
@@ -5207,7 +5207,7 @@
         const a = ids.indexOf(local.selectionAnchorId);
         const b = ids.indexOf(itemId);
         const [start, end] = a < b ? [a, b] : [b, a];
-        if (!event.ctrlKey && !event.metaKey) local.selected.clear();
+        // Adds to the selection, like toggleSelection (GP-240).
         ids.slice(start, end + 1).forEach((id) => local.selected.add(id));
       } else {
         if (local.selected.has(itemId)) local.selected.delete(itemId);
