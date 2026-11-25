@@ -140,3 +140,31 @@ test("a scope of work has staff toggles, not customer choices, priced as the org
   assert.deepEqual(staffToggles([{ id: "a", selection: { mode: "optional", default_selected: true } }, { id: "b", selection: { mode: "fixed", selected: true } }]).map((row) => row.selection),
     [{ mode: "optional", selected: true, default_selected: true, customer_visible: false, selectable_by: ["internal"] }, { mode: "fixed", selected: true }]);
 });
+
+// GP-245: "What are we working on?" offers the work the company said it does (company.services), not always all three.
+test("the Operations setups offer only the kinds of work the company does", async () => {
+  const p = `project_${randomUUID()}`; await storage.upsertDocument(ORG, "projects", { id: p, data: {} });
+  const operations = await import("../operations/documents.js");
+  const profile = await import("../company-profile/profile.js");
+  const pctx = { ...ctx, projectId: p };
+  const offered = async (path: "scope" | "proposal") => (await operations.prepareOperationsDocument(pctx, { project_id: p, path })).piece_catalog.map((piece) => piece.id);
+  assert.deepEqual(await offered("scope"), ["roof_replacement", "gutters", "siding_replacement"], "not answered: every piece");
+  await profile.saveCompanyProfile(ORG, { services: ["roof_replacement", "roof_repair"] }, "owner");
+  assert.deepEqual(await offered("scope"), ["roof_replacement"], "re-roofs only: roofing only");
+  assert.deepEqual(await offered("proposal"), ["roof_replacement"], "the proposal setup too");
+  await profile.saveCompanyProfile(ORG, { services: ["roof_replacement", "gutter_guards"] }, "owner");
+  assert.deepEqual(await offered("scope"), ["roof_replacement", "gutters"]);
+  await profile.saveCompanyProfile(ORG, { services: ["hvac_install"] }, "owner");
+  assert.deepEqual(await offered("scope"), ["roof_replacement", "gutters", "siding_replacement"], "no kind of work Operations measures: every piece");
+
+  // A draft keeps offering what it already chose after the answer changes.
+  await profile.saveCompanyProfile(ORG, { services: ["siding"] }, "owner");
+  const draft = (await operations.prepareOperationsDocument(pctx, { project_id: p, path: "scope" })).document;
+  const pieces = [{ id: "piece_gutters", template_id: "gutters", name: "Gutter replacement" }];
+  await operations.saveOperationsDocument(pctx, { document_id: String(draft.id), expected_revision: Number(draft.revision), params: { scope_pieces: pieces, measurements: {} } });
+  assert.deepEqual(await offered("scope"), ["gutters", "siding_replacement"]);
+
+  assert.deepEqual(profile.offeredForWorkKinds([{ id: "roof", measurement_schema_ids: ["roofing"] }, { id: "siding", measurement_schema_ids: ["siding"] }, { id: "manual" }], ["siding"]).map((t) => t.id), ["siding", "manual"],
+    "a template measured as no kind of work is always offered");
+  await profile.saveCompanyProfile(ORG, { services: [] }, "owner");
+});

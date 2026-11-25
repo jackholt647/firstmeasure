@@ -16,6 +16,7 @@ import { workRequirements } from '../platform/publication/work-items.js';
 import { listMeasurementDefinitions } from '../platform/publication/measurement-schemas.js';
 import { getOrganizationPricebook, readOrganizationPricebook } from '../pricebook/storage.js';
 import { generatePieceScope } from '../pricebook/scope-generation.js';
+import { offeredForWorkKinds, readCompanyProfile } from '../company-profile/profile.js';
 import { OPERATIONS_PIECES, OPERATIONS_MEASUREMENTS, operationsDefinitions, operationsTemplateId, operationsWorkflowId } from './document-definitions.js';
 const obj=(v:unknown):JsonObject=>v&&typeof v==='object'&&!Array.isArray(v)?v as JsonObject:{};
 const array=(v:unknown):JsonObject[]=>Array.isArray(v)?v.map(obj):[];
@@ -77,7 +78,12 @@ export async function prepareOperationsDocument(ctx:PublicationContext,input:{pr
   requireDocumentDepartmentAccess(auth,document);
   // A scope drafted before GP-196 may still offer customer choices: it opens with them as staff toggles, saved on its next change.
   if(scopePath(document)&&document.status==='draft'&&Array.isArray(obj(document.params).scope_items))document={...document,params:{...obj(document.params),scope_items:staffToggles(obj(document.params).scope_items)}};
-  return {document,workflow:workflowDefinition,template:templateDefinition,preview:input.path==='proposal',piece_catalog:OPERATIONS_PIECES,measurement_fields_by_piece:OPERATIONS_MEASUREMENTS};
+  // "What are we working on?" offers the work the company said it does (company.services, GP-245), and what this draft
+  // already chose. Generating and publishing still accept every known piece, so a draft started before the answer changed can be finished.
+  const chosen=new Set(array(obj(document.params).scope_pieces).map(p=>text(p.template_id||p.id)));
+  const offered=new Set(offeredForWorkKinds(OPERATIONS_PIECES,(await readCompanyProfile(ctx.organizationId)).work_kinds).map(p=>p.id));
+  const pieces=OPERATIONS_PIECES.filter(p=>offered.has(p.id)||chosen.has(p.id));
+  return {document,workflow:workflowDefinition,template:templateDefinition,preview:input.path==='proposal',piece_catalog:pieces,measurement_fields_by_piece:OPERATIONS_MEASUREMENTS};
 }
 export async function saveOperationsDocument(ctx:PublicationContext,input:{document_id:string;expected_revision:number;params:JsonObject;current_step?:string;completed_steps?:string[]}){
   const document=await owned(ctx,input.document_id);
