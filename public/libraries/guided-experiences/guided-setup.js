@@ -367,9 +367,12 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         if (pane.hasAttribute('data-fill')) sheet.style.removeProperty('--gxs-fit');
         else {
           // Let go of its bottom, the pane has nothing to scroll for a moment and its scroll is clamped to the top: it
-          // is put back, so a step whose content grows or shrinks stays where it was scrolled (GP-179).
-          const bottom = pane.style.bottom, scrolled = pane.scrollTop; pane.style.bottom = 'auto';
-          const natural = pane.offsetHeight; pane.style.bottom = bottom;
+          // is put back, so a step whose content grows or shrinks stays where it was scrolled (GP-179). It is measured
+          // as wide as it is with a scrollbar (the portal's take 12px, on a phone too): measured without one, a line
+          // that wraps only beside the bar was left out, and the sheet scrolled by that line for good (GP-226).
+          const bottom = pane.style.bottom, overflow = pane.style.overflowY, scrolled = pane.scrollTop;
+          pane.style.bottom = 'auto'; pane.style.overflowY = 'scroll';
+          const natural = pane.offsetHeight; pane.style.bottom = bottom; pane.style.overflowY = overflow;
           if (scrolled) pane.scrollTop = scrolled;
           const foot = $('.gxs-foot'), chrome = $('.gxs-head').offsetHeight + (foot.hidden || floating ? 0 : foot.offsetHeight);
           sheet.style.setProperty('--gxs-fit', `${Math.ceil(natural + chrome + 1)}px`);
