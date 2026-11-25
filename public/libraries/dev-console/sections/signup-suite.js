@@ -26,6 +26,7 @@ export function mount(root, { T, esc }) {
       .map((preset) => `<option value="${esc(preset.id)}">${esc(preset.data?.title || preset.id)}</option>`).join('');
     root.innerHTML = `<p class="fm-dc-intro">${esc(T('dc_suite_intro', 'Make a new test organization and switch to it here. You stay signed in to it until you switch again.'))}</p>
       ${error ? `<p class="fm-dc-error" role="alert">${esc(error)}</p>` : ''}
+      ${busy ? `<p class="fm-dc-note" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(T('dc_suite_busy', 'Making the organization and switching to it. This takes a few seconds.'))}</p>` : ''}
       ${LAYERS.map((layer) => {
         const list = options(layer);
         return `<section class="fm-dc-suite-layer" style="border:1px solid #e4e7ec;border-radius:10px;padding:10px 12px;margin:0 0 10px">
@@ -53,7 +54,9 @@ export function mount(root, { T, esc }) {
     busy = true; error = ''; render();
     try {
       const result = await run();
-      // A full load: the new session's organization, apps and flags are read from scratch.
+      // Land in the app, not back in the console (it remembers being open), with a full load: the new session's
+      // organization, apps and flags are read from scratch.
+      window.FirstMateDevConsole?.fold?.();
       location.assign(result.redirect || '/portal/');
     } catch (failure) { busy = false; error = failure.message; render(); }
   };
