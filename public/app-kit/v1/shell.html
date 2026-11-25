@@ -2,10 +2,33 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- FirstMate app kit v1: the document every custom app runs in (docs/architecture/app-studio.md, "The frame").
+<!-- FirstMate app kit v1: the document a custom app's frame holds (docs/architecture/app-studio.md, "The frame").
      It is loaded in a sandboxed frame with no origin of its own. This policy is the second lock: no network of any
-     kind, no outside scripts, styles, fonts or pictures, no forms that post, no frames. Everything the app needs is
-     handed over the one message port its host gives it. This file is frozen with the kit version. -->
+     kind, no outside scripts, styles, fonts or pictures, no forms that post, no frames by address.
+
+     This document is the guard. It never holds or runs app code. The kit and the app run one frame further in, in
+     the document inside the <template> below, which the guard loads as `srcdoc` into a second sandboxed frame. A
+     frame may always try to load another address into itself and no policy of its own can forbid that; the browser
+     checks such a load against the policy of the document around the frame. Around the app's frame that is this
+     document and `frame-src 'none'`: the load is refused before any request is sent. The app's frame cannot reach
+     this document either (another origin, and a sandboxed frame may not navigate what is around it).
+
+     Everything the app needs is handed over the one message port its host gives. The guard passes that port
+     straight in and keeps nothing. This file is frozen with the kit version. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>FirstMate app</title>
+<style>
+html,body{height:100%;margin:0;overflow:hidden;background:transparent}
+#fm-frame{position:fixed;inset:0;display:block;width:100%;height:100%;border:0;background:transparent}
+#fm-left{position:fixed;inset:0;display:grid;place-items:center;margin:0;padding:24px;text-align:center;color:#667085;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+</style>
+</head>
+<body>
+<template id="fm-inner">
+<meta charset="utf-8">
+<!-- The app's own document. The same policy again, so it is locked by itself as well as by the guard around it. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
@@ -17,8 +40,6 @@
 @keyframes fm-boot{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#fm-boot i{animation-duration:2.4s}}
 </style>
-</head>
-<body>
 <div id="fm-boot" aria-hidden="true"><i></i></div>
 <div id="fm-app"></div>
 <script>
@@ -40,7 +61,7 @@
     document.head.appendChild(node);
   }
   function onMessage(event) {
-    // Only the page that owns this frame can start it, and only once.
+    // Only the guard around this frame can start it, and only once.
     if (started || event.source !== window.parent || !event.data || event.data.fm !== 'init' || !event.ports || !event.ports[0]) return;
     started = true;
     window.removeEventListener('message', onMessage);
@@ -66,6 +87,49 @@
     port.postMessage({ t: 'ready', kit: 1 });
   }
   window.addEventListener('message', onMessage);
+})();
+</script>
+</template>
+<script>
+(function () {
+  'use strict';
+  // The guard: make the app's frame, pass the host's port into it, and nothing else. No app code ever runs here.
+  var frame = document.createElement('iframe');
+  var loaded = false, port = null, handed = false;
+  frame.id = 'fm-frame';
+  // Its own sandbox, so the app's document has an origin of its own and cannot reach into this one.
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.setAttribute('aria-label', 'App');
+  frame.srcdoc = '<!doctype html><html lang="en"><head>' + document.getElementById('fm-inner').innerHTML + '</body></html>';
+  function hand() {
+    if (handed || !loaded || !port) return;
+    handed = true;
+    // The app's frame has no origin to address. All this carries is the host's port, which the guard does not keep.
+    frame.contentWindow.postMessage({ fm: 'init' }, '*', [port]);
+    port = null;
+  }
+  frame.addEventListener('load', function () {
+    if (!loaded) { loaded = true; hand(); return; }
+    // A second load means the document the guard made is gone: the app tried to put another page in its place
+    // (the browser refused it and left its own error page), or reloaded or blanked itself. Either way there is no
+    // app in the frame any more, so the frame goes too and a plain line says so.
+    frame.remove();
+    var note = document.createElement('p');
+    note.id = 'fm-left';
+    note.setAttribute('role', 'alert');
+    note.textContent = 'This app stopped because it tried to load another page in its place. Apps cannot leave their frame. Open the app again to restart it.';
+    document.body.appendChild(note);
+  });
+  function onMessage(event) {
+    // Only the page that owns this frame can start it, and only once. What the app's frame posts here is ignored.
+    if (port || handed || event.source !== window.parent || !event.data || event.data.fm !== 'init' || !event.ports || !event.ports[0]) return;
+    window.removeEventListener('message', onMessage);
+    port = event.ports[0];
+    hand();
+  }
+  window.addEventListener('message', onMessage);
+  document.body.appendChild(frame);
 })();
 </script>
 </body>

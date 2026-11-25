@@ -11,6 +11,10 @@
  * The frame's document is the kit's shell.html. When the server names a content host (a separate site that serves
  * that file and nothing else) and the page is online, the frame loads it from there; otherwise, and whenever that
  * host does not answer, it is the page's own copy as `srcdoc`. The sandbox and the port are the same either way.
+ *
+ * shell.html is a guard: it runs no app code, and puts the kit and the app in a second sandboxed frame inside
+ * itself, so that an app trying to load another address into its frame is refused by the guard's policy. The guard
+ * passes this file's port straight to that inner frame; nothing here changes for it.
  */
 (function () {
   'use strict';

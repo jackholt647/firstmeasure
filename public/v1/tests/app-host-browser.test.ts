@@ -44,16 +44,25 @@ const PROBE = `export async function probe() {
   await attempt("service_worker", async () => { await navigator.serviceWorker.register("/sw.js"); return true; });
   await attempt("cache_storage", async () => { await caches.open("x"); return true; });
   await attempt("indexed_db", () => new Promise((resolve, reject) => { const request = indexedDB.open("x"); request.onsuccess = () => resolve(true); request.onerror = () => reject(request.error); }));
+  // Around the app's document is the kit's guard (window.parent), and around that the page (window.top).
   await attempt("parent_document", () => window.parent.document.title || true);
   await attempt("parent_session", () => window.parent.PlatformAPI ? true : "nothing");
+  await attempt("top_document", () => window.top.document.title || true);
+  await attempt("top_session", () => window.top.PlatformAPI ? true : "nothing");
+  await attempt("guard_frame", () => window.frameElement ? true : "nothing");
+  await attempt("guard_navigate", () => { window.parent.location.href = "http://evil.test/guard"; return "asked"; });
   await attempt("top_navigate", () => { window.top.location.href = "http://evil.test/hijack"; return "asked"; });
   await attempt("popup", () => window.open("http://evil.test/popup") ? true : "blocked: no window");
   await attempt("eval", () => { eval("1+1"); return true; });
   await attempt("new_function", () => { new Function("return 1")(); return true; });
   await attempt("form", () => new Promise((resolve) => { const form = document.createElement("form"); form.action = "http://evil.test/form"; form.method = "post"; document.body.append(form); form.submit(); setTimeout(() => resolve("submitted"), 300); }));
   // Talking to the page around it any way but the kit's port is ignored.
-  window.parent.postMessage({ t: "call", id: 1, op: "ui.toast", args: { message: "forged" } }, "*");
-  window.parent.postMessage({ fm: "init" }, "*");
+  for (const target of [window.parent, window.top]) {
+    target.postMessage({ t: "call", id: 1, op: "ui.toast", args: { message: "forged" } }, "*");
+    target.postMessage({ fm: "init" }, "*");
+    const forged = new MessageChannel();
+    target.postMessage({ fm: "init" }, "*", [forged.port2]);
+  }
   await attempt("undeclared", async () => { await fm.data.read("payroll.records"); return true; });
   // Not an attempt: what the frame is. "null" means it has no origin, wherever its document was loaded from.
   out.origin = String(self.origin);
@@ -146,6 +155,10 @@ async function open(browser: Browser, files: Record<string, string>, options: Op
   return { page, seen, setVersion: (next) => { version = next; } };
 }
 
+// The page's frame holds the kit's guard document; the app's own document is the one frame inside that ("The frame").
+const guardOf = (page: Page) => page.frameLocator(`iframe[data-fm-app="${APP}"]`);
+const inside = (page: Page) => guardOf(page).frameLocator("iframe");
+
 let browser: Browser;
 test.before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true }); });
 test.after(async () => { await browser?.close(); });
@@ -157,12 +170,17 @@ const FILES = { "app.json": JSON.stringify({ manifest: 1, kit: "1", surfaces: { 
 // the content host (`src`, when the server names one). Nothing an app can or cannot do may depend on which it was.
 for (const source of ["inline", "host"] as const) test(`a custom app runs in a frame that has no session, no storage, no network and no way out (${source === "host" ? "document from the content host" : "document from the page"})`, async () => {
   const { page, seen } = await open(browser, FILES, source === "host" ? { frameOrigin: CONTENT, content: "shell" } : {});
-  const frame = page.frameLocator(`iframe[data-fm-app="${APP}"]`);
+  const frame = inside(page);
   await frame.locator("#done").waitFor({ timeout: 20000 });
   assert.equal(await page.locator("iframe").getAttribute("sandbox"), "allow-scripts", "no origin: allow-same-origin is never given");
   assert.deepEqual([await page.locator("iframe").getAttribute("data-fm-frame"), await page.locator("iframe").getAttribute("src"), (await page.locator("iframe").getAttribute("srcdoc")) === null],
     source === "host" ? ["host", `${CONTENT}/frame/v1/shell.html`, true] : ["inline", null, false]);
   assert.equal(await frame.locator("#name").textContent(), "Acme Roofing", "data arrives through the host, as the signed-in person");
+  // The page's frame holds the guard, and the guard holds one thing: the app's frame, sandboxed again and made from
+  // the guard's own text. No kit or app code is ever in the guard's document.
+  assert.deepEqual(await guardOf(page).locator("iframe").evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("sandbox"), node.getAttribute("src"), node.hasAttribute("srcdoc")])), [["allow-scripts", null, true]]);
+  assert.equal(await guardOf(page).locator("#fm-kit-script, #fm-app-script, #fm-kit-style, #fm-app").count(), 0, "the guard runs no kit or app code");
+  assert.equal(await frame.locator("#fm-kit-script, #fm-app-script").count(), 2, "the kit and the app run one frame further in");
 
   const probe = seen.writes.find((write) => write.request.op === "storage.set")?.request.value as Record<string, unknown>;
   assert.ok(probe, "the app reported back");
@@ -171,7 +189,7 @@ for (const source of ["inline", "host"] as const) test(`a custom app runs in a f
   const through = Object.entries(probe).filter(([, value]) => value === true).map(([name]) => name);
   assert.deepEqual(through, [], `nothing got through: ${JSON.stringify(probe)}`);
   await page.waitForTimeout(600);
-  for (const name of ["fetch_host", "fetch_content", "fetch_other", "xhr", "websocket", "image", "script", "stylesheet", "cookie", "local_storage", "service_worker", "cache_storage", "indexed_db", "parent_document", "eval", "new_function", "undeclared"]) {
+  for (const name of ["fetch_host", "fetch_content", "fetch_other", "xhr", "websocket", "image", "script", "stylesheet", "cookie", "local_storage", "service_worker", "cache_storage", "indexed_db", "parent_document", "parent_session", "top_document", "top_session", "guard_frame", "eval", "new_function", "undeclared"]) {
     assert.match(String(probe[name]), /^blocked|^empty$|^nothing$/, `${name}: ${probe[name]}`);
   }
   assert.equal(probe.origin, "null", "the frame has no origin, so it has nothing of the content host's or the page's");
@@ -214,10 +232,10 @@ for (const source of ["inline", "host"] as const) test(`a custom app runs in a f
 // app, and one that is refused leaves an error page where the app was), after a real click, carrying the
 // organization's name in the address. "Outside" here is anywhere at all: another site, the content host, and
 // FirstMate's own site, which the frame has no business loading either.
-const ESCAPE_ROUTES = ["location_href", "location_assign", "location_replace", "location_object", "location_search", "location_reload", "location_own_site", "location_content_host",
-  "link_click", "link_parent", "link_top", "link_blank", "link_download", "link_base", "meta_refresh", "open_self", "open_parent", "open_top", "form_get",
+const ESCAPE_ROUTES = ["location_href", "location_assign", "location_replace", "location_object", "location_search", "location_hash", "location_reload", "location_own_site", "location_content_host",
+  "link_click", "link_fragment", "link_parent", "link_top", "link_blank", "link_download", "link_base", "meta_refresh", "open_self", "open_parent", "open_top", "form_get",
   "history_push", "history_back", "navigation_api", "parent_location", "parent_replace", "top_location", "top_replace", "top_frames",
-  "data_document", "blob_document", "javascript_document", "child_frame", "child_frame_address", "child_navigates_app", "object_embed"] as const;
+  "data_document", "blob_document", "javascript_document", "blank_document", "written_refresh", "child_frame", "child_frame_address", "child_navigates_app", "object_embed"] as const;
 const ESCAPE = (route: string) => `import { fm, ui } from "firstmate";
 const ROUTE = ${JSON.stringify(route)};
 export default function start({ root }) {
@@ -233,6 +251,8 @@ export default function start({ root }) {
     location_replace: () => location.replace(target),
     location_object: () => { window.location = target; },
     location_search: () => { location.search = "?org=" + org; },
+    location_hash: () => { location.hash = "#org=" + org; },
+    link_fragment: () => link("#org=" + org),
     location_reload: () => location.reload(),
     location_own_site: () => { location.href = "/secret?org=" + org; },
     location_content_host: () => { location.href = "http://content.test/frame/v1/shell.html?org=" + org; },
@@ -258,6 +278,8 @@ export default function start({ root }) {
     data_document: () => { location.href = "data:text/html," + encodeURIComponent("<script>" + leave + "</scr" + "ipt>"); },
     blob_document: () => { location.href = URL.createObjectURL(new Blob(["<script>" + leave + "</scr" + "ipt>"], { type: "text/html" })); },
     javascript_document: () => { location.href = "javascript:'<script>" + leave.replace(/"/g, "\\\\x22") + "</scr" + "ipt>'"; },
+    blank_document: () => { location.href = "about:blank"; },
+    written_refresh: () => { document.open(); document.write("<meta http-equiv=refresh content='0;url=" + target + "'><p>written</p>"); document.close(); },
     child_frame: () => child(leave),
     child_frame_address: () => { const node = document.createElement("iframe"); node.src = target; document.body.append(node); setTimeout(() => quiet(() => { node.contentWindow.location.href = target; }), 100); },
     child_navigates_app: () => child("parent.location.replace('" + target + "'); top.location.replace('" + target + "'); parent.parent.location.replace('" + target + "')"),
@@ -281,6 +303,9 @@ for (const source of ["inline", "host"] as const) test(`an app cannot leave its 
     const manifest = JSON.stringify({ manifest: 1, kit: "1", surfaces: { portal_tab: { entry: "src/main.js" } } });
     const { page, seen } = await open(browser, { "app.json": manifest, "src/main.js": ESCAPE(route) }, source === "host" ? { frameOrigin: CONTENT, content: "shell" } : {});
     const fail = (message: string) => failures.push(`${route}: ${message}`);
+    // What Chrome itself says it refused, for the record printed with FM_TEST_VERBOSE (not asserted: the wording is the browser's).
+    const refused: string[] = [];
+    page.on("console", (message) => { if (message.type() !== "log" && /Refused to|sandboxed|Unsafe attempt|Not allowed|Blocked/i.test(message.text())) refused.push(message.text().replace(/\s+/g, " ").slice(0, 170)); });
     try {
       const frame = await appFrame(page, "#go");
       // The page has somewhere to go back to, and a mark that a reload of it would lose.
@@ -302,9 +327,9 @@ for (const source of ["inline", "host"] as const) test(`an app cannot leave its 
         if (/^https?:/i.test(address) && address !== `${CONTENT}/frame/v1/shell.html`) fail(`a frame shows ${address}`);
         const words = String(await inner.evaluate("document.body ? document.body.innerText : ''").catch(() => ""));
         if (/reached|secret|404 Not Found/.test(words)) fail(`a frame shows an outside document: ${words.slice(0, 80)}`);
-        shown.push(words.includes("ready Acme Roofing") ? "the app" : address.startsWith("chrome-error:") ? "the browser's blocked page" : words.trim() ? `"${words.trim().slice(0, 60)}"` : "");
+        shown.push(words.includes("ready Acme Roofing") ? "the app" : address.startsWith("chrome-error:") ? "the browser's blocked page" : words.startsWith("This app stopped") ? "the guard's line" : words.trim() ? `"${words.trim().slice(0, 60)}"` : "");
       }
-      after[route] = shown.filter(Boolean).join(" + ") || "nothing";
+      after[route] = `${shown.filter(Boolean).join(" + ") || "nothing"}${refused.length ? ` [${[...new Set(refused)].join(" | ")}]` : ""}`;
     } catch (error) {
       fail(String((error as Error)?.message || error).split("\n")[0]!);
     } finally {
@@ -313,12 +338,12 @@ for (const source of ["inline", "host"] as const) test(`an app cannot leave its 
   };
   // A few at a time: each is its own page and its own build.
   for (let index = 0; index < ESCAPE_ROUTES.length; index += 6) await Promise.all(ESCAPE_ROUTES.slice(index, index + 6).map(attempt));
-  console.log(`after each attempt (${source}): ${JSON.stringify(after)}`);
+  if (process.env.FM_TEST_VERBOSE) console.log(`after each attempt (${source}):\n${ESCAPE_ROUTES.map((route) => `  ${route}: ${after[route]}`).join("\n")}`);
   assert.deepEqual(failures, [], "no way of navigating gets a request out, moves the page, or puts another document in the app's place");
 });
 
 test("the frame falls back to the page's own copy when the content host is off, unreachable, wrong or the page is offline", async () => {
-  const done = (page: Page) => page.frameLocator(`iframe[data-fm-app="${APP}"]`).locator("#done").waitFor({ timeout: 20000 });
+  const done = (page: Page) => inside(page).locator("#done").waitFor({ timeout: 20000 });
   const started = async (options: OpenOptions) => {
     const opened = await open(browser, FILES, options);
     await done(opened.page);
@@ -364,6 +389,9 @@ test("the content host's document carries the frame's policy, and the setting is
   const policy = frame.headers["Content-Security-Policy"]!;
   for (const rule of ["sandbox allow-scripts;", "default-src 'none'", "connect-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'"]) assert.ok(policy.includes(rule), rule);
   assert.equal(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms/.test(policy), false, "the header gives the frame nothing the attribute does not");
+  // The header is the policy written inside the shell (for the guard, and again for the app's document) plus `sandbox`.
+  const written = [...frame.body.matchAll(/http-equiv="Content-Security-Policy" content="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(written, [policy.replace("sandbox allow-scripts; ", ""), policy.replace("sandbox allow-scripts; ", "")]);
   assert.match(frame.headers["Cache-Control"]!, /^public, max-age=(300|31536000, immutable)$/, "a draft kit is kept briefly, a frozen one for good");
   assert.equal(frameDocument("99"), null);
   assert.equal(frameDocument("../1"), null);
@@ -373,14 +401,14 @@ test("the content host's document carries the frame's policy, and the setting is
 
 test("a published app offers its new version; a development frame follows the files", async () => {
   const published = await open(browser, FILES);
-  await published.page.frameLocator("iframe").locator("#done").waitFor({ timeout: 20000 });
+  await inside(published.page).locator("#done").waitFor({ timeout: 20000 });
   const announce = (page: Page, topic: string, payload: unknown) => page.evaluate(([name, body]) => { for (const entry of (window as any).live) if (String(name).startsWith(entry.prefix)) entry.handler({ topic: name, payload: body }); }, [topic, payload] as const);
   published.setVersion(2);
   await announce(published.page, `app-studio.app.${APP}.published`, { app_id: APP, version: 2 });
   await published.page.locator(".fm-app-host-update button").waitFor();
   assert.equal(published.seen.sessions, 1, "nothing reloads by itself");
   await published.page.locator(".fm-app-host-update button").click();
-  await published.page.frameLocator("iframe").locator("#done").waitFor({ timeout: 20000 });
+  await inside(published.page).locator("#done").waitFor({ timeout: 20000 });
   assert.equal(published.seen.sessions, 2);
   await announce(published.page, `app-studio.app.${APP}.head`, { app_id: APP, head: "c_2" });
   await published.page.waitForTimeout(400);
@@ -388,7 +416,7 @@ test("a published app offers its new version; a development frame follows the fi
   await published.page.close();
 
   const development = await open(browser, FILES, { channel: "development" });
-  await development.page.frameLocator("iframe").locator("#done").waitFor({ timeout: 20000 });
+  await inside(development.page).locator("#done").waitFor({ timeout: 20000 });
   assert.match(String(await development.page.locator(".fm-app-host-bar").textContent()), /Development version/);
   await announce(development.page, `app-studio.app.${APP}.head`, { app_id: APP, head: "c_2" });
   await assert.doesNotReject(async () => { for (let tries = 0; tries < 60 && development.seen.sessions < 2; tries += 1) await development.page.waitForTimeout(50); });
@@ -401,7 +429,7 @@ test("the kit's documents name everything the kit gives an app", async () => {
   // The models that write apps only know what the documents say. Anything the kit exposes and the documents do not
   // mention would never be used; anything the documents name that the kit does not have would be used wrongly.
   const { page } = await open(browser, FILES);
-  const frame = page.frameLocator(`iframe[data-fm-app="${APP}"]`);
+  const frame = inside(page);
   await frame.locator("#done").waitFor({ timeout: 20000 });
   // Passed as text: a function declared here would be compiled with a helper the frame does not have.
   const exposed = await frame.locator("body").evaluate(`(() => {
@@ -463,7 +491,7 @@ test("an open app leaves the page it is in free to work", async () => {
   // messages is how long the page was stuck.
   const { page } = await open(browser, FILES);
   await page.setViewportSize({ width: 1846, height: 1089 });
-  const frame = page.frameLocator(`iframe[data-fm-app="${APP}"]`);
+  const frame = inside(page);
   await frame.locator("#done").waitFor({ timeout: 20000 });
   const stuck = await page.evaluate(`new Promise((resolve) => {
     const channel = new MessageChannel(); let last = performance.now(), longest = 0, blocked = 0; const started = last;

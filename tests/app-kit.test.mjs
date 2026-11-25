@@ -54,6 +54,25 @@ test('the frame shell allows no network and nothing from outside', () => {
   }
 });
 
+test('the frame shell is a guard: app code runs one sandboxed frame further in, under the same policy', () => {
+  // A frame can always try to load another address into itself; only the policy of the document around it can refuse
+  // that. So the shell holds no app code and puts the app's document in a frame of its own (docs/architecture/app-studio.md, "The frame").
+  for (const version of index.versions) {
+    const shell = fs.readFileSync(path.join(root, `v${version.id}`, 'shell.html'), 'utf8');
+    const policies = [...shell.matchAll(/http-equiv="Content-Security-Policy" content="([^"]+)"/g)].map((match) => match[1]);
+    assert.equal(policies.length, 2, `v${version.id}: the guard and the app's document each carry the policy`);
+    assert.equal(policies[1], policies[0], `v${version.id}: the app's document is locked exactly as the guard is`);
+    assert.ok(policies[0].includes("frame-src 'none'") && policies[0].includes("child-src 'none'"), `v${version.id}: the guard lets its frame load no address`);
+    const inner = /<template id="fm-inner">([\s\S]*?)<\/template>/.exec(shell)?.[1] || '';
+    assert.ok(inner.includes('id="fm-app"') && inner.includes('__fmBoot'), `v${version.id}: the app's document is the guard's template`);
+    const guard = shell.replace(inner, '');
+    assert.equal(/__fmBoot|__fmKit|kitJs|appJs|onmessage\s*=|createElement\('script'\)|innerHTML\s*=/.test(guard), false, `v${version.id}: the guard reads nothing from the port and runs no code it is handed`);
+    assert.match(guard, /setAttribute\('sandbox', 'allow-scripts'\)/, `v${version.id}: the app's frame is sandboxed again, so it has an origin of its own`);
+    assert.equal(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals|allow-downloads/.test(shell), false, `v${version.id}: the app's frame is given nothing but scripts`);
+    assert.match(guard, /event\.source !== window\.parent/, `v${version.id}: only the page that owns the frame can hand the guard its port`);
+  }
+});
+
 test('the kit stylesheet keeps its components above the app layer', () => {
   const css = fs.readFileSync(path.join(root, `v${index.current}`, 'kit.css'), 'utf8');
   assert.match(css, /@layer app, kit;/, 'the app layer is declared first, so the kit layer wins');

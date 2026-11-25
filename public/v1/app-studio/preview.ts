@@ -156,7 +156,9 @@ export async function previewApp(auth: PlatformAuthContext, appId: string, input
     await page.evaluate(`window.FirstMateAppHost.mount(document.getElementById("panel"), Object.assign(${mountOptions}, { onLog: function (entry) { window.fmLogs.push(entry); }, onState: function (state) { window.fmState = state; } })); undefined`);
     await page.waitForFunction(`["running", "failed", "unbuilt"].includes(window.fmState)`, undefined, { timeout: 15000 }).catch(() => undefined);
     const state = String(await page.evaluate("window.fmState"));
-    const frame = page.frameLocator("iframe[data-fm-app]");
+    // The page's frame holds the kit's guard document; the app's own document is the one frame inside it.
+    const guard = page.frameLocator("iframe[data-fm-app]");
+    const frame = guard.frameLocator("iframe");
     await page.waitForTimeout(350);
     if (state === "running") {
       for (const step of options.steps) {
@@ -179,7 +181,8 @@ export async function previewApp(auth: PlatformAuthContext, appId: string, input
     }
     const logs = await page.evaluate("window.fmLogs") as { level: string; message: string; line?: number }[];
     for (const entry of logs.slice(0, 60)) consoleLines.push({ level: entry.level, message: String(entry.message).slice(0, 600), ...(entry.line ? { line: entry.line } : {}) });
-    const words = state === "running" ? await frame.locator("body").innerText({ timeout: 3000 }).catch(() => "") : await page.locator(".fm-app-host-note").innerText().catch(() => "");
+    // An app that tried to load another page in its place is gone: the guard says so in its own document, and that line is what is on screen.
+    const words = state === "running" ? await frame.locator("body").innerText({ timeout: 3000 }).catch(() => guard.locator("#fm-left").innerText({ timeout: 1000 }).catch(() => "")) : await page.locator(".fm-app-host-note").innerText().catch(() => "");
     const picture = await page.screenshot({ type: "jpeg", quality: 72 });
     const id = "pv_" + randomUUID().replace(/-/g, "").slice(0, 16);
     const image = `data:image/jpeg;base64,${picture.toString("base64")}`;
