@@ -1157,6 +1157,18 @@ const SEED_PAGES: JsonObject[] = [
     brief: "The 'one more thing' finale: import contacts from a CSV (client-side header parse + count preview) and optionally list active jobs to recreate. Skippable.",
     effects: { settings: { "roofing_setup.import": "$user" } },
     tags: ["roofing", "import"]
+  },
+  {
+    id: "spg_use_case",
+    title: "What do you want to use FirstMate for?",
+    role: "setup",
+    status: "implemented",
+    implementation: { type: "bundle", bundle: "pages/spg_use_case/page.js" },
+    brief: "GP-263: asks what the company wants FirstMate for (job photos, measurement reports, the whole business, not sure), sets the signup variable signup.use_case and turns apps on or off for the answer. The answer-to-apps mapping is the page's own code (USE_CASES in page.js); incoming variables (ad.id, landing.page) only choose the answer that starts selected.",
+    effects: {
+      app_flags: Object.fromEntries(["platform.project_photos", "platform.photos_feed", "photos.markup", "firstmeasure.report_orders", "platform.money", "platform.materials", "platform.documents", "apps.channels", "apps.crew", "apps.checklists", "apps.equipment", "platform.scheduling"].map((key) => [key, "$user"]))
+    },
+    tags: ["use-case", "gp-263"]
   }
 ];
 
