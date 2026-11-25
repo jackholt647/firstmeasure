@@ -565,6 +565,10 @@
       "message": "… dar {v0}",
       "format": "icu"
     },
+    "m_1d44c767357f4a": {
+      "message": "dar +{v0}",
+      "format": "icu"
+    },
     "m_1ef3679187884e": {
       "message": "Iš viso projektų: {v1}",
       "format": "icu"

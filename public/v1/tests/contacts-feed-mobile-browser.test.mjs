@@ -57,7 +57,7 @@ test('My Contacts on a phone: no doubled title, one control row, tappable rows, 
   assert.ok(await avery.locator('.ct-quick[href^="tel:"]').getAttribute('data-fm-customer-call'),'the call button routes through the FirstMate phone');
   assert.equal(await avery.locator('.ct-quick[href^="mailto:"]').count(),1);
   assert.match(await avery.locator('.ct-row-meta').textContent(),/4 projects/);
-  assert.equal(await avery.locator('.ct-list-count').isVisible(),false);
+  for(const cell of ['.ct-list-phone','.ct-list-email'])assert.equal(await avery.locator(cell).isVisible(),false,`${cell} is a desktop column`);
   assert.equal(await page.locator('.ct-table-row').filter({hasText:'Jordan Rivera'}).locator('.ct-row-meta').textContent(),'No projects');
   assert.ok(await noOverflow(page),'no horizontal scroll');
   await shot(page,'contacts-list-390');
@@ -125,8 +125,28 @@ test('My Contacts on a phone: no doubled title, one control row, tappable rows, 
   assert.equal(await d.locator('.ct-sheet-head').isVisible(),false,'a desktop menu has no sheet title');
   assert.equal(await d.locator('#ctSort').evaluate(e=>getComputedStyle(e).pointerEvents),'auto','and keeps the browser select');
   await d.locator('[data-ct-manage]>summary').click();
-  await d.locator('.ct-table-row').first().locator('.ct-list-count').click();
+  // GP-256: Phone and Email columns replace Count and Latest; a contact with more projects than fit says how many more.
+  assert.deepEqual(await d.locator('.ct-table-head span').allTextContents(),['Contact','Phone','Email','Projects']);
+  const averyDesk=d.locator('.ct-table-row').filter({hasText:'Avery Morgan'});
+  assert.deepEqual([await averyDesk.locator('.ct-list-phone').textContent(),await averyDesk.locator('.ct-list-email').textContent()],['(555) 201-3344','avery@example.test']);
+  assert.equal(await averyDesk.locator('.ct-list-phone a').getAttribute('data-fm-customer-call'),'(555) 201-3344','the phone column calls through the FirstMate phone');
+  assert.equal(await averyDesk.locator('.ct-list-line').isVisible(),false,'the columns replace the line under the name');
+  assert.equal((await averyDesk.locator('.ct-chip-more').textContent()).trim(),'+1 more');
+  assert.equal(await averyDesk.locator('.ct-chip-more').evaluate(e=>{const r=e.getBoundingClientRect(),cell=e.parentElement.getBoundingClientRect();return r.width>0&&r.right<=cell.right+0.5;}),true,'"+N more" is never cut off');
+  assert.equal(await d.locator('.ct-table-row').filter({hasText:'Jordan Rivera'}).locator('.ct-list-phone').textContent(),'—');
+  assert.notEqual(await averyDesk.locator('.ct-tag').first().evaluate(e=>getComputedStyle(e).display),'grid','a tag pill keeps its icon beside its text (the supplier pill)');
+  await d.locator('.ct-table-row').first().locator('.ct-list-email').click({position:{x:2,y:2}});
   assert.equal(await d.evaluate(()=>window.opened.length),0,'desktop rows keep their own targets');
+  // GP-256: a tour step that points at the type filter's menu opens it; the next step puts it away.
+  const guideStep=targets=>d.evaluate(t=>window.dispatchEvent(new CustomEvent('fm:guides:step',{detail:{experienceId:'contacts.tab_tutorial',step:'x',targets:t}})),targets);
+  await guideStep(['[data-contact-type-menu]','[data-contact-type-filter="contacts"]']);
+  assert.equal(await d.locator('[data-contact-type-menu]').count(),1,'the step shows the menu open');
+  await guideStep(['[data-ct-open-import]']);
+  assert.equal(await d.locator('[data-contact-type-menu]').count(),0,'and the next step closes it');
+  await d.locator('[data-contact-type-filter]').click();
+  await guideStep([]);
+  assert.equal(await d.locator('[data-contact-type-menu]').count(),1,'a menu the person opened is theirs');
+  await d.keyboard.press('Escape');
   assert.deepEqual(desktop.errors,[]);
  }finally{await browser.close();}
 });

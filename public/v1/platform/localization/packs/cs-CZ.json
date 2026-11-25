@@ -561,6 +561,10 @@
       "message": "… a dalších {v0}",
       "format": "icu"
     },
+    "m_1d44c767357f4a": {
+      "message": "+{v0} dalších",
+      "format": "icu"
+    },
     "m_1ef3679187884e": {
       "message": "Celkem projektů: {v1}",
       "format": "icu"

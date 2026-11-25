@@ -561,6 +561,10 @@
       "message": "… altri {v0}",
       "format": "icu"
     },
+    "m_1d44c767357f4a": {
+      "message": "+{v0} altri",
+      "format": "icu"
+    },
     "m_1ef3679187884e": {
       "message": "{v1} progetti totali",
       "format": "icu"

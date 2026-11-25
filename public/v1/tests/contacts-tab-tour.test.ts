@@ -40,5 +40,12 @@ test("the My Contacts tour is valid library data on the tab's own controls, and 
     }
   }
   assert.ok(steps.some((step) => step.targets.includes('[data-contact-type-filter="contacts"]')), "it shows the contact-type filter");
+  // GP-256: "Untick to hide" is about the filter's ticks, so its step points at the open menu, and My Contacts opens the
+  // menu for a step that does (fm:guides:step from the overlay runtime).
+  const counts = steps.find((step) => step.id === "counts");
+  assert.equal(counts?.targets[0], "[data-contact-type-menu]", "Untick to hide shows the menu open");
+  assert.match(source, /addEventListener\('fm:guides:step', onGuideStep\)/, "My Contacts opens the menu for that step");
+  const runtime = await readFile(new URL("../../libraries/guided-experiences/guided-experiences.js", import.meta.url), "utf8");
+  assert.match(runtime, /new CustomEvent\('fm:guides:step'/, "the overlay runtime says which step it is about to show");
   assert.ok(tabFaqs(TAB)!.questions.some((question) => question.action === "play" && question.experience === TOUR), "the tab's questions replay it");
 });
