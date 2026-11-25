@@ -5892,10 +5892,19 @@
         btn.addEventListener('contextmenu', (event) => { if (window.matchMedia?.('(pointer:coarse)')?.matches) event.preventDefault(); });
         btn.draggable = typeof options.onItemDragStart === 'function';
         if (btn.draggable) btn.style.webkitUserDrag = 'element';
+        // options.onItemDragStart({ item, event, selectedItems }): the tile is dragged out (onto a Docs folder, GP-272).
+        // A drag is not a drag-select: the range it began previewing is put back.
         btn.addEventListener('dragstart', (event) => {
           const item = local.items.find(item => item.id === btn.dataset.photoFeedId);
-          if (item && typeof options.onItemDragStart === 'function') options.onItemDragStart({item,event});
-          else event.preventDefault();
+          if (!item || typeof options.onItemDragStart !== 'function') { event.preventDefault(); return; }
+          local.dragPreview.forEach((id) => setLocalTile(id, local.selected.has(id)));
+          local.dragPreview.clear();
+          local.dragSelecting = false;
+          local.dragMoved = false;
+          local.dragStartId = '';
+          local.selectionMode = local.selected.size > 0;
+          local.suppressClickId = '';
+          options.onItemDragStart({ item, event, selectedItems:local.items.filter((entry) => local.selected.has(entry.id)) });
         });
         btn.addEventListener('click', (event) => {
           if (local.suppressClickId === btn.dataset.photoFeedId) {

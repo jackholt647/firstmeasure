@@ -1436,8 +1436,11 @@
         ? api().documents.createForProject(orgId(), pid, body)
         : api().documents.createStandalone(orgId(), body)
       ).then((res) => {
-        const id = cleanText(objectValue(objectValue(res).document || objectValue(res).doc || res).id);
+        const created = objectValue(objectValue(res).document || objectValue(res).doc || res);
+        const id = cleanText(created.id);
         if (id) state.newDocIds.add(id);
+        // The host hears of every document made here (the Docs tab files it in the open folder, GP-272).
+        if (id && embedded) { try { embed.onDocumentCreated?.(created); } catch (error) { console.warn('Host could not take the new document', error); } }
         return res;
       });
     }

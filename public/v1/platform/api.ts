@@ -1955,6 +1955,7 @@ app.get("/auth/google/config", async () => ({
 
   // Markup on project documents that are not media (delivered reports): projects/document-markup.ts.
   (await import("../projects/document-markup.js")).registerProjectDocumentMarkupRoutes(app);
+  (await import("../projects/document-folders.js")).registerProjectDocumentFolderRoutes(app);
 
   app.put("/organizations/:orgId/global", async (request) => {
     const orgId = getParam(request.params, "orgId");
