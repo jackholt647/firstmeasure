@@ -1212,13 +1212,16 @@
       .mt-po-panel{display:flex;flex-direction:column;gap:10px;min-height:0}.mt-po-suppliers{flex:none;display:flex;flex-wrap:wrap;gap:6px}.mt-po-suppliers button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.mt-po-suppliers button.active{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.06)}.mt-po-suppliers em{font-style:normal;color:#667085;font-weight:500}
       .mt-po-layout{flex:1 1 0;min-height:0;overflow:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:12px}.mt-po-fields{flex:1 1 240px;max-width:340px;display:flex;flex-direction:column;gap:10px;padding-right:2px}.mt-po-layout>.mt-po-preview{flex:999 1 420px;min-height:520px}
       .mt-po-field{display:flex;flex-direction:column;gap:4px}.mt-po-field>span{font-size:11px;font-weight:700;color:#475467}.mt-po-field input,.mt-po-field textarea,.mt-po-field select{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;font:inherit;font-size:12px}.mt-po-field textarea{resize:vertical;min-height:58px;line-height:1.45}
-      .mt-po-preview{min-width:0;min-height:0;overflow:auto;border:1px solid #d0d5dd;border-radius:11px;background:#eaecf0;padding:12px}.mt-po-page{margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(16,24,40,.12);width:max-content;max-width:100%}.mt-po-loading,.mt-po-error{margin:24px;text-align:center;color:#667085;font-size:12px}.mt-po-error{color:#b42318}
-      .mt-shop-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:12px;min-height:0}.mt-shop-list{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:1px}
-      .mt-shop-group{flex:none;border:1px solid #d0d5dd;border-radius:11px;background:#fff;overflow:hidden}.mt-shop-group>header{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#f9fafb;border-bottom:1px solid #e4e7ec}.mt-shop-group>header>span{flex:1;min-width:0;display:flex;flex-direction:column}.mt-shop-group>header strong{font-size:13px}.mt-shop-group>header small{font-size:11px;color:#667085}.mt-shop-group>header em{font-style:normal;font-size:11px;color:#667085}
-      .mt-shop-group ul{list-style:none;margin:0;padding:0}.mt-shop-group li{display:grid;grid-template-columns:18px 40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #f2f4f7;font-size:12px}.mt-shop-group li:first-child{border-top:0}
-      .mt-shop-box{width:16px;height:16px;border:1.5px solid #98a2b3;border-radius:4px;display:flex;align-items:center;justify-content:center;color:transparent;font-size:9px}.mt-shop-group li.done .mt-shop-box{background:#12b76a;border-color:#12b76a;color:#fff}.mt-shop-group li.done .mt-shop-name{text-decoration:line-through;color:#98a2b3}
-      .mt-shop-thumb{width:40px;height:40px;border-radius:7px;background:#f2f4f7 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#98a2b3}.mt-shop-name{min-width:0;display:flex;flex-direction:column}.mt-shop-name small{color:#667085;font-size:11px;overflow-wrap:anywhere}.mt-shop-group li b{white-space:nowrap}
-      .mt-shop-share{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid #e4e7ec;border-radius:11px;background:#f9fafb}.mt-shop-share section{display:flex;flex-direction:column;gap:8px}.mt-shop-share h4{margin:0;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:#667085}.mt-shop-share .mt-btn{min-height:34px;padding:0 12px}.mt-shop-share-actions{display:flex;gap:8px}.mt-shop-share-actions .mt-btn{flex:1}.mt-shop-link{margin:0;font-size:12px}.mt-shop-link a{color:var(--primary-readable,var(--primary,#d93025));font-weight:600}.mt-shop-progress{margin:0}.mt-link-btn{border:0;background:none;padding:0;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-weight:600;cursor:pointer}
+      .mt-po-preview{min-width:0;min-height:0;overflow:auto;border:1px solid #d0d5dd;border-radius:11px;background:#eaecf0;padding:12px}.mt-po-page{margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(16,24,40,.12);width:max-content;max-width:100%}.mt-po-loading,.mt-po-error{margin:24px;text-align:center;color:#667085;font-size:12px}.mt-po-error{color:#b42318}.mt-po-hint{margin-left:3px;color:#98a2b3;cursor:help}.mt-po-flow{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid #e4e7ec;border-radius:11px;overflow:hidden}.mt-po-flow>.fmdw{flex:1 1 0;min-height:0}
+      .mt-shop-panel{display:flex;flex-direction:column;min-height:0}.mt-shop-card{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;border:1px solid rgba(15,23,42,.085);border-radius:18px;background:#fff;box-shadow:0 10px 26px rgba(15,23,42,.05);padding:15px;box-sizing:border-box}
+      .mt-shop-head{flex:none;display:flex;align-items:center;gap:11px}.mt-shop-icon{width:38px;height:38px;flex:none;border-radius:12px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-size:14px}.mt-shop-title{min-width:0;flex:1}.mt-shop-title strong{display:block;font-size:14px;font-weight:800;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mt-shop-title span{display:block;margin-top:2px;color:#667085;font-size:11px;font-weight:600}
+      .mt-shop-actions{flex:none;display:flex;align-items:center;gap:9px;margin-top:8px;padding-top:7px;border-top:1px solid #f0f1f3}.mt-shop-menu{position:relative;display:inline-flex;min-width:0}.mt-shop-config{min-width:0;min-height:26px;border:0;border-radius:6px;background:transparent;color:#475467;padding:0 4px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font:inherit;font-size:11px;font-weight:700;cursor:pointer}.mt-shop-config:hover,.mt-shop-config.open{color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05)}.mt-shop-config.on{color:#067647}.mt-shop-config i:last-child{font-size:8px;color:#98a2b3}
+      .mt-shop-pop{display:none;position:absolute;z-index:40;top:calc(100% + 5px);left:0;width:min(320px,70vw);flex-direction:column;gap:8px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:10px;box-shadow:0 14px 32px rgba(15,23,42,.16)}.mt-shop-pop.open{display:flex}.mt-shop-options{display:flex;flex-direction:column;gap:6px}.mt-shop-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mt-shop-fields>label:first-child{grid-column:1/-1}.mt-shop-pop .mt-btn{min-height:32px;padding:0 12px}.mt-shop-share-actions{display:flex;gap:8px}.mt-shop-share-actions .mt-btn{flex:1}.mt-shop-link{margin:0;font-size:12px}.mt-shop-link a{color:var(--primary-readable,var(--primary,#d93025));font-weight:600}
+      .mt-shop-tools{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}.mt-shop-count{font-size:12px;font-weight:800;color:#475467;font-variant-numeric:tabular-nums}.mt-shop-icon-btn{width:28px;height:28px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#667085;display:grid;place-items:center;cursor:pointer;font-size:11px}.mt-shop-icon-btn:hover{color:#101828;border-color:#c7ced6}
+      .mt-shop-items{flex:0 1 auto;min-height:0;overflow:auto;margin-top:8px;display:grid;gap:3px;align-content:start}.mt-shop-heading{display:flex;align-items:center;gap:7px;min-width:0;margin:8px 2px 2px;font-size:12px;color:#344054}.mt-shop-heading:first-child{margin-top:0}.mt-shop-heading strong{font-weight:800;white-space:nowrap}.mt-shop-heading span{min-width:0;color:#667085;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .mt-shop-item{min-height:36px;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:4px 8px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;transition:border-color .2s,background .25s}.mt-shop-item.done{background:#fbfefc}.mt-shop-item.pending{opacity:.6}
+      .mt-shop-check{width:18px;height:18px;flex:none;border:2px solid #d0d5dd;border-radius:5px;background:#fff;display:grid;place-items:center;color:#fff;font-size:8px;cursor:pointer;padding:0;transition:background .18s,border-color .18s,transform .12s}.mt-shop-check:active{transform:scale(.88)}.mt-shop-check:disabled{cursor:default}.mt-shop-check i{opacity:0;transform:scale(.4);transition:opacity .15s,transform .22s cubic-bezier(.34,1.56,.64,1)}.mt-shop-item.done .mt-shop-check{background:#12b76a;border-color:#12b76a}.mt-shop-item.done .mt-shop-check i{opacity:1;transform:scale(1)}
+      .mt-shop-thumb{width:28px;height:28px;flex:none;border-radius:6px;background:#f2f4f7 center/cover no-repeat;display:grid;place-items:center;color:#98a2b3;font-size:11px}.mt-shop-copy{min-width:0;flex:1;display:flex;flex-direction:column}.mt-shop-copy strong{font-size:12px;font-weight:700;line-height:1.25;color:#101828}.mt-shop-copy small{margin-top:1px;color:#667085;font-size:11px;line-height:1.3;overflow-wrap:anywhere}.mt-shop-item.done .mt-shop-copy strong{color:#98a2b3;text-decoration:line-through}.mt-shop-qty{flex:none;padding-left:6px;color:#344054;font-size:12px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}.mt-shop-item.done .mt-shop-qty{color:#98a2b3}
       @media (max-width:900px){.mt-po-layout,.mt-shop-panel{grid-template-columns:1fr;overflow:auto}.mt-po-preview{min-height:420px}.mt-supplier-cards{overflow:visible}}
       .mt-autofill strong{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}.mt-autofill em{flex:none;font-style:normal;font-size:10px;color:#98a2b3;white-space:nowrap}.mt-autofill span{flex:none;min-width:84px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums;color:#344054;white-space:nowrap}
       /* Phones: the Operations tab is its lists, a carousel (syncPhoneLists); there is no rail and no set of tabs. */
@@ -5955,6 +5958,7 @@
   // Shows the current supplier's purchase order, fetching it again only when what it would say has changed.
   function refreshPurchaseOrderPreview(dialog, delay = 0){
     clearTimeout(purchaseOrderTimer);
+    if (attachPurchaseOrderFlow(dialog)) return;
     const group = orderGroupByKey(state.orderPoKey) || orderSupplierGroups()[0];
     if (!group) return;
     const draft = purchaseOrderDraft(group), key = orderGroupKey(group);
@@ -5979,6 +5983,130 @@
         status(`<p class="mt-po-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(draft.error)}</p>`);
       }
     }, delay);
+  }
+
+  /*
+   * GP-231: the Purchase order tab is the purchase order's document workflow (wfl_purchase_order, the one the Purchase Order
+   * template names), embedded as Finances embeds the invoice's (money/project.js): its fields beside its live preview, with
+   * no buttons of its own; the window's buttons download it and send it to the supplier. A redraw of the window keeps the
+   * running workflow (one per supplier's order). With no workflow, or no runtime, the tab keeps its own fields.
+   */
+  const purchaseOrderFlows = new Map();
+  const purchaseOrderWorkflow = { orgId: '', promise: null, definition: undefined };
+  let purchaseOrderRuntimePromise = null;
+  function purchaseOrderWorkflowRuntime(){
+    const loaded = () => (rootWindow.FMDocWorkflow?.mount ? rootWindow.FMDocWorkflow : null);
+    if (loaded()) return Promise.resolve(loaded());
+    purchaseOrderRuntimePromise ||= new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = '/libraries/doc-workflow/firstmate-doc-workflow.js';
+      script.async = true;
+      script.onload = () => resolve(loaded());
+      script.onerror = () => { purchaseOrderRuntimePromise = null; resolve(null); };
+      document.head.appendChild(script);
+    });
+    return purchaseOrderRuntimePromise;
+  }
+  // The organization's purchase order workflow, read once; null when it has none (the tab shows its own fields).
+  function purchaseOrderWorkflowDefinition(){
+    const api = orderingAPI(), org = orgId();
+    if (purchaseOrderWorkflow.orgId !== org) Object.assign(purchaseOrderWorkflow, { orgId: org, promise: null, definition: undefined });
+    if (!api?.purchaseOrderWorkflow || !apiReady()) { purchaseOrderWorkflow.definition = null; return Promise.resolve(null); }
+    purchaseOrderWorkflow.promise ||= Promise.resolve(api.purchaseOrderWorkflow(org))
+      .then((result) => { const steps = result?.workflow?.definition?.steps; return Array.isArray(steps) && steps.length ? result.workflow.definition : null; }, () => null)
+      .then((definition) => { if (purchaseOrderWorkflow.orgId === org) purchaseOrderWorkflow.definition = definition; return definition; });
+    return purchaseOrderWorkflow.promise;
+  }
+  function purchaseOrderFlowKey(group){ return `${orgId()}:${projectId()}:${orderGroupKey(group)}`; }
+  /** Puts the tab's workflow in place: the one already running for this supplier's order, else a new one. True when it did. */
+  function attachPurchaseOrderFlow(dialog){
+    const slot = (dialog || materialRoot())?.querySelector?.('[data-mt-po-flow]');
+    if (!slot) return false;
+    const group = orderGroupByKey(slot.dataset.mtPoFlow);
+    if (!group) return false;
+    const key = purchaseOrderFlowKey(group);
+    // Orders no longer in the window (another supplier, other lists) let their workflows go.
+    const live = new Set(orderSupplierGroups().map(purchaseOrderFlowKey));
+    purchaseOrderFlows.forEach((flow, flowKey) => { if (!live.has(flowKey)) discardPurchaseOrderFlow(flowKey); });
+    let flow = purchaseOrderFlows.get(key);
+    if (!flow) flow = startPurchaseOrderFlow(group, key);
+    slot.replaceWith(flow.host);
+    // The lists on the left changed what it says: show it again.
+    if (flow.status === 'ready' && flow.fingerprint !== JSON.stringify(purchaseOrderInput(group))) flow.handle?.refreshPreview?.();
+    return true;
+  }
+  function discardPurchaseOrderFlow(key){
+    const flow = purchaseOrderFlows.get(key);
+    if (!flow) return;
+    purchaseOrderFlows.delete(key);
+    flow.closed = true;
+    try { flow.handle?.destroy?.(); } catch (_) { /* already gone */ }
+    flow.host.remove();
+  }
+  function startPurchaseOrderFlow(group, key){
+    const host = document.createElement('div');
+    host.className = 'mt-po-flow';
+    host.innerHTML = '<p class="mt-po-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing the purchase order…</p>';
+    const flow = { key, groupKey: orderGroupKey(group), host, status: 'loading', handle: null, fingerprint: '', closed: false };
+    purchaseOrderFlows.set(key, flow);
+    void openPurchaseOrderFlow(flow);
+    return flow;
+  }
+  async function openPurchaseOrderFlow(flow){
+    const group = () => orderGroupByKey(flow.groupKey);
+    try {
+      const [runtime, definition] = await Promise.all([purchaseOrderWorkflowRuntime(), purchaseOrderWorkflowDefinition(), orderDocRenderer().catch(() => null)]);
+      if (flow.closed) return;
+      if (!runtime || !definition) {
+        // No workflow here: the tab's own fields.
+        purchaseOrderWorkflow.definition = null;
+        discardPurchaseOrderFlow(flow.key);
+        rerenderOrderDialog(null);
+        return;
+      }
+      const current = group();
+      if (!current) throw new Error('Choose the lists to order on the left.');
+      // Started once on the server: the first time, that gives it the next PO number and the default terms.
+      await preparePurchaseOrder(current);
+      if (flow.closed) return;
+      const draft = purchaseOrderDraft(current);
+      flow.fingerprint = draft.fingerprint;
+      flow.host.innerHTML = '';
+      flow.handle = runtime.mount(flow.host, {
+        workflow: definition,
+        audience: 'internal',
+        contract: definition.contract || {},
+        // list_ids: made from the lists on the left, so the workflow leaves out its supplier fields.
+        state: { params: { po_number: draft.po_number, intro: draft.intro, notes: draft.notes, terms: draft.terms ?? '', list_ids: purchaseOrderInput(current).list_ids } },
+        scope: { project: state.project || {} },
+        document: { id: cleanText(draft.document_id), type: 'purchase_order' },
+        showWorkflowTitle: false,
+        // The window's own buttons download it and send it.
+        footer: false,
+        onWrite: (path, value) => {
+          const field = cleanText(path).replace(/^params\./, '');
+          const now = group();
+          if (!now || !['po_number', 'intro', 'notes', 'terms'].includes(field)) return;
+          purchaseOrderDraft(now)[field] = String(value ?? '');
+        },
+        preview: {
+          pinned: true,
+          resolve: async () => {
+            const now = group();
+            if (!now) return {};
+            const latest = purchaseOrderDraft(now);
+            if (!latest.preview || latest.fingerprint !== JSON.stringify(purchaseOrderInput(now))) await preparePurchaseOrder(now);
+            flow.fingerprint = latest.fingerprint;
+            return { ...latest.preview, scope: { params: latest.preview?.params || {} } };
+          }
+        }
+      });
+      flow.status = 'ready';
+    } catch (error) {
+      if (flow.closed) return;
+      flow.status = 'error';
+      flow.host.innerHTML = `<p class="mt-po-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(error?.message || 'The purchase order could not be prepared.')}</p>`;
+    }
   }
   function saveBlob(blob, fileName){
     const url = URL.createObjectURL(blob);
@@ -6147,28 +6275,48 @@
     state.orderPoKey = key;
     const draft = purchaseOrderDraft(group);
     const picker = groups.length > 1 ? `<div class="mt-po-suppliers" role="tablist" aria-label="Purchase order for">${groups.map((entry) => { const entryKey = orderGroupKey(entry), number = cleanText(state.orderPurchaseOrders[entryKey]?.po_number); return `<button type="button" role="tab" aria-selected="${entryKey === key}" class="${entryKey === key ? 'active' : ''}" data-mt-po-supplier="${escapeHtml(entryKey)}">${supplierMark(entry.choice.target?.supplier)}<span>${escapeHtml(orderGroupName(entry))}</span>${number ? `<em>${escapeHtml(number)}</em>` : ''}</button>`; }).join('')}</div>` : '';
+    // The purchase order's document workflow (GP-231), unless the organization has none: then the tab's own fields.
+    if (purchaseOrderWorkflow.orgId !== orgId() || purchaseOrderWorkflow.definition !== null) return `<div class="mt-po-panel">${picker}<div class="mt-po-flow" data-mt-po-flow="${escapeHtml(key)}"><p class="mt-po-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing the purchase order…</p></div></div>`;
     const field = (name, label, control) => `<label class="mt-po-field"><span>${label}</span>${control}</label>`;
-    const fields = `<div class="mt-po-fields">${field('po_number', 'PO number', `<input data-mt-po-field="po_number" value="${escapeHtml(draft.po_number)}" placeholder="Next number" maxlength="60" autocomplete="off">`)}${field('intro', 'Message to the supplier', `<textarea rows="3" data-mt-po-field="intro" placeholder="Shown above the lines" maxlength="4000">${escapeHtml(draft.intro)}</textarea>`)}${field('notes', 'Notes', `<textarea rows="3" data-mt-po-field="notes" placeholder="Gate code, where to drop it, who to call" maxlength="4000">${escapeHtml(draft.notes)}</textarea>`)}${field('terms', 'Terms', `<textarea rows="5" data-mt-po-field="terms" maxlength="6000">${escapeHtml(draft.terms ?? '')}</textarea>`)}<p class="mt-small">The supplier, delivery dates, lines and prices come from the lists on the left. To change how every purchase order is laid out, edit the Purchase Order template in Documents.</p></div>`;
+    const fields = `<div class="mt-po-fields">${field('po_number', `PO number <i class="fas fa-circle-info mt-po-hint" title="The supplier, delivery dates, lines and prices come from the lists on the left. To change how every purchase order is laid out, edit the Purchase Order template in Documents." aria-label="Where this comes from"></i>`, `<input data-mt-po-field="po_number" value="${escapeHtml(draft.po_number)}" placeholder="Next number" maxlength="60" autocomplete="off">`)}${field('intro', 'Message to the supplier', `<textarea rows="3" data-mt-po-field="intro" placeholder="Shown above the lines" maxlength="4000">${escapeHtml(draft.intro)}</textarea>`)}${field('notes', 'Notes', `<textarea rows="3" data-mt-po-field="notes" placeholder="Gate code, where to drop it, who to call" maxlength="4000">${escapeHtml(draft.notes)}</textarea>`)}${field('terms', 'Terms', `<textarea rows="8" data-mt-po-field="terms" maxlength="6000">${escapeHtml(draft.terms ?? '')}</textarea>`)}</div>`;
     const preview = `<div class="mt-po-preview" data-mt-po-preview="${escapeHtml(key)}">${draft.error ? `<p class="mt-po-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(draft.error)}</p>` : '<p class="mt-po-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing the purchase order…</p>'}</div>`;
     return `<div class="mt-po-panel">${picker}<div class="mt-po-layout">${fields}${preview}</div></div>`;
   }
-  function renderShoppingPanelBefore(groups){
+  // The shopping list as the checklist it is saved as (GP-231): a checklist card like the Checklists tab's, each item
+  // with the material's picture and the amount to pick up, grouped by supplier. Who picks it up and the link to share
+  // are the card's two menus, as Completes and Customer access are on a checklist.
+  function renderShoppingPanel(groups){
     const shopping = orderShopping(), assignees = projectAssignees();
-    const picked = new Set(pickedAssignees().map((entry) => entry.key));
-    const checkedIds = new Set((shopping.checklist?.items || []).filter((item) => item.completed).map((item) => cleanText(item.metadata?.material_item_id)));
-    const list = groups.map((group) => {
-      const items = group.lists.flatMap((entry) => { const rows = orderRequestRows(entry); return orderableItems(entry).map((item, index) => ({ item, row: rows[index] || {} })); });
+    const pickedList = pickedAssignees(), picked = new Set(pickedList.map((entry) => entry.key));
+    const checkedIds = shoppingCheckedIds();
+    const sections = groups.map((group) => ({ group, items: group.lists.flatMap((entry) => { const rows = orderRequestRows(entry); return orderableItems(entry).map((item, index) => ({ item, row: rows[index] || {} })); }) })).filter((section) => section.items.length);
+    const total = sections.reduce((sum, section) => sum + section.items.length, 0);
+    if (!total) return '<div class="mt-shop-panel"><p class="mt-order-empty">Choose the lists to pick up on the left.</p></div>';
+    const done = sections.reduce((sum, section) => sum + section.items.filter(({ item }) => checkedIds.has(cleanText(item.id))).length, 0);
+    const canTick = !!crewChecklistAPI() && apiReady();
+    const place = cleanText(state.project?.address || state.project?.title) || 'project';
+    const named = sections.length > 1 || sections.some(({ group }) => group.choice.target || cleanText(group.choice.email));
+    const items = sections.map(({ group, items: entries }) => {
       const address = supplierAddress(group.choice.target);
-      return `<section class="mt-shop-group"><header>${supplierMark(group.choice.target?.supplier)}<span><strong>${escapeHtml(shoppingGroupName(group))}</strong>${address ? `<small>${escapeHtml(address)}</small>` : ''}</span><em>${escapeHtml(items.length)} item${items.length === 1 ? '' : 's'}</em></header><ul>${items.map(({ item, row }) => { const image = materialImage(item), details = (row.details || []).map((entry) => `${entry.label}: ${entry.value}`).join(' · '); return `<li class="${checkedIds.has(cleanText(item.id)) ? 'done' : ''}"><span class="mt-shop-box" aria-hidden="true"><i class="fas fa-check"></i></span><span class="mt-shop-thumb"${image ? ` style="background-image:url('${escapeHtml(image.replaceAll("'", '%27'))}')"` : ''}>${image ? '' : '<i class="fas fa-box" aria-hidden="true"></i>'}</span><span class="mt-shop-name"><strong>${escapeHtml(row.name || materialPrimaryName(item))}</strong>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span><b>${escapeHtml(`${row.quantity ?? ''} ${row.unit || ''}`.trim())}</b></li>`; }).join('')}</ul></section>`;
-    }).join('') || '<p class="mt-order-empty">Choose the lists to pick up on the left.</p>';
+      const heading = named ? `<div class="mt-shop-heading">${supplierMark(group.choice.target?.supplier)}<strong>${escapeHtml(shoppingGroupName(group))}</strong>${address ? `<span>${escapeHtml(address)}</span>` : ''}</div>` : '';
+      return heading + entries.map(({ item, row }) => {
+        const id = cleanText(item.id), checked = checkedIds.has(id), image = materialImage(item);
+        const details = (row.details || []).map((entry) => `${entry.label}: ${entry.value}`).join(' · ');
+        const amount = `${row.quantity ?? ''} ${row.unit || ''}`.trim();
+        return `<div class="mt-shop-item${checked ? ' done' : ''}" data-mt-shop-item="${escapeHtml(id)}"><button type="button" class="mt-shop-check" data-mt-shop-check="${escapeHtml(id)}" aria-pressed="${checked}" aria-label="Picked up" title="${canTick ? 'Tick it off when it is picked up' : 'Ticking needs a saved project'}" ${canTick ? '' : 'disabled'}><i class="fas fa-check" aria-hidden="true"></i></button><span class="mt-shop-thumb"${image ? ` style="background-image:url('${escapeHtml(image.replaceAll("'", '%27'))}')"` : ''} aria-hidden="true">${image ? '' : '<i class="fas fa-box"></i>'}</span><span class="mt-shop-copy"><strong>${escapeHtml(row.name || materialPrimaryName(item))}</strong>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span>${amount ? `<b class="mt-shop-qty">${escapeHtml(amount)}</b>` : ''}</div>`;
+      }).join('');
+    }).join('');
+    const whoLabel = !pickedList.length ? 'No one' : pickedList.length === 1 ? pickedList[0].name : `${pickedList.length} people`;
     const who = assignees.length
-      ? `${assignees.map((entry) => `<label class="mt-order-check"><input type="checkbox" data-mt-shop-assignee="${escapeHtml(entry.key)}" ${picked.has(entry.key) ? 'checked' : ''}> ${escapeHtml(entry.name)}</label>`).join('')}<button type="button" class="mt-btn" data-mt-shop-assign ${picked.size ? '' : 'disabled'} title="Assign the shopping list to them. It shows in their checklists on this project, where they check items off."><i class="fas fa-user-check" aria-hidden="true"></i> Share with ${escapeHtml(picked.size === 1 ? assignees.find((entry) => picked.has(entry.key))?.name || 'them' : `${picked.size} assignees`)}</button>`
+      ? `<div class="mt-shop-options">${assignees.map((entry) => `<label class="mt-order-check"><input type="checkbox" data-mt-shop-assignee="${escapeHtml(entry.key)}" ${picked.has(entry.key) ? 'checked' : ''}> ${escapeHtml(entry.name)}</label>`).join('')}</div><button type="button" class="mt-btn primary" data-mt-shop-assign ${picked.size ? '' : 'disabled'} title="Assign the shopping list to them. It shows in their checklists on this project, where they check items off."><i class="fas fa-user-check" aria-hidden="true"></i> Assign to ${escapeHtml(picked.size === 1 ? pickedList[0]?.name || 'them' : `${picked.size} people`)}</button>`
       : '<p class="mt-small">No one is assigned to this project\'s work yet. Share a link instead.</p>';
     const recipient = shopping.recipient || {};
     const link = shopping.link ? `<p class="mt-shop-link"><i class="fas fa-link" aria-hidden="true"></i> <a href="${escapeHtml(shopping.link.url)}" target="_blank" rel="noopener">Open the shared list</a> · ${shopping.link.permission === 'view' ? 'view only' : 'can check items off'}</p>` : '';
-    const progress = shopping.checklist ? `<p class="mt-small mt-shop-progress">${escapeHtml(shopping.checklist.completed_items || 0)} of ${escapeHtml(shopping.checklist.total_items || 0)} picked up <button type="button" class="mt-link-btn" data-mt-shop-refresh>Refresh</button></p>` : '';
-    const share = `<aside class="mt-shop-share"><section><h4>Picked up by</h4>${who}</section><section><h4>Share a link</h4><label class="mt-po-field"><span>They can</span><select data-mt-shop-permission><option value="check" ${shopping.permission !== 'view' ? 'selected' : ''}>Check items off</option><option value="view" ${shopping.permission === 'view' ? 'selected' : ''}>Only view the list</option></select></label><label class="mt-po-field"><span>Name</span><input data-mt-shop-recipient="name" value="${escapeHtml(recipient.name || '')}" autocomplete="off"></label><label class="mt-po-field"><span>Email</span><input type="email" data-mt-shop-recipient="email" value="${escapeHtml(recipient.email || '')}" autocomplete="off"></label><label class="mt-po-field"><span>Mobile</span><input type="tel" data-mt-shop-recipient="phone" value="${escapeHtml(recipient.phone || '')}" autocomplete="off"></label><div class="mt-shop-share-actions"><button type="button" class="mt-btn" data-mt-shop-copy><i class="fas fa-link" aria-hidden="true"></i> Copy link</button><button type="button" class="mt-btn primary" data-mt-shop-send><i class="fas fa-paper-plane" aria-hidden="true"></i> Send</button></div>${link}</section>${progress}</aside>`;
-    return `<div class="mt-shop-panel"><div class="mt-shop-list">${list}</div>${share}</div>`;
+    const linkMenu = `<label class="mt-po-field"><span>They can</span><select data-mt-shop-permission><option value="check" ${shopping.permission !== 'view' ? 'selected' : ''}>Check items off</option><option value="view" ${shopping.permission === 'view' ? 'selected' : ''}>Only view the list</option></select></label><div class="mt-shop-fields"><label class="mt-po-field"><span>Name</span><input data-mt-shop-recipient="name" value="${escapeHtml(recipient.name || '')}" autocomplete="off"></label><label class="mt-po-field"><span>Email</span><input type="email" data-mt-shop-recipient="email" value="${escapeHtml(recipient.email || '')}" autocomplete="off"></label><label class="mt-po-field"><span>Mobile</span><input type="tel" data-mt-shop-recipient="phone" value="${escapeHtml(recipient.phone || '')}" autocomplete="off"></label></div><div class="mt-shop-share-actions"><button type="button" class="mt-btn" data-mt-shop-copy><i class="fas fa-link" aria-hidden="true"></i> Copy link</button><button type="button" class="mt-btn primary" data-mt-shop-send><i class="fas fa-paper-plane" aria-hidden="true"></i> Send</button></div>${link}`;
+    const menu = (id, icon, label, body, on = false) => `<span class="mt-shop-menu"><button type="button" class="mt-shop-config${on ? ' on' : ''}${shopping.menu === id ? ' open' : ''}" data-mt-shop-menu="${id}" aria-expanded="${shopping.menu === id}"><i class="fas ${icon}" aria-hidden="true"></i> ${escapeHtml(label)} <i class="fas fa-chevron-down" aria-hidden="true"></i></button><div class="mt-shop-pop${shopping.menu === id ? ' open' : ''}" data-mt-shop-pop="${id}">${body}</div></span>`;
+    const actions = `<div class="mt-shop-actions">${menu('who', 'fa-user-group', `Picked up by: ${whoLabel}`, who)}${menu('link', 'fa-link', shopping.link ? 'Link shared' : 'Share a link', linkMenu, !!shopping.link)}<span class="mt-shop-tools">${shopping.checklist ? '<button type="button" class="mt-shop-icon-btn" data-mt-shop-refresh title="Refresh: see what has been picked up" aria-label="Refresh"><i class="fas fa-rotate" aria-hidden="true"></i></button>' : ''}<span class="mt-shop-count" data-mt-shop-count>${done}/${total}</span></span></div>`;
+    const saved = shopping.checklist ? 'Saved in Checklists' : 'Saved to Checklists when you tick, assign, share or download it';
+    return `<div class="mt-shop-panel"><section class="mt-shop-card"><div class="mt-shop-head"><span class="mt-shop-icon" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span><div class="mt-shop-title"><strong>${escapeHtml(cleanText(shopping.checklist?.title) || `Pickup for ${place}`)}</strong><span>${escapeHtml(`${orderDateLabel()} · ${saved}`)}</span></div></div>${actions}<div class="mt-shop-items">${items}</div></section></div>`;
   }
 
   function renderOrderDialog(){
@@ -6562,6 +6710,7 @@
           // Anyone with an address on file also gets the link; everyone assigned finds it in their checklists.
           for (const person of assignees.filter((entry) => entry.email || entry.phone)) await shareShoppingList({ recipient: { name: person.name, email: person.email, phone: person.phone } });
           showToast('Shopping list shared', `${assignees.map((entry) => entry.name).join(', ')} can check it off in their checklists on this project.`, true);
+          orderShopping().menu = '';
         } catch (error) { showToast('Could not share the shopping list', error?.message || 'Please try again.', false); }
       });
       rerenderOrderDialog(button);
@@ -6600,6 +6749,7 @@
           saveBlob(file.blob, file.fileName);
         } catch (error) { showToast('Could not download the shopping list', error?.message || 'Please try again.', false); }
       });
+      if (button.isConnected) rerenderOrderDialog(button);
     });
     root.querySelector('[data-mt-shop-refresh]')?.addEventListener('click', async (event) => {
       const shopping = orderShopping(), button = event.currentTarget;
@@ -6607,6 +6757,37 @@
       try { shopping.checklist = (await orderingAPI().shoppingList(orgId(), projectId(), shopping.checklist.id)).shopping_list; } catch (error) { showToast('Could not refresh the shopping list', error?.message || 'Please try again.', false); }
       rerenderOrderDialog(button);
     });
+    // The card's menus open below their button, one at a time, like a checklist's; a tap anywhere else closes them.
+    const shopMenus = Array.from(root.querySelectorAll('[data-mt-shop-menu]'));
+    const showShopMenu = (id) => {
+      orderShopping().menu = id;
+      shopMenus.forEach((button) => { const open = button.dataset.mtShopMenu === id; button.classList.toggle('open', open); button.setAttribute('aria-expanded', String(open)); });
+      root.querySelectorAll('[data-mt-shop-pop]').forEach((pop) => pop.classList.toggle('open', pop.dataset.mtShopPop === id));
+    };
+    shopMenus.forEach((button) => button.addEventListener('click', (event) => { event.preventDefault(); showShopMenu(orderShopping().menu === button.dataset.mtShopMenu ? '' : button.dataset.mtShopMenu); }));
+    root.querySelector('.mt-shop-card')?.addEventListener('pointerdown', (event) => { if (orderShopping().menu && !event.target.closest?.('.mt-shop-menu')) showShopMenu(''); });
+    // Ticking an item shows at once and saves the checklist item behind it; the first tick saves the list as a checklist.
+    root.querySelectorAll('[data-mt-shop-check]').forEach((button) => button.addEventListener('click', async (event) => {
+      event.preventDefault();
+      const shopping = orderShopping(), id = cleanText(button.dataset.mtShopCheck), row = button.closest('[data-mt-shop-item]');
+      const completed = !row?.classList.contains('done'), existed = !!shopping.checklist;
+      const paint = (done) => {
+        row?.classList.toggle('done', done);
+        button.setAttribute('aria-pressed', String(done));
+        if (done) shopping.checked.add(id); else shopping.checked.delete(id);
+        const count = root.querySelector('[data-mt-shop-count]');
+        if (count) count.textContent = `${root.querySelectorAll('[data-mt-shop-item].done').length}/${root.querySelectorAll('[data-mt-shop-item]').length}`;
+      };
+      paint(completed);
+      row?.classList.add('pending');
+      try {
+        await tickShoppingItem(id, completed);
+        if (!existed && button.isConnected) rerenderOrderDialog(button);
+      } catch (error) {
+        paint(!completed);
+        showToast('Could not save the shopping list', error?.message || 'Please try again.', false);
+      } finally { row?.classList.remove('pending'); }
+    }));
     root.querySelectorAll('[data-mt-order-timing]').forEach((button) => button.addEventListener('click', () => {
       const scheduled = button.dataset.mtOrderTiming !== 'without_dates';
       state.orderTimingChoice = scheduled ? 'scheduled' : 'without_dates';
