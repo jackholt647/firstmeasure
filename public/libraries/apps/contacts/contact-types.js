@@ -270,7 +270,8 @@
       items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1) + items.length) % items.length].focus();
     };
     const onDown = (event) => {
-      if (menu.contains(event.target) || anchor().contains(event.target)) return;
+      // A tour's card over the open menu (GP-256) is not outside it: the tour puts the menu away when it moves on.
+      if (menu.contains(event.target) || anchor().contains(event.target) || event.target?.closest?.('[data-gx-overlay]')) return;
       // On a phone the sheet dims the page: a tap there only puts the sheet away, it does not reach what is under it.
       if (win.matchMedia?.('(max-width:760px)').matches) doc.addEventListener('click', (click) => { click.preventDefault(); click.stopPropagation(); }, { capture:true, once:true });
       close();
