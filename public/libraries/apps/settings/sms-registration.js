@@ -105,7 +105,6 @@
       @media(max-width:860px){.sms-hero{grid-template-columns:1fr}.sms-form-grid,.sms-review,.sms-final-grid,.sms-final-summary-grid,.sms-number-search-row{grid-template-columns:minmax(0,1fr)}}
       [data-fm-wizard="sms-workflow"] .fm-wizard-body{grid-template-columns:218px minmax(0,1fr)}
       [data-fm-wizard="sms-workflow"] .fm-wizard-pane{padding:28px;background:#f7f8fa;scroll-behavior:smooth}
-      [data-fm-wizard="sms-workflow"] .fm-wizard-head{border-bottom:1px solid #e4e7ec}
       [data-fm-wizard="sms-workflow"] .fm-wizard-rail{background:#fff;padding:18px 12px;min-width:0}
       [data-fm-wizard="sms-workflow"] .fm-wizard-step{padding:12px 10px;box-shadow:none}
       [data-fm-wizard="sms-workflow"] .fm-wizard-step.active{background:#fff4f2;border-color:#f6d0c9;opacity:1}
