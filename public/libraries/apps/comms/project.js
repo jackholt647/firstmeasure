@@ -182,6 +182,15 @@
       .fmco-head>.fmco-search,.fmco-head>[data-co-settings]{box-sizing:border-box;height:34px}
       .fmco-head>[data-co-settings]{width:34px;padding:0;justify-content:center;border-radius:9px}
       .fmco-head-icon,.fmco-phone-only{display:none}
+      /* GP-234: one Send button starts a new email, text or call from any view. */
+      .fmco-send{position:relative;flex:none}.fmco-send[hidden]{display:none}
+      .fmco-head>.fmco-send>.fmco-btn{box-sizing:border-box;height:34px;border-radius:9px}
+      .fmco-send-caret{font-size:9px;opacity:.8;margin-left:1px}
+      .fmco-send-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:30;min-width:170px;background:#fff;border:1px solid #e4e7ec;border-radius:10px;box-shadow:0 12px 28px rgba(16,24,40,.16);padding:5px;display:grid;gap:2px}
+      .fmco-send-menu[hidden]{display:none}
+      .fmco-send-item{border:0;background:transparent;border-radius:7px;padding:8px 10px;font:inherit;font-size:12.5px;font-weight:800;color:#344054;cursor:pointer;display:flex;align-items:center;gap:9px;text-align:left;white-space:nowrap}
+      .fmco-send-item i{width:16px;text-align:center;color:#667085}
+      .fmco-send-item:hover,.fmco-send-item:focus-visible{background:#f2f4f7;outline:none}
       .fmco-body{flex:1;min-height:0;display:flex}
       .fmco-content{flex:1;min-width:0;min-height:0;overflow-y:auto;padding:16px}
       /* FM-594: the project's Calls (comms/workspace.js) sit on the tab like every other channel: no second background or padding. */
@@ -481,6 +490,8 @@
         .fmco-search{order:1;flex:1 1 auto;min-width:0;height:36px;border-radius:10px}
         .fmco-search input{font-size:13px;padding:0}
         .fmco-head>[data-co-settings]{order:2;flex:none;width:36px;height:36px;padding:0;justify-content:center;border-radius:10px}
+        .fmco-send{order:2}.fmco-head>.fmco-send>.fmco-btn{width:36px;height:36px;padding:0;justify-content:center;border-radius:10px}.fmco-send>.fmco-btn>span,.fmco-send-caret{display:none}
+        .fmco-send-item{padding:11px 12px;font-size:14px}
         .fmco-tabs{order:3;flex:1 1 100%;gap:6px;margin:0 -12px;padding:2px 12px 10px;scroll-padding:0 12px}
         .fmco-tab{height:34px;padding:0 13px;border-color:#e4e7ec;background:#fff;border-radius:999px;font-size:12.5px}
         .fmco-tab.active{border-color:var(--primary,#d93025)}
@@ -551,6 +562,10 @@
           <span class="fmco-head-icon" aria-hidden="true"><i class="fa-solid fa-comments"></i></span>
           <div class="fmco-tabs" data-co-tabs></div>
           <div class="fmco-head-spacer"></div>
+          <div class="fmco-send" data-co-send hidden>
+            <button type="button" class="fmco-btn primary" data-co-send-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_c23a056552a09f","Send") ?? "Send")}"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("comms","m_c23a056552a09f","Send") ?? "Send")}</span><i class="fa-solid fa-chevron-down fmco-send-caret" aria-hidden="true"></i></button>
+            <div class="fmco-send-menu" role="menu" data-co-send-menu hidden></div>
+          </div>
           <label class="fmco-search"><i class="fa-solid fa-magnifying-glass"></i><input type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("comms","m_ba670f4714e86b","Search all communications…") ?? "Search all communications…")}" data-co-search></label>
           <button type="button" class="fmco-btn" data-co-settings aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_c4955421e825c8","Project communication settings") ?? "Project communication settings")}"><i class="fa-solid fa-gear"></i></button>
         </div>
@@ -576,6 +591,95 @@
     host.querySelectorAll('[data-co-tab]').forEach((button) => {
       button.addEventListener('click', () => setView(button.dataset.coTab, { pushRoute:true }));
     });
+    renderSend();
+  }
+
+  // GP-234: Send offers the channels this person has and opens each one's own new-message flow: the New email draft,
+  // the New text composer, or the project's call tray (comms/workspace.js "new-call").
+  function sendOptions(){
+    const tabs = new Set(visibleTabs().map((tab) => tab.id));
+    return [
+      { id:'email', icon:'fa-envelope', label:(globalThis.PlatformLanguage?.text("comms","m_5d2b9327181e33","Email") ?? "Email") },
+      { id:'sms', icon:'fa-comment-sms', label:(globalThis.PlatformLanguage?.text("comms","m_124287f184b88b","Text") ?? "Text") },
+      { id:'calls', icon:'fa-phone', label:(globalThis.PlatformLanguage?.text("comms","m_8d4eaa0da004be","Call") ?? "Call") }
+    ].filter((option) => tabs.has(option.id));
+  }
+
+  function renderSend(){
+    const wrap = state.panelRoot?.querySelector('[data-co-send]');
+    const menu = wrap?.querySelector('[data-co-send-menu]');
+    if (!menu) return;
+    const options = sendOptions();
+    wrap.hidden = !options.length;
+    const signature = options.map((option) => option.id).join(',');
+    if (menu.dataset.options === signature) return;
+    menu.dataset.options = signature;
+    menu.innerHTML = options.map((option) => `<button type="button" class="fmco-send-item" role="menuitem" data-co-send-channel="${option.id}"><i class="fa-solid ${option.icon}" aria-hidden="true"></i>${esc(option.label)}</button>`).join('');
+  }
+
+  function closeSendMenu(){
+    const wrap = state.panelRoot?.querySelector('[data-co-send]');
+    wrap?.querySelector('[data-co-send-menu]')?.setAttribute('hidden', '');
+    wrap?.querySelector('[data-co-send-toggle]')?.setAttribute('aria-expanded', 'false');
+    state.sendMenuOff?.();
+    state.sendMenuOff = null;
+  }
+
+  function openSendMenu(){
+    const wrap = state.panelRoot?.querySelector('[data-co-send]');
+    const menu = wrap?.querySelector('[data-co-send-menu]');
+    if (!menu) return;
+    renderSend();
+    menu.hidden = false;
+    wrap.querySelector('[data-co-send-toggle]')?.setAttribute('aria-expanded', 'true');
+    menu.querySelector('[data-co-send-channel]')?.focus({ preventScroll:true });
+    // Escape closes the menu, not the project window: caught in the window's capture phase.
+    const win = wrap.ownerDocument.defaultView || window;
+    const onKey = (event) => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); closeSendMenu(); wrap.querySelector('[data-co-send-toggle]')?.focus(); };
+    const onDown = (event) => { if (!wrap.contains(event.target)) closeSendMenu(); };
+    win.addEventListener('keydown', onKey, true);
+    wrap.ownerDocument.addEventListener('pointerdown', onDown, true);
+    state.sendMenuOff = () => { win.removeEventListener('keydown', onKey, true); wrap.ownerDocument.removeEventListener('pointerdown', onDown, true); };
+  }
+
+  function bindSend(){
+    const wrap = state.panelRoot?.querySelector('[data-co-send]');
+    if (!wrap || wrap.dataset.bound) return;
+    wrap.dataset.bound = '1';
+    wrap.querySelector('[data-co-send-toggle]')?.addEventListener('click', () => {
+      if (wrap.querySelector('[data-co-send-menu]')?.hidden) openSendMenu(); else closeSendMenu();
+    });
+    wrap.querySelector('[data-co-send-menu]')?.addEventListener('click', (event) => {
+      const item = event.target.closest('[data-co-send-channel]');
+      if (!item) return;
+      closeSendMenu();
+      startNew(item.dataset.coSendChannel);
+    });
+  }
+
+  function startNew(channel){
+    if (!sendOptions().some((option) => option.id === channel)) return;
+    if (channel === 'email') beginEmailDraft();
+    if (channel === 'sms') beginSmsDraft();
+    setView(channel, { pushRoute:true, started:channel });
+  }
+
+  // After a Send pick has loaded its view: a draft begun before the project's contacts were known gets the
+  // primary contact, unless something was typed; a call opens the dialer once calls are known to be ready.
+  async function finishNew(channel){
+    if (state.view !== channel || !state.mounted) return;
+    if (channel === 'email' && state.emailComposeOpen) {
+      const draft = state.emailDraft;
+      if (!draft.to && !draft.cc && !draft.bcc && !draft.subject && !draft.body && !draft.files.length && clean(primaryContact().email)) { beginEmailDraft(); render(); }
+    } else if (channel === 'sms' && state.smsComposeOpen) {
+      const draft = state.smsDraft;
+      if (!draft.to && !draft.body && !draft.files.length && clean(primaryContact().phone)) { beginSmsDraft(); render(); }
+    } else if (channel === 'calls') {
+      if (!projectId() || !Portal.ProjectCallTray?.open) return;
+      await loadPhoneStatus();
+      if (state.view !== 'calls' || phoneChannel('calls') !== 'ready') return;
+      await Portal.ProjectCallTray.open({ project_id:projectId() });
+    }
   }
 
   function setView(view, options = {}){
@@ -588,8 +692,9 @@
     syncSearchBox(wasCalls !== state.search.calls);
     if (options.pushRoute) Portal.navigation?.push?.({ commsView: state.view });
     renderTabs();
-    loadView().catch(() => null);
+    const loading = loadView().catch(() => null);
     render();
+    if (options.started) loading.then(() => finishNew(options.started)).catch(() => null);
   }
 
   // ── Data loading ─────────────────────────────────────────────────────────
@@ -2628,6 +2733,7 @@
     // The host may pre-render panelHtml() into the panel before mount runs,
     // so header bindings happen here — idempotently via a marker attribute.
     bindSearch();
+    bindSend();
     const settingsButton=state.panelRoot?.querySelector('[data-co-settings]');
     if(settingsButton&&!settingsButton.dataset.bound){settingsButton.dataset.bound='1';settingsButton.onclick=()=>{
       const ui=Portal.CommunicationsUI;if(!ui)return;
@@ -2703,6 +2809,7 @@
   }
 
   function destroy(){
+    closeSendMenu();
     document.getElementById('rOverlay')?.classList.remove('communications-wide');
     stopPoll();
     if (leftRetryTimer) { clearTimeout(leftRetryTimer); leftRetryTimer = 0; }
