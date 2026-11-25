@@ -190,6 +190,15 @@ test("a custom app only ever does what the person using it may do, and only what
   assert.deepEqual(session.operations.map((operation: { id: string; allowed: boolean }) => `${operation.id}:${operation.allowed}`), ["company-profile.profile:true", "contacts.settings:false", "work.todos.list:true"]);
   assert.deepEqual(session.permissions, { approve: false });
   assert.equal(session.viewer.id, viewer.userId);
+  // The content host is named by the server's own setting and nothing else; unset, the page runs frames from srcdoc.
+  assert.equal(session.frame_origin, "", "no content host unless the server is given one");
+  process.env.APP_STUDIO_CONTENT_ORIGIN = "https://1m8usercontent.com/";
+  try {
+    assert.equal((await viewer.call("GET", `${run}/session`)).json().session.frame_origin, "https://1m8usercontent.com");
+    const shell = await app.inject({ method: "GET", url: "/v1/app-studio/frame/v1/shell.html" });
+    assert.deepEqual([shell.statusCode, String(shell.headers["content-security-policy"]).startsWith("sandbox allow-scripts; default-src 'none';"), shell.headers["set-cookie"]], [200, true, undefined], "the frame document needs no sign-in and sets nothing");
+    assert.equal((await app.inject({ method: "GET", url: "/v1/app-studio/frame/v99/shell.html" })).statusCode, 404);
+  } finally { delete process.env.APP_STUDIO_CONTENT_ORIGIN; }
   const bundle = (await viewer.call("GET", `${run}/bundle?hash=${session.bundle_hash}`)).json().bundle;
   assert.ok(bundle.js.includes("__fmApp") && !("modules" in bundle), "the published code, without the build's source map");
   assert.equal((await viewer.call("GET", `${run}/session?channel=development`)).json().error, "app_build_denied", "only builders run the development version");

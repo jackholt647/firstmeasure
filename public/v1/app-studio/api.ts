@@ -5,7 +5,7 @@ import { badRequest, PlatformError } from "../platform/errors.js";
 import { acceptDisclosure, authorOf, buildCommit, createApp, disclosureState, listApps, listEvents, listVersions, publishApp, readApp, requireBuilder, requireManager, unpublishApp, updateApp } from "./apps.js";
 import { SURFACE_KINDS, fileChangeSchema } from "./contracts.js";
 import { runtimeApps, runtimeBundle, runtimeRead, runtimeSession, runtimeWrite, type Channel } from "./gateway.js";
-import { currentKitVersion, kitVersions } from "./kit.js";
+import { contentOrigin, currentKitVersion, kitVersions } from "./kit.js";
 import { exportPackage, importPackage } from "./package.js";
 import { BUILD_PERMISSION, MANAGE_PERMISSION, STUDIO_CAPABILITY, appOperationCatalog, listGrants, manifestRequirements, permissionLabel, publisherIssues, setGrant } from "./permissions.js";
 import { commitChanges, diffCommits, listCommits, readFile, readTree, restoreCommit } from "./repository.js";
@@ -195,7 +195,9 @@ export const registerAppStudioApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId: param(request, "orgId") });
     return { ok: true, apps: await runtimeApps(ctx, { development: query(request, "development").split(",").filter((id) => /^capp_[a-z0-9]{12}$/.test(id)) }) };
   });
-  app.get("/organizations/:orgId/runtime/:appId/session", async (request) => ({ ok: true, session: await runtimeSession(await auth(request), appId(request), channelOf(query(request, "channel"))) }));
+  // `frame_origin` is where the page may load the frame's document from (the content host), or "" for `srcdoc` only.
+  // It is added here, not in the gateway: a server preview has no network and always runs the frame from `srcdoc`.
+  app.get("/organizations/:orgId/runtime/:appId/session", async (request) => ({ ok: true, session: { ...(await runtimeSession(await auth(request), appId(request), channelOf(query(request, "channel")))), frame_origin: contentOrigin() } }));
   app.get("/organizations/:orgId/runtime/:appId/bundle", async (request, reply) => {
     const bundle = await runtimeBundle(await auth(request), appId(request), channelOf(query(request, "channel")), query(request, "hash"));
     reply.header("Cache-Control", "private, max-age=31536000, immutable");

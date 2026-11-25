@@ -666,7 +666,9 @@ anything the publisher could not do themselves. Never give an app, the assistant
 that: no route that takes an app's word for who it is, no tool that publishes, shares an app or gives a permission,
 and no reading of app code or app data outside its organization. App code runs only in the sandboxed frame
 `libraries/app-host` creates (no `allow-same-origin`, a policy with no network); never mount custom code in the
-portal page, add `allow-same-origin`, or loosen `shell.html`'s policy. A permission given in one app
+portal page, add `allow-same-origin`, or loosen `shell.html`'s policy. The content host (`1m8usercontent.com`,
+`APP_STUDIO_CONTENT_ORIGIN`, off unless set) serves that frame's document and nothing else: never add another
+address, a cookie or a sign-in to it, and keep the `srcdoc` fallback, which is what runs offline. A permission given in one app
 (`app_studio_grants`) is off until given, only by someone who holds it, and never widens anything outside that app.
 The kit (`public/app-kit/v<N>/`) is what apps run on: a frozen version never changes (copy it to the next number;
 `node tools/app-kit/freeze.mjs`), FirstMate's own libraries are never loaded into a frame, and the kit's documents
