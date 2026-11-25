@@ -152,7 +152,10 @@ never stored on the contact. `public/libraries/apps/contacts/contact-types.js`
   was lost or cancelled, or tagged `customer`;
 - **supplier**: one of the organization's suppliers (Materials,
   `materials/suppliers.ts`), matched by the email or phone of the supplier or
-  one of its locations, or tagged `vendor`;
+  one of its locations, or tagged `vendor`. "Vendor" and "supplier" are the
+  same thing: the `vendor` tag keeps its stored id but is labelled with the
+  terminology term `materials.supplier` unless the organization renamed it
+  (GP-257);
 - **`tag:<id>`**: each of the organization's own contact tags
   (`contacts.settings`), so an organization adds kinds of contact by adding
   tags; the `org` classification tag is not a type;

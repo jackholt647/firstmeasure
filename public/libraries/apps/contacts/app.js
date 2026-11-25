@@ -392,7 +392,8 @@
     `;
   }
 
-  function tagLabel(tag){return tag==='org'?(window.PlatformTerminology?.get?.('contacts.org','Org') || 'Org'):state.tagCatalog.find(row=>row.id===tag)?.label || tag;}
+  // GP-257: the `vendor` tag is the Materials supplier; unless the organization renamed the tag, it says the supplier term.
+  function tagLabel(tag){const row=state.tagCatalog.find(row=>row.id===tag);return tag==='org'?(window.PlatformTerminology?.get?.('contacts.org','Org') || 'Org'):tag==='vendor'&&['Supplier','Vendor',''].includes(String(row?.label||'').trim())?(window.PlatformTerminology?.get?.('materials.supplier','Supplier') || 'Supplier'):row?.label || tag;}
   function tagChips(contact = {}, limit = 4){
     const tags = Array.isArray(contact.tags) ? contact.tags : [];
     if (contact._supplier) return `<div class="ct-tags"><span class="ct-tag ct-tag-supplier"><i class="fas fa-store" aria-hidden="true"></i>${escapeHtml(typeCatalog().find((type) => type.id === 'supplier')?.label || 'Supplier')}</span></div>`;

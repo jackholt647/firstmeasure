@@ -442,6 +442,10 @@ test("optional photos import into the contact library while invalid photos repor
 test("only admins manage catalogs through dedicated, generic and published APIs; draft uploads support required photos",async()=>{
   const {normalizeContactSettings}=await import("../contacts/contracts.js");
   assert.deepEqual((normalizeContactSettings({}).tags as any[]).slice(1).map(tag=>tag.id),["customer","vendor","referral_partner"]);
+  // GP-257: the vendor tag is the supplier; an untouched "Vendor" saved before reads as "Supplier", a renamed one stays.
+  assert.equal((normalizeContactSettings({}).tags as any[]).find(tag=>tag.id==="vendor").label,"Supplier");
+  assert.equal((normalizeContactSettings({version:2,tags:[{id:"vendor",label:"Vendor"}]}).tags as any[]).find(tag=>tag.id==="vendor").label,"Supplier");
+  assert.equal((normalizeContactSettings({version:2,tags:[{id:"vendor",label:"Distributor"}]}).tags as any[]).find(tag=>tag.id==="vendor").label,"Distributor");
  const owner=createSessionClient(),{orgId}=await register(owner);
  const suffix=Date.now().toString(36),email=`contact-member-${suffix}@example.test`,password="contact member test password";
  await owner.request("POST",`/v1/platform/organizations/${orgId}/users`,{data:{name:"Contact Member",email,password,status:"active",role:"admin",send_invite:false,permissions:{manage_company_settings:false,view_contacts:true,manage_projects:true}}});

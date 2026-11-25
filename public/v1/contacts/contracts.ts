@@ -17,14 +17,17 @@ export function contactKind(value:JsonObject):"human"|"org" {
  if (kind && !["human","org"].includes(kind)) throw badRequest("contact_kind_invalid","Choose Human or Org.");
  return kind === "org" || !kind && Array.isArray(value.tags) && value.tags.includes("org") ? "org" : "human";
 }
+// GP-257: the `vendor` tag is the Materials supplier (one concept, one word): its default label is "Supplier", and a
+// "Vendor" label saved before GP-257 (the old default, never renamed) reads as "Supplier". The id stays `vendor`.
+// Browsers show the default through the terminology term `materials.supplier`.
 export function normalizeContactSettings(value:unknown):JsonObject {
  const input=asObject(value),seen=new Set<string>();
- const defaults=[{id:"customer",label:"Customer"},{id:"vendor",label:"Vendor"},{id:"referral_partner",label:"Referral Partner"}];
+ const defaults=[{id:"customer",label:"Customer"},{id:"vendor",label:"Supplier"},{id:"referral_partner",label:"Referral Partner"}];
  const source=Array.isArray(input.tags)?input.tags:[];
  const sourceIds=new Set(source.map(raw=>text(asObject(raw).id)));
  const starter=Number(input.version) >= 2 ? source : [...source,...defaults.filter(row=>!sourceIds.has(row.id))];
  const tags=starter.map(raw=>{
-  const row=asObject(raw),id=text(row.id),label=text(row.label);
+  const row=asObject(raw),id=text(row.id),label=id==="vendor"&&text(row.label)==="Vendor"?"Supplier":text(row.label);
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) || !label || label.length>80) throw badRequest("contact_tag_invalid","Tags need unique stable IDs and labels of up to 80 characters.");
   if(seen.has(id))throw badRequest("contact_tag_invalid","Tags need unique stable IDs and labels of up to 80 characters.");
   seen.add(id);
