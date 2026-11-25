@@ -490,7 +490,8 @@
         .fmco-search{order:1;flex:1 1 auto;min-width:0;height:36px;border-radius:10px}
         .fmco-search input{font-size:13px;padding:0}
         .fmco-head>[data-co-settings]{order:2;flex:none;width:36px;height:36px;padding:0;justify-content:center;border-radius:10px}
-        .fmco-send{order:2}.fmco-head>.fmco-send>.fmco-btn{height:36px;border-radius:10px;padding:0 11px}
+        .fmco-send{order:2}.fmco-head>.fmco-send>.fmco-btn{width:36px;height:36px;padding:0;justify-content:center;border-radius:10px}.fmco-send>.fmco-btn>span,.fmco-send-caret{display:none}
+        .fmco-send-item{padding:11px 12px;font-size:14px}
         .fmco-tabs{order:3;flex:1 1 100%;gap:6px;margin:0 -12px;padding:2px 12px 10px;scroll-padding:0 12px}
         .fmco-tab{height:34px;padding:0 13px;border-color:#e4e7ec;background:#fff;border-radius:999px;font-size:12.5px}
         .fmco-tab.active{border-color:var(--primary,#d93025)}
@@ -562,7 +563,7 @@
           <div class="fmco-tabs" data-co-tabs></div>
           <div class="fmco-head-spacer"></div>
           <div class="fmco-send" data-co-send hidden>
-            <button type="button" class="fmco-btn primary" data-co-send-toggle aria-haspopup="menu" aria-expanded="false"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("comms","m_c23a056552a09f","Send") ?? "Send")}</span><i class="fa-solid fa-chevron-down fmco-send-caret" aria-hidden="true"></i></button>
+            <button type="button" class="fmco-btn primary" data-co-send-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_c23a056552a09f","Send") ?? "Send")}"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("comms","m_c23a056552a09f","Send") ?? "Send")}</span><i class="fa-solid fa-chevron-down fmco-send-caret" aria-hidden="true"></i></button>
             <div class="fmco-send-menu" role="menu" data-co-send-menu hidden></div>
           </div>
           <label class="fmco-search"><i class="fa-solid fa-magnifying-glass"></i><input type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("comms","m_ba670f4714e86b","Search all communications…") ?? "Search all communications…")}" data-co-search></label>
