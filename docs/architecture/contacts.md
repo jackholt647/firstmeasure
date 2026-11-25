@@ -140,6 +140,37 @@ Photo import is optional and off by default. It accepts embedded vCard photos
 or mapped HTTPS URLs, pins a public IPv4 DNS result, rejects private networks,
 and bounds size, time and decoding. A failed photo leaves its contact intact.
 
+## Contact types
+
+What kind of contact someone is (GP-233) is worked out where it is shown,
+never stored on the contact. `public/libraries/apps/contacts/contact-types.js`
+(`window.FirstMateContactTypes`) is the one place that decides it:
+
+- **lead**: on a project with an open opportunity, a new lead included
+  ([opportunities](opportunities.md));
+- **customer**: on a project that was won, or that is work and not a sale that
+  was lost or cancelled, or tagged `customer`;
+- **supplier**: one of the organization's suppliers (Materials,
+  `materials/suppliers.ts`), matched by the email or phone of the supplier or
+  one of its locations, or tagged `vendor`;
+- **`tag:<id>`**: each of the organization's own contact tags
+  (`contacts.settings`), so an organization adds kinds of contact by adding
+  tags; the `org` classification tag is not a type;
+- **other**: none of these.
+
+A contact can be several. Suppliers are not copied into the store: My Contacts
+lists a supplier that no stored contact matches as a row of its own (a
+projection of the supplier list); opening it starts a contact with its details.
+
+The same checkbox dropdown filters by type everywhere: My Contacts (beside
+Manage view) and the project Comms tab's Email, Texts and Calls lists. An
+email, text or call is of the types of the people on it: the project's
+contacts (by their tags and this project's lead or customer state), a supplier
+by the supplier list or the server's `audience: "supplier"`, anyone else
+Other. Each type shows its count; types with none are under "More types".
+Everything shows until someone turns a type off; what is off is kept per list
+in the browser. Run `tests/contact-types.test.mjs` for changes here.
+
 ## Publication
 
 - Data: `contacts.records` (text, kind and tag query; cursor paged),

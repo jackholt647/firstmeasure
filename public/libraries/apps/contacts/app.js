@@ -104,7 +104,9 @@
   const TILE_PROJECT_LIMIT = 6;
   const LS_VIEW_KEY = 'fm_contacts_view_v2';
   const LS_SORT_KEY = 'fm_contacts_sort_v1';
-  const LS_FILTER_KEY = 'fm_contacts_filter_v1';
+  // GP-233: which kinds of contact show is the contact-type filter (contact-types.js), kept under this list name.
+  const TYPE_LIST = 'contacts';
+  const ContactTypes = () => window.FirstMateContactTypes || null;
   // The portal shows its mobile top bar (with this tab's title) at this width.
   const MOBILE_QUERY = '(max-width: 820px)';
   const isMobile = () => { try { return !!window.matchMedia?.(MOBILE_QUERY).matches; } catch (error) { return false; } };
@@ -121,7 +123,8 @@
     contacts: [],
     view: localStorage.getItem(LS_VIEW_KEY) === 'tiles' ? 'tiles' : 'list',
     sort: localStorage.getItem(LS_SORT_KEY) || 'name',
-    filter: (() => { try { return localStorage.getItem(LS_FILTER_KEY) || 'all'; } catch (error) { return 'all'; } })(),
+    typeHidden: window.FirstMateContactTypes?.readHidden(TYPE_LIST) || new Set(),
+    suppliers: [],
     loading: false,
     loadedAt: 0,
     tagCatalog:[],
@@ -252,14 +255,6 @@
     return { newLead: lifecycle.new_lead === true, openLead: Number(opportunities.open || 0) > 0 && !won, won };
   }
 
-  const CONTACT_FILTERS = {
-    all: () => true,
-    leads: (contact) => contact.projects.some((project) => project.openLead),
-    new_leads: (contact) => contact.projects.some((project) => project.newLead),
-    customers: (contact) => contact.projects.some((project) => project.won),
-    no_projects: (contact) => !contact.projects.length
-  };
-
   function projectSummary(project = {}){
     const date = projectDate(project);
     return {
@@ -271,13 +266,15 @@
       dateMs: date.getTime(),
       dateLabel: dateLabel(date),
       ...opportunityFacts(project),
+      ...(ContactTypes()?.projectFacts(project) || {}),
       project
     };
   }
 
 
-  // The list is the contact store (docs/architecture/contacts.md); projects add the work each person is on.
-  function buildContacts(projects = [], stored = []){
+  // The list is the contact store (docs/architecture/contacts.md); projects add the work each person is on. GP-233:
+  // each contact has its types (contact-types.js), and a supplier no contact stands for is listed as one of its own.
+  function buildContacts(projects = [], stored = [], suppliers = []){
     const byId = new Map();
     stored.forEach((contact) => {
       if (!contact || !contact.id) return;
@@ -310,19 +307,38 @@
         record.latestDateMs = Math.max(record.latestDateMs, projectRef.dateMs || 0);
       });
     });
-    return Array.from(byId.values()).map((contact) => {
+    const types = ContactTypes();
+    const supplierIndex = types?.supplierIndex(suppliers);
+    const listed = Array.from(byId.values()).map((contact) => {
       contact.projects.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0) || a.title.localeCompare(b.title));
       contact.projectCount = contact.projects.length;
       contact.latestDateLabel = dateLabel(new Date(contact.latestDateMs || 0));
+      contact.types = types ? types.ofContact(contact, { projects:contact.projects, suppliers:supplierIndex }) : [];
       return contact;
     });
+    const stands = new Set(listed.flatMap((contact) => [contact.email, contact.phone].map((value) => supplierIndex?.of(value)?.id).filter(Boolean)));
+    const supplierRows = (Array.isArray(suppliers) ? suppliers : []).filter((supplier) => supplier?.id && !supplier.archived && !stands.has(supplier.id)).map((supplier) => ({
+      key:`supplier:${supplier.id}`, id:'', name:cleanText(supplier.name, supplier.order_email, supplier.phone, 'Supplier'),
+      email:cleanText(supplier.order_email), phone:cleanText(supplier.phone), address:cleanText(supplier.address), contact_kind:'org',
+      tags:[], projects:[], projectIds:new Set(), projectCount:0, latestDateMs:0, latestDateLabel:'—', types:['supplier'], _supplier:supplier
+    }));
+    return [...listed, ...supplierRows];
+  }
+
+  function typeCatalog(){ return ContactTypes()?.catalog(state.tagCatalog) || []; }
+  function typeCounts(){
+    const contacts = state.contacts.filter((contact) => !sharingView() || sharingView().matches(contact, contact.id));
+    return ContactTypes()?.counts(contacts, (contact) => contact.types || []) || new Map();
+  }
+  function typeShown(contact){
+    // Shared contacts from a partner have no type here: they follow the sharing filters only.
+    return contact._shared || !ContactTypes() || ContactTypes().shown(contact.types || [], state.typeHidden);
   }
 
   let contactSharing;
   const sharingView = () => contactSharing ||= window.FirstMateSharedList?.create('contact', orgId);
   function sortedContacts(){
-    const show = CONTACT_FILTERS[state.filter] || CONTACT_FILTERS.all;
-    const filtered = state.contacts.filter(c => show(c) && (!sharingView() || sharingView().matches(c,c.id)));
+    const filtered = state.contacts.filter(c => typeShown(c) && (!sharingView() || sharingView().matches(c,c.id)));
     if (state.sort === 'recent') {
       filtered.sort((a, b) => (b.latestDateMs || 0) - (a.latestDateMs || 0) || a.name.localeCompare(b.name));
     } else if (state.sort === 'projects') {
@@ -379,6 +395,7 @@
   function tagLabel(tag){return tag==='org'?(window.PlatformTerminology?.get?.('contacts.org','Org') || 'Org'):state.tagCatalog.find(row=>row.id===tag)?.label || tag;}
   function tagChips(contact = {}, limit = 4){
     const tags = Array.isArray(contact.tags) ? contact.tags : [];
+    if (contact._supplier) return `<div class="ct-tags"><span class="ct-tag ct-tag-supplier"><i class="fas fa-store" aria-hidden="true"></i>${escapeHtml(typeCatalog().find((type) => type.id === 'supplier')?.label || 'Supplier')}</span></div>`;
     if (!tags.length) return '';
     const visible = tags.slice(0, limit);
     const more = tags.length - visible.length;
@@ -543,13 +560,12 @@
               <button id="ctViewTiles" type="button" aria-label="Tiles" class="${String(state.view === 'tiles' ? 'active' : '')}" data-fm-tooltip="Tile view"><i class="fas fa-grip"></i><span>Tiles</span></button>
               <button id="ctViewList" type="button" aria-label="List" class="${String(state.view === 'list' ? 'active' : '')}" data-fm-tooltip="List view"><i class="fas fa-list"></i><span>List</span></button>
             </div>
+            ${ContactTypes() ? ContactTypes().buttonHtml({ list:TYPE_LIST, types:typeCatalog(), counts:typeCounts(), hidden:state.typeHidden, title:(globalThis.PlatformLanguage?.text("contacts","contacts_type_filter_title","Show contacts") ?? "Show contacts"), className:'ct-type-filter' }) : ''}
             <button type="button" class="ct-action" data-ct-open-import aria-label="${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_import_tooltip","Import contacts") ?? "Import contacts")}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_import_tooltip","Import contacts") ?? "Import contacts")}"><i class="fas fa-file-import"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_f1f14ba348face","Import") ?? "Import")}</span></button>
             <details class="fm-sharing-menu" data-ct-manage><summary class="ct-select" aria-label="Manage view" data-fm-tooltip="Manage view"><i class="fas fa-sliders" aria-hidden="true"></i> <span>Manage view</span></summary><div class="fm-sharing-popover"><div class="ct-sheet-head"><strong>${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_manage_view_title","Manage view") ?? "Manage view")}</strong><button type="button" class="ct-sheet-done" data-ct-manage-done>${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_manage_view_done","Done") ?? "Done")}</button></div><label>Order by<select id="ctSort" class="ct-select" aria-label="${(globalThis.PlatformLanguage?.htmlText("contacts","m_05b258030f62ea","Sort contacts") ?? "Sort contacts")}">
               <option value="name" ${String(state.sort === 'name' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_8cf345002184e5","Name") ?? "Name")}</option>
               <option value="recent" ${String(state.sort === 'recent' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_fec172c2f71d24","Recent") ?? "Recent")}</option>
               <option value="projects" ${String(state.sort === 'projects' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_6e3f0973d60412","Project count") ?? "Project count")}</option>
-            </select></label><label>${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_filter_label","Show") ?? "Show")}<select id="ctFilter" class="ct-select">
-              ${[['all','All contacts'],['leads','Leads'],['new_leads','New leads'],['customers','Customers'],['no_projects','No projects']].map(([value,label])=>`<option value="${value}" ${state.filter === value ? 'selected' : ''}>${globalThis.PlatformLanguage?.htmlText("contacts",`contacts_filter_${value}`,label) ?? label}</option>`).join('')}
             </select></label>${sharingView()?.fields() || ''}</div></details>
           </div>
         </header>
@@ -632,11 +648,17 @@
     menu?.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     menu?.querySelector('[data-ct-manage-done]')?.addEventListener('click',()=>{menu.open=false;menu.querySelector('summary').focus({preventScroll:true});});
     SelectMenu.install('.ct-shell [data-ct-manage]',MOBILE_QUERY);
-    state.root?.querySelector('#ctFilter')?.addEventListener('change', (event) => {
-      state.filter = CONTACT_FILTERS[event.target.value] ? event.target.value : 'all';
-      try { localStorage.setItem(LS_FILTER_KEY, state.filter); } catch (error) {}
-      render();
-      keepManageOpen();
+    state.root?.querySelector('[data-contact-type-filter]')?.addEventListener('click', (event) => {
+      ContactTypes()?.open(event.currentTarget, {
+        types:typeCatalog(), counts:typeCounts(), hidden:state.typeHidden,
+        title:(globalThis.PlatformLanguage?.text("contacts","contacts_type_filter_title","Show contacts") ?? "Show contacts"),
+        empty:(globalThis.PlatformLanguage?.text("contacts","contacts_type_filter_none_yet","No contacts yet.") ?? "No contacts yet."),
+        onChange:(hidden) => {
+          ContactTypes().saveHidden(TYPE_LIST, hidden);
+          render();
+          ContactTypes().refresh(state.root, { counts:typeCounts() });
+        }
+      });
     });
     state.root?.querySelector('#ctSort')?.addEventListener('change', (event) => {
       state.sort = event.target.value || 'name';
@@ -746,6 +768,12 @@
     const contact = contactByKey(key) || state.contacts.find((entry) => cleanText(entry.id) === cleanText(key));
     if (!contact) return;
     if (contact._shared) return window.FirstMateSharedList.open(contact._shared);
+    // A supplier with no contact of its own opens as a new contact with its details; saved, it is that supplier's contact.
+    if (contact._supplier && Portal.modules?.contacts?.open) {
+      const vendor = state.tagCatalog.some((tag) => tag?.id === 'vendor' && tag.enabled !== false);
+      Portal.modules.contacts.open({ name:contact.name, email:contact.email, phone:contact.phone, address:contact.address, contact_kind:'org', tags:vendor ? ['vendor'] : [] }, { projects:[], projectsComplete:true, ...options });
+      return;
+    }
     const modalContact = {
       id: contact.id,
       contact_id: contact.id,
@@ -801,13 +829,14 @@
     state.error = '';
     render();
     try {
-      const [result, stored] = await Promise.all([window.PlatformAPI.projects.list(oid), window.PlatformAPI.contacts.listAll(oid)]);
-      if(window.PlatformAPI.contacts?.settings)state.tagCatalog=(await window.PlatformAPI.contacts.settings(oid)).settings?.tags || [];
+      const [result, stored, kinds] = await Promise.all([window.PlatformAPI.projects.list(oid), window.PlatformAPI.contacts.listAll(oid), ContactTypes()?.load(oid, { fresh:force }) || null]);
+      if (kinds) { state.tagCatalog = kinds.tags; state.suppliers = kinds.suppliers; }
+      else if(window.PlatformAPI.contacts?.settings)state.tagCatalog=(await window.PlatformAPI.contacts.settings(oid)).settings?.tags || [];
       const docs = Array.isArray(result?.documents) ? result.documents : [];
       state.projects = docs.map(projectFromDocument).filter(Boolean);
       await sharingView()?.load();
       if (oid !== orgId()) return;
-      state.contacts = [...buildContacts(state.projects, stored), ...(sharingView()?.incoming || []).map(item=>({
+      state.contacts = [...buildContacts(state.projects, stored, state.suppliers), ...(sharingView()?.incoming || []).map(item=>({
         key:sharingView().id(item),id:sharingView().id(item),name:item.data?.name || 'Shared contact',email:item.data?.email || '',phone:item.data?.phone || '',address:item.data?.address || '',projects:[],tags:[],latestDateLabel:'—',_shared:item
       }))];
       state.loadedAt = Date.now();
@@ -888,6 +917,8 @@
       .ct-chip-more{font-size:12px;font-weight:900;color:#667085;padding:2px 4px}
       .ct-tags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
       .ct-tag{display:inline-flex;align-items:center;border:1px solid #e4e7ec;border-radius:999px;background:#f8fafc;color:#475467;font-size:10px;font-weight:900;padding:2px 8px;line-height:1.4;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-tag i{margin-right:4px;font-size:9px}.ct-tag-supplier{border-color:#f2ca72;background:#fff7e0;color:#7a4b00}
+.ct-tools .ct-type-filter{height:38px;border-radius:10px;padding:0 12px;font-size:12px;font-weight:900;max-width:220px}
       .ct-tag-more{color:#98a2b3}
       .ct-table{min-width:860px;border:1px solid #eaecf0;border-radius:13px;background:#fff;padding:8px;display:grid;gap:4px}
       .ct-table-head,.ct-table-row{display:grid;grid-template-columns:minmax(250px,1.15fr) minmax(360px,1.8fr) 78px 118px;gap:12px;align-items:center}
@@ -938,6 +969,7 @@
         .ct-shell .ct-segment button{width:42px;padding:0;justify-content:center;transition:background-color .18s ease,color .18s ease}
         .ct-shell .ct-segment button span,.ct-shell .ct-action span,.ct-shell summary.ct-select>span{display:none}
         .ct-shell .ct-action{width:40px;height:40px;padding:0;justify-content:center;border-radius:12px;flex:0 0 auto}
+        .ct-shell .ct-tools .ct-type-filter{height:40px;border-radius:12px;flex:0 1 auto;min-width:0;max-width:150px}
         .ct-shell summary.ct-select{width:40px;height:40px;padding:0;justify-content:center;border-radius:12px;font-size:14px}
         .ct-shell [data-ct-manage][open]>summary{border-color:rgba(var(--primary-rgb,217,48,37),.35);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.08)}
         .ct-shell [data-ct-manage] .fm-sharing-popover{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:80vh;overflow:auto;z-index:2147483000;display:grid;gap:14px;padding:8px 18px calc(20px + env(safe-area-inset-bottom,0px));border:0;border-radius:20px 20px 0 0;box-shadow:0 0 0 100vmax rgba(15,23,42,.34),0 -14px 40px rgba(16,24,40,.22);animation:ctSheetUp .26s cubic-bezier(.2,.8,.2,1)}

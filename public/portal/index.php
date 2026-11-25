@@ -2541,6 +2541,7 @@ session_write_close();
   <?php endif; ?>
   <script src="../libraries/apps/proposals/global.js?v=<?= portalAssetVersion('../libraries/apps/proposals/global.js') ?>"></script>
   <script src="../libraries/apps/project-request/app.js?v=<?= portalAssetVersion('../libraries/apps/project-request/app.js') ?>"></script>
+  <script src="../libraries/apps/contacts/contact-types.js?v=<?= portalAssetVersion('../libraries/apps/contacts/contact-types.js') ?>"></script>
   <script src="../libraries/apps/contacts/modal.js?v=<?= portalAssetVersion('../libraries/apps/contacts/modal.js') ?>"></script>
   <script src="../libraries/apps/contacts/app.js?v=<?= portalAssetVersion('../libraries/apps/contacts/app.js') ?>"></script>
   <script src="../libraries/apps/scheduling/app.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/app.js') ?>"></script>
