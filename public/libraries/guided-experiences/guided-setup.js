@@ -278,6 +278,8 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         const step = steps[at], n = step?.next;
         if (step && decided[step.id] !== undefined) return decided[step.id];
         const target = typeof n === 'string' ? n : n && typeof n === 'object' ? (array(n.branches)[0]?.to || n.otherwise) : '';
+        // `$finish` (GP-275): the setup finishes after this step.
+        if (target === '$finish') return steps.length;
         const found = target ? indexOf(target) : -1;
         return found > at ? entryOf(found) : at + 1;
       }
@@ -802,10 +804,12 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
         let to = after(index);
         if (step.next && typeof step.next === 'object') {
           busy = true; footer();
-          const target = clean((await sent)?.next_step);
+          const answer = await sent, target = clean(answer?.next_step);
           busy = false;
           const found = indexOf(target);
           if (found > index) { to = entryOf(found); decided[step.id] = to; }
+          // The server says no step comes after this one (a branch to `$finish`, GP-275): the setup finishes here.
+          else if (answer && typeof answer === 'object' && 'next_step' in answer && answer.next_step === null) { to = steps.length; decided[step.id] = to; }
         }
         if (to >= steps.length) return finish(choice);
         if (!closed) { visited.push(index); enter(to, 1, choice); }

@@ -7,7 +7,7 @@ import { evaluateConditions } from "../work/conditions.js";
 import { createHash } from "node:crypto";
 import { appendAgentMessage, listAgentMessages } from "../agents/storage.js";
 import { chooseVariant, regionForState, sizeTierFor, unitIdFor, type ChooserContext } from "./chooser.js";
-import { EVENT_TYPES, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
+import { EVENT_TYPES, FINISH_STEP, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
 import { experience, guidedSource, listExperiences, tabFaqs } from "./registry.js";
 import { lastEvent, listProgress, readProgress, recordEvent, wasExposed, writeProgress, type Progress } from "./store.js";
 import { ensureGuidedSources } from "./sources.js";
@@ -108,17 +108,20 @@ function nextOf(step: ExperienceStep) { return step.next ?? null; }
 
 /**
  * The step after this one in the variant's order: its `next`, or the first branch whose conditions match the
- * selections so far ({ selections: {...} }), else the next step in order. Null when it was the last.
+ * selections so far ({ selections: {...} }), else the next step in order. Null when it was the last, or when it goes to
+ * `$finish` (the setup finishes there).
  */
 export function nextStep(definition: ExperienceDefinition, variant: ExperienceDefinition["variants"][number], stepId: string, selections: Record<string, unknown>): string | null {
   const order = variant.steps?.length ? variant.steps : definition.steps.map((step) => step.id);
   const step = definition.steps.find((entry) => entry.id === stepId);
   const sequential = order[order.indexOf(stepId) + 1] || null;
   const next = step?.next as string | { branches: { when: unknown; to: string }[]; otherwise?: string } | undefined;
+  const go = (to: string | undefined) => to === FINISH_STEP ? null : to && order.includes(to) ? to : undefined;
   if (!next) return sequential;
-  if (typeof next === "string") return order.includes(next) ? next : sequential;
-  const hit = next.branches.find((branch) => order.includes(branch.to) && evaluateConditions(branch.when, { selections }));
-  return hit?.to || (next.otherwise && order.includes(next.otherwise) ? next.otherwise : sequential);
+  const or = (to: string | undefined) => { const found = go(to); return found === undefined ? sequential : found; };
+  if (typeof next === "string") return or(next);
+  const hit = next.branches.find((branch) => go(branch.to) !== undefined && evaluateConditions(branch.when, { selections }));
+  return or(hit ? hit.to : next.otherwise);
 }
 
 /**
