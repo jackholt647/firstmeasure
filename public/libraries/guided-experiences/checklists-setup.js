@@ -87,8 +87,6 @@ const css = `
 .gxk-tip q{color:#fecdca}
 .gxk-tip.gxk-tip-done{background:#ecfdf3;color:#05603a}
 .gxk-tip.gxk-tip-done::before{display:none}
-.gxk-hint{margin:0;font-size:13px;color:#667085}
-.gxk-hint .gxk-mic{width:13px;height:13px;vertical-align:-2px;margin:0 2px;color:var(--primary,#d93025)}
 .gxk-error{margin:0;font-size:13px;color:#b42318}
 /* The defaults side by side. */
 .gxk-review{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:start}
@@ -237,9 +235,9 @@ function mountEdit(el, ctx){
   const tooBig = () => JSON.stringify(selections).length > SELECTIONS_LIMIT;
   const tipHtml = () => {
     if (!canDictate) return '';
-    if (dictated) return `<div class="gxk-tip gxk-tip-done" role="status"><div><strong>${esc(L('gx_cl_setup_tip_done_title', 'Added by voice'))}</strong>${esc(text(ctx.options?.tip_done, 'Change any item by typing on it, or dictate again to add more.'))}</div></div>`;
-    // The first checklist teaches dictation on the page; later ones just remind.
-    if (!first) return `<p class="gxk-hint">${esc(text(ctx.options?.hint_next, 'Press Dictate and say what to add, or type below.')).replace('Dictate', `${voiceIcon}Dictate`)}</p>`;
+    if (dictated && !recording) return `<div class="gxk-tip gxk-tip-done" role="status"><div><strong>${esc(L('gx_cl_setup_tip_done_title', 'Added by voice'))}</strong>${esc(text(ctx.options?.tip_done, 'Change any item by typing on it, or dictate again to add more.'))}</div></div>`;
+    // How to dictate shows only once Dictate is pressed, while it records (GP-274).
+    if (!recording) return '';
     return `<div class="gxk-tip" data-gxk-tip><div><strong>${esc(L('gx_cl_setup_tip_title', 'Add items by talking'))}</strong><ol>
       <li>${esc(L('gx_cl_setup_tip_1', 'Press Dictate.'))}</li>
       <li>${esc(text(ctx.options?.tip_say, 'Say what to add, like “check the gutters and take a photo of the driveway”.'))}</li>
@@ -251,7 +249,7 @@ function mountEdit(el, ctx){
   // The page is drawn once; the items, the tip and Dictate are redrawn in place, so the recorder under Dictate keeps
   // running while items are typed.
   el.innerHTML = `<div class="gxk" data-gxk-edit="${esc(useCase)}">
-    <p class="gxk-lead">${esc(first ? text(ctx.options?.lead_first, 'This is a default checklist: every new project starts with it. Make it fit how you work.') : text(ctx.options?.lead_next, 'Set up your next default checklist. Change what you need, then continue.'))}</p>
+    <p class="gxk-lead">${esc(text(ctx.options?.lead, 'Set up your checklist'))}</p>
     <div data-gxk-tip-slot></div>
     <div class="gxk-list">
       <div class="gxk-list-head"><span class="gxk-icon" aria-hidden="true"><i class="fas ${esc(clean(definition.icon) || 'fa-list-check')}"></i></span>
