@@ -32,12 +32,13 @@ const REPORTS_OFF = "the Reports tour is off for now";
 const TABS = {
   photos: {
     id: "photos.tab_tutorial", route: "photos", app: "project.photos",
-    html: `<div id="rPhotoFeedMount"><div class="pf-wrap"><div class="pf-toolbar" data-app-header><div class="pf-tools">
+    html: `<div id="rProjectViewerTabs"><button type="button" class="r-tab" data-tab="photos">Photos</button></div><div id="rPhotoFeedMount"><div class="pf-wrap"><div class="pf-toolbar" data-app-header><div class="pf-tools">
       <label class="pf-search"><input type="search" placeholder="Search"></label><div class="pf-density"><button data-density="loose">L</button></div>
       <div class="pf-shown-wrap"><button type="button" class="pf-toolbar-action" data-local-tags>Tags</button></div>
       <button type="button" class="pf-upload" data-photo-feed-upload>Upload</button></div></div>
-      <div data-photo-feed-dynamic><div class="pf-grid"><button type="button" class="pf-thumb"><span class="pf-select">✓</span></button><button type="button" class="pf-thumb"><span class="pf-select">✓</span></button></div></div></div></div>`,
-    titles: ["Welcome to Photos", "Upload", "Search anything", "Open a photo", "You're all set"]
+      <div data-photo-feed-dynamic><div class="pf-grid"><button type="button" class="pf-thumb"><span class="pf-select">✓</span></button><button type="button" class="pf-thumb"><span class="pf-select">✓</span></button></div></div></div></div>
+      <nav class="fm-project-tray-tabs" data-placement="footer"><button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="Take photos">Camera</button></nav>`,
+    titles: ["This is the Photos tab", "Take photos", "Upload", "Search anything", "Open a photo", "You're all set"]
   },
   reports: {
     id: "reports.tab_tutorial", route: "measurements", app: "project.measurements",
@@ -298,7 +299,7 @@ test("photos: a preloaded tour shows its first frame within 150 ms on a slow ser
     serverDelay = 800;
     const ms = await timeToFirstFrame(page, TABS.photos.app);
     assert.ok(ms < 150, `first frame after ${Math.round(ms)} ms`);
-    assert.equal(await heading(page), "Welcome to Photos");
+    assert.equal(await heading(page), "This is the Photos tab");
     await page.click(".gx-pop [data-gx=close]");
     await page.waitForFunction(() => !document.querySelector(".gx-pop"));
     // Closed on its first step: it counts once the person does something on the tab (GP-36).
@@ -331,7 +332,7 @@ test("photos: a tab's tour waits for the app welcome's cover to finish before it
     assert.equal(await page.locator(".gx-pop").count(), 0, "no step while the advertisement covers the panel");
     await page.evaluate(() => (window as any).releaseWelcome());
     await page.waitForSelector(".gx-pop h3", { timeout: 4000 });
-    assert.equal(await heading(page), "Welcome to Photos");
+    assert.equal(await heading(page), "This is the Photos tab");
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });
@@ -387,7 +388,7 @@ test("photos: a tour closed on its first step plays again after leaving the tab 
     await page.evaluate(() => (window as any).FirstMateGuides.preload("p1"));
     await show("photos");
     await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
-    assert.equal(await heading(page), "Welcome to Photos");
+    assert.equal(await heading(page), "This is the Photos tab");
     await page.click(".gx-pop [data-gx=close]");
     await page.waitForFunction(() => !document.querySelector(".gx-pop"));
     await page.waitForTimeout(1500);
@@ -404,7 +405,7 @@ test("photos: a tour closed on its first step plays again after leaving the tab 
     // The next visit plays it again. Closed, and then the person uses the tab: now it is done.
     await show("photos");
     await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
-    assert.equal(await heading(page), "Welcome to Photos", "plays again on the next visit");
+    assert.equal(await heading(page), "This is the Photos tab", "plays again on the next visit");
     await page.click(".gx-pop [data-gx=close]");
     await page.waitForFunction(() => !document.querySelector(".gx-pop"));
     await page.click(".pf-upload");
@@ -430,7 +431,7 @@ test("photos: a tour closed after using it is done at once", async () => {
     await show("photos");
     await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
     await page.click(".gx-pop [data-gx=next]");
-    await page.waitForFunction(() => document.querySelector(".gx-pop h3")?.textContent?.trim() === "Upload");
+    await page.waitForFunction(() => document.querySelector(".gx-pop h3")?.textContent?.trim() === "Take photos");
     await page.click(".gx-pop [data-gx=close]");
     await waitUntilAsync(async () => (await readProgress(ORG, userId, TABS.photos.id))?.status === "dismissed", "closed after Next is dismissed at once");
     await show("docs");
@@ -467,7 +468,7 @@ test("a frame removed while its tour plays lets go of the page's lock, so the ne
     await page.evaluate(() => document.getElementById("projectWindow")!.remove());
     await opened(page, TABS.photos.app);
     await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
-    assert.equal(await heading(page), "Welcome to Photos", "the tab's tour plays in the page");
+    assert.equal(await heading(page), "This is the Photos tab", "the tab's tour plays in the page");
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });
@@ -491,15 +492,15 @@ test("a tab's tour waits under a window the page opened, and plays when it close
     assert.equal(await page.locator(".gx-pop").count(), 0, "no tour under the window");
     await closeWindow();
     await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
-    assert.equal(await heading(page), "Welcome to Photos", "the tab's tour plays once the window closes");
+    assert.equal(await heading(page), "This is the Photos tab", "the tab's tour plays once the window closes");
     await openWindow("modal");
     await page.waitForFunction(() => !document.querySelector(".gx-pop"), null, { timeout: 4000 });
     await page.evaluate(() => (window as any).win.setMode("minimized"));
     await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
-    assert.equal(await heading(page), "Welcome to Photos", "a minimized window leaves the tab in view");
+    assert.equal(await heading(page), "This is the Photos tab", "a minimized window leaves the tab in view");
     await page.evaluate(() => (window as any).win.setMode("docked"));
     await page.waitForTimeout(500);
-    assert.equal(await heading(page), "Welcome to Photos", "a docked window leaves the tab in view");
+    assert.equal(await heading(page), "This is the Photos tab", "a docked window leaves the tab in view");
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

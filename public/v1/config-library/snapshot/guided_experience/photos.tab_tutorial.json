@@ -1,14 +1,14 @@
 {
   "kind": "guided_experience",
   "id": "photos.tab_tutorial",
-  "revision": 5,
-  "sha256": "30235d976f6a357158fabb9ff37975fceeeeaad713bf340515063a5a38c19e78",
+  "revision": 6,
+  "sha256": "c03a16ab3e0c8416251a7aebf7408de0fc3f06d8c74bc81e0f31187ea434ef0e",
   "title": "Photos tour",
-  "updated_at": "2026-11-25T20:21:09.776Z",
+  "updated_at": "2026-11-25T23:26:38.373Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "photos.tab_tutorial",
-    "version": 2,
+    "version": 3,
     "kind": "overlay",
     "scope": "person",
     "salt": "2026-10",
@@ -43,15 +43,34 @@
       {
         "id": "intro",
         "title": {
-          "key": "gx_pt_intro_title",
-          "text": "Welcome to Photos"
+          "key": "gx_pt_tab_title",
+          "text": "This is the Photos tab"
         },
         "body": {
-          "key": "gx_pt_intro_body",
-          "text": "Every photo and video for this project lives here. Here's a quick look around."
+          "key": "gx_pt_tab_body",
+          "text": "Every photo and video for this project lives here."
         },
-        "targets": [],
-        "placement": "center",
+        "targets": [
+          "#rProjectViewerTabs [data-tab=photos]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "camera",
+        "title": {
+          "key": "gx_pt_camera_title",
+          "text": "Take photos"
+        },
+        "body": {
+          "key": "gx_pt_camera_body",
+          "text": "Tap the camera to take photos and videos of the job. Each one is saved to this project as you take it."
+        },
+        "targets": [
+          ".fm-project-tray-tabs[data-placement=footer] [data-tray-camera]"
+        ],
+        "placement": "auto",
         "advance": "next",
         "wait_ms": 1500
       },

@@ -58,7 +58,9 @@ test("each tab tour registers, validates, and words every step with a gx_ key", 
       }
     }
     assert.equal(steps[0].id, "intro");
-    assert.deepEqual(steps[0].targets, []);
+    // The intro is a centred welcome, or (Photos, GP-279) the tab's own button: "This is the ... tab".
+    const tabButton = `#rProjectViewerTabs [data-tab=${entry.tab.replace(/^project\./, "")}]`;
+    assert.ok(steps[0].targets.length === 0 || (steps[0].targets.length === 1 && steps[0].targets[0] === tabButton), `${entry.id} intro is centred or points at its tab`);
     assert.equal(steps.at(-1).id, "outro");
     assert.match(steps.at(-1).body.text, /Show me the tutorial again/);
     assert.deepEqual([steps.at(-1).targets, steps.at(-1).placement], [[AGENT_BUTTON], "auto"], `${entry.id} ends on the agent button it tells you to ask`);
@@ -80,7 +82,11 @@ test("each tab tour registers, validates, and words every step with a gx_ key", 
   // Photos is basic: upload or take photos, search them, and open one. The cover photo has no step of its own (GP-42).
   // The search step says the search finds what is in a photo, not only its tags (GP-267, platform/media_descriptions.ts).
   const photoSteps = experience("photos.tab_tutorial")!.steps as any[];
-  assert.deepEqual(photoSteps.map((step) => step.id), ["intro", "upload", "search", "open", "outro"]);
+  assert.deepEqual(photoSteps.map((step) => step.id), ["intro", "camera", "upload", "search", "open", "outro"]);
+  // It carries on from the window tour (GP-279): no welcome, it names the tab itself, then the bottom camera button
+  // (project-trays.js, GP-259), which the player skips where the bar has none (a desktop).
+  assert.deepEqual([photoSteps[0].title.text, photoSteps[0].targets], ["This is the Photos tab", ["#rProjectViewerTabs [data-tab=photos]"]]);
+  assert.deepEqual(photoSteps[1].targets, [".fm-project-tray-tabs[data-placement=footer] [data-tray-camera]"]);
   const photoSearch = photoSteps.find((step) => step.id === "search");
   assert.deepEqual(photoSearch.targets, ["#rPhotoFeedMount .pf-search"]);
   assert.match(photoSearch.body.text, /what's in a photo/);
@@ -103,12 +109,16 @@ test("every tour target names hooks the tab's own source draws", async () => {
   service.ensureGuidedDefinitions();
   const read = async (files: string[]) => (await Promise.all(files.map((file) => readFile(new URL(`../../${file}`, import.meta.url), "utf8")))).join("\n");
   const trays = ["libraries/project-trays/project-trays.js"];
+  // The project window's tab bar: a tour may point at its own tab's button there ("This is the Photos tab", GP-279).
+  const tabBar = ["libraries/apps/project-request/app.js", "portal/scripts/project_viewer.js"];
   for (const entry of TOURS) {
-    const source = await read(entry.sources), traySource = await read(trays);
+    const source = await read(entry.sources), traySource = await read(trays), tabBarSource = await read(tabBar);
     for (const step of experience(entry.id)!.steps as any[]) for (const selector of selectorsOf(step)) {
-      // The agent button is the project window's, not the tab's.
-      const [drawn, files] = selector === AGENT_BUTTON ? [traySource, trays] : [source, entry.sources];
-      const hooks = [...selector.matchAll(/#([\w-]+)|\[([\w-]+)(?:="?([^"\]]+)"?)?\]|\.([\w-]+)/g)].map(([, id, attr, value, cls]) => id ? [`id="${id}"`] : attr ? [attr, ...(value && (attr === "data-tab" || attr === "data-tray") ? [new RegExp(`id:\\s*'${value}'`)] : [])] : [cls]).flat();
+      // The agent and camera buttons are the project window's bottom bar, not the tab's.
+      const onTabBar = selector.startsWith("#rProjectViewerTabs ");
+      if (onTabBar) assert.equal(selector, `#rProjectViewerTabs [data-tab=${entry.tab.replace(/^project\./, "")}]`, `${entry.id}/${step.id} points only at its own tab`);
+      const [drawn, files] = selector.startsWith(".fm-project-tray-tabs") ? [traySource, trays] : onTabBar ? [tabBarSource, tabBar] : [source, entry.sources];
+      const hooks = [...selector.matchAll(/#([\w-]+)|\[([\w-]+)(?:="?([^"\]]+)"?)?\]|\.([\w-]+)/g)].map(([, id, attr, value, cls]) => id ? [`id="${id}"`] : attr ? [attr, ...(value && !onTabBar && (attr === "data-tab" || attr === "data-tray") ? [new RegExp(`id:\\s*'${value}'`)] : [])] : [cls]).flat();
       for (const hook of hooks) assert.ok(typeof hook === "string" ? drawn.includes(hook) : hook!.test(drawn), `${entry.id}/${step.id}: ${hook} (from ${selector}) is drawn by ${files.join(", ")}`);
     }
   }

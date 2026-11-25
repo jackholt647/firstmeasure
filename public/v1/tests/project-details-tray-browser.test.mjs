@@ -376,3 +376,47 @@ test('the window tells the tray about every tab change and app mount, and Operat
   const ops=manifest.slice(manifest.indexOf("id: 'project.materials'"),manifest.indexOf("id: 'project.money'"));
   assert.match(ops,/presentation: \{ projectModal: \{ detailsTray: 'aside' \} \}/);
 });
+
+// GP-279: an organization with measurements off has no Measurements section in the tray: its measurements app is off,
+// or it cannot order reports and the widget has nothing to offer (no measurements, none to enter by hand), where it
+// would only say measurements are not available. A person who may not order reports still sees it (a permission
+// never hides an app).
+test('the tray has no Measurements section when the organization has measurements off',async()=>{
+  const measurements=source.slice(source.indexOf('  // Measurements under the address'),source.indexOf('  // The measurement widget\'s order status'));
+  const scope=(await readFile(new URL('../../libraries/apps/materials/scope-of-work.js',import.meta.url),'utf8'));
+  // The widget's launcher names what it offers; with nothing it says measurements are not available here.
+  assert.match(scope,/data-measurement-options="\$\{\[canOrder&&'order',canEnter&&'manual'\]\.filter\(Boolean\)\.join\(' '\)\}"/);
+  const browser=await launch();
+  try{
+    const page=await browser.newPage(),errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    // The section goes under the address.
+    await page.route('https://dev.1m8.ai/tray',route=>route.fulfill({contentType:'text/html',body:`<!doctype html>${shell.replace('<div class="r-overview-details"></div>','<div class="r-overview-details"><div id="rStepAddress"></div></div>')}`}));
+    // The widget as scope-of-work.js draws its launcher: options from what the window lets it do.
+    await page.route('https://dev.1m8.ai/libraries/apps/materials/scope-of-work.js*',route=>route.fulfill({contentType:'text/javascript',body:`
+      export async function loadDocuments(){return {documents:[]};}
+      export function mountSidebar(root,documents,error,key,options){
+        const offers=[options.canOrderMeasurements&&'order',window.flags.manual&&'manual'].filter(Boolean).join(' ');
+        root.innerHTML='<div class="sw-viewport"><div class="sw-panel" data-scope-measurement-start><div data-measurement-start data-measurement-options="'+offers+'"></div></div></div>';
+      }`}));
+    await page.goto('https://dev.1m8.ai/tray');
+    await page.addScriptTag({content:`
+      window.flags={app:true,orders:true,manual:false,order_reports:true};
+      let requestedWorkflow='project',detailsTrayOpen=true;
+      const projectOrgId=()=>'org_1',projectOpenId=()=>'p1',hasReportOrdered=()=>false,reportOrderIsCompleteLike=()=>false,reportOrderIsActivelyPending=()=>false;
+      const escapeHtml=value=>String(value),detailsTrayText=(key,text)=>text,startMeasurementOrder=()=>{},projectMeasurementsInvoke=async()=>null;
+      const appFeatureEnabled=(group,flag,fallback)=>group==='apps'&&flag==='firstmeasure'?window.flags.app:fallback;
+      const firstMeasureReportOrdersEnabled=()=>window.flags.app&&window.flags.orders;
+      const hasPerm=name=>name==='order_reports'?window.flags.order_reports:true;
+      ${measurements}
+      window.sync=async(flags)=>{Object.assign(window.flags,flags);syncTrayMeasurements();for(let i=0;i<20&&trayMeasurements.loading;i++)await new Promise(r=>setTimeout(r,20));};
+    `});
+    const hidden=async(flags)=>page.evaluate(async(f)=>{await window.sync(f);const section=document.querySelector('#rTrayMeasurements');return !section||section.hidden;},flags);
+    assert.equal(await hidden({}),false,'on: the section shows');
+    assert.equal(await hidden({app:false}),true,'the measurements app off: no section');
+    assert.equal(await hidden({app:true,orders:false}),true,'no report orders and nothing to enter by hand: no section');
+    assert.equal(await hidden({manual:true}),false,'measurements to enter by hand: the section shows');
+    assert.equal(await hidden({orders:true,manual:false,order_reports:false}),false,'a person who may not order reports still sees it');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
