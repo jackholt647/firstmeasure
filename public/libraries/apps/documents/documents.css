@@ -189,6 +189,9 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-create-modal.fmdx-create-fit [data-create-body] > .fmdx-tpl-scroll{flex:0 1 auto;min-height:76px}
 .fmdx-create-modal .fmdx-section-label{margin:4px 0 0}
 .fmdx-create-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* Search on its own row; Upload, Scan and Folder under it, then the templates (GP-277). */
+.fmdx-create-head{display:flex;flex-direction:column;gap:8px}
+.fmdx-create-head>.fmdx-create-search{flex:none}
 .fmdx-create-search{flex:1 1 260px;display:flex;align-items:center;gap:9px;height:38px;padding:0 12px;border:1px solid var(--fmdx-line,#e4e7ec);border-radius:11px;background:#fff;color:#98a2b3}
 .fmdx-create-search:focus-within{border-color:var(--fmdx-primary,#d93025)}
 .fmdx-create-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:13px;font-weight:700;color:#111827}
@@ -794,7 +797,9 @@ html[data-fm-doc-phone] .fmdx-modal-back>.fmdx-modal.fmdx-send-modal.fmdx-send-d
 html[data-fm-doc-phone] .fmdx-modal.fmdx-create-modal{height:100%;padding-bottom:0}
 html[data-fm-doc-phone] .fmdx-create-modal [data-create-body]{gap:12px;margin:0 -16px;padding:0 16px max(16px,env(safe-area-inset-bottom))}
 html[data-fm-doc-phone] .fmdx-create-top{flex-wrap:nowrap;gap:8px}
-html[data-fm-doc-phone] .fmdx-create-top .fmdx-create-search{flex:1 1 auto;min-width:0;height:44px;border-radius:12px}
+html[data-fm-doc-phone] .fmdx-create-top .fmdx-create-search,html[data-fm-doc-phone] .fmdx-create-head .fmdx-create-search{flex:1 1 auto;min-width:0;height:44px;border-radius:12px}
+html[data-fm-doc-phone] .fmdx-create-head>.fmdx-create-search{flex:none}
+html[data-fm-doc-phone] .fmdx-create-head .fmdx-create-top>.fmdx-btn.fmdx-btn{flex:1 1 0;min-width:0;justify-content:center}
 html[data-fm-doc-phone] .fmdx-create-top>.fmdx-btn.fmdx-btn{flex:none;min-height:44px;gap:7px;padding:0 14px;border-radius:12px;font-size:13px}
 html[data-fm-doc-phone] .fmdx-create-top>.fmdx-btn.fmdx-btn i{font-size:14px;color:var(--primary-readable,var(--fmdx-primary,#d93025))}
 html[data-fm-doc-phone] .fmdx-create-top>.fmdx-btn.fmdx-btn:active{transform:scale(.97)}
