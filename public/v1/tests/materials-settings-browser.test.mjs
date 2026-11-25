@@ -445,6 +445,8 @@ test('Operations settings plays a sub-tab\'s setup until it is done, then shows 
       window.FirstMateGuides = { play: async (id, options) => {
         window.played.push({ id, replay: options?.replay, force: options?.force, pane: options?.container?.dataset?.mtsPane || '', signal: !!options?.signal, hidden: document.querySelector('.mts-overlay')?.style.visibility === 'hidden' });
         if (window.holdNext) { window.holdNext = false; return new Promise((resolve) => options.signal.addEventListener('abort', () => { window.aborted = id; resolve({ status: 'ended' }); })); }
+        // The price book setup was skipped before (GP-230): the runtime answers `done` without playing it.
+        if (id === 'materials.pricebook_setup.roofing') return { status: window.pricebookSetupDone ? 'done' : 'dismissed' };
         if (id === 'operations.workforce.setup' && !workforcePlays++) return { status: 'dismissed' };
         if (id === 'operations.suppliers.setup' && !supplierPlays++) return { status: 'completed' };
         if (id === 'operations.suppliers.setup') window.STATUS.suppliers = { complete: true };
@@ -466,8 +468,13 @@ test('Operations settings plays a sub-tab\'s setup until it is done, then shows 
     await page.locator('.mts-overlay.is-open').waitFor();
     assert.deepEqual(await tabIds(page), ['pricebook', 'suppliers', 'calculations', 'categories', 'equipment', 'workforce']);
     assert.equal(await page.locator('[data-mts-tab="workforce"]').innerText(), 'Crews and Subcontractors');
+    // The price book plays the price book setup once, in its pane, only while it is still to do (no replay, no force:
+    // GP-230, Operations' own setup sets no prices), and after it, skipped here, is the price book.
     await page.locator('[data-stub-pricebook]').waitFor();
-    assert.deepEqual(await page.evaluate(() => window.played), [], 'the price book has no setup');
+    assert.deepEqual(await page.evaluate(() => window.played), [{ id: 'materials.pricebook_setup.roofing', replay: undefined, force: undefined, pane: 'pricebook', signal: true, hidden: false }]);
+    assert.equal(await page.locator('[data-mts-pane="pricebook"] [data-mts-setup]').count(), 0, 'no offer page: a skipped price book setup is not asked again here');
+    assert.ok((await page.evaluate(() => window.calls.filter(([kind]) => kind === 'invoke'))).length === 0, 'the price book reads no setup checklist');
+    await page.evaluate(() => { window.played = []; });
 
     // Suppliers: not set up, so opening it plays the supplier setup in its pane, the modal still showing (GP-78). It ended with nothing saved, so
     // the pane offers it again; finished, it is the editor.
