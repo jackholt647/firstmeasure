@@ -1197,6 +1197,31 @@ test('a target flush with the page edges is ringed inside the page, hugging it o
   } finally { await browser.close(); }
 });
 
+// GP-225: on a phone the Comms tab's channel chips are a strip that scrolls sideways, running from one edge of the
+// window to the other with padding round the chips. Its ring ran along the page's edges with empty space after the
+// last chip and below the row. A strip with no box of its own is ringed round its chips, 6px out.
+test('a sideways strip with no box of its own is ringed round its items, not its padding', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await panelPage(browser);
+    await page.evaluate(() => {
+      const strip = document.createElement('div'); strip.id = 'chips';
+      strip.style.cssText = 'position:absolute;left:0;right:0;top:80px;display:flex;gap:6px;overflow-x:auto;margin:0;padding:2px 12px 10px;border:0';
+      for (const label of ['Overview', 'Email', 'Texts']) { const chip = document.createElement('span'); chip.textContent = label; chip.style.cssText = 'flex:none;height:34px;padding:0 13px;border:1px solid #ccc;border-radius:999px'; strip.append(chip); }
+      document.body.append(strip);
+      FirstMateGuides.overlay.run([{ id: 'chips', targets: ['#chips'], placement: 'auto', title: { key: 'k', text: 'The channels' }, body: { key: 'b', text: 'b' }, advance: 'next', wait_ms: 500 }], {});
+    });
+    await tourStep(page, 'The channels');
+    await page.waitForTimeout(600);
+    const box = await page.evaluate(() => {
+      const ring = document.querySelector('.gx-ov-ring').getBoundingClientRect(), chips = [...document.querySelectorAll('#chips > span')].map((chip) => chip.getBoundingClientRect());
+      return { ring: [ring.left, ring.top, ring.right, ring.bottom], chips: [chips[0].left, chips[0].top, chips.at(-1).right, chips[0].bottom] };
+    });
+    box.ring.forEach((edge, i) => assert.ok(Math.abs(edge - (box.chips[i] + (i < 2 ? -6 : 6))) < 2, `6px round the chips (${box.ring} vs ${box.chips})`));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 // FM-363: a widget that offers different buttons is described by one step with a case per state. The case on the page
 // decides the copy and the target, and the step keeps one dot whichever case shows.
 test('a step with cases says what the case on the page says, and is one dot', async () => {
