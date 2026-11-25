@@ -66,9 +66,23 @@
       <div class="pbx-status" role="status" aria-live="polite" data-pbx-status></div></div>`;
   }
   const acceptLabel=q=>q.subscription_id?(q.due_now_cents?'Pay '+currencyMoney(q.due_now_cents,q.price.currency,q.price.minor_digits)+' & confirm':'Confirm change'):q.price.monthly_cents?'Continue to checkout':'Confirm & add';
+  // GP-253: where Stripe's checkout comes back to. `returnSetup` (a setup's experience id): the page this person is on,
+  // which reopens that setup where it was (guided-experiences.js `setup_return`); without it, Settings › Billing. In the
+  // Android app Stripe opens in the phone's browser: its return opens the app again (/v1/mobile/return), and this page,
+  // still there, sees the person come back (leaveForStripe) and checks the payment. The server takes only portal paths.
+  const inAndroidApp=()=>/ FirstMateMobile\//.test(root.navigator?.userAgent||'')&&/Android/i.test(root.navigator?.userAgent||'');
+  function checkoutBack(returnSetup){
+    const back=inAndroidApp()?{app:'android'}:{};
+    if(!/^[a-z0-9_.-]{1,80}$/i.test(returnSetup||''))return back;
+    let page=root;try{if(root.top&&root.top!==root&&root.top.location.origin===root.location.origin)page=root.top;}catch{}
+    const url=new URL(page.location.href);
+    for(const key of ['billing_checkout','billing_checkout_cancelled','billing_portal','setup_return'])url.searchParams.delete(key);
+    url.searchParams.set('setup_return',returnSetup);
+    return url.pathname.startsWith('/portal/')?{...back,return_to:url.pathname+url.search}:back;
+  }
   // Resolves true once the plan is paid; a new subscription leaves for Stripe's checkout instead.
-  async function acceptQuote(api,q,orgId){
-    const result=await api('/subscription-checkouts','POST',{quote_id:q.id,accept_terms:true});
+  async function acceptQuote(api,q,orgId,returnSetup){
+    const result=await api('/subscription-checkouts','POST',{quote_id:q.id,accept_terms:true,...checkoutBack(returnSetup)});
     if(result.paid){await root.PlatformAPI.appFlags?.load?.(orgId,{refresh:true});return true;}
     if(result.url){await leaveForStripe(result.url);if(!await checkoutPaid(api,result.purchase_id))return false;await root.PlatformAPI.appFlags?.load?.(orgId,{refresh:true});return true;}
     throw new Error('Payment is processing. Check its status in Billing.');
@@ -95,6 +109,20 @@
       page.location.assign(url);
     });
   }
+  // GP-253: this page is Stripe's return to a setup (not Settings › Billing): the checkout it came back from, once.
+  // Resolves null when it is not, else { id, paid, cancelled } after asking Stripe (the refresh); the address loses the
+  // checkout's parameters at once, so a reload does not ask again.
+  async function returned(orgId){
+    let page=root;try{if(root.top&&root.top!==root&&root.top.location.origin===root.location.origin)page=root.top;}catch{}
+    const url=new URL(page.location.href),id=url.searchParams.get('billing_checkout')||'',cancelled=url.searchParams.get('billing_checkout_cancelled')==='1';
+    if(!/^[0-9a-f-]{36}$/i.test(id))return null;
+    url.searchParams.delete('billing_checkout');url.searchParams.delete('billing_checkout_cancelled');page.history.replaceState(page.history.state,'',url.href);
+    const api=apiFor(orgId);
+    if(cancelled){await api('/subscription-checkouts/'+encodeURIComponent(id)+'/cancel','POST').catch(()=>{});return {id,paid:false,cancelled:true};}
+    const paid=await checkoutPaid(api,id);
+    if(paid)await root.PlatformAPI.appFlags?.load?.(orgId,{refresh:true});
+    return {id,paid,cancelled:false};
+  }
   // Stripe's own back link (cancel_url) returns with billing_checkout_cancelled: that checkout is over (GP-228).
   async function cancelReturned(api,id){
     if(new URLSearchParams(root.location.search).get('billing_checkout_cancelled')!=='1'||!/^[0-9a-f-]{36}$/i.test(id||''))return;
@@ -110,7 +138,7 @@
   function bindPending(container,api,retry){
     const run=async(button,work)=>{container.querySelectorAll('[data-pbx-resume],[data-pbx-abandon]').forEach(b=>b.disabled=true);
       try{await work();}catch(error){const status=container.querySelector('.pbx-status');if(status)status.textContent=error.message||'Could not update the checkout.';container.querySelectorAll('[data-pbx-resume],[data-pbx-abandon]').forEach(b=>b.disabled=false);}};
-    container.querySelectorAll('[data-pbx-resume]').forEach(b=>b.onclick=()=>run(b,async()=>{const r=await api('/subscription-checkouts','POST',{quote_id:b.dataset.pbxResume,accept_terms:true});if(r.url)await leaveForStripe(r.url);retry();}));
+    container.querySelectorAll('[data-pbx-resume]').forEach(b=>b.onclick=()=>run(b,async()=>{const r=await api('/subscription-checkouts','POST',{quote_id:b.dataset.pbxResume,accept_terms:true,...checkoutBack()});if(r.url)await leaveForStripe(r.url);retry();}));
     container.querySelectorAll('[data-pbx-abandon]').forEach(b=>b.onclick=()=>run(b,async()=>{await api('/subscription-checkouts/'+encodeURIComponent(b.dataset.pbxAbandon)+'/cancel','POST');retry();}));
   }
   // A modal sheet in the setup wizard's look: head (icon, title, close), a scrolling body and a foot of actions.
@@ -142,7 +170,7 @@
         view.foot.querySelector('[data-back]').onclick=()=>view.close(false);
         view.foot.querySelector('[data-accept]').onclick=async()=>{
           if(busy)return;busy=true;view.dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
-          try{if(await acceptQuote(api,q,options.orgId)){busy=false;view.close(true);}else view.body.querySelector('[data-pbx-status]').textContent=returnedText;}
+          try{if(await acceptQuote(api,q,options.orgId,options.returnSetup)){busy=false;view.close(true);}else view.body.querySelector('[data-pbx-status]').textContent=returnedText;}
           catch(error){view.body.querySelector('[data-pbx-status]').textContent=error.message||'Could not complete checkout.';}
           finally{busy=false;if(view.dialog.isConnected)view.dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}
         };
@@ -212,7 +240,7 @@
               actions.querySelector('[data-pbx-accept]')?.addEventListener('click',async()=>{
                 if(state.busy)return;state.busy=true;ctx.root.querySelectorAll('button').forEach(b=>b.disabled=true);
                 state.acceptError='';
-                try{if(await acceptQuote(api,q,options.orgId)){state.result=true;state.busy=false;ctx.close({reason:'button',force:true});return;}state.acceptError=returnedText;}
+                try{if(await acceptQuote(api,q,options.orgId,options.returnSetup)){state.result=true;state.busy=false;ctx.close({reason:'button',force:true});return;}state.acceptError=returnedText;}
                 catch(error){state.acceptError=error.message||'Could not complete checkout.';}
                 state.busy=false;ctx.refresh();
               });
@@ -570,5 +598,5 @@
     if(active()&&data?.can_manage&&returningId)await act(async()=>{await cancelReturned(api,returningId);await api('/subscription-checkouts/refresh','POST');await root.PlatformAPI.appFlags?.load?.(options.orgId,{refresh:true});notice='Checkout status refreshed. Your current subscriptions and any pending payments are shown below.';const url=new URL(root.location.href);url.searchParams.delete('billing_checkout');url.searchParams.delete('billing_checkout_cancelled');url.searchParams.delete('billing_portal');root.history.replaceState(root.history.state,'',url.href);});
   }
 
-  root.FirstMatePlatformBilling={mount,mountWorkspace,statementRows,statementCsv,isEnabled,configured,review,setup,choose};
+  root.FirstMatePlatformBilling={mount,mountWorkspace,statementRows,statementCsv,isEnabled,configured,review,returned,setup,choose};
 })(window);

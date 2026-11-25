@@ -194,3 +194,27 @@ test("storage usage counts every store by kind and the allowance includes more t
   await assert.rejects(storage.storeMediaUpload("storage_everything",{id:"more",fileName:"m.txt",contentType:"text/plain",bytes:Buffer.alloc(3)}),{code:"billing_storage_allowance"});
   const planned=await usage.storageSummary("storage_everything",{fresh:true});assert.equal(planned.plan?.storage_bytes,measured.used_bytes+2);assert.equal(planned.monthly_cents,5);assert.equal(planned.available_bytes,2);
 });
+test("GP-253: checkout returns to the setup it was bought from, through the app when bought there, and never off the portal",async()=>{
+  const id="00000000-0000-4000-8000-000000000253";
+  assert.deepEqual(billing.checkoutReturnUrls(id),{success_url:`https://dev.1m8.ai/portal/index.php?tab=company_settings&sub=billing&billing_checkout=${id}`,cancel_url:`https://dev.1m8.ai/portal/index.php?tab=company_settings&sub=billing&billing_checkout=${id}&billing_checkout_cancelled=1`});
+  const back=billing.checkoutReturnUrls(id,{path:"/portal/index.php?tab=communications&setup_return=comms.setup&billing_checkout=old#x"});
+  assert.equal(back.success_url,`https://dev.1m8.ai/portal/index.php?tab=communications&setup_return=comms.setup&billing_checkout=${id}`);
+  assert.equal(back.cancel_url,`${back.success_url}&billing_checkout_cancelled=1`);
+  const app=billing.checkoutReturnUrls(id,{path:"/portal/index.php?tab=communications",app:"android"});
+  assert.equal(app.success_url,`https://dev.1m8.ai/v1/mobile/return?to=${encodeURIComponent(`/portal/index.php?tab=communications&billing_checkout=${id}`)}&done=1`);
+  assert.ok(app.cancel_url.startsWith("https://dev.1m8.ai/v1/mobile/return?to=")&&!app.cancel_url.includes("done=1"));
+  for(const path of ["https://evil.example/portal/","//evil.example/portal/","/v1/platform/auth","/portal/../v1/x","/portal/%2e%2e/v1/x","/portal\\x","/portal/ x"])assert.throws(()=>billing.checkoutReturnUrls(id,{path}),{code:"billing_return_url_invalid"},path);
+  const f=stripeBillingFixture();try{
+    await org("checkout_return");const q=await billing.quoteSubscription("checkout_return",sms.id);
+    await billing.acceptSubscription("checkout_return",q.id,"owner",{path:"/portal/index.php?tab=communications&setup_return=comms.setup"});
+    const session=f.calls.find(c=>c.route==="checkout/sessions")!.fields;
+    assert.equal(session.get("success_url"),`https://dev.1m8.ai/portal/index.php?tab=communications&setup_return=comms.setup&billing_checkout=${q.id}`);
+  }finally{f.restore();}
+});
+test("GP-253: the app's checkout return page opens the app and only links back into the portal",async()=>{
+  const {portalReturnPath,appReturnPage}=await import("../mobile/auth.js");
+  assert.equal(portalReturnPath("/portal/index.php?tab=communications&billing_checkout=x"),"/portal/index.php?tab=communications&billing_checkout=x");
+  for(const to of ["https://evil.example/","//evil.example/","/portal/../v1/x","/portal/%2e%2e/x","/portal\\x","javascript:alert(1)",undefined])assert.equal(portalReturnPath(to),"/portal/",String(to));
+  const page=appReturnPage("/portal/index.php?a=1&b=2",true);
+  assert.match(page,/href="ai\.firstmeasure\.mobile\.dev:\/\/auth\?return=checkout"/);assert.match(page,/href="\/portal\/index\.php\?a=1&#38;b=2"/);assert.match(page,/Payment complete/);
+});

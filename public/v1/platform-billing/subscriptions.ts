@@ -104,7 +104,30 @@ function checkoutBase() {
   if(env.dataEnvironment!=="production" && !["dev.1m8.ai","localhost","127.0.0.1"].includes(url.hostname)) throw badRequest("billing_return_url_invalid");
   return `${base}/index.php?tab=company_settings&sub=billing`;
 }
-export async function acceptSubscription(org:string, quoteId:string, actor:string) {
+// GP-253: Stripe sends the person back to the page they bought from (a setup in progress, `return_to`), else to
+// Settings › Billing. Only a path on this portal: anything else is refused, never followed (no open redirect). In the
+// Android app Stripe opens in the phone's browser, so its return goes through the app's return page
+// (/v1/mobile/return, mobile/auth.ts), which opens the app again; the page there carries on from where it was.
+export type CheckoutReturn = { path?:string; app?:"android" };
+export function checkoutReturnUrls(quoteId:string, back:CheckoutReturn={}) {
+  let url=new URL(checkoutBase());
+  const portal=new URL(env.stripeBaseUrl.replace(/\/+$/,"")), prefix=portal.pathname.replace(/\/+$/,"")+"/";
+  if(back.path!==undefined) {
+    const path=String(back.path);
+    if(!path.startsWith(prefix) || /[\\\s]/.test(path) || path.length>1000) throw badRequest("billing_return_url_invalid");
+    url=new URL(path,portal.origin);
+    if(url.origin!==portal.origin || !url.pathname.startsWith(prefix)) throw badRequest("billing_return_url_invalid");
+    url.hash="";
+  }
+  for(const key of ["billing_checkout","billing_checkout_cancelled","billing_portal"]) url.searchParams.delete(key);
+  url.searchParams.set("billing_checkout",quoteId);
+  const success=url.pathname+url.search;
+  url.searchParams.set("billing_checkout_cancelled","1");
+  const cancel=url.pathname+url.search;
+  const at=(path:string,done:boolean)=>back.app==="android"?`${portal.origin}/v1/mobile/return?to=${encodeURIComponent(path)}${done?"&done=1":""}`:`${portal.origin}${path}`;
+  return {success_url:at(success,true),cancel_url:at(cancel,false)};
+}
+export async function acceptSubscription(org:string, quoteId:string, actor:string, back:CheckoutReturn={}) {
   let purchase=await record<Purchase>(org,"purchase",quoteId);
   if(purchase) return execute(org,purchase);
   const quote=await record<Quote>(org,"quote",quoteId);
@@ -130,7 +153,7 @@ export async function acceptSubscription(org:string, quoteId:string, actor:strin
     if(hash(local)!==hash(current.subscriptions)) throw conflict("billing_quote_changed");
     const fields:Record<string,string>=quote.subscription_id?{
       ...(quote.replaces_item_id?{"items[0][id]":quote.replaces_item_id}:{}),"items[0][price]":quote.stripe_price_id||"","items[0][quantity]":"1",payment_behavior:"pending_if_incomplete",proration_behavior:"always_invoice",proration_date:String(quote.proration_date),"expand[0]":"latest_invoice"
-    }:{mode:"subscription","adaptive_pricing[enabled]":quote.adaptive_pricing?"true":"false","line_items[0][price]":quote.stripe_price_id||"","line_items[0][quantity]":"1","payment_method_types[0]":"card",success_url:`${checkoutBase()}&billing_checkout=${quote.id}`,cancel_url:`${checkoutBase()}&billing_checkout=${quote.id}&billing_checkout_cancelled=1`,expires_at:String(Math.floor(Date.now()/1000)+1800),client_reference_id:org,
+    }:{mode:"subscription","adaptive_pricing[enabled]":quote.adaptive_pricing?"true":"false","line_items[0][price]":quote.stripe_price_id||"","line_items[0][quantity]":"1","payment_method_types[0]":"card",...checkoutReturnUrls(quote.id,back),expires_at:String(Math.floor(Date.now()/1000)+1800),client_reference_id:org,
       "metadata[billing_kind]":"platform_subscription","metadata[organization_id]":org,"metadata[purchase_id]":quote.id,"subscription_data[metadata][billing_kind]":"platform_subscription","subscription_data[metadata][organization_id]":org,"subscription_data[metadata][purchase_id]":quote.id,"payment_method_collection":"always"};
     // A separate platform customer keeps payment method changes isolated from
     // FirstMeasure credit purchases and automatic top-ups.

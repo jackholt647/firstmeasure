@@ -1209,7 +1209,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'operations-document': { path: './operations-setup.js?v=20261125-gp247', fill: true },
     // The ready step is as tall as its cards (GP-247): filling the sheet left a gap above its button.
     'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
-    'comms-setup': { path: './comms-setup.js?v=20261125-gp252' },
+    'comms-setup': { path: './comms-setup.js?v=20261125-gp253' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp203' },
     'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
     'workforce-setup': { path: './workforce-setup.js?v=20261124-gp179' },
