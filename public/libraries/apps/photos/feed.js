@@ -102,8 +102,8 @@
     canManageFeed: false,
     canViewAllDepartments: false,
     postDepartments: [],
-    feedScope: 'all',
-    scopeMenuOpen: false,
+    feedHidden: new Set(),
+    audienceQuery: '',
     composerOpen: false,
     composerText: '',
     composerDepartment: '',
@@ -1453,13 +1453,28 @@
     if (entry.kind === 'manual') return cleanText(entry.manual?.metadata?.feed_department_id) ? [cleanText(entry.manual.metadata.feed_department_id)] : [];
     return entry.media?.department_ids || entry.document?.department_ids || entry.event?.department_ids || entry.note?.metadata?.department_ids || state.userDepartments[feedEntryActorId(entry)] || [];
   }
-  function feedEntryInScope(entry = {}){
-    const departments=feedEntryDepartments(entry);
-    if (state.feedScope === 'all') return true;
-    if (state.feedScope === 'company') return entry.kind === 'manual' ? departments.length === 0 : true;
-    if (state.feedScope === 'mine') return departments.some(id=>state.memberDepartmentIds.includes(id));
-    return departments.includes(state.feedScope);
+  // GP-233: whose activity the feed shows, from the Filter menu's "Activity from" boxes: company-wide
+  // activity and each department the person can see, all on by default. Only the boxes turned off are
+  // kept, per organization (and department feed) on this device.
+  const FEED_AUDIENCE_SEARCH_AT = 8;
+  function feedKnownDepartments(entry = {}){
+    return feedEntryDepartments(entry).filter(id=>(state.departments || []).some(department=>department.id===id));
   }
+  function feedEntryInScope(entry = {}){
+    if (!state.feedHidden.size) return true;
+    const departments=feedKnownDepartments(entry);
+    if (!departments.length) return !state.feedHidden.has('company');
+    return departments.some(id=>!state.feedHidden.has(id));
+  }
+  function feedAudienceKey(){ return `fm_feed_hidden_v1:${orgId()}:${state.departmentId || ''}`; }
+  function readFeedHidden(){
+    try {
+      const saved=JSON.parse(localStorage.getItem(feedAudienceKey()) || '[]');
+      return new Set((Array.isArray(saved) ? saved : []).map(cleanText).filter(id=>id === 'company' || state.departments.some(department=>department.id===id)));
+    } catch (error) { return new Set(); }
+  }
+  function writeFeedHidden(){ try { localStorage.setItem(feedAudienceKey(), JSON.stringify([...state.feedHidden])); } catch (error) {} }
+  function feedFiltersNarrowed(){ return state.visibleActivity.size < DEFAULT_ACTIVITY_FILTERS.length || state.feedHidden.size > 0; }
   const DEFAULT_POST_ACTIVITY_TYPES = new Set(['media.uploaded','note.created','project.created','project.event_scheduled','crew.checklist.completed','payment.received']);
   function automaticPostType(entry = {}){
     return entry.kind === 'activity' ? cleanText(entry.event?.type) : entry.kind === 'media' ? 'media.uploaded' : entry.kind === 'note' ? 'note.created' : entry.kind === 'document' ? firstText(entry.pairedEvent?.type,'document.ingested') : '';
@@ -1478,10 +1493,9 @@
       if (payload.document_source === 'proposals') kinds.push('proposal');
       return kinds.some(kind => ['proposal','contract'].includes(kind) && selected.includes(`${kind}.signed`));
     };
-    if (state.feedScope === 'company') return allowed('company');
-    if (state.feedScope === 'mine') return feedEntryDepartments(entry).some(id=>state.memberDepartmentIds.includes(id) && allowed(id));
-    if (state.feedScope !== 'all') return allowed(state.feedScope);
-    return allowed('company') || feedEntryDepartments(entry).some(id=>state.departments.some(department=>department.id===id) && allowed(id));
+    const hidden=state.feedHidden || new Set();
+    const departments=feedEntryDepartments(entry).filter(id=>(state.departments || []).some(department=>department.id===id));
+    return (!hidden.has('company') && allowed('company')) || departments.some(id=>!hidden.has(id) && allowed(id));
   }
   function feedEntries(options = {}){
     const mediaEntries = state.items
@@ -2014,8 +2028,10 @@
       @media(max-width:560px){.pf-wrap[data-density="list"] .pf-project-group{grid-template-columns:minmax(0,1fr) minmax(120px,34%)}.pf-wrap[data-density="list"] .pf-project-group-events .pf-feed-list-row{grid-template-columns:32px minmax(0,1fr);padding:8px}.pf-wrap[data-density="list"] .pf-project-group-project{grid-column:2;grid-row:1;padding:8px;border-left:1px solid #e9edf2}.pf-project-group-project .pf-project-card{grid-template-columns:1fr}.pf-project-group-project .pf-project-card-cover{width:100%;height:70px}}
       .pf-wrap[data-density="list"] .pf-feed-list-row{min-height:50px}.pf-wrap[data-density="list"] .pf-list-time-row{grid-template-columns:46px minmax(0,1fr) auto;align-items:start}.pf-list-time-row .pf-feed-list-copy{grid-template-columns:minmax(0,1fr)}.pf-list-time-row .pf-feed-list-head{display:block}.pf-feed-list-title{color:#182230;font-size:13px;line-height:1.35;font-weight:400}.pf-feed-list-title strong{font-weight:850}.pf-wrap[data-density="list"] .pf-list-time-row .pf-feed-list-project{grid-column:auto;grid-row:auto;align-self:auto;width:auto;max-width:100%;padding:0;border:0;font-size:12px}.pf-list-time-row .pf-project-identity{color:#667085;font-size:12px;font-weight:500}.pf-list-time-row .pf-feed-list-time{grid-column:3;grid-row:1;align-self:start;padding-top:1px}.pf-feed-list-preview{min-width:0}.pf-project-group-events .pf-feed-list-row.pf-no-preview{align-items:center}.pf-project-group-events .pf-feed-list-row.pf-no-preview .pf-feed-list-head{align-items:center}
       @media(max-width:760px){.pf-wrap[data-density="list"] .pf-list-time-row{grid-template-columns:42px minmax(0,1fr) auto}.pf-list-time-row .pf-feed-list-time{grid-column:3;grid-row:1;text-align:right;margin:0}}
+      .pf-create-post{white-space:nowrap}
+      /* GP-233: Activity from (company and departments) in the Filter menu. */
+      .pf-feed-audience-actions{display:flex;align-items:center;gap:2px;flex:none}.pf-feed-audience .pf-shown-options>button[hidden]{display:none}.pf-feed-audience-search{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:0 10px;border:1px solid #d0d5dd;border-radius:10px;color:#667085}.pf-feed-audience-search:focus-within{border-color:var(--primary,#d93025)}.pf-feed-audience-search input{width:100%;min-width:0;height:36px;border:0;outline:0;background:transparent;font:inherit;font-size:12px}
       @media(max-width:560px){.pf-wrap[data-density="list"] .pf-list-time-row{grid-template-columns:42px minmax(0,1fr) auto;gap:10px}.pf-list-time-row .pf-feed-list-time{grid-column:3;grid-row:1}.pf-wrap[data-density="list"] .pf-list-time-row .pf-feed-list-project{grid-column:auto;grid-row:auto;padding:0;border:0}}
-      .pf-feed-scopebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 16px 11px;border-bottom:1px solid #e9edf2;background:#fff}.pf-feed-scopebar label{display:flex;align-items:center;gap:8px;color:#475467;font-size:12px;font-weight:700}.pf-feed-scopebar select{min-width:170px;padding:8px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font:inherit}.pf-feed-scopebar>button{border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#475467;padding:8px 11px;font-size:12px;font-weight:700;cursor:pointer}.pf-feed-scopebar>button.active{border-color:#b8c8ed;background:#eef4ff;color:#2456a8}.pf-feed-scopebar>button:last-child{margin-left:auto}.pf-create-post{white-space:nowrap}
       .pf-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:#1018288c}.fm-ch-modal-backdrop{z-index:10020!important}.fm-ch-popover{z-index:10021!important}.fm-picker-popover{z-index:10021!important}.pf-emoji-widget{position:fixed;z-index:10021;width:300px;max-width:calc(100vw - 16px);max-height:340px;overflow:auto;border:1px solid #d0d5dd;border-radius:10px;background:#fff;box-shadow:0 8px 28px #10182829}.pf-dialog{width:min(590px,100%);max-height:min(90vh,850px);overflow:auto;box-sizing:border-box;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-shadow:0 24px 70px #1018283d;padding:20px;display:grid;gap:16px;color:#344054}.pf-dialog header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #eaecf0;padding-bottom:14px}.pf-dialog header strong{display:block;font-size:20px;color:#182230}.pf-dialog header span{display:block;margin-top:4px;font-size:12px;color:#667085}.pf-dialog header button{border:0;background:none;font-size:26px;line-height:1;color:#667085;cursor:pointer}.pf-dialog-field{display:grid;gap:7px;font-size:12px;font-weight:750}.pf-dialog-field select,.pf-dialog-field textarea{width:100%;box-sizing:border-box;padding:11px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#182230;font:inherit;font-size:14px}.pf-dialog-field textarea{resize:vertical;line-height:1.5}.pf-dialog footer{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #eaecf0;padding-top:14px}.pf-dialog footer>button:not(.pf-action){border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:9px 14px;color:#344054;font-weight:700;cursor:pointer}.pf-tag-picker{min-width:0;border:1px solid #eaecf0;border-radius:10px;padding:10px}.pf-tag-picker legend{font-size:12px;font-weight:750}.pf-tag-picker>div{display:flex;flex-wrap:wrap;gap:7px;max-height:128px;overflow:auto}.pf-tag-picker label{display:flex;align-items:center;gap:5px;border-radius:20px;background:#f2f4f7;padding:5px 9px;font-size:12px;cursor:pointer}.pf-dialog-upload{display:inline-flex;align-items:center;gap:7px;justify-self:start;padding:9px 12px;border:1px solid #d0d5dd;border-radius:8px;font-size:12px;font-weight:750;cursor:pointer}.pf-dialog-files{display:flex;flex-wrap:wrap;gap:6px}.pf-dialog-files span,.pf-manual-mentions span{padding:5px 8px;border-radius:15px;background:#eef4ff;color:#2456a8;font-size:11px}.pf-settings-dialog{width:min(640px,100%)}.pf-settings-actions{display:flex;gap:8px}.pf-settings-actions button{border:0;background:none;color:#2456a8;font-size:12px;font-weight:750;cursor:pointer}.pf-settings-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:350px;overflow:auto}.pf-settings-types label{display:flex;align-items:center;gap:8px;padding:7px;border-radius:7px;font-size:12px}.pf-settings-types label:hover{background:#f2f4f7}
       .pf-manual-text{padding:12px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55;color:#344054}.pf-post>.pf-manual-text{padding:4px 18px 14px}.pf-manual-mentions{display:flex;flex-wrap:wrap;gap:5px;margin:0 18px 12px}.pf-manual-images{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0 18px 16px}.pf-manual-images a{display:block;aspect-ratio:1/1;overflow:hidden;border-radius:7px;background:#f2f4f7}.pf-manual-images img{width:100%;height:100%;object-fit:cover}.pf-manual-images:not(.expanded) [data-feed-extra-image]{display:none}.pf-manual-images button{grid-column:1/-1;justify-self:start;border:0;background:transparent;color:var(--primary-readable,var(--primary,#d93025));padding:5px 0;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.pf-manual-tile .pf-manual-text,.pf-manual-row .pf-manual-text{padding:5px 0}.pf-manual-tile .pf-manual-mentions,.pf-manual-row .pf-manual-mentions{margin:0 0 8px}.pf-manual-tile .pf-manual-images,.pf-manual-row .pf-manual-images{padding:0;grid-template-columns:repeat(3,minmax(0,90px))}.pf-post-scope{display:inline-flex;gap:5px;align-items:center}.pf-post-scope i{font-size:11px}
       .pf-comments{padding:16px 18px 18px;background:#f8fafc}.pf-comments-title{display:flex;align-items:center;gap:7px;margin:0 0 16px;color:#344054;font-size:13px}.pf-comments-title span{padding:2px 7px;border-radius:12px;background:#e9eef5;color:#667085;font-size:11px}.pf-comment{gap:10px;margin:0 0 18px}.pf-comment>.pf-post-avatar{width:34px;height:34px;flex-basis:34px}.pf-comment-head{align-items:baseline}.pf-comment-head strong{color:#182230}.pf-comment [data-comment-content]{display:inline-block;max-width:100%;box-sizing:border-box;padding:10px 13px;margin-top:6px;border-radius:5px 13px 13px 13px;background:#fff;border:1px solid #e4e7ec;line-height:1.5;color:#344054;box-shadow:0 1px 2px #10182808}.pf-comment-actions{gap:12px;margin-top:7px;padding-left:2px}.pf-comment-actions button{font-weight:700}.pf-comment-actions button:hover{text-decoration:underline;color:#2456a8}.pf-comment-compose{display:flex;align-items:flex-start;gap:10px;padding-top:14px;border-top:1px solid #e4e7ec}.pf-comment-compose>.pf-post-avatar{width:34px;height:34px;flex-basis:34px}.pf-comment-compose-body{flex:1;min-width:0}.pf-comment-label textarea{margin:0;min-height:70px;border-radius:11px;line-height:1.45;box-shadow:0 1px 2px #10182808}.pf-comment-label textarea:focus{outline:2px solid #bfd7ff;border-color:#5792e4}.pf-comment-tools{gap:12px}.pf-comment-tools details summary{list-style:none;cursor:pointer}.pf-comment-tools details summary:hover,.pf-comment-attach:hover{color:#2456a8}.pf-comment-attach{font-size:12px;font-weight:700;cursor:pointer}.pf-comment-reply-target{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;padding:6px 9px;border-radius:7px;background:#eaf1ff;color:#2456a8;font-size:11px;font-weight:700}.pf-comment-reply-target button{border:0;background:none;color:inherit;font-size:16px;cursor:pointer}.pf-post-actions .pf-post-react{flex:1;text-align:center}.pf-post-actions .pf-post-react summary{border-radius:7px;color:#667085;font-size:13px}.pf-post-actions .pf-post-react summary:hover{background:#f2f4f7}.pf-post-actions .pf-post-react summary span{margin-left:5px}.pf-post-stats button:hover{text-decoration:underline}.pf-post-stats [data-post-comments]{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}.pf-comment-people{display:inline-flex;gap:3px}.pf-comment-people .pf-post-avatar{width:24px;height:24px;min-width:24px;flex-basis:24px;border-radius:6px;font-size:10px}
@@ -2023,15 +2039,13 @@
       .pf-post-react>button{width:100%;border:0;background:none;border-radius:7px;color:#667085;font-size:13px;padding:10px;cursor:pointer}.pf-post-react>button:hover{background:#f2f4f7}.pf-post-react>button span{margin-left:5px}
       .pf-comment-tools>button:not([type="submit"]){border:0;background:none;color:#475467;font-size:12px;font-weight:700;cursor:pointer;padding:5px}.pf-comment-tools>button:not([type="submit"]):hover{color:var(--primary,#d93025)}[data-comment-emoji-picker]:not([hidden]){display:block;max-height:230px;overflow:auto;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:8px;box-shadow:0 8px 30px #1018281a}[data-comment-emoji-picker] input{width:100%;box-sizing:border-box;padding:7px;border:1px solid #d0d5dd;border-radius:6px}[data-comment-emoji-picker] .pf-emoji-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:2px}[data-comment-emoji-picker] button{border:0;background:none;font-size:21px;cursor:pointer;padding:4px}.pf-gif-dialog{width:min(580px,92vw)}.pf-gif-grid{height:280px;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pf-gif-grid button{border:2px solid transparent;background:#f2f4f7;border-radius:8px;overflow:hidden;padding:0;cursor:pointer}.pf-gif-grid button.selected{border-color:var(--primary,#d93025)}.pf-gif-grid img{display:block;width:100%;height:125px;object-fit:cover}.pf-gif-dialog footer{align-items:center}.pf-gif-dialog footer a{margin-right:auto;font-size:11px;color:#667085}
       .pf-compose-audience{display:flex;align-items:center;gap:4px;font-size:13px;color:#475467}.pf-compose-audience select{appearance:none;border:0;background:transparent;color:#182230;font:inherit;font-weight:750;max-width:260px;cursor:pointer}.pf-compose-audience i{font-size:10px;pointer-events:none}.pf-compose-message{position:relative}.pf-compose-message textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;min-height:150px;padding:12px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;font-size:14px}.pf-mention-menu{position:absolute;left:0;right:0;top:100%;z-index:8;max-height:190px;overflow:auto;border:1px solid #d0d5dd;border-radius:8px;background:#fff;box-shadow:0 12px 30px #1018281f}.pf-mention-menu[hidden]{display:none}.pf-mention-menu button{display:block;width:100%;padding:9px 12px;border:0;background:#fff;text-align:left;cursor:pointer}.pf-mention-menu button:hover{background:#f2f4f7}.pf-dialog-files{gap:10px}.pf-image-preview{position:relative;width:84px;height:84px}.pf-image-preview>button:first-child{width:100%;height:100%;padding:0;border:0;border-radius:8px;overflow:hidden;cursor:zoom-in}.pf-image-preview img{width:100%;height:100%;object-fit:cover}.pf-image-preview>button:last-child{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border:0;border-radius:50%;background:#344054;color:#fff;cursor:pointer}.pf-image-lightbox{position:fixed;inset:0;z-index:10010;display:grid;place-items:center;background:#101828e6;padding:30px}.pf-image-lightbox img{max-width:90vw;max-height:85vh;object-fit:contain}.pf-image-lightbox button{position:absolute;right:25px;top:18px;border:0;background:transparent;color:#fff;font-size:30px;cursor:pointer}
-      @media(max-width:760px){.pf-feed-scopebar{padding:9px 11px}.pf-feed-scopebar>button:last-child{margin-left:0}.pf-dialog{padding:15px}.pf-settings-types{grid-template-columns:1fr}.pf-comment-tools{gap:8px}.pf-comment-tools>button[type="submit"]{width:100%}}
+      @media(max-width:760px){.pf-dialog{padding:15px}.pf-settings-types{grid-template-columns:1fr}.pf-comment-tools{gap:8px}.pf-comment-tools>button[type="submit"]{width:100%}}
       @media(max-width:760px){.pf-wrap[data-density="mosaic"] .pf-feed-grid{columns:2}}
       .pf-comment-children{margin:2px 0 13px 42px;padding-left:12px;border-left:2px solid #e4e7ec}.pf-comment-children[hidden]{display:none}.pf-comment-children .pf-comment{margin-left:0}.pf-comment-replies-toggle{margin:0 0 9px 43px;border:0;background:none;color:#2456a8;font-size:11px;font-weight:750;cursor:pointer;padding:2px 0}.pf-comment-replies-toggle:hover{text-decoration:underline}
       .pf-emoji-picker:not([hidden]){display:block;max-height:230px;overflow:auto;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:8px;box-shadow:0 8px 30px #1018281a}.pf-emoji-picker input{width:100%;box-sizing:border-box;padding:7px;border:1px solid #d0d5dd;border-radius:6px}.pf-emoji-picker .pf-emoji-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:2px}.pf-emoji-picker button{border:0;background:none;font-size:21px;cursor:pointer;padding:4px}.pf-file-preview{display:flex;align-items:center;gap:7px;border:1px solid #e4e7ec;border-radius:8px;padding:6px 8px;font-size:11px;max-width:100%}.pf-file-preview span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pf-file-preview button{border:0;background:none;cursor:pointer;font-size:16px}
       .pf-manual-gif,.pf-manual-files{padding:0 18px 14px}.pf-manual-files{display:grid;gap:8px}.pf-manual-files a{color:#2456a8;font-size:12px}.pf-manual-tile .pf-manual-gif,.pf-manual-row .pf-manual-gif,.pf-manual-tile .pf-manual-files,.pf-manual-row .pf-manual-files{padding:0 0 9px}
       .pf-comment-tools .pf-compose-tool,.pf-post-compose-tools .pf-compose-tool{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;flex:none;border:0;border-radius:8px;background:transparent;color:#667085;font-size:12.5px;cursor:pointer;padding:0}.pf-comment-tools .pf-compose-tool:hover,.pf-post-compose-tools .pf-compose-tool:hover{background:#f2f4f7;color:var(--primary-readable,var(--primary,#d93025))}.pf-gif-icon{font-size:10px;font-weight:800;border:1.5px solid currentColor;border-radius:3px;padding:1px}.pf-post-compose-tools{display:flex;align-items:center;gap:8px}.pf-comment-tools{gap:7px}.pf-comment-input .fm-widget-gif-draft{margin:4px 12px}.pf-composer-gif{position:relative;justify-self:start}
       .pf-wrap[data-density="posts"] .pf-tools{margin-left:auto}
-      .pf-feed-scope-departments button[hidden]{display:none}
-      .pf-feed-scope-trigger{border:0;background:transparent;padding:0 7px;color:#344054}.pf-feed-scope-trigger:hover,.pf-feed-scope-trigger[aria-expanded="true"]{background:#f2f4f7}.pf-feed-scope-trigger:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
       .pf-comment-input{border:1px solid #d0d5dd;border-radius:15px;background:#fff;overflow:hidden}.pf-comment-input:focus-within{border-color:#5792e4;box-shadow:0 0 0 2px #bfd7ff}.pf-comment-input .pf-comment-label textarea{min-height:102px;border:0;border-radius:0;background:transparent;box-shadow:none;resize:vertical;padding:12px 13px 4px}.pf-comment-input .pf-comment-label textarea:focus{outline:0;border:0}.pf-comment-input .pf-comment-tools{margin:0;padding:2px 7px 7px;flex-wrap:nowrap}.pf-comment-input .pf-comment-tools [data-comment-attachments]{min-width:0;flex:1}.pf-comment-input .pf-comment-send{display:inline-flex;align-items:center;justify-content:center;width:29px;height:29px;flex:none;margin-left:auto;border:0;border-radius:8px;background:transparent;color:var(--primary-readable,var(--primary,#d93025));cursor:pointer}.pf-comment-input .pf-comment-send:disabled{opacity:.4}.pf-comment-input .pf-comment-send:hover:not(:disabled){background:#fff}
       .pf-comment-input{padding:5px 7px 3px}.pf-comment-input>.fm-ch-formatbar{border-bottom:0;padding:0;margin:0 0 2px;flex-wrap:nowrap}
       .pf-comment-input .fm-ch-rich-editor,.pf-comment-input .pf-comment-label textarea{box-sizing:border-box;min-height:44px;max-height:220px;line-height:20px;font-size:13px;padding:2px 0;margin:0;border:0}
@@ -2042,15 +2056,14 @@
       .pf-comment-input>.fm-ch-formatbar,.pf-comment-edit>.fm-ch-formatbar{font-size:13px;line-height:1.45;color:#667085}.pf-comment-input>.fm-ch-formatbar button,.pf-comment-edit>.fm-ch-formatbar button{border:0;background:transparent;box-shadow:none;color:#667085}.pf-compose-message .pf-post-formatbar{flex-wrap:nowrap;padding:6px 0;margin:0 9px;border-bottom:1px solid #eaecf0}.pf-compose-message .pf-post-formatbar>button{min-width:28px;height:28px;font:inherit;font-size:13px;border:0;border-radius:6px;background:transparent;color:#667085}
 
       .pf-post-list-line{padding-left:15px}.pf-manual-text blockquote{display:inline-block;margin:2px 0;padding:1px 0 1px 10px;border-left:3px solid #cbd5e1;color:#667085}.pf-manual-text a{color:#2456a8;text-decoration:underline}
+      .pf-list-controls{flex-wrap:nowrap;color:#667085;font-size:12px}.pf-list-segment{display:flex;align-items:center;padding:3px;border:1px solid #d0d5dd;border-radius:10px;background:#fff}.pf-list-segment button{border:0;border-radius:7px;background:transparent;color:#344054;padding:7px 12px;font:inherit;font-size:12px;cursor:pointer}.pf-list-segment button.active{background:#eaecf0;color:#101828;font-weight:850}[data-feed-open-photo],[data-feed-open-entry]{cursor:pointer}.pf-wrap[data-density="list"] .pf-feed-list-row:is([data-feed-open-photo],[data-feed-open-entry]):hover{background:#f9fafb}
       .pf-compose-author{display:flex;align-items:center;gap:10px}.pf-compose-author .pf-post-avatar{width:40px;height:40px;flex:0 0 40px;border-radius:50%;object-fit:cover}.pf-compose-message{border:1px solid #d0d5dd;border-radius:12px;overflow:visible;background:#fff}.pf-compose-message:focus-within{border-color:#5792e4;box-shadow:0 0 0 2px #bfd7ff}.pf-post-formatbar{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin:0 9px;padding:6px 0;border-bottom:1px solid #eaecf0}.pf-post-formatbar button{min-width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:#667085;font:inherit;font-size:13px;cursor:pointer}.pf-post-formatbar button:hover{background:#f2f4f7;color:#344054}.pf-compose-message [data-feed-compose-text]{min-height:300px;max-height:55vh;overflow-y:auto;margin:0;width:100%;box-sizing:border-box;padding:12px;border:0;border-radius:0;outline:0;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}.pf-compose-message [data-feed-compose-text]:empty:before{content:attr(data-placeholder);color:#98a2b3;pointer-events:none}.pf-post-compose-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px 10px}.pf-post-compose-bottom .pf-action{min-width:64px}.pf-image-lightbox{background:#101828ba;backdrop-filter:blur(4px)}.pf-image-lightbox-panel{width:min(900px,94vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;border-radius:15px;background:#fff;box-shadow:0 25px 65px #10182855}.pf-image-lightbox-panel header{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:10px 15px;border-bottom:1px solid #e4e7ec}.pf-image-lightbox-panel header strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#344054;font-size:13px}.pf-image-lightbox-panel header button{position:static;width:34px;height:34px;flex:none;border-radius:8px;color:#344054;font-size:24px}.pf-image-lightbox-panel img{display:block;max-width:100%;max-height:calc(92vh - 57px);margin:auto;padding:12px;box-sizing:border-box;object-fit:contain}
-      .pf-feed-scope-control{position:relative;flex:none}.pf-feed-scope-trigger{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 12px;border:1px solid #344054;border-radius:9px;background:#fff;color:#344054;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.pf-feed-scope-trigger>span{color:#667085}.pf-feed-scope-trigger strong{font-weight:800;color:#182230}.pf-feed-scope-trigger i{margin-left:3px;font-size:10px}.pf-feed-scope-menu{position:absolute;top:calc(100% + 7px);left:0;z-index:30;width:300px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px;background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 14px 32px #10182822}.pf-feed-scope-menu>button,.pf-feed-scope-departments button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 11px;border:0;border-radius:8px;background:#fff;color:#344054;text-align:left;font:inherit;font-size:12px;cursor:pointer}.pf-feed-scope-menu button:hover,.pf-feed-scope-menu button[aria-selected="true"]{background:#f2f4f7}.pf-feed-scope-menu button i{color:var(--primary-readable,var(--primary,#d93025))}.pf-feed-scope-section{margin:6px 3px 8px;padding:11px 8px 0;border-top:1px solid #e4e7ec;color:#667085;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}.pf-feed-scope-search{display:flex;align-items:center;gap:8px;margin:0 2px 6px;padding:0 10px;border:1px solid #d0d5dd;border-radius:8px;color:#667085}.pf-feed-scope-search input{width:100%;min-width:0;height:35px;border:0;outline:0;font:inherit;font-size:12px}.pf-feed-scope-departments{max-height:220px;overflow:auto}.pf-list-controls{flex-wrap:nowrap;color:#667085;font-size:12px}.pf-list-segment{display:flex;align-items:center;padding:3px;border:1px solid #d0d5dd;border-radius:10px;background:#fff}.pf-list-segment button{border:0;border-radius:7px;background:transparent;color:#344054;padding:7px 12px;font:inherit;font-size:12px;cursor:pointer}.pf-list-segment button.active{background:#eaecf0;color:#101828;font-weight:850}[data-feed-open-photo],[data-feed-open-entry]{cursor:pointer}.pf-wrap[data-density="list"] .pf-feed-list-row:is([data-feed-open-photo],[data-feed-open-entry]):hover{background:#f9fafb}
       .pf-compose-audience{display:inline-flex;justify-self:start;max-width:100%}.pf-compose-audience-picker{display:inline-flex;align-items:center;gap:6px;position:relative;max-width:100%;color:#182230;font-weight:750}.pf-compose-audience-picker select{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0;cursor:pointer}.pf-compose-audience-picker i{font-size:10px;pointer-events:none}
       .pf-comment-reactions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.pf-comment-reactions button{border:1px solid #dce5f0;border-radius:999px;background:#fff;padding:2px 7px;color:#344054;font-size:11px;cursor:pointer}.pf-comment-reactions button:hover{background:#eef4ff;border-color:#b8c8ed}.pf-comment-actions .pf-comment-react{position:relative;display:inline-flex;align-items:center}.pf-comment-react>div{position:absolute;left:0;bottom:100%;z-index:12;display:flex;gap:2px;padding:6px;border:1px solid #e4e7ec;border-radius:20px;background:#fff;box-shadow:0 4px 20px #10182820;visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s ease}.pf-comment-react:hover>div,.pf-comment-react:focus-within>div,.pf-comment-react.open>div{visibility:visible;opacity:1;pointer-events:auto}.pf-comment-actions .pf-comment-react>div button{font-size:20px;padding:3px 5px}
-      .pf-feed-scope-trigger{border:0;padding:0 8px;background:transparent}.pf-feed-scope-trigger:hover,.pf-feed-scope-trigger[aria-expanded="true"]{background:#f2f4f7}.pf-feed-scope-trigger:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
       .pf-compose-author-copy{display:grid;gap:3px;min-width:0}.pf-compose-author-copy>strong{color:#182230;font-size:13px}.pf-dialog [data-feed-compose-dictation-mount]:empty,.pf-dialog [data-feed-compose-audio-mount]:empty,.pf-dialog-files:empty{display:none}
       .pf-image-lightbox{background:#101828ba;backdrop-filter:blur(4px)}.pf-image-lightbox-panel header button{position:static;width:34px;height:34px;flex:none;border-radius:8px;color:#344054;font-size:24px}
       .pf-post-image-viewer{z-index:10015}.pf-post-image-stage{display:flex;align-items:center;justify-content:center;min-height:160px;min-width:0}.pf-post-image-stage img{max-width:calc(100% - 96px);max-height:calc(92vh - 70px)}.pf-post-image-stage button{position:static;flex:0 0 48px;height:64px;border:0;background:transparent;color:#344054;font-size:42px;cursor:pointer}.pf-post-image-stage button:hover{background:#f2f4f7}.pf-post-image-stage button[hidden]{visibility:hidden}
-      @media(max-width:760px){.pf-wrap[data-density="posts"] .pf-toolbar{flex-wrap:wrap}.pf-wrap[data-density="posts"] .pf-tools{flex:1 1 100%;justify-content:flex-end;flex-wrap:wrap}.pf-feed-scope-menu{left:auto;right:0}.pf-list-controls{width:auto;order:0}.pf-list-segment button{padding:6px 9px}}
+      @media(max-width:760px){.pf-wrap[data-density="posts"] .pf-toolbar{flex-wrap:wrap}.pf-wrap[data-density="posts"] .pf-tools{flex:1 1 100%;justify-content:flex-end;flex-wrap:wrap}.pf-list-controls{width:auto;order:0}.pf-list-segment button{padding:6px 9px}}
       @media(max-width:760px){
         .pf-wrap[data-mobile-grid=dense]>.pf-toolbar{margin:0!important;padding:8px 10px!important;gap:8px;background:#fff;border-bottom:1px solid #eaecf0}
         .pf-wrap[data-mobile-grid=dense] .pf-title{display:none}
@@ -2114,11 +2127,6 @@
         .pf-wrap[data-pf-page="feed"][data-density] .pf-title{display:none}
         .pf-wrap[data-pf-page="feed"][data-density]>.pf-toolbar{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:8px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-tools{flex:1 1 auto;width:auto;min-width:0;flex-wrap:nowrap;justify-content:flex-end;gap:8px}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-control{flex:1 1 auto;min-width:0;margin-right:auto}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-trigger{width:100%;max-width:100%;min-height:40px;padding:0 12px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-trigger[aria-expanded="true"]{border-color:rgba(var(--primary-rgb,217,48,37),.45);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.1)}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-trigger>span{display:none}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-trigger strong{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:13px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-density{display:flex;flex:0 0 auto;height:40px;border-radius:12px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-density button{width:44px;height:100%;font-size:14px;transition:background-color .18s ease,color .18s ease}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-wrap{flex:0 0 auto}
@@ -2141,9 +2149,8 @@
         .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] [data-feed-compose-editor-mount]{flex:1 1 auto;min-height:30vh}
         .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] [data-feed-compose-editor-mount]>*{min-height:30vh;font-size:16px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu.pf-sheet-enter{animation:pfFeedSheetUp .26s cubic-bezier(.2,.8,.2,1)}
-        .pf-wrap[data-pf-page="feed"][data-density] :is(.pf-shown-menu,.pf-feed-scope-menu){position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:78vh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;z-index:2147483000;border:0;border-radius:20px 20px 0 0;padding:6px 10px calc(14px + env(safe-area-inset-bottom,0px));background:#fff;box-shadow:0 0 0 100vmax rgba(15,23,42,.34),0 -14px 40px rgba(16,24,40,.22)}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-menu{animation:pfFeedSheetUp .26s cubic-bezier(.2,.8,.2,1)}
-        .pf-wrap[data-pf-page="feed"][data-density] :is(.pf-shown-menu,.pf-feed-scope-menu)::before{content:'';display:block;width:38px;height:4px;margin:4px auto 8px;border-radius:2px;background:#d0d5dd}
+        .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:78vh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;z-index:2147483000;border:0;border-radius:20px 20px 0 0;padding:6px 10px calc(14px + env(safe-area-inset-bottom,0px));background:#fff;box-shadow:0 0 0 100vmax rgba(15,23,42,.34),0 -14px 40px rgba(16,24,40,.22)}
+        .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu::before{content:'';display:block;width:38px;height:4px;margin:4px auto 8px;border-radius:2px;background:#d0d5dd}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu{display:flex;flex-direction:column;padding-bottom:0}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-head{padding:4px 6px 8px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-head strong{font-size:17px}
@@ -2166,9 +2173,6 @@
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-sort{padding:2px 10px 10px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-sort .pf-list-segment{display:grid;grid-template-columns:1fr 1fr;gap:4px;border-radius:12px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-sort .pf-list-segment button{min-height:40px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;border-radius:9px;transition:background-color .18s ease,color .18s ease}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-menu>button,.pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-departments button{min-height:48px;font-size:15px;border-radius:12px}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-search input{height:44px;font-size:16px}
-        .pf-wrap[data-pf-page="feed"][data-density] .pf-feed-scope-departments{max-height:none}
         /* Mobile Tiles: every entry occupies one of two columns, including text and odd photo counts. */
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-activity{grid-column:auto;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;align-items:start;gap:10px;min-height:180px;padding:12px;border-radius:12px}
@@ -2194,7 +2198,7 @@
       }
       .pf-actor-avatar.pf-actor-system{background:#eef2f6;color:#475467}
       @keyframes pfFeedSheetUp{from{opacity:0;transform:translateY(32px)}}
-      @media(prefers-reduced-motion:reduce){.pf-wrap[data-pf-page="feed"][data-density] :is(.pf-shown-menu,.pf-feed-scope-menu){animation:none!important}}
+      @media(prefers-reduced-motion:reduce){.pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu{animation:none!important}}
     `);
   }
   async function load(options = {}){
@@ -2222,7 +2226,7 @@
       state.memberDepartmentIds = Array.isArray(catalog.member_department_ids) ? catalog.member_department_ids : [];
       state.postSettings = objectValue(catalog.post_settings);
       state.activityOptions = Array.isArray(catalog.activity_options) ? catalog.activity_options : [];
-      if (state.feedScope !== 'all' && state.feedScope !== 'mine' && !state.departments.some(department=>department.id===state.feedScope)) state.feedScope = 'all';
+      state.feedHidden = readFeedHidden();
       for (const manual of state.manualPosts) {
         const current=postState(`manual:${manual.id}`);
         current.root=manual;
@@ -3456,7 +3460,7 @@
     window.setTimeout(() => openFeedViewerAt(index, { fromRoute: true }), 0);
   }
   function feedScrollViewKey(){
-    return JSON.stringify([state.density,state.listOrganize,state.feedScope,state.departmentId || '',state.query,[...state.visibleActivity].sort(),[...state.visibleMedia].sort(),[...state.visibleDocuments].sort(),[...state.visibleTags].sort()]);
+    return JSON.stringify([state.density,state.listOrganize,[...state.feedHidden].sort().join(','),state.departmentId || '',state.query,[...state.visibleActivity].sort(),[...state.visibleMedia].sort(),[...state.visibleDocuments].sort(),[...state.visibleTags].sort()]);
   }
   function captureFeedScroll(){
     const scroll=state.root?.querySelector('[data-feed-scroll]');
@@ -3518,13 +3522,32 @@
         <div class="pf-shown-head"><div><strong>Filters</strong></div><button type="button" data-feed-shown-close aria-label="Close"><i class="fas fa-xmark"></i></button></div>
         ${state.density==='list'&&feedIsMobile()?`<div class="pf-shown-sort"><div class="pf-list-segment" role="group" aria-label="Sort feed by"><button type="button" data-feed-list-organize="time" aria-pressed="${state.listOrganize==='time'}" class="${state.listOrganize==='time'?'active':''}"><i class="fas fa-clock" aria-hidden="true"></i>Time</button><button type="button" data-feed-list-organize="project" aria-pressed="${state.listOrganize==='project'}" class="${state.listOrganize==='project'?'active':''}"><i class="fas fa-folder" aria-hidden="true"></i>Project</button></div></div>`:''}
         <div class="pf-shown-options pf-activity-options">${ACTIVITY_FILTERS.map(item=>`<button type="button" class="${state.visibleActivity.has(item.id)?'active':''}" data-feed-filter-group="activity" data-feed-filter-id="${escapeHtml(item.id)}" aria-pressed="${state.visibleActivity.has(item.id)}"><span class="pf-shown-check"><i class="fas fa-check"></i></span><i class="fas ${escapeHtml(item.icon)}"></i><span>${escapeHtml(feedFilterLabel(item,'activity'))}</span></button>`).join('')}</div>
-        ${feedIsMobile()?`<div class="pf-shown-foot"><button type="button" class="pf-shown-reset" data-feed-shown-reset${state.visibleActivity.size===DEFAULT_ACTIVITY_FILTERS.length&&DEFAULT_ACTIVITY_FILTERS.every(id=>state.visibleActivity.has(id))?' disabled':''}>${escapeHtml(feedText('feed_filters_reset','Reset'))}</button><button type="button" class="pf-shown-done" data-feed-shown-done>${escapeHtml(feedText('feed_filters_done','Done'))}</button></div>`:''}
+        ${feedAudienceHtml()}
+        ${feedIsMobile()?`<div class="pf-shown-foot"><button type="button" class="pf-shown-reset" data-feed-shown-reset${!state.feedHidden.size&&state.visibleActivity.size===DEFAULT_ACTIVITY_FILTERS.length&&DEFAULT_ACTIVITY_FILTERS.every(id=>state.visibleActivity.has(id))?' disabled':''}>${escapeHtml(feedText('feed_filters_reset','Reset'))}</button><button type="button" class="pf-shown-done" data-feed-shown-done>${escapeHtml(feedText('feed_filters_done','Done'))}</button></div>`:''}
       </div>`;
   }
-  function feedScopeControlHtml(){
-    const selected=state.feedScope==='mine'?'My departments':state.feedScope==='all'&&!state.canViewAllDepartments?'Company and my departments':state.departments.find(department=>department.id===state.feedScope)?.label || 'All company activity';
-    const option=(value,label)=>`<button type="button" role="option" aria-selected="${state.feedScope===value}" data-feed-scope-option="${escapeHtml(value)}">${escapeHtml(label)}${state.feedScope===value?'<i class="fas fa-check" aria-hidden="true"></i>':''}</button>`;
-    return `<div class="pf-feed-scope-control"><button type="button" class="pf-feed-scope-trigger" data-feed-scope aria-label="Show ${escapeHtml(selected)}" aria-expanded="${state.scopeMenuOpen}"><span>Show</span><strong>${escapeHtml(selected)}</strong><i class="fas fa-chevron-${state.scopeMenuOpen?'up':'down'}" aria-hidden="true"></i></button>${state.scopeMenuOpen?`<div class="pf-feed-scope-menu" role="listbox" aria-label="Feed audience">${option('all',state.canViewAllDepartments?'All company activity':'Company and my departments')}${option('mine','My departments')}<div class="pf-feed-scope-section">Departments</div><label class="pf-feed-scope-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-feed-scope-search placeholder="Find a department" aria-label="Find a department"></label><div class="pf-feed-scope-departments">${state.departments.map(department=>option(department.id,department.label)).join('')}</div></div>`:''}</div>`;
+  // GP-233: "Activity from" is a list of boxes, all on by default: company-wide activity, then each department.
+  // Most companies have a few departments; a search shows above the list only when there are more than fit.
+  function feedAudienceHtml(){
+    const departments=state.departments || [];
+    if (!departments.length) return '';
+    const items=[{id:'company',label:feedText('feed_audience_company','Company activity'),icon:'fa-building'},...departments.map(department=>({id:department.id,label:department.label,icon:'fa-users',department:true}))];
+    const on=items.filter(item=>!state.feedHidden.has(item.id)).length;
+    const mine=departments.filter(department=>state.memberDepartmentIds.includes(department.id)).map(department=>department.id);
+    const onlyMine=mine.length>0&&items.every(item=>mine.includes(item.id)!==state.feedHidden.has(item.id));
+    const search=departments.length>FEED_AUDIENCE_SEARCH_AT;
+    const query=search?cleanText(state.audienceQuery).toLowerCase():'';
+    return `
+      <section class="pf-shown-section pf-feed-audience" data-feed-audience-section>
+        <div class="pf-shown-section-head">
+          <span><i class="fas fa-people-group"></i><strong>${escapeHtml(feedText('feed_audience_title','Activity from'))}</strong><em>${((v2,v3) => globalThis.PlatformLanguage?.htmlText("photos","m_f624acebda7242",`${v2} of ${v3}`,{v2,v3}) ?? `${v2} of ${v3}`)(on,items.length)}</em></span>
+          <div class="pf-feed-audience-actions">${mine.length&&!onlyMine?`<button type="button" data-feed-audience-action="mine">${escapeHtml(feedText('feed_audience_mine','Only my departments'))}</button>`:''}<button type="button" data-feed-audience-action="${on===items.length?'none':'all'}">${on===items.length?'Hide all':'Show all'}</button></div>
+        </div>
+        ${search?`<label class="pf-feed-audience-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-feed-audience-search value="${escapeHtml(state.audienceQuery)}" placeholder="${escapeHtml(feedText('feed_audience_find','Find a department'))}" aria-label="${escapeHtml(feedText('feed_audience_find','Find a department'))}"></label>`:''}
+        <div class="pf-shown-options pf-feed-audience-options">
+          ${items.map(item=>`<button type="button" class="${state.feedHidden.has(item.id)?'':'active'}" data-feed-audience="${escapeHtml(item.id)}" aria-pressed="${!state.feedHidden.has(item.id)}"${item.department&&query&&!item.label.toLowerCase().includes(query)?' hidden':''}><span class="pf-shown-check"><i class="fas fa-check"></i></span><i class="fas ${item.icon}"></i><span>${escapeHtml(item.label)}</span></button>`).join('')}
+        </div>
+      </section>`;
   }
   function feedPostFormatBarHtml(){
     return '<div data-feed-format-mount></div>';
@@ -4097,7 +4120,7 @@
         .pf-feed-camera-host>.fmc-shell{position:fixed;top:var(--pf-feed-camera-top,0px);left:0;right:0;bottom:0}
         .pf-feed-camera-host.fmc-host .pf-wrap>[data-photo-feed-dynamic]>.pf-scroll{padding-bottom:calc(76px + var(--fm-safe-bottom))}
         .pf-feed-camera-host:not(.pf-feed-camera-again)>.fmc-bar{animation:pfFeedBarIn .28s ease both}
-        .pf-feed-camera-host:is(:has(.pf-shown-menu),:has(.pf-feed-scope-menu),:has(.pf-overlay),:has(.pf-selectionbar))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
+        .pf-feed-camera-host:is(:has(.pf-shown-menu),:has(.pf-overlay),:has(.pf-selectionbar))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
       }
       .pf-assign{display:flex;flex-direction:column;gap:10px;min-height:100%;color:#101828;font-size:14px}
       .pf-assign-summary{display:flex;align-items:center;gap:11px;min-width:0}
@@ -4168,7 +4191,6 @@
         <div class="pf-toolbar" data-app-header>
           <div class="pf-title"><i class="fas ${String(escapeHtml(state.icon || 'fa-layer-group'))}"></i><div><strong>${String(escapeHtml(state.title || (globalThis.PlatformLanguage?.text("photos","m_3eea4dfd8e947d","Feed") ?? "Feed")))}</strong><span>${String(escapeHtml(state.subtitle || `${visibleCount} item${visibleCount === 1 ? '' : 's'} shown`))}</span></div></div>
           <div class="pf-tools">
-            ${feedScopeControlHtml()}
             ${state.density==='posts'&&state.canPost?'<button type="button" class="pf-action primary pf-create-post" data-feed-compose-open><i class="fas fa-pen-to-square"></i> Post</button>':''}
             ${state.density==='list'&&!mobile?`<div class="pf-list-controls"><span>Sort by</span><div class="pf-list-segment" role="group" aria-label="Sort feed by"><button type="button" data-feed-list-organize="time" aria-pressed="${state.listOrganize==='time'}" class="${state.listOrganize==='time'?'active':''}">Time</button><button type="button" data-feed-list-organize="project" aria-pressed="${state.listOrganize==='project'}" class="${state.listOrganize==='project'?'active':''}">Project</button></div></div>`:''}
             <div class="pf-density">
@@ -4181,7 +4203,7 @@
               ].filter(mode=>feedDeviceViews().includes(mode.id)).map((mode)=>mobile&&mode.id==='large'?{...mode,label:'Tiles'}:mode).map((mode) => `<button type="button" class="${state.density === mode.id ? 'active' : ''}" data-density="${mode.id}" aria-label="${mode.label}" aria-pressed="${state.density === mode.id}" data-fm-tooltip="${mode.label}"><i class="fas fa-${mode.icon}"></i></button>`).join(''))}
             </div>
             <div class="pf-shown-wrap">
-              <button type="button" class="pf-toolbar-action${String(state.shownMenuOpen || state.visibleActivity.size < DEFAULT_ACTIVITY_FILTERS.length ? ' active' : '')}" data-feed-shown aria-label="Filter" aria-expanded="${String(state.shownMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><span>Filter</span></button>
+              <button type="button" class="pf-toolbar-action${String(state.shownMenuOpen || feedFiltersNarrowed() ? ' active' : '')}" data-feed-shown aria-label="Filter" aria-expanded="${String(state.shownMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><span>Filter</span></button>
               ${String(shownMenuHtml())}
             </div>
             ${String(state.uploadLabel ? `<button type="button" class="pf-upload" data-photo-feed-upload aria-label="Upload photos"><i class="fas fa-arrow-up-from-bracket"></i> ${escapeHtml(state.uploadLabel)}</button>` : '')}
@@ -4199,31 +4221,28 @@
     if(!state.dismissHandlersBound){
       state.dismissHandlersBound=true;
       document.addEventListener('pointerdown',event=>{
-        if(state.scopeMenuOpen && !state.root?.querySelector('.pf-feed-scope-control')?.contains(event.target)){
-          state.scopeMenuOpen=false;
-          state.root?.querySelector('.pf-feed-scope-menu')?.remove();
-          const trigger=state.root?.querySelector('[data-feed-scope]');
-          trigger?.setAttribute('aria-expanded','false');
-          trigger?.querySelector('i')?.classList.replace('fa-chevron-up','fa-chevron-down');
-        }
         if(state.shownMenuOpen && !state.root?.querySelector('.pf-shown-wrap')?.contains(event.target)){
           state.shownMenuOpen=false;
           state.root?.querySelector('[data-feed-shown-menu]')?.remove();
           const trigger=state.root?.querySelector('[data-feed-shown]');
           trigger?.setAttribute('aria-expanded','false');
-          trigger?.classList.toggle('active',state.visibleActivity.size<DEFAULT_ACTIVITY_FILTERS.length);
+          trigger?.classList.toggle('active',feedFiltersNarrowed());
         }
       });
       document.addEventListener('keydown',event=>{
         if(event.key!=='Escape')return;
         if(state.composerPreviewIndex>=0){state.composerPreviewIndex=-1;render();return;}
-        if(state.scopeMenuOpen){state.scopeMenuOpen=false;state.root?.querySelector('.pf-feed-scope-menu')?.remove();const trigger=state.root?.querySelector('[data-feed-scope]');trigger?.setAttribute('aria-expanded','false');trigger?.querySelector('i')?.classList.replace('fa-chevron-up','fa-chevron-down');}
-        if(state.shownMenuOpen){state.shownMenuOpen=false;state.root?.querySelector('[data-feed-shown-menu]')?.remove();const trigger=state.root?.querySelector('[data-feed-shown]');trigger?.setAttribute('aria-expanded','false');trigger?.classList.toggle('active',state.visibleActivity.size<DEFAULT_ACTIVITY_FILTERS.length);}
+        if(state.shownMenuOpen){state.shownMenuOpen=false;state.root?.querySelector('[data-feed-shown-menu]')?.remove();const trigger=state.root?.querySelector('[data-feed-shown]');trigger?.setAttribute('aria-expanded','false');trigger?.classList.toggle('active',feedFiltersNarrowed());}
       });
     }
-    rootEl.querySelector('[data-feed-scope]')?.addEventListener('click',()=>{state.scopeMenuOpen=!state.scopeMenuOpen;render();if(state.scopeMenuOpen&&!feedIsMobile())rootEl.querySelector('[data-feed-scope-search]')?.focus();});
-    rootEl.querySelectorAll('[data-feed-scope-option]').forEach(button=>button.addEventListener('click',()=>{state.feedScope=button.dataset.feedScopeOption;state.scopeMenuOpen=false;state.visible=PAGE_SIZE;writeFeedPreferences();render();}));
-    rootEl.querySelector('[data-feed-scope-search]')?.addEventListener('input',event=>{const query=event.target.value.trim().toLowerCase();rootEl.querySelectorAll('.pf-feed-scope-departments [data-feed-scope-option]').forEach(button=>{button.hidden=!button.textContent.toLowerCase().includes(query);});});
+    const audienceChanged=()=>{state.visible=PAGE_SIZE;writeFeedHidden();render();};
+    rootEl.querySelectorAll('[data-feed-audience]').forEach(button=>button.addEventListener('click',()=>{const id=button.dataset.feedAudience;if(state.feedHidden.has(id))state.feedHidden.delete(id);else state.feedHidden.add(id);audienceChanged();}));
+    rootEl.querySelectorAll('[data-feed-audience-action]').forEach(button=>button.addEventListener('click',()=>{
+      const action=button.dataset.feedAudienceAction,ids=['company',...state.departments.map(department=>department.id)];
+      state.feedHidden=new Set(action==='none'?ids:action==='mine'?ids.filter(id=>!state.memberDepartmentIds.includes(id)):[]);
+      audienceChanged();
+    }));
+    rootEl.querySelector('[data-feed-audience-search]')?.addEventListener('input',event=>{state.audienceQuery=event.target.value;const query=event.target.value.trim().toLowerCase();rootEl.querySelectorAll('[data-feed-audience]').forEach(button=>{if(button.dataset.feedAudience!=='company')button.hidden=!!query&&!button.textContent.toLowerCase().includes(query);});});
     rootEl.querySelectorAll('[data-feed-list-organize]').forEach(button=>button.addEventListener('click',()=>{state.listOrganize=button.dataset.feedListOrganize==='project'?'project':'time';writeFeedPreferences();render();}));
     rootEl.querySelector('.pf-create-post[data-feed-compose-open]')?.addEventListener('click',()=>{state.composerOpen=true;render();rootEl.querySelector('[data-feed-compose-text]')?.focus();});
     rootEl.querySelectorAll('[data-feed-compose-close]').forEach(button=>button.addEventListener('click',()=>{if(!state.composerBusy){state.composerOpen=false;render();}}));
@@ -4347,6 +4366,8 @@
     // Reset shows every kind of activity again (the default) and keeps the sheet open.
     rootEl.querySelector('[data-feed-shown-reset]')?.addEventListener('click', () => {
       state.visibleActivity = new Set(DEFAULT_ACTIVITY_FILTERS);
+      state.feedHidden = new Set();
+      writeFeedHidden();
       state.visible = PAGE_SIZE;
       writeFeedPreferences();
       render();
