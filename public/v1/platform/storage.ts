@@ -53,7 +53,7 @@ import { env } from "../src/config/env.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { isSpacesArtifactStorageEnabled } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
-import { mediaQuality, mediaVariantEntry } from "./media_variants.js";
+import { mediaNeedsVideoPoster, mediaQuality, mediaVariantEntry, VIDEO_POSTER_SIZES } from "./media_variants.js";
 
 export type JsonObject = Record<string, unknown>;
 export type PlatformCollection = "forms" | "form_submissions" | "form_activity" | "organization_feed_settings" | "organization_departments" | "communication_payloads" | "materials_calculus_ledgers" | "document_tags" | "resource_custom_fields" | "organization_custom_fields" | "notification_devices" | "publication_executions" | "project_datasets" | "project_dataset_revisions" | "document_modules" | "document_module_versions" | "document_module_instances" | "document_module_executions" | "publication_bindings" | "publication_snapshots" | "users" | "projects" | "customers" | "branch" | "notifications" | "attention_banners" | "action_items" | "activity" | "customer_portals" | "public_links" | "calendar_events" | "onboarding_events" | "proposals" | "proposal_snapshots" | "proposal_events" | "material_resource_types" | "material_suppliers" | "labor_pay_sheets" | "labor_commitments" | "labor_completions" | "project_closeouts" | "labor_delivery_settings" | "assignee_units" | "assignee_scheduling_settings" | "assignee_capabilities" | "material_supplier_locations" | "material_lists" | "material_list_versions" | "material_orders" | "material_deliveries" | "material_events" | "material_purchase_order_sequences" | "appointment_bookings" | "recurrence_series" | "recurrence_occurrences" | "payment_schedules" | "payment_obligations" | "payment_transactions" | "payment_allocations" | "payment_intents" | "payment_payables" | "payment_disbursements" | "payment_ledger_events" | "payment_events" | "payment_expense_items" | "payment_expense_overrides" | "payment_receipts" | "payment_invoices" | "payment_merchant_config" | "payment_provider_events" | "payment_provider_mock" | "payment_payouts" | "payment_disputes" | "payment_saved_methods" | "payment_autopay" | "payment_checkouts" | "feedback_requests" | "document_templates" | "document_template_versions" | "documents" | "document_snapshots" | "document_events" | "document_themes" | "document_theme_versions" | "document_workflows" | "document_workflow_versions" | "document_folders" | "document_folder_items" | "document_folder_item_versions" | "contact_imports" | "websites" | "website_pages" | "website_page_versions" | "website_events" | "domain_quotes" | "domain_registrations" | "domain_events" | "domain_checkouts" | "project_document_markup";
@@ -1610,6 +1610,47 @@ export async function setMediaPinned(orgId: string, mediaId: string, pinned: boo
       updated_at: now
     };
   });
+}
+
+/**
+ * GP-262: a video's thumbnails, rendered from a still of its first frame that a browser captured (the server has
+ * no video decoder). Added once: a video that already has thumbnails keeps them. Returns the record and whether
+ * thumbnails were added.
+ */
+export async function saveMediaVideoPoster(orgId: string, mediaId: string, imageBytes: Buffer) {
+  const normalizedOrgId = sanitizeId(orgId, "organization_id");
+  const normalizedMediaId = sanitizeId(mediaId, "media_id");
+  const current = await readMediaMetadata(normalizedOrgId, normalizedMediaId);
+  if (!mediaNeedsVideoPoster(current)) return { media: current, created: false };
+  const sharp = (await import("sharp")).default;
+  const spaces = isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled();
+  const added: Record<string, JsonObject> = {};
+  for (const size of VIDEO_POSTER_SIZES) {
+    const rendered = await sharp(imageBytes, { failOn: "none" })
+      .rotate()
+      .resize({ width: size, height: size, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 78 })
+      .toBuffer({ resolveWithObject: true });
+    const fileName = `thumb_${size}.webp`;
+    const relative = `renditions/${fileName}`;
+    if (spaces) await (await postgresStorage()).writeMediaObject(normalizedOrgId, normalizedMediaId, relative, rendered.data, "image/webp");
+    else {
+      await mkdir(path.join(mediaDir(normalizedOrgId, normalizedMediaId), "renditions"), { recursive: true });
+      await writeFile(path.join(mediaDir(normalizedOrgId, normalizedMediaId), relative), rendered.data);
+    }
+    added[`thumb_${size}`] = { path: relative, content_type: "image/webp", file_name: fileName, size_bytes: rendered.data.length, width: rendered.info.width ?? null, height: rendered.info.height ?? null };
+  }
+  const media = await mutateMediaMetadata(normalizedOrgId, normalizedMediaId, (latest) => {
+    if (!mediaNeedsVideoPoster(latest)) return latest;
+    const variants = { ...asObject(latest.variants), ...added };
+    return {
+      ...latest,
+      variants,
+      renditions: Object.entries(variants).filter(([key]) => key !== "original").map(([variant, value]) => ({ variant, ...asObject(value) })),
+      poster: { source: "first_frame", created_at: nowIso() }
+    };
+  });
+  return { media, created: true };
 }
 
 /** Moves a media item to another owner of the same type, as a contact or project merge does. */

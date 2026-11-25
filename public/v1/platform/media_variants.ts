@@ -40,6 +40,30 @@ export function mediaVariantEntry(metadataValue: unknown, variant: string): Json
   return {};
 }
 
+/** GP-262: thumbnail sizes rendered from a video's poster (a still of its first frame). */
+export const VIDEO_POSTER_SIZES = [160, 320, 640];
+
+/**
+ * Whether a video still needs its poster: it is a video and has no thumbnail.
+ * The server cannot decode video, so the browser captures the first frame and
+ * sends it (PUT /media/:id/poster); a thumbnail is added once and never
+ * rewritten, because its URL is kept for a year (mediaFileCaching).
+ */
+export function mediaNeedsVideoPoster(metadataValue: unknown) {
+  const metadata = asObject(metadataValue);
+  const contentType = String(asObject(asObject(metadata.variants).original).content_type || metadata.content_type || "").toLowerCase();
+  if (!(contentType.startsWith("video/") || String(metadata.kind || "") === "video")) return false;
+  return !Object.keys(asObject(metadata.variants)).some((name) => /^thumb_\d+$/.test(name));
+}
+
+/** The still a browser sent as a video's poster: a JPEG, PNG or WebP data URL, at most 2 MB. Null otherwise. */
+export function videoPosterBytes(value: unknown) {
+  const match = String(value ?? "").match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) return null;
+  const bytes = Buffer.from(match[2]!, "base64");
+  return bytes.length && bytes.length <= 2 * 1024 * 1024 ? bytes : null;
+}
+
 const KEEP_FOREVER = "private, max-age=31536000, immutable";
 const REVALIDATE = "private, no-cache";
 

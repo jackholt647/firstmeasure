@@ -70,3 +70,34 @@ test("a photo uploaded with quality 0.88 gets its display rendition at 88", asyn
   const lowest = await upload(35);
   assert.ok(asFraction.variants.display_2400.size_bytes > lowest.variants.display_2400.size_bytes, "and not the lowest quality's file");
 });
+
+// GP-262: the server cannot decode video, so a video got no thumbnail and every tile showed the browser's default
+// <video> poster (a huge play icon on Android). The browser now sends a still of the first frame once.
+test("a video gets its thumbnails once, from the first-frame still the browser sends", async () => {
+  const { mediaNeedsVideoPoster, videoPosterBytes } = await import("../platform/media_variants.js");
+  const sharp = (await import("sharp")).default;
+  const video = await storage.storeMediaUpload(org, {
+    ownerType: "organization", ownerId: org, slot: "photos", fileName: "walk.mp4", contentType: "video/mp4", bytes: Buffer.from("not really a video")
+  }) as any;
+  assert.equal(mediaNeedsVideoPoster(video), true);
+  assert.equal(mediaNeedsVideoPoster({ content_type: "image/jpeg", variants: { original: { content_type: "image/jpeg" } } }), false, "only videos");
+
+  assert.equal(videoPosterBytes("data:text/html;base64,PGh0bWw+"), null, "only images");
+  assert.equal(videoPosterBytes("https://example.com/a.jpg"), null);
+  const still = await sharp({ create: { width: 1280, height: 720, channels: 3, background: { r: 40, g: 90, b: 160 } } }).jpeg().toBuffer();
+  const bytes = videoPosterBytes(`data:image/jpeg;base64,${still.toString("base64")}`);
+  assert.ok(bytes);
+
+  const first = await storage.saveMediaVideoPoster(org, video.id, bytes!) as any;
+  assert.equal(first.created, true);
+  assert.deepEqual(Object.keys(first.media.variants).filter((name) => name.startsWith("thumb_")).sort(), ["thumb_160", "thumb_320", "thumb_640"]);
+  assert.equal(first.media.variants.thumb_320.content_type, "image/webp");
+  assert.equal(first.media.variants.thumb_640.width, 640);
+  assert.equal(first.media.variants.thumb_640.height, 360);
+  const file = await storage.readMediaFile(org, video.id, "thumb_320");
+  assert.equal((await sharp(file.bytes).metadata()).width, 320);
+
+  const again = await storage.saveMediaVideoPoster(org, video.id, bytes!) as any;
+  assert.equal(again.created, false, "a thumbnail is never rewritten: its URL is kept for a year");
+  assert.equal(again.media.variants.thumb_320.size_bytes, first.media.variants.thumb_320.size_bytes);
+});
