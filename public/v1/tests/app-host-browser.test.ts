@@ -225,3 +225,36 @@ test("the kit's documents name everything the kit gives an app", async () => {
   assert.deepEqual(fmNamed, [], "sdk.md names only calls the kit has");
   await page.close();
 });
+
+test("apps are added to the portal even when the portal was not ready when the host loaded", async () => {
+  // Found on dev: the host script runs before the portal knows its organization. That first look returned before
+  // asking for anything and left its finished run in the slot, so every later look returned it too and a published
+  // app never reached the apps menu. The portal says when it is ready; the host must look again then.
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  let asked = 0;
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/libraries/")) return route.fulfill({ contentType: "application/javascript", body: await publicFile(url.pathname.slice(1)) });
+    if (url.pathname.endsWith("/runtime/apps")) {
+      asked += 1;
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, apps: [{ id: APP, title: "Punch list", icon: "fa-list-check", color: "#123456", version: 1, kit: "1", channel: "published",
+        surfaces: [{ kind: "portal_tab", id: `custom.${APP}.tab`, title: "Punch list", icon: "fa-list-check", visible: { desktop: true, mobile: true }, layout: {} }] }] }) });
+    }
+    if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><meta charset="utf-8"><title>Portal</title></head><body><script>
+      window.registered = [];
+      window.PlatformAPI = { baseUrl: () => location.origin + "/v1/platform", request: async (url) => (await fetch(url)).json() };
+      window.FirstMateEmbeddableApps = { registerManifest: () => {}, registerApp: (definition) => window.registered.push(definition.id), unregisterApp: () => {}, appVisibleHere: () => true };
+    </script><script src="/libraries/app-host/app-host.js"></script></body></html>` });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://host.test/");
+  await page.waitForFunction(() => !!(window as any).FirstMateAppHost);
+  await page.evaluate(() => (window as any).FirstMateAppHost.registerApps());
+  assert.equal(asked, 0, "with no organization yet there is nothing to ask for");
+  // The portal finishes starting, and says so.
+  await page.evaluate(`window.__APP = { orgId: "${ORG}" }; window.dispatchEvent(new CustomEvent("fm:capabilities:updated"));`);
+  await page.waitForFunction(() => (window as any).registered.length === 1, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => (window as any).registered), [`custom.${APP}.tab`]);
+  assert.equal(asked, 1);
+  await page.close();
+});
