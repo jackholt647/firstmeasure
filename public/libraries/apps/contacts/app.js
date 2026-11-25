@@ -465,6 +465,12 @@
     `;
   }
 
+  // GP-256: the list's own Phone column; a phone opens the FirstMate phone like everywhere else.
+  function listPhone(contact = {}){
+    if (!contact.phone) return '<span class="ct-list-none">—</span>';
+    return `<a href="tel:${escapeHtml(phoneDigits(contact.phone))}"${callAttributes(contact)}>${escapeHtml(contact.phone)}</a>`;
+  }
+
   function renderListRow(contact){
     const projects = contact.projects.slice(0, 3);
     const more = Math.max(0, contact.projects.length - projects.length);
@@ -474,12 +480,14 @@
           ${contactAvatar(contact)}
           <span>
             <strong>${escapeHtml(contact.name)}</strong>
-            <small>${contactLine(contact)}</small>
+            <small class="ct-list-line">${contactLine(contact)}</small>
             ${tagChips(contact, 3)}${sharingView()?.badge(contact,contact.id) || ''}
             ${mobileRowMeta(contact)}
           </span>
         </button>
         ${mobileQuickActions(contact)}
+        <div class="ct-list-phone">${listPhone(contact)}</div>
+        <div class="ct-list-email">${contact.email ? `<a href="mailto:${escapeHtml(contact.email)}" title="${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a>` : '<span class="ct-list-none">—</span>'}</div>
         <div class="ct-list-projects">
           ${projects.map((project) => `
             <button type="button" class="ct-chip" data-ct-project="${escapeHtml(project.id)}">
@@ -487,10 +495,8 @@
               <small>${escapeHtml(project.address || project.stage)}</small>
             </button>
           `).join('')}
-          ${more ? `<span class="ct-chip-more">${((v0) => globalThis.PlatformLanguage?.htmlText("contacts","m_bdd2018a2c9640",`... ${v0} more`,{v0}) ?? `... ${v0} more`)(escapeHtml(String(more)))}</span>` : ''}
+          ${more ? `<span class="ct-chip-more">${((v0) => globalThis.PlatformLanguage?.htmlText("contacts","m_1d44c767357f4a",`+${v0} more`,{v0}) ?? `+${v0} more`)(escapeHtml(String(more)))}</span>` : ''}
         </div>
-        <div class="ct-list-count">${contact._shared?'—':escapeHtml(String(contact.projectCount))}</div>
-        <div class="ct-list-date">${escapeHtml(contact.latestDateLabel)}</div>
       </div>
     `;
   }
@@ -515,7 +521,7 @@
       ? `
         <div class="ct-table">
           <div class="ct-table-head">
-            <span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_46c8aea84388c3","Contact") ?? "Contact")}</span><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_19156e80fc8a6e","Projects") ?? "Projects")}</span><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_0e8e453211814c","Count") ?? "Count")}</span><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_125610f2e7ebc8","Latest") ?? "Latest")}</span>
+            <span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_46c8aea84388c3","Contact") ?? "Contact")}</span><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_ed04c65845180f","Phone") ?? "Phone")}</span><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_5d2b9327181e33","Email") ?? "Email")}</span><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_19156e80fc8a6e","Projects") ?? "Projects")}</span>
           </div>
           ${String(contacts.map(renderListRow).join(''))}
         </div>
@@ -916,24 +922,30 @@
       .ct-more small{font-size:10px;font-weight:850;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ct-chip-more{font-size:12px;font-weight:900;color:#667085;padding:2px 4px}
       .ct-tags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
-      .ct-tag{display:inline-flex;align-items:center;border:1px solid #e4e7ec;border-radius:999px;background:#f8fafc;color:#475467;font-size:10px;font-weight:900;padding:2px 8px;line-height:1.4;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ct-tag i{margin-right:4px;font-size:9px}.ct-tag-supplier{border-color:#f2ca72;background:#fff7e0;color:#7a4b00}
-.ct-tools .ct-type-filter{height:38px;border-radius:10px;padding:0 12px;font-size:12px;font-weight:900;max-width:220px}
+      .ct-tag{display:inline-flex;align-items:center;gap:4px;border:1px solid #e4e7ec;border-radius:999px;background:#f8fafc;color:#475467;font-size:10px;font-weight:900;padding:2px 8px;line-height:1.4;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .ct-tag i{font-size:9px;flex:0 0 auto}
+      .ct-tag-supplier{border-color:#f2ca72;background:#fff7e0;color:#7a4b00}
+      .ct-tools .ct-type-filter{height:38px;border-radius:10px;padding:0 12px;font-size:12px;font-weight:900;max-width:220px}
       .ct-tag-more{color:#98a2b3}
       .ct-table{min-width:860px;border:1px solid #eaecf0;border-radius:13px;background:#fff;padding:8px;display:grid;gap:4px}
-      .ct-table-head,.ct-table-row{display:grid;grid-template-columns:minmax(250px,1.15fr) minmax(360px,1.8fr) 78px 118px;gap:12px;align-items:center}
+      .ct-table-head,.ct-table-row{display:grid;grid-template-columns:minmax(220px,1.2fr) minmax(130px,.6fr) minmax(170px,.9fr) minmax(240px,1.5fr);gap:12px;align-items:center}
       .ct-table-head{position:sticky;top:0;z-index:1;background:#f9fafb;border-radius:8px;padding:12px 14px;margin-bottom:4px;color:#667085;font-size:12px;font-weight:900}
       .ct-table-row{padding:14px;border-radius:8px;background:#f8fafc}
       .ct-table-row:hover{background:#eef2f6}
       .ct-table-row:last-child{border-bottom:0}
       .ct-list-contact{appearance:none;border:0;background:transparent;padding:0;display:flex;align-items:center;gap:10px;text-align:left;min-width:0;cursor:pointer}
-      .ct-list-contact span{display:grid;gap:3px;min-width:0}
+      .ct-list-contact>span{display:grid;justify-items:start;gap:3px;min-width:0}
+      .ct-list-contact>span>:is(strong,small){max-width:100%}
       .ct-list-contact strong{font-size:16px;font-weight:1000;color:#101828;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ct-list-contact small a{color:#475467;text-decoration:none}.ct-list-contact small a:hover{text-decoration:underline}
       .ct-list-contact small{font-size:13px;font-weight:800;color:#667085;display:flex;gap:7px;min-width:0;overflow:hidden}
       .ct-list-projects{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
       .ct-chip{appearance:none;border:1px solid #eef2f7;border-radius:8px;background:#f8fafc;padding:6px 8px;display:grid;gap:1px;min-width:0;max-width:190px;text-align:left;cursor:pointer}
-      .ct-list-count,.ct-list-date{font-size:12px;font-weight:900;color:#475467}
+      .ct-list-projects .ct-chip{flex:0 1 auto;min-width:64px}.ct-list-projects .ct-chip-more{flex:0 0 auto;white-space:nowrap}
+      .ct-list-phone,.ct-list-email{min-width:0;font-size:13px;font-weight:800;color:#475467;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .ct-list-phone a,.ct-list-email a{color:#344054;text-decoration:none}.ct-list-phone a:hover,.ct-list-email a:hover{text-decoration:underline}
+      .ct-list-none{color:#98a2b3}
+      @media(min-width:961px){.ct-list-contact .ct-list-line{display:none}}
       .ct-state{height:100%;min-height:280px;display:grid;place-items:center;align-content:center;gap:10px;color:#667085;font-size:13px;font-weight:900;text-align:center}
       .ct-state i{font-size:22px;color:#98a2b3}
       .ct-state.error{color:#b42318}
@@ -954,6 +966,7 @@
         .ct-table-head{display:none}
         .ct-table-row{grid-template-columns:1fr auto;gap:12px}
         .ct-list-contact,.ct-list-projects{grid-column:1/-1}
+        .ct-list-phone,.ct-list-email{display:none}
         .ct-list-projects{flex-wrap:wrap}
       }
       .ct-shell :is(.ct-mobile-count,.ct-row-quick,.ct-row-meta,.ct-sheet-head){display:none}
@@ -1001,7 +1014,6 @@
         .ct-shell .ct-list-projects:empty{display:none}
         .ct-shell .ct-list-projects::-webkit-scrollbar{display:none}
         .ct-shell .ct-chip{flex:0 0 auto;max-width:72%;scroll-snap-align:start;padding:7px 10px;border-radius:10px}
-        .ct-shell .ct-list-count,.ct-shell .ct-list-date{display:none}
         .ct-shell .ct-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
         .ct-shell .ct-card{position:relative;min-height:224px;padding:16px 10px 12px;gap:10px;border-radius:16px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .14s ease;animation:ctRiseIn .32s cubic-bezier(.2,.8,.2,1) both}
         .ct-shell .ct-card-head{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;text-align:center}
@@ -1044,13 +1056,36 @@
     }
   }
 
+  /**
+   * GP-256: a tour step that points at the type filter's menu shows it open, so "Untick to hide" is about what is on
+   * screen. The menu opened here goes away on the next step or when the tour ends; one the person opened is left alone.
+   */
+  function onGuideStep(event){
+    const wants = (event.detail?.targets || []).some((selector) => String(selector).includes('data-contact-type-menu'));
+    if (!wants) {
+      if (state.typeMenuForGuide) { state.typeMenuForGuide = false; ContactTypes()?.close(); }
+      return;
+    }
+    const button = state.root?.querySelector('[data-contact-type-filter]');
+    if (!button?.isConnected || !button.getClientRects().length || document.querySelector('[data-contact-type-menu]')) return;
+    button.click();
+    const menu = document.querySelector('[data-contact-type-menu]');
+    if (!menu) return;
+    state.typeMenuForGuide = true;
+    // Under the tour's card (z 2147483400) and over its scrim, so the card is never covered by the menu.
+    menu.style.zIndex = '2147483350';
+  }
+
   function mount(root){
     state.root = root;
     injectCss();
     render();
     loadData().catch(() => null);
+    window.addEventListener('fm:guides:step', onGuideStep);
     return {
       destroy(){
+        window.removeEventListener('fm:guides:step', onGuideStep);
+        if (state.typeMenuForGuide) { state.typeMenuForGuide = false; ContactTypes()?.close(); }
         if (state.settingsHandle?.destroy) state.settingsHandle.destroy();
         state.settingsHandle = null;
         closeSheet();
