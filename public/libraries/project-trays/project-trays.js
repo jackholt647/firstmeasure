@@ -388,12 +388,17 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       const allowed = definitions().map(item=>[item.id,clean(item.title?.(project)) || item.label,item.icon,clean(item.state?.(project))]);
       if (selected && !allowed.some(([key]) => key === selected)) close();
       const focused = tabs.contains(document.activeElement) ? document.activeElement.dataset.tray : '';
-      tabs.innerHTML = allowed.map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`).join('');
+      const buttons = allowed.map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
+      // GP-259: on a phone the bar has the camera in its middle, a round button in the organization's colour.
+      if (cameraAvailable()) {const words=globalThis.PlatformLanguage?.text?.('photos','tray_camera','Take photos') ?? 'Take photos';buttons.splice(Math.floor(buttons.length/2),0,`<button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="${esc(words)}" title="${esc(words)}"><i class="fas fa-camera" aria-hidden="true"></i></button>`);}
+      tabs.innerHTML = buttons.join('');
       if (focused) tabs.querySelector(`[data-tray="${focused}"]`)?.focus({preventScroll:true});
     }
     // A phone (the window manager's data-window-mobile, else a 760px top-window query) has no
     // header room for the trays: the same buttons, from the same list, become a footer bar
     // along the bottom of the window, under the app, and trays open above it.
+    // The project's camera (GP-259): options.camera = {available(), open()}; the CSS shows it only in the phone footer bar.
+    const cameraAvailable=()=>{try{return typeof options.camera?.open==='function' && options.camera.available?.()!==false;}catch(_){return false;}};
     const trayPhone=()=>{const flag=header.dataset.windowMobile;if(flag)return flag==='true';try{return root.top.matchMedia('(max-width: 760px)').matches;}catch(_){return root.matchMedia('(max-width: 760px)').matches;}};
     function syncPlacement() {
       if (disposed) return;
@@ -464,7 +469,15 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
 .fm-project-tray-tabs[data-placement=footer]>button[aria-selected=true]>i{background:rgba(var(--primary-rgb,23,92,211),.13)}
 .fm-project-tray-tabs[data-placement=footer]>button:focus-visible{outline:none}.fm-project-tray-tabs[data-placement=footer]>button:focus-visible>i{outline:2px solid var(--primary,#175cd3);outline-offset:1px}
 .fm-project-tray-tabs[data-placement=footer][data-agent-compact=true]>button[data-tray=agent][aria-selected=true]>i{color:var(--on-primary,#fff);background:linear-gradient(135deg,var(--primary,#175cd3),var(--secondary,var(--primary,#175cd3)));box-shadow:0 0 0 3px rgba(var(--primary-rgb,23,92,211),.16),0 3px 12px rgba(var(--primary-rgb,23,92,211),.38);animation:fmAgentGlow 2.6s ease-in-out infinite}
-.fm-project-content[data-phone=true]:has(+.fm-project-tray-tabs[data-placement=footer]:not(:empty)){--fm-safe-bottom:0px}
+.fm-project-content[data-phone=true]:has(+.fm-project-tray-tabs[data-placement=footer]:not(:empty):not([data-camera=true])){--fm-safe-bottom:0px}
+.fm-project-tray-tabs[data-placement=footer]{transition:margin-bottom .32s cubic-bezier(.2,.8,.2,1),transform .32s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
+.fm-project-tray-tabs[data-placement=footer][data-camera=true]{margin-bottom:calc(-53px - env(safe-area-inset-bottom,0px));transform:translateY(100%);opacity:0;pointer-events:none}
+.fm-project-tray-tabs:not([data-placement=footer])>.fm-project-tray-camera{display:none}
+.fm-project-tray-tabs[data-placement=footer]>.fm-project-tray-camera{position:relative;flex:0 0 auto;align-self:center;width:58px;height:58px;margin:-14px 4px 0;padding:0;border:4px solid #fff;border-radius:50%;background:var(--primary,#175cd3);color:var(--on-primary,#fff);display:grid;place-items:center;font-size:21px;cursor:pointer;box-shadow:0 6px 16px rgba(var(--primary-rgb,23,92,211),.38),0 1px 3px #10182833;-webkit-tap-highlight-color:transparent;transition:transform .14s ease,box-shadow .2s ease}
+.fm-project-tray-tabs[data-placement=footer]>.fm-project-tray-camera:active,.fm-project-tray-camera.fm-tray-camera-pressed{transform:scale(.9);box-shadow:0 2px 8px rgba(var(--primary-rgb,23,92,211),.3)}
+.fm-project-tray-camera.fm-tray-camera-pressed::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:3px solid var(--primary,#175cd3);animation:fmTrayCameraRing .32s ease-out forwards;pointer-events:none}
+@keyframes fmTrayCameraRing{from{opacity:.7;transform:scale(1)}to{opacity:0;transform:scale(1.45)}}
+.fm-project-tray-tabs[data-placement=footer]>.fm-project-tray-camera:focus-visible{outline:3px solid var(--primary,#175cd3);outline-offset:2px}
 .fm-project-content[data-tray-mode=sheet]{grid-template-columns:minmax(0,1fr) 0px!important}
 .fm-project-content[data-tray-mode=sheet]>.fm-project-tray-scrim{display:block;position:absolute;inset:0;z-index:71;background:rgba(16,24,40,.3);opacity:0;pointer-events:none;transition:opacity .3s ease}
 .fm-project-content[data-tray-mode=sheet][data-tray-open=true]>.fm-project-tray-scrim{opacity:1;pointer-events:auto}
@@ -478,7 +491,7 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
 .fm-project-content[data-tray-mode=sheet]>.fm-project-tray>header{padding:0 10px 8px 16px;touch-action:none;cursor:grab}
 .fm-project-content[data-tray-mode=sheet]>.fm-project-tray>header strong{font-size:15px;color:#101828}
 .fm-project-content[data-tray-mode=sheet] .fm-project-tray-close{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:10px;background:#f2f4f7;font-size:15px}
-@media(prefers-reduced-motion:reduce){.fm-project-content.fm-project-content[data-tray-mode=sheet]>.fm-project-tray,.fm-project-tray-scrim{transition:none!important}.fm-project-tray-tabs[data-placement=footer]>button>i{animation:none!important;transition:none}}
+@media(prefers-reduced-motion:reduce){.fm-project-tray-tabs[data-placement=footer],.fm-project-tray-camera{transition:none!important}.fm-project-tray-camera::after{animation:none!important}.fm-project-content.fm-project-content[data-tray-mode=sheet]>.fm-project-tray,.fm-project-tray-scrim{transition:none!important}.fm-project-tray-tabs[data-placement=footer]>button>i{animation:none!important;transition:none}}
 .fm-project-content[data-keyboard=true]>.fm-project-tray:not([data-pin-only=true]){bottom:var(--fm-keyboard-lift,0px)!important;max-height:calc(100% - 12px - var(--fm-keyboard-lift,0px))!important}`;
     document.head.append(phoneStyle);
     // Typing in an open tray on a phone: the keyboard covers the window and only the tray (a sheet or the agent bar)
@@ -617,7 +630,14 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
       }
       renderTabs();
     }
-    tabs.onclick = event => {const button = event.target.closest('[data-tray]'); if (button) {interactionVersion++;open(button.dataset.tray);}};
+    tabs.onclick = event => {
+      const camera = event.target.closest('[data-tray-camera]');
+      if (camera) {interactionVersion++; if (selected) close(); camera.classList.add('fm-tray-camera-pressed'); setTimeout(()=>camera.classList.remove('fm-tray-camera-pressed'),320); void Promise.resolve().then(()=>options.camera.open()).catch(error=>console.warn('Project camera did not open',error)); return;}
+      const button = event.target.closest('[data-tray]'); if (button) {interactionVersion++;open(button.dataset.tray);}
+    };
+    // While the camera is open its own bar takes this bar's place (GP-259).
+    const cameraChanged = event => {const open=!!event.detail?.open; if (open && selected) close(); if (open) tabs.dataset.camera='true'; else delete tabs.dataset.camera; content.dataset.camera=String(open);};
+    root.addEventListener('fm:project-camera',cameraChanged);
     tray.querySelector('.fm-project-tray-close').onclick = () => {interactionVersion++;const key = selected; close(); tabs.querySelector(`[data-tray="${key}"]`)?.focus();};
     tray.onkeydown = event => {if (event.key === 'Escape') {event.stopPropagation(); interactionVersion++;close();}};
     const contextChanged = () => handles.get('agent')?.setWorkspaceContext?.();
@@ -627,7 +647,7 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
     const selectRequested = event => {const key = clean(event.detail?.key); if (key && available().includes(key) && selected !== key) {interactionVersion++; void open(key);}};
     root.addEventListener('fm:project-trays:updated',changed); root.addEventListener('fm:project-trays:tabs',renderTabs); root.addEventListener('fm:project-trays:select',selectRequested); root.addEventListener('fm:capabilities:updated',changed); root.addEventListener('fm:project-notes:refreshed',activityChanged); root.addEventListener('fm:projects:refresh',activityChanged);
     update();
-    return {requestClose,update,close,open,available,interactionVersion:()=>interactionVersion,select(key){if(key===null){close();return;}if(!available().includes(key))throw Error('Unavailable project tray: '+key);update();return selected===key?Promise.resolve():open(key);},destroy() {disposed = true;agentCleanup();root.removeEventListener('fm:route-state:updated',contextChanged);root.removeEventListener('fm:project-window:placement',contextChanged);closeMenu?.remove();pinStyle.remove();clearTimeout(activityTimer);handles.forEach(handle => handle.destroy?.());root.removeEventListener('fm:project-trays:updated',changed); root.removeEventListener('fm:project-trays:tabs',renderTabs); root.removeEventListener('fm:project-trays:select',selectRequested); root.removeEventListener('fm:capabilities:updated',changed);root.removeEventListener('fm:project-notes:refreshed',activityChanged);root.removeEventListener('fm:projects:refresh',activityChanged);content.before(preview);content.remove();tabs.remove();tabsAnchor.remove();style.remove();}};
+    return {requestClose,update,close,open,available,interactionVersion:()=>interactionVersion,select(key){if(key===null){close();return;}if(!available().includes(key))throw Error('Unavailable project tray: '+key);update();return selected===key?Promise.resolve():open(key);},destroy() {disposed = true;agentCleanup();root.removeEventListener('fm:project-camera',cameraChanged);root.removeEventListener('fm:route-state:updated',contextChanged);root.removeEventListener('fm:project-window:placement',contextChanged);closeMenu?.remove();pinStyle.remove();clearTimeout(activityTimer);handles.forEach(handle => handle.destroy?.());root.removeEventListener('fm:project-trays:updated',changed); root.removeEventListener('fm:project-trays:tabs',renderTabs); root.removeEventListener('fm:project-trays:select',selectRequested); root.removeEventListener('fm:capabilities:updated',changed);root.removeEventListener('fm:project-notes:refreshed',activityChanged);root.removeEventListener('fm:projects:refresh',activityChanged);content.before(preview);content.remove();tabs.remove();tabsAnchor.remove();style.remove();}};
   }
   root.FirstMateProjectTrays = {mount,definitions,register,mountWidget,registerWidgets};
   root.FirstMateAgentBar = {css:agentBarCss,create:createAgentBar};
