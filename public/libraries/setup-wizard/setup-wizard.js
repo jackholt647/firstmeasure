@@ -7,9 +7,10 @@
  * config:
  *   id            string   Stable identifier; used for route sources and the modal id.
  *   workflowKey   string   Value written to the `workflow` route key while open.
- *   title         string   Head title (bold line).
- *   subtitle      string|fn(ctx) Head subtitle line (per-step copy allowed).
- *   icon          string   FontAwesome class for the head icon (e.g. 'fa-globe').
+ *   title         string   The dialog's accessible name. The head shows the step on screen as a pill top
+ *                 left and an X top right (GP-223); the old title line, subtitle and underline are gone.
+ *   subtitle      ignored (GP-223: the step's own pane says what it is about).
+ *   icon          string   FontAwesome class for the icon in the step pill (e.g. 'fa-globe').
  *   steps         array|fn(ctx) -> [{ id, label, optional?,
  *                     render(container, ctx),                 required
  *                     renderFooter?(container, ctx),          replaces default Back/Continue
@@ -69,12 +70,14 @@
       .fm-wizard-backdrop{position:fixed;inset:0;z-index:2147483300;display:flex;align-items:stretch;justify-content:center;background:rgba(15,23,42,.46);backdrop-filter:blur(5px);padding:14px}
       .fm-wizard{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);width:min(1180px,100%);overflow:hidden;border:1px solid rgba(15,23,42,.12);border-radius:18px;background:#fff;box-shadow:0 28px 90px rgba(15,23,42,.3);color:#101828}
       .fm-wizard *{box-sizing:border-box}
-      .fm-wizard-head{height:66px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:3px solid var(--primary-readable,var(--primary,#d93025));padding:0 18px}
-      .fm-wizard-title{display:flex;align-items:center;gap:11px;min-width:0}.fm-wizard-title>div{min-width:0}
-      .fm-wizard-title-icon{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
-      .fm-wizard-title strong{display:block;color:#101828;font-size:17px;font-weight:1000}
-      .fm-wizard-subtitle{display:block;margin-top:3px;overflow:hidden;color:#667085;font-size:11px;font-weight:900;text-overflow:ellipsis;white-space:nowrap}
-      .fm-wizard-close{display:grid;place-items:center;width:38px;height:38px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#344054;cursor:pointer}
+      /* The head is the step as a pill top left and an X top right, like a guided setup's sheet (GP-223). */
+      .fm-wizard-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:12px 12px 8px 20px}
+      .fm-wizard-badge{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.08);padding:5px 11px;color:var(--primary,#d93025);font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
+      .fm-wizard-badge span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+      .fm-wizard-close{display:inline-grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.9);color:#475467;cursor:pointer;transition:background .15s,color .15s}
+      .fm-wizard-close:hover{background:#f2f4f7;color:#101828}
+      .fm-wizard-close:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+      .fm-wizard-close span{font-size:24px;line-height:1;font-weight:400}
       .fm-wizard-body{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:0}
       .fm-wizard-rail{display:flex;min-height:0;flex-direction:column;border-right:1px solid #eaecf0;background:#f8fafc;padding:14px}
       .fm-wizard-steps{display:grid;align-content:start;gap:8px;overflow:auto}
@@ -118,7 +121,7 @@
       .fm-wizard-inline[data-fm-wizard] .fm-wizard-foot-actions>button:disabled{opacity:.55;cursor:default}
       .fm-wizard-inline[data-fm-wizard] .fm-wizard-foot-actions>button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
       @media(max-width:560px){.fm-wizard-inline[data-fm-wizard] .fm-wizard-foot-actions>button{flex:1 1 0;min-width:0;height:46px;padding:0 12px}.fm-wizard-inline[data-fm-wizard] .fm-wizard-foot-actions>button.primary{flex-grow:2}.fm-wizard-inline[data-fm-wizard] .fm-wizard-foot-actions:has(>button:nth-of-type(3))>button.primary{order:1;flex-basis:100%}}
-      @media(max-width:860px){.fm-wizard-backdrop{padding:0}.fm-wizard{border-radius:0}.fm-wizard-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.fm-wizard-rail{border-right:0;border-bottom:1px solid #eaecf0;padding:8px 10px}.fm-wizard-rail-foot{display:none}.fm-wizard-steps{display:flex;overflow-x:auto}.fm-wizard-step{min-width:150px;padding:8px 10px}.fm-wizard-step-status{display:none}.fm-wizard-head{height:auto;min-height:66px}.fm-wizard-foot{height:auto;min-height:62px}}
+      @media(max-width:860px){.fm-wizard-backdrop{padding:0}.fm-wizard{border-radius:0}.fm-wizard-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.fm-wizard-rail{border-right:0;border-bottom:1px solid #eaecf0;padding:8px 10px}.fm-wizard-rail-foot{display:none}.fm-wizard-steps{display:flex;overflow-x:auto}.fm-wizard-step{min-width:150px;padding:8px 10px}.fm-wizard-step-status{display:none}.fm-wizard-head{padding-top:calc(8px + var(--fm-window-safe-top,env(safe-area-inset-top,0px)))}.fm-wizard-foot{height:auto;min-height:62px}}
     `;
     document.head.appendChild(style);
   }
@@ -455,8 +458,6 @@
       if (!steps.length) return;
       if (steps[index].id !== currentStepId) currentStepId = steps[index].id;
       const step = steps[index];
-      let subtitle = '';
-      try { subtitle = clean(typeof config.subtitle === 'function' ? config.subtitle(ctx) : config.subtitle); } catch (error) { subtitle = ''; }
       let railNote = '';
       try { railNote = String((typeof config.railNote === 'function' ? config.railNote(ctx) : config.railNote) ?? ''); } catch (error) { railNote = ''; }
       if (inline) {
@@ -469,8 +470,8 @@
       } else overlay.innerHTML = `
         <div class="fm-wizard" role="dialog" aria-modal="true" aria-label="${String(esc(config.title || (globalThis.PlatformLanguage?.text("setup-wizard","m_b06faf127e1505","Setup") ?? "Setup")))}">
           <header class="fm-wizard-head">
-            <div class="fm-wizard-title"><span class="fm-wizard-title-icon"><i class="fas ${String(esc(clean(config.icon) || 'fa-wand-magic-sparkles'))}"></i></span><div><strong>${String(esc(config.title || (globalThis.PlatformLanguage?.text("setup-wizard","m_b06faf127e1505","Setup") ?? "Setup")))}</strong>${String(subtitle ? `<span class="fm-wizard-subtitle">${esc(subtitle)}</span>` : '')}</div></div>
-            <button class="fm-wizard-close" type="button" data-fm-close aria-label="${(globalThis.PlatformLanguage?.htmlText("setup-wizard","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button>
+            <span class="fm-wizard-badge"><i class="fas ${String(esc(clean(config.icon) || 'fa-wand-magic-sparkles'))}" aria-hidden="true"></i><span>${String(esc(step.label || step.id))}</span></span>
+            <button class="fm-wizard-close" type="button" data-fm-close aria-label="${(globalThis.PlatformLanguage?.htmlText("setup-wizard","m_3742924668fb10","Close") ?? "Close")}" title="${(globalThis.PlatformLanguage?.htmlText("setup-wizard","m_3742924668fb10","Close") ?? "Close")}"><span aria-hidden="true">&times;</span></button>
           </header>
           <div class="fm-wizard-body">
             <aside class="fm-wizard-rail"><div class="fm-wizard-steps">${String(railHtml(steps, index))}</div>${String(railNote ? `<div class="fm-wizard-rail-foot">${railNote}</div>` : '')}</aside>

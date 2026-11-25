@@ -77,7 +77,7 @@
   function sheet({title,icon,busy=()=>false,onClose}){
     styles();
     const dialog=document.createElement('dialog');dialog.className='pbs';dialog.setAttribute('aria-label',title);dialog.setAttribute('data-settings-autosave','off');
-    dialog.innerHTML=`<div class="pbs-head"><span class="pbs-icon"><i class="fas ${esc(icon)}" aria-hidden="true"></i></span><div class="pbs-title">${esc(title)}</div><button type="button" class="pbs-close" data-pbs-close aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="pbs-body" data-pbs-body></div><div class="pbs-foot" data-pbs-foot></div>`;
+    dialog.innerHTML=`<div class="pbs-head"><span class="pbs-badge"><i class="fas ${esc(icon)}" aria-hidden="true"></i><span>${esc(title)}</span></span><button type="button" class="pbs-close" data-pbs-close aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_3742924668fb10","Close") ?? "Close")}" title="${(globalThis.PlatformLanguage?.htmlText("settings","m_3742924668fb10","Close") ?? "Close")}"><span aria-hidden="true">&times;</span></button></div><div class="pbs-body" data-pbs-body></div><div class="pbs-foot" data-pbs-foot></div>`;
     document.body.appendChild(dialog);
     let open=true;const close=value=>{if(!open)return;open=false;dialog.close();dialog.remove();onClose?.(value);};
     dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy())close(false);});
@@ -214,7 +214,7 @@
       .pbx-summary{border:1px solid #e4e7ec;border-radius:14px;background:#fff;overflow:hidden}
       .pbx-summary-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid #eaecf0}
       .pbx-summary-head>div{display:grid;gap:3px;min-width:0}.pbx-summary-head strong{color:#101828;font-size:15px;font-weight:800}.pbx-summary-head small{color:#667085;font-size:12px;line-height:1.45}
-      .pbx-icon,.pbs-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
+      .pbx-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
       .pbx-lines{display:grid;gap:8px;padding:14px 18px}
       .pbx-line{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#344054;font-size:13px}.pbx-line>span:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.pbx-line>span:last-child{white-space:nowrap}
       .pbx-line.muted{color:#667085}.pbx-line.total{padding-top:8px;border-top:1px dashed #e4e7ec;color:#101828;font-weight:800}
@@ -232,16 +232,21 @@
       .pbs{box-sizing:border-box;width:min(620px,calc(100% - 32px));max-width:none;max-height:min(760px,calc(100% - 32px));margin:auto;padding:0;border:1px solid rgba(15,23,42,.12);border-radius:18px;background:#fff;box-shadow:0 28px 90px rgba(15,23,42,.3);color:#101828;overflow:hidden}
       .pbs[open]{display:flex;flex-direction:column}.pbs *{box-sizing:border-box}
       .pbs::backdrop{background:rgba(15,23,42,.46);backdrop-filter:blur(5px)}
-      .pbs-head{display:flex;align-items:center;gap:11px;flex:0 0 auto;min-height:66px;padding:0 18px;border-bottom:3px solid var(--primary-readable,var(--primary,#d93025))}
-      .pbs-title{flex:1;min-width:0;color:#101828;font-size:17px;font-weight:800}
-      .pbs-close{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#344054;cursor:pointer}
+      /* The same head as the setup wizard's and a guided setup's: the step as a pill, an X (GP-223). */
+      .pbs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;min-height:58px;padding:12px 12px 8px 20px}
+      .pbs-badge{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.08);padding:5px 11px;color:var(--primary,#d93025);font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
+      .pbs-badge span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+      .pbs-close{display:inline-grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.9);color:#475467;cursor:pointer;transition:background .15s,color .15s}
+      .pbs-close:hover{background:#f2f4f7;color:#101828}
+      .pbs-close:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+      .pbs-close span{font-size:24px;line-height:1;font-weight:400}
       .pbs-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 22px}
       .pbs-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;padding:12px 18px;border-top:1px solid #eaecf0;background:#fff}
       .pbs-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 16px;color:#344054;font-size:13px;font-weight:700;cursor:pointer}
       .pbs-btn.primary{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));color:#fff}
       .pbs-btn:disabled{opacity:.5;cursor:default}
       @media(max-width:860px){
-        [data-fm-wizard="platform-billing-plans"] .fm-wizard{width:100%;height:100%;border:0;padding-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px))}
+        [data-fm-wizard="platform-billing-plans"] .fm-wizard{width:100%;height:100%;border:0}
         [data-fm-wizard="platform-billing-plans"] .fm-wizard-pane{padding:18px 16px}
         [data-fm-wizard="platform-billing-plans"] .fm-wizard-foot{padding:10px 14px calc(10px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)))}
         [data-fm-wizard="platform-billing-plans"] .fm-wizard-foot-note:empty{display:none}
@@ -257,7 +262,7 @@
         .pbx-due{padding:14px}.pbx-due strong{font-size:21px}
         .pbs{width:100%;max-width:100%;max-height:calc(100% - 24px - var(--fm-window-safe-top,env(safe-area-inset-top,0px)));margin:auto 0 0;border-radius:20px 20px 0 0;border-bottom:0}
         .pbs[open]{animation:pbs-up .22s ease-out}
-        .pbs-head{position:relative;min-height:62px;padding-top:8px}
+        .pbs-head{position:relative;min-height:62px;padding-top:16px}
         .pbs-head::before{content:"";position:absolute;top:6px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:999px;background:#d0d5dd}
         .pbs-body{padding:16px}
         .pbs-foot{padding:10px 14px calc(10px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)))}
