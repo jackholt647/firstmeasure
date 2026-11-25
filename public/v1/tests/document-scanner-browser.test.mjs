@@ -5,7 +5,8 @@ import { chromium } from 'playwright-core';
 
 // FM-432: the document scanner (public/libraries/document-scanner) over the platform camera. A photo of a sheet on a
 // table is found, straightened and saved as one PDF with a page per photo; a picture with no page in it keeps the
-// whole photo and says so; a failed save keeps the pages; Discard saves nothing.
+// whole photo and says so; a failed save keeps the pages; Discard saves nothing. The camera opens in Scan, and
+// pictures already on the device are pages too (GP-273).
 
 const libraries = new URL('../../libraries/', import.meta.url);
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
@@ -161,6 +162,16 @@ test('photos become a reviewed, straightened PDF; a failed save keeps the pages;
     const nothing = await photo(page, { corners: null });
     await page.locator('[data-fmc-input]').setInputFiles([file('a.jpg', sheet), file('b.jpg', skewed), file('c.jpg', nothing)]);
     await page.waitForFunction(() => document.querySelectorAll('.fmc-strip .fmc-tile').length === 3);
+    // GP-273: the camera opens in Scan only (no mode carousel, the scan hint up), and pictures chosen with the camera
+    // roll button are pages like ones taken with the shutter.
+    assert.deepEqual(await page.evaluate(() => ({
+      mode: document.querySelector('.fmc-shell').dataset.mode,
+      carousel: !document.querySelector('.fmc-modes').hidden,
+      hint: !!document.querySelector('.fmc-hint[data-fmc-hint="scan"].show'),
+      shutter: document.querySelector('[data-fmc-shutter]').getAttribute('aria-label'),
+      roll: !!document.querySelector('[data-fmc-library]').getClientRects().length,
+      scans: document.querySelectorAll('.fmc-strip .fmc-tile .fmc-tile-kind').length
+    })), { mode: 'scan', carousel: false, hint: true, shutter: 'Scan page', roll: true, scans: 3 });
     await page.locator('[data-fmc-done]').tap();
     await page.waitForFunction(() => document.querySelectorAll('.fmds-page').length === 3 && !document.querySelector('.fmds-page.busy'), null, { timeout: 15000 });
     assert.equal(await page.locator('.fmc-step-head strong').innerText(), 'Review scan');
