@@ -20,7 +20,7 @@
   const root = window;
   const STYLE_ID = 'fm-video-editor-styles';
   const SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
-  const TEXT_COLORS = ['#ffffff', '#111111', '#d93025', '#2563eb', '#15803d', '#fbbc04'];
+  const TEXT_COLORS = ['#111111', '#ffffff', '#d93025', '#2563eb', '#15803d', '#fbbc04'];
   const CROP_PRESETS = [
     { id: 'free', label: (globalThis.PlatformLanguage?.text("video-editor","m_6ddc97e52c9c21","Free") ?? "Free"), ratio: 0 },
     { id: 'original', label: (globalThis.PlatformLanguage?.text("video-editor","m_5728aab06eec45","Full") ?? "Full"), ratio: -1 },
@@ -140,7 +140,7 @@
       .fm-video-editor-subbar input[type=range]{accent-color:var(--primary,#2563eb)}
       .fm-video-editor-subbar label{font-size:12px;font-weight:800;color:#94a3b8;display:inline-flex;align-items:center;gap:8px}
       .fm-video-editor-text-input{height:32px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 10px;font-size:13px;font-weight:700;min-width:200px;outline:none}
-      .fm-video-editor-swatch{width:24px;height:24px;border-radius:999px;border:2px solid transparent;cursor:pointer;padding:0}
+      .fm-video-editor-swatch{width:24px;height:24px;border-radius:999px;border:2px solid transparent;cursor:pointer;padding:0;box-shadow:0 0 0 1px rgba(255,255,255,.45)}
       .fm-video-editor-swatch.active{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
       .fm-video-editor-timeline{display:flex;align-items:center;gap:12px}
       .fm-video-editor-play{width:40px;height:40px;flex:0 0 auto;border-radius:999px;border:0;background:#fff;color:#0f172a;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -266,7 +266,7 @@
         texts: [],
         selectedTextId: '',
         strokes: [],
-        drawColor: TEXT_COLORS[2],
+        drawColor: '#d93025',
         drawSize: DRAW_SIZES[1].size,
         activeTool: '',
         exporting: false,
@@ -1134,7 +1134,7 @@
         x: 0.5,
         y: 0.82,
         size: 0.07,
-        color: TEXT_COLORS[0]
+        color: '#ffffff'
       };
       this.state.texts.push(text);
       this.state.selectedTextId = text.id;

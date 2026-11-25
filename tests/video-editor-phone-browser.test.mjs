@@ -105,6 +105,10 @@ test('phone: full-screen editor trims, draws and saves', async () => {
     // Draw: one stroke across the picture.
     await page.locator('[data-ve-tool="draw"]').click();
     assert.equal(await page.locator('.fm-video-editor-draw').count(), 1, 'Draw puts a pen layer over the video');
+    // GP-269: black comes first and every swatch has a light ring, so black shows on the dark editor.
+    const swatches = await page.locator('[data-ve-draw-color]').evaluateAll((nodes) => nodes.map((node) => ({ color: node.dataset.veDrawColor, ring: getComputedStyle(node).boxShadow })));
+    assert.equal(swatches[0].color, '#111111', 'black is the first colour');
+    assert.ok(swatches.every((swatch) => /rgba\(255, 255, 255/.test(swatch.ring)), 'every swatch has a light ring');
     const canvas = await page.locator('[data-ve-canvas]').boundingBox();
     await page.mouse.move(canvas.x + canvas.width * 0.2, canvas.y + canvas.height * 0.3);
     await page.mouse.down();
