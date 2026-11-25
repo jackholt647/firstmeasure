@@ -51,6 +51,7 @@ test('a roofer with two locations names them, checks its equipment, counts it pe
     assert.match(await page.locator('[data-gxe-error]').innerText(),/name/,'every location needs a name');
     await page.locator('[data-gxe-loc-name]').nth(1).fill('North yard');
     assert.equal(await page.evaluate(()=>[handle.backDepth(),handle.back()].join()),'0,false','the first page leaves Back to the sheet');
+    assert.equal(await page.locator('[data-gxe-back]').count(),0,'nothing before it: no Back');
     await page.locator('[data-gxe-next]').click();
 
     // Equipment: the roofer's kinds in groups, checked like tiles; their own by name.
@@ -59,6 +60,12 @@ test('a roofer with two locations names them, checks its equipment, counts it pe
     const offered=await page.locator('[data-gxe-kind]').evaluateAll(nodes=>nodes.map(node=>node.dataset.gxeKind));
     for(const id of ['dump_truck','dump_trailer','dumpster_owned','dumpster_rented','portable_toilet','trailer'])assert.ok(offered.includes(id),id);
     assert.ok(!offered.includes('work_van'),'a roofer is not asked about service vans');
+    assert.ok(!offered.includes('magnetic_sweeper'),'a hand tool is not equipment (GP-258)');
+    // GP-258: a kind is its icon and name, the hint its tooltip; the icon and the tick are centred in their boxes.
+    assert.equal(await page.locator('.gxe-tile small').count(),0,'no line under a kind');
+    assert.match(await page.locator('[data-gxe-kind=dump_truck]').getAttribute('title'),/debris/);
+    const centred=await page.locator('[data-gxe-kind=dump_truck]').evaluate(tile=>{const off=(box,inner)=>{const a=box.getBoundingClientRect(),b=inner.getBoundingClientRect();return Math.round(Math.abs(a.x+a.width/2-b.x-b.width/2)+Math.abs(a.y+a.height/2-b.y-b.height/2));};return [off(tile.querySelector('.gxe-icon'),tile.querySelector('.gxe-icon i')),off(tile.querySelector('.gxe-tick'),tile.querySelector('.gxe-tick svg'))];});
+    assert.ok(centred.every(value=>value<=2),`icon and tick centred: ${centred}`);
     assert.deepEqual(await page.locator('.gxe-group h3').allInnerTexts().then(list=>list.map(text=>text.toLowerCase())),['getting to the job','hauling debris','on the job site']);
     await page.locator('[data-gxe-next]').click();
     assert.match(await page.locator('[data-gxe-error]').innerText(),/at least one/);
@@ -68,6 +75,21 @@ test('a roofer with two locations names them, checks its equipment, counts it pe
     await page.locator('[data-gxe-own] input').fill('Lull <telehandler>');
     await page.locator('[data-gxe-own] button').click();
     assert.equal(await page.locator('[data-gxe-kind=custom_lull_telehandler]').getAttribute('aria-pressed'),'true','their own kind, picked');
+    // Their own kind can be renamed and given another icon (GP-258); Escape leaves the editor first.
+    await page.locator('.gxe-pen[data-gxe-edit=custom_lull_telehandler]').click();
+    await page.locator('[data-gxe-editor-name]').fill('Lull telehandlers');
+    await page.locator('[data-gxe-pick-icon=fa-truck-monster]').click();
+    await page.locator('[data-gxe-editor-save]').click();
+    assert.equal(await page.locator('[data-gxe-kind=custom_lull_telehandler]').innerText(),'Lull telehandlers');
+    assert.match(await page.locator('[data-gxe-kind=custom_lull_telehandler] i').getAttribute('class'),/fa-truck-monster/);
+    await page.locator('.gxe-iconbtn[data-gxe-edit=custom_lull_telehandler]').click();
+    assert.equal(await page.evaluate(()=>handle.escape()),true,'Escape closes the editor');
+    assert.equal(await page.locator('[data-gxe-editor]').count(),0);
+    await page.locator('[data-gxe-own] input').fill('Lift');
+    await page.locator('[data-gxe-own] button').click();
+    await page.locator('.gxe-pen[data-gxe-edit=custom_lift]').click();
+    await page.locator('[data-gxe-editor-remove]').click();
+    assert.equal(await page.locator('[data-gxe-kind=custom_lift]').count(),0,'removed');
     assert.equal(await page.evaluate(()=>[handle.backDepth(),handle.back()].join()),'1,true','the phone\'s back walks the pages');
     await page.waitForSelector('[data-gxe-page=locations]');
     await page.locator('[data-gxe-next]').click();
@@ -104,7 +126,7 @@ test('a roofer with two locations names them, checks its equipment, counts it pe
     assert.deepEqual(byKey.dump_truck.provides,[{item:'disposal.debris',capacity:10,per_load:true}]);
     assert.equal(byKey.dump_truck.category,'vehicles');
     assert.deepEqual([byKey.dumpster_rented.ownership,byKey.dumpster_rented.units],['rented',{}]);
-    assert.deepEqual([byKey.custom_lull_telehandler.name,byKey.custom_lull_telehandler.units],['Lull telehandler',{loc1:0,loc2:0}],'their words, as plain text');
+    assert.deepEqual([byKey.custom_lull_telehandler.name,byKey.custom_lull_telehandler.icon,byKey.custom_lull_telehandler.units],['Lull telehandlers','fa-truck-monster',{loc1:0,loc2:0}],'their words, as plain text, with the icon they chose');
 
     // The finish says so, and Done finishes the setup.
     assert.equal(await heading(page),'We’ve set up your equipment');
@@ -153,6 +175,10 @@ test('how many locations: one of the first three, or a number when more',async()
     await page.evaluate(async()=>{const module=await import('/libraries/setup-steps/company-profile.js');window.step=module.mount(document.getElementById('host'),ctx);});
     await page.waitForSelector('[data-count]');
     assert.deepEqual(await page.locator('[data-count] strong').allInnerTexts(),['One location','Two','Three','More than three']);
+    // GP-258: every setup's choice row, an icon each (as many buildings as it says) and no line under any.
+    assert.equal(await page.locator('.gxs-choices [data-count]').count(),4);
+    assert.deepEqual(await page.locator('[data-count] .gxs-choice-icon').evaluateAll(nodes=>nodes.map(node=>node.querySelectorAll('i').length)),[1,2,3,1]);
+    assert.equal(await page.locator('[data-count] small').count(),0);
     assert.equal(await page.evaluate(()=>step.valid()),false,'nothing chosen yet');
     await page.locator('[data-count="2"]').click();
     assert.deepEqual(await page.evaluate(()=>[step.valid(),step.answer(),step.summary()]),[true,{locations:2},'2 locations']);
@@ -160,6 +186,10 @@ test('how many locations: one of the first three, or a number when more',async()
     await page.locator('[data-count=more]').click();
     await page.locator('[data-more] input').fill('7');
     assert.deepEqual(await page.evaluate(()=>[step.valid(),step.answer()]),[true,{locations:7}]);
+    await page.locator('[data-more] [data-step="1"]').click();
+    assert.deepEqual(await page.evaluate(()=>step.answer()),{locations:8},'+ adds one');
+    for(let i=0;i<6;i++)await page.locator('[data-more] [data-step="-1"]').click();
+    assert.deepEqual(await page.evaluate(()=>step.answer()),{locations:4},'− stops at four');
     await page.locator('[data-more] input').fill('40');
     assert.equal(await page.evaluate(()=>step.valid()),false,'at most 20');
     await page.locator('[data-count="1"]').click();

@@ -1212,7 +1212,7 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
     'comms-setup': { path: './comms-setup.js?v=20261125-gp253' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp203' },
-    'equipment-setup': { path: './equipment-setup.js?v=20261123-places' },
+    'equipment-setup': { path: './equipment-setup.js?v=20261125-gp258' },
     'workforce-setup': { path: './workforce-setup.js?v=20261124-gp179' },
     'sales-team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     'team-setup': { path: './sales-team-setup.js?v=20261124-roles' },

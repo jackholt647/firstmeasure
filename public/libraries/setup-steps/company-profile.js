@@ -70,7 +70,12 @@ const css = `
 .gxc-count-icon[data-n="2"] i{font-size:19px}
 .gxc-count-icon[data-n="3"] i{font-size:15px}
 .gxc-more{display:flex;align-items:center;gap:10px;animation:gxcIn .25s ease both}
-.gxc-more .gxc-input{width:110px;padding-left:14px}
+.gxc-step{display:inline-flex;align-items:center;height:46px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;overflow:hidden}
+.gxc-step button{width:44px;height:100%;border:0;background:transparent;font:inherit;font-size:20px;color:#475467;cursor:pointer}
+.gxc-step button:hover{background:#f2f4f7}
+.gxc-step input{width:56px;height:100%;border:0;border-left:1px solid #eaecf0;border-right:1px solid #eaecf0;text-align:center;font:inherit;font-size:16px;font-weight:650;color:#101828;outline:none;-moz-appearance:textfield;appearance:textfield}
+.gxc-step input::-webkit-outer-spin-button,.gxc-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.gxc-step:focus-within{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.14)}
 .gxc-more[hidden]{display:none}
 .gxc-error{color:#b42318;font-size:13px;margin:0}
 @keyframes gxcIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -225,8 +230,12 @@ export function mount(el, ctx){
       ['3', L('gx_step_company_locations_three', 'Three'), 3], ['more', L('gx_step_company_locations_more', 'More than three'), 0]];
     const icon = (n) => `<span class="gxc-icon gxs-choice-icon gxc-count-icon" data-n="${n}" aria-hidden="true">${n ? '<i class="fas fa-warehouse"></i>'.repeat(n) : '<i class="fas fa-city"></i>'}</span>`;
     el.innerHTML = `<div class="gxc"><div class="gxc-choices gxs-choices" style="--gxs-n:${tiles.length}" role="radiogroup" aria-label="${esc(L('gx_step_company_locations_title', 'How many of your own locations do you store equipment at?'))}">${tiles.map(([id, text, n]) => `<button type="button" class="gxc-choice gxs-choice" role="radio" data-count="${id}" aria-checked="${chosen === id}" aria-selected="${chosen === id}">${icon(n)}<span class="gxs-choice-text"><strong>${esc(text)}</strong></span>${choiceTick}</button>`).join('')}</div>
-      <div class="gxc-more" data-more ${chosen === 'more' ? '' : 'hidden'}><label class="gxc-lead" for="gxc-locations">${esc(L('gx_step_company_locations_how_many', 'How many?'))}</label><input id="gxc-locations" class="gxc-input" type="number" inputmode="numeric" min="4" max="${MAX}" value="${given >= 4 ? given : 4}"></div></div>`;
+      <div class="gxc-more" data-more ${chosen === 'more' ? '' : 'hidden'}><label class="gxc-lead" for="gxc-locations">${esc(L('gx_step_company_locations_how_many', 'How many?'))}</label><span class="gxc-step"><button type="button" data-step="-1" aria-label="${esc(L('gx_eqs_fewer', 'One fewer'))}">−</button><input id="gxc-locations" type="number" inputmode="numeric" min="4" max="${MAX}" value="${given >= 4 ? given : 4}"><button type="button" data-step="1" aria-label="${esc(L('gx_eqs_more', 'One more'))}">+</button></span></div></div>`;
     const more = el.querySelector('[data-more]'), input = more.querySelector('input');
+    // − and + as the equipment counts have them (GP-258), from 4 to 20; typing a number still works.
+    more.querySelectorAll('[data-step]').forEach((button) => button.addEventListener('click', () => {
+      input.value = String(Math.max(4, Math.min(MAX, (Math.round(Number(input.value)) || 4) + Number(button.dataset.step)))); report();
+    }));
     const count = () => chosen === 'more' ? Math.round(Number(input.value)) : Number(chosen) || 0;
     const valid = () => count() >= 1 && count() <= MAX;
     const summary = () => !valid() ? '' : count() === 1 ? L('gx_step_company_locations_one', 'One location') : L('gx_step_company_locations_n', '{n} locations').replace('{n}', String(count()));
