@@ -88,13 +88,14 @@ async function open(browser: Browser, files: Record<string, string>, options: { 
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.hostname !== "host.test") {
-      if (url.hostname === "cdnjs.cloudflare.com") return route.fulfill({ status: 200, contentType: url.pathname.endsWith(".css") ? "text/css" : "font/woff2", headers: { "access-control-allow-origin": "*" }, body: url.pathname.endsWith(".css") ? ".fas{font-family:'Font Awesome 6 Free';font-weight:900}.fa-star:before{content:'\\f005'}" : "" });
+      // The kit carries its own fonts and icons, so the host itself has no reason to reach outside either.
       seen.outside.push(url.href);
       return route.fulfill({ status: 200, contentType: "text/plain", body: "reached" });
     }
     const path = url.pathname;
     if (path === "/secret") { seen.outside.push(url.href); return route.fulfill({ status: 200, contentType: "text/plain", body: "secret" }); }
     if (path.startsWith("/libraries/")) return route.fulfill({ contentType: "application/javascript", body: await publicFile(path.slice(1)) });
+    if (/^\/app-kit\/v[0-9]+\/fonts\//.test(path)) return route.fulfill({ contentType: path.endsWith(".woff2") ? "font/woff2" : "font/ttf", body: await readFile(new URL(`../../${path.slice(1)}`, import.meta.url)) });
     if (path.startsWith("/app-kit/")) return route.fulfill({ contentType: path.endsWith(".css") ? "text/css" : path.endsWith(".html") ? "text/html" : path.endsWith(".json") ? "application/json" : "application/javascript", body: await publicFile(path.slice(1)) });
     if (path.startsWith("/fonts/")) return route.fulfill({ status: 404, body: "" });
     const base = `/v1/app-studio/organizations/${ORG}`;
@@ -170,6 +171,9 @@ test("a custom app runs in a frame that has no session, no storage, no network a
   assert.equal(looks.name, "rgb(1, 2, 3)", "the app styles its own elements freely");
   assert.match(looks.font, /Montserrat-Regular/);
   assert.equal(await frame.locator("#icon").evaluate((node) => getComputedStyle(node).fontFamily.includes("Font Awesome")), true);
+  // The icon comes from the kit's own stylesheet and font: the glyph is defined and the font really loaded in the frame.
+  assert.equal(await frame.locator("#icon").evaluate((node) => getComputedStyle(node, "::before").content.codePointAt(1)), 0xf005);
+  assert.equal(await frame.locator("#icon").evaluate(() => document.fonts.check('900 16px "Font Awesome 6 Free"', "")), true);
   await page.close();
 });
 

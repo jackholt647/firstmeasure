@@ -24,16 +24,22 @@ test('every kit version has its files, and a frozen version has not changed', ()
   }
 });
 
-test("the kit's own font files are inside the kit, where a frozen version keeps them", () => {
+test('the kit carries its own fonts and icons, where a frozen version keeps them', () => {
   for (const version of index.versions) {
     const kit = JSON.parse(fs.readFileSync(path.join(root, `v${version.id}`, 'kit.json'), 'utf8'));
-    const local = kit.fonts.map((font) => font.url).filter((url) => url.startsWith('/'));
-    assert.ok(local.length, `v${version.id}: the text font is served by FirstMate`);
-    for (const url of local) {
-      // Server previews (public/v1/app-studio/preview.ts) serve only shell, kit files and fonts/ under the kit folder.
+    assert.ok(kit.fonts.length, `v${version.id}: the kit has fonts`);
+    // Nothing comes from another site: an outside copy could change or disappear under a frozen kit.
+    // Server previews (public/v1/app-studio/preview.ts) serve only the shell, kit files, icons.css and fonts/ under the kit folder.
+    for (const { url } of kit.fonts) {
       assert.match(url, new RegExp(`^/app-kit/v${version.id}/fonts/[A-Za-z0-9_-]+\\.(ttf|woff2)$`), url);
-      assert.ok(fs.existsSync(path.join(root, '..', url)), `${url} exists`);
+      assert.ok(fs.statSync(path.join(root, '..', url)).size > 1000, `${url} exists`);
     }
+    assert.equal(kit.iconCss, `/app-kit/v${version.id}/icons.css`, `v${version.id}: the icon stylesheet is the kit's own`);
+    const icons = fs.readFileSync(path.join(root, '..', kit.iconCss), 'utf8');
+    assert.match(icons, /\.fa-plus:before\{content:"\\2b"\}/, 'the icon names the guide lists are defined');
+    // The host drops the stylesheet's @font-face rules and passes the font as bytes; nothing else in it may name a file.
+    assert.equal(/url\(/.test(icons.replace(/@font-face\s*\{[^}]*\}/g, '')), false, 'outside its @font-face rules, the icon stylesheet names no file');
+    assert.equal(/@import/.test(icons), false, 'the icon stylesheet imports nothing');
   }
 });
 
