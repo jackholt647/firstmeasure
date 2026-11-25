@@ -95,6 +95,41 @@ test('an unavailable Overview component does not hydrate missing controls', () =
   const h=harness({enabled:false});h.update();assert.equal(h.populated,false);assert.equal(h.hydrations,0);
 });
 
+const railSources = ['projectTabHasSidebar', 'projectModalRailHtml', 'projectModalRail'].map(functionSource).join('');
+
+// GP-248: an offered Operations tab is built without its rail; started from its welcome, the app mounts into the
+// same panel and must get the rail (measurements, documents, photos, schedule), or the tab has no left column.
+test('an app started from its welcome gets its rail in the panel it keeps', async () => {
+  let inserted = '';
+  let rail = null;
+  const content = {
+    querySelector: selector => (selector === ':scope > .r-tab-sidebar' ? rail : null),
+    insertAdjacentHTML(position, html) { assert.equal(position, 'afterbegin'); inserted = html; rail = { html }; },
+  };
+  let mountedWith;
+  const context = {
+    window: { FirstMateEmbeddableApps: { mount: (_roots, _id, value) => { mountedWith = value; return Promise.resolve({}); } } },
+    document: { querySelector: () => ({ parentElement: content }) },
+    $: () => ({}),
+    cssEscape: value => value,
+    projectModalAppHandles: new Map([['project.materials', { offered: true }]]),
+    projectModalAppMounts: new Map(),
+    projectWorkspaceHost: () => ({}),
+    projectModalRuntimeContext: value => value,
+    syncDetailsTrayTab() {},
+    activePreviewTab: 'materials',
+    console,
+  };
+  vm.createContext(context);
+  vm.runInContext(railSources + functionSource('projectModalOfferChanged') + functionSource('mountProjectModalApp'), context);
+  assert.equal(context.projectModalRailHtml({ id: 'materials', entitlement: { offered: true } }), '', 'an offer has no rail');
+  await context.mountProjectModalApp({ id: 'materials', appId: 'project.materials', entitlement: { offered: false } });
+  assert.match(inserted, /class="r-tab-sidebar/);
+  assert.equal(mountedWith.sidebarRoot, rail, 'the started app mounts with the rail');
+  await context.mountProjectModalApp({ id: 'materials', appId: 'project.materials', entitlement: { offered: false } }, true);
+  assert.equal(mountedWith.sidebarRoot, rail, 'a remount reuses the rail it has');
+});
+
 test('a late Docs mount cannot reactivate after the requested tab has recovered', async () => {
   let finishMount;
   let active;
@@ -111,7 +146,7 @@ test('a late Docs mount cannot reactivate after the requested tab has recovered'
     console,
   };
   vm.createContext(context);
-  vm.runInContext(functionSource('mountProjectModalApp'), context);
+  vm.runInContext(railSources + functionSource('projectModalOfferChanged') + functionSource('mountProjectModalApp'), context);
   const mounted = context.mountProjectModalApp({ id: 'docs', appId: 'project.documents' });
   context.activePreviewTab = 'map';
   finishMount({ setActive: value => { active = value; } });
