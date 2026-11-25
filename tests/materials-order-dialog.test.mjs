@@ -53,3 +53,14 @@ test('Send stays clickable without email set up and opens the email setup instea
   assert.match(source, /data-mt-email-setup title=/);
   assert.match(body('openOrderEmailSetup'), /rerenderOrderDialog\(button\)/);
 });
+
+test('a supplier order keeps its purchase order when the email changes: its key is its lists, not who it goes to (GP-251)', () => {
+  const orderGroupKey = new Function('cleanText', `${body('orderGroupKey')}; return orderGroupKey;`)((value) => String(value ?? '').trim());
+  const lists = [{ id: 'ml_b' }, { id: 'ml_a' }];
+  const before = orderGroupKey({ key: 'email:', choice: { target: null, email: '' }, lists });
+  assert.equal(orderGroupKey({ key: 'email:orders@supplier.test', choice: { target: null, email: 'orders@supplier.test' }, lists }), before);
+  assert.equal(orderGroupKey({ key: 'sup_1:loc_1', choice: { target: { key: 'sup_1:loc_1' } }, lists: [...lists].reverse() }), before);
+  assert.notEqual(orderGroupKey({ key: 'email:', lists: [{ id: 'ml_a' }] }), before);
+  assert.match(body('purchaseOrderDraft'), /state\.orderPurchaseOrders\[key\]/);
+  assert.match(body('orderEmailOptions'), /state\.orderPurchaseOrders\[orderGroupKey\(group\)\]/);
+});
