@@ -9,8 +9,9 @@
  * here, and Hide keeps even a sent one out (GP-242).
  * Explanations live in tooltips, not on the page.
  *
- * Nothing here sends anything: Email opens the user's own mail app with the
- * link filled in, and every change is an explicit click.
+ * Nothing here sends anything: Email opens a new email in the Comms tab with
+ * the link filled in (the user's own mail app where the window has no Comms
+ * tab), and every change is an explicit click.
  *
  * Preview opens the customer's portal preview in a new tab on a computer and
  * in a full-screen sheet (an iframe of the same preview address) on a phone.
@@ -663,6 +664,30 @@
     return `mailto:${encodeURIComponent(customerEmail())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
 
+  // GP-243: Email starts a new email in this window's Comms tab, sent through FirstMate: to the customer, with the
+  // link as a button. Comms shows its own Set up email card when email is not set up. Without a Comms tab the
+  // button stays the mailto: link above.
+  function commsTabShown(){
+    return typeof state.host?.setActivePreviewTab === 'function' && !!document.querySelector('.r-tab[data-tab="comms"]');
+  }
+
+  async function emailInComms(url){
+    callHost('setActivePreviewTab', 'comms');
+    try { Portal.navigation?.push?.({ projectTab: 'comms' }, { source: 'customer-portal-email', ownedKeys: ['projectTab'] }); } catch (_) {}
+    const draft = {
+      to: customerEmail(),
+      subject: L('cpo_email_subject', 'Your project portal'),
+      body: L('cpo_email_intro', 'Here is your private portal for this project:'),
+      button: { label: L('cpo_email_button', 'Open your project portal'), url }
+    };
+    for (let tries = 0; tries < 60; tries += 1) {
+      const comms = Portal.modules?.commsTab;
+      if (typeof comms?.composeEmail === 'function' && comms.context?.().mounted) { comms.composeEmail(draft); return; }
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    }
+    showToast(L('cpo_email_failed', 'Email not opened'), L('cpo_email_failed_body', 'The Comms tab did not open. Copy the link instead.'), false);
+  }
+
   // The QR code is drawn here (PlatformQR, in the browser): the private link is never sent anywhere to make it.
   async function downloadQr(url, button){
     if (!url) return;
@@ -969,7 +994,9 @@
         <input class="cpo-link-field${ready ? '' : ' is-pending'}" data-cpo-link readonly data-fmr-mask aria-label="${H('cpo_link_label', 'Customer link')}" value="${esc(links.live)}">
         <div class="cpo-link-actions">
           <button type="button" class="cpo-btn" data-cpo-copy${disabled} data-fm-tooltip="${H('cpo_tip_copy', 'Copy the customer link to paste into a text or message.')}"><i class="fas fa-copy cpo-idle"></i><i class="fas fa-check cpo-done"></i><span>${H('cpo_copy', 'Copy')}</span></button>
-          <a class="cpo-btn" data-cpo-email${ready ? ` href="${esc(emailHref(links.live))}"` : ' aria-disabled="true"'} data-fm-tooltip="${esc(email ? L('cpo_tip_email_to', 'Opens your email app with the link filled in, addressed to {email}. Nothing is sent until you send it.', { email }) : L('cpo_tip_email', 'Opens your email app with the link filled in. This contact has no email address, so add the recipient yourself. Nothing is sent until you send it.'))}"><i class="fas fa-envelope"></i><span>${H('cpo_email', 'Email')}</span></a>
+          <a class="cpo-btn" data-cpo-email${ready ? ` href="${esc(emailHref(links.live))}"` : ' aria-disabled="true"'} data-fm-tooltip="${esc(!commsTabShown()
+            ? (email ? L('cpo_tip_email_to', 'Opens your email app with the link filled in, addressed to {email}. Nothing is sent until you send it.', { email }) : L('cpo_tip_email', 'Opens your email app with the link filled in. This contact has no email address, so add the recipient yourself. Nothing is sent until you send it.'))
+            : (email ? L('cpo_tip_email_comms_to', 'Starts a new email to {email} in the Comms tab, with a button to the portal. Nothing is sent until you send it.', { email }) : L('cpo_tip_email_comms', 'Starts a new email in the Comms tab, with a button to the portal. This contact has no email address, so add the recipient yourself. Nothing is sent until you send it.')))}"><i class="fas fa-envelope"></i><span>${H('cpo_email', 'Email')}</span></a>
           <button type="button" class="cpo-btn" data-cpo-qr${disabled} data-fm-tooltip="${H('cpo_tip_qr', 'Download a QR code of the customer link, for a printout, a yard sign or a leave-behind.')}"><i class="fas fa-qrcode cpo-idle"></i><i class="fas fa-check cpo-done"></i><span>${H('cpo_qr_code', 'QR code')}</span></button>
         </div>
       </div>
@@ -1525,6 +1552,10 @@
         if (target.matches('[data-cpo-preview]') && links.preview && phoneLayout()) {
           event.preventDefault();
           openPreview(links.preview, target);
+        }
+        if (target.matches('[data-cpo-email]') && links.live && commsTabShown()) {
+          event.preventDefault();
+          emailInComms(links.live);
         }
         return;
       }
