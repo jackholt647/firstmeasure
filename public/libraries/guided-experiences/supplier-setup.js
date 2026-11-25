@@ -34,7 +34,7 @@ const css = `
 @keyframes gxsu-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .gxsu-mark{flex:none;width:34px;height:34px;border-radius:9px;background:var(--brand,#475467);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;overflow:hidden}
 .gxsu-mark img{width:100%;height:100%;object-fit:contain;background:#fff}
-.gxsu-card div{flex:1;min-width:0}.gxsu-card strong{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gxsu-card small{display:block;font-size:12px;color:#667085}
+.gxsu-card div{flex:1;min-width:0}.gxsu-card strong{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gxsu-card small{display:block;font-size:12px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gxsu-card button{flex:none;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#98a2b3;font-size:16px;cursor:pointer}.gxsu-card button:hover{background:#f2f4f7;color:#344054}
 .gxsu-empty{display:flex;align-items:center;gap:10px;padding:16px;border:1px dashed #d0d5dd;border-radius:12px;color:#667085;font-size:13px}
 .gxsu-busy{display:grid;place-items:center;min-height:200px}
@@ -145,18 +145,20 @@ function mountEditor(el, ctx, tabs, page){
       await window.PlatformAPI.publication.invoke(orgId, 'suppliers.supplier.save', { scope: 'organization', organizationId: orgId }, { name }, { idempotencyKey: `operations.suppliers.setup:${orgId}:${name.toLowerCase()}:${crypto.randomUUID()}` });
     }
     if (missing.length) saved = array((await api.list(orgId))?.suppliers);
-    return names.map((name) => saved.find((row) => row.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
+    return names.map((name) => saved.find((row) => row.name.toLowerCase() === name.toLowerCase())).filter(Boolean);
   }
-  Promise.all([ensureSaved(), loadEditor()]).then(([ids]) => {
+  Promise.all([ensureSaved(), loadEditor()]).then(([rows]) => {
     if (!alive) return;
+    const ids = rows.map((row) => row.id);
+    // The products step opens on the first supplier with nothing yet (one just added), unless it was somewhere already.
+    if (!current && page === 'products') current = rows.find((row) => !array(row.offerings).length)?.id || '';
     const book = pricebook();
     book?.configure?.({ currentOrganizationId: () => orgId });
     el.innerHTML = `<div class="gxsu gxsu-editor"></div>`;
     handle = window.FirstMateSupplierSettings.mount(el.firstElementChild, {
-      orgId, pricebook: book, layout: 'setup', supplierIds: ids, tabs,
+      orgId, pricebook: book, layout: 'setup', supplierIds: ids, tabs, selectedId: ids.includes(current) ? current : '',
       toast: (title, body, ok) => { try { (window.Portal?.ui?.showToast || window.top?.Portal?.ui?.showToast)?.(title, body, ok); } catch (_) {} }
     });
-    if (current && ids.includes(current)) setTimeout(() => { if (alive) handle?.select?.(current); }, 0);
     el.addEventListener('click', (event) => { const pill = event.target.closest('[data-sup-open]'); if (pill) current = pill.dataset.supOpen; });
     ctx.change?.({});
   }).catch(fail);
