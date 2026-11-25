@@ -220,7 +220,7 @@
   }
 
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
-  const SCANNER_VERSION = '20261113-scanner';
+  const SCANNER_VERSION = '20261125-gp273-scan';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready){
     if (ready()) return Promise.resolve(true);
@@ -2035,8 +2035,8 @@
 
     /** Scan paper with the camera (documents.scanner). The PDF goes through the same paper intake as an upload
      *  when the organization has document ingestion, otherwise into the project's files (the Docs tab's own upload
-     *  when it opened us). Without the scanner library, the file picker as before. New document no longer offers
-     *  Scan paper (FM-562); this stays for wherever the scanner is offered next. */
+     *  when it opened us). Without the scanner library, the file picker as before. New document offers it on a
+     *  phone as Scan (GP-273; FM-562 had taken it out). */
     async function startDocumentScan(templateId, documentTypeHint, { onAddFiles = null, onDone = null } = {}){
       const scanner = await ensureDocumentScanner();
       if (!scanner) { startPaperUpload(templateId, documentTypeHint, onDone); return; }
@@ -3157,13 +3157,18 @@
         const focused = document.activeElement === body.querySelector('[data-tpl-search]');
         // A host's own file upload (the Docs tab on a phone, where New is its
         // only button) is the phone's one Upload; elsewhere Upload is the
-        // paper intake. There is no Blank or Scan paper here (FM-562).
+        // paper intake. There is no Blank here (FM-562).
         const filesUpload = typeof options.onUploadFiles === 'function';
+        // Scan (GP-273, documents.scanner) opens the camera on a phone. A scan is saved through the paper intake
+        // (documents.ingestion) or into the project's files (Project Docs): with neither, it has nowhere to go and
+        // is not offered.
+        const scanner = capabilityEnabled('documents.scanner') && (capabilityEnabled('documents.ingestion') || capabilityEnabled('platform.project_docs'));
         body.innerHTML = `
           <div class="fmdx-create-top">
             <label class="fmdx-create-search"><i class="fas fa-magnifying-glass"></i><input type="search" data-tpl-search value="${esc(picker.query)}" placeholder="Search templates" autocomplete="off"></label>
             ${filesUpload ? '<button type="button" class="fmdx-btn fmdx-phone-only" data-create-files title="Add files to this project: PDFs, photos, spreadsheets"><i class="fas fa-arrow-up-from-bracket"></i> Upload</button>' : ''}
             <button type="button" class="fmdx-btn ${filesUpload ? 'fmdx-desk-only' : ''}" data-create-upload title="A PDF or photo of a paper document; add fields during review"><i class="fas fa-arrow-up-from-bracket"></i> Upload</button>
+            ${scanner ? '<button type="button" class="fmdx-btn fmdx-phone-only" data-create-scan title="Scan a paper document with the camera, or a picture of one"><i class="fas fa-camera"></i> Scan</button>' : ''}
           </div>
           ${pinned.length ? `
             <p class="fmdx-section-label">Pinned</p>
@@ -3205,6 +3210,11 @@
           (menu?.el || document.querySelector('.fmdx-menu'))?.querySelectorAll('[data-menu-type]').forEach((item) => item.addEventListener('click', () => { document.querySelector('.fmdx-menu')?.remove(); run(item.dataset.menuType); }));
         };
         body.querySelector('[data-create-upload]').addEventListener('click', (event) => withType(event.currentTarget, (type) => { wizard.type = type; wizard.template = '__upload__'; proceed(body.querySelector('[data-create-upload]')); }));
+        // The scan only needs a document type when it goes through the paper intake.
+        body.querySelector('[data-create-scan]')?.addEventListener('click', (event) => {
+          const scan = (type) => startDocumentScan('', type, { onAddFiles: options.onAddFiles, onDone: () => modal.close() });
+          if (capabilityEnabled('documents.ingestion')) withType(event.currentTarget, scan); else scan('');
+        });
         // The file picker opens inside the same tap, so the browser allows it.
         body.querySelector('[data-create-files]')?.addEventListener('click', () => { modal.close(); options.onUploadFiles(); });
       }

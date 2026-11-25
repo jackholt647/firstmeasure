@@ -1,6 +1,7 @@
 /* FirstMate document scanner (FM-432): paper into a PDF with the phone camera.
  *
- * The camera is FirstMateCamera (camera-capture.js), full screen, with the page it sees outlined live. Done opens
+ * The camera is FirstMateCamera (camera-capture.js), full screen, in Scan, with the page it sees outlined live; its
+ * camera roll button adds pictures already on the device instead (GP-273), cropped and cleaned up the same way. Done opens
  * the review: each photo is cropped to the page it shows (found automatically; drag the corners to correct it),
  * straightened, cleaned up (Document, Grey, Black & white or Original), and can be rotated, reordered or removed.
  * Back returns to the camera for more pages. Save makes one PDF and hands it to `save`.
@@ -787,6 +788,8 @@
       Camera.open({
         title: options.title || T('title', 'Scan paper'),
         subtitle: options.subtitle || '',
+        // Scan only: its hint over the preview, and pictures chosen with the camera roll button are pages too (GP-273).
+        modes: ['scan'],
         overlay: liveGuide,
         next,
         onDone: (_entries, result) => resolve(result?.saved ? saved : null)
@@ -796,7 +799,7 @@
 
   root.FirstMateDocumentScanner = {
     open,
-    version: '20261113-scanner',
+    version: '20261125-gp273-scan',
     _internals: { detectPage, orderQuad, convexHull, largestQuad, homography, pageSize, warp, enhance, buildPdf, polygonArea, safeFileName }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
