@@ -142,11 +142,11 @@ test('Tracker unreachable is a clear error', async () => {
   await assert.rejects(client.workspaces(), (e) => e.status === 0 && /could not be reached/.test(e.message));
 });
 
-test('composeIssue: a short line is the title; a longer note goes untitled for the titler; screenshot and context follow', () => {
+test('composeIssue: what is typed is the description, untitled for the titler; screenshot and context follow', () => {
   const short = composeIssue('  Save button overlaps the map  ', { workspaceId: 'w', screenshotUrl: 'https://tracker.1m8.ai/uploads/a.jpg', page: '/portal/#projects', viewport: '390×844', app: 'FirstMate android 1.0.9' });
-  assert.equal(short.title, 'Save button overlaps the map');
+  assert.equal('title' in short, false);
   assert.equal(short.status, 'Ready');
-  assert.equal(short.description, '![Screenshot](https://tracker.1m8.ai/uploads/a.jpg)\n\n_Filed from the dev tray. Page: /portal/#projects · Screen: 390×844 · App: FirstMate android 1.0.9_');
+  assert.equal(short.description, 'Save button overlaps the map\n\n![Screenshot](https://tracker.1m8.ai/uploads/a.jpg)\n\n_Filed from the dev tray. Page: /portal/#projects · Screen: 390×844 · App: FirstMate android 1.0.9_');
   const long = composeIssue('First line\nSecond line', { workspaceId: 'w' });
   assert.equal('title' in long, false);
   assert.equal(long.description, 'First line\nSecond line');

@@ -57,8 +57,9 @@ Esc closes it. From the top:
   top right that opens the full dev console;
 - the box for the next issue, most of the width, with **Go**. Go files it straight to
   **Ready** in **General platform work** (the workspace picker under the box switches it
-  for this page) and closes the tray. A short single line is the title; anything longer is
-  the description, untitled, for Tracker's titler. The description ends with the page,
+  for this page) and closes the tray. What is typed (often dictated) is always the
+  description, never the title: the issue goes untitled and Tracker's titler names it.
+  The description ends with the page,
   screen size and app version. What is typed is kept as a draft in this browser until it
   is filed;
 - **Screenshot**: the page as it looks with the tray closed, attached on Go (uploaded to
