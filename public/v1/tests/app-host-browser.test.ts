@@ -258,3 +258,21 @@ test("apps are added to the portal even when the portal was not ready when the h
   assert.equal(asked, 1);
   await page.close();
 });
+
+test("an open app leaves the page it is in free to work", async () => {
+  // The frame shares the page's main thread. Measured on dev: with an app open the portal was blocked for seconds
+  // at a time. A message channel is not slowed down the way timers and frames are, so the longest wait between two
+  // messages is how long the page was stuck.
+  const { page } = await open(browser, FILES);
+  await page.setViewportSize({ width: 1846, height: 1089 });
+  const frame = page.frameLocator(`iframe[data-fm-app="${APP}"]`);
+  await frame.locator("#done").waitFor({ timeout: 20000 });
+  const stuck = await page.evaluate(`new Promise((resolve) => {
+    const channel = new MessageChannel(); let last = performance.now(), longest = 0, blocked = 0; const started = last;
+    channel.port1.onmessage = () => { const now = performance.now(); const gap = now - last; last = now; if (gap > longest) longest = gap; if (gap > 50) blocked += gap;
+      if (now - started > 8000) resolve({ longest: Math.round(longest), blocked: Math.round(blocked) }); else setTimeout(() => channel.port2.postMessage(0), 0); };
+    channel.port2.postMessage(0);
+  })`) as { longest: number; blocked: number };
+  assert.ok(stuck.longest < 500 && stuck.blocked < 1500, `the page stays free while an app is open: ${JSON.stringify(stuck)}`);
+  await page.close();
+});
