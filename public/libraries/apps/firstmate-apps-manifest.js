@@ -346,7 +346,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('project-schedule/panel.js', '20261120-gp144')]
+      bundles: [versionedBundle('project-schedule/panel.js', '20261125-gp236')]
     },
     {
       id: 'project.comms',
