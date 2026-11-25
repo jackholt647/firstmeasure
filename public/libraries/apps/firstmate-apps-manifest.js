@@ -169,7 +169,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp259-photo-edit'), versionedBundle('photos/project.js', '20261125-gp259-photo-edit')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp259-toggles'), versionedBundle('photos/project.js', '20261125-gp259-photo-edit')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
