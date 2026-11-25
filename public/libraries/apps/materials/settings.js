@@ -8,8 +8,8 @@
  *                               Pricebook, crews are People › Groups, and equipment is the Equipment app.
  * Each sub-tab mounts the panel the Settings app already uses, so there is one editor per setting:
  *   Price book           FirstMatePricebook.mount (material costs and the optional labor prices are price book items)
- *   Suppliers            FirstMateSupplierTools.mount (guided-experiences/supplier-columns.js) over
- *                        FirstMateSupplierSettings.mount (settings/suppliers.js)
+ *   Suppliers            FirstMateSupplierSettings.mount (settings/suppliers.js): the suppliers as a list, then one
+ *                        supplier with its products and costs, ordering and delivery, and details (GP-246)
  *   Calculations         FirstMateMeasurementDefaults.mount (settings/measurement-defaults.js)
  *   Resource categories  the Materials tab's own category writers, handed in by project.js; in Settings, the same
  *                        resource type writers (MaterialsAPI.resourceTypes) for the organization
@@ -35,7 +35,7 @@
   'use strict';
 
   const scriptSrc = document.currentScript?.src || `${location.origin}/libraries/apps/materials/settings.js`;
-  const suppliersUrl = new URL('../settings/suppliers.js?v=20261012-logos', scriptSrc).href;
+  const suppliersUrl = new URL('../settings/suppliers.js?v=20261125-gp246', scriptSrc).href;
   const defaultsUrl = new URL('../settings/measurement-defaults.js?v=20261119-gp15', scriptSrc).href;
   const t = (key, fallback) => root.PlatformLanguage?.text?.('materials', key, fallback) ?? fallback;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -177,14 +177,10 @@
       .mts-agent-host>*{flex:1;min-height:0}
       .mts-pane-fill{flex:1;min-height:0;display:flex;flex-direction:column}
       .mts-pane[data-mts-pane="pricebook"]{overflow:hidden;background:#fff}.mts-pane[data-mts-pane="pricebook"] .pb-embed>.pb-win{min-height:0;height:100%}
-      /* Suppliers scroll as one page: what each supplier carries at a fixed height, then the supplier editor. */
-      .mts-suppliers{display:flex;flex-direction:column;gap:14px;padding:16px;box-sizing:border-box}
-      .mts-card{border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-      .mts-supplier-tools{padding:14px 16px 12px}.mts-supplier-tools:empty{display:none}
-      .mts-supplier-tools .gxsc-tools-cols{height:clamp(240px,34vh,340px)}
-      .mts-supplier-editor{padding:12px 0 0;min-height:0}
-      .mts-section-title{display:flex;align-items:center;gap:8px;margin:0 16px 10px;font-size:13px;font-weight:650;color:#101828}.mts-section-title i{color:#98a2b3;font-size:12px}
-      .mts-pane[data-mts-pane="suppliers"] .sup-wrap{height:clamp(480px,64vh,700px);min-height:0}
+      /* Suppliers (GP-246): the supplier editor fills the pane, a list and then one supplier with tabs; it scrolls itself. */
+      .mts-pane[data-mts-pane="suppliers"]{overflow:hidden;background:#fff}
+      .mts-suppliers{flex:1;min-height:0;display:flex;flex-direction:column}.mts-suppliers>.sup{flex:1;min-height:0}
+      .mts-suppliers .sup-listview{overflow:auto}
       .mts-pane[data-mts-pane="calculations"]>.mts-pane-fill{padding:16px}
       /* The Equipment tab fills its pane as it fills a portal tab, and scrolls itself. */
       .mts-pane[data-mts-pane="equipment"]{overflow:hidden;background:#fff}.mts-equipment{position:relative;overflow:auto}
@@ -215,7 +211,7 @@
       .mts-btn{height:34px;padding:0 14px;border:1px solid var(--primary,#d93025);border-radius:8px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:6px}.mts-btn:disabled{opacity:.5;cursor:default}
       @media(max-width:1100px){.mts-body{grid-template-columns:minmax(0,1fr) clamp(280px,34%,340px)}}
       .mts-shell{container-type:inline-size;container-name:mts}
-      @container mts (max-width:820px){.mts-body:not(.no-agent):not(.agent-collapsed){grid-template-columns:minmax(0,1fr) 280px}.mts-tab{padding:0 10px}.mts-suppliers{padding:12px;gap:12px}}
+      @container mts (max-width:820px){.mts-body:not(.no-agent):not(.agent-collapsed){grid-template-columns:minmax(0,1fr) 280px}.mts-tab{padding:0 10px}}
       @media(max-width:760px){.mts-overlay{padding:0}.mts-modal{border-radius:0}.mts-head h2{display:none}.mts-tabs{margin-left:0}.mts-tab span,.mts-agent-toggle span{display:none}.mts-body{grid-template-columns:minmax(0,1fr) 0}.mts-body:not(.agent-collapsed):not(.no-agent){grid-template-columns:0 minmax(0,1fr)}.mts-body:not(.agent-collapsed):not(.no-agent) .mts-panes{visibility:hidden}.mts-agent{border-left:0}.mts-cat{grid-template-columns:38px minmax(0,1fr) 34px}.mts-cat-sources{grid-column:2 / -1;justify-content:flex-start}}
       @media(prefers-reduced-motion:reduce){.mts-overlay,.mts-modal,.mts-ink,.mts-tab,.mts-body{transition:none!important}.mts-pane.is-entering,.mts-cat{animation:none!important}}
       /* A setup with its own agent playing in the shown sub-tab (the price book setup, GP-230): one agent, the setup's. */
@@ -241,26 +237,19 @@
   }
 
   function mountSuppliers(host, ctx){
-    let handle = null, tools = null, destroyed = false;
-    host.innerHTML = `<div class="mts-suppliers">
-      <section class="mts-card mts-supplier-tools" data-mts-supplier-tools></section>
-      <section class="mts-card mts-supplier-editor"><h3 class="mts-section-title"><i class="fas fa-truck" aria-hidden="true"></i>${esc(t('materials_settings_suppliers_editor', 'Suppliers, locations and delivery'))}</h3><div data-mts-supplier-panel>${stateMarkup('fa-circle-notch', t('materials_settings_loading_suppliers', 'Loading suppliers…'), true)}</div></section>
-    </div>`;
+    let handle = null, destroyed = false;
+    host.innerHTML = `<div class="mts-suppliers" data-mts-supplier-panel>${stateMarkup('fa-circle-notch', t('materials_settings_loading_suppliers', 'Loading suppliers…'), true)}</div>`;
     const panel = host.querySelector('[data-mts-supplier-panel]');
-    const toolsHost = host.querySelector('[data-mts-supplier-tools]');
     const pricebook = pricebookLibrary();
     pricebook?.configure?.({ currentOrganizationId:ctx.orgId });
     Promise.all([loadScript(suppliersUrl, () => !!root.FirstMateSupplierSettings), Promise.resolve(pricebook?.loadState?.()).catch(() => null)]).then(() => {
       if (destroyed) return;
       panel.innerHTML = '';
       handle = root.FirstMateSupplierSettings.mount(panel, { orgId:ctx.orgId, pricebook, toast:ctx.toast });
-      // The supplier columns from the guided price book setup: what each supplier carries and costs, and a price
-      // sheet per supplier for the agent. Nothing renders where the library is not loaded.
-      if (typeof root.FirstMateSupplierTools?.mount === 'function') tools = root.FirstMateSupplierTools.mount(toolsHost, { orgId:ctx.orgIdText(), pricebook, toast:ctx.toast, surface:'materials_settings', reload:() => handle?.reload?.() });
     }).catch(() => { if (!destroyed) panel.innerHTML = stateMarkup('fa-triangle-exclamation', t('materials_settings_suppliers_failed', 'The supplier editor could not load.')); });
     return {
-      reload(){ try { handle?.reload?.(); tools?.reload?.(); } catch (error) {} },
-      destroy(){ destroyed = true; try { tools?.destroy?.(); handle?.destroy?.(); } catch (error) {} }
+      reload(){ try { handle?.reload?.(); } catch (error) {} },
+      destroy(){ destroyed = true; try { handle?.destroy?.(); } catch (error) {} }
     };
   }
 

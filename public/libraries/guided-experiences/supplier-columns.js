@@ -1,8 +1,9 @@
 /* public/libraries/guided-experiences/supplier-columns.js
  * Supplier columns: one thin column per supplier, side by side, showing the price book items it carries and what
- * they cost from it. Two show at a time in a native horizontal scroller (scrollbar,
- * trackpad, shift-wheel) snapping to a column; an arrow on each side scrolls one column, shown while there is more. Used by the price
- * book setup's "Who provides your materials?" step and mountable anywhere (the Materials settings).
+ * they cost from it. Two show at a time (one on a phone) in a native horizontal scroller (scrollbar, trackpad,
+ * shift-wheel) snapping to a column. When there are more, the neighbours peek in at each edge, faded, so it reads as a
+ * carousel (GP-246): pressing a peeking column brings it into view, and a large arrow on each side scrolls one column,
+ * shown while there is more that way. Used by the price book setup's "Who provides your materials?" step.
  *
  *   window.FirstMateSupplierColumns.mount(el, { suppliers, items, onChange, onPriceSheet, labels })
  *     suppliers: [{ key, name, color, kind, item_ids: [], prices: { [item_id]: dollars }, base_prices }]
@@ -17,11 +18,6 @@
  *   window.FirstMateSupplierColumns.openSetup({ signal })
  *     The supplier setup (operations.suppliers.setup) in a full-width window over whatever is open (the Order
  *     Materials window's "Choose supplier" setup tag, GP-231). Resolves with the setup's outcome once it closes.
- *
- *   window.FirstMateSupplierTools.mount(host, { orgId, pricebook, toast, reload, colors })
- *     The organization's saved suppliers as columns, for the Materials settings: what each carries from the price
- *     book (untick to drop an item), its cost per item (saved through the suppliers writer) and a price sheet per
- *     supplier for the agent. -> { reload(), destroy() }
  *
  *   window.FirstMateSupplierColumns.priceSheet({ supplier: { id, name }, assistant, accept })
  *     Asks for a supplier's price sheet file and hands it to the assistant (an instance, or the global one) with the
@@ -45,14 +41,21 @@
   const initials = (name) => clean(name).split(/\s+/).filter((word) => /^[A-Za-z0-9]/.test(word)).slice(0, 2).map((word) => word[0].toUpperCase()).join('') || '?';
 
   const css = `
-    .gxsc{position:relative;--gxsc-gap:12px;display:flex;flex-direction:column;height:100%;min-height:0}
-    .gxsc-viewport{flex:1 1 auto;min-height:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;overscroll-behavior-x:contain;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:#c4c9d2 transparent}
+    .gxsc{position:relative;--gxsc-gap:12px;--gxsc-per:2;--gxsc-peek:0px;--gxsc-l:#000;--gxsc-r:#000;display:flex;flex-direction:column;height:100%;min-height:0}
+    /* More suppliers than fit (GP-246): the neighbours show at each edge, faded toward the edge, and can be pressed. */
+    .gxsc[data-overflow=true]{--gxsc-peek:64px}
+    .gxsc[data-more-left=true]{--gxsc-l:rgba(0,0,0,.18)}.gxsc[data-more-right=true]{--gxsc-r:rgba(0,0,0,.18)}
+    .gxsc-viewport{flex:1 1 auto;min-height:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;overscroll-behavior-x:contain;padding:0 0 8px var(--gxsc-peek);scroll-padding-inline:var(--gxsc-peek);scrollbar-width:thin;scrollbar-color:#c4c9d2 transparent;-webkit-mask-image:linear-gradient(to right,var(--gxsc-l) 0,#000 var(--gxsc-peek),#000 calc(100% - var(--gxsc-peek)),var(--gxsc-r) 100%);mask-image:linear-gradient(to right,var(--gxsc-l) 0,#000 var(--gxsc-peek),#000 calc(100% - var(--gxsc-peek)),var(--gxsc-r) 100%)}
     .gxsc-viewport::-webkit-scrollbar{height:6px}
     .gxsc-viewport::-webkit-scrollbar-track{background:transparent}
     .gxsc-viewport::-webkit-scrollbar-thumb{background:#c4c9d2;border-radius:999px}
     .gxsc-viewport::-webkit-scrollbar-thumb:hover{background:#98a2b3}
     .gxsc-track{display:flex;gap:var(--gxsc-gap);height:100%}
-    .gxsc-col{flex:0 0 calc((100% - var(--gxsc-gap)) / 2);min-width:0;height:100%;scroll-snap-align:start;border:1px solid #eaecf0;border-top:4px solid var(--supplier,#344054);border-radius:12px;background:#fff;display:flex;flex-direction:column}
+    .gxsc-col{flex:0 0 calc((100% - var(--gxsc-peek) - var(--gxsc-gap) * (var(--gxsc-per) - 1)) / var(--gxsc-per));box-sizing:border-box;min-width:0;height:100%;scroll-snap-align:start;border:1px solid #eaecf0;border-top:4px solid var(--supplier,#344054);border-radius:12px;background:#fff;display:flex;flex-direction:column;transition:opacity .2s,box-shadow .2s}
+    /* The room after the last column, so it can come into full view (a scroller's end padding is not scrolled to). */
+    .gxsc[data-overflow=true] .gxsc-track::after{content:'';flex:0 0 max(1px,calc(var(--gxsc-peek) - var(--gxsc-gap)))}
+    .gxsc-col[data-peek=true]{cursor:pointer}.gxsc-col[data-peek=true]>*{pointer-events:none}
+    .gxsc-col[data-peek=true]:hover{box-shadow:0 6px 20px rgba(16,24,40,.12)}
     .gxsc-head{display:flex;align-items:center;gap:8px;padding:9px 10px 8px;border-bottom:1px solid #f2f4f7}
     .gxsc-badge{flex:none;width:26px;height:26px;border-radius:7px;background:var(--supplier,#344054);color:#fff;display:grid;place-items:center;font:800 11px/1 system-ui,sans-serif;letter-spacing:.02em}
     .gxsc-badge img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:7px}
@@ -81,27 +84,22 @@
     .gxsc-price input::-webkit-outer-spin-button,.gxsc-price input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
     .gxsc-price small{font-size:10.5px;color:#98a2b3;white-space:nowrap;padding-left:2px}
     .gxsc-item[data-carried=false] .gxsc-price{visibility:hidden}
-    .gxsc-tools-head{display:flex;align-items:center;gap:6px;margin:0 0 8px}
-    .gxsc-tools-head strong{font-size:13px;color:#101828}
-    .gxsc-info{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#98a2b3;font-size:12px;cursor:help;transition:color .15s,background .15s}
-    .gxsc-info:hover,.gxsc-info:focus-visible{color:#475467;background:#f2f4f7;outline:none}
-    .gxsc-tools-cols{height:min(60vh,520px);padding:0 30px}
     .gxsc-empty{color:#98a2b3;font-size:12px;padding:10px 4px}
     .gxsc-body:has(>.gxsc-empty:only-child){display:flex}
     .gxsc-body>.gxsc-empty:only-child{margin:auto;max-width:30ch;text-align:center;font-size:12.5px;line-height:1.5;color:#667085}
-    /* Side controls in the gutter beside the columns, never over them. */
-    .gxsc-arrow{position:absolute;top:calc(50% - 4px);transform:translateY(-50%);width:24px;height:64px;border-radius:9px;border:1px solid #d0d5dd;background:#fff;box-shadow:0 4px 12px rgba(16,24,40,.12);cursor:pointer;display:grid;place-items:center;font-size:14px;color:#344054;z-index:2;transition:opacity .2s,transform .2s,background .15s}
-    .gxsc-arrow[data-dir=prev]{left:-28px}
-    .gxsc-arrow[data-dir=next]{right:-28px}
-    .gxsc-arrow:hover{background:#f9fafb}
+    /* Side controls over the peeking neighbours, never over a column in full view: a round button with the count. */
+    .gxsc-arrow{position:absolute;top:calc(50% - 4px);transform:translateY(-50%);width:44px;height:44px;border-radius:999px;border:1px solid #d0d5dd;background:#fff;box-shadow:0 6px 18px rgba(16,24,40,.18);cursor:pointer;display:grid;place-items:center;font-size:16px;color:#101828;z-index:2;transition:opacity .2s,transform .2s,background .15s}
+    .gxsc-arrow[data-dir=prev]{left:10px}
+    .gxsc-arrow[data-dir=next]{right:10px}
+    .gxsc-arrow:hover{background:#f9fafb;transform:translateY(-50%) scale(1.06)}
     .gxsc-arrow[data-off=true]{opacity:0;pointer-events:none}
-    .gxsc-arrow{flex-direction:column;gap:2px}
-    .gxsc-arrow b{font:700 10px/1 system-ui,sans-serif;color:#475467}
+    .gxsc-arrow b{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:700 11px/20px system-ui,sans-serif;box-sizing:border-box}
+    .gxsc-arrow[data-dir=prev] b{right:auto;left:-6px}
     .gxsc-arrow b:empty{display:none}
     .gxsc-arrow.gxsc-nudge{animation:gxscNudge .6s cubic-bezier(.22,1,.36,1)}
     @keyframes gxscNudge{0%,100%{transform:translateY(-50%)}40%{transform:translateY(-50%) translateX(3px);background:#eff8ff;border-color:#84caff}}
     .gxsc-arrow:focus-visible,.gxsc-sheet:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-    @media(max-width:560px){.gxsc-arrow[data-dir=prev]{left:-14px}.gxsc-arrow[data-dir=next]{right:-14px}.gxsc-arrow{width:20px}}
+    @media(max-width:560px){.gxsc[data-overflow=true]{--gxsc-peek:36px}.gxsc-arrow{width:36px;height:36px;font-size:14px}.gxsc-arrow[data-dir=prev]{left:2px}.gxsc-arrow[data-dir=next]{right:2px}}
     @media(prefers-reduced-motion:reduce){.gxsc-viewport{scroll-behavior:auto}.gxsc-arrow{transition:none}}
   `;
   function injectCss(doc){
@@ -115,7 +113,7 @@
     let suppliers = array(options.suppliers).map((supplier) => ({ ...supplier, item_ids: [...new Set(array(supplier.item_ids))], prices: { ...(supplier.prices || {}) } }));
     const items = array(options.items);
     el.classList.add('gxsc');
-    el.innerHTML = `<div class="gxsc-viewport" tabindex="-1"><div class="gxsc-track"></div></div><button type="button" class="gxsc-arrow" data-dir="prev" data-off="true" aria-label="${esc(L('gx_sc_prev', 'Previous supplier'))}">&#8592;<b></b></button><button type="button" class="gxsc-arrow" data-dir="next" data-off="true" aria-label="${esc(L('gx_sc_next', 'Next supplier'))}">&#8594;<b></b></button>`;
+    el.innerHTML = `<div class="gxsc-viewport" tabindex="-1"><div class="gxsc-track"></div></div><button type="button" class="gxsc-arrow" data-dir="prev" data-off="true" aria-label="${esc(L('gx_sc_prev', 'Previous supplier'))}"><i class="fas fa-chevron-left" aria-hidden="true"></i><b></b></button><button type="button" class="gxsc-arrow" data-dir="next" data-off="true" aria-label="${esc(L('gx_sc_next', 'Next supplier'))}"><i class="fas fa-chevron-right" aria-hidden="true"></i><b></b></button>`;
     const viewport = el.querySelector('.gxsc-viewport'), track = el.querySelector('.gxsc-track');
     const prev = el.querySelector('[data-dir=prev]'), next = el.querySelector('[data-dir=next]');
     const groups = () => { const out = new Map(); for (const item of items) { const key = clean(item.group) || L('gx_sc_items', 'Items'); if (!out.has(key)) out.set(key, []); out.get(key).push(item); } return [...out]; };
@@ -128,16 +126,28 @@
         ${options.onPriceSheet && !(options.singleSheetElsewhere && suppliers.length === 1) ? `<div class="gxsc-foot"><button type="button" class="gxsc-sheet" data-sheet="${esc(supplier.key)}" title="${esc(L('gx_sc_sheet_title', 'Do you have a supplier price sheet?'))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${H('gx_sc_sheet_upload', 'Upload price sheet')}</button></div>` : ''}
       </section>`;
     };
+    /** Two columns to a view (one on a phone); with more than fit, the neighbours peek in at the edges. */
+    function layout(){
+      const per = el.clientWidth && el.clientWidth < 560 ? 1 : 2;
+      el.style.setProperty('--gxsc-per', String(per));
+      el.dataset.overflow = String(suppliers.length > per);
+    }
+    /** The full view: the viewport less the peeking edges. */
+    const fullView = () => { const box = viewport.getBoundingClientRect(), peek = parseFloat(getComputedStyle(viewport).paddingLeft) || 0; return { left: box.left + peek, right: box.right - peek }; };
     /** The arrows follow the scroll position, however it got there: each shows while there is more that way. */
     function syncArrow(){
       const max = viewport.scrollWidth - viewport.clientWidth;
       const set = (arrow, off) => { arrow.dataset.off = String(off); arrow.tabIndex = off ? -1 : 0; arrow.setAttribute('aria-hidden', String(off)); };
       set(prev, viewport.scrollLeft <= 1);
       set(next, viewport.scrollLeft >= max - 1);
-      // How many columns are out of sight each way, on the arrow: "+1".
-      const view = viewport.getBoundingClientRect();
-      const cols = [...track.querySelectorAll('.gxsc-col')].map((col) => col.getBoundingClientRect());
-      const left = cols.filter((box) => box.left < view.left - 2).length, right = cols.filter((box) => box.right > view.right + 2).length;
+      // How many columns are out of full view each way, on the arrow: "+1". One cut by an edge peeks and can be pressed.
+      const view = fullView();
+      const nodes = [...track.querySelectorAll('.gxsc-col')], cols = nodes.map((col) => col.getBoundingClientRect());
+      // A column more than a few pixels out of full view counts as out (rounding and the snap leave a pixel or two).
+      const outLeft = (box) => box.left < view.left - 8, outRight = (box) => box.right > view.right + 8;
+      nodes.forEach((node, index) => { node.dataset.peek = String(outLeft(cols[index]) || outRight(cols[index])); });
+      const left = cols.filter(outLeft).length, right = cols.filter(outRight).length;
+      el.dataset.moreLeft = String(left > 0); el.dataset.moreRight = String(right > 0);
       prev.querySelector('b').textContent = left ? `+${left}` : ''; next.querySelector('b').textContent = right ? `+${right}` : '';
       prev.setAttribute('aria-label', left ? `${L('gx_sc_prev', 'Previous supplier')} (${left} ${L('gx_sc_more', 'more')})` : L('gx_sc_prev', 'Previous supplier'));
       next.setAttribute('aria-label', right ? `${L('gx_sc_next', 'Next supplier')} (${right} ${L('gx_sc_more', 'more')})` : L('gx_sc_next', 'Next supplier'));
@@ -145,7 +155,15 @@
     const columnStep = () => { const col = track.querySelector('.gxsc-col'); return col ? col.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 12) : viewport.clientWidth / 2; };
     const scrollColumns = (count) => viewport.scrollBy({ left: count * columnStep(), behavior: reduced() ? 'auto' : 'smooth' });
     viewport.addEventListener('scroll', syncArrow, { passive: true });
-    function draw(){ track.innerHTML = suppliers.map(column).join(''); syncArrow(); }
+    viewport.addEventListener('scrollend', syncArrow, { passive: true });
+    function draw(){ layout(); track.innerHTML = suppliers.map(column).join(''); syncArrow(); }
+    /** A peeking column, pressed, scrolls into full view; nothing inside it is pressed while it peeks. */
+    el.addEventListener('click', (event) => {
+      const col = event.target.closest('.gxsc-col[data-peek=true]'); if (!col) return;
+      event.preventDefault(); event.stopPropagation();
+      const view = fullView(), box = col.getBoundingClientRect();
+      viewport.scrollBy({ left: box.left < view.left ? box.left - view.left : box.right - view.right, behavior: reduced() ? 'auto' : 'smooth' });
+    }, true);
     const notify = () => options.onChange?.(suppliers.map((supplier) => ({ ...supplier, item_ids: [...supplier.item_ids], prices: { ...supplier.prices } })));
     el.addEventListener('change', (event) => {
       const col = event.target.closest('[data-supplier]'); if (!col) return;
@@ -170,7 +188,7 @@
       const sheet = event.target.closest('[data-sheet]');
       if (sheet) options.onPriceSheet?.(suppliers.find((entry) => entry.key === sheet.dataset.sheet));
     });
-    const resize = doc.defaultView?.ResizeObserver ? new doc.defaultView.ResizeObserver(() => syncArrow()) : null;
+    const resize = doc.defaultView?.ResizeObserver ? new doc.defaultView.ResizeObserver(() => { layout(); syncArrow(); }) : null;
     resize?.observe(el);
     draw();
     return {
@@ -184,7 +202,7 @@
         const added = suppliers.find((supplier) => !keys.has(supplier.key));
         const col = added && track.querySelector(`[data-supplier="${CSS.escape(added.key)}"]`);
         if (col && !reduced()) {
-          const box = col.getBoundingClientRect(), view = viewport.getBoundingClientRect();
+          const box = col.getBoundingClientRect(), view = fullView();
           const arrow = box.left >= view.right - 2 ? next : box.right <= view.left + 2 ? prev : null;
           if (arrow) { arrow.classList.remove('gxsc-nudge'); void arrow.offsetWidth; arrow.classList.add('gxsc-nudge'); }
         }
@@ -262,79 +280,4 @@
   }
   root.FirstMateSupplierColumns = { mount, priceSheet, sheetMessage, openSetup };
 
-  // Column accents for well-known suppliers (the brand colours in the config library entry pricebook_setup/roofing.suppliers).
-  const KNOWN_COLORS = { 'abc supply': '#C8102E', 'srs distribution': '#E35205', 'srs building products': '#E35205', 'beacon (qxo)': '#003A70', 'beacon': '#003A70', 'the home depot': '#F96302', 'home depot': '#F96302', "lowe's": '#004990', 'lowe’s': '#004990', 'gulfeagle supply': '#00539B', 'convoy supply': '#D2232A' };
-  /** The saved suppliers as columns, saved through the suppliers' own writer (MaterialsAPI.suppliers.save). */
-  function mountTools(host, options = {}){
-    const doc = host.ownerDocument || document;
-    injectCss(doc);
-    const orgId = clean(options.orgId || root.__APP?.userOrgId);
-    const api = () => root.MaterialsAPI?.suppliers;
-    const toast = (message, kind) => { try { options.toast?.(message, kind); } catch (_) {} };
-    // The explanation is a tooltip on an info icon beside the title, not a line under it.
-    const hint = esc(L('gx_sc_tools_hint', 'Costs are what you pay, not what you charge. Upload a supplier price sheet and the agent sets that supplier’s costs.'));
-    host.innerHTML = `<div class="gxsc-tools-head"><strong>${H('gx_sc_tools_title', 'What each supplier carries')}</strong><span class="gxsc-info" tabindex="0" role="img" aria-label="${hint}" data-fm-tooltip="${hint}"><i class="fas fa-circle-info" aria-hidden="true"></i></span></div><div class="gxsc-tools-cols"></div>`;
-    const colsEl = host.querySelector('.gxsc-tools-cols');
-    let suppliers = [], columns = null, destroyed = false;
-    const timers = new Map(), saving = new Map();
-    const itemsOf = () => { const state = options.pricebook?.getState?.(); return array(state?.items); };
-    // A group heading is the item's manufacturer, else its category, by the price book's own labels ("gaf" is "GAF",
-    // "accessories" is "Accessories"); an id the price book does not know reads as words ("Flat roof accessories").
-    const labelOf = (kind, value) => {
-      const raw = clean(value);
-      if (!raw) return '';
-      let known = '';
-      try { known = clean(kind === 'maker' ? options.pricebook?.manufacturerLabel?.(raw) : options.pricebook?.categoryLabel?.(raw)); } catch (_) {}
-      if (known && known !== raw) return known;
-      if (!/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/.test(raw)) return raw;
-      const words = raw.replace(/[_-]+/g, ' ');
-      return words.charAt(0).toUpperCase() + words.slice(1);
-    };
-    function columnsFrom(){
-      const book = new Map(itemsOf().map((item) => [String(item.id), item]));
-      const carried = new Set(suppliers.flatMap((supplier) => array(supplier.offerings).map((row) => row.item_id)));
-      const items = [...carried].map((id) => {
-        const item = book.get(id) || { id, name: id }; const name = clean(item.name) || id, maker = labelOf('maker', item.manufacturer);
-        const prefix = [maker, clean(item.manufacturer)].find((text) => text && name.toLowerCase().startsWith(text.toLowerCase() + ' '));
-        return { id, name, label: prefix ? name.slice(prefix.length + 1) : name, unit: item.unit, price: item.internal_cost ?? item.unit_price ?? '', group: maker || labelOf('category', item.category || item.type) || L('gx_sc_items', 'Items') };
-      })
-        .sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
-      const cols = suppliers.map((supplier) => ({ key: supplier.id, id: supplier.id, name: supplier.name, logo: supplier.logo, color: (options.colors || {})[supplier.id] || KNOWN_COLORS[clean(supplier.name).toLowerCase()] || '#344054',
-        item_ids: array(supplier.offerings).map((row) => row.item_id), prices: {}, base_prices: Object.fromEntries(array(supplier.offerings).filter((row) => row.price_cents != null).map((row) => [row.item_id, row.price_cents / 100])) }));
-      return { items, cols };
-    }
-    function save(next){
-      for (const column of next) {
-        const supplier = suppliers.find((entry) => entry.id === column.key); if (!supplier) continue;
-        const before = new Map(array(supplier.offerings).map((row) => [row.item_id, row]));
-        const offerings = column.item_ids.map((itemId) => { const row = before.get(itemId); const typed = column.prices[itemId]; return { item_id: itemId, sku: row?.sku || '', price_cents: typed !== undefined ? Math.round(typed * 100) : row?.price_cents ?? null }; });
-        if (JSON.stringify(offerings) === JSON.stringify(array(supplier.offerings).map((row) => ({ item_id: row.item_id, sku: row.sku || '', price_cents: row.price_cents ?? null })))) continue;
-        clearTimeout(timers.get(supplier.id));
-        timers.set(supplier.id, setTimeout(async () => {
-          await saving.get(supplier.id);
-          const run = (async () => {
-            try {
-              const result = await api().save(orgId, supplier.id, { name: supplier.name, offerings, expected_revision: supplier.revision });
-              const saved = result?.supplier || result;
-              if (saved?.id) Object.assign(supplier, saved);
-              options.reload?.();
-            } catch (error) { toast(clean(error?.message) || L('gx_sc_save_failed', 'That supplier did not save. Try again.'), 'error'); load(); }
-          })();
-          saving.set(supplier.id, run);
-        }, 600));
-      }
-    }
-    async function load(){
-      if (!orgId || !api()?.list) { colsEl.innerHTML = `<div class="gxsc-empty">${H('gx_sc_unavailable', 'Suppliers are not available here.')}</div>`; return; }
-      try { suppliers = array((await api().list(orgId))?.suppliers); } catch (error) { colsEl.innerHTML = `<div class="gxsc-empty">${esc(clean(error?.message) || L('gx_sc_load_failed', 'Suppliers could not be loaded.'))}</div>`; return; }
-      if (destroyed) return;
-      if (!suppliers.length) { columns?.destroy(); columns = null; colsEl.innerHTML = `<div class="gxsc-empty">${H('gx_sc_none_saved', 'No suppliers yet. Add one below, or run the price book setup.')}</div>`; return; }
-      const { items, cols } = columnsFrom();
-      columns?.destroy();
-      columns = mount(colsEl, { suppliers: cols, items, onChange: save, onPriceSheet: (supplier) => priceSheet({ supplier: { id: supplier.id, name: supplier.name } }).then(() => toast(L('gx_sc_sheet_sent', 'Sent to the agent. It will show you the matches before changing any costs.'))) });
-    }
-    load();
-    return { reload: load, destroy(){ destroyed = true; timers.forEach((timer) => clearTimeout(timer)); columns?.destroy(); host.innerHTML = ''; } };
-  }
-  root.FirstMateSupplierTools = { mount: mountTools };
 })(window);
