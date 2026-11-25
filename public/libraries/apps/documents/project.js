@@ -6108,7 +6108,13 @@
         if (outcome && outcome.status !== 'done') preview = { ...preview, ...(await readSendPreview(doc.id)) };
       }
       const emailValid = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanText(value));
-      const contacts = projectContacts();
+      // A private document (a purchase order, GP-231) is never the customer's: it goes to the supplier it names, as a
+      // PDF, with no portal link.
+      const privateDoc = arrayValue((await loadCatalog().catch(() => null))?.types).some((type) => firstText(type.id, type.type) === cleanText(doc.document_type) && type.private === true);
+      if (state.destroyed) return;
+      const supplier = objectValue(objectValue(doc.params).supplier);
+      const contacts = !privateDoc ? projectContacts()
+        : cleanText(supplier.email) || cleanText(supplier.name) ? [{ name: firstText(supplier.name, supplier.email), email: cleanText(supplier.email), phone: '', role: 'supplier', supplier: true }] : [];
       const roleOf = (d) => cleanText(d.signer_id) || (['internal','company'].includes(d.party || d.signer) ? 'company' : 'customer');
       const signerRoles = [...new Set(Object.values(objectValue(doc.output_defs)).filter(d => d?.type === 'signature').map(roleOf))];
       const roleName = (role) => role === 'customer' ? 'Customer' : role === 'company' ? 'Your company' : role.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -6137,7 +6143,7 @@
             <label class="fmdx-check fmdx-recipient-row">
               <input type="checkbox" data-send-contact="${index}" ${emailValid(contact.email) ? (signing(contact.email) ? '' : 'checked') : 'disabled'}>
               <span class="who"><strong>${esc(contact.name)}</strong><small>${esc(contact.email || 'No email on file')}</small></span>
-              ${contact.primary ? `<span class="fmdx-chip plain">${(globalThis.PlatformLanguage?.htmlText("documents","m_2436076ece8629","Primary") ?? "Primary")}</span>` : ''}
+              ${contact.supplier ? `<span class="fmdx-chip plain">${esc('Supplier')}</span>` : contact.primary ? `<span class="fmdx-chip plain">${(globalThis.PlatformLanguage?.htmlText("documents","m_2436076ece8629","Primary") ?? "Primary")}</span>` : ''}
             </label>`).join('');
       const toggle = (attr, on, title, note, disabled = false) => `<label class="fmdx-send-toggle"><input type="checkbox" ${attr} ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span><strong>${esc(title)}</strong><small>${esc(note)}</small></span></label>`;
       const modal = openModal(`
@@ -6150,15 +6156,15 @@
           </div>
           <section class="fmdx-send-form" data-send-pane="compose">
             ${signerRoles.length ? `<div class="fmdx-send-group"><span class="fmdx-send-label">${esc('Who signs')}</span>${signerRows}</div>` : ''}
-            <div class="fmdx-send-group"><span class="fmdx-send-label">${esc(signerRoles.length ? 'Send a copy to' : 'Send to')}</span>
+            <div class="fmdx-send-group"><span class="fmdx-send-label">${esc(signerRoles.length ? 'Send a copy to' : privateDoc ? 'Send to the supplier' : 'Send to')}</span>
               ${contacts.length ? `<div class="fmdx-recipient-list">${contactRows}</div>` : ''}
               <label class="fmdx-send-add"><i class="fas fa-plus" aria-hidden="true"></i><input type="email" data-send-extra placeholder="${esc(contacts.length ? 'Add another email' : 'Add an email address')}" aria-label="${esc('Add an email address')}" autocomplete="off"></label>
             </div>
             <label class="fmdx-send-group"><span class="fmdx-send-label">${esc('Message')}</span><textarea data-send-message rows="4" placeholder="${esc(firstText(preview.default_message, 'A short note for the email (optional)'))}"></textarea></label>
-            <div class="fmdx-send-group"><span class="fmdx-send-label">${esc('Include')}</span>
+            ${privateDoc ? `<div class="fmdx-send-group"><span class="fmdx-send-label">${esc('Include')}</span>${toggle('data-send-pdf', true, 'PDF attachment', 'It is never shown to the customer.', true)}</div>` : `<div class="fmdx-send-group"><span class="fmdx-send-label">${esc('Include')}</span>
               ${toggle('data-send-portal', signerRoles.length || deliveryDefaults.send_include_portal !== false, signerRoles.length ? 'Link to read, sign and pay' : 'Link to view and pay online', signerRoles.length ? 'Needed to sign online.' : 'Each person gets their own link.', signerRoles.length > 0)}
               ${toggle('data-send-pdf', deliveryDefaults.send_include_pdf !== false, 'PDF attachment', 'A copy they can save or print.')}
-            </div>
+            </div>`}
           </section>
           <section class="fmdx-send-preview" data-send-pane="preview" aria-label="${esc('Email preview')}" data-send-preview></section>
         </div>
@@ -6197,8 +6203,8 @@
         const people = previewPeople();
         const first = people[0];
         const message = cleanText($('[data-send-message]')?.value);
-        const withLink = $('[data-send-portal]')?.checked !== false;
-        const withPdf = $('[data-send-pdf]')?.checked !== false;
+        const withLink = !privateDoc && $('[data-send-portal]')?.checked !== false;
+        const withPdf = privateDoc || $('[data-send-pdf]')?.checked !== false;
         const template = cleanText(preview.text) ? String(preview.text) : 'Hi {name},\n\n{message}\n\nReview and respond here: {link}';
         // The body keeps its spaces and line breaks: esc() trims (the runtime's escapeHtml cleans the text).
         const raw = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6270,7 +6276,7 @@
         const extra = cleanText($('[data-send-extra]')?.value);
         if (extra) {
           if (!emailValid(extra)) { problem('That email address is not valid.', $('[data-send-extra]')); return; }
-          if (!recipients.some((r) => r.email.toLowerCase() === extra.toLowerCase())) recipients.push({ name: '', email: extra, role: 'customer' });
+          if (!recipients.some((r) => r.email.toLowerCase() === extra.toLowerCase())) recipients.push({ name: '', email: extra, role: privateDoc ? 'supplier' : 'customer' });
         }
         if (signerRoles.length) {
           recipients = recipients.map(r => ({ ...r, role: 'copy' }));
@@ -6292,8 +6298,8 @@
         try {
           const res = await deliverDocument(doc, {
             recipients,
-            include_portal: $('[data-send-portal]')?.checked !== false,
-            include_pdf: $('[data-send-pdf]')?.checked !== false,
+            include_portal: !privateDoc && $('[data-send-portal]')?.checked !== false,
+            include_pdf: privateDoc || $('[data-send-pdf]')?.checked !== false,
             message: cleanText($('[data-send-message]')?.value)
           });
           if (state.doc?.id === doc.id) {
