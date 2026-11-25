@@ -190,8 +190,8 @@
 .fmc-pen{position:absolute;top:3px;right:3px;z-index:2;width:26px;height:26px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.94);color:#101828;font-size:11px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .12s ease}
 .fmc-pen:active{transform:scale(.86)}
 .fmc-tile.marked .fmc-pen{background:var(--primary,#d93025);color:#fff}
-.fmc-busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(16,24,40,.45)}
-.fmc-busy i{width:20px;height:20px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:fmcSpin .8s linear infinite}
+.fmc-busy{position:absolute;right:4px;bottom:4px;width:18px;height:18px;display:grid;place-items:center;border-radius:50%;background:rgba(16,24,40,.62)}
+.fmc-busy i{width:11px;height:11px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:fmcSpin .8s linear infinite}
 .fmc-ok{position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:#12b76a;color:#fff;font-size:9px;animation:fmcPop .3s ease-out}
 .fmc-wait{position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(16,24,40,.78);color:#fff;font-size:9px;animation:fmcPop .3s ease-out}
 .fmc-retry{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:rgba(153,43,38,.78);color:#fff;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
@@ -266,7 +266,8 @@
 .fmc-tag:active{transform:scale(.94)}
 .fmc-tag[aria-pressed=true]{background:#fff;border-color:#fff;color:#101828}
 .fmc-tag[aria-pressed=true]::before{content:'\\2713';font-size:12px}
-.fmc-markup{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:#0b0f17;animation:fmcFade .2s ease-out}
+.fmc-markup{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;padding-bottom:var(--fmc-safe,env(safe-area-inset-bottom,0px));background:#000;animation:fmcFade .16s ease-out}
+.fmc-shell.marking>.fmc-tools,.fmc-shell.marking>.fmc-stage>:not(video){visibility:hidden}
 .fmc-markup.leaving{animation:fmcFadeOut .18s ease-in forwards}
 .fmc-markup-bar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px}
 .fmc-markup-bar strong{flex:1;text-align:center;font-size:15px}
@@ -276,18 +277,28 @@
 .fmc-markup-area{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:6px 6px 64px}
 .fmc-markup-frame{position:relative;max-width:100%;max-height:100%;animation:fmcZoomIn .28s cubic-bezier(.2,.8,.2,1)}
 .fmc-markup-frame>img{display:block;width:100%;height:100%;border-radius:10px;object-fit:contain;transition:filter .3s ease}
-.fmc-markup .fm-photo-markup-layer{position:absolute;inset:0;z-index:2;touch-action:none;border-radius:10px;overflow:hidden}
+.fmc-markup-frame>.fm-photo-markup-layer{position:absolute;inset:0;z-index:2;touch-action:none;border-radius:10px;overflow:hidden}
 .fmc-markup-frame>img.blur{filter:blur(8px)}
-.fmc-markup-quick{position:absolute;inset:0}
-.fmc-markup .r-proposal-markupdock{position:absolute!important;left:50%!important;right:auto!important;top:auto!important;bottom:-58px!important;z-index:3;display:block!important;width:auto!important;transform:translateX(-50%)}
-.fmc-markup .r-proposal-markup-btn{display:none}
-.fmc-markup .r-proposal-markup-tools{display:flex!important;flex-direction:row;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.12);opacity:1!important;visibility:visible!important;max-height:none!important;max-width:none!important;transform:none!important;position:static!important}
-.fmc-markup .r-proposal-markup-tool{width:40px;height:40px;border:0;border-radius:50%;background:none;color:#fff;font-size:15px;display:grid;place-items:center;cursor:pointer}
-.fmc-markup .r-proposal-markup-tool.active{background:#fff;color:#101828}
-.fmc-markup .r-proposal-markup-tool[data-markup-size],.fmc-markup .r-proposal-markup-tool[data-markup-clear]{display:none}
-.fmc-markup .r-proposal-markup-tool-swatch{display:block;width:20px;height:20px;border-radius:50%;border:2px solid #fff}
-.fmc-markup .r-proposal-markup-pop{position:absolute;bottom:48px;left:50%;transform:translateX(-50%);display:none;padding:8px;border-radius:14px;background:#1d2939}
-.fmc-markup .r-proposal-markup-pop.visible{display:block}
+.fmc-markup-quick{position:relative;flex:1;min-height:0}
+.fmc-markup-frame .r-proposal-markupdock{position:absolute!important;left:50%!important;right:auto!important;top:auto!important;bottom:-58px!important;z-index:3;display:block!important;width:auto!important;transform:translateX(-50%)}
+.fmc-markup-frame .r-proposal-markup-btn{display:none}
+.fmc-markup-frame .r-proposal-markup-tools{display:flex!important;flex-direction:row;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.12);opacity:1!important;visibility:visible!important;max-height:none!important;max-width:none!important;transform:none!important;position:static!important}
+.fmc-markup-frame .r-proposal-markup-tool{width:40px;height:40px;border:0;border-radius:50%;background:none;color:#fff;font-size:15px;display:grid;place-items:center;cursor:pointer}
+.fmc-markup-frame .r-proposal-markup-tool.active{background:#fff;color:#101828}
+.fmc-markup-frame .r-proposal-markup-tool[data-markup-size],.fmc-markup-frame .r-proposal-markup-tool[data-markup-clear]{display:none}
+.fmc-markup-frame .r-proposal-markup-tool-swatch{display:block;width:20px;height:20px;border-radius:50%;border:2px solid #fff}
+.fmc-markup-frame .r-proposal-markup-pop{position:absolute;bottom:48px;left:50%;transform:translateX(-50%);display:none;padding:8px;border-radius:14px;background:#1d2939}
+.fmc-markup-frame .r-proposal-markup-pop.visible{display:block}
+.fmc-ask{position:absolute;inset:0;z-index:14;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.55);animation:fmcFade .16s ease-out}
+.fmc-ask.leaving{animation:fmcFadeOut .16s ease-in forwards}
+.fmc-ask-card{width:min(100%,340px);padding:20px 18px 14px;border-radius:20px;background:#1d2939;color:#fff;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5);animation:fmcZoomIn .22s cubic-bezier(.2,.8,.2,1)}
+.fmc-ask-card>i{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 10px;border-radius:50%;background:rgba(240,68,56,.18);color:#f97066;font-size:19px}
+.fmc-ask-card strong{display:block;font-size:17px;margin-bottom:6px}
+.fmc-ask-card p{margin:0 0 16px;font-size:13.5px;line-height:1.45;color:rgba(255,255,255,.78)}
+.fmc-ask-actions{display:flex;gap:8px}
+.fmc-ask-actions button{flex:1;height:42px;border:0;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:transform .12s ease}
+.fmc-ask-actions button:active{transform:scale(.95)}
+.fmc-ask-actions button.primary{background:#fff;color:#101828}
 .fmc-step{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;background:#fff;color:#101828;animation:fmcStepIn .28s cubic-bezier(.2,.8,.2,1)}
 .fmc-step-head{display:flex;align-items:center;gap:8px;min-height:52px;padding:calc(var(--fm-window-safe-top,env(safe-area-inset-top,0px)) + 6px) 10px 6px;border-bottom:1px solid #eaecf0}
 .fmc-shell:not(.fullscreen) .fmc-step-head{padding-top:6px}
@@ -475,6 +486,60 @@
     let stream = null, facing = 'environment', starting = false, torchOn = false, torchSupported = false, zoom = null, devices = 0, active = false, sessionId = '';
     let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null, mode = 'photo';
     let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null, walk = null;
+    // The microphone (GP-259): asked for as soon as Video or Walkthrough is chosen, so the phone's prompt comes then and a
+    // recording starts on the tap. Each recording takes its own copy of the one live microphone stream.
+    let micStream = null, micAsk = null, micToldAt = 0;
+    const micLive = () => !!micStream?.getAudioTracks().some((track) => track.readyState === 'live');
+    function ensureMic(){
+      if (micLive()) return Promise.resolve(micStream.clone());
+      if (!navigator.mediaDevices?.getUserMedia) return Promise.resolve(null);
+      micAsk ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then((next) => {
+        micAsk = null;
+        if (!active) { next.getTracks().forEach((track) => track.stop()); return null; }
+        micStream?.getTracks().forEach((track) => track.stop());
+        micStream = next;
+        return true;
+      }, (error) => { micAsk = null; console.warn('Microphone unavailable', error?.name || error); return null; });
+      return micAsk.then((ok) => (ok && micLive() ? micStream.clone() : null));
+    }
+    function releaseMic(){ micStream?.getTracks().forEach((track) => track.stop()); micStream = null; }
+    const phoneFeatures = () => { try { return root.top?.PhoneFeatures || root.PhoneFeatures || null; } catch (_) { return root.PhoneFeatures || null; } };
+    const inApp = () => { try { return !!phoneFeatures()?.isNative?.() || !!root.top?.document?.documentElement?.dataset?.nativeApp; } catch (_) { return !!root.PhoneFeatures?.isNative?.(); } };
+    // A microphone that was refused is said plainly, in a card over the camera, with a way to allow it.
+    function micDialog(kind){
+      if (shell.querySelector('.fmc-ask:not(.leaving)')) return;
+      shell.querySelectorAll('.fmc-ask.leaving').forEach((node) => node.remove());
+      micToldAt = Date.now();
+      const app = inApp();
+      const card = document.createElement('div');
+      card.className = 'fmc-ask';
+      card.setAttribute('role', 'alertdialog');
+      card.setAttribute('aria-label', T('mic_title', 'Microphone needed'));
+      const why = kind === 'walkthrough'
+        ? T('mic_walk', 'A walkthrough records what you say, so it needs the microphone.')
+        : T('mic_video', 'Videos record without sound until the microphone is allowed.');
+      const how = app
+        ? T('mic_how_app', 'Allow the microphone for FirstMate: tap Try again, or turn on Microphone in the FirstMate app settings.')
+        : T('mic_how_browser', 'Allow the microphone for this site in your browser settings, then tap Try again.');
+      card.innerHTML = `<div class="fmc-ask-card"><i class="fas fa-microphone-slash" aria-hidden="true"></i><strong>${esc(T('mic_title', 'Microphone needed'))}</strong><p>${esc(why)} ${esc(how)}</p>
+        <div class="fmc-ask-actions"><button type="button" data-fmc-ask-close>${esc(T('not_now', 'Not now'))}</button>${app && typeof phoneFeatures()?.openSettings === 'function' ? `<button type="button" data-fmc-ask-settings>${esc(T('open_settings', 'Settings'))}</button>` : ''}<button type="button" class="primary" data-fmc-ask-retry>${esc(T('try_again', 'Try again'))}</button></div></div>`;
+      const close = () => { card.classList.add('leaving'); setTimeout(() => card.remove(), 160); };
+      card.querySelector('[data-fmc-ask-close]').onclick = close;
+      card.querySelector('[data-fmc-ask-settings]')?.addEventListener('click', () => { close(); void phoneFeatures()?.openSettings?.().catch(() => null); });
+      card.querySelector('[data-fmc-ask-retry]').onclick = async () => {
+        close();
+        const copy = await ensureMic();
+        if (copy) { copy.getTracks().forEach((track) => track.stop()); say(T('mic_on', 'Microphone on.')); }
+        else micDialog(kind);
+      };
+      shell.append(card);
+    }
+    // Choosing Video or Walkthrough asks for the microphone right away; Photo and Scan let it go.
+    function micForMode(next){
+      if (next === 'video' || next === 'walkthrough') {
+        void ensureMic().then((copy) => { if (copy) copy.getTracks().forEach((track) => track.stop()); else if (active && mode === next && Date.now() - micToldAt > 1500) micDialog(next); });
+      } else if (!recording && !walk) releaseMic();
+    }
     const upload = typeof options.upload === 'function' ? options.upload : (options.orgId && options.projectId ? projectUploader(options.orgId, options.projectId) : null);
     // Tags show only where they can be saved: a saveTags callback, or this camera's own project uploads.
     const canTag = typeof options.saveTags === 'function' || (!!options.orgId && !!upload && typeof options.upload !== 'function');
@@ -739,33 +804,46 @@
       lines.reverse().forEach((line, i) => context.fillText(line, width - size, height - size - i * size * 1.3));
       context.shadowBlur = 0;
     }
-    // The shutter never waits (FM-374): the frame is copied at once and encoded to JPEG behind the next shot, and
+    // The shutter never waits (FM-374, GP-259): the flash and the photo's place in the strip show on the tap itself.
+    // The frame is grabbed off the main thread (createImageBitmap), drawn and encoded behind the next shot, and
     // uploads run one at a time in the background, so photos can be taken as fast as the person taps.
+    function grabFrame(){
+      if (typeof root.createImageBitmap === 'function') return root.createImageBitmap(video).catch(() => copyFrame());
+      return Promise.resolve().then(copyFrame);
+    }
+    function copyFrame(){
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      return canvas;
+    }
     function capture(kind = 'photo', extra = {}){
       if (!stream || !video.videoWidth) return null;
       const flash = $('.fmc-flash'); flash.classList.remove('fire'); void flash.offsetWidth; flash.classList.add('fire');
       if (settings.haptics) navigator.vibrate?.(10);
-      try {
-        const crop = frameCrop();
+      const crop = frameCrop(), mirror = facing === 'user', stampIt = !!settings.stamp;
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-'), takenAt = Date.now();
+      let entry = null;
+      const frame = grabFrame();
+      const file = frame.then((source) => new Promise((resolve, reject) => {
         const canvas = document.createElement('canvas');
         canvas.width = crop.sw; canvas.height = crop.sh;
         const context = canvas.getContext('2d');
-        if (facing === 'user') { context.translate(canvas.width, 0); context.scale(-1, 1); }
-        context.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
+        if (mirror) { context.translate(canvas.width, 0); context.scale(-1, 1); }
+        context.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
         context.setTransform(1, 0, 0, 1, 0, 0);
-        if (settings.stamp) stampPhoto(context, canvas.width, canvas.height);
+        source.close?.();
+        if (stampIt) stampPhoto(context, canvas.width, canvas.height);
         const thumb = document.createElement('canvas');
         thumb.width = 192; thumb.height = Math.max(1, Math.round(192 * canvas.height / canvas.width));
         thumb.getContext('2d').drawImage(canvas, 0, 0, thumb.width, thumb.height);
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-'), takenAt = Date.now();
-        const file = new Promise((resolve, reject) => canvas.toBlob((blob) => blob
+        if (entry) { entry.thumbnail = thumb.toDataURL('image/jpeg', 0.8); renderTile(entry); syncControls(); }
+        canvas.toBlob((blob) => blob
           ? resolve(new File([blob], `${kind === 'scan' ? 'scan' : 'photo'}-${stamp}.jpg`, { type: 'image/jpeg', lastModified: takenAt }))
-          : reject(new Error('capture')), 'image/jpeg', 0.92));
-        return add(file, thumb.toDataURL('image/jpeg', 0.8), { ...extra, kind });
-      } catch (_) {
-        say(T('capture_failed', 'That photo could not be taken. Try again.'));
-        return null;
-      }
+          : reject(new Error('capture')), 'image/jpeg', 0.92);
+      }));
+      entry = add(file, '', { ...extra, kind });
+      return entry;
     }
     // Video: the shutter starts and stops a recording of the live camera, with the microphone when it may be used.
     async function startRecording(){
@@ -785,9 +863,9 @@
       const timerEl = $('.fmc-rec');
       timerEl.textContent = '0:00';
       current.timer = setInterval(() => { timerEl.textContent = clock(Date.now() - startedAt); }, 250);
-      current.audio = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
+      current.audio = await ensureMic();
       if (recording !== current) { current.audio?.getTracks().forEach((track) => track.stop()); return; }
-      if (!current.audio) say(T('no_sound', 'Recording without sound: the microphone is off for this site.'));
+      if (!current.audio) micDialog('video');
       try {
         const tracks = [...stream.getVideoTracks(), ...(current.audio?.getAudioTracks() || [])];
         const recorder = new root.MediaRecorder(new MediaStream(tracks), { mimeType: recordType, videoBitsPerSecond: 4000000 });
@@ -841,11 +919,11 @@
       caption.textContent = '';
       closeMenu(); closeTags();
       syncControls();
-      current.audio = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
+      current.audio = await ensureMic();
       if (walk !== current) { current.audio?.getTracks().forEach((track) => track.stop()); return; }
       if (!current.audio) {
         endWalkthrough(false);
-        say(T('walk_no_mic', 'The microphone is off for this site. Allow it in your browser settings to record a walkthrough.'), true);
+        micDialog('walkthrough');
         return;
       }
       current.meter = levelMeter(current.audio, [...shell.querySelectorAll('.fmc-level span')]);
@@ -994,6 +1072,7 @@
       if (!modes.includes(next) || next === mode || recording || walk || markup) return;
       mode = next;
       shell.dataset.mode = mode;
+      micForMode(mode);
       track.querySelectorAll('[data-fmc-mode]').forEach((button) => button.setAttribute('aria-checked', String(button.dataset.fmcMode === mode)));
       if (settings.haptics) navigator.vibrate?.(5);
       centerMode();
@@ -1116,20 +1195,43 @@
     // Quick markup: a photo from the strip, in the preview area, with the markup tools; Done keeps it on the photo.
     const canMarkUp = (entry) => entry.kind !== 'video' && !!(root.FirstMateMarkup?.mountQuickMarkup || root.FirstMateMarkup?.PhotoMarkup)
       && (typeof options.saveMarkup === 'function' || !!options.orgId);
-    async function openMarkup(entry){
+    // The markup takes the whole camera (no shutter, no strip) until Done or Cancel, and opens on the tap: the photo's
+    // thumbnail shows at once and the full photo replaces it as soon as it is encoded.
+    function openMarkup(entry){
       if (markup || !canMarkUp(entry)) return;
       closeMenu(); closeTags();
       if (recording) stopRecording();
       const panel = document.createElement('div');
       panel.className = 'fmc-markup';
       panel.innerHTML = `<div class="fmc-markup-bar"><button type="button" data-fmc-markup-cancel>${esc(T('cancel', 'Cancel'))}</button><strong>${esc(T('markup_title', 'Mark up'))}</strong><button type="button" data-fmc-markup-done>${esc(T('done', 'Done'))}</button></div><div class="fmc-markup-area"><div class="fmc-markup-frame"><img alt="" class="blur"></div></div>`;
-      const area = panel.querySelector('.fmc-markup-area'), frame = panel.querySelector('.fmc-markup-frame'), img = frame.querySelector('img');
-      img.src = entry.thumbnail;
       const state = { entry, panel, editor: null, url: '', resize: null };
       markup = state;
-      stage.append(panel);
+      shell.append(panel);
+      shell.classList.add('marking');
+      video.pause?.();
       syncControls();
-      // The thumbnail shows at once, softened, and the full photo replaces it when it is ready.
+      if (entry.file) state.url = URL.createObjectURL(entry.file);
+      const Markup = root.FirstMateMarkup;
+      const finish = (items) => closeMarkup(state, items);
+      panel.querySelector('[data-fmc-markup-cancel]').onclick = () => finish(null);
+      if (typeof Markup.mountQuickMarkup === 'function') {
+        const host = document.createElement('div');
+        host.className = 'fmc-markup-quick';
+        panel.append(host);
+        panel.querySelector('.fmc-markup-bar').hidden = true;
+        panel.querySelector('.fmc-markup-area').hidden = true;
+        state.editor = Markup.mountQuickMarkup(host, { src: state.url || entry.thumbnail, placeholder: entry.thumbnail, items: entry.markup || [], onDone: (items) => finish(items), onCancel: () => finish(null) });
+        if (!state.url) void entry.ready.then((file) => {
+          if (!file || markup !== state) return;
+          state.url = URL.createObjectURL(file);
+          const img = host.querySelector('[data-photo-img]');
+          if (img) img.src = state.url;
+        });
+        return;
+      }
+      const area = panel.querySelector('.fmc-markup-area'), frame = panel.querySelector('.fmc-markup-frame'), img = frame.querySelector('img');
+      img.src = state.url || entry.thumbnail;
+      if (state.url) img.classList.remove('blur');
       const fit = () => {
         const w = img.naturalWidth || 4, h = img.naturalHeight || 3;
         const box = area.getBoundingClientRect();
@@ -1139,34 +1241,23 @@
       };
       state.resize = fit;
       root.addEventListener('resize', fit);
-      if (img.complete) fit(); else img.onload = fit;
-      const file = await entry.ready;
-      if (markup !== state) return;
-      if (file) {
+      img.onload = fit;
+      if (img.complete) fit();
+      const editor = new Markup.PhotoMarkup(frame, { items: entry.markup || [], size: 1.5, dock: { position: 'dock-bottom-right', expand: 'expand-left' } });
+      editor.setActive(true);
+      state.editor = editor;
+      panel.querySelector('[data-fmc-markup-done]').onclick = () => finish(editor.cloneItems ? editor.cloneItems() : editor.items);
+      if (!state.url) void entry.ready.then((file) => {
+        if (!file || markup !== state) return;
         state.url = URL.createObjectURL(file);
-        const full = new Image();
-        full.onload = () => { if (markup !== state) return; img.src = state.url; img.classList.remove('blur'); fit(); };
-        full.src = state.url;
-      }
-      const Markup = root.FirstMateMarkup;
-      const finish = (items) => closeMarkup(state, items);
-      if (typeof Markup.mountQuickMarkup === 'function') {
-        const host = document.createElement('div');
-        host.className = 'fmc-markup-quick';
-        panel.append(host);
-        panel.querySelector('.fmc-markup-bar').hidden = true;
-        state.editor = Markup.mountQuickMarkup(host, { src: state.url || entry.thumbnail, placeholder: entry.thumbnail, items: entry.markup || [], onDone: (items) => finish(items), onCancel: () => finish(null) });
-      } else {
-        const editor = new Markup.PhotoMarkup(frame, { items: entry.markup || [], size: 1.5, dock: { position: 'dock-bottom-right', expand: 'expand-left' } });
-        editor.setActive(true);
-        state.editor = editor;
-        panel.querySelector('[data-fmc-markup-done]').onclick = () => finish(editor.cloneItems ? editor.cloneItems() : editor.items);
-      }
-      panel.querySelector('[data-fmc-markup-cancel]').onclick = () => finish(null);
+        img.src = state.url; img.classList.remove('blur');
+      });
     }
     function closeMarkup(state, items){
       if (!state || markup !== state) return;
       markup = null;
+      shell.classList.remove('marking');
+      if (stream) video.play?.().catch(() => null);
       try { state.editor?.destroy?.(); } catch (_) {}
       root.removeEventListener('resize', state.resize);
       state.panel.classList.add('leaving');
@@ -1274,6 +1365,8 @@
       if (!active) return;
       active = false;
       stop();
+      releaseMic();
+      shell.querySelector('.fmc-ask')?.remove();
       if (torchOn) torchOn = false;
       closeMenu();
       shell.classList.remove('open');
