@@ -24,6 +24,19 @@ test('every kit version has its files, and a frozen version has not changed', ()
   }
 });
 
+test("the kit's own font files are inside the kit, where a frozen version keeps them", () => {
+  for (const version of index.versions) {
+    const kit = JSON.parse(fs.readFileSync(path.join(root, `v${version.id}`, 'kit.json'), 'utf8'));
+    const local = kit.fonts.map((font) => font.url).filter((url) => url.startsWith('/'));
+    assert.ok(local.length, `v${version.id}: the text font is served by FirstMate`);
+    for (const url of local) {
+      // Server previews (public/v1/app-studio/preview.ts) serve only shell, kit files and fonts/ under the kit folder.
+      assert.match(url, new RegExp(`^/app-kit/v${version.id}/fonts/[A-Za-z0-9_-]+\\.(ttf|woff2)$`), url);
+      assert.ok(fs.existsSync(path.join(root, '..', url)), `${url} exists`);
+    }
+  }
+});
+
 test('the frame shell allows no network and nothing from outside', () => {
   for (const version of index.versions) {
     const shell = fs.readFileSync(path.join(root, `v${version.id}`, 'shell.html'), 'utf8');
