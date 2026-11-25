@@ -892,6 +892,12 @@
       if(actions){const mention=widgets?.mentionButton?.(editor,owner,{mount:actions,onError:cause=>say(cause.message)});if(mention)actions.querySelector('.pn-add')?.before(mention);const more=widgets?.moreActions?.(actions,[owner.querySelector('[data-audio]')]);if(more){more.classList.add('pn-icon');actions.querySelector('.pn-add')?.before(more);}}
       return editor;
     }
+    // GP-268: on a phone, attach, dictate and record stay in the row; emoji, GIF,
+    // mention, polish and the other formats go to the format bar's More menu.
+    function simplifyComposer(owner,editor){
+      const row=owner.querySelector('.pn-compose-actions');
+      return widgets?.simplify?.(owner.querySelector('.pn-editor-mount>.fm-ch-formatbar'),row ? [...row.children].filter(node=>node.tagName==='BUTTON' && !node.matches('[data-attach],[data-dictate],[data-audio]')) : [],editor);
+    }
     const selectedAuthors=new Set();let projectAuthors=null,filteredBefore=0,authorRequest=0,allAuthorsSelected=true;
     const audienceClosers=new WeakMap(),audienceMenus=new WeakMap(),audienceHandles=new Set();
     const crewUsersLabel=()=>window.PlatformTerminology?.get?.('workforce.worker_plural','Crew Members') || 'Crew Members';
@@ -1085,7 +1091,7 @@
       }catch(error){node.remove();if(!/cancelled/i.test(error.message || ''))say(error.message);}finally{capturing=false;recorderControl=null;if(!disposed){button.classList.remove('voice-active');button.setAttribute('aria-pressed','false');button.setAttribute('aria-label',button.title);syncSendState();}}
     }
     dictateButton.onclick=()=>capture('dictation');audioButton.onclick=()=>capture('record');syncSendState();
-    const polish=mountNotePolish(text,form,()=>busy || capturing || uploading>0,cause=>say(cause.message),syncSendState);
+    const polish=mountNotePolish(text,form,()=>busy || capturing || uploading>0,cause=>say(cause.message),syncSendState);simplifyComposer(form,text);
     function captureReplyFocus(){
       const element=document.activeElement;if(!container.contains(element) || !element.closest('.pn-replies-wrap') || !element.matches('[contenteditable],textarea'))return ()=>{};
       const selection=getSelection(),anchor=selection?.anchorNode,anchorOffset=selection?.anchorOffset,focus=selection?.focusNode,focusOffset=selection?.focusOffset;
@@ -1160,7 +1166,7 @@
         finally{recording=false;control=null;if(alive()){button.classList.remove('voice-active');button.setAttribute('aria-pressed','false');button.setAttribute('aria-label',button.title);sync();}}
       }
       dictate.onclick=()=>captureReply('dictation');audio.onclick=()=>captureReply('record');
-      const polish=mountNotePolish(editor,replyForm,()=>saving || recording || uploading>0,cause=>fail(cause.message),sync,()=>alive() && thread.open && thread.composerOpen,closeEmoji);
+      const polish=mountNotePolish(editor,replyForm,()=>saving || recording || uploading>0,cause=>fail(cause.message),sync,()=>alive() && thread.open && thread.composerOpen,closeEmoji);simplifyComposer(replyForm,editor);
       document.addEventListener('pointerdown',event=>{if(!replyForm.contains(event.target))closeEmoji();},{capture:true,signal:abort.signal});document.addEventListener('keydown',event=>{if(event.key==='Escape')closeEmoji();},{signal:abort.signal});sync();
       return {focus(){editor.focus();},pause(){polish?.cancel();closeEmoji();window.FirstMatePickerWidgets?.closeFor?.(gifButton);control?.stop();},destroy(){destroyed=true;polish?.destroy();gifButton.destroy?.();abort.abort();closeEmoji();tags?.destroy?.();replyForm.querySelector('.fm-an-inline-remove')?.click();}};
     }
@@ -1169,7 +1175,7 @@
       if(editSession?.id===note.id){editSession.text.focus();return;}if(editSession){editSession.text.focus();return;}
       node.querySelector('.pn-card-content').hidden=true;node.querySelector('footer').hidden=true;if(node.querySelector('.pn-more'))node.querySelector('.pn-more').hidden=true;
       const editForm=document.createElement('form');editForm.className='pn-inline-edit';editForm.innerHTML='<div class="pn-inline-edit-head">EDIT NOTE</div><div class="pn-composer-box"><div class="pn-editor-mount"></div></div><div class="pn-inline-error" role="alert" hidden></div><div class="pn-inline-edit-actions"><div class="pn-audience"></div><button type="button" data-cancel-edit>Cancel</button><button type="submit">Save changes</button></div>';node.append(editForm);
-      const editor=createEditor(editForm.querySelector('.pn-editor-mount'),copy('Edit note'));editor.value=note.text;
+      const editor=createEditor(editForm.querySelector('.pn-editor-mount'),copy('Edit note'));editor.value=note.text;simplifyComposer(editForm,editor);
       const editMentions=window.FirstMateTags?.attachMentionTextarea?.(editor,{orgId:orgId(),source:'project_notes'});editMentions?.setSelectedMentions?.(note.mention_users || []);
       const isReply=node.classList.contains('pn-reply-card');if(isReply){editForm.querySelector('.pn-inline-edit-head').textContent='EDIT REPLY';editForm.querySelector('.pn-audience').remove();}
       const chooser=isReply ? {payload:()=>({}),close(){}} : audienceChooser(editForm.querySelector('.pn-audience'),note),error=editForm.querySelector('.pn-inline-error'),save=editForm.querySelector('[type=submit]');

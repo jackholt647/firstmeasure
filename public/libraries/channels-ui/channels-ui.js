@@ -288,7 +288,7 @@
   let pickerWidgetsLoading;
   function loadPickerWidgets(){
     if(root.FirstMatePickerWidgets)return Promise.resolve(root.FirstMatePickerWidgets);
-    if(!pickerWidgetsLoading)pickerWidgetsLoading=import('/libraries/platform-widgets/pickers.js?v=20261012-photo-picker-layer-v3').then(()=>root.FirstMatePickerWidgets).catch(error=>{pickerWidgetsLoading=null;throw error;});
+    if(!pickerWidgetsLoading)pickerWidgetsLoading=import('/libraries/platform-widgets/pickers.js?v=20261125-gp268-menu-anchor').then(()=>root.FirstMatePickerWidgets).catch(error=>{pickerWidgetsLoading=null;throw error;});
     return pickerWidgetsLoading;
   }
   // Compatibility for Feed callers; rendering and state stay in Platform Widgets.
@@ -720,7 +720,7 @@
     const bar = el('div', 'fm-ch-formatbar');
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("channels-ui","m_f4dce57ac0bb0e","Message formatting") ?? "Message formatting"));
-    const commands = [['Bold', '<b>B</b>', 'bold'], ['Italic', '<i>I</i>', 'italic'], ['Strikethrough', '<s>S</s>', 'strikeThrough'], ['Bulleted list', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/><path d="M9 6h12M9 12h12M9 18h12"/></svg>', 'insertUnorderedList'], ['Numbered list', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4l1.5-1v6M3 9h3M2.5 15c0-3 4-3 4-.5 0 1.5-4 3-4 5.5h4M10 6h11M10 12h11M10 18h11"/></svg>', 'insertOrderedList'], ['Link', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l2-2"/></svg>', 'link'], ['Clear formatting', 'Tx', 'removeFormat'], ['Table', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>', 'table'], ['Quote', '❞', 'formatBlock', 'blockquote'], ['Code block', '&lt;/&gt;', 'formatBlock', 'pre']];
+    const commands = [['Bold', '<b>B</b>', 'bold'], ['Italic', '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 4h9M5 20h9M15 4L9 20"/></svg>', 'italic'], ['Strikethrough', '<s>S</s>', 'strikeThrough'], ['Bulleted list', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/><path d="M9 6h12M9 12h12M9 18h12"/></svg>', 'insertUnorderedList'], ['Numbered list', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4l1.5-1v6M3 9h3M2.5 15c0-3 4-3 4-.5 0 1.5-4 3-4 5.5h4M10 6h11M10 12h11M10 18h11"/></svg>', 'insertOrderedList'], ['Link', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l2-2"/></svg>', 'link'], ['Clear formatting', 'Tx', 'removeFormat'], ['Table', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>', 'table'], ['Quote', '❞', 'formatBlock', 'blockquote'], ['Code block', '&lt;/&gt;', 'formatBlock', 'pre']];
     const toggles=[];
     function blockActive(value){const selection=root.getSelection(),node=selection?.anchorNode;const parent=node?.nodeType===1?node:node?.parentElement;if(parent?.closest(value) && editor.contains(parent.closest(value)))return true;if(selection?.rangeCount && !selection.isCollapsed){const range=selection.getRangeAt(0);if([...editor.querySelectorAll(value)].some(block=>range.intersectsNode(block)))return true;}return String(document.queryCommandValue('formatBlock')).toLowerCase().replace(/[<>]/g,'')===value;}
     function updateFormatting(){const selection=root.getSelection(),inside=!!selection?.anchorNode && editor.contains(selection.anchorNode) && editor.contains(selection.focusNode);if(!inside && editor.firstChild)return;for(const {button,command,value} of toggles){const active=inside && (command==='formatBlock' ? blockActive(value) : document.queryCommandState(command));button.setAttribute('aria-pressed',String(!!active));}}
@@ -1275,6 +1275,7 @@
 .fm-ch-image-draft{position:relative;display:inline-block;flex:none;width:84px;height:84px;margin:7px 6px 3px 0;vertical-align:top}.fm-ch-image-draft>.fm-ch-image-preview{display:block;width:84px;height:84px;padding:0!important;border:0!important;border-radius:8px;overflow:hidden;background:#f2f4f7;cursor:zoom-in}.fm-ch-image-preview img{display:block;width:100%;height:100%;object-fit:cover}.fm-ch-image-draft>.fm-ch-image-remove{position:absolute;right:-5px;top:-5px;display:grid;place-items:center;width:22px;height:22px;padding:0!important;border:0!important;border-radius:50%;background:#344054!important;color:#fff!important;cursor:pointer;z-index:1}.fm-ch-image-remove svg{width:12px;height:12px}.fm-ch-image-view{display:block;max-width:100%;max-height:70vh;margin:auto;object-fit:contain}.fm-ch-pending-files:empty{display:none}
 .fm-ch-format-menu{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;padding:4px}.fm-ch-format-menu>button{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:3px;border:0;border-radius:6px;background:transparent;color:var(--ch-muted,#667085);font:inherit;font-size:13px;cursor:pointer}.fm-ch-format-menu>button:hover{background:var(--ch-hover,#f2f4f7)}.fm-ch-format-menu>button[aria-pressed="true"]{color:#d93025;background:#fff0ee}
 .fm-ch-recording-menu{display:flex;gap:4px;padding:4px}.fm-ch-recording-menu button{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:6px;background:transparent;color:var(--ch-text,#475467);cursor:pointer}.fm-ch-recording-menu button:hover{background:var(--ch-hover,#f2f4f7)}
+.fm-ch-more-originals{display:contents}.fm-ch-more-originals>:not([aria-busy=true]){display:none!important}.fm-ch-recording-menu.fm-ch-more-labelled{flex-direction:column;gap:0;min-width:180px;max-height:min(60vh,420px);overflow:auto}.fm-ch-recording-menu.fm-ch-more-labelled button{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;height:38px;padding:0 10px;font:inherit;font-size:13px;text-align:left;white-space:nowrap}.fm-ch-recording-menu.fm-ch-more-labelled button:disabled{opacity:.45;cursor:default}.fm-ch-recording-menu.fm-ch-more-labelled button[aria-pressed=true]{color:#d93025;background:#fff0ee}.fm-ch-more-icon{display:grid;place-items:center;width:20px;flex:none}
 .fm-ch-schedule-menu{min-width:240px;padding:4px}.fm-ch-schedule-menu header{font-size:12px;color:var(--ch-muted,#667085);padding:7px 10px}.fm-ch-schedule-menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:10px;font:inherit;cursor:pointer;border-radius:5px}.fm-ch-schedule-menu button:hover{background:var(--ch-hover,#f2f4f7)}.fm-ch-schedule-menu hr{border:0;border-top:1px solid var(--ch-border,#e4e7ec);margin:4px 0}
 `;
     document.head.appendChild(style);
@@ -1292,7 +1293,7 @@
     const proxy=el('button');proxy.type='button';
     const sync=()=>{proxy.innerHTML=action.innerHTML;const label=action.getAttribute('aria-label') || action.getAttribute('data-fm-native-title') || action.title || action.textContent;proxy.title=label;proxy.setAttribute('aria-label',label);proxy.disabled=action.disabled;if(action.hasAttribute('aria-pressed'))proxy.setAttribute('aria-pressed',action.getAttribute('aria-pressed'));};
     sync();proxy.onmousedown=event=>event.preventDefault();
-    proxy.onclick=()=>{if(action.disabled)return;const anchor=proxy.getBoundingClientRect();const selection=getSelection();const range=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;closePopover();if(range){selection.removeAllRanges();selection.addRange(range);}action._popoverRect=anchor;try{action.click();}finally{delete action._popoverRect;}};
+    proxy.onclick=()=>{if(action.disabled)return;const anchor=proxy.getBoundingClientRect();const selection=getSelection();const range=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;closePopover();if(range){selection.removeAllRanges();selection.addRange(range);}action._popoverRect=anchor;action.click();};
     return proxy;
   }
   const formatBars=new Set();
@@ -1322,13 +1323,28 @@
   }
   function labelComposerSend(button,label){button.innerHTML='<i class="fas fa-paper-plane" aria-hidden="true"></i>';button.title=label;button.setAttribute('aria-label',label);}
   function composerSendButton(label){const button=el('button','fm-ch-send');button.type='button';labelComposerSend(button,label);return button;}
-  function moreActions(mount,actions){
+  function moreActions(mount,actions,options={}){
     actions=actions.filter(Boolean);if(!mount || !actions.length)return null;
-    if(actions.length===1){const action=actions[0];if(action.parentElement!==mount)mount.insertBefore(action,mount.querySelector(':scope > button[type=submit],:scope > .fm-ch-send-pair,:scope > .fm-ch-send'));return null;}
-    const originals=el('span');originals.hidden=true;originals.append(...actions);
+    if(actions.length===1 && !options.labels){const action=actions[0];if(action.parentElement!==mount)mount.insertBefore(action,mount.querySelector(':scope > button[type=submit],:scope > .fm-ch-send-pair,:scope > .fm-ch-send'));return null;}
+    const originals=el('span','fm-ch-more-originals');originals.append(...actions);
     const button=el('button','fm-ch-icon-btn fm-ch-more-actions','<i class="fas fa-ellipsis" aria-hidden="true"></i>');button.type='button';button.title='More options';button.setAttribute('aria-label',button.title);button.setAttribute('aria-haspopup','menu');
-    button.onclick=()=>showPopover(button,pop=>{pop.style.minWidth='0';const menu=el('div','fm-ch-recording-menu');menu.setAttribute('role','menu');for(const action of actions){const proxy=actionProxy(action);proxy.setAttribute('role','menuitem');menu.append(proxy);}pop.append(menu);});
+    button.onclick=()=>showPopover(button,pop=>{pop.style.minWidth='0';const menu=el('div','fm-ch-recording-menu'+(options.labels ? ' fm-ch-more-labelled' : ''));menu.setAttribute('role','menu');for(const action of actions){const proxy=actionProxy(action);if(options.labels)proxy.innerHTML=`<span class="fm-ch-more-icon">${proxy.innerHTML}</span><span>${esc(proxy.title)}</span>`;proxy.setAttribute('role','menuitem');menu.append(proxy);}pop.append(menu);});
     mount.append(originals);mount.insertBefore(button,mount.querySelector(':scope > button[type=submit]'));return button;
+  }
+
+  // GP-268: phones get the simplified composer. Bold, italic, strikethrough and
+  // one More menu on the format bar; the caller keeps attach, dictate and record
+  // in its row and hands every other control to the menu.
+  const phoneComposer=()=>{try{return !!(root.top || root).matchMedia?.('(max-width:760px)').matches;}catch{return !!root.matchMedia?.('(max-width:760px)').matches;}};
+  function simplifyComposer(bar,actions=[],editor=null){
+    if(!bar || !phoneComposer())return null;
+    const formats=[...bar.children].filter(node=>node.tagName==='BUTTON' && !['bold','italic','strikeThrough'].includes(node.dataset.formatToggle) && !node.classList.contains('fm-ch-format-more'));
+    const more=moreActions(bar,[...actions,...formats],{labels:true});
+    if(!more)return null;
+    bar.classList.add('fm-ch-formatbar-simple');
+    bar.querySelector(':scope>[data-format-toggle=strikeThrough]')?.after(more);
+    more.onmousedown=event=>{editor?.saveSelection?.();event.preventDefault();};
+    return more;
   }
 
   // One lifecycle for Channels, Notes and Feed rich-text drafts.
@@ -1409,7 +1425,7 @@
   }
   function showPopover(anchor, build){
     if(openPopover?._anchor===anchor){closePopover();return null;}
-    const rect = anchor._popoverRect || anchor.getBoundingClientRect();
+    const rect = (!anchor.getClientRects().length && anchor._popoverRect) || anchor.getBoundingClientRect();
     closePopover();
     const pop = el('div', 'fm-ch-popover');
     build(pop);
@@ -4670,7 +4686,8 @@
       textarea = createMessageEditor(cleanText(options.composerPlaceholder)
         || (state.activeChannel.type === 'project' ? (globalThis.PlatformLanguage?.text?.("shared","message_composer_project_placeholder","Write a message…") ?? "Write a message…") : `Message ${state.activeChannel.display_name || '#' + state.activeChannel.name}`));
       const composerInput=textarea;
-      if (features.richMessages) box.appendChild(messageFormatBar(composerInput));
+      const formatBar = features.richMessages ? messageFormatBar(composerInput) : null, simple = !!formatBar && phoneComposer();
+      if (formatBar) box.appendChild(formatBar);
       box.appendChild(composerInput);
 
 
@@ -4816,7 +4833,7 @@
             dictateBtn.disabled = false;
           }
         });
-        row.append(dictateBtn);recordingActions.push(audioBtn);
+        if (simple) row.append(dictateBtn, audioBtn); else { row.append(dictateBtn); recordingActions.push(audioBtn); }
       }
 
       if (features.clips && features.attachments && root.MediaRecorder && navigator.mediaDevices) {
@@ -4840,7 +4857,7 @@
         recordingActions.push(videoClip,screenClip);
       }
 
-      bindRichMentions(composerInput,box,row);moreActions(row,recordingActions);
+      bindRichMentions(composerInput,box,row);if(!simple)moreActions(row,recordingActions);
       schedule = features.richMessages ? el('button', 'fm-ch-icon-btn', '<i class="fas fa-clock"></i>') : null;
       if (schedule) {
         schedule.title = (globalThis.PlatformLanguage?.text("channels-ui","m_dc866baaa05168","Schedule message") ?? "Schedule message");
@@ -4895,7 +4912,8 @@
       } catch (error) {}
 
       bindTyping(composerInput);
-      mountPolishButton(composerInput,row,()=>state.activeChannelId+':'+state.editingMessageId,()=>send.disabled || !!box.querySelector('.voice-active'));
+      const polish=mountPolishButton(composerInput,row,()=>state.activeChannelId+':'+state.editingMessageId,()=>send.disabled || !!box.querySelector('.voice-active'));
+      if(simple)simplifyComposer(formatBar,[emojiBtn,features.attachments && gifButton,row.querySelector(':scope>[data-mention-button]'),polish?.button,...recordingActions],composerInput);
 
       const doSend = async () => {
         if(send.disabled)return;
@@ -5180,7 +5198,8 @@
       const gifButton=createGifPickerButton({orgId,onError:showError,onSelect:selected=>{if(!node.isConnected)return;if(send.disabled)throw Error('Wait for the reply to finish sending.');threadGif=selected;paintGif();}});
       const pendingWrap = el('div', 'fm-ch-pending-files');
       const uploadThreadFiles=composerFileUploads(threadInput,pendingWrap,attachment=>threadFiles.push(attachment),removeThreadFile);
-      if (features.richMessages) box.appendChild(messageFormatBar(threadInput));
+      const formatBar=features.richMessages ? messageFormatBar(threadInput) : null,simple=!!formatBar && phoneComposer();
+      if (formatBar) box.appendChild(formatBar);
       box.appendChild(threadInput);
 
       const row = el('div', 'fm-ch-composer-row');
@@ -5199,7 +5218,7 @@
       }
       if(features.audioNotes && root.FirstMateAudioNotes?.prepareInline){
         const icon=mode=>'<span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:18px;height:18px;background:currentColor;mask:url(/libraries/voice-icons/'+mode+'.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/'+mode+'.svg) center/contain no-repeat"></span>';
-        const dictate=tool('Dictate message',icon('dictation')),audio=tool('Record an audio note',icon('record'));audio.dataset.voiceMode='record';dictate.dataset.voiceMode='dictation';row.append(dictate);recordingActions.push(audio);uploadControls.push(audio);
+        const dictate=tool('Dictate message',icon('dictation')),audio=tool('Record an audio note',icon('record'));audio.dataset.voiceMode='record';dictate.dataset.voiceMode='dictation';if(simple)row.append(dictate,audio);else{row.append(dictate);recordingActions.push(audio);}uploadControls.push(audio);
         for(const [mode,button,mount] of [['dictation',dictate,dictationMount],['record',audio,audioMount]])button.onclick=async()=>{
           if(threadCapturing){if(threadCaptureMode===mode)threadControl?.stop();return;}
           if(send.disabled || (mode==='record' && (editingId || threadAudioNote)))return;
@@ -5218,7 +5237,7 @@
         const addClip=attachment=>{if(!threadCurrent())return;threadFiles.push(attachment);const chip=el('span','fm-ch-chip','<i class="fas fa-video" aria-hidden="true"></i> '+esc(attachment.file_name || 'Clip')+' <button type="button" aria-label="Remove attachment">×</button>');chip.querySelector('button').onclick=()=>{removeThreadFile(attachment.id);chip.remove();};pendingWrap.append(chip);};
         const video=tool('Record video clip','<i class="fas fa-video" aria-hidden="true"></i>'),screen=tool('Record screen clip','<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>');video.onclick=()=>recordClip('camera',addClip).catch(showError);screen.onclick=()=>prepareScreenClip(addClip);recordingActions.push(video,screen);uploadControls.push(video,screen);
       }
-      bindRichMentions(threadInput,box,row);moreActions(row,recordingActions);row.append(send);box.append(row);node.append(box,composerHint(),dictationMount,audioMount);
+      bindRichMentions(threadInput,box,row);if(!simple)moreActions(row,recordingActions);row.append(send);box.append(row);node.append(box,composerHint(),dictationMount,audioMount);
       let threadMentionApi = null;
       try {
         if (root.FirstMateTags?.attachMentionTextarea) {
@@ -5226,7 +5245,8 @@
           threadInput._mentionApi = threadMentionApi;
         }
       } catch (error) {}
-      mountPolishButton(threadInput,row,()=>state.activeChannelId+':'+state.threadRootId+':'+editingId,()=>send.disabled || threadCapturing);
+      const polish=mountPolishButton(threadInput,row,()=>state.activeChannelId+':'+state.threadRootId+':'+editingId,()=>send.disabled || threadCapturing);
+      if(simple)simplifyComposer(formatBar,[emoji,features.attachments && gifButton,row.querySelector(':scope>[data-mention-button]'),polish?.button,...recordingActions],threadInput);
       const editNote = el('div', 'fm-ch-edit-note');
       editNote.style.display = 'none';
       node.prepend(editNote);
@@ -6430,6 +6450,6 @@
     return title;
   }
 
-  const composerWidgets={polishButton:mountDraftPolish,renderGifDraft,renderGifCard:gif=>{ensureStyles();return gifMessageCard(gif)?.outerHTML || '';},createEditor:(placeholder)=>{ensureStyles();return createMessageEditor(placeholder);},formatBar:(editor,commands)=>{ensureStyles();return messageFormatBar(editor,false,commands);},mentionButton:mountMentionButton,moreActions,attachmentDraft,renderBody:(message)=>{ensureStyles();return renderBody(message);}};
+  const composerWidgets={polishButton:mountDraftPolish,renderGifDraft,renderGifCard:gif=>{ensureStyles();return gifMessageCard(gif)?.outerHTML || '';},createEditor:(placeholder)=>{ensureStyles();return createMessageEditor(placeholder);},formatBar:(editor,commands)=>{ensureStyles();return messageFormatBar(editor,false,commands);},mentionButton:mountMentionButton,moreActions,simplify:simplifyComposer,isPhone:phoneComposer,attachmentDraft,renderBody:(message)=>{ensureStyles();return renderBody(message);}};
   root.FirstMateChannels = { create, createChannelTitle, openChannelProject, createGifPickerButton, mountEmojiPicker, mountLinkInput, composerWidgets, DEFAULT_FEATURES };
 })();

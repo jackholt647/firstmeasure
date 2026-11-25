@@ -54,7 +54,8 @@
       pop.remove();anchor.setAttribute('aria-expanded','false');if(restore&&anchor.isConnected)anchor.focus();
     };
     const position=()=>{
-      const rect=anchor.getBoundingClientRect(),bounds=pop.getBoundingClientRect();
+      // A control opened from a More menu is not drawn: place by the menu item.
+      const rect=(!anchor.getClientRects().length && anchor._popoverRect) || anchor.getBoundingClientRect(),bounds=pop.getBoundingClientRect();
       let top=rect.bottom+6;if(top+bounds.height>innerHeight-8)top=Math.max(8,rect.top-bounds.height-6);
       pop.style.top=Math.max(8,Math.min(top,innerHeight-bounds.height-8))+'px';pop.style.left=Math.max(8,Math.min(rect.left,innerWidth-bounds.width-8))+'px';
     };
