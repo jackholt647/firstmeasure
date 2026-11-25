@@ -391,6 +391,7 @@ const contactProjectSummaryCache = new Map<string, ContactProjectSummaryCacheEnt
 
 import { deleteIdentity, deleteOrganization, findIdentityByIdentifier, identityEmailExists, withIdentityRegistrationLock } from "./storage.js";
 import { mediaFileCaching, mediaVariantEntry, videoPosterBytes } from "./media_variants.js";
+import { queueMediaDescription, queueMissingMediaDescriptions } from "./media_descriptions.js";
 
 import { formatSignupPhone } from "./identity_phone.js";
 
@@ -1676,6 +1677,8 @@ app.get("/auth/google/config", async () => ({
           : tags.some((tag) => itemTags.includes(tag));
       })
       .map(publicMediaMetadata);
+    // GP-267: describe a few listed photos that have no description yet (the backfill; rate-limited, in the background).
+    queueMissingMediaDescriptions(orgId, media);
     return {
       ok: true,
       media
@@ -1719,6 +1722,8 @@ app.get("/auth/google/config", async () => ({
       },
       context: { actor_user_id: ctx.userId }
     });
+    // GP-267: what is in the photo, for Photos search; in the background, after the upload is saved.
+    queueMediaDescription(orgId, media, { first: true });
     reply.code(201);
     return { ok: true, media };
   });
@@ -1941,6 +1946,8 @@ app.get("/auth/google/config", async () => ({
     const image = await sharp(bytes, { failOn: "none" }).metadata().catch(() => null);
     if (!image?.width || !image?.height) throw badRequest("media_poster_unreadable", "The poster image could not be read.");
     const saved = await saveMediaVideoPoster(orgId, mediaId, bytes);
+    // GP-267: a video is described from its poster frame.
+    if (saved.created) queueMediaDescription(orgId, saved.media, { first: true });
     return { ok: true, created: saved.created, media: publicMediaMetadata(saved.media) };
   });
 

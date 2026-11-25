@@ -260,6 +260,10 @@ export const env = {
   openaiTranslationTimeoutMs: readNumber("OPENAI_TRANSLATION_TIMEOUT_MS", 12_000),
   openaiReceiptModel: process.env.OPENAI_RECEIPT_MODEL ?? "gpt-5.6-luna",
   openaiReceiptTimeoutMs: readNumber("OPENAI_RECEIPT_TIMEOUT_MS", 45_000),
+  // GP-267: what is in a photo, for Photos search (platform/media_descriptions.ts).
+  openaiMediaDescriptionModel: process.env.OPENAI_MEDIA_DESCRIPTION_MODEL ?? process.env.OPENAI_RECEIPT_MODEL ?? "gpt-5.6-luna",
+  openaiMediaDescriptionTimeoutMs: readNumber("OPENAI_MEDIA_DESCRIPTION_TIMEOUT_MS", 45_000),
+  mediaDescriptionsPerMinute: readNumber("MEDIA_DESCRIPTIONS_PER_MINUTE", 30),
   openaiDocumentModel: process.env.OPENAI_DOCUMENT_MODEL ?? process.env.OPENAI_RECEIPT_MODEL ?? "gpt-5.6-luna",
   openaiDocumentTimeoutMs: readNumber("OPENAI_DOCUMENT_TIMEOUT_MS", 60_000),
   openaiTerminologyModel: process.env.OPENAI_TERMINOLOGY_MODEL ?? process.env.OPENAI_RECEIPT_MODEL ?? "gpt-5.6-luna",

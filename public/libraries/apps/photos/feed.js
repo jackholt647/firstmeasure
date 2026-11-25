@@ -1091,9 +1091,39 @@
     const meta = item.photo?.metadata && typeof item.photo.metadata === 'object' ? item.photo.metadata : {};
     return [...new Set([...(Array.isArray(item.photo?.tags) ? item.photo.tags : []), ...(Array.isArray(meta.tags) ? meta.tags : [])].map(cleanText).filter(Boolean))];
   }
+  // GP-267: what a vision model saw in each photo (platform/media_descriptions.ts), by media id. The Feed's catalog
+  // carries it on each media record; the project gallery reads its project's records once (loadAiDescriptions).
+  const aiDescriptions = new Map();
+  const aiDescriptionLoads = new Map();
+  function rememberAiDescription(media = {}){
+    const meta = media?.metadata && typeof media.metadata === 'object' ? media.metadata : {};
+    const id = cleanText(media?.media_id || media?.id);
+    const text = [meta.ai_description, ...(Array.isArray(meta.ai_keywords) ? meta.ai_keywords : [])].map(cleanText).filter(Boolean).join(' ');
+    if (!id || !text || aiDescriptions.get(id) === text) return false;
+    aiDescriptions.set(id, text);
+    return true;
+  }
+  function photoAiText(photo = {}){
+    rememberAiDescription(photo);
+    return aiDescriptions.get(photoIdentity(photo)) || '';
+  }
+  // Reads a project's media records for their descriptions, at most every 30 s per project (listing them also
+  // asks the server to describe photos that have none yet). Resolves true when a description was added.
+  function loadAiDescriptions(projectId = ''){
+    const id = cleanText(projectId);
+    if (!id || !orgId() || typeof window.PlatformAPI?.request !== 'function') return Promise.resolve(false);
+    const last = aiDescriptionLoads.get(id);
+    if (last && Date.now() - last.at < 30000) return last.promise;
+    const promise = window.PlatformAPI.request(`/organizations/${encodeURIComponent(orgId())}/media?project_id=${encodeURIComponent(id)}`)
+      .then((result) => (Array.isArray(result?.media) ? result.media : []).map(rememberAiDescription).some(Boolean))
+      .catch(() => false);
+    aiDescriptionLoads.set(id, { at: Date.now(), promise });
+    return promise;
+  }
   function searchableText(item = {}){
     const up = uploader(item.photo);
     return [
+      photoAiText(item.photo),
       item.projectTitle,
       item.projectAddress,
       item.photo?.label,
@@ -5943,7 +5973,7 @@
           <div class="pf-toolbar" data-app-header>
             <div class="pf-title"><i class="fas ${String(escapeHtml(icon))}"></i><div><strong>${String(escapeHtml(titleLabel))}</strong>${String(subtitleLabel ? `<span>${escapeHtml(subtitleLabel)}</span>` : '')}</div></div>
             <div class="pf-tools">
-              <label class="pf-search"><i class="fas fa-search"></i><input type="search" value="${String(escapeHtml(local.query))}" placeholder="${String(escapeHtml(options.searchPlaceholder || 'Search dates, uploaders, tags'))}"></label>
+              <label class="pf-search"><i class="fas fa-search"></i><input type="search" value="${String(escapeHtml(local.query))}" placeholder="${String(escapeHtml(options.searchPlaceholder || 'Search anything: what\'s in a photo, tags, dates'))}"></label>
               <div class="pf-density">${String([
                 { id: 'loose', label: (globalThis.PlatformLanguage?.htmlText("photos","m_0c94f4868222d9","Loose") ?? "Loose"), icon: 'border-all' },
                 { id: 'comfortable', label: (globalThis.PlatformLanguage?.htmlText("photos","m_1aa394ac627daa","Comfortable") ?? "Comfortable"), icon: 'grip' },
@@ -6035,6 +6065,12 @@
       restoreLocalPhotoRoute();
     }
     renderLocal();
+    // GP-267: search by what is in a photo. The project's descriptions arrive after the first paint.
+    loadAiDescriptions(project.id || project.platform_project_id || project.base_project_id).then((added) => {
+      if (!added || !panel.isConnected) return;
+      local.items.forEach((item) => { item.search = searchableText(item); });
+      if (cleanText(local.query)) renderBody();
+    });
     // The host redraws the gallery in place after it changes what options read (a pin), keeping scroll and selection.
     return { refresh: () => { if (panel.isConnected) renderBody(); } };
   }
