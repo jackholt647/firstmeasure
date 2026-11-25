@@ -7981,9 +7981,6 @@
         paneStorage.querySelector('[data-storage-retry]')?.addEventListener('click', () => renderStorage({ fresh:true }));
         return;
       }
-      const trash = window.Portal?.PhotoFeed?.trashStats
-        ? await window.Portal.PhotoFeed.trashStats().catch(() => ({ count: 0, bytes: 0 }))
-        : { count: 0, bytes: 0 };
       const used = Number(summary.used_bytes || 0);
       const limit = Number(summary.allowance_bytes || 0);
       const pctRaw = limit > 0 ? (used / limit) * 100 : 0;
@@ -8007,7 +8004,6 @@
         return `<li><span class="sto-swatch" style="background:${color(c.id)}"></span><span class="sto-cat"><strong>${storageHtml('bst_cat_' + c.id, c.label)}</strong><small>${escapeHtml(items)}</small></span><span class="sto-cat-bar"><span style="width:${String(pct)}%;background:${color(c.id)}"></span></span><span class="sto-cat-size">${escapeHtml(formatStorageBytes(c.bytes))}</span><span class="sto-cat-pct">${escapeHtml(`${pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%`)}</span></li>`;
       }).join('');
       const sources = summary.sources.map((source) => `<li><span>${escapeHtml(source.label)}</span><span>${source.error ? `<em>${storageHtml('bst_not_measured', 'Not measured')}</em>` : escapeHtml(formatStorageBytes(source.bytes))}</span></li>`).join('');
-      const trashCount = Number(trash.count || 0);
       paneStorage.innerHTML = `
         <div class="sto">
           <header class="sto-head">
@@ -8033,10 +8029,10 @@
             <details class="sto-sources"><summary>${storageHtml('bst_where', 'Where it is stored')}</summary><ul>${sources}</ul></details>
           </section>
           <section class="sto-card sto-trash">
-            <div><strong>${storageHtml('bst_trash', 'Trash')}</strong><span>${escapeHtml(storageText('bst_trash_detail', `${trashCount} media item${trashCount === 1 ? '' : 's'} still using ${formatStorageBytes(trash.bytes || 0)}`, { count:trashCount, size:formatStorageBytes(trash.bytes || 0) }))}</span></div>
+            <div><strong>${storageHtml('bst_trash', 'Trash')}</strong><span data-storage-trash>${storageHtml('bst_trash_checking', 'Checking…')}</span></div>
             <div class="sto-actions">
               <button class="sto-btn" id="storageOpenTrash" type="button"><i class="fas fa-trash"></i> ${storageHtml('bst_go_trash', 'Go to Trash')}</button>
-              <button class="sto-btn danger" id="storageEmptyTrash" type="button"${trashCount ? '' : ' disabled'}><i class="fas fa-trash-can"></i> ${storageHtml('bst_empty_trash', 'Empty Trash')}</button>
+              <button class="sto-btn danger" id="storageEmptyTrash" type="button" disabled><i class="fas fa-trash-can"></i> ${storageHtml('bst_empty_trash', 'Empty Trash')}</button>
             </div>
           </section>
         </div>
@@ -8048,6 +8044,16 @@
         await window.Portal?.PhotoFeed?.emptyTrash?.();
         renderStorage({ fresh:true });
       });
+      // Trash is counted from the whole photo feed, which can take a while to load: the summary never waits for it.
+      const trashLine = paneStorage.querySelector('[data-storage-trash]');
+      const trash = window.Portal?.PhotoFeed?.trashStats
+        ? await window.Portal.PhotoFeed.trashStats().catch(() => ({ count: 0, bytes: 0 }))
+        : { count: 0, bytes: 0 };
+      if (!trashLine?.isConnected) return;
+      const trashCount = Number(trash.count || 0);
+      trashLine.textContent = storageText('bst_trash_detail', `${trashCount} media item${trashCount === 1 ? '' : 's'} still using ${formatStorageBytes(trash.bytes || 0)}`, { count:trashCount, size:formatStorageBytes(trash.bytes || 0) });
+      const emptyTrash = $('#storageEmptyTrash', paneStorage);
+      if (emptyTrash) emptyTrash.disabled = !trashCount;
     }
     async function renderScopeTemplates(){
       if (!paneScopeTemplates) return;
