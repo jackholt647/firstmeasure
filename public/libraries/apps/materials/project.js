@@ -3988,6 +3988,11 @@
     return cleanText(linkedScheduleEvent(list)?.id) || `order_delivery_${cleanText(list?.id)}`;
   }
 
+  // Named after what it is for ("Dry-In Delivery"), not the list (GP-237).
+  function deliveryEventTitle(list, existing = {}){
+    const name = window.PlatformScheduling?.materialDeliveryName?.({ ...existing, list_title: cleanText(existing.list_title || list?.title) }, state.project?.events) || cleanText(list?.title) || 'Materials';
+    return ((v0) => globalThis.PlatformLanguage?.text("materials","m_125c945f2583c5",`${v0} Delivery`,{v0}) ?? `${v0} Delivery`)(name);
+  }
   function orderCalendarDraft(list){
     const draft = scheduleDraftForList(list);
     const existing = linkedScheduleEvent(list) || {};
@@ -4006,7 +4011,7 @@
       resource_type: 'material',
       kind: 'material_delivery',
       schedule_item_kind: 'material_delivery',
-      title: ((v0) => globalThis.PlatformLanguage?.text("materials","m_20094abf6017fb",`${v0} delivery`,{v0}) ?? `${v0} delivery`)(cleanText(list?.title) || 'Materials'),
+      title: deliveryEventTitle(list, existing),
       project_id: cleanText(state.project?.id),
       project_title: cleanText(state.project?.title || state.project?.name || state.project?.customer_name || state.project?.address),
       project_address: cleanText(state.project?.address),
@@ -4096,7 +4101,7 @@
           resource_type: 'material',
           kind: 'material_delivery',
           schedule_item_kind: 'material_delivery',
-          title: ((v0) => globalThis.PlatformLanguage?.text("materials","m_20094abf6017fb",`${v0} delivery`,{v0}) ?? `${v0} delivery`)(cleanText(focusList.title) || 'Materials'),
+          title: deliveryEventTitle(focusList, existing),
           project_id: cleanText(state.project?.id),
           project_title: cleanText(state.project?.title || state.project?.name || state.project?.customer_name || state.project?.address),
           project_address: cleanText(state.project?.address),

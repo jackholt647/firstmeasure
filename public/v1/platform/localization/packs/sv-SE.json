@@ -2510,7 +2510,11 @@
     "m_6c9ffb3d517f10": "Anteckningen har sparats",
     "m_3b44027b035a28": "Projektanteckningen har lagts till i historiken.",
     "m_eba695c553b0b3": "Uppladdningen misslyckades",
-    "m_8373af9614b53c": "Ljudanteckningen misslyckades"
+    "m_8373af9614b53c": "Ljudanteckningen misslyckades",
+    "m_125c945f2583c5": {
+      "message": "{v0} leverans",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Bostad",
@@ -4140,7 +4144,11 @@
     "m_e3f33bfdf56cf1": "Kontrollerar tillgänglighet…",
     "m_f40ba07aaa433a": "Tillgänglighet saknas",
     "m_a7c91be49bc6e0": "Utrustningen måste frigöras efter tilldelningen.",
-    "m_a47e2e5f42303b": "Projektschema"
+    "m_a47e2e5f42303b": "Projektschema",
+    "m_125c945f2583c5": {
+      "message": "{v0} leverans",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Obs:",
@@ -5181,7 +5189,11 @@
     "m_d957e47b7fba31": "Stäng projekt att schemalägga",
     "m_59ae500cc30197": "Kontrollpanelen är inte tillgänglig",
     "m_4249990706c50e": "Schemaläggning",
-    "m_b06faf127e1505": "Inställningar"
+    "m_b06faf127e1505": "Inställningar",
+    "m_125c945f2583c5": {
+      "message": "{v0} leverans",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Läser in arbetsplanen…",

@@ -324,3 +324,17 @@ test('a project event save passes the server\'s related results through', async 
     delete PlatformAPI.projects;
   }
 });
+
+// GP-237: a delivery is named after what it is for, not after its list.
+test('a material delivery is named after its part, else its job, else its list', () => {
+  const span = { id:'span', kind:'schedule_group', title:'Roof Installation' };
+  const delivery = (fields) => ({ kind:'material_delivery', resource_type:'material', list_title:'Project scope of work', parent_event_id:'span', ...fields });
+  const events = [span];
+  assert.equal(Scheduling.materialDeliveryName(delivery({ title:'Dry-In' }), events), 'Dry-In');
+  assert.equal(Scheduling.materialDeliveryName(delivery({ title:'Shingle delivery' }), events), 'Shingle');
+  assert.equal(Scheduling.materialDeliveryName(delivery({ title:'Project scope of work' }), events), 'Roof Installation');
+  assert.equal(Scheduling.materialDeliveryName(delivery({ title:'Project scope of work delivery' }), events), 'Roof Installation');
+  assert.equal(Scheduling.materialDeliveryName(delivery({ title:'Material Delivery' }), events), 'Roof Installation');
+  assert.equal(Scheduling.materialDeliveryName(delivery({ title:'Material Delivery', parent_event_id:'' }), events), 'Project scope of work');
+  assert.equal(Scheduling.materialDeliveryName({ kind:'material_delivery', title:'' }, []), 'Materials');
+});

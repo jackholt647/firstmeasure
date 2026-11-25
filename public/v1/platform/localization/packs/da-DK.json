@@ -2570,7 +2570,11 @@
     "m_6c9ffb3d517f10": "Note gemt",
     "m_3b44027b035a28": "Projektnote føjet til historikken.",
     "m_eba695c553b0b3": "Upload mislykkedes",
-    "m_8373af9614b53c": "Lydnote mislykkedes"
+    "m_8373af9614b53c": "Lydnote mislykkedes",
+    "m_125c945f2583c5": {
+      "message": "{v0}-levering",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Bolig",
@@ -4312,7 +4316,11 @@
     "m_e3f33bfdf56cf1": "Kontrollerer tilgængelighed…",
     "m_f40ba07aaa433a": "Tilgængelighed kan ikke kontrolleres",
     "m_a7c91be49bc6e0": "Udstyret skal frigives, efter at det er tildelt.",
-    "m_a47e2e5f42303b": "Projektplanlægning"
+    "m_a47e2e5f42303b": "Projektplanlægning",
+    "m_125c945f2583c5": {
+      "message": "{v0}-levering",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Bemærk:",
@@ -5398,7 +5406,11 @@
     "m_d957e47b7fba31": "Luk projekter til planlægning",
     "m_59ae500cc30197": "Dashboard er ikke tilgængeligt",
     "m_4249990706c50e": "Planlægning",
-    "m_b06faf127e1505": "Opsætning"
+    "m_b06faf127e1505": "Opsætning",
+    "m_125c945f2583c5": {
+      "message": "{v0}-levering",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Indlæser din tavle…",

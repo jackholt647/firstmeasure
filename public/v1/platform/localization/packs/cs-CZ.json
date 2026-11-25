@@ -2462,7 +2462,11 @@
     "m_6c9ffb3d517f10": "Poznámka uložena",
     "m_3b44027b035a28": "Poznámka k projektu byla přidána do historie.",
     "m_eba695c553b0b3": "Nahrávání se nezdařilo",
-    "m_8373af9614b53c": "Zvukovou poznámku se nepodařilo uložit"
+    "m_8373af9614b53c": "Zvukovou poznámku se nepodařilo uložit",
+    "m_125c945f2583c5": {
+      "message": "Dodávka {v0}",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Obytné",
@@ -4088,7 +4092,11 @@
     "m_e3f33bfdf56cf1": "Kontrola dostupnosti…",
     "m_f40ba07aaa433a": "Dostupnost není k dispozici",
     "m_a7c91be49bc6e0": "Vybavení musí být uvolněno po přiřazení.",
-    "m_a47e2e5f42303b": "Rozvrh projektu"
+    "m_a47e2e5f42303b": "Rozvrh projektu",
+    "m_125c945f2583c5": {
+      "message": "Dodávka {v0}",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Poznámka:",
@@ -5130,7 +5138,11 @@
     "m_d957e47b7fba31": "Zavřít seznam projektů k naplánování",
     "m_59ae500cc30197": "Přehled plánování není dostupný",
     "m_4249990706c50e": "Plánování",
-    "m_b06faf127e1505": "Nastavení"
+    "m_b06faf127e1505": "Nastavení",
+    "m_125c945f2583c5": {
+      "message": "Dodávka {v0}",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Načítání nástěnky…",

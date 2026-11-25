@@ -2570,7 +2570,11 @@
     "m_6c9ffb3d517f10": "Notat lagret",
     "m_3b44027b035a28": "Prosjektnotat lagt til i historikken.",
     "m_eba695c553b0b3": "Opplasting mislyktes",
-    "m_8373af9614b53c": "Lydnotat mislyktes"
+    "m_8373af9614b53c": "Lydnotat mislyktes",
+    "m_125c945f2583c5": {
+      "message": "{v0}-levering",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Bolig",
@@ -4320,7 +4324,11 @@
     "m_e3f33bfdf56cf1": "Kontrollerer tilgjengelighet …",
     "m_f40ba07aaa433a": "Tilgjengelighet er utilgjengelig",
     "m_a7c91be49bc6e0": "Utstyret må frigjøres etter at det er tilordnet.",
-    "m_a47e2e5f42303b": "Prosjektplan"
+    "m_a47e2e5f42303b": "Prosjektplan",
+    "m_125c945f2583c5": {
+      "message": "{v0}-levering",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Merknad:",
@@ -5406,7 +5414,11 @@
     "m_d957e47b7fba31": "Lukk prosjekter som skal planlegges",
     "m_59ae500cc30197": "Dashbord utilgjengelig",
     "m_4249990706c50e": "Planlegging",
-    "m_b06faf127e1505": "Oppsett"
+    "m_b06faf127e1505": "Oppsett",
+    "m_125c945f2583c5": {
+      "message": "{v0}-levering",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Laster inn tavlen din …",

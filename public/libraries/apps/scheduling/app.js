@@ -1272,10 +1272,16 @@
     const status = clean(event.order_status || event.material_order_status || event.order?.status).toLowerCase();
     return event.ordered === true || event.is_ordered === true || ['ordered','submitted','confirmed','processing','scheduled','delivering','partially_delivered','delivered'].includes(status);
   }
+  /* What the delivery is for ("Dry-In"), not its list (GP-237). */
   function materialDeliveryTitle(event = {}){
+    const name = window.PlatformScheduling?.materialDeliveryName?.(event, [...(eventProject(event).events || []), ...events]);
+    if (name) return name;
     const list = event.material_list && typeof event.material_list === 'object' ? event.material_list : {};
-    const title = clean(event.list_title || list.title || list.name || event.title);
+    const title = clean(event.title || event.list_title || list.title || list.name);
     return title.replace(/\s+delivery$/i, '').trim() || 'Materials';
+  }
+  function materialDeliveryLabel(event = {}){
+    return ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_125c945f2583c5",`${v0} Delivery`,{v0}) ?? `${v0} Delivery`)(materialDeliveryTitle(event));
   }
   function materialDeliveryQueueTitle(event = {}){
     return (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"dash-appt-kind\">" + (globalThis.PlatformLanguage?.text("scheduling","m_6450c5cf07510a"," — delivery") ?? " — delivery") + "</span>");
@@ -2888,7 +2894,7 @@
     const kind = selectedPlacementKind();
     if (kind === 'materials') {
       const event = selectedMaterialEvent();
-      return event && !eventIsScheduled(event) ? { kind, label:clean(stagedDraftText(materialScheduleDraft).title) || `${materialDeliveryTitle(event)} delivery`, start:materialScheduleDraft?.start || null, click:true } : null;
+      return event && !eventIsScheduled(event) ? { kind, label:clean(stagedDraftText(materialScheduleDraft).title) || materialDeliveryLabel(event), start:materialScheduleDraft?.start || null, click:true } : null;
     }
     if (kind === 'production') {
       const bundle = selectedProductionBundle();
@@ -8856,7 +8862,7 @@
       return;
     }
     const start = new Date(draft.start);
-    if (!eventIsScheduled(event) && !(await confirmPastPlacement(start, `${materialDeliveryTitle(event)} delivery`))) return;
+    if (!eventIsScheduled(event) && !(await confirmPastPlacement(start, materialDeliveryLabel(event)))) return;
     const allDay = draft.all_day !== false;
     const fallbackEnd = allDay ? addDays(start, 1) : new Date(start.getTime() + Math.max(15, Number(event.duration_minutes || 60)) * 60000);
     const next = {

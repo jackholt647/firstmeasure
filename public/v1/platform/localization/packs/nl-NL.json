@@ -2570,7 +2570,11 @@
     "m_6c9ffb3d517f10": "Notitie opgeslagen",
     "m_3b44027b035a28": "Projectnotitie toegevoegd aan de geschiedenis.",
     "m_eba695c553b0b3": "Uploaden mislukt",
-    "m_8373af9614b53c": "Audio-opname mislukt"
+    "m_8373af9614b53c": "Audio-opname mislukt",
+    "m_125c945f2583c5": {
+      "message": "Levering van {v0}",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Woonhuis",
@@ -4320,7 +4324,11 @@
     "m_e3f33bfdf56cf1": "Beschikbaarheid controleren…",
     "m_f40ba07aaa433a": "Beschikbaarheid niet beschikbaar",
     "m_a7c91be49bc6e0": "De apparatuur moet na toewijzing weer worden vrijgegeven.",
-    "m_a47e2e5f42303b": "Projectplanning"
+    "m_a47e2e5f42303b": "Projectplanning",
+    "m_125c945f2583c5": {
+      "message": "Levering van {v0}",
+      "format": "icu"
+    }
   },
   "projects": {
     "m_f6128467e18fe0": "Let op:",
@@ -5406,7 +5414,11 @@
     "m_d957e47b7fba31": "Projecten om in te plannen sluiten",
     "m_59ae500cc30197": "Dashboard niet beschikbaar",
     "m_4249990706c50e": "Planning",
-    "m_b06faf127e1505": "Instellen"
+    "m_b06faf127e1505": "Instellen",
+    "m_125c945f2583c5": {
+      "message": "Levering van {v0}",
+      "format": "icu"
+    }
   },
   "settings": {
     "m_a54bc20fe42cea": " Uw bord laden…",

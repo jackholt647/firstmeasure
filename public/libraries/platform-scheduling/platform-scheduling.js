@@ -1586,6 +1586,23 @@
     return cleanText(sourceRef.type) === 'material_list' ? cleanText(sourceRef.id) : '';
   }
 
+  /* What a material delivery is for (GP-237), shown as "<name> Delivery":
+   * its own title when it names something (a list part such as "Dry-In"),
+   * else the job it belongs to (parent_event_id), else its list's title. A
+   * title that only repeats the list ("Project scope of work delivery") or
+   * the generic "Material Delivery" names nothing. */
+  function materialDeliveryName(event = {}, events = []){
+    const strip = (value) => cleanText(value).replace(/\s+delivery$/i, '').trim();
+    const list = objectValue(event.material_list);
+    const listTitle = strip(event.list_title || list.title || list.name || event.material_list_title);
+    const own = strip(event.title);
+    if (own && !/^(materials?|delivery)$/i.test(own) && own.toLowerCase() !== listTitle.toLowerCase()) return own;
+    const parentId = eventParentId(event);
+    const parent = parentId ? arrayValue(events).find((item) => cleanText(objectValue(item).id) === parentId) : null;
+    const parentTitle = parent && eventKind(parent) !== 'material_delivery' ? strip(parent.title) : '';
+    return parentTitle || listTitle || own || 'Materials';
+  }
+
   function eventPresentation(event = {}){
     const presentation = objectValue(event.presentation);
     const kind = eventKind(event);
@@ -2405,6 +2422,7 @@
     eventListPartId,
     eventResourceType,
     materialListId,
+    materialDeliveryName,
     eventPresentation,
     eventIsType,
     projectEvents,

@@ -1476,7 +1476,7 @@
     return families;
   }
   function scheduleWaitingTitle(event = {}){
-    return isMaterialDeliveryEvent(event) ? `${materialDeliveryTitle(event)} delivery` : (String(event.title || '').trim() || productionResourceLabel(event));
+    return isMaterialDeliveryEvent(event) ? materialDeliveryLabel(event) : (String(event.title || '').trim() || productionResourceLabel(event));
   }
   function scheduleWaitingStripHtml(){
     if (!canEditSchedule()) return '';
@@ -1923,7 +1923,7 @@
       if (!event) return null;
       const scheduled = materialEventIsScheduled(event);
       return {
-        subject:isMaterialDeliveryEvent(event) ? `${materialDeliveryTitle(event)} delivery` : (event.title || productionResourceLabel(event)),
+        subject:isMaterialDeliveryEvent(event) ? materialDeliveryLabel(event) : (event.title || productionResourceLabel(event)),
         text:materialScheduleDraft?.start
           ? (materialScheduleDraft.__hover ? `${schedulePointerVerb()} to place it here, or move to another day.` : 'Review the date on the calendar and confirm it with ✓.')
           : (scheduled ? 'Drag it on the calendar to reschedule it.' : (scheduleViewMode === 'gantt' && !scheduleEventIsSpan(event) ? 'Drag it from the unscheduled row onto the timeline.' : `${schedulePointerVerb()} ${scheduleEventChildren(event).length ? 'the day it starts; everything under it is placed with it' : 'a day on the calendar'}.`)),
@@ -2024,7 +2024,7 @@
     const work = !material && workScheduleModeActive ? activeWorkDraft() : null;
     const pending = material || (work?.start ? work : null);
     if (!pending) return true;
-    const title = material ? (isMaterialDeliveryEvent(material) ? `${materialDeliveryTitle(material)} delivery` : material.title) : pending.title;
+    const title = material ? (isMaterialDeliveryEvent(material) ? materialDeliveryLabel(material) : material.title) : pending.title;
     const approved = await scheduleConfirmUi(`“${title || 'This item'}” has a date placed on the calendar that isn't confirmed yet. Discard it?`, { title:'Discard placement', okLabel:'Discard', cancelLabel:'Keep placing', defaultFocus:'cancel' });
     if (!approved) return false;
     if (material) materialScheduleDraft = null;
@@ -4515,10 +4515,16 @@
     return /^#[0-9a-f]{3,8}$/i.test(color) ? color : '#64748b';
   }
 
+  /* What the delivery is for ("Dry-In"), not its list (GP-237). */
   function materialDeliveryTitle(event = {}){
+    const name = window.PlatformScheduling?.materialDeliveryName?.(event, scheduleProjectEvents());
+    if (name) return name;
     const list = event.material_list && typeof event.material_list === 'object' ? event.material_list : {};
-    const title = String(event.list_title || list.title || list.name || event.title || '').trim();
+    const title = String(event.title || event.list_title || list.title || list.name || '').trim();
     return title.replace(/\s+delivery$/i, '').trim() || 'Materials';
+  }
+  function materialDeliveryLabel(event = {}){
+    return ((v0) => globalThis.PlatformLanguage?.text("project-schedule","m_125c945f2583c5",`${v0} Delivery`,{v0}) ?? `${v0} Delivery`)(materialDeliveryTitle(event));
   }
 
   function productionCrewSelectHtml(event = {}){
