@@ -5188,8 +5188,15 @@ window.PlatformCommerce.onReady(async function(){
 
   // Measurements under the address: the Operations Measurements view in its measurements-only form (the 3D
   // report model and entries made by hand), or the measurement ordering widget when there are none. Hidden while
-  // a report order or the new-project picker is using the form.
-  const trayMeasurements={key:'',loadedAt:0,loading:null,documents:[],error:'',overrides:{},loadedDone:false,retry:0,retries:0};
+  // a report order or the new-project picker is using the form. An organization with measurements off has no such
+  // section at all (GP-279): its measurements app is off, or it cannot order reports and the project has no
+  // measurements and none to enter by hand, so the widget would only say they are not available. An organization
+  // switch, never a permission: someone who may not order reports still sees the section.
+  const trayMeasurements={key:'',loadedAt:0,loading:null,documents:[],error:'',overrides:{},loadedDone:false,retry:0,retries:0,unavailable:false};
+  function trayMeasurementsUnavailable(root){
+    if(firstMeasureReportOrdersEnabled() || hasReportOrdered())return false;
+    return !!root?.querySelector('[data-scope-measurement-start]:not([hidden]) [data-measurement-start][data-measurement-options=""]');
+  }
   const scopeWorkspaceModuleUrl='/libraries/apps/materials/scope-of-work.js?v=20261124-gp216-dense';
   function syncTrayMeasurements(){
     const details=document.querySelector('#rOverlay .r-overview-details');
@@ -5203,10 +5210,11 @@ window.PlatformCommerce.onReady(async function(){
     if(anchor && anchor.nextElementSibling!==section)anchor.after(section);
     const orgId=projectOrgId(),projectId=projectOpenId();
     const busy=requestedWorkflow==='report' && !hasReportOrdered();
-    section.hidden=busy || !orgId || !detailsTrayOpen;
-    if(section.hidden)return;
+    const off=()=>busy || !orgId || !detailsTrayOpen || !appFeatureEnabled('apps','firstmeasure',true);
     const key=orgId+':'+(projectId || 'draft');
-    if(key!==trayMeasurements.key){clearTimeout(trayMeasurements.retry);Object.assign(trayMeasurements,{key,loadedAt:0,loading:null,documents:[],error:'',overrides:{},loadedDone:false,retry:0,retries:0});}
+    if(key!==trayMeasurements.key){clearTimeout(trayMeasurements.retry);Object.assign(trayMeasurements,{key,loadedAt:0,loading:null,documents:[],error:'',overrides:{},loadedDone:false,retry:0,retries:0,unavailable:false});}
+    section.hidden=off() || trayMeasurements.unavailable;
+    if(off())return;
     if(trayMeasurements.loading){trayMeasurements.again=true;return;}
     // A report that finishes while the window is open is read again at once, not a minute later or on a reload (GP-211).
     const done=hasReportOrdered() && reportOrderIsCompleteLike();
@@ -5225,6 +5233,9 @@ window.PlatformCommerce.onReady(async function(){
           reportPending:reportOrderIsActivelyPending(),onOrderMeasurements:()=>startMeasurementOrder(),
           widgetContext:{surface:'project',target:{scope:'project',organizationId:orgId,projectId},...(publishedData?{}:{read:async()=>({status:'missing',message:''})})},
           measurementOverrides:trayMeasurements.overrides,onMeasurementChange:(name,value)=>{trayMeasurements.overrides={...trayMeasurements.overrides,[name]:value};}});
+        if(!loaded)return;
+        trayMeasurements.unavailable=trayMeasurementsUnavailable(root);
+        section.hidden=off() || trayMeasurements.unavailable;
       };
       // Until the project's first read finishes, the widget is a skeleton, not an empty or "no report" state.
       if(loadDocs && !trayMeasurements.loadedAt)mount(false);
