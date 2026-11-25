@@ -131,7 +131,7 @@ async function operationContext(auth: PlatformAuthContext, runtime: Runtime, kin
   if (!declared) {
     throw forbidden("app_operation_undeclared", `This app has not declared ${id}. Add it to "${kind === "data" ? "data" : "actions"}" in app.json.`, { operation: id, kind });
   }
-  if (runtime.channel === "published" && !(await publisherStillAllows(auth.orgId, runtime.publishedBy, kind, id))) {
+  if (runtime.channel === "published" && !(await publisherStillAllows(auth.orgId, runtime.publishedBy, kind, id, auth))) {
     throw forbidden("app_publisher_lapsed", `Whoever published this app can no longer use ${id}. Someone who can needs to publish it again.`, { operation: id });
   }
   const grants = await viewerGrants(auth, runtime.app.id, runtime.requirements);
@@ -259,7 +259,7 @@ export async function runtimeSession(auth: PlatformAuthContext, appId: string, c
   const grants = await viewerGrants(auth, appId, runtime.requirements);
   const operations = await Promise.all(runtime.requirements.operations.map(async (operation) => {
     const acting = authForOperation(auth, operation, grants.elevated);
-    const allowed = await operationAllowedFor(acting, operation.kind, operation.id) && (runtime.channel !== "published" || await publisherStillAllows(auth.orgId, runtime.publishedBy, operation.kind, operation.id));
+    const allowed = await operationAllowedFor(acting, operation.kind, operation.id) && (runtime.channel !== "published" || await publisherStillAllows(auth.orgId, runtime.publishedBy, operation.kind, operation.id, auth));
     return { id: operation.id, kind: operation.kind, effect: operation.effect, allowed };
   }));
   const manifest = runtime.bundle?.manifest;
