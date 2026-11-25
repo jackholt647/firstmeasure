@@ -27,6 +27,7 @@ if (!fm_signup_sandbox_available()) {
             <span class="sbx-dev-badge">DEV</span>
         </div>
         <div class="sbx-topbar-actions">
+            <a class="sbx-btn" href="/portal/signup-suite/">Signup Suite →</a>
             <button class="sbx-icon-btn" id="sbx-header-menu-btn" title="More"><i class="fa-solid fa-ellipsis"></i></button>
         </div>
     </header>
