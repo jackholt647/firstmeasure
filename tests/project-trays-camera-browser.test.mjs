@@ -39,7 +39,10 @@ test('the camera sits in the middle of the phone bar, opens the camera, and the 
   assert.ok(middle > 0, `camera in ${bar.join(',')}`);
   assert.equal(middle, Math.floor((bar.length - 1) / 2));
   const box = await page.locator('[data-tray-camera]').boundingBox();
-  assert.ok(box.width >= 52 && Math.abs(box.width - box.height) < 1, 'a big round button');
+  assert.ok(box.width >= 44 && Math.abs(box.width - box.height) < 1, 'a big round button');
+  // Inside the bar, so nothing above it can cut its top off (Jack, GP-259).
+  const barBox = await page.locator('.fm-project-tray-tabs').boundingBox();
+  assert.ok(box.y >= barBox.y && box.y + box.height <= barBox.y + barBox.height + 0.5, `button ${JSON.stringify(box)} within bar ${JSON.stringify(barBox)}`);
   await page.locator('[data-tray-camera]').tap();
   assert.equal(await page.evaluate(() => window.__opened), 1);
 
