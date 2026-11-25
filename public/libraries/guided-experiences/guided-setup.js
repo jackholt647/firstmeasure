@@ -1215,12 +1215,12 @@ ${choiceCss}    @media(prefers-reduced-motion:reduce){.gxs *,.gxs{animation:none
     'sales-team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     'team-setup': { path: './sales-team-setup.js?v=20261124-roles' },
     // The price book setup: one page per step, its answers the player's selections.
-    'roof-types': { path: './pricebook-setup.js?v=20261123-places', fill: true, pages: false },
-    'brand-cards': { path: './pricebook-setup.js?v=20261123-places', fill: true, pages: false },
-    'material-defaults': { path: './pricebook-setup.js?v=20261123-places', pages: false },
-    'default-material': { path: './pricebook-setup.js?v=20261123-places', fill: true, pages: false },
-    'supplier-columns': { path: './pricebook-setup.js?v=20261123-places', fill: true, pages: false },
-    'labor-assignees': { path: './pricebook-setup.js?v=20261123-places', pages: false }
+    'roof-types': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
+    'brand-cards': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
+    'material-defaults': { path: './pricebook-setup.js?v=20261125-gp231', pages: false },
+    'default-material': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
+    'supplier-columns': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
+    'labor-assignees': { path: './pricebook-setup.js?v=20261125-gp231', pages: false }
   };
   for (const [id, flow] of Object.entries(FLOW_MODULES)) registerWidget(id, {
     handlesNavigation: flow.pages !== false, fill: !!flow.fill,
