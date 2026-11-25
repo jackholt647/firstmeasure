@@ -207,6 +207,383 @@
     if (type.includes('report')) return 'report';
     return 'other';
   }
+  // ------------------------------------------------- folders (GP-272)
+  // Folders only organize this tab: where a document sits is kept beside it (projects/document-folders.ts), keyed by
+  // the gallery's own id for the entry, so an invoice in a folder is the same invoice in Finance and everywhere else,
+  // and a move writes no document revision. The organization flag documents.project_folders turns the whole thing
+  // off: then the tab is flat, as before, and the folders stay stored for when it is on again.
+  const folders = { projectId:'', loaded:false, list:[], placements:{}, current:'', drag:null, menu:null };
+  function foldersFlagOn(){
+    const caps = (window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.();
+    return caps?.effective_by_key?.['documents.project_folders'] === true;
+  }
+  function foldersApi(){ return window.PlatformAPI?.projectDocumentFolders || null; }
+  function foldersEnabled(){ return foldersFlagOn() && !!foldersApi() && !!projectId(); }
+  /** Folders show once they are read for this project; until then (and with the flag off) the tab is flat. */
+  function foldersActive(){ return foldersEnabled() && folders.loaded && folders.projectId === projectId(); }
+  function folderById(id){ return folders.list.find((folder) => folder.id === id) || null; }
+  function adoptFolders(result = {}){
+    folders.list = Array.isArray(result.folders) ? result.folders : [];
+    folders.placements = result.placements && typeof result.placements === 'object' ? result.placements : {};
+    folders.projectId = projectId();
+    folders.loaded = true;
+    if (folders.current && !folderById(folders.current)) folders.current = '';
+  }
+  function clearFolders(){
+    Object.assign(folders, { projectId:'', loaded:false, list:[], placements:{}, current:'', drag:null });
+    closeFolderMenu();
+  }
+  async function loadFolders(){
+    if (!foldersEnabled()) { if (folders.loaded) clearFolders(); return; }
+    if (folders.projectId && folders.projectId !== projectId()) clearFolders();
+    try { adoptFolders(await foldersApi().list(orgId(), projectId())); }
+    catch (error) {
+      // A folder read that fails leaves the tab flat; it never hides a document.
+      console.warn('Document folders could not be read', error);
+      folders.loaded = false;
+    }
+  }
+  /** The folder an entry sits in ('' for the top). A place in a folder that is gone is the top. */
+  function placementOf(doc){
+    const at = folders.placements[docId(doc)] || '';
+    return at && folderById(at) ? at : '';
+  }
+  function inCurrentFolder(doc){ return !foldersActive() || placementOf(doc) === folders.current; }
+  function childFolders(parentId = ''){
+    return folders.list.filter((folder) => (folder.parent_id || '') === parentId)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric:true, sensitivity:'base' }));
+  }
+  function folderPath(id){
+    const path = [];
+    for (let at = folderById(id); at && path.length < 20; at = folderById(at.parent_id || '')) path.unshift(at);
+    return path;
+  }
+  function folderInside(id, ancestorId){
+    return folderPath(id).some((folder) => folder.id === ancestorId);
+  }
+  function topLabel(){ return docsText('docs_folders_top', 'Documents'); }
+  function folderCount(id){
+    const docs = galleryEntries().filter((doc) => placementOf(doc) === id).length;
+    return docs + childFolders(id).length;
+  }
+  /** Into a folder (or '' for the top): a step in history, so Back comes out again. */
+  function openFolder(id = '', options = {}){
+    const next = id && folderById(id) ? id : '';
+    closeFolderMenu();
+    if (next === folders.current && !options.force) return;
+    folders.current = next;
+    if (!options.fromRoute && !window.Portal?.navigation?.applying) {
+      window.Portal?.navigation?.push?.({ documentFolder:next || null }, { source:'document-folder', ownedKeys:['documentFolder'] });
+    }
+    render();
+  }
+  function folderError(title, error){
+    const code = String(error?.code || error?.error || error?.payload?.error || '');
+    const message = code === 'folder_name_taken'
+      ? docsText('docs_folder_name_taken', 'A folder with that name is already here.')
+      : (error?.message || docsText('docs_folder_failed', 'That did not work. Try again.'));
+    showToast(title, message, false);
+  }
+  function uniqueFolderName(base, parentId){
+    const taken = new Set(childFolders(parentId).map((folder) => String(folder.name).toLocaleLowerCase()));
+    if (!taken.has(base.toLocaleLowerCase())) return base;
+    for (let n = 2; ; n++) if (!taken.has(`${base} (${n})`.toLocaleLowerCase())) return `${base} (${n})`;
+  }
+  function askText(message, value, options){
+    const ask = window.PlatformUI?.prompt ? window.PlatformUI.prompt(message, value, options) : Promise.resolve(window.prompt(message, value));
+    return Promise.resolve(ask).then((answer) => (answer === null || answer === undefined || answer === false ? null : String(answer).trim()));
+  }
+  async function createFolder(){
+    if (!projectId()) await Promise.resolve(callHost('ensureProject') ?? window.ensureActiveProject?.()).catch(() => null);
+    if (!foldersEnabled()) return;
+    if (!folders.loaded) await loadFolders();
+    const title = docsText('docs_folder_new', 'New folder');
+    const name = await askText(docsText('docs_folder_name_prompt', 'Folder name'), uniqueFolderName(title, folders.current), { title, okLabel:docsText('docs_folder_create', 'Create') });
+    if (!name) return;
+    try {
+      const result = await foldersApi().create(orgId(), projectId(), name, folders.current || null);
+      adoptFolders(result);
+      render();
+    } catch (error) { folderError(title, error); }
+  }
+  async function renameFolder(id){
+    const folder = folderById(id);
+    if (!folder) return;
+    const title = docsText('docs_folder_rename', 'Rename folder');
+    const name = await askText(docsText('docs_folder_name_prompt', 'Folder name'), folder.name, { title, okLabel:docsText('docs_folder_rename_ok', 'Rename') });
+    if (!name || name === folder.name) return;
+    try {
+      adoptFolders(await foldersApi().rename(orgId(), projectId(), id, name));
+      render();
+    } catch (error) { folderError(title, error); }
+  }
+  async function deleteFolder(id){
+    const folder = folderById(id);
+    if (!folder) return;
+    const title = docsText('docs_folder_delete', 'Delete folder');
+    const parent = folderById(folder.parent_id || '');
+    const count = folderCount(id);
+    const message = [
+      docsText('docs_folder_delete_confirm', 'Delete the folder “{name}”?', { name:folder.name }),
+      count ? docsText('docs_folder_delete_keeps', 'Nothing in it is deleted: its documents move to {place}.', { place:parent ? parent.name : topLabel() }) : ''
+    ].filter(Boolean).join(' ');
+    const ok = await (window.PlatformUI?.confirm
+      ? window.PlatformUI.confirm(message, { title, okLabel:docsText('docs_folder_delete_ok', 'Delete'), cancelLabel:docsText('docs_trash_cancel', 'Cancel'), danger:true })
+      : Promise.resolve(window.confirm(message)));
+    if (!ok) return;
+    try {
+      const result = await foldersApi().remove(orgId(), projectId(), id);
+      const inside = folders.current === id || folderInside(folders.current, id);
+      adoptFolders(result);
+      if (inside) openFolder(folder.parent_id || '');
+      else render();
+    } catch (error) { folderError(title, error); }
+  }
+  /** Moves documents (gallery ids) and folders into a folder ('' for the top). Returns true when it moved. */
+  async function moveIntoFolder({ items = [], folderIds = [] } = {}, to = ''){
+    const target = to && folderById(to) ? to : '';
+    const docs = [...new Set(items.filter(Boolean))].filter((key) => (folders.placements[key] || '') !== target);
+    const moving = [...new Set(folderIds.filter(Boolean))].filter((id) => id !== target && !folderInside(target, id) && (folderById(id)?.parent_id || '') !== target);
+    if (!docs.length && !moving.length) return false;
+    const title = docsText('docs_folder_move', 'Move');
+    try {
+      adoptFolders(await foldersApi().move(orgId(), projectId(), { items:docs, folders:moving, to:target || null }));
+      render();
+      const count = docs.length + moving.length;
+      const place = target ? folderById(target)?.name || '' : topLabel();
+      showToast(docsText('docs_folder_moved_title', 'Moved'), count === 1
+        ? docsText('docs_folder_moved_one', 'Moved to {place}.', { place })
+        : docsText('docs_folder_moved_many', '{count} items moved to {place}.', { count, place }), true);
+      return true;
+    } catch (error) {
+      folderError(title, error);
+      return false;
+    }
+  }
+  /** Move…: where to, from the folders of this project (a folder being moved is not a place it can go). */
+  async function chooseFolder(options = {}){
+    const skip = new Set(options.skip || []);
+    const entries = [{ id:'', label:topLabel() }];
+    const walk = (parentId, depth) => childFolders(parentId).forEach((folder) => {
+      if (skip.has(folder.id)) return;
+      entries.push({ id:folder.id, label:`${'   '.repeat(depth)}${folder.name}` });
+      walk(folder.id, depth + 1);
+    });
+    walk('', 1);
+    const choices = entries.filter((entry) => entry.id !== options.from).map((entry) => ({ label:entry.label, value:entry.id || '__top__' }));
+    if (!choices.length) return null;
+    const title = docsText('docs_folder_move_to', 'Move to');
+    const picked = window.PlatformUI?.choose
+      ? await window.PlatformUI.choose(docsText('docs_folder_move_where', 'Choose a folder.'), [...choices, { label:docsText('docs_trash_cancel', 'Cancel'), value:null }], { title })
+      : null;
+    if (picked === null || picked === undefined) return null;
+    return picked === '__top__' ? '' : String(picked);
+  }
+  async function moveSelected(items = [], selection = {}){
+    const keys = items.map(documentFromItem).map((doc) => docId(doc)).filter(Boolean);
+    if (!keys.length) return;
+    if (!childFolders('').length && !folders.current) {
+      showToast(docsText('docs_folder_move', 'Move'), docsText('docs_folder_none', 'Make a folder first: New › Folder.'), false);
+      return;
+    }
+    const to = await chooseFolder({ from:folders.current });
+    if (to === null) return;
+    if (await moveIntoFolder({ items:keys }, to)) selection.clearSelection?.();
+    render();
+  }
+  async function moveFolderTo(id){
+    const folder = folderById(id);
+    if (!folder) return;
+    const to = await chooseFolder({ from:folder.parent_id || '', skip:[id] });
+    if (to === null) return;
+    await moveIntoFolder({ folderIds:[id] }, to);
+  }
+  function closeFolderMenu(){
+    folders.menu?.remove?.();
+    folders.menu = null;
+  }
+  /** A small menu under a button: [{ id, label, icon, danger, run }]. */
+  function openMenu(anchor, entries){
+    closeFolderMenu();
+    const root = resolveRoot();
+    if (!root || !anchor) return;
+    const menu = document.createElement('div');
+    menu.className = 'fm-doc-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = entries.map((entry, index) => `<button type="button" role="menuitem" class="fm-doc-menu-item${entry.danger ? ' danger' : ''}" data-doc-menu-item="${index}"><i class="fas ${escapeHtml(entry.icon)}"></i><span>${escapeHtml(entry.label)}</span></button>`).join('');
+    root.appendChild(menu);
+    const box = root.getBoundingClientRect(), at = anchor.getBoundingClientRect();
+    const width = menu.offsetWidth || 180;
+    const left = Math.max(8, Math.min(at.right - box.left - width, box.width - width - 8));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${at.bottom - box.top + 6}px`;
+    folders.menu = menu;
+    menu.querySelectorAll('[data-doc-menu-item]').forEach((button) => button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const entry = entries[Number(button.dataset.docMenuItem)];
+      closeFolderMenu();
+      entry?.run?.();
+    }));
+    menu.querySelector('button')?.focus?.({ preventScroll:true });
+    const away = (event) => {
+      if (!folders.menu || folders.menu !== menu) return cleanup();
+      if (event.type === 'keydown') {
+        if (event.key !== 'Escape') return;
+        // Escape closes the menu, not the project window around it.
+        event.preventDefault();
+        event.stopPropagation();
+      } else if (menu.contains(event.target) || anchor.contains(event.target)) return;
+      closeFolderMenu();
+      cleanup();
+    };
+    const cleanup = () => {
+      document.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', away, true);
+    };
+    setTimeout(() => {
+      document.addEventListener('pointerdown', away, true);
+      window.addEventListener('keydown', away, true);
+    }, 0);
+  }
+  function folderMenu(id, anchor){
+    openMenu(anchor, [
+      { label:docsText('docs_folder_open', 'Open'), icon:'fa-folder-open', run:() => openFolder(id) },
+      { label:docsText('docs_folder_rename_ok', 'Rename'), icon:'fa-pen', run:() => renameFolder(id) },
+      { label:docsText('docs_folder_move_to_menu', 'Move to…'), icon:'fa-arrow-right-to-bracket', run:() => moveFolderTo(id) },
+      { label:docsText('docs_folder_delete_ok', 'Delete'), icon:'fa-trash', danger:true, run:() => deleteFolder(id) }
+    ]);
+  }
+  /** New, with folders on: a document (the New document sheet) or a folder. */
+  function newMenu(anchor, startDocument){
+    openMenu(anchor, [
+      { label:docsText('docs_new_document', 'Document'), icon:'fa-file-circle-plus', run:startDocument },
+      { label:docsText('docs_new_folder', 'Folder'), icon:'fa-folder-plus', run:() => createFolder() }
+    ]);
+  }
+  /** Above the gallery: where you are (Documents › Permits) with Back, and this folder's folders. */
+  function foldersIntroHtml(){
+    if (!foldersActive()) return '';
+    const here = folderById(folders.current);
+    const path = here ? folderPath(here.id) : [];
+    const crumbs = here ? `<nav class="fm-doc-crumbs" aria-label="${escapeHtml(docsText('docs_folders_where', 'Folder'))}">
+      <button type="button" class="fm-doc-crumb-back" data-doc-folder-open="${escapeHtml(here.parent_id || '')}" data-doc-drop="${escapeHtml(here.parent_id || '')}" aria-label="${escapeHtml(docsText('docs_folder_back', 'Back'))}" data-fm-tooltip="${escapeHtml(docsText('docs_folder_back', 'Back'))}"><i class="fas fa-arrow-left"></i></button>
+      <ol>
+        <li><button type="button" class="fm-doc-crumb" data-doc-folder-open="" data-doc-drop=""><i class="fas fa-folder-tree"></i><span>${escapeHtml(topLabel())}</span></button></li>
+        ${path.map((folder, index) => index === path.length - 1
+          ? `<li aria-current="page"><span class="fm-doc-crumb current"><i class="fas fa-folder-open"></i><span>${escapeHtml(folder.name)}</span></span><button type="button" class="fm-doc-crumb-more" data-doc-folder-menu="${escapeHtml(folder.id)}" aria-label="${escapeHtml(docsText('docs_folder_options', 'Folder options'))}"><i class="fas fa-ellipsis"></i></button></li>`
+          : `<li><button type="button" class="fm-doc-crumb" data-doc-folder-open="${escapeHtml(folder.id)}" data-doc-drop="${escapeHtml(folder.id)}"><i class="fas fa-folder"></i><span>${escapeHtml(folder.name)}</span></button></li>`).join('')}
+      </ol>
+    </nav>` : '';
+    const children = childFolders(folders.current);
+    const fine = finePointer();
+    const cards = children.length ? `<div class="fm-doc-folder-grid">${children.map((folder) => {
+      const count = folderCount(folder.id);
+      return `<div class="fm-doc-folder" role="button" tabindex="0" data-doc-folder-open="${escapeHtml(folder.id)}" data-doc-drop="${escapeHtml(folder.id)}" data-doc-folder="${escapeHtml(folder.id)}"${fine ? ' draggable="true"' : ''}>
+        <i class="fas fa-folder fm-doc-folder-icon" aria-hidden="true"></i>
+        <span class="fm-doc-folder-text"><strong>${escapeHtml(folder.name)}</strong><small>${escapeHtml(count === 1 ? docsText('docs_folder_count_one', '1 item') : docsText('docs_folder_count_many', '{count} items', { count }))}</small></span>
+        <button type="button" class="fm-doc-folder-more" data-doc-folder-menu="${escapeHtml(folder.id)}" aria-label="${escapeHtml(docsText('docs_folder_options', 'Folder options'))}"><i class="fas fa-ellipsis-vertical"></i></button>
+      </div>`;
+    }).join('')}</div>` : '';
+    return crumbs || cards ? `<div class="fm-doc-folders" data-doc-folders>${crumbs}${cards}</div>` : '';
+  }
+  function finePointer(){
+    try { return window.matchMedia('(pointer:fine)').matches; } catch (error) { return true; }
+  }
+  /** Clicks, keys and drops on the folders above the gallery, bound once on each gallery drawn. */
+  function bindFolders(gallery){
+    if (!gallery || gallery.__fmDocFolders) return;
+    gallery.__fmDocFolders = true;
+    gallery.addEventListener('click', (event) => {
+      const more = event.target.closest('[data-doc-folder-menu]');
+      if (more && gallery.contains(more)) {
+        event.preventDefault();
+        event.stopPropagation();
+        folderMenu(more.dataset.docFolderMenu, more);
+        return;
+      }
+      const open = event.target.closest('[data-doc-folder-open]');
+      if (open && gallery.contains(open)) {
+        event.preventDefault();
+        openFolder(open.dataset.docFolderOpen || '');
+      }
+    });
+    gallery.addEventListener('keydown', (event) => {
+      const card = event.target.closest?.('.fm-doc-folder[data-doc-folder]');
+      if (!card || event.target !== card) return;
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openFolder(card.dataset.docFolder); }
+      else if (event.key === 'F2') { event.preventDefault(); renameFolder(card.dataset.docFolder); }
+      else if (event.key === 'Delete') { event.preventDefault(); deleteFolder(card.dataset.docFolder); }
+    });
+    // A right click on a folder is its menu, as on a desktop.
+    gallery.addEventListener('contextmenu', (event) => {
+      const card = event.target.closest('.fm-doc-folder[data-doc-folder]');
+      if (!card || !finePointer()) return;
+      event.preventDefault();
+      folderMenu(card.dataset.docFolder, card.querySelector('[data-doc-folder-menu]') || card);
+    });
+    gallery.addEventListener('dragstart', (event) => {
+      const card = event.target.closest?.('.fm-doc-folder[data-doc-folder]');
+      if (!card) return;
+      folders.drag = { items:[], folderIds:[card.dataset.docFolder] };
+      try { event.dataTransfer.setData('text/plain', card.querySelector('strong')?.textContent || ''); event.dataTransfer.effectAllowed = 'move'; } catch (error) { /* older browsers */ }
+      card.classList.add('dragging');
+    });
+    const dropTarget = (event) => {
+      const target = event.target.closest?.('[data-doc-drop]');
+      if (!target || !gallery.contains(target) || !folders.drag) return null;
+      const to = target.dataset.docDrop || '';
+      // Never a folder into itself or a folder inside it.
+      if (folders.drag.folderIds.some((id) => id === to || folderInside(to, id))) return null;
+      return target;
+    };
+    const clearOver = () => gallery.querySelectorAll('.drop-over').forEach((el) => el.classList.remove('drop-over'));
+    gallery.addEventListener('dragover', (event) => {
+      const target = dropTarget(event);
+      if (!target) return;
+      event.preventDefault();
+      try { event.dataTransfer.dropEffect = 'move'; } catch (error) { /* read-only in some browsers */ }
+      if (!target.classList.contains('drop-over')) { clearOver(); target.classList.add('drop-over'); }
+    });
+    gallery.addEventListener('dragleave', (event) => {
+      const target = event.target.closest?.('[data-doc-drop]');
+      if (target && !target.contains(event.relatedTarget)) target.classList.remove('drop-over');
+    });
+    gallery.addEventListener('drop', (event) => {
+      const target = dropTarget(event);
+      clearOver();
+      if (!target) return;
+      event.preventDefault();
+      const drag = folders.drag;
+      folders.drag = null;
+      moveIntoFolder(drag, target.dataset.docDrop || '');
+    });
+    gallery.addEventListener('dragend', () => {
+      folders.drag = null;
+      clearOver();
+      gallery.querySelectorAll('.fm-doc-folder.dragging').forEach((el) => el.classList.remove('dragging'));
+    });
+  }
+  /** A document tile picked up (a mouse; touch selects and uses Move): the ticked ones go with it when it is one of them. */
+  function startDocumentDrag({ item, event, selectedItems = [] }){
+    const own = docId(documentFromItem(item));
+    if (!own) { event.preventDefault(); return; }
+    const ids = selectedItems.some((entry) => entry.id === item.id)
+      ? selectedItems.map((entry) => docId(documentFromItem(entry))).filter(Boolean)
+      : [own];
+    folders.drag = { items:ids, folderIds:[] };
+    try {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', ids.length === 1 ? firstText(documentFromItem(item).title, own) : `${ids.length}`);
+    } catch (error) { /* older browsers */ }
+  }
+  /** Something made here while a folder is open goes into that folder (New document, Upload, a scan). */
+  function placeNew(keys = [], folderId = folders.current){
+    const list = keys.filter(Boolean);
+    if (!list.length || !folderId || !foldersActive() || !folderById(folderId)) return;
+    foldersApi().move(orgId(), projectId(), { items:list, to:folderId })
+      .then((result) => { adoptFolders(result); renderIfChanged(); })
+      .catch((error) => console.warn('A new document could not be put in its folder', error));
+  }
   // ------------------------------------------------- embedded document engine
   // The document engine (SmartDocs — apps/documents/project.js) is mounted
   // hidden inside this tab's panel. It supplies the engine document list, the
@@ -461,6 +838,8 @@
             syncEngineEntries(docs);
             if (!state.viewerOpen) renderIfChanged();
           },
+          // A document New makes while a folder is open goes into it (GP-272).
+          onDocumentCreated: (doc) => { if (doc?.id) placeNew([`engine:${doc.id}`]); },
           onDocScreen: () => engineHostVisible(true),
           onListView: () => engineHostVisible(false)
         }
@@ -587,7 +966,7 @@
     state.loading = true;
     render();
     ensureEngine();
-    await loadRequiredDocs();
+    await Promise.all([loadRequiredDocs(), loadFolders()]);
     try {
       if (!oid || !pid || !window.PlatformAPI?.projectDocuments?.list) throw new Error('Project documents API is unavailable.');
       const [result, invoiceResult, receiptResult] = await Promise.all([
@@ -824,6 +1203,45 @@
       .fm-docs-gallery .pf-thumb.fm-document-tile:focus-visible .pf-select{opacity:1}
       .fm-docs-gallery .pf-thumb.fm-document-tile.selected .pf-select{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
       .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb.fm-document-tile .pf-select{right:10px;bottom:10px}
+      /* Folders (GP-272): where you are, then this folder's folders as small cards above its documents. */
+      .fm-doc-folders{display:flex;flex-direction:column;gap:12px;margin:0 0 14px}
+      .fm-doc-crumbs{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px 6px 6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff}
+      .fm-doc-crumbs ol{display:flex;align-items:center;gap:2px;min-width:0;margin:0;padding:0;list-style:none;overflow-x:auto;scrollbar-width:none}
+      .fm-doc-crumbs li{display:flex;align-items:center;flex:none;min-width:0}
+      .fm-doc-crumbs li+li::before{content:'›';color:#98a2b3;font-size:16px;padding:0 4px}
+      .fm-doc-crumb-back{flex:none;width:34px;height:34px;border:1px solid #e4e7ec;border-radius:9px;background:#f8fafc;color:#344054;cursor:pointer}
+      .fm-doc-crumb-back:hover{background:#f2f4f7}
+      .fm-doc-crumb{display:inline-flex;align-items:center;gap:7px;max-width:220px;height:32px;padding:0 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:#475467;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+      .fm-doc-crumb span{overflow:hidden;text-overflow:ellipsis}
+      button.fm-doc-crumb:hover{background:#f2f4f7;color:#101828}
+      .fm-doc-crumb.current{color:#101828;font-weight:900;cursor:default}
+      .fm-doc-crumb>i{color:#d4a017}
+      .fm-doc-crumb-more{flex:none;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}
+      .fm-doc-crumb-more:hover{background:#f2f4f7;color:#101828}
+      .fm-doc-folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+      .fm-doc-folder{position:relative;display:flex;align-items:center;gap:11px;min-width:0;height:58px;padding:0 8px 0 14px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;color:#101828;cursor:pointer;user-select:none;-webkit-user-select:none;transition:border-color .12s,box-shadow .12s,background .12s}
+      .fm-doc-folder:hover{border-color:#d0d5dd;box-shadow:0 2px 8px rgba(16,24,40,.06)}
+      .fm-doc-folder:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+      .fm-doc-folder.dragging{opacity:.45}
+      .fm-doc-folder-icon{flex:none;font-size:24px;color:#e8b021}
+      .fm-doc-folder-text{display:flex;flex-direction:column;min-width:0;flex:1}
+      .fm-doc-folder-text strong{font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .fm-doc-folder-text small{font-size:11px;color:#667085}
+      .fm-doc-folder-more{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}
+      .fm-doc-folder-more:hover{background:#f2f4f7;color:#101828}
+      :is(.fm-doc-folder,.fm-doc-crumb,.fm-doc-crumb-back).drop-over{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.25)}
+      .fm-docs-gallery .pf-scroll:has(.fm-doc-folder-grid)>.pf-empty{display:none}
+      .fm-doc-menu{position:absolute;z-index:45;min-width:180px;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 50px rgba(15,23,42,.2)}
+      .fm-doc-menu-item{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
+      .fm-doc-menu-item i{width:18px;text-align:center;color:#667085}
+      .fm-doc-menu-item:hover,.fm-doc-menu-item:focus-visible{background:#f2f4f7;outline:0}
+      .fm-doc-menu-item.danger,.fm-doc-menu-item.danger i{color:#b42318}
+      html[data-fm-doc-phone] .fm-doc-folders{margin:0 0 10px;gap:10px}
+      html[data-fm-doc-phone] .fm-doc-folder-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      html[data-fm-doc-phone] .fm-doc-folder{height:54px;padding:0 4px 0 11px;gap:9px}
+      html[data-fm-doc-phone] .fm-doc-folder-icon{font-size:21px}
+      html[data-fm-doc-phone] .fm-doc-crumb{max-width:150px;padding:0 6px}
+      html[data-fm-doc-phone] .fm-doc-menu-item{height:44px;font-size:14px}
 
     `);
   }
@@ -973,7 +1391,7 @@
     return viewer;
   }
   function viewableDocs(){
-    return allViewableDocs().filter((doc) => state.visibleDocumentCategories.has(documentCategory(doc)));
+    return allViewableDocs().filter((doc) => state.visibleDocumentCategories.has(documentCategory(doc)) && inCurrentFolder(doc));
   }
   function allViewableDocs(){
     return reportDocuments(state.docs).filter((doc) => doc.interactive !== false && (doc.url || doc.media_id));
@@ -1006,7 +1424,7 @@
     return [...state.engineEntries, ...allViewableDocs()];
   }
   function visibleGalleryEntries(){
-    return galleryEntries().filter((doc) => state.visibleDocumentCategories.has(documentCategory(doc)));
+    return galleryEntries().filter((doc) => state.visibleDocumentCategories.has(documentCategory(doc)) && inCurrentFolder(doc));
   }
   function openRelated(doc){
     const related = doc.related && typeof doc.related === 'object' ? doc.related : {};
@@ -1028,12 +1446,16 @@
     const list = [...(files || [])].filter(Boolean);
     if (!list.length) return { saved: false };
     let failed = 0;
+    // Files added while a folder is open go into it (GP-272).
+    const into = foldersActive() ? folders.current : '';
+    const added = [];
     for (const file of list) {
       try {
         const result = await window.PlatformAPI.projectDocuments.upload(oid, pid, file, {
           title: file.name,
           document_type: 'document'
         });
+        if (result?.document) added.push(docId(normalizeDoc(result.document)));
         state.uploadedDocs = normalizeList(result.uploaded_documents || [...state.uploadedDocs, result.document]);
         setProjectUploadedDocs(state.uploadedDocs);
         state.docs = normalizeList(result.documents || [...state.docs, result.document]);
@@ -1043,6 +1465,7 @@
       }
     }
     callHost('persistProject');
+    placeNew(added, into);
     await window.PlatformAPI?.mediaStorage?.usage?.(oid).catch(() => null);
     await loadDocs({ quiet: true });
     return { saved: !failed };
@@ -1615,6 +2038,9 @@
     const availableDocs = galleryEntries();
     const categoryCounts = Object.fromEntries(DOCUMENT_CATEGORIES.map((category) => [category.id, availableDocs.filter((doc) => documentCategory(doc) === category.id).length]));
     const galleryDocs = visibleGalleryEntries();
+    const withFolders = foldersActive();
+    const inFolder = withFolders && !!folders.current;
+    closeFolderMenu();
     // The embedded engine's editor + inline-create surfaces live inside this
     // wrapper — detach them before rewriting the gallery markup and re-attach
     // afterwards.
@@ -1651,18 +2077,26 @@
       // the list view splits them into days.
       groupByDay:(density) => density === 'list',
       searchPlaceholder:'Search documents, types, or dates',
-      emptyIcon:'fa-file-medical',
-      emptyTitle:availableDocs.length ? 'No matching documents' : 'No documents yet',
-      emptyMessage:availableDocs.length
-        ? 'Choose another document category from the Shown menu.'
-        : (canCreateDocuments() ? 'Create a proposal, invoice, or contract — or upload existing files.' : 'Upload PDFs or project files here.'),
+      emptyIcon:inFolder ? 'fa-folder-open' : 'fa-file-medical',
+      emptyTitle:inFolder ? docsText('docs_folder_empty', 'This folder is empty') : (availableDocs.length ? 'No matching documents' : 'No documents yet'),
+      emptyMessage:inFolder
+        ? docsText('docs_folder_empty_hint', 'Drag documents here, or Move them in. New makes a document in this folder.')
+        : availableDocs.length
+          ? 'Choose another document category from the Shown menu.'
+          : (canCreateDocuments() ? 'Create a proposal, invoice, or contract — or upload existing files.' : 'Upload PDFs or project files here.'),
+      // Folders (GP-272): where you are, and this folder's folders, above its documents.
+      introHtml:foldersIntroHtml,
+      ...(withFolders && finePointer() ? { onItemDragStart:startDocumentDrag } : {}),
       enableProjectLinks:false,
       projectLinkEnabled:false,
       includeReceipts:state.visibleDocumentCategories.has('receipt'),
       // Tick documents (on hover, or a long press on a phone) to act on several at once (GP-21).
       downloadEnabled:false,
       deleteEnabled:false,
-      selectionActions:[{ id:'trash', label:docsText('docs_trash_action', 'Move to trash'), icon:'fa-trash', className:'danger', showLabel:true, onClick:(items, selection) => trashSelectedDocs(items, selection) }],
+      selectionActions:[
+        ...(withFolders ? [{ id:'move', label:docsText('docs_folder_move', 'Move'), icon:'fa-folder-open', showLabel:true, onClick:(items, selection) => moveSelected(items, selection) }] : []),
+        { id:'trash', label:docsText('docs_trash_action', 'Move to trash'), icon:'fa-trash', className:'danger', showLabel:true, onClick:(items, selection) => trashSelectedDocs(items, selection) }
+      ],
       tileClass:'fm-document-tile loaded',
       renderThumbnail:documentThumbnailHtml,
       renderTileMeta:documentTileMeta,
@@ -1692,18 +2126,31 @@
         id:'new_document',
         label:(globalThis.PlatformLanguage?.text("docs","m_96834d2fc9c9a5","New") ?? "New"),
         icon:'fa-plus',
-        tooltip:(globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"),
+        tooltip:withFolders ? docsText('docs_new_tooltip', 'New document or folder') : (globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"),
         showLabel:true,
         // On a phone this is the only New/Upload button: the New dialog
         // offers Upload beside Blank (the desktop keeps its own Upload).
-        onClick:() => startNewDocument({ onUploadFiles:() => input?.click(), onAddFiles:(files) => addFiles(files) })
-      }] : [])],
+        // With folders on, New asks first: a document or a folder (GP-272).
+        onClick:() => {
+          const startDocument = () => startNewDocument({ onUploadFiles:() => input?.click(), onAddFiles:(files) => addFiles(files) });
+          if (!withFolders) return startDocument();
+          newMenu(gallery.querySelector('[data-gallery-toolbar-action="new_document"]'), startDocument);
+        }
+      }] : (withFolders ? [{
+        id:'new_folder',
+        label:docsText('docs_new_folder', 'Folder'),
+        icon:'fa-folder-plus',
+        tooltip:docsText('docs_folder_new', 'New folder'),
+        showLabel:true,
+        onClick:() => createFolder()
+      }] : []))],
       onDensityChange:(density) => {
         state.galleryDensity = density;
         try { localStorage.setItem(densityPreferenceKey(),density); } catch {}
         setDocumentView(density === 'list' ? 'list' : 'tiles', { render:false });
       }
     });
+    if (withFolders) bindFolders(gallery);
   }
   function bind(root){
     root.querySelector('[data-doc-refresh]')?.addEventListener('click', () => loadDocs());
@@ -1762,7 +2209,7 @@
   }
   // Everything the gallery is drawn from; the embedded documents' own records are left out (their entries carry what shows).
   function galleryKey(){
-    try { return JSON.stringify([projectId(), state.loading, state.viewMode, state.galleryDensity, state.categoryMenuOpen, [...state.visibleDocumentCategories], state.measurements, state.docs, galleryEntries()], (key, value) => key.startsWith('__') ? undefined : value); }
+    try { return JSON.stringify([projectId(), state.loading, state.viewMode, state.galleryDensity, state.categoryMenuOpen, [...state.visibleDocumentCategories], state.measurements, state.docs, galleryEntries(), foldersActive() ? [folders.current, folders.list, folders.placements] : null], (key, value) => key.startsWith('__') ? undefined : value); }
     catch { return ''; }
   }
   // A read that changed nothing leaves the gallery alone, so its scroll, previews and selection stay.
@@ -1780,6 +2227,7 @@
     state.visibleDocumentCategories = new Set(DOCUMENT_CATEGORIES.map((category) => category.id));
     state.categoryMenuOpen = false;
     state.loadedForProjectId = '';
+    clearFolders();
     render();
   }
   function unmount(){
@@ -1797,6 +2245,12 @@
     if (!route.project || route.projectTab !== 'docs' || !state.mounted) return;
     state.viewMode = route.documentView === 'list' ? 'list' : 'tiles';
     const requested = firstText(route.document);
+    if (foldersActive()) {
+      // Back and forward walk the folders; a linked document opens in its own folder.
+      const linked = requested ? allViewableDocs().find((doc) => docId(doc) === requested) : null;
+      const folder = linked ? placementOf(linked) : firstText(route.documentFolder);
+      folders.current = folderById(folder) ? folder : '';
+    }
     if (!requested) {
       if (state.viewerOpen) closeViewer(false, { fromRoute:true });
     } else {
@@ -1982,6 +2436,11 @@
 
   syncRegistration();
   window.addEventListener('fm:app-flags:updated', syncRegistration);
+  // Folders follow their flag (documents.project_folders) without reopening the window.
+  window.addEventListener('fm:app-flags:updated', () => {
+    if (!state.mounted || !state.active || foldersEnabled() === foldersActive()) return;
+    loadFolders().then(() => { if (!state.viewerOpen) renderIfChanged(); });
+  });
   // Another app wrote a document for this project (a work order from the Project tab): the embedded engine reads its
   // list again, so the new document is in the gallery without reopening the window.
   window.addEventListener('fm:documents:refresh', (event) => {

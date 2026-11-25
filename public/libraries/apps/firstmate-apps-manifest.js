@@ -42,7 +42,7 @@
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
-    versionedBundle('photos/feed.js', '20261125-gp259-photo-edit'),
+    versionedBundle('photos/feed.js', '20261125-gp272-folders'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
     versionedBundle('../channels-ui/channels-ui.js', '20261125-gp268-simple'),
     versionedBundle('../project-notes/project-notes.js', '20261125-gp268-simple'),
@@ -135,7 +135,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261125-gp268-simple'), versionedBundle('photos/feed.js', '20261125-gp259-photo-edit')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261125-gp268-simple'), versionedBundle('photos/feed.js', '20261125-gp272-folders')]
     },
     {
       id: 'portal.receipts',
@@ -146,7 +146,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'receipts',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261125-gp259-photo-edit'), versionedBundle('receipts/app.js', '20261119-gp109')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261125-gp272-folders'), versionedBundle('receipts/app.js', '20261119-gp109')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -194,7 +194,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('docs/project.js', '20261124-gp214-cover-markup')]
+      bundles: [versionedBundle('docs/project.js', '20261125-gp272-folders')]
     },
     {
       id: 'project.documents',
@@ -217,11 +217,11 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261124-gp168-popup-thumb'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261119-gp96-styles-2'),
-        versionedBundle('photos/feed.js', '20261125-gp259-photo-edit'),
+        versionedBundle('photos/feed.js', '20261125-gp272-folders'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
-        versionedBundle('documents/project.js', '20261125-gp273-scan')
+        versionedBundle('documents/project.js', '20261125-gp272-folders')
       ]
     },
     {
@@ -245,7 +245,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261124-gp168-popup-thumb'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261119-gp96-styles-2'),
-        versionedBundle('photos/feed.js', '20261125-gp259-photo-edit'),
+        versionedBundle('photos/feed.js', '20261125-gp272-folders'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
@@ -301,7 +301,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261125-gp259-photo-edit'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261120-gp129-record-payment')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261125-gp272-folders'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261120-gp129-record-payment')]
     },
     {
       id: 'project.request',
@@ -595,7 +595,7 @@
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
-        versionedBundle('photos/feed.js', '20261125-gp259-photo-edit'),
+        versionedBundle('photos/feed.js', '20261125-gp272-folders'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
     versionedBundle('../channels-ui/channels-ui.js', '20261125-gp268-simple'),
     versionedBundle('../project-notes/project-notes.js', '20261125-gp268-simple'),
@@ -1029,7 +1029,7 @@
     receipts: { receipt:{ history:'push' } },
     documents: { doc:{ history:'push' }, documentsKind:{ history:'replace' } },
     invoices: { invoicesView:{ default:'outstanding', values:['outstanding','needs_invoicing','history'], history:'push' }, invoice:{ history:'push' }, invoicesStatus:{ history:'replace' } },
-    docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' } },
+    docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' }, documentFolder:{ history:'push' } },
     materials: { materialList:{ history:'push' }, materialSection:{ default:'all', history:'replace' } },
     measurements: { reportView:{ default:'model', history:'push' } },
     checklists: { checklistView:{ history:'push' } },

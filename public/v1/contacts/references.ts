@@ -174,6 +174,8 @@ export function projectReferenceAdapters(): ReferenceAdapter[] {
     documentsAdapter("project", async () => PROJECT_DOCUMENT_COLLECTIONS_MOVED),
     // Markup on report PDFs and other non-media documents is keyed by project, so it moves to the survivor's key.
     { id: "project-document-markup", async repoint(org, fromId, toId) { return (await import("../projects/document-markup.js")).projectDocumentMarkupAdapter().repoint(org, fromId, toId); } },
+    // Docs tab folders (GP-272) are kept per project, so they join the survivor's.
+    { id: "project-document-folders", async repoint(org, fromId, toId) { return (await import("../projects/document-folders.js")).projectDocumentFoldersAdapter().repoint(org, fromId, toId); } },
     mediaAdapter("project")
   ];
 }

@@ -2469,6 +2469,27 @@
     }
   };
 
+  // Folders in a project's Docs tab (GP-272, projects/document-folders.ts). Each call resolves to the project's whole
+  // folder state { ok, folders: [{ id, name, parent_id }], placements: { <item key>: <folder id> }, revision }, so a
+  // caller redraws from the answer. Item keys are the Docs tab's own entry ids; to: null is the top.
+  const projectDocumentFolders = {
+    list(orgId, projectId){
+      return request(orgPath(orgId, `/projects/${enc(projectId)}/document-folders`));
+    },
+    create(orgId, projectId, name, parentId = null){
+      return request(orgPath(orgId, `/projects/${enc(projectId)}/document-folders`), { method: 'POST', body: { name, parent_id: parentId || null } });
+    },
+    rename(orgId, projectId, folderId, name){
+      return request(orgPath(orgId, `/projects/${enc(projectId)}/document-folders/${enc(folderId)}`), { method: 'PATCH', body: { name } });
+    },
+    remove(orgId, projectId, folderId){
+      return request(orgPath(orgId, `/projects/${enc(projectId)}/document-folders/${enc(folderId)}`), { method: 'DELETE' });
+    },
+    move(orgId, projectId, { items = [], folders = [], to = null } = {}){
+      return request(orgPath(orgId, `/projects/${enc(projectId)}/document-folders/move`), { method: 'POST', body: { items, folders, to: to || null } });
+    }
+  };
+
   const projectMedia = {
     // Cloned manifests can contain absolute URLs from a different environment.
     // Rebase only our authenticated artifact route, never arbitrary external media.
@@ -3528,6 +3549,7 @@
     dashboard,
     projectDocuments,
     projectDocumentMarkup,
+    projectDocumentFolders,
     projectMedia,
     projectContent,
     branchModules: {

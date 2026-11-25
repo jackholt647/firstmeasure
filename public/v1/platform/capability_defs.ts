@@ -346,6 +346,12 @@ const definitions: CapabilityDefinition[] = [
     description: "Create custom folder tabs (beyond the built-in Marketing folder) in Doc Studio."
   },
   {
+    key: "documents.project_folders",
+    kind: "feature",
+    label: "Project Document Folders",
+    description: "Folders in a project's Docs tab: New › Folder, rename, delete, open a folder and move documents into it by dragging or with Move. A folder only organizes the tab; a document in one shows everywhere else as before."
+  },
+  {
     key: "documents.designer_profile",
     kind: "feature",
     parent: "platform.documents",
