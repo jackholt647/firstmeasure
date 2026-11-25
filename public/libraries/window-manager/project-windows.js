@@ -154,7 +154,7 @@
   }
   function closed(token){
     const record = records.get(token); if (!record) return;
-    records.delete(token); record.camera?.close(); record.priorityHeaderAbort?.abort(); record.resolveReady?.(null); clearTimeout(record.timer); record.modal?.unregister?.();
+    records.delete(token); record.priorityHeaderAbort?.abort(); record.resolveReady?.(null); clearTimeout(record.timer); record.modal?.unregister?.();
     record.controller?.destroy(); record.layer.remove(); clearRoutePrecover();
     if (active === record) {
       active = null;
@@ -263,45 +263,14 @@
   // Not sooner: a spare booting beside the portal's own boot slows both (a project link took twice as long). A
   // link or reload that names a project boots none until that project's window has loaded.
   if (ownsProjectWindows && typeof root.PlatformCommerce?.onReady === 'function' && !new URLSearchParams(root.location.search).get('project')) root.PlatformCommerce.onReady(() => scheduleSpare(2500));
-  // The quick camera (FM-559): `camera` opens the shared camera at once, over the window, while the window opens on
-  // its Photos tab behind it; Done shows the window. A window's document runs on this page's thread, so a new one
-  // boots (or a spare opens its project) only once the camera is live, at most CAMERA_FIRST_LIMIT later. Each photo
-  // goes straight into the project's media and the window's Photos tab reads them again as they arrive. The camera
-  // ends when its window closes.
-  const CAMERA_FIRST_LIMIT = 1500;
-  function openCamera(project, camera, recordOf){
-    if (typeof root.FirstMateCamera?.open !== 'function') return null;
-    const settings = camera && typeof camera === 'object' ? camera : {};
-    const projectId = String(settings.projectId || identity(project));
-    let started;
-    const live = new Promise(resolve => { started = resolve; setTimeout(resolve, CAMERA_FIRST_LIMIT); });
-    const photosArrived = () => {
-      const record = recordOf();
-      record?.ready.then(() => {
-        const child = records.get(record.token) === record ? record.frame.contentWindow : null;
-        child?.dispatchEvent(new child.CustomEvent('fm:project-photos-uploaded', {detail:{projectId}}));
-      }).catch(() => {});
-    };
-    try {
-      const session = root.FirstMateCamera.open({
-        orgId:sessionOrgId(), projectId,
-        projectTitle:settings.title || project?.title || project?.address || '',
-        onStarted:() => started(),
-        onDone:(entries) => {
-          started();
-          const record = recordOf();
-          if (record?.camera === session) record.camera = null;
-          const taken = Array.isArray(entries) ? entries : [];
-          if (taken.length) {
-            photosArrived();
-            const late = taken.filter(entry => entry?.status === 'pending' || entry?.status === 'uploading').map(entry => entry.settled);
-            if (late.length) Promise.allSettled(late).then(photosArrived);
-          }
-          try { settings.onDone?.(taken); } catch (error) { console.warn('Camera onDone failed', error); }
-        }
-      });
-      return {session, live};
-    } catch (error) { console.warn('The camera could not be opened', error); return null; }
+  // The camera from a project's card or map pin (FM-559, GP-278): the window opens on its Photos tab and, once its
+  // project is open, starts that tab's own camera, the one the project's camera button opens (every mode, tags,
+  // markup). Closing the camera leaves the project's window on Photos.
+  function startCamera(record){
+    record.ready.catch(() => {}).then(() => {
+      if (records.get(record.token) !== record) return;
+      try { record.frame.contentWindow?.Portal?.modules?.request?.openCamera?.(); } catch (error) { console.warn('The camera could not be opened', error); }
+    });
   }
   function open(project, options = {}){
     if (!host() || !root.FirstMateWindows) return null;
@@ -310,10 +279,6 @@
     // A window put back after a reload beside the routed one opens behind it and leaves the address alone.
     const background = options.background === true;
     if ('background' in options) { options = {...options}; delete options.background; }
-    const cameraProjectId = identity(project);
-    const cameraWindow = camera && cameraProjectId ? [...records.values()].find(record=>record.projectId === cameraProjectId) : null;
-    let cameraRecord = cameraWindow || null;
-    const quickCamera = camera && !cameraWindow?.camera ? openCamera(project, camera, () => cameraRecord) : null;
     styles();
     root.Portal?.modules?.request?.ensureStyles?.();
     root.FirstMateWindows.ensureStyles?.();
@@ -338,7 +303,7 @@
         else {existing.options={...existing.options,...options};existing.routeParams=routeParams;}
       }
       else applyRouteParams(existing,routeParams);
-      if (quickCamera) existing.camera = quickCamera.session;
+      if (camera) startCamera(existing);
       return existing;
     }
     const warm = takeSpare();
@@ -363,8 +328,7 @@
     }
     const status=document.createElement('span');status.textContent=(globalThis.PlatformLanguage?.text("window-manager","opening_project","Opening project…") ?? "Opening project…");status.setAttribute('role','status');
     header.append(identityNode,tabs,controls,trays);loading.append(header,status);
-    const record={token,projectId,project,options,layer,element,frame,loading,controller:null,api:null,modal:null,camera:quickCamera?.session || null,background};
-    cameraRecord = record;
+    const record={token,projectId,project,options,layer,element,frame,loading,controller:null,api:null,modal:null,background};
     const selectOpeningTab=id=>{
       record.options={...record.options,tab:id,...(id!=='photos' ? {photo:''} : {}),...(record.options.layout?.panes ? {layout:{...record.options.layout,panes:[{tab:id}]}} : {})};
       tabs.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.tab===id)));
@@ -445,11 +409,12 @@
       // ready() like a new frame.
       if(warm?.api)root.requestAnimationFrame(()=>setTimeout(()=>{if(records.get(token)===record)ready(token,warm.child,warm.api);},0));
     };
-    if(quickCamera)quickCamera.live.then(boot);else boot();
+    boot();
     record.timer=setTimeout(()=>{if(!record.api)status.textContent='Project is still loading. You can close this window and try again.';},30000);
     if(background)active?.controller?.focus();
     else publishRoute(record);
     if(options.fromRoute)record.ready.catch(()=>{}).then(reopenAfterReload);
+    if(camera)startCamera(record);
     // Once this window has loaded (not while it loads: the downloads would compete with it), the project is kept
     // on the device and the next open gets a spare too.
     record.ready.catch(()=>{}).then(()=>{record.loaded=true;keepOnDevice(record.projectId || projectId);scheduleSpare(1500);});
