@@ -1,0 +1,23 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.contacts",
+  "revision": 1,
+  "sha256": "020e80d1f18a51bfca8d132c8378ad0d83e0594f2e86c608f5bd185314ef53b7",
+  "title": "Questions on portal.contacts",
+  "updated_at": "2026-11-25T05:16:07.003Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.contacts",
+    "questions": [
+      {
+        "id": "contacts.tour",
+        "text": {
+          "key": "gx_ct_faq_tour",
+          "text": "Show me the contacts tutorial again"
+        },
+        "action": "play",
+        "experience": "contacts.tab_tutorial"
+      }
+    ]
+  }
+}
