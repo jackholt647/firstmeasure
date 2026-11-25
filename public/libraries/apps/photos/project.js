@@ -1266,6 +1266,50 @@
     return note;
   }
 
+  // GP-273: with the document scanner (documents.scanner) and somewhere to put a scan, the camera's Scan makes a
+  // document, as Scan in Docs' New does: the pages are reviewed (cropped, straightened, cleaned up) and saved as one
+  // PDF through the paper intake (documents.ingestion) or into Project Docs. Without it, a scan is a photo tagged
+  // Document, as before.
+  function scanFlag(key){
+    return window.Portal?.capabilities?.current?.()?.effective_by_key?.[key] === true;
+  }
+  function scansMakeDocuments(){
+    return typeof window.FirstMateDocumentScanner?.review === 'function' && scanFlag('documents.scanner')
+      && (scanFlag('documents.ingestion') || scanFlag('platform.project_docs'));
+  }
+  function pdfBase64(file){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || '').split(',').pop() || '');
+      reader.onerror = () => reject(reader.error || new Error('Could not read the file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+  async function saveScannedDocument(file){
+    const orgId = firstMeasurePhotoOptions().orgId;
+    const projectId = activeProjectId();
+    if (!orgId || !projectId) throw new Error(globalThis.PlatformLanguage?.text("photos","scan_no_project","Save the project before scanning documents into it.") ?? "Save the project before scanning documents into it.");
+    let saved;
+    if (scanFlag('documents.ingestion') && window.DocumentsAPI?.ingestion?.upload) {
+      saved = (await window.DocumentsAPI.ingestion.upload(orgId, { file_name: file.name, content_type: 'application/pdf', data_base64: await pdfBase64(file), project_id: projectId }))?.document;
+    } else if (window.PlatformAPI?.projectDocuments?.upload) {
+      saved = (await window.PlatformAPI.projectDocuments.upload(orgId, projectId, file, { title: file.name, document_type: 'document' }))?.document;
+    } else {
+      throw new Error(globalThis.PlatformLanguage?.text("photos","scan_nowhere","Scanned documents cannot be saved here.") ?? "Scanned documents cannot be saved here.");
+    }
+    try { window.dispatchEvent(new CustomEvent('fm:documents:refresh', { detail: { project_id: projectId, document_id: String(saved?.id || '') } })); } catch (_) {}
+    showToast(globalThis.PlatformLanguage?.text("photos","scan_saved_title","Document scanned") ?? "Document scanned", globalThis.PlatformLanguage?.text("photos","scan_saved","It is in Docs.") ?? "It is in Docs.", true);
+    return saved || file;
+  }
+  // One review per scan: its crops, look and name last until it is saved or discarded.
+  function reviewScans(scans, step){
+    state.scanReview ||= window.FirstMateDocumentScanner.review({ save: saveScannedDocument });
+    return Promise.resolve(state.scanReview(scans, step)).then((result) => {
+      if (result !== false) state.scanReview = null;
+      return result;
+    });
+  }
+
   // The phone camera (FirstMateCamera) lives beside the gallery, not in it, so gallery re-renders (one per
   // finished upload) never stop the camera. Photos go through addPhotoFiles, the tab's upload pipeline.
   function mountProjectCamera(galleryRoot){
@@ -1274,6 +1318,7 @@
     if (state.camera?.bar?.isConnected && state.camera.bar.parentElement === host) return;
     if (state.camera?.isOpen?.()) announceCamera(false);
     state.camera?.destroy?.();
+    const scanDocuments = scansMakeDocuments();
     state.camera = window.FirstMateCamera.mount(host, {
       label: globalThis.PlatformLanguage?.text("photos","camera_bar","Take photos") ?? "Take photos",
       headless: true,
@@ -1281,7 +1326,8 @@
       knownTags: projectPhotoTags,
       // GP-259: a photo is in the gallery the moment it is taken, shown from the file on this device; its upload
       // (one at a time, behind the camera) then fills in the same tile.
-      onCapture: (entry) => { if (!entry.walkthrough) addCameraPlaceholder(entry); },
+      onCapture: (entry) => { if (!entry.walkthrough && !(scanDocuments && entry.kind === 'scan')) addCameraPlaceholder(entry); },
+      ...(scanDocuments ? { scanReview: reviewScans } : {}),
       upload: async (file, entry) => {
         const placeholder = entry ? state.cameraPlaceholders.get(entry.id) : null;
         try {
