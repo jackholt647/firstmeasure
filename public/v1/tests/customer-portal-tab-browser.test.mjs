@@ -218,7 +218,7 @@ test('customer link shows the link with Copy, Email and QR code, and a preview b
   const headBox=await root.locator('[data-app-header]').boundingBox(),previewBox=await preview.boundingBox();
   assert.ok(previewBox.x+previewBox.width>headBox.x+headBox.width-4,'preview is at the right of the header');
   assert.equal(await preview.getAttribute('href'),PREVIEW);
-  // Label, link, Copy, Email and Download QR share one row; the switches are the second.
+  // Label, link, Copy, Email and QR code share one row; the switches are the second.
   const rowTops=await root.locator('[data-cpo-link-card]').evaluate(card=>['.cpo-label','[data-cpo-link]','[data-cpo-copy]','[data-cpo-email]','[data-cpo-qr]'].map(sel=>{const r=card.querySelector(sel).getBoundingClientRect();return Math.round(r.top+r.height/2);}));
   assert.ok(Math.max(...rowTops)-Math.min(...rowTops)<=2,'one row: '+rowTops.join(','));
   const cardHeight=(await root.locator('[data-cpo-link-card]').boundingBox()).height;
