@@ -75,6 +75,7 @@
   let scheduleDialogHandle = null;
   const scheduleTravelCache = new Map();
   const scheduleEventSaveVersions = new Map();
+  // Per item: { running, waiting, version, last } (queueScheduleEventSave).
   const scheduleEventSaveQueues = new Map();
   const state = {
     mounted: false,
@@ -734,7 +735,7 @@
     const reload = async () => {
       attempts += 1;
       const refreshed = await refreshProjectFromServer({ render:true });
-      if (!refreshed && scheduleEventSaveQueues.size && attempts < 12) setTimeout(reload, 400);
+      if (!refreshed && scheduleSavesPending() && attempts < 12) setTimeout(reload, 400);
       else if (state.active) renderSchedulePanelPreservingScroll();
     };
     setTimeout(reload, 0);
@@ -792,7 +793,11 @@
       throw error;
     }
     rememberServerEvents([...(Array.isArray(saved.project?.events) ? saved.project.events : []), ...(saved.event ? [saved.event] : [])]);
-    adoptPlacedChildren(saved.related_events);
+    // While a newer move of this item waits to be sent, the children stay
+    // where that move shows them: the copies this older save placed would
+    // put them back under the old date until the newer answer (GP-236).
+    if (scheduleEventSaveWaiting(event.id)) rememberServerEvents(saved.related_events);
+    else adoptPlacedChildren(saved.related_events);
     // Callers merge what was actually written (the merged copy after a
     // refused save), never their pre-merge edit.
     if (payload !== event) saved = { ...saved, merged:payload };
@@ -1246,12 +1251,15 @@
     const overlaps = Array.isArray(saved?.assignee_conflicts) ? saved.assignee_conflicts : [];
     const equipment = Array.isArray(saved?.equipment_conflicts) ? saved.equipment_conflicts : [];
     const parts = [
-      placed ? `${placed} item${placed === 1 ? '' : 's'} under it followed.` : '',
+      scheduleChildrenFollowedNote(placed),
       stayed.length ? `${scheduleItemNames(stayed)} ${stayed.length === 1 ? 'is' : 'are'} locked or completed and stayed where ${stayed.length === 1 ? 'it was' : 'they were'}.` : '',
       overlaps.length ? assigneeConflictSaveText(overlaps) : '',
       equipment.length ? equipmentConflictSaveText(equipment) : ''
     ].filter(Boolean);
     return { note:parts.length ? ` ${parts.join(' ')}` : '', warn:stayed.length > 0 || overlaps.length > 0 || equipment.length > 0 };
+  }
+  function scheduleChildrenFollowedNote(count = 0){
+    return count ? `${count} item${count === 1 ? '' : 's'} under it followed.` : '';
   }
   // The toast for a finished save: its message plus what else the save did,
   // as a warning that stays up longer when something needs a look.
@@ -2069,16 +2077,23 @@
       failureTitle: 'Scheduling failed',
       broadcast: false,
       preserveLocalEvents: true,
-      mutationVersion
+      mutationVersion,
+      toastNow: true,
+      toastNote: scheduleChildrenFollowedNote(related?.children?.length || 0),
+      onToast: options.afterToast ? () => options.afterToast(related) : null
     });
     if (!saved) {
       if (scheduleEventSaveVersions.get(String(next.id || '')) === mutationVersion) {
         upsertLocalProjectEvent(source);
         renderSchedulePanelPreservingScroll();
+        // `source` may be an earlier move that was never sent (replaced by
+        // this one): show what the server has.
+        refreshProjectFromServer({ render:true });
       }
       return null;
     }
     saved.related = related;
+    saved.mutationVersion = mutationVersion;
     options.afterSave?.(saved, related);
     await saveRelatedRescheduleChanges(related);
     if (!options.skipRelated) renderSchedulePanelPreservingScroll();
@@ -3941,26 +3956,75 @@
     return version;
   }
 
-  function queueScheduleEventSave(eventId = '', save){
+  /* One save per item is on its way at a time. Changes made meanwhile are
+   * not chained behind it one by one: only the newest waits, replacing an
+   * older one still waiting, so moving an item five times quickly sends the
+   * first move and the last (GP-236). A change older than one already sent
+   * or waiting (its caller got here later) is never sent after it. Callers
+   * whose save was replaced get the answer of the one sent instead (their
+   * own copy of it); their mutation version says they are not current. */
+  function queueScheduleEventSave(eventId = '', save, version = 0){
     const id = String(eventId || '');
-    const previous = scheduleEventSaveQueues.get(id) || Promise.resolve();
-    const queued = previous.catch(() => null).then(save);
-    scheduleEventSaveQueues.set(id, queued);
-    queued.finally(() => {
-      if (scheduleEventSaveQueues.get(id) === queued) scheduleEventSaveQueues.delete(id);
-    }).catch(() => null);
-    return queued;
+    const entry = scheduleEventSaveQueues.get(id) || { running:null, waiting:null, version:0, last:null };
+    scheduleEventSaveQueues.set(id, entry);
+    const answerOf = (promise) => promise.then((saved) => (saved && typeof saved === 'object' ? { ...saved } : saved));
+    if (version && version < entry.version) return answerOf(entry.waiting?.promise || entry.running || entry.last || Promise.resolve(null));
+    if (version) entry.version = version;
+    const start = (run) => {
+      const running = Promise.resolve().then(run);
+      entry.running = running;
+      entry.last = running;
+      running.catch(() => null).then(() => {
+        if (entry.running !== running) return;
+        entry.running = null;
+        const next = entry.waiting;
+        entry.waiting = null;
+        if (next) next.resolve(start(next.save));
+      });
+      return running;
+    };
+    if (!entry.running) return start(save);
+    if (entry.waiting) entry.waiting.save = save;
+    else {
+      let resolve = null;
+      const promise = new Promise((done) => { resolve = done; });
+      entry.waiting = { save, promise, resolve };
+    }
+    return answerOf(entry.waiting.promise);
+  }
+  // Whether any item's save is still on its way (a server read then would
+  // be older than what this window shows).
+  function scheduleSavesPending(){
+    return [...scheduleEventSaveQueues.values()].some((entry) => entry.running || entry.waiting);
+  }
+  // A newer change of this item waits to be sent behind the one answering.
+  function scheduleEventSaveWaiting(eventId = ''){
+    return !!scheduleEventSaveQueues.get(String(eventId || ''))?.waiting;
   }
 
-  async function saveProjectEventQuiet(event, { successTitle = 'Schedule updated', successMessage = 'The schedule was saved.', failureTitle = 'Scheduling failed', broadcast = true, preserveLocalEvents = false, mutationVersion = 0 } = {}){
+  // `toastNow`: a change already drawn says so at once (with `toastNote`,
+  // what it expects the save to do too, and `onToast` adding e.g. Undo),
+  // not when the server answers; the answer only speaks again when it
+  // differs (a merge, a warning, other children placed) (GP-236).
+  async function saveProjectEventQuiet(event, { successTitle = 'Schedule updated', successMessage = 'The schedule was saved.', failureTitle = 'Scheduling failed', broadcast = true, preserveLocalEvents = false, mutationVersion = 0, toastNow = false, toastNote = '', onToast = null } = {}){
     const Scheduling = window.PlatformScheduling;
     const orgId = scheduleOrgId();
+    const earlyToast = !!(toastNow && successTitle);
+    const shownText = `${successMessage || ''}${toastNote ? ` ${toastNote}` : ''}`.trim();
+    if (earlyToast && Scheduling && orgId && event?.id) {
+      showToast(successTitle, shownText, true);
+      onToast?.();
+    }
     const project = await ensureRemoteSchedulingProject();
-    if (!Scheduling || !orgId || !project?.id || !event?.id) return;
+    if (!Scheduling || !orgId || !project?.id || !event?.id) {
+      if (earlyToast) showToast(failureTitle, 'Could not save this schedule change.', false);
+      return;
+    }
+    const isCurrent = () => !mutationVersion || scheduleEventSaveVersions.get(String(event.id || '')) === mutationVersion;
     try {
       const config = scheduleCachedConfig || await Scheduling.loadBranchConfig(orgId, scheduleBranchId());
-      const saved = await queueScheduleEventSave(event.id, () => saveScheduleEventRemote(orgId, project, event, config));
-      const isCurrentMutation = !mutationVersion || scheduleEventSaveVersions.get(String(event.id || '')) === mutationVersion;
+      const saved = await queueScheduleEventSave(event.id, () => saveScheduleEventRemote(orgId, project, event, config), mutationVersion);
+      const isCurrentMutation = isCurrent();
       if (isCurrentMutation && preserveLocalEvents) {
         const { events:ignoredEvents, ...savedProjectFields } = saved.project || {};
         activeBaseProject = { ...activeBaseProject, ...savedProjectFields };
@@ -3977,23 +4041,41 @@
       // A save merged onto someone else's newer copy shows that copy's
       // changes (their new time, description…) right away.
       if (saved.merged && isCurrentMutation && state.active) renderSchedulePanelPreservingScroll();
-      if (successTitle && isCurrentMutation) showScheduleSavedToast(successTitle, saved.merged ? `${successMessage} Changes someone else made to this item meanwhile were kept.` : successMessage, saved);
+      const outcome = scheduleSaveOutcome(saved);
+      if (successTitle && isCurrentMutation && (!earlyToast || saved.merged || outcome.warn)) {
+        showScheduleSavedToast(successTitle, saved.merged ? `${successMessage} Changes someone else made to this item meanwhile were kept.` : successMessage, saved);
+        if (earlyToast) onToast?.();
+      } else if (successTitle && isCurrentMutation && outcome.note.trim() !== String(toastNote || '').trim()) {
+        replaceScheduleToastText(successTitle, shownText, `${successMessage || ''}${outcome.note}`.trim());
+      }
       // A save that says nothing of its own still reports a double booking
       // or a child that stayed behind.
-      else if (isCurrentMutation && scheduleSaveOutcome(saved).warn) showScheduleSavedToast('Schedule updated', `“${scheduleEventDisplayTitle(event)}” was saved.`, saved);
+      if (!successTitle && isCurrentMutation && outcome.warn) showScheduleSavedToast('Schedule updated', `“${scheduleEventDisplayTitle(event)}” was saved.`, saved);
       // Children the server placed with this item are drawn where it put them.
       if (isCurrentMutation && saved.related_events?.length && state.active) renderSchedulePanelPreservingScroll();
       return saved;
     } catch (error) {
       if (isStaleSaveError(error)) {
-        handleStaleScheduleSave(error);
+        // A refusal of an older move is the newer one's to report.
+        if (isCurrent()) handleStaleScheduleSave(error);
         return null;
       }
-      if (!mutationVersion || scheduleEventSaveVersions.get(String(event.id || '')) === mutationVersion) {
+      if (isCurrent()) {
         showToast(isAssigneeConflictError(error) ? 'Assignee already booked' : failureTitle, scheduleSaveFailureText(error, 'Could not save this schedule change.'), isAssigneeConflictError(error) ? { tone:'error', duration:12000 } : false);
       }
       return null;
     }
+  }
+
+  // The toast still showing `before` (its Undo kept) says `after` instead.
+  function replaceScheduleToastText(title = '', before = '', after = ''){
+    const t1 = document.getElementById('fmToastT1');
+    const t2 = document.getElementById('fmToastT2');
+    if (!document.querySelector('#fmToast.show') || !t2 || t1?.textContent !== title) return false;
+    const text = [...t2.childNodes].find((node) => node.nodeType === 3);
+    if (!text || text.data !== before) return false;
+    text.data = after;
+    return true;
   }
 
   // Quiet saves skip this window's own calendar reload but still tell other
@@ -4043,7 +4125,7 @@
     const id = String(activeBaseProject?.id || '');
     const orgId = scheduleOrgId();
     if (!id || !orgId || typeof window.PlatformAPI?.projects?.get !== 'function') return null;
-    if (scheduleEventSaveQueues.size) return null;
+    if (scheduleSavesPending()) return null;
     if (scheduleServerRefresh?.id === id) return scheduleServerRefresh.promise;
     // A read that raced one of this window's saves is older than the local
     // copy; adopting it would put moved items back.
@@ -4055,7 +4137,7 @@
         const data = result?.document?.data;
         scheduleLastServerRefreshAt = Date.now();
         if (data && !result?.missing && String(activeBaseProject?.id || '') === id) rememberServerEvents(Array.isArray(data.events) ? data.events : []);
-        if (!data || result?.missing || String(activeBaseProject?.id || '') !== id || scheduleEventSaveQueues.size || serial !== scheduleMutationSerial) return null;
+        if (!data || result?.missing || String(activeBaseProject?.id || '') !== id || scheduleSavesPending() || serial !== scheduleMutationSerial) return null;
         const events = Array.isArray(data.events) ? data.events : [];
         const changed = scheduleEventsSignature(events) !== scheduleEventsSignature(scheduleProjectEvents());
         if (!changed) return activeBaseProject;
@@ -5009,18 +5091,26 @@
       failureTitle: 'Schedule not updated',
       broadcast: false,
       preserveLocalEvents: true,
-      mutationVersion
+      mutationVersion,
+      // Said as the item is drawn, not when the server answers (GP-236).
+      toastNow: true,
+      toastNote: scheduleChildrenFollowedNote(related?.children?.length || 0),
+      onToast: options.afterToast ? () => options.afterToast(related) : null
     });
     if (!saved && (!mutationVersion || scheduleEventSaveVersions.get(String(next.id || '')) === mutationVersion)) {
       upsertLocalProjectEvent(source);
       // The move wasn't saved, so the linked items stay where they were.
       related?.sources?.forEach((original) => { if (original) upsertLocalProjectEvent(original); });
       renderSchedulePanelPreservingScroll();
+      // `source` may be an earlier move that was never sent (replaced by
+      // this one): show what the server has.
+      refreshProjectFromServer({ render:true });
     }
     if (saved) {
       // The caller's follow-up (e.g. Undo on the toast just shown) comes
       // with the item's own save, not after the linked items' saves.
       saved.related = related;
+      saved.mutationVersion = mutationVersion;
       options.afterSave?.(saved, related);
       await saveRelatedRescheduleChanges(related);
       if (related?.changes?.length) renderSchedulePanelPreservingScroll();
@@ -5071,18 +5161,19 @@
     // What the linked items looked like before, so Undo can put them back.
     const before = new Map(scheduleProjectEvents().map((item) => [String(item.id || ''), item]));
     // One click on a waiting item's lane placed it: the toast that says so
-    // offers a one-click Undo (added with that toast, not after the linked
-    // items' saves).
-    const afterSave = placing && options.undo
-      ? (saved, related) => appendScheduleToastAction('Undo', () => undoProjectPlacement(source, (related?.changes || []).map((change) => ({ change, original:before.get(String(change.id || '')) })).filter((entry) => entry.original)))
+    // (shown as it is drawn) offers a one-click Undo at once.
+    const afterToast = placing && options.undo
+      ? (related) => appendScheduleToastAction('Undo', () => undoProjectPlacement(source, (related?.changes || []).map((change) => ({ change, original:before.get(String(change.id || '')) })).filter((entry) => entry.original)))
       : undefined;
+    const version = () => scheduleEventSaveVersions.get(String(source.id || '')) || 0;
     const saved = isMaterialDeliveryEvent(source)
-      ? await saveMaterialScheduleRange(source, { ...range, all_day:true, schedule_granularity:'date' }, { pastConfirmed:true, afterSave })
-      : await commitWorkScheduleRange(source, range, { pastConfirmed:true, afterSave });
+      ? await saveMaterialScheduleRange(source, { ...range, all_day:true, schedule_granularity:'date' }, { pastConfirmed:true, afterToast })
+      : await commitWorkScheduleRange(source, range, { pastConfirmed:true, afterToast });
     renderSchedulePanelPreservingScroll();
     // The Undo is on the toast still showing (re-add it if a later toast,
-    // e.g. about the linked items, replaced it).
-    if (saved && afterSave && document.querySelector('#fmToast.show') && !document.querySelector('#fmToast.show .r-schedule-toast-action')) afterSave(saved, saved.related);
+    // e.g. about the linked items, replaced it), unless the item was
+    // changed again since.
+    if (saved && afterToast && saved.mutationVersion === version() && document.querySelector('#fmToast.show') && !document.querySelector('#fmToast.show .r-schedule-toast-action')) afterToast(saved.related);
   }
   /* Adds one action button (e.g. Undo) to the toast just shown; the next
    * toast replaces the text and the button with it. */
