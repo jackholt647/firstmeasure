@@ -637,6 +637,13 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-photo-actions-menu button:disabled{opacity:.6;cursor:default}
       .fm-photo-actions-menu button[hidden]{display:none!important}
       .fm-photo-actions-menu [data-photo-custom-actions]:empty{display:none}
+      .fm-photo-tags-btn{display:none!important}
+      .fm-photo-modal.is-mobile .fm-photo-tags-btn:not([hidden]){display:inline-flex!important}
+      .fm-photo-tags-menu{position:absolute;right:0;top:44px;z-index:90;width:280px;box-sizing:border-box;padding:12px 14px 14px;border:1px solid var(--fmv-line);border-radius:14px;background:#fff;color:var(--fmv-fg);box-shadow:0 20px 44px -12px rgba(16,24,40,.28),0 2px 6px rgba(16,24,40,.06);display:none;transform-origin:top right}
+      .fm-photo-tags-menu.visible{display:block;animation:fmvMenuIn .16s cubic-bezier(.2,.8,.2,1)}
+      .fm-photo-tags-menu h4{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:700;color:#344054}
+      .fm-photo-tags-menu h4 i{color:#98a2b3;font-size:12px}
+      .fm-photo-tags-menu .fm-photo-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0}
       .fm-photo-actions-menu [data-photo-custom-actions]:not(:empty){padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid var(--fmv-line)}
       .fm-photo-actions-menu hr{border:0;border-top:1px solid var(--fmv-line);margin:5px 4px}
       .fm-photo-stage{position:relative;flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:16px;background:var(--fmv-stage);box-sizing:border-box}
@@ -836,6 +843,13 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-photo-modal.is-mobile .fm-photo-actions-menu{position:fixed;left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:auto;border-radius:16px;padding:8px;z-index:90;animation:fmPhotoSheetIn .22s cubic-bezier(.2,.8,.2,1)}
       .fm-photo-modal.is-mobile .fm-photo-top:has(.fm-photo-actions-menu.visible){z-index:95}
       .fm-photo-modal.is-mobile .fm-photo-actions-menu.visible{box-shadow:0 0 0 100vmax rgba(0,0,0,.45),0 18px 44px rgba(0,0,0,.32)}
+      .fm-photo-modal.is-mobile .fm-photo-tags-menu{position:fixed;left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:auto;border-radius:16px;padding:14px 16px 18px;z-index:90;animation:fmPhotoSheetIn .22s cubic-bezier(.2,.8,.2,1)}
+      .fm-photo-modal.is-mobile .fm-photo-top:has(.fm-photo-tags-menu.visible){z-index:95}
+      .fm-photo-modal.is-mobile .fm-photo-tags-menu.visible{box-shadow:0 0 0 100vmax rgba(0,0,0,.45),0 18px 44px rgba(0,0,0,.32)}
+      .fm-photo-modal.is-mobile .fm-photo-tags-menu h4{font-size:15px;margin-bottom:12px}
+      .fm-photo-modal.is-mobile .fm-photo-tags-menu .fm-photo-tag{height:32px;font-size:13px;padding:0 12px}
+      .fm-photo-modal.is-mobile .fm-photo-tags-menu .fm-photo-tag-input{width:160px;height:32px}
+      .fm-photo-modal.is-mobile .fm-photo-tags-menu .fm-photo-tag-add{width:32px;height:32px}
       .fm-photo-modal.is-mobile .fm-photo-actions-menu button{padding:13px 12px;font-size:14px;gap:12px}
       .fm-photo-modal.is-mobile .fm-photo-nav{width:36px;height:36px;margin-top:-18px;transition:opacity .2s ease}
       .fm-photo-modal.is-mobile .fm-photo-nav.prev{left:8px}.fm-photo-modal.is-mobile .fm-photo-nav.next{right:8px}
@@ -883,13 +897,16 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-photo-modal.is-inline.is-mobile .fmv-strip{padding:8px 10px;gap:6px}
       .fm-photo-modal.is-inline.is-mobile .fmv-thumb{flex-basis:44px;width:44px;height:44px;border-radius:8px}
       .fm-photo-modal.is-inline.is-mobile .fm-photo-side{height:min(86%,640px)}
-      .fm-photo-modal.is-phone{--fmv-bg:#000;--fmv-stage:#000;--fmv-glass:rgba(255,255,255,.16);--fmv-glass-hover:rgba(255,255,255,.26);--fmv-glass-fg:#fff;--fmv-glass-line:rgba(255,255,255,.18);animation:fmPhotoViewerIn .2s ease-out}
+      .fm-photo-modal.is-phone{--fmv-bg:#000;--fmv-stage:#000;--fmv-glass:rgba(0,0,0,.58);--fmv-glass-hover:rgba(0,0,0,.72);--fmv-glass-fg:#fff;--fmv-glass-line:rgba(255,255,255,.12);animation:fmPhotoViewerIn .2s ease-out}
       .fm-photo-modal.is-phone .fm-photo-top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:12px;right:8px;height:auto;padding:0;gap:8px;background:transparent;border:0;transition:opacity .2s ease,transform .24s ease}
       .fm-photo-modal.is-phone .fmv-title-icon,.fm-photo-modal.is-phone .fmv-sep{display:none}
       .fm-photo-modal.is-phone .fm-photo-title{color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.6)}
       .fm-photo-modal.is-phone .fm-photo-title strong{color:#fff;font-size:14px}
-      .fm-photo-modal.is-phone .fm-photo-iconbtn{width:40px;height:40px;border-radius:999px;color:#fff;background:var(--fmv-glass);border:1px solid var(--fmv-glass-line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-      .fm-photo-modal.is-phone .fm-photo-iconbtn:hover{background:var(--fmv-glass-hover)}
+      .fm-photo-modal.is-phone .fm-photo-iconbtn{width:40px;height:40px;border-radius:999px;color:#fff;background:transparent;border:0;font-size:19px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.55))}
+      .fm-photo-modal.is-phone .fm-photo-iconbtn:is(:hover,[aria-pressed=true],[aria-expanded=true]){background:rgba(255,255,255,.14);color:#fff}
+      /* GP-271: the phone header is plain white icons (⋯, Tags, X) on a black fade, so they read over any photo. */
+      .fm-photo-modal.is-phone:not(.flat-active) .fm-photo-top::before{content:"";position:absolute;z-index:-1;left:-12px;right:-8px;top:calc(-8px - env(safe-area-inset-top,0px));bottom:-28px;background:linear-gradient(rgba(0,0,0,.62),rgba(0,0,0,.32) 60%,rgba(0,0,0,0));pointer-events:none}
+      .fm-photo-modal.is-phone .r-proposal-markupdock:not(.expanded) .r-proposal-markup-btn,.fm-photo-modal.is-phone .fm-video-editdock [data-video-edit]{color:#fff;background:var(--fmv-glass);border:1px solid var(--fmv-glass-line)}
       .fm-photo-modal.is-phone.flat-active .fm-photo-top{position:relative;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px 12px;background:#0b0d12}
       .fm-photo-modal.is-phone .fmv-strip{display:none}
       .fm-photo-modal.is-phone .fmv-pager{background:rgba(255,255,255,.12)}.fm-photo-modal.is-phone .fmv-pager span{color:#fff;min-width:38px}.fm-photo-modal.is-phone .fmv-pager button{color:#fff}.fm-photo-modal.is-phone .fmv-pager button:hover{background:rgba(255,255,255,.16);box-shadow:none}
@@ -3545,6 +3562,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     }
     renderTags(photo = this.current()){
       this.el?.querySelectorAll?.('[data-photo-tags]').forEach((host) => this.renderTagsInto(host, photo));
+      const toggle = this.el?.querySelector?.('[data-photo-tags-toggle]');
+      if (toggle) toggle.hidden = !photo || (!this.displayTags(photo).length && !(typeof this.onTagsChange === 'function' && !!cleanText(photo.media_id || photo.mediaId || photo.id)));
     }
     renderTagsInto(host, photo = this.current()){
       const tags = this.displayTags(photo);
@@ -3655,9 +3674,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       } else this.applySide();
     }
     closeMenu(){
-      const menu = this.el?.querySelector?.('[data-photo-actions-menu]');
-      menu?.classList.remove('visible');
-      this.el?.querySelector?.('[data-photo-actions]')?.setAttribute('aria-expanded', 'false');
+      this.el?.querySelectorAll?.('[data-photo-actions-menu],[data-photo-tags-menu]').forEach((menu) => menu.classList.remove('visible'));
+      this.el?.querySelectorAll?.('[data-photo-actions],[data-photo-tags-toggle]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
     }
     renderToolbar(){
       const host = this.el?.querySelector?.('[data-media-toolbar]');
@@ -3691,6 +3709,10 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
                     <button type="button" data-photo-download-plain><i class="far fa-image"></i>${(globalThis.PlatformLanguage?.htmlText("markup","m_42f3ea50e49555"," Download without Markup") ?? " Download without Markup")}</button>
                     <button type="button" class="danger" data-photo-delete><i class="fas fa-trash"></i>${(globalThis.PlatformLanguage?.htmlText("markup","m_90e27d705bee80"," Delete") ?? " Delete")}</button>
                   </div>
+                </div>
+                <div class="fm-photo-actions-wrap fm-photo-tags-wrap">
+                  <button type="button" class="fm-photo-iconbtn fm-photo-tags-btn" data-photo-tags-toggle aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml(markupText('m_markup_tags', 'Tags'))}"><i class="fas fa-tag"></i></button>
+                  <div class="fm-photo-tags-menu" data-photo-tags-menu role="dialog" aria-label="${escapeHtml(markupText('m_markup_tags', 'Tags'))}"><h4><i class="fas fa-tag"></i>${escapeHtml(markupText('m_markup_tags', 'Tags'))}</h4><div class="fm-photo-tags" data-photo-tags></div></div>
                 </div>
                 ${this.inline ? '' : `<button type="button" class="fm-photo-iconbtn" data-photo-close aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_53279632ecc960","Close viewer") ?? "Close viewer")}"><i class="fas fa-times"></i></button>`}
               </div>
@@ -3754,8 +3776,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         if (id && id === this.commentThreadId) this.updateCommentCount();
       };
       this.boundMenuOutside = (event) => {
-        const menu = this.el?.querySelector?.('[data-photo-actions-menu]');
-        if (!menu?.classList.contains('visible') || event.target?.closest?.('.fm-photo-actions-wrap')) return;
+        const menu = this.el?.querySelector?.('[data-photo-actions-menu].visible,[data-photo-tags-menu].visible');
+        if (!menu || menu.closest('.fm-photo-actions-wrap')?.contains(event.target)) return;
         if (this.mobile && !this.inline && this.el.contains(event.target)) { event.preventDefault(); event.stopPropagation(); }
         this.closeMenu();
       };
@@ -3806,9 +3828,20 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       const actionMenu = () => this.el.querySelector('[data-photo-actions-menu]');
       this.el.querySelector('[data-photo-actions]')?.addEventListener('click', (event) => {
         const open = !actionMenu()?.classList.contains('visible');
+        this.closeMenu();
         actionMenu()?.classList.toggle('visible', open);
         event.currentTarget.setAttribute('aria-expanded', String(open));
       });
+      // GP-271: Tags beside ⋯ opens the same tag editor as the details sheet, for a photo or a video.
+      this.el.querySelector('[data-photo-tags-toggle]')?.addEventListener('click', (event) => {
+        const menu = this.el.querySelector('[data-photo-tags-menu]');
+        const open = !menu?.classList.contains('visible');
+        this.closeMenu();
+        if (open) this.renderTags();
+        menu?.classList.toggle('visible', open);
+        event.currentTarget.setAttribute('aria-expanded', String(open));
+      });
+      this.bindTagsHost(this.el.querySelector('[data-photo-tags-menu] [data-photo-tags]'));
       this.el.querySelector('[data-photo-rename]')?.addEventListener('click', async () => {
         this.closeMenu();
         await this.renameCurrent();
@@ -3856,7 +3889,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         event.currentTarget.setAttribute('aria-pressed', String(on));
         if (on) setTimeout(() => side.querySelector('.pn-tools input[type=search]')?.focus?.(), 30);
       });
-      this.bindTagsHost(this.el.querySelector('[data-photo-tags]'));
+      this.bindTagsHost(this.el.querySelector('[data-photo-side] [data-photo-tags]'));
       if (this.projectLinkEnabled) {
         this.el.querySelector('[data-photo-project]')?.addEventListener('click', () => {
           const project = this.currentProject();
@@ -4105,8 +4138,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       el.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         if (this.markup?.moreOpen) { event.preventDefault(); event.stopPropagation(); this.markup.setMore(false); return; }
-        const menu = el.querySelector('[data-photo-actions-menu]');
-        if (menu?.classList.contains('visible')) { event.preventDefault(); event.stopPropagation(); this.closeMenu(); return; }
+        const menu = el.querySelector('[data-photo-actions-menu].visible,[data-photo-tags-menu].visible');
+        if (menu) { event.preventDefault(); event.stopPropagation(); this.closeMenu(); return; }
         if (el.classList.contains('sheet-open')) { event.preventDefault(); event.stopPropagation(); this.setSheet(false); }
       }, true);
       sync();
