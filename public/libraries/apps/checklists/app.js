@@ -291,7 +291,7 @@
     .fmcl-cl-copy .fmcl-shop-tag{background:#eff8ff;color:#175cd3}.fmcl-cl-copy .fmcl-shop-tag i{color:#175cd3}
     .fmcl-def-shopping{margin-top:10px}
     @media(max-width:760px){.fmcl-def{grid-template-columns:minmax(0,1fr)}.fmcl-def-card .fmcl-cl-icon{display:none}.fmcl-def-card .fmcl-cl-head{gap:8px}.fmcl-def-side{position:static}.fmcl-def.showing-editor .fmcl-def-side,.fmcl-def:not(.showing-editor) .fmcl-def-editor{display:none}.fmcl-def-back{display:grid}.fmcl-def-chevron{display:block}.fmcl-def-item .fmcl-item-tools{opacity:1}}
-    .fmcl-phone-tool,.fmcl-progress{display:none}
+    .fmcl-phone-tool,.fmcl-cl-copy .fmcl-progress{display:none}
     .fmcl-more-menu{display:none;position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:210px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;padding:5px;box-shadow:0 14px 32px rgba(15,23,42,.16)}.fmcl-more-menu.open{display:grid;gap:2px}.fmcl-more-menu button{min-height:44px;border:0;border-radius:9px;background:transparent;color:#344054;padding:0 12px;display:flex;align-items:center;gap:11px;text-align:left;font:inherit;font-size:14px;font-weight:850;white-space:nowrap;cursor:pointer}.fmcl-more-menu button i{width:16px;color:#667085;text-align:center}.fmcl-more-menu button:hover,.fmcl-more-menu button:active{background:#f2f4f7}.fmcl-more-menu button.danger,.fmcl-more-menu button.danger i{color:#b42318}.fmcl-card:has(.fmcl-more-menu.open){z-index:30}
     /* Phone (GP-276): one header row, a three-button checklist head (dictate, More, options), the who-completes and
        customer-access row behind the options button, and larger type and touch targets. */
@@ -305,7 +305,7 @@
       .fmcl-cl-head{align-items:flex-start;gap:9px}.fmcl-cl-icon{width:36px;height:36px;border-radius:11px}
       .fmcl-cl-copy{display:flex;flex-wrap:wrap;align-items:center;gap:1px 7px}.fmcl-list-title{flex:1 0 100%;height:36px;margin:0 0 0 -6px;font-size:17px}
       .fmcl-cl-copy .fmcl-default-tag[data-fmcl-default]{gap:0;margin:0;padding:0 1px;background:none;font-size:0}.fmcl-cl-copy .fmcl-default-tag[data-fmcl-default] i{font-size:12px;color:#98a2b3}.fmcl-cl-copy .fmcl-shop-tag{font-size:11px}
-      .fmcl-progress{display:inline-block;color:#475467;font-size:13px;font-weight:850;font-variant-numeric:tabular-nums}
+      .fmcl-cl-copy .fmcl-progress{display:inline-block;margin:0;color:#475467;font-size:13px;font-weight:850;font-variant-numeric:tabular-nums}
       .fmcl-cl-head .fmcl-cl-tools{gap:6px}.fmcl-cl-head .fmcl-cl-tools [data-fmcl-document],.fmcl-cl-head .fmcl-cl-tools [data-fmcl-send-crew]{display:none}
       .fmcl-cl-head .fmcl-icon-btn,.fmcl-icon-btn.voice-update{width:40px;height:40px;border-radius:12px;font-size:15px}.fmcl-menu-wrap.fmcl-phone-tool{display:inline-flex}.fmcl-icon-btn.fmcl-phone-tool{display:grid}
       .fmcl-icon-btn.open{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}
@@ -320,7 +320,7 @@
       .fmcl-item-tools{opacity:.75}.fmcl-item-action{width:36px;height:36px;font-size:14px}.fmcl-title-edit-trigger{width:28px;height:28px;font-size:12px}
       .fmcl-rate button{width:36px;height:32px;font-size:13px}
       .fmcl-note-line{font-size:13px}.fmcl-evidence-chip{min-height:36px;font-size:12px}.fmcl-note-editor textarea{font-size:15px}
-      .fmcl-add{margin-top:12px;gap:7px}.fmcl-add input{height:44px;font-size:16px}.fmcl-item-type-toggle{height:44px}.fmcl-item-type-toggle button{height:38px;padding:0 10px;font-size:12px}.fmcl-add .fmcl-btn{width:44px;min-height:44px;padding:0;flex:none}
+      .fmcl-card-body{grid-template-columns:minmax(0,1fr)}.fmcl-add{margin-top:12px;gap:7px}.fmcl-add input{width:0;height:44px;font-size:16px}.fmcl-item-type-toggle{height:44px}.fmcl-item-type-toggle button{height:38px;padding:0 10px;font-size:12px}.fmcl-add .fmcl-btn{width:44px;min-height:44px;padding:0;flex:none}
       .fmcl-shop-qty{font-size:13px}.fmcl-shop-group{font-size:12px}.fmcl-shop-group span{font-size:11px}
     }
   `;
