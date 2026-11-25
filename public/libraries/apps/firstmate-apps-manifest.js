@@ -169,7 +169,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp273-review'), versionedBundle('../document-scanner/document-scanner.js', '20261125-gp273-review'), versionedBundle('photos/project.js', '20261125-gp273-review')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp273-review'), versionedBundle('photos/project.js', '20261125-gp273-review')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its

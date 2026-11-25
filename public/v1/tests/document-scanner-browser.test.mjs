@@ -255,3 +255,54 @@ test('Discard and closing the camera with no photos save nothing', async () => {
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-273: a camera of the caller's own (the Photos camera) with the scanner's review as its scanReview. Photos go to
+// `upload` as always; scans are never uploaded and become one PDF when Done is tapped; Add pages goes back to the
+// camera with the scans kept; onDone gets only the photos.
+test('a camera with scanReview turns its scans into one PDF and uploads only the photos', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await pageFor(browser);
+    await page.evaluate(() => {
+      window.uploads = []; window.saves = []; window.done = null;
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;inset:0';
+      document.body.append(host);
+      window.cam = window.FirstMateCamera.mount(host, {
+        modes: ['photo', 'scan'],
+        upload: async (file, entry) => { window.uploads.push(entry.kind); return { id: 'm' + window.uploads.length }; },
+        scanReview: window.FirstMateDocumentScanner.review({
+          save: async (file, meta) => { window.saves.push({ name: file.name, type: file.type, pages: meta.pages }); return 'doc-1'; }
+        }),
+        onDone: (entries, result) => { window.done = { kinds: entries.map((entry) => entry.kind), result: result ?? null }; }
+      });
+      window.cam.open();
+    });
+    await page.waitForSelector('.fmc-shell.open');
+    await page.locator('[data-fmc-input]').setInputFiles([file('photo.jpg', await photo(page, { corners: null }))]);
+    await page.locator('[data-fmc-mode="scan"]').tap();
+    await page.locator('[data-fmc-input]').setInputFiles([file('a.jpg', await photo(page)), file('b.jpg', await photo(page))]);
+    await page.waitForFunction(() => document.querySelectorAll('.fmc-strip .fmc-tile').length === 3);
+    await page.waitForFunction(() => window.uploads.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.uploads), ['photo'], 'scans are not uploaded');
+
+    // Add pages goes back to the camera with the scans still there.
+    await page.locator('[data-fmc-done]').tap();
+    await page.waitForFunction(() => document.querySelectorAll('.fmds-page').length === 2, null, { timeout: 15000 });
+    await page.locator('[data-fmds-more]').tap();
+    await page.waitForFunction(() => !document.querySelector('.fmc-step'));
+    assert.equal(await page.locator('.fmc-strip .fmc-tile').count(), 3);
+
+    await page.locator('[data-fmc-done]').tap();
+    await page.waitForFunction(() => document.querySelectorAll('.fmds-page').length === 2 && !document.querySelector('.fmds-page.busy'), null, { timeout: 15000 });
+    await page.locator('[data-fmds-save]').tap();
+    await page.waitForFunction(() => window.done, null, { timeout: 20000 });
+    const saves = await page.evaluate(() => window.saves);
+    assert.equal(saves.length, 1);
+    assert.match(saves[0].name, /\.pdf$/);
+    assert.deepEqual([saves[0].type, saves[0].pages], ['application/pdf', 2]);
+    assert.deepEqual(await page.evaluate(() => window.done), { kinds: ['photo'], result: null });
+    assert.deepEqual(await page.evaluate(() => window.uploads), ['photo']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

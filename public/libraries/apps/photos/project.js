@@ -8,6 +8,7 @@
   if (!window.Portal) return;
 
   const Portal = window.Portal;
+  const SCRIPT_URL = document.currentScript?.src || '';
   const runtime = window.FirstMateEmbeddableApps;
   const util = Portal.util || {};
   const $ = util.$ || ((sel, root = document) => root.querySelector(sel));
@@ -1274,8 +1275,22 @@
     return window.Portal?.capabilities?.current?.()?.effective_by_key?.[key] === true;
   }
   function scansMakeDocuments(){
-    return typeof window.FirstMateDocumentScanner?.review === 'function' && scanFlag('documents.scanner')
-      && (scanFlag('documents.ingestion') || scanFlag('platform.project_docs'));
+    return scanFlag('documents.scanner') && (scanFlag('documents.ingestion') || scanFlag('platform.project_docs'));
+  }
+  // The scanner's review is loaded when the camera is mounted, so it is there by the time Done is tapped.
+  function ensureDocumentScanner(){
+    if (typeof window.FirstMateDocumentScanner?.review === 'function') return Promise.resolve(true);
+    state.scannerLoading ||= new Promise((resolve) => {
+      const script = document.createElement('script');
+      let src = '/libraries/document-scanner/document-scanner.js?v=20261125-gp273-review';
+      try { src = new URL('../../document-scanner/document-scanner.js?v=20261125-gp273-review', SCRIPT_URL || window.location.href).toString(); } catch (_) { /* keep the absolute path */ }
+      script.src = src;
+      script.async = true;
+      script.onload = () => resolve(typeof window.FirstMateDocumentScanner?.review === 'function');
+      script.onerror = () => { state.scannerLoading = null; resolve(false); };
+      document.head.appendChild(script);
+    });
+    return state.scannerLoading;
   }
   function pdfBase64(file){
     return new Promise((resolve, reject) => {
@@ -1302,12 +1317,15 @@
     return saved || file;
   }
   // One review per scan: its crops, look and name last until it is saved or discarded.
-  function reviewScans(scans, step){
+  async function reviewScans(scans, step){
+    if (!(await ensureDocumentScanner())) {
+      showToast(globalThis.PlatformLanguage?.text("photos","scan_unavailable_title","Scan") ?? "Scan", globalThis.PlatformLanguage?.text("photos","scan_unavailable","The document scanner could not be loaded. Check the connection and tap Done again.") ?? "The document scanner could not be loaded. Check the connection and tap Done again.", false);
+      return false;
+    }
     state.scanReview ||= window.FirstMateDocumentScanner.review({ save: saveScannedDocument });
-    return Promise.resolve(state.scanReview(scans, step)).then((result) => {
-      if (result !== false) state.scanReview = null;
-      return result;
-    });
+    const result = await state.scanReview(scans, step);
+    if (result !== false) state.scanReview = null;
+    return result;
   }
 
   // The phone camera (FirstMateCamera) lives beside the gallery, not in it, so gallery re-renders (one per
@@ -1319,6 +1337,7 @@
     if (state.camera?.isOpen?.()) announceCamera(false);
     state.camera?.destroy?.();
     const scanDocuments = scansMakeDocuments();
+    if (scanDocuments) void ensureDocumentScanner();
     state.camera = window.FirstMateCamera.mount(host, {
       label: globalThis.PlatformLanguage?.text("photos","camera_bar","Take photos") ?? "Take photos",
       headless: true,
