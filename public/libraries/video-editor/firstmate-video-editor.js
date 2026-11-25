@@ -474,6 +474,16 @@
       // translucent scrim; on a phone the editor is an opaque screen of its own.
       if (this.phone) this.el.dataset.fmWindowBackdrop = 'off';
       else if (this.el.dataset.fmWindowBackdrop === 'off') delete this.el.dataset.fmWindowBackdrop;
+      this.setDarkBars(this.phone);
+    }
+
+    // GP-270: on a phone the editor is a black screen edge to edge, and so are the app's status and navigation bars.
+    setDarkBars(dark){
+      if (!!dark === !!this.releaseBars) return;
+      if (!dark) { this.releaseBars(); this.releaseBars = null; return; }
+      let features = null;
+      try { features = window.top?.PhoneFeatures || null; } catch (_) {}
+      try { this.releaseBars = (features || window.PhoneFeatures)?.darkSystemBars?.({ owner: window }) || null; } catch (_) { this.releaseBars = null; }
     }
 
     queueFilmstripRebuild(){
@@ -1292,6 +1302,7 @@
       this.cancelExport();
       this.modalHandle?.unregister?.();
       this.modalHandle = null;
+      this.setDarkBars(false);
       window.removeEventListener('keydown', this.keyHandler);
       window.removeEventListener('resize', this.boundResize);
       try {

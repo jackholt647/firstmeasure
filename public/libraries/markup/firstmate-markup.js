@@ -2511,6 +2511,14 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
   if (typeof document !== 'undefined') document.addEventListener('pointerdown', (event) => { lastPress = { target: event.target, at: Date.now() }; }, { capture: true, passive: true });
   function reducedMotion(){ return !!root.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; }
 
+  // GP-270: the app's status and navigation bars sit outside the page; while a black full-screen screen is up they are
+  // held black too (PhoneFeatures lives in the top page). Returns the release function, or null outside the app.
+  function holdDarkSystemBars(){
+    let features = null;
+    try { features = root.top?.PhoneFeatures || null; } catch (_) {}
+    try { return (features || root.PhoneFeatures)?.darkSystemBars?.({ owner: root }) || null; } catch (_) { return null; }
+  }
+
   class MediaViewer {
     constructor(options = {}){
       this.photos = Array.isArray(options.photos) ? options.photos.slice() : [];
@@ -2673,9 +2681,17 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       const photo = this.current();
       return (photo.__project && typeof photo.__project === 'object') ? photo.__project : (this.project || {});
     }
+    // The phone viewer is black edge to edge: so are the app's bars while it is open (GP-270).
+    setDarkBars(dark){
+      if (!!dark === !!this.barsDark) return;
+      this.barsDark = !!dark;
+      if (dark) this.releaseBars = holdDarkSystemBars();
+      else { this.releaseBars?.(); this.releaseBars = null; }
+    }
     close(){
       if (this.closed) return;
       this.closed = true;
+      this.setDarkBars(false);
       this.flushMarkupSave();
       this.modalHandle?.unregister?.();
       this.modalHandle = null;
@@ -3914,6 +3930,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         this.mobile = this.inline ? !!this.compact : !!this.mobileQuery?.matches;
         el.classList.toggle('is-mobile', this.mobile);
         el.classList.toggle('is-phone', this.mobile && !this.inline);
+        this.setDarkBars(this.mobile && !this.inline);
         if (!this.mobile) { this.setSheet(false); el.classList.remove('chrome-hidden'); this.resetZoom(false); }
         else this.setSheet(el.classList.contains('sheet-open'));
         this.applySide();

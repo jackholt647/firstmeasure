@@ -166,6 +166,10 @@ Development builds (Android flavor `development`, iOS `APP_ENVIRONMENT=developme
 
 Neither needs a permission. A plain browser has neither: the tray falls back to `devicemotion` (Android Chrome reports it; iOS Safari asks first, from a tap) and draws the page with html2canvas (frames from other origins do not draw).
 
+## System bars
+
+The status bar and the navigation bar (Android) or home indicator strip (iOS) sit outside the web view, in the app's own colour. Capability `systemBars` (GP-270), method `systemBars { top, bottom }` answers `true`: a `true` edge is black with light icons, a `false` one is the app's own again. Android colours the bars on versions before 15 and, edge-to-edge on 15 and later, paints the root's padding they show (bottom includes the side strips, where a landscape navigation bar is); iOS shows black views above and below the safe area and sets `preferredStatusBarStyle`. Every page load returns both to the app's own. Pages never call it directly: `PhoneFeatures.darkSystemBars({ owner, top, bottom })` returns a release function and keeps an edge black while any holder of it (the phone photo and video viewer, the camera, the video editor) is open. An app without the capability keeps its bars.
+
 ## Android
 
 The next Android build adds `MODIFY_AUDIO_SETTINGS` (GP-259): Android's web view refuses the page's microphone (`getUserMedia({ audio })`, used by camera videos, walkthroughs and audio notes) without it, even when `RECORD_AUDIO` is granted. Until a build with it is installed, the camera explains the refused microphone and offers the app settings.
