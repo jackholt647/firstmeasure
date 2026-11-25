@@ -194,6 +194,7 @@ import {
   saveBranchModule,
   saveGlobal,
   saveMediaMarkupLayer,
+  saveMediaVideoPoster,
   storeMediaUpload,
   updateMediaTags,
   setMediaPinned,
@@ -389,7 +390,7 @@ const contactProjectSummaryCache = new Map<string, ContactProjectSummaryCacheEnt
 
 
 import { deleteIdentity, deleteOrganization, findIdentityByIdentifier, identityEmailExists, withIdentityRegistrationLock } from "./storage.js";
-import { mediaFileCaching, mediaVariantEntry } from "./media_variants.js";
+import { mediaFileCaching, mediaVariantEntry, videoPosterBytes } from "./media_variants.js";
 
 import { formatSignupPhone } from "./identity_phone.js";
 
@@ -1924,6 +1925,23 @@ app.get("/auth/google/config", async () => ({
         extractMetadataBody(body)
       ))
     };
+  });
+
+  // GP-262: a video's thumbnails, from a still of its first frame the browser captured (media_variants.ts).
+  app.put("/organizations/:orgId/media/:mediaId/poster", { bodyLimit: 3 * 1024 * 1024 }, async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: ["portal.photos_feed", "project.photos", "contact.media", "portal.viewer"], orgId, csrf: true });
+    const mediaId = getParam(request.params, "mediaId");
+    const media = await readMediaMetadata(orgId, mediaId);
+    if (!canWriteReceiptMedia(media, ctx)) throw forbidden("receipt_media_forbidden", "This receipt media cannot be changed by this user.");
+    const body = objectBodySchema.parse(request.body ?? {});
+    const bytes = videoPosterBytes(body.image);
+    if (!bytes) throw badRequest("media_poster_invalid", "image must be a JPEG, PNG or WebP data URL of at most 2 MB.");
+    const sharp = (await import("sharp")).default;
+    const image = await sharp(bytes, { failOn: "none" }).metadata().catch(() => null);
+    if (!image?.width || !image?.height) throw badRequest("media_poster_unreadable", "The poster image could not be read.");
+    const saved = await saveMediaVideoPoster(orgId, mediaId, bytes);
+    return { ok: true, created: saved.created, media: publicMediaMetadata(saved.media) };
   });
 
   // Markup on project documents that are not media (delivered reports): projects/document-markup.ts.

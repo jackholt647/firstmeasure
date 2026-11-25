@@ -1780,18 +1780,12 @@
         if (img.complete && img.naturalWidth > 0) return;
         const originalSrc = img.dataset.originalSrc || '';
         if(img.dataset.fallbackStarted==='true' && !img.complete)return;
-        if (img.dataset.mediaKind === 'video' && originalSrc) {
-          const video = document.createElement('video');
-          video.muted = true;
-          video.playsInline = true;
-          video.preload = 'metadata';
-          video.src = originalSrc;
-          video.addEventListener('loadeddata', () => {
-            tile.classList.add('loaded');
-            tile.classList.remove('error');
-          }, { once: true });
-          video.addEventListener('error', () => tile.classList.add('error'), { once: true });
-          img.replaceWith(video);
+        // GP-262: a video without its thumbnail yet: a placeholder and loader while its first frame is captured.
+        if (img.dataset.mediaKind === 'video') {
+          if (img.dataset.videoPosterMediaId) videoThumbMissing.add(cleanText(img.dataset.videoPosterMediaId));
+          const slot = videoTilePlaceholder(img);
+          if (originalSrc) fillVideoTile(slot, originalSrc, cleanText(img.dataset.videoPosterMediaId));
+          else tile.classList.add('loaded', 'video-placeholder');
           return;
         }
         if (originalSrc && originalSrc !== baseSrc && img.src !== originalSrc) {
@@ -1818,6 +1812,11 @@
       // request and can make a busy tile flash indefinitely.
       img.addEventListener('load', markLoaded, { once: true });
       img.addEventListener('error', markError);
+    });
+    root.querySelectorAll?.('.pf-thumb .pf-video-placeholder[data-video-poster-src]').forEach((slot) => {
+      if (slot.dataset.videoPosterStarted) return;
+      slot.dataset.videoPosterStarted = 'true';
+      fillVideoTile(slot, slot.dataset.videoPosterSrc, cleanText(slot.dataset.videoPosterMediaId));
     });
     root.querySelectorAll?.('.pf-thumb video').forEach((video) => {
       const tile = video.closest('.pf-thumb');
@@ -1945,7 +1944,7 @@
       .pf-wrap[data-density="compact"] .pf-feed-card-body{padding:8px 9px 10px}.pf-wrap[data-density="compact"] .pf-paired-activity{display:none}.pf-wrap[data-density="list"] .pf-feed-card{display:grid;grid-template-columns:132px minmax(0,1fr);min-height:98px}.pf-wrap[data-density="list"] .pf-feed-card .pf-thumb,.pf-wrap[data-density="list"] .pf-document-preview{height:100%;min-height:98px;aspect-ratio:auto;border:0;border-right:1px solid #f2f4f7}.pf-wrap[data-density="list"] .pf-feed-card-body{display:flex;flex-direction:column;justify-content:center}.pf-wrap[data-density="list"] .pf-feed-card-heading{margin-bottom:5px}.pf-wrap[data-density="list"] .pf-paired-activity{margin-top:6px;padding-top:6px}
       .pf-offline-wait{position:absolute;left:6px;bottom:6px;z-index:3;display:flex;pointer-events:none}.pf-offline-wait:empty{display:none}
       .pf-offline-wait-chip{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.72);color:#fff;font-size:11px;box-shadow:0 2px 6px rgba(16,24,40,.25)}.pf-offline-wait-chip[hidden]{display:none}
-      .pf-thumb{position:relative;aspect-ratio:1;border:2px solid transparent;border-radius:7px;overflow:hidden;background:#f2f4f7;padding:0;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;user-select:none;-webkit-user-drag:none}.pf-thumb::before{content:'';position:absolute;left:50%;top:50%;z-index:1;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:999px;border:3px solid rgba(148,163,184,.32);border-top-color:var(--primary,#d93025);animation:pfSpin .8s linear infinite}.pf-thumb.loaded::before,.pf-thumb.error::before,.pf-thumb.video-placeholder::before{display:none}.pf-thumb.error::after{content:'\\f03e';font-family:'Font Awesome 6 Free';font-weight:900;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#98a2b3;font-size:22px}.pf-thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s ease,transform .18s ease;user-select:none;-webkit-user-drag:none;pointer-events:none}.pf-thumb.loaded img{opacity:1}.pf-thumb:hover img{transform:scale(1.04)}.pf-video-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#101828;color:#fff;font-size:28px}.pf-video-badge{position:absolute;right:8px;bottom:8px;z-index:2;width:30px;height:30px;border-radius:999px;background:rgba(15,23,42,.78);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 8px 16px rgba(15,23,42,.16);pointer-events:none}.pf-wrap.selection-mode .pf-thumb{transform:scale(.96)}.pf-wrap.selection-mode .pf-thumb:hover img{transform:scale(1)}.pf-thumb.selected{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.18)}.pf-thumb.selected img{transform:scale(.95)}.pf-select{position:absolute;top:7px;left:7px;z-index:3;width:24px;height:24px;border-radius:8px;border:1px solid rgba(255,255,255,.76);background:rgba(15,23,42,.56);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;cursor:pointer;backdrop-filter:blur(10px)}.pf-thumb:hover .pf-select,.pf-wrap.selection-mode .pf-select{opacity:1}.pf-select i{font-size:12px;opacity:0}.pf-thumb.selected .pf-select{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}.pf-thumb.selected .pf-select i{opacity:1}.pf-thumb-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 7px 7px;background:linear-gradient(transparent,rgba(0,0,0,.68));color:#fff;font-size:11px;text-align:left;opacity:0;transition:.16s ease}.pf-thumb:hover .pf-thumb-meta{opacity:1}@keyframes pfSpin{to{transform:rotate(360deg)}}
+      .pf-thumb{position:relative;aspect-ratio:1;border:2px solid transparent;border-radius:7px;overflow:hidden;background:#f2f4f7;padding:0;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;user-select:none;-webkit-user-drag:none}.pf-thumb::before{content:'';position:absolute;left:50%;top:50%;z-index:1;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:999px;border:3px solid rgba(148,163,184,.32);border-top-color:var(--primary,#d93025);animation:pfSpin .8s linear infinite}.pf-thumb.loaded::before,.pf-thumb.error::before,.pf-thumb.video-placeholder::before{display:none}.pf-thumb.error::after{content:'\\f03e';font-family:'Font Awesome 6 Free';font-weight:900;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#98a2b3;font-size:22px}.pf-thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s ease,transform .18s ease;user-select:none;-webkit-user-drag:none;pointer-events:none}.pf-thumb.loaded img{opacity:1}.pf-thumb:hover img{transform:scale(1.04)}.pf-video-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(110deg,#eef0f3 30%,#f8f9fb 50%,#eef0f3 70%) 0 0/250% 100%;color:#98a2b3;font-size:20px;animation:pfVideoShimmer 1.4s ease-in-out infinite}.pf-video-placeholder i{opacity:0;transition:opacity .18s ease}.pf-thumb.video-placeholder .pf-video-placeholder{animation:none;background:#eef0f3}.pf-thumb.video-placeholder .pf-video-placeholder i{opacity:1}@keyframes pfVideoShimmer{from{background-position:100% 0}to{background-position:-150% 0}}.pf-video-badge{position:absolute;right:8px;bottom:8px;z-index:2;width:30px;height:30px;border-radius:999px;background:rgba(15,23,42,.78);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 8px 16px rgba(15,23,42,.16);pointer-events:none}.pf-wrap.selection-mode .pf-thumb{transform:scale(.96)}.pf-wrap.selection-mode .pf-thumb:hover img{transform:scale(1)}.pf-thumb.selected{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.18)}.pf-thumb.selected img{transform:scale(.95)}.pf-select{position:absolute;top:7px;left:7px;z-index:3;width:24px;height:24px;border-radius:8px;border:1px solid rgba(255,255,255,.76);background:rgba(15,23,42,.56);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;cursor:pointer;backdrop-filter:blur(10px)}.pf-thumb:hover .pf-select,.pf-wrap.selection-mode .pf-select{opacity:1}.pf-select i{font-size:12px;opacity:0}.pf-thumb.selected .pf-select{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}.pf-thumb.selected .pf-select i{opacity:1}.pf-thumb-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 7px 7px;background:linear-gradient(transparent,rgba(0,0,0,.68));color:#fff;font-size:11px;text-align:left;opacity:0;transition:.16s ease}.pf-thumb:hover .pf-thumb-meta{opacity:1}@keyframes pfSpin{to{transform:rotate(360deg)}}
       .pf-thumb video{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s ease,transform .18s ease;user-select:none;-webkit-user-drag:none;pointer-events:none}.pf-thumb.loaded video{opacity:1}.pf-thumb:hover video{transform:scale(1.04)}.pf-wrap.selection-mode .pf-thumb:hover video{transform:scale(1)}.pf-thumb.selected video{transform:scale(.95)}.pf-thumb.uploading::after{content:'Uploading';position:absolute;left:8px;top:8px;z-index:3;border-radius:999px;background:rgba(15,23,42,.72);color:#fff;padding:5px 8px;font-size:10px;font-weight:1000}
       .pf-empty{margin:56px auto;max-width:420px;text-align:center;color:#667085}.pf-empty i{font-size:34px;color:#98a2b3;margin-bottom:12px}.pf-empty strong{display:block;color:#344054;margin-bottom:5px}
       .pf-sentinel{height:36px}.pf-feed-end{padding:24px 12px;text-align:center;color:#667085;font-size:12px}.pf-loading{padding:18px;text-align:center;color:#667085}
@@ -2329,6 +2328,169 @@
     if (photo.media_id && window.PlatformAPI?.media?.fileUrl) return window.PlatformAPI.media.fileUrl(orgId(), photo.media_id, 'original');
     return photo.src || photo.url || photo.thumb || '';
   }
+  // GP-262: video tiles. The server cannot decode video, so a video has a thumbnail only once a browser has sent it
+  // a still of the first frame (PUT /media/:id/poster; media_variants.ts). A tile asks for that thumbnail; while a
+  // video has none it shows a placeholder with a loader, captures the first frame here (from the file itself while
+  // it uploads, else from the stored video), shows it and sends it once. A tile never shows a bare <video>: without
+  // a poster, Android's WebView paints its own huge play-icon artwork over the whole tile.
+  const videoPosters = new Map();        // media id or video URL -> data URL of its first frame
+  const videoPosterFailed = new Set();   // media ids and URLs whose frame could not be read here
+  const videoPosterJobs = new Map();     // video URL -> Promise<data URL or ''>
+  const videoPosterSent = new Set();
+  const videoThumbMissing = new Set();   // media ids whose thumbnail the server does not have (yet)
+  const videoUploadSources = new Map();  // upload placeholder id, then media id -> the uploading file's blob URL
+  const videoPosterQueue = [];
+  let videoPosterActive = 0;
+  function videoPosterKey(item){ return cleanText(item?.photo?.media_id); }
+  function videoThumbHtml(item, { loading, alt, original }){
+    const photo = item.photo || {};
+    const mediaId = videoPosterKey(item);
+    const local = videoUploadSources.get(mediaId) || (photo.uploading ? cleanText(photo.src) : '');
+    if (photo.uploading && local) videoUploadSources.set(cleanText(photo.id), local);
+    const poster = videoPosters.get(mediaId) || videoPosters.get(local) || videoPosters.get(original);
+    if (poster) return `<img ${loading} draggable="false" data-media-kind="video" src="${escapeHtml(poster)}" alt="${alt}">`;
+    const failed = videoPosterFailed.has(mediaId) || (!mediaId && videoPosterFailed.has(local || original));
+    const placeholder = (source) => `<span class="pf-video-placeholder" aria-hidden="true"${source && !failed ? ` data-video-poster-src="${escapeHtml(source)}"${mediaId ? ` data-video-poster-media-id="${escapeHtml(mediaId)}"` : ''}` : ''}><i class="fas fa-film"></i></span>`;
+    // Uploading, or just uploaded here: the frame comes from the file on this device, not a download.
+    if (local) return placeholder(local);
+    if (mediaId && !failed && !videoThumbMissing.has(mediaId) && window.PlatformAPI?.media?.thumbnailUrl) {
+      const listed = (photoVariantNames(photo) || []).some((name) => /^thumb_\d+$/.test(name));
+      const src = listed ? photoThumb(item) : window.PlatformAPI.media.thumbnailUrl(orgId(), mediaId, 640);
+      return `<img ${loading} draggable="false" data-media-kind="video" data-video-poster-media-id="${escapeHtml(mediaId)}" src="${escapeHtml(src)}" alt="${alt}"${original ? ` data-original-src="${escapeHtml(original)}"` : ''}>`;
+    }
+    return placeholder(failed ? '' : (original || cleanText(photo.thumb)));
+  }
+  function captureVideoFrame(src){
+    if (!src) return Promise.resolve('');
+    if (videoPosters.has(src)) return Promise.resolve(videoPosters.get(src));
+    if (videoPosterJobs.has(src)) return videoPosterJobs.get(src);
+    const job = new Promise((resolve) => { videoPosterQueue.push({ src, resolve }); pumpVideoPosters(); }).then((poster) => {
+      videoPosterJobs.delete(src);
+      if (poster) videoPosters.set(src, poster); else videoPosterFailed.add(src);
+      return poster;
+    });
+    videoPosterJobs.set(src, job);
+    return job;
+  }
+  function pumpVideoPosters(){
+    // Two at a time: each one reads the start of a video.
+    while (videoPosterActive < 2 && videoPosterQueue.length) {
+      const { src, resolve } = videoPosterQueue.shift();
+      videoPosterActive += 1;
+      grabFirstFrame(src).catch(() => '').then((poster) => { videoPosterActive -= 1; resolve(poster || ''); pumpVideoPosters(); });
+    }
+  }
+  function grabFirstFrame(src){
+    return new Promise((resolve) => {
+      const video = document.createElement('video');
+      let done = false;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clearTimeout(nudge);
+        try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) {}
+        resolve(value || '');
+      };
+      const draw = () => {
+        if (done || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return false;
+        try {
+          const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+          canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+          canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+          finish(canvas.toDataURL('image/jpeg', 0.82));
+        } catch (_) { finish(''); }
+        return true;
+      };
+      const timer = setTimeout(() => finish(''), 20000);
+      // iOS Safari decodes nothing until a video plays: play it, muted, and take the first frame it paints.
+      const nudge = setTimeout(() => {
+        if (done) return;
+        video.addEventListener('timeupdate', draw);
+        try { video.play()?.catch?.(() => {}); } catch (_) {}
+      }, 1500);
+      video.muted = true;
+      video.defaultMuted = true;
+      video.playsInline = true;
+      video.setAttribute('muted', '');
+      video.setAttribute('playsinline', '');
+      video.preload = 'auto';
+      try { if (!/^(blob|data):/.test(src) && new URL(src, location.href).origin !== location.origin) video.crossOrigin = 'use-credentials'; } catch (_) {}
+      video.addEventListener('error', () => finish(''), { once:true });
+      // The very first frame is often black (a fade in): a tenth of a second in.
+      video.addEventListener('loadedmetadata', () => { try { video.currentTime = Math.min(0.1, (Number(video.duration) || 0) / 2); } catch (_) {} }, { once:true });
+      video.addEventListener('seeked', () => { if (!draw()) video.addEventListener('loadeddata', draw, { once:true }); }, { once:true });
+      video.src = src;
+      try { video.load(); } catch (_) {}
+    });
+  }
+  function sendVideoPoster(mediaId, poster){
+    const oid = orgId();
+    if (!mediaId || !poster || !oid || videoPosterSent.has(mediaId) || navigator.onLine === false || typeof window.PlatformAPI?.request !== 'function') return;
+    videoPosterSent.add(mediaId);
+    window.PlatformAPI.request(`/organizations/${encodeURIComponent(oid)}/media/${encodeURIComponent(mediaId)}/poster`, { method:'PUT', body:{ image:poster } })
+      .catch(() => videoPosterSent.delete(mediaId));
+  }
+  // Captures a tile's first frame, swaps it in with a fade and sends it as the video's thumbnail.
+  function fillVideoTile(slot, src, mediaId){
+    const tile = slot.closest('.pf-thumb');
+    tile?.classList.remove('loaded', 'error', 'video-placeholder');
+    captureVideoFrame(src).then((poster) => {
+      if (mediaId) {
+        if (poster) { videoPosters.set(mediaId, poster); sendVideoPoster(mediaId, poster); }
+        else videoPosterFailed.add(mediaId);
+      }
+      if (!slot.isConnected) return;
+      if (!poster) {
+        slot.removeAttribute('data-video-poster-src');
+        tile?.classList.add('loaded', 'video-placeholder');
+        return;
+      }
+      const img = document.createElement('img');
+      img.draggable = false;
+      img.dataset.mediaKind = 'video';
+      img.alt = slot.getAttribute('alt') || '';
+      img.src = poster;
+      slot.replaceWith(img);
+      requestAnimationFrame(() => tile?.classList.add('loaded'));
+    });
+  }
+  function videoTilePlaceholder(img){
+    const span = document.createElement('span');
+    span.className = 'pf-video-placeholder';
+    span.setAttribute('aria-hidden', 'true');
+    span.innerHTML = '<i class="fas fa-film"></i>';
+    img.replaceWith(span);
+    return span;
+  }
+  // The uploading file's blob URL stays with the uploaded video, so its frame is taken from the device.
+  window.addEventListener('fm:project-media-upload-resolved', (event) => {
+    const detail = event?.detail || {};
+    const local = videoUploadSources.get(cleanText(detail.placeholderId));
+    const mediaId = cleanText(detail.mediaId || detail.photo?.media_id);
+    if (!local || !mediaId) return;
+    videoUploadSources.delete(cleanText(detail.placeholderId));
+    videoUploadSources.set(mediaId, local);
+    captureVideoFrame(local).then((poster) => {
+      if (poster) { videoPosters.set(mediaId, poster); sendVideoPoster(mediaId, poster); }
+      // A blob URL lasts as long as the page; the poster is all that is needed from it now.
+      videoUploadSources.delete(mediaId);
+    });
+  });
+  // For any uploader (the camera, a picker): its video's thumbnail from the file it just uploaded.
+  function saveVideoPoster(mediaId, source){
+    const id = cleanText(mediaId);
+    if (!id || !source) return Promise.resolve('');
+    const isBlob = typeof Blob !== 'undefined' && source instanceof Blob;
+    const src = isBlob ? URL.createObjectURL(source) : cleanText(source);
+    return captureVideoFrame(src).then((poster) => {
+      if (isBlob) { URL.revokeObjectURL(src); videoPosters.delete(src); }
+      if (poster) { videoPosters.set(id, poster); sendVideoPoster(id, poster); }
+      return poster;
+    });
+  }
   function galleryMediaType(photo = {}){
     const mime=cleanText(photo.content_type || photo.mime_type).toLowerCase();
     if(mime.startsWith('video/') || isVideoMedia(photo)) return 'video';
@@ -2357,9 +2519,7 @@
     const thumbPx = chosen?.px || sizes.find((size) => size >= 320) || sizes[sizes.length - 1] || Infinity;
     const sizeAttr = sized ? ` data-thumb-media-id="${escapeHtml(mediaId)}" data-thumb-px="${thumbPx}"` : '';
     const src = chosen?.src || thumb;
-    if (isVideo) {
-      return `${thumb ? `<img ${loading} draggable="false" data-media-kind="video"${sizeAttr} src="${escapeHtml(src)}" alt="${alt}"${originalAttr}>` : (original ? `<video muted playsinline preload="metadata" src="${escapeHtml(original)}"></video>` : '<span class="pf-video-placeholder"><i class="fas fa-video"></i></span>')}<span class="pf-video-badge"><i class="fas fa-play"></i></span>`;
-    }
+    if (isVideo) return `${videoThumbHtml(item, { loading, alt, original })}<span class="pf-video-badge"><i class="fas fa-play"></i></span>`;
     return `<img ${loading} draggable="false"${mediaId ? ` data-markup-thumbnail-media-id="${escapeHtml(mediaId)}"` : ''}${sizeAttr} src="${escapeHtml(src)}" alt="${alt}"${originalAttr}>`;
   }
   // Library records carry their media id as `id` and no URL; project photo
@@ -5886,6 +6046,7 @@
     userActivityEnabled,
     bindThumbLoading,
     mediaThumbHtml,
+    saveVideoPoster,
     isReceiptMedia,
     normalizePickerItems,
     openProjectMediaPicker,
