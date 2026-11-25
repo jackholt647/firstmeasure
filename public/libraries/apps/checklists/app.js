@@ -401,7 +401,6 @@
 
     // Checking or rating an item shows at once (FM-449): the row is repainted in place, so the check animates, and the
     // save runs behind it. Saves of one item go out in order; a failed one puts the row back as it was and says why.
-    const itemSaves = {};
     const findItem = (checklistId, itemId) => {
       const list = checklists().find((entry) => entry.id === checklistId);
       const index = arr(list?.items).findIndex((entry) => entry.id === itemId);
@@ -424,37 +423,79 @@
       const count = row.closest('[data-fmcl-list]')?.querySelector('.fmcl-count');
       if (count) count.textContent = `${arr(list.items).filter((entry) => entry.completed).length}/${arr(list.items).length}`;
     };
-    const saveItemNow = (checklistId, itemId, patch) => {
-      const { list, index, item:before } = findItem(checklistId, itemId);
-      if (!before) return;
+    const withChoice = (before, patch) => {
       const next = { ...before, ...patch };
       if (next.item_type === 'rating') next.completed = !!clean(next.rating);
       if (next.completed && !before.completed) Object.assign(next, { completed_by_user_id:userId(context), completed_by_name:clean(first(Portal.currentUser?.name, 'You')), completed_at:new Date().toISOString() });
       if (!next.completed) Object.assign(next, { completed_by_user_id:'', completed_by_name:'', completed_at:'' });
+      return next;
+    };
+    // Saves of one item go one at a time and only the answer to the newest choice is shown, so a quick tick and untick
+    // ends as the person left it (PlatformLatestWrite, GP-249). A failed newest choice puts the item back as the server
+    // last had it and says why.
+    const confirmedItems = {};
+    const fromServer = (item, current) => {
+      const updated = { ...obj(item) };
+      updated.completed_by_name = updated.completed_by_user_id && updated.completed_by_user_id === current?.completed_by_user_id ? current.completed_by_name : '';
+      return updated;
+    };
+    let itemWrites = null;
+    const itemWriter = () => itemWrites ||= window.PlatformLatestWrite.create({
+      send: async (itemId, patch, checklistId) => {
+        const result = await window.CrewAPI.projects.updateItemInChecklist(orgId(context), projectId(context), checklistId, itemId, patch);
+        if (clean(result?.item?.id)) confirmedItems[itemId] = obj(result.item);
+        return result;
+      },
+      saved: (itemId, result, checklistId) => {
+        if (destroyed) return;
+        const current = findItem(checklistId, itemId);
+        if (!current.item || !clean(result?.item?.id)) return;
+        current.list.items[current.index] = fromServer(result.item, current.item);
+        paintItem(checklistId, itemId);
+      },
+      failed: (itemId, error, restore, checklistId) => {
+        if (destroyed) return;
+        const current = findItem(checklistId, itemId);
+        if (current.item && confirmedItems[itemId]) current.list.items[current.index] = fromServer(confirmedItems[itemId], current.item);
+        if ('metadata' in restore) render(); else paintItem(checklistId, itemId);
+        showToast((globalThis.PlatformLanguage?.text("checklists","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"), statusError(error), false);
+      }
+    });
+    // A checklist's own switches (sign-off, field editing) save the same way; what is saved is read again after.
+    let checklistWrites = null;
+    const saveChecklistSwitch = (checklist, patch) => {
+      checklistWrites ||= window.PlatformLatestWrite.create({
+        send: (checklistId, fields) => window.CrewAPI.projects.updateChecklist(orgId(context), projectId(context), checklistId, fields),
+        saved: () => { if (!destroyed) void load(); },
+        failed: (checklistId, error) => {
+          if (destroyed) return;
+          showToast((globalThis.PlatformLanguage?.text("checklists","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"), statusError(error), false);
+          void load();
+        }
+      });
+      const base = {};
+      Object.keys(patch).forEach((field) => { base[field] = checklist[field]; });
+      Object.assign(checklist, patch);
+      return checklistWrites.set(checklist.id, patch, { base });
+    };
+    // A reload while a choice is still saving shows the choice, not what the server had a moment before.
+    const keepChoices = () => checklists().forEach((list) => {
+      Object.assign(list, checklistWrites?.pending(list.id) || {});
+      arr(list.items).forEach((item, index) => {
+        const pending = itemWrites?.pending(item.id);
+        if (pending) list.items[index] = withChoice(item, pending);
+      });
+    });
+    const saveItemNow = (checklistId, itemId, patch) => {
+      const { list, index, item:before } = findItem(checklistId, itemId);
+      if (!before) return;
+      if (!itemWriter().busy(itemId)) confirmedItems[itemId] = before;
+      const next = withChoice(before, patch);
       list.items[index] = next;
       paintItem(checklistId, itemId, next.completed && !before.completed);
-      const prior = itemSaves[itemId];
-      const save = itemSaves[itemId] = { previous:before };
-      save.done = (prior?.done || Promise.resolve()).catch(() => {})
-        .then(() => window.CrewAPI.projects.updateItemInChecklist(orgId(context), projectId(context), checklistId, itemId, patch));
-      save.done.then((result) => {
-        if (itemSaves[itemId] !== save || destroyed) return;
-        delete itemSaves[itemId];
-        const current = findItem(checklistId, itemId);
-        if (!current.item) return;
-        const updated = { ...obj(result?.item) };
-        if (!clean(updated.id)) return;
-        updated.completed_by_name = updated.completed_by_user_id && updated.completed_by_user_id === current.item.completed_by_user_id ? current.item.completed_by_name : '';
-        current.list.items[current.index] = updated;
-        paintItem(checklistId, itemId);
-      }, (error) => {
-        if (itemSaves[itemId] !== save || destroyed) return;
-        delete itemSaves[itemId];
-        const current = findItem(checklistId, itemId);
-        if (current.item) current.list.items[current.index] = save.previous;
-        paintItem(checklistId, itemId);
-        showToast((globalThis.PlatformLanguage?.text("checklists","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"), statusError(error), false);
-      });
+      const base = {};
+      Object.keys(patch).forEach((field) => { base[field] = before[field]; });
+      return itemWriter().set(itemId, patch, { base, context:checklistId });
     };
 
     const itemHtml = (checklist, item) => {
@@ -1213,10 +1254,8 @@
         });
         section.querySelector('[data-fmcl-send-crew]')?.addEventListener('click', (event) => { event.stopPropagation(); void sendToCrew(checklist, event.currentTarget); });
         section.querySelector('[data-fmcl-document]')?.addEventListener('click', (event) => { event.stopPropagation(); void checklistDocument(checklist, event.currentTarget); });
-        section.querySelector('[data-fmcl-signature-required]')?.addEventListener('click', async (event) => {
-          const on = flipSwitch(event.currentTarget);
-          try { await window.CrewAPI.projects.updateChecklist(orgId(context), projectId(context), checklistId, { signature_required: on }); await load(); }
-          catch (error) { showToast((globalThis.PlatformLanguage?.text("checklists","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"), statusError(error), false); render(); }
+        section.querySelector('[data-fmcl-signature-required]')?.addEventListener('click', (event) => {
+          saveChecklistSwitch(checklist, { signature_required: flipSwitch(event.currentTarget) });
         });
         section.querySelector('[data-fmcl-sign-open]')?.addEventListener('click', (event) => {
           event.stopPropagation();
@@ -1227,10 +1266,8 @@
         });
         section.querySelectorAll('[data-fmcl-sign-cancel]').forEach((button) => button.addEventListener('click', () => { signUi(checklistId).open = false; render(); }));
         bindSignature(section, checklist);
-        section.querySelector('[data-fmcl-editable-v2]')?.addEventListener('click', async (event) => {
-          const on = flipSwitch(event.currentTarget);
-          try { await window.CrewAPI.projects.updateChecklist(orgId(context), projectId(context), checklistId, { crew_editable: on }); await load(); }
-          catch (error) { showToast((globalThis.PlatformLanguage?.text("checklists","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"), statusError(error), false); render(); }
+        section.querySelector('[data-fmcl-editable-v2]')?.addEventListener('click', (event) => {
+          saveChecklistSwitch(checklist, { crew_editable: flipSwitch(event.currentTarget) });
         });
         section.querySelector('[data-fmcl-assign]')?.addEventListener('click', async () => {
           const ui = assignment(checklistId);
@@ -1435,9 +1472,11 @@
           const isMediaRequirement = (entry) => clean(entry.kind) === 'media'
             || ['photo','video'].includes(clean(entry.kind))
             || arr(entry.allowed_kinds).some((kind) => ['photo','video'].includes(clean(kind)));
-          const saveRequirements = async (next) => {
-            try { await patchItem(checklistId, itemId, { metadata:{ ...itemMetadata, required_attachments:next } }); }
-            catch (error) { showToast((globalThis.PlatformLanguage?.text("checklists","m_63be2d7b4a99b1","Checklist evidence") ?? "Checklist evidence"), statusError(error), false); render(); }
+          // Switches show at once and save like a tick: one save at a time, the newest choice wins (GP-249).
+          const saveRequirements = (next) => {
+            const saving = saveItemNow(checklistId, itemId, { metadata:{ ...itemMetadata, required_attachments:next } });
+            render();
+            return saving;
           };
           row.querySelector('[data-fmcl-evidence-open]')?.addEventListener('click', () => {
             drawer.evidenceOpen = !drawer.evidenceOpen;
@@ -1652,6 +1691,7 @@
     const load = async () => {
       try {
         data = await window.CrewAPI.projects.checklists(orgId(context), projectId(context));
+        keepChoices();
         if (activeView === 'settings' && canManageDefaults() && !defaults.value && !defaults.loading) void loadDefaults();
         if (!destroyed) render();
       } catch (error) {

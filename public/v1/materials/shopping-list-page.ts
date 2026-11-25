@@ -52,6 +52,7 @@ export function shoppingListAppHtml(token: string) {
 <main>
   <div id="app"><p class="status">Loading the shopping list…</p></div>
 </main>
+<script src="/libraries/platform-latest-write/platform-latest-write.js?v=20261125-gp249"></script>
 <script>
 (function(){
   var token = ${tokenJson};
@@ -93,15 +94,36 @@ export function shoppingListAppHtml(token: string) {
     });
   }
   function find(id){ var found = null; state.groups.forEach(function(g){ g.items.forEach(function(i){ if (i.id === id) found = i; }); }); return found; }
+  function rowFor(id){ var found = null; app.querySelectorAll('li[data-item]').forEach(function(li){ if (li.dataset.item === id) found = li; }); return found; }
+  function show(id, checked){
+    var item = find(id), row = rowFor(id); if (item) item.checked = checked;
+    if (row) { row.classList.toggle('done', checked); var box = row.querySelector('input[type=checkbox]'); if (box) box.checked = checked; }
+    renderProgress();
+  }
+  function post(id, patch){
+    return fetch(base + '/items/' + encodeURIComponent(id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
+      .then(function(r){ return r.json().then(function(body){ if (!r.ok || !body.ok) throw new Error((body && body.message) || 'Could not save'); return body; }); });
+  }
+  // A tick and an untick faster than the server answers end as the person left them: one save at a time per item,
+  // and only the answer to the newest choice is shown (GP-249).
+  var writer = window.PlatformLatestWrite ? window.PlatformLatestWrite.create({
+    send: function(id, patch){ return post(id, patch); },
+    saved: function(id, body){ show(id, !!body.item.checked); var row = rowFor(id); if (row) row.classList.remove('saving'); },
+    failed: function(id, error, restore){ show(id, !!restore.completed); var row = rowFor(id); if (row) row.classList.remove('saving'); alert(error.message || 'That change could not be saved. Check your connection and try again.'); }
+  }) : null;
   function toggle(row, box){
     var item = find(row.dataset.item); if (!item) return;
-    var next = box.checked;
-    item.checked = next; row.classList.toggle('done', next); row.classList.add('saving'); renderProgress();
-    fetch(base + '/items/' + encodeURIComponent(item.id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ completed: next }) })
-      .then(function(r){ return r.json().then(function(body){ if (!r.ok || !body.ok) throw new Error((body && body.message) || 'Could not save'); return body; }); })
-      .then(function(body){ item.checked = !!body.item.checked; })
-      .catch(function(error){ item.checked = !next; box.checked = !next; row.classList.toggle('done', !next); alert(error.message || 'That change could not be saved. Check your connection and try again.'); })
-      .then(function(){ row.classList.remove('saving'); renderProgress(); });
+    var next = box.checked, was = !!item.checked;
+    show(item.id, next); row.classList.add('saving');
+    if (writer) {
+      writer.set(item.id, { completed: next }, { base: { completed: was } }).then(function(){ var current = rowFor(item.id); if (current && !writer.busy(item.id)) current.classList.remove('saving'); });
+      return;
+    }
+    box.disabled = true;
+    post(item.id, { completed: next })
+      .then(function(body){ show(item.id, !!body.item.checked); })
+      .catch(function(error){ show(item.id, was); alert(error.message || 'That change could not be saved. Check your connection and try again.'); })
+      .then(function(){ box.disabled = false; row.classList.remove('saving'); });
   }
   fetch(base, { headers: { Accept: 'application/json' } })
     .then(function(r){ return r.json().then(function(body){ if (!r.ok || !body.ok) throw new Error((body && body.message) || 'This shopping list is not available.'); return body; }); })

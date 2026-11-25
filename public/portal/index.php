@@ -2378,6 +2378,7 @@ session_write_close();
   <script src="../libraries/insights/firstmate-insights.js?v=<?= portalAssetVersion('../libraries/insights/firstmate-insights.js') ?>"></script>
   <script src="../libraries/doc-agent/doc-agent.js?v=<?= portalAssetVersion('../libraries/doc-agent/doc-agent.js') ?>"></script>
   <script src="../libraries/crew-api/crew-api.js?v=<?= portalAssetVersion('../libraries/crew-api/crew-api.js') ?>"></script>
+  <script src="../libraries/platform-latest-write/platform-latest-write.js?v=<?= portalAssetVersion('../libraries/platform-latest-write/platform-latest-write.js') ?>"></script>
   <script src="../libraries/sales-api/sales-api.js?v=<?= portalAssetVersion('../libraries/sales-api/sales-api.js') ?>"></script>
   <script src="../libraries/training-api/training-api.js?v=<?= portalAssetVersion('../libraries/training-api/training-api.js') ?>"></script>
   <script src="../libraries/equipment-api/equipment-api.js?v=<?= portalAssetVersion('../libraries/equipment-api/equipment-api.js') ?>"></script>

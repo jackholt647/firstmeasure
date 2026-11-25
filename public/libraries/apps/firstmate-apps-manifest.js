@@ -28,7 +28,10 @@
   const priorityFieldsBundle = versionedBundle('../priority-fields/priority-fields.js', '20261015-ready-event');
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261012-composer-media-fixes-v1':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
+  // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
+  const latestWriteBundle = versionedBundle('../platform-latest-write/platform-latest-write.js', '20261125-gp249');
   const channelsLibBundles = [
+    latestWriteBundle,
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
     versionedBundle('../platform-realtime/platform-realtime.js', '20261026-live-layer'),
     versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
@@ -67,7 +70,7 @@
     versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261019-people-gaps-v1'),
-    versionedBundle('crew/app.js', '20261118-fm546-call-default')
+    versionedBundle('crew/app.js', '20261125-gp249-latest-write')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -286,7 +289,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261125-gp231-po-workflow'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261119-gp78'), versionedBundle('materials/project.js', '20261125-gp244-order-details')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261125-gp231-po-workflow'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261119-gp78'), versionedBundle('materials/project.js', '20261125-gp249-latest-write')]
     },
     {
       id: 'project.money',
@@ -380,7 +383,8 @@
       requiresContext: ['project'],
       bundles: [
         versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
-        versionedBundle('checklists/app.js', '20261125-gp231-shopping-lists')
+        latestWriteBundle,
+        versionedBundle('checklists/app.js', '20261125-gp249-latest-write')
       ]
     },
     {
