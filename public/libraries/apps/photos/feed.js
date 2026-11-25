@@ -1813,6 +1813,7 @@
       img.addEventListener('load', markLoaded, { once: true });
       img.addEventListener('error', markError);
     });
+    decorateTiles(root);
     root.querySelectorAll?.('.pf-thumb .pf-video-placeholder[data-video-poster-src]').forEach((slot) => {
       if (slot.dataset.videoPosterStarted) return;
       slot.dataset.videoPosterStarted = 'true';
@@ -1830,6 +1831,32 @@
       video.addEventListener('error', () => tile.classList.add('error'), { once: true });
     });
   }
+  // GP-262: tiles that appear (an upload, a restore, a filter showing more) grow in; the first render of a gallery
+  // does not animate. A tile whose upload just finished here shows a tick.
+  const seenTiles = new Set();
+  function decorateTiles(root){
+    const tiles = [...(root.querySelectorAll?.('.pf-thumb[data-photo-feed-id]') || [])];
+    if (!tiles.length) return;
+    const fresh = tiles.filter((tile) => !seenTiles.has(tile.dataset.photoFeedId));
+    const animate = fresh.length < tiles.length && !prefersReducedMotion();
+    tiles.forEach((tile) => seenTiles.add(tile.dataset.photoFeedId));
+    const now = Date.now();
+    tiles.forEach((tile) => {
+      const mediaId = cleanText(tile.dataset.photoFeedId.split('::').pop());
+      const done = justUploaded.get(mediaId);
+      if (done && now - done < 1600) { tile.classList.add('pf-just-done'); return; }
+      if (done) justUploaded.delete(mediaId);
+    });
+    if (animate) fresh.forEach((tile, index) => {
+      if (tile.classList.contains('pf-just-done')) return;
+      tile.style.animationDelay = `${Math.min(index, 8) * 24}ms`;
+      tile.classList.add('pf-enter');
+      tile.addEventListener('animationend', () => { tile.classList.remove('pf-enter'); tile.style.animationDelay = ''; }, { once:true });
+    });
+  }
+  function prefersReducedMotion(){ try { return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true; } catch (_) { return false; } }
+  // iOS paints :active (the pressed look) only when the page listens for touches.
+  document.addEventListener('touchstart', () => {}, { passive:true });
   function dragRangeIds(endId){
     const ids = filteredItems().map((item) => item.id);
     const a = ids.indexOf(state.dragStartId);
@@ -1946,6 +1973,9 @@
       .pf-offline-wait-chip{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.72);color:#fff;font-size:11px;box-shadow:0 2px 6px rgba(16,24,40,.25)}.pf-offline-wait-chip[hidden]{display:none}
       .pf-thumb{position:relative;aspect-ratio:1;border:2px solid transparent;border-radius:7px;overflow:hidden;background:#f2f4f7;padding:0;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;user-select:none;-webkit-user-drag:none}.pf-thumb::before{content:'';position:absolute;left:50%;top:50%;z-index:1;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:999px;border:3px solid rgba(148,163,184,.32);border-top-color:var(--primary,#d93025);animation:pfSpin .8s linear infinite}.pf-thumb.loaded::before,.pf-thumb.error::before,.pf-thumb.video-placeholder::before{display:none}.pf-thumb.error::after{content:'\\f03e';font-family:'Font Awesome 6 Free';font-weight:900;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#98a2b3;font-size:22px}.pf-thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s ease,transform .18s ease;user-select:none;-webkit-user-drag:none;pointer-events:none}.pf-thumb.loaded img{opacity:1}.pf-thumb:hover img{transform:scale(1.04)}.pf-video-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(110deg,#eef0f3 30%,#f8f9fb 50%,#eef0f3 70%) 0 0/250% 100%;color:#98a2b3;font-size:20px;animation:pfVideoShimmer 1.4s ease-in-out infinite}.pf-video-placeholder i{opacity:0;transition:opacity .18s ease}.pf-thumb.video-placeholder .pf-video-placeholder{animation:none;background:#eef0f3}.pf-thumb.video-placeholder .pf-video-placeholder i{opacity:1}@keyframes pfVideoShimmer{from{background-position:100% 0}to{background-position:-150% 0}}.pf-video-badge{position:absolute;right:8px;bottom:8px;z-index:2;width:30px;height:30px;border-radius:999px;background:rgba(15,23,42,.78);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 8px 16px rgba(15,23,42,.16);pointer-events:none}.pf-wrap.selection-mode .pf-thumb{transform:scale(.96)}.pf-wrap.selection-mode .pf-thumb:hover img{transform:scale(1)}.pf-thumb.selected{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.18)}.pf-thumb.selected img{transform:scale(.95)}.pf-select{position:absolute;top:7px;left:7px;z-index:3;width:24px;height:24px;border-radius:8px;border:1px solid rgba(255,255,255,.76);background:rgba(15,23,42,.56);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;cursor:pointer;backdrop-filter:blur(10px)}.pf-thumb:hover .pf-select,.pf-wrap.selection-mode .pf-select{opacity:1}.pf-select i{font-size:12px;opacity:0}.pf-thumb.selected .pf-select{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}.pf-thumb.selected .pf-select i{opacity:1}.pf-thumb-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 7px 7px;background:linear-gradient(transparent,rgba(0,0,0,.68));color:#fff;font-size:11px;text-align:left;opacity:0;transition:.16s ease}.pf-thumb:hover .pf-thumb-meta{opacity:1}@keyframes pfSpin{to{transform:rotate(360deg)}}
       .pf-thumb video{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s ease,transform .18s ease;user-select:none;-webkit-user-drag:none;pointer-events:none}.pf-thumb.loaded video{opacity:1}.pf-thumb:hover video{transform:scale(1.04)}.pf-wrap.selection-mode .pf-thumb:hover video{transform:scale(1)}.pf-thumb.selected video{transform:scale(.95)}.pf-thumb.uploading::after{content:'Uploading';position:absolute;left:8px;top:8px;z-index:3;border-radius:999px;background:rgba(15,23,42,.72);color:#fff;padding:5px 8px;font-size:10px;font-weight:1000}
+      .pf-thumb{-webkit-tap-highlight-color:transparent}.pf-thumb:active{transform:scale(.95)}.pf-wrap.selection-mode .pf-thumb:active{transform:scale(.92)}.pf-thumb.uploading img,.pf-thumb.uploading .pf-video-placeholder{filter:saturate(.7) brightness(.82)}.pf-thumb.uploading::after{animation:pfUploadPulse 1.3s ease-in-out infinite}@keyframes pfUploadPulse{50%{opacity:.55}}.pf-thumb.pf-enter{animation:pfTileIn .28s cubic-bezier(.2,.8,.2,1) both}@keyframes pfTileIn{from{opacity:0;transform:scale(.84)}}.pf-thumb.pf-leaving{animation:pfTileOut .19s ease forwards;pointer-events:none}@keyframes pfTileOut{to{opacity:0;transform:scale(.78)}}.pf-thumb.pf-pop .pf-select{animation:pfTickPop .28s cubic-bezier(.3,1.6,.5,1)}@keyframes pfTickPop{from{transform:scale(.55)}}.pf-thumb.pf-just-done::after{content:'\\f00c';font-family:'Font Awesome 6 Free';font-weight:900;position:absolute;left:50%;top:50%;z-index:4;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:999px;background:rgba(22,163,74,.92);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 6px 16px rgba(15,23,42,.2);pointer-events:none;animation:pfDoneTick 1.5s ease forwards}@keyframes pfDoneTick{0%{opacity:0;transform:scale(.5)}16%{opacity:1;transform:scale(1.1)}28%{transform:scale(1)}72%{opacity:1}100%{opacity:0;transform:scale(.92)}}
+      .pf-toolbar-action:active,.pf-upload:active,.pf-density button:active,.pf-seldock button:active,.pf-shown-menu button:active,.pf-action:active,.pf-search:active{transform:scale(.94)}.pf-wrap button{-webkit-tap-highlight-color:transparent}.pf-seldock .busy{pointer-events:none;opacity:.78}.pf-shown-menu.pf-closing{animation:pfMenuOut .17s ease forwards}@keyframes pfMenuOut{to{opacity:0;transform:translateY(-6px) scale(.98)}}.pf-wrap[data-mobile-grid=dense] .pf-shown-menu.pf-closing{animation:pfSheetOut .17s ease-in forwards}@keyframes pfSheetOut{to{transform:translateY(100%);box-shadow:0 0 0 100vmax rgba(15,23,42,0),0 -12px 40px rgba(16,24,40,0)}}.pf-scroll.pf-regrid .pf-thumb{animation:pfRegrid .22s ease}@keyframes pfRegrid{from{opacity:.25;transform:scale(.94)}}.pf-empty.pf-appear{animation:pfEmptyIn .26s cubic-bezier(.2,.8,.2,1) both}@keyframes pfEmptyIn{from{opacity:0;transform:translateY(8px)}}
+      @media(prefers-reduced-motion:reduce){.pf-thumb.pf-enter,.pf-thumb.pf-leaving,.pf-thumb.pf-pop .pf-select,.pf-thumb.uploading::after,.pf-scroll.pf-regrid .pf-thumb,.pf-empty.pf-appear,.pf-shown-menu.pf-closing,.pf-video-placeholder{animation:none!important}.pf-thumb.pf-just-done::after{display:none}.pf-thumb:active,.pf-wrap.selection-mode .pf-thumb:active{transform:none}}
       .pf-empty{margin:56px auto;max-width:420px;text-align:center;color:#667085}.pf-empty i{font-size:34px;color:#98a2b3;margin-bottom:12px}.pf-empty strong{display:block;color:#344054;margin-bottom:5px}
       .pf-sentinel{height:36px}.pf-feed-end{padding:24px 12px;text-align:center;color:#667085;font-size:12px}.pf-loading{padding:18px;text-align:center;color:#667085}
       .pf-user-modal{position:fixed;inset:0;z-index:2147483200;background:rgba(15,23,42,.42);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px}
@@ -2339,6 +2369,8 @@
   const videoPosterSent = new Set();
   const videoThumbMissing = new Set();   // media ids whose thumbnail the server does not have (yet)
   const videoUploadSources = new Map();  // upload placeholder id, then media id -> the uploading file's blob URL
+  const imageUploadSources = new Map();  // the same for photos: a just-uploaded photo keeps showing its file
+  const justUploaded = new Map();        // media id -> when its upload finished here (the tile's "done" tick)
   const videoPosterQueue = [];
   let videoPosterActive = 0;
   function videoPosterKey(item){ return cleanText(item?.photo?.media_id); }
@@ -2468,8 +2500,11 @@
   // The uploading file's blob URL stays with the uploaded video, so its frame is taken from the device.
   window.addEventListener('fm:project-media-upload-resolved', (event) => {
     const detail = event?.detail || {};
-    const local = videoUploadSources.get(cleanText(detail.placeholderId));
     const mediaId = cleanText(detail.mediaId || detail.photo?.media_id);
+    if (mediaId) justUploaded.set(mediaId, Date.now());
+    const image = imageUploadSources.get(cleanText(detail.placeholderId));
+    if (image && mediaId) { imageUploadSources.delete(cleanText(detail.placeholderId)); imageUploadSources.set(mediaId, image); }
+    const local = videoUploadSources.get(cleanText(detail.placeholderId));
     if (!local || !mediaId) return;
     videoUploadSources.delete(cleanText(detail.placeholderId));
     videoUploadSources.set(mediaId, local);
@@ -2520,6 +2555,11 @@
     const sizeAttr = sized ? ` data-thumb-media-id="${escapeHtml(mediaId)}" data-thumb-px="${thumbPx}"` : '';
     const src = chosen?.src || thumb;
     if (isVideo) return `${videoThumbHtml(item, { loading, alt, original })}<span class="pf-video-badge"><i class="fas fa-play"></i></span>`;
+    // GP-262: an uploading photo shows its own file, and keeps showing it once uploaded (no grey flash while the
+    // server's thumbnail loads).
+    if (item.photo?.uploading && /^blob:/.test(cleanText(item.photo.src))) imageUploadSources.set(cleanText(item.photo.id), cleanText(item.photo.src));
+    const uploadedHere = imageUploadSources.get(mediaId);
+    if (uploadedHere && !markupThumbnailRevisions.has(mediaId)) return `<img draggable="false" data-markup-thumbnail-media-id="${escapeHtml(mediaId)}" src="${escapeHtml(uploadedHere)}" alt="${alt}"${originalAttr}>`;
     return `<img ${loading} draggable="false"${mediaId ? ` data-markup-thumbnail-media-id="${escapeHtml(mediaId)}"` : ''}${sizeAttr} src="${escapeHtml(src)}" alt="${alt}"${originalAttr}>`;
   }
   // Library records carry their media id as `id` and no URL; project photo
@@ -4960,35 +5000,39 @@
     window.dispatchEvent(new CustomEvent('fm:photos:changed', { detail: { action, count: affectedPhotos, bytes: affectedBytes } }));
     return { count: affectedPhotos, bytes: affectedBytes };
   }
+  // Asks before a trash or a permanent delete (restore needs no question).
+  async function confirmPhotoMutation(action, count){
+    if (action === 'trash') return !!(await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_25d73fd9f0ab17",`Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`)(count,count === 1 ? '' : 's'), {
+      title: (globalThis.PlatformLanguage?.text("photos","m_f46cc145599314","Delete Media") ?? "Delete Media"), okLabel: 'Move to Trash', cancelLabel: 'Cancel', danger: true
+    }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_816965d2c9412c",`Move ${v0} media item${v1} to trash?`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash?`)(count,count === 1 ? '' : 's')))));
+    if (action === 'hard_delete') return !!(await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_9b90c1a8e966ac",`Permanently delete ${v0} media item${v1}? This cannot be undone.`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}? This cannot be undone.`)(count,count === 1 ? '' : 's'), {
+      title: (globalThis.PlatformLanguage?.text("photos","m_b46b81caf87da4","Empty Trash") ?? "Empty Trash"), okLabel: 'Delete Forever', cancelLabel: 'Cancel', danger: true
+    }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_f2c5d6c4baea41",`Permanently delete ${v0} media item${v1}?`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}?`)(count,count === 1 ? '' : 's')))));
+    return true;
+  }
+  function photoMutationToast(action, count){
+    const s = count === 1 ? '' : 's';
+    if (action === 'trash') showToast?.((globalThis.PlatformLanguage?.text("photos","m_e6ced0d83aa8e5","Moved to trash") ?? "Moved to trash"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_43d21e107c88ec",`${v0} media item${v1} moved.`,{v0,v1}) ?? `${v0} media item${v1} moved.`)(count,s), true);
+    if (action === 'restore') showToast?.((globalThis.PlatformLanguage?.text("photos","m_098dff4e70719e","Restored") ?? "Restored"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_32b7225187968f",`${v0} media item${v1} restored.`,{v0,v1}) ?? `${v0} media item${v1} restored.`)(count,s), true);
+    if (action === 'hard_delete') showToast?.((globalThis.PlatformLanguage?.text("photos","m_3f67e34639ad71","Deleted forever") ?? "Deleted forever"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_11aab462b7e7b1",`${v0} media item${v1} removed.`,{v0,v1}) ?? `${v0} media item${v1} removed.`)(count,s), true);
+  }
   async function trashItems(items = [], options = {}){
     if (!items.length) return { count: 0, bytes: 0 };
-    const ok = await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_25d73fd9f0ab17",`Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`)(items.length,items.length === 1 ? '' : 's'), {
-      title: (globalThis.PlatformLanguage?.text("photos","m_f46cc145599314","Delete Media") ?? "Delete Media"),
-      okLabel: 'Move to Trash',
-      cancelLabel: 'Cancel',
-      danger: true
-    }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_816965d2c9412c",`Move ${v0} media item${v1} to trash?`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash?`)(items.length,items.length === 1 ? '' : 's'))));
-    if (!ok) return { count: 0, bytes: 0 };
+    if (!(await confirmPhotoMutation('trash', items.length))) return { count: 0, bytes: 0 };
     const result = await mutatePhotoItems(items, 'trash', options);
-    showToast?.((globalThis.PlatformLanguage?.text("photos","m_e6ced0d83aa8e5","Moved to trash") ?? "Moved to trash"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_43d21e107c88ec",`${v0} media item${v1} moved.`,{v0,v1}) ?? `${v0} media item${v1} moved.`)(result.count,result.count === 1 ? '' : 's'), true);
+    photoMutationToast('trash', result.count);
     return result;
   }
   async function restoreItems(items = [], options = {}){
     const result = await mutatePhotoItems(items, 'restore', options);
-    showToast?.((globalThis.PlatformLanguage?.text("photos","m_098dff4e70719e","Restored") ?? "Restored"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_32b7225187968f",`${v0} media item${v1} restored.`,{v0,v1}) ?? `${v0} media item${v1} restored.`)(result.count,result.count === 1 ? '' : 's'), true);
+    photoMutationToast('restore', result.count);
     return result;
   }
   async function hardDeleteItems(items = [], options = {}){
     if (!items.length) return { count: 0, bytes: 0 };
-    const ok = await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_9b90c1a8e966ac",`Permanently delete ${v0} media item${v1}? This cannot be undone.`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}? This cannot be undone.`)(items.length,items.length === 1 ? '' : 's'), {
-      title: (globalThis.PlatformLanguage?.text("photos","m_b46b81caf87da4","Empty Trash") ?? "Empty Trash"),
-      okLabel: 'Delete Forever',
-      cancelLabel: 'Cancel',
-      danger: true
-    }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_f2c5d6c4baea41",`Permanently delete ${v0} media item${v1}?`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}?`)(items.length,items.length === 1 ? '' : 's'))));
-    if (!ok) return { count: 0, bytes: 0 };
+    if (!(await confirmPhotoMutation('hard_delete', items.length))) return { count: 0, bytes: 0 };
     const result = await mutatePhotoItems(items, 'hard_delete', options);
-    showToast?.((globalThis.PlatformLanguage?.text("photos","m_3f67e34639ad71","Deleted forever") ?? "Deleted forever"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_11aab462b7e7b1",`${v0} media item${v1} removed.`,{v0,v1}) ?? `${v0} media item${v1} removed.`)(result.count,result.count === 1 ? '' : 's'), true);
+    photoMutationToast('hard_delete', result.count);
     return result;
   }
   async function emptyTrash(){
@@ -5400,7 +5444,7 @@
       // downloadEnabled:false (a project's documents, most of which are not files) leaves Download out.
       const primary = options.downloadEnabled === false && !options.trashMode ? '' : options.trashMode
         ? `<button type="button" class="pf-seldock-primary" data-selection-restore><i class="fas fa-rotate-left"></i><span>${escapeHtml(T('pf_dock_restore', 'Restore'))}</span></button>`
-        : `<div class="pf-download-wrap"><button type="button" class="pf-seldock-primary" data-selection-download aria-haspopup="menu" aria-expanded="${local.downloadMenuOpen ? 'true' : 'false'}"><i class="fas fa-download"></i><span>${escapeHtml(T('pf_dock_download', 'Download'))}</span><i class="fas fa-chevron-up pf-seldock-caret"></i></button><div class="pf-download-menu${local.downloadMenuOpen ? ' visible' : ''}" data-selection-download-menu role="menu"><button type="button" role="menuitem" data-download-selected-plain>${escapeHtml(T('m_c94e82190b64cc', 'Without markup'))}</button><button type="button" role="menuitem" data-download-selected-markup>${escapeHtml(T('m_42e3382f311f77', 'With markup'))}</button></div></div>`;
+        : `<div class="pf-download-wrap"><button type="button" class="pf-seldock-primary${local.downloading ? ' busy' : ''}" data-selection-download aria-haspopup="menu" aria-expanded="${local.downloadMenuOpen ? 'true' : 'false'}"${local.downloading ? ' aria-busy="true"' : ''}><i class="fas ${local.downloading ? 'fa-circle-notch fa-spin' : 'fa-download'}"></i><span>${escapeHtml(T('pf_dock_download', 'Download'))}</span><i class="fas fa-chevron-up pf-seldock-caret"></i></button><div class="pf-download-menu${local.downloadMenuOpen ? ' visible' : ''}" data-selection-download-menu role="menu"><button type="button" role="menuitem" data-download-selected-plain>${escapeHtml(T('m_c94e82190b64cc', 'Without markup'))}</button><button type="button" role="menuitem" data-download-selected-markup>${escapeHtml(T('m_42e3382f311f77', 'With markup'))}</button></div></div>`;
       const destroy = options.trashMode
         ? `<button type="button" class="pf-seldock-icon danger" data-selection-hard-delete ${dockTip(T('pf_dock_delete_forever', 'Delete forever'))}><i class="fas fa-trash"></i></button>`
         : `<button type="button" class="pf-seldock-icon danger" data-selection-delete ${dockTip(T('pf_dock_delete', 'Delete'))}><i class="fas fa-trash"></i></button>`;
@@ -5431,8 +5475,19 @@
           const id = btn.dataset.selectionExtra || '';
           const items = selectedLocalItems();
           const action = (Array.isArray(options.selectionActions) ? options.selectionActions : []).find((entry) => cleanText(entry?.id) === id);
-          if (!items.length || typeof action?.onClick !== 'function') return;
-          await action.onClick(items, { clearSelection: clearLocalSelection, render: renderLocal });
+          if (!items.length || typeof action?.onClick !== 'function' || btn.classList.contains('busy')) return;
+          // GP-262: the button answers at once; the host's action (a pin, portal sharing) may wait on the server.
+          const icon = btn.querySelector('i');
+          const iconClass = icon?.className || '';
+          btn.classList.add('busy');
+          btn.setAttribute('aria-busy', 'true');
+          if (icon) icon.className = 'fas fa-circle-notch fa-spin';
+          try { await action.onClick(items, { clearSelection: clearLocalSelection, render: renderLocal }); }
+          finally {
+            btn.classList.remove('busy');
+            btn.removeAttribute('aria-busy');
+            if (icon?.isConnected) icon.className = iconClass;
+          }
         });
       });
     };
@@ -5555,6 +5610,7 @@
       const items = filtered().filter((item) => local.selected.has(item.id));
       if (!items.length) return;
       local.downloadMenuOpen = false;
+      local.downloading = true;
       renderBody();
       try {
         if (!window.FirstMateMarkup?.downloadPhotoZip) throw new Error('Photo download tools are not available.');
@@ -5562,6 +5618,9 @@
         showToast?.((globalThis.PlatformLanguage?.text("photos","m_de25a6a2b4b2ce","Media downloaded") ?? "Media downloaded"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_75fdc317b24fbd",`${v0} item${v1} prepared.`,{v0,v1}) ?? `${v0} item${v1} prepared.`)(items.length,items.length === 1 ? '' : 's'), true);
       } catch (error) {
         showToast?.((globalThis.PlatformLanguage?.text("photos","m_01bd3117125ba8","Download failed") ?? "Download failed"), error?.message || 'Could not download selected media.', false);
+      } finally {
+        local.downloading = false;
+        if (panel.isConnected) syncDock();
       }
     };
     const selectedLocalItems = () => filtered().filter((item) => local.selected.has(item.id));
@@ -5577,36 +5636,66 @@
       }
       clearLocalSelection();
     };
+    // GP-262: what the person did shows at once. The tiles shrink away and the rest slide into place while the
+    // change is saved; if the save fails they come back and a toast says so.
+    const animateTilesOut = (ids) => new Promise((resolve) => {
+      const tiles = ids.map((id) => panel.querySelector(`[data-photo-feed-id="${CSS.escape(id)}"]`)).filter(Boolean);
+      if (!tiles.length || reducedMotion()) { resolve(); return; }
+      tiles.forEach((tile) => tile.classList.add('pf-leaving'));
+      window.setTimeout(resolve, 190);
+    });
+    const flipRender = (render) => {
+      if (reducedMotion() || typeof Element.prototype.animate !== 'function') { render(); return; }
+      const before = new Map([...panel.querySelectorAll('[data-photo-feed-id]')].map((tile) => [tile.dataset.photoFeedId, tile.getBoundingClientRect()]));
+      render();
+      panel.querySelectorAll('[data-photo-feed-id]').forEach((tile) => {
+        const was = before.get(tile.dataset.photoFeedId);
+        if (!was) return;
+        const now = tile.getBoundingClientRect();
+        const dx = was.left - now.left, dy = was.top - now.top;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        tile.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      });
+    };
     const mutateLocal = async (action) => {
       const items = selectedLocalItems();
       if (!items.length) return;
+      if (!(await confirmPhotoMutation(action, items.length))) return;
       const mutationOptions = { onProjectPhotosChanged: options.onProjectPhotosChanged };
       const uploading = action === 'restore' ? new Set() : await uploadsWaiting(items.map((item) => offlineMediaId(item.photo)));
       const waiting = new Set(items.filter((item) => uploading.has(offlineMediaId(item.photo))).map((item) => item.id));
-      let result = null;
-      if (action === 'trash') result = await trashItems(items, mutationOptions);
-      if (action === 'restore') result = await restoreItems(items, mutationOptions);
-      if (action === 'hard_delete') result = await hardDeleteItems(items, mutationOptions);
-      // Nothing changed (the person chose Cancel): the gallery stays as it is.
-      if (result && !result.count) return;
-      refreshLocalAfterMutation(items, action, waiting);
-      renderLocal();
+      const before = local.items;
+      await animateTilesOut(items.map((item) => item.id));
+      flipRender(() => { refreshLocalAfterMutation(items, action, waiting); renderLocal(); });
+      try {
+        const result = await mutatePhotoItems(items, action, mutationOptions);
+        photoMutationToast(action, result.count);
+      } catch (error) {
+        console.warn('Photo change failed', error);
+        if (panel.isConnected) flipRender(() => { local.items = before; renderLocal(); });
+        showToast?.(T('pf_change_failed', 'Not saved'), error?.message || T('pf_change_failed_body', 'The change could not be saved. Your media is back where it was.'), false);
+      }
     };
     const openLocalViewerAt = (index, routeOptions = {}) => {
       const items = filtered();
       const safeIndex = Math.max(0, Math.min(Number(index || 0), Math.max(0, items.length - 1)));
       const item = items[safeIndex];
       if (!item) return null;
+      // GP-262: the tapped tile and the picture it already shows, so the viewer can open from it at once.
+      const origin = routeOptions.origin || null;
+      const shown = origin?.querySelector?.('img');
+      const thumb = shown && shown.complete && shown.naturalWidth > 0 ? (shown.currentSrc || shown.src) : '';
       if (typeof options.onOpenItem === 'function') {
-        const viewer = options.onOpenItem({ items, index:safeIndex, item, project:item.project || scopedProject, fromRoute:routeOptions.fromRoute === true });
+        const viewer = options.onOpenItem({ items, index:safeIndex, item, project:item.project || scopedProject, fromRoute:routeOptions.fromRoute === true, origin, thumb });
         if (viewer && typeof options.onViewerOpen === 'function') options.onViewerOpen(viewer);
         return viewer;
       }
       const routeScope = cleanText(options.routeScope);
       if (routeScope && !routeOptions.fromRoute) updatePhotoRoute({ photo: item.photo, project: item.project || scopedProject }, routeScope);
       const viewer = window.FirstMateMarkup?.openPhotoViewer?.({
-        photos: items.map((entry) => ({ ...entry.photo, __project: entry.project })),
+        photos: items.map((entry, entryIndex) => ({ ...entry.photo, __project: entry.project, ...(entryIndex === safeIndex && thumb ? { __thumb: thumb } : {}) })),
         index: safeIndex,
+        ...(origin ? { origin } : {}),
         project: item.project || scopedProject,
         actions: Array.isArray(options.viewerActions) ? options.viewerActions : [],
         indicators: Array.isArray(options.viewerIndicators) ? options.viewerIndicators : [],
@@ -5666,7 +5755,15 @@
       local.routeRestoreKey = key;
       window.setTimeout(() => openLocalViewerAt(index, { fromRoute: true }), 0);
     };
+    // The tick on the tile just selected or cleared springs (the others are redrawn as they were).
+    const popTile = (id) => {
+      if (reducedMotion()) return;
+      panel.querySelector(`[data-photo-feed-id="${CSS.escape(id)}"]`)?.classList.add('pf-pop');
+    };
     const bindBody = () => {
+      const empty = panel.querySelector('.pf-empty');
+      if (empty && !local.emptyShown && !reducedMotion()) empty.classList.add('pf-appear');
+      local.emptyShown = !!empty;
       panel.querySelectorAll('[data-photo-select]').forEach((box) => box.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -5676,6 +5773,7 @@
         }
         toggle(box.dataset.photoSelect, event);
         renderLocal();
+        popTile(box.dataset.photoSelect);
       }));
       panel.querySelectorAll('[data-photo-feed-id]').forEach((btn) => {
         btn.addEventListener('pointerdown', (event) => {
@@ -5693,6 +5791,7 @@
               if (!local.selected.has(id)) toggle(id, {});
               navigator.vibrate?.(12);
               renderLocal();
+              popTile(id);
             }, 450);
             btn.addEventListener('pointermove', moved);
             btn.addEventListener('pointerup', cancel);
@@ -5723,21 +5822,17 @@
             event.preventDefault();
             return;
           }
-          if (local.selectionMode) {
+          if (local.selectionMode || options.trashMode) {
             event.preventDefault();
-            toggle(btn.dataset.photoFeedId, event);
+            const id = btn.dataset.photoFeedId;
+            toggle(id, event);
             renderLocal();
-            return;
-          }
-          if (options.trashMode) {
-            event.preventDefault();
-            toggle(btn.dataset.photoFeedId, event);
-            renderLocal();
+            popTile(id);
             return;
           }
           const items = filtered();
           const index = Math.max(0, items.findIndex((item) => item.id === btn.dataset.photoFeedId));
-          openLocalViewerAt(index);
+          openLocalViewerAt(index, { origin: btn });
         });
       });
       panel.querySelectorAll('[data-photo-project-open]').forEach((btn) => btn.addEventListener('click', (event) => {
@@ -5872,18 +5967,25 @@
         local.density = btn.dataset.density || 'comfortable';
         if (typeof options.onDensityChange === 'function') options.onDensityChange(local.density);
         renderLocal();
+        if (!reducedMotion()) panel.querySelector('[data-feed-scroll]')?.classList.add('pf-regrid');
       }));
       panel.querySelector('[data-photo-feed-upload]')?.addEventListener('click', () => {
         if (typeof options.onUpload === 'function') options.onUpload();
       });
+      // GP-262: the tag menu (a bottom sheet on a phone) slides away before it is removed.
+      const closeTagMenu = () => {
+        const menu = panel.querySelector('[data-local-tag-menu]');
+        if (!menu || reducedMotion()) { local.tagMenuOpen = false; renderLocal(); return; }
+        if (menu.classList.contains('pf-closing')) return;
+        menu.classList.add('pf-closing');
+        window.setTimeout(() => { local.tagMenuOpen = false; if (panel.isConnected) renderLocal(); }, 170);
+      };
       panel.querySelector('[data-local-tags]')?.addEventListener('click', () => {
-        local.tagMenuOpen = !local.tagMenuOpen;
+        if (local.tagMenuOpen) { closeTagMenu(); return; }
+        local.tagMenuOpen = true;
         renderLocal();
       });
-      panel.querySelector('[data-local-tags-close]')?.addEventListener('click', () => {
-        local.tagMenuOpen = false;
-        renderLocal();
-      });
+      panel.querySelector('[data-local-tags-close]')?.addEventListener('click', closeTagMenu);
       // On a phone the tag filter is a bottom sheet: tapping outside it closes it.
       if (local.tagMenuOpen && options.mobileGrid === 'dense' && window.matchMedia?.('(max-width:760px)')?.matches) {
         const sheet = panel.querySelector('[data-local-tag-menu]'), trigger = panel.querySelector('[data-local-tags]');
@@ -5892,8 +5994,7 @@
           if (sheet.contains(event.target) || trigger?.contains(event.target)) return;
           event.preventDefault(); event.stopPropagation();
           document.removeEventListener('pointerdown', outside, true);
-          local.tagMenuOpen = false;
-          renderLocal();
+          closeTagMenu();
         };
         document.addEventListener('pointerdown', outside, true);
       }
