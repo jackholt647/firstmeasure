@@ -1285,7 +1285,7 @@
       upload: async (file, entry) => {
         const placeholder = entry ? state.cameraPlaceholders.get(entry.id) : null;
         try {
-          const [photo] = await addPhotoFiles([file], { rethrow: true, placeholders: placeholder ? [placeholder] : [] });
+          const [photo] = await addPhotoFiles([file], { rethrow: true, placeholders: placeholder ? [placeholder] : [], mediaMetadata: { capture: 'camera', ...(entry?.kind ? { capture_mode: entry.kind } : {}) } });
           if (!photo) throw new Error(globalThis.PlatformLanguage?.text("photos","camera_not_uploaded","This photo was not uploaded.") ?? "This photo was not uploaded.");
           return photo;
         } catch (error) {
@@ -1790,7 +1790,8 @@
           const persistedPhotos = projectPhotosList().filter((entry) => !entry?.uploading).map(serializablePhoto);
           const result = await upload.call(library, orgId, projectId, { ...(activeProject() || uploadProject), photos: persistedPhotos }, file, {
             thumbnails: true,
-            compression: isVideoMedia({ mime_type: file.type }) ? undefined : { quality: 0.88, max_width: 2400, max_height: 2400 }
+            compression: isVideoMedia({ mime_type: file.type }) ? undefined : { quality: 0.88, max_width: 2400, max_height: 2400 },
+            ...(options.mediaMetadata ? { mediaMetadata: options.mediaMetadata } : {})
           });
           const photo = result?.photo;
           if (photo) {
@@ -1815,7 +1816,9 @@
             added.push(normalizedPhoto);
             window.trackRequestActivity?.({
               type: 'photo_uploaded',
-              summary: `${projectMediaKind(normalizedPhoto, file) === 'video' ? 'Uploaded a video' : 'Uploaded a photo'}`,
+              summary: options.mediaMetadata?.capture === 'camera'
+                ? (projectMediaKind(normalizedPhoto, file) === 'video' ? 'Recorded a video' : 'Took a photo')
+                : `${projectMediaKind(normalizedPhoto, file) === 'video' ? 'Uploaded a video' : 'Uploaded a photo'}`,
               target: {
                 media_id: normalizedPhoto.media_id || normalizedPhoto.id || photo.media_id || photo.id || '',
                 media_type: projectMediaKind(normalizedPhoto, file)
@@ -2093,6 +2096,7 @@
   };
   window.addEventListener('fm:project-note-media-uploaded', projectMediaUploaded);
   window.addEventListener('fm:project-photos-uploaded', projectMediaUploaded);
+  window.addEventListener('fm:media-photo-edited', projectMediaUploaded);
 
   Portal.modules = Portal.modules || {};
   Portal.modules.projectPhotosTab = api;

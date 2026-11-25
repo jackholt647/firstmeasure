@@ -1696,6 +1696,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.more.innerHTML = `
         <div class="fm-markup-more-handle" data-markup-more-handle><span></span></div>
         <div class="fm-markup-more-body">
+          ${typeof this.options.onPhotoEdit === 'function' ? `<section class="fm-markup-more-section" data-markup-photo-edit><h4>${escapeHtml(markupText('m_edit_photo', 'Photo'))}</h4><div class="fm-markup-more-grid">
+            <button type="button" class="fm-markup-more-tool" data-markup-photo-edit-tool="crop"><i class="fas fa-crop-simple"></i><span>${escapeHtml(markupText('m_edit_crop', 'Crop'))}</span></button>
+            <button type="button" class="fm-markup-more-tool" data-markup-photo-edit-tool="rotate"><i class="fas fa-rotate-right"></i><span>${escapeHtml(markupText('m_edit_rotate', 'Rotate'))}</span></button>
+            <button type="button" class="fm-markup-more-tool" data-markup-photo-edit-tool="adjust"><i class="fas fa-sliders"></i><span>${escapeHtml(markupText('m_edit_adjust', 'Adjust'))}</span></button>
+          </div></section>` : ''}
           <div class="fm-markup-more-grid">
             ${tool('ellipse', 'far fa-circle', 'm_markup_circle', 'Circle')}
             ${tool('rect', 'far fa-square', 'm_markup_rectangle', 'Rectangle')}
@@ -1719,6 +1724,10 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         this.setMore(false);
       }));
       this.more.querySelector('[data-markup-timestamp]')?.addEventListener('click', () => { this.setMore(false); this.stampTimestamp(); });
+      this.more.querySelectorAll('[data-markup-photo-edit-tool]').forEach((button) => button.addEventListener('click', () => {
+        this.setMore(false);
+        this.options.onPhotoEdit?.(button.dataset.markupPhotoEditTool);
+      }));
       this.more.querySelector('[data-markup-clear]')?.addEventListener('click', () => { this.setMore(false); this.clearAll(); });
       this.more.querySelectorAll('[data-markup-sticker]').forEach((button) => button.addEventListener('click', () => {
         this.setMore(false);
@@ -2514,6 +2523,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.onTagsChange = options.onTagsChange;
       this.onVideoEdit = options.onVideoEdit;
       this.onVideoSaved = options.onVideoSaved;
+      this.onPhotoEdited = options.onPhotoEdited;
       this.onRename = options.onRename;
       this.canDelete = options.canDelete;
       this.actions = Array.isArray(options.actions) ? options.actions : [];
@@ -2694,6 +2704,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       window.removeEventListener('mouseup', this.boundOutsideUp, true);
       window.removeEventListener('pointerdown', this.boundMenuOutside, true);
       window.removeEventListener('fm:project-notes:refreshed', this.boundCommentsRefreshed);
+      document.removeEventListener('visibilitychange', this.boundMarkupFlush);
+      window.removeEventListener('pagehide', this.boundMarkupFlush);
       if (typeof this.onClose === 'function') this.onClose();
     }
     scheduleMarkupSave(photo = {}, items = []){
@@ -2836,6 +2848,55 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         fileName: photo.file_name || photo.fileName || photo.label || photo.name || 'video',
         onSave: (file, meta) => this.saveEditedVideo(file, meta)
       });
+    }
+    // GP-259: crop, rotate and adjust the photo on screen (the markup More sheet). The original stays; the edited copy is
+    // saved beside it, with the photo's markup moved onto it, and shown in its place.
+    editPhoto(tool = 'crop'){
+      const photo = this.current();
+      if (!photo || isVideoMedia(photo) || mediaKind(photo) !== 'image') return;
+      this.flushMarkupSave();
+      const shown = this.el?.querySelector?.('[data-photo-img]');
+      const previewSrc = cleanText(shown?.currentSrc || shown?.src) || photoUrl(photo, 'original');
+      openPhotoEditor({
+        tool,
+        src: photoUrl(photo, 'original') || previewSrc,
+        previewSrc,
+        fileName: photo.file_name || photo.fileName || photo.label || 'photo',
+        items: this.markup?.cloneItems ? this.markup.cloneItems() : [],
+        onSave: (file, edits, items) => this.saveEditedPhoto(file, edits, items)
+      });
+    }
+    async saveEditedPhoto(file, edits = {}, items = []){
+      const photo = this.current();
+      const project = this.currentProject();
+      if (typeof this.onPhotoEdited === 'function') return this.onPhotoEdited({ file, edits, items, photo, project, viewer: this });
+      const oid = orgId();
+      const api = root.PlatformAPI;
+      try {
+        if (!oid || !api) throw new Error('Saving edited photos is not available here.');
+        const projectId = this.currentProjectId(project);
+        const mediaMetadata = { edited_from_media_id: cleanText(photo.media_id), photo_edits: edits, ...(photo.metadata?.capture ? { capture: photo.metadata.capture } : {}) };
+        let saved = null;
+        if (projectId && api.projectMedia?.uploadMedia) {
+          const result = await api.projectMedia.uploadMedia(oid, projectId, project, file, { source: 'photo_editor_save', label: file.name, thumbnails: true, mediaMetadata });
+          saved = result?.photo || null;
+        } else if (api.media?.upload) {
+          const upload = await api.media.upload(oid, file, { thumbnails: true, metadata: { media_type: 'image', mime_type: file.type, source: 'photo_editor_save', ...mediaMetadata } });
+          saved = { ...(api.media.referenceFromUpload?.(upload) || {}), media_type: 'image', mime_type: file.type, label: file.name };
+        }
+        if (!saved) throw new Error('Could not save the edited photo.');
+        if (photo.__project && typeof photo.__project === 'object') saved.__project = photo.__project;
+        const mediaId = cleanText(saved.media_id || saved.id);
+        if (items.length && mediaId) await saveMarkup(oid, mediaId, items).catch(() => null);
+        this.photos.splice(this.index + 1, 0, saved);
+        root.dispatchEvent(new CustomEvent('fm:media-photo-edited', { detail: { projectId, mediaId, sourceMediaId: cleanText(photo.media_id), photo: saved } }));
+        root.Portal?.ui?.showToast?.(markupText('m_edit_saved', 'Photo saved'), markupText('m_edit_saved_text', 'The edited photo is next to the original.'), true);
+        if (!this.closed) await this.show(this.index + 1);
+        return saved;
+      } catch (error) {
+        root.Portal?.ui?.showToast?.(markupText('m_edit_failed', 'Photo not saved'), error?.message || '', false);
+        throw error;
+      }
     }
     async saveEditedVideo(file, meta = {}){
       const photo = this.current();
@@ -3691,12 +3752,17 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       window.addEventListener('mouseup', this.boundOutsideUp, true);
       window.addEventListener('pointerdown', this.boundMenuOutside, true);
       window.addEventListener('fm:project-notes:refreshed', this.boundCommentsRefreshed);
+      // GP-259: markup saves as it is drawn; leaving the app (or the page) sends whatever is still waiting at once.
+      this.boundMarkupFlush = (event) => { if (event?.type === 'pagehide' || document.visibilityState !== 'visible') this.flushMarkupSave(); };
+      document.addEventListener('visibilitychange', this.boundMarkupFlush);
+      window.addEventListener('pagehide', this.boundMarkupFlush);
       this.markup = new PhotoMarkup(this.el.querySelector('[data-photo-stage]'), {
         dock: { position: 'dock-bottom-right', expand: 'expand-left' },
         size: 1.5,
         moreHost: this.el.querySelector('.fm-photo-modal-shell'),
         timestamp: () => formatDateTime(uploader(this.current()).at),
         onMoreOpen: (extra) => this.renderMarkupMoreExtra(extra),
+        onPhotoEdit: (tool) => this.editPhoto(tool),
         onChange: (items) => {
           const photo = this.current();
           this.scheduleMarkupSave(photo, items);
@@ -4347,6 +4413,342 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
   // and More sheet. Fills `host`; the photo fits inside, shown blurred from `placeholder` until `src` has loaded.
   // Done hands the items to onDone (the format saveMarkup takes) and Cancel calls onCancel; the caller saves and
   // removes it (destroy()).
+  // ---------------------------------------------------------------- photo editor (GP-259)
+  // Crop, rotate a quarter turn at a time, and adjust brightness, contrast, saturation and warmth with live sliders.
+  // Opened from the phone markup's More sheet; Save bakes the edits into a new JPEG (the original stays) and hands it
+  // to options.onSave(file, edits, items) with the photo's markup moved onto the edited picture.
+  const PHOTO_ADJUSTMENTS = [
+    ['brightness', 'fas fa-sun', 'm_edit_brightness', 'Brightness'],
+    ['contrast', 'fas fa-circle-half-stroke', 'm_edit_contrast', 'Contrast'],
+    ['saturation', 'fas fa-droplet', 'm_edit_saturation', 'Saturation'],
+    ['warmth', 'fas fa-temperature-half', 'm_edit_warmth', 'Warmth']
+  ];
+  const PHOTO_CROP_RATIOS = [['free', 0, 'm_edit_crop_free', 'Free'], ['square', 1, 'm_edit_crop_square', 'Square'], ['4:3', 4 / 3, '', '4:3'], ['3:4', 3 / 4, '', '3:4'], ['16:9', 16 / 9, '', '16:9']];
+  /** The colour adjustments on raw RGBA pixels, the same for the live preview and the saved photo. Values -100..100. */
+  function adjustPhotoPixels(data, adjust = {}){
+    const b = (Number(adjust.brightness) || 0) / 100, c = (Number(adjust.contrast) || 0) / 100;
+    const s = (Number(adjust.saturation) || 0) / 100, w = (Number(adjust.warmth) || 0) / 100;
+    if (!b && !c && !s && !w) return data;
+    const factor = c >= 0 ? 1 + c * 1.4 : 1 + c * 0.85;
+    const lut = new Uint8ClampedArray(256);
+    for (let i = 0; i < 256; i += 1) lut[i] = ((i + b * 90) - 128) * factor + 128;
+    const sat = 1 + s, warmR = w * 26, warmB = -w * 26;
+    for (let i = 0; i < data.length; i += 4) {
+      let r = lut[data[i]], g = lut[data[i + 1]], bl = lut[data[i + 2]];
+      if (sat !== 1) { const gray = 0.299 * r + 0.587 * g + 0.114 * bl; r = gray + (r - gray) * sat; g = gray + (g - gray) * sat; bl = gray + (bl - gray) * sat; }
+      data[i] = r + warmR; data[i + 1] = g; data[i + 2] = bl + warmB;
+    }
+    return data;
+  }
+  /** Markup items moved onto the edited photo: turned `turns` quarter turns clockwise, then cut to `crop` (0..1). */
+  function transformMarkupItems(items = [], turns = 0, crop = { x: 0, y: 0, w: 1, h: 1 }, aspect = 1){
+    const q = ((Number(turns) || 0) % 4 + 4) % 4;
+    const turn = (x, y) => { let px = x, py = y; for (let i = 0; i < q; i += 1) { const nx = 1 - py; py = px; px = nx; } return [px, py]; };
+    const map = (x, y) => { const [rx, ry] = turn(Number(x) || 0, Number(y) || 0); return [(rx - crop.x) / crop.w, (ry - crop.y) / crop.h]; };
+    const inside = (xs, ys) => Math.max(...xs) > 0 && Math.min(...xs) < 1 && Math.max(...ys) > 0 && Math.min(...ys) < 1;
+    const out = [];
+    for (const source of Array.isArray(items) ? items : []) {
+      const item = JSON.parse(JSON.stringify(source || {}));
+      const xs = [], ys = [];
+      if (Array.isArray(item.points)) item.points = item.points.map((point) => { const [x, y] = map(point.x, point.y); xs.push(x); ys.push(y); return { ...point, x, y }; });
+      if (item.x1 != null && item.y1 != null && item.x2 != null && item.y2 != null) {
+        const [x1, y1] = map(item.x1, item.y1), [x2, y2] = map(item.x2, item.y2);
+        Object.assign(item, { x1, y1, x2, y2 }); xs.push(x1, x2); ys.push(y1, y2);
+      }
+      if (item.x != null && item.y != null && item.width != null && item.height != null) {
+        const [ax, ay] = map(item.x, item.y), [bx, by] = map(Number(item.x) + Number(item.width), Number(item.y) + Number(item.height));
+        const left = Math.min(ax, bx), top = Math.min(ay, by);
+        // A box keeps its own shape on screen (text stays upright); only where it sits moves. `aspect` is the
+        // original photo's width over its height, for the box's size in the turned picture's units.
+        const ratio = Number(aspect) > 0 ? Number(aspect) : 1;
+        const width = (q % 2 ? Number(item.width) * ratio : Number(item.width)) / crop.w;
+        const height = (q % 2 ? Number(item.height) / ratio : Number(item.height)) / crop.h;
+        const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+        Object.assign(item, { x: cx - width / 2, y: cy - height / 2, width, height });
+        delete item.naturalWidth; delete item.naturalHeight;
+        xs.push(left, Math.max(ax, bx)); ys.push(top, Math.max(ay, by));
+      }
+      if (xs.length && !inside(xs, ys)) continue;
+      out.push(item);
+    }
+    return out;
+  }
+  function loadPhotoImage(src){
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('The photo could not be loaded for editing.'));
+      img.src = src;
+    });
+  }
+  function photoEditorStyles(doc = document){
+    if (doc.getElementById('fm-photo-editor-style')) return;
+    const style = doc.createElement('style');
+    style.id = 'fm-photo-editor-style';
+    style.textContent = `
+.fm-pe{position:fixed;inset:0;z-index:2147483400;display:flex;flex-direction:column;background:#000;color:#fff;font-family:inherit;animation:fmPeIn .2s ease-out;-webkit-tap-highlight-color:transparent}
+.fm-pe.leaving{animation:fmPeOut .16s ease-in forwards}
+.fm-pe *{box-sizing:border-box}
+.fm-pe-bar{flex:none;display:flex;align-items:center;gap:10px;padding:calc(var(--fm-window-safe-top,env(safe-area-inset-top,0px)) + 8px) 12px 8px}
+.fm-pe-bar strong{flex:1;text-align:center;font-size:16px}
+.fm-pe-bar button{height:38px;padding:0 16px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:transform .12s ease,opacity .2s ease}
+.fm-pe-bar button:active{transform:scale(.94)}
+.fm-pe-bar [data-pe-save]{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+.fm-pe-bar button:disabled{opacity:.5}
+.fm-pe-stage{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:18px;touch-action:none;overflow:hidden}
+.fm-pe-box{position:relative;line-height:0;transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+.fm-pe-box.turning{transform:rotate(90deg) scale(.86)}
+.fm-pe-box.turning-back{transform:rotate(-90deg) scale(.86)}
+.fm-pe-box canvas{display:block;max-width:100%;max-height:100%}
+.fm-pe-crop{position:absolute;inset:0;pointer-events:none}
+.fm-pe-frame{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:auto;touch-action:none;cursor:move}
+.fm-pe-frame::before,.fm-pe-frame::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.3% - .5px),rgba(255,255,255,.45) calc(33.3% - .5px),rgba(255,255,255,.45) calc(33.3% + .5px),transparent calc(33.3% + .5px),transparent calc(66.6% - .5px),rgba(255,255,255,.45) calc(66.6% - .5px),rgba(255,255,255,.45) calc(66.6% + .5px),transparent calc(66.6% + .5px));opacity:0;transition:opacity .2s ease}
+.fm-pe-frame::after{background:linear-gradient(transparent calc(33.3% - .5px),rgba(255,255,255,.45) calc(33.3% - .5px),rgba(255,255,255,.45) calc(33.3% + .5px),transparent calc(33.3% + .5px),transparent calc(66.6% - .5px),rgba(255,255,255,.45) calc(66.6% - .5px),rgba(255,255,255,.45) calc(66.6% + .5px),transparent calc(66.6% + .5px))}
+.fm-pe[data-tool=crop] .fm-pe-frame::before,.fm-pe[data-tool=crop] .fm-pe-frame::after{opacity:1}
+.fm-pe:not([data-tool=crop]) .fm-pe-frame{pointer-events:none}
+.fm-pe-handle{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:auto;touch-action:none}
+.fm-pe-handle::before{content:'';position:absolute;left:9px;top:9px;width:16px;height:16px;border:4px solid #fff;border-radius:2px}
+.fm-pe-handle[data-pe-handle=tl]{left:0;top:0}.fm-pe-handle[data-pe-handle=tl]::before{border-right:0;border-bottom:0}
+.fm-pe-handle[data-pe-handle=tr]{left:100%;top:0}.fm-pe-handle[data-pe-handle=tr]::before{border-left:0;border-bottom:0}
+.fm-pe-handle[data-pe-handle=bl]{left:0;top:100%}.fm-pe-handle[data-pe-handle=bl]::before{border-right:0;border-top:0}
+.fm-pe-handle[data-pe-handle=br]{left:100%;top:100%}.fm-pe-handle[data-pe-handle=br]::before{border-left:0;border-top:0}
+.fm-pe:not([data-tool=crop]) .fm-pe-handle{display:none}
+.fm-pe-loader{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:fmPeSpin .8s linear infinite}
+.fm-pe-loader[hidden]{display:none}
+.fm-pe-panel{flex:none;min-height:96px;padding:6px 14px 4px;display:none;animation:fmPeUp .22s cubic-bezier(.2,.8,.2,1)}
+.fm-pe[data-tool=crop] [data-pe-panel=crop],.fm-pe[data-tool=rotate] [data-pe-panel=rotate],.fm-pe[data-tool=adjust] [data-pe-panel=adjust]{display:block}
+.fm-pe-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.fm-pe-chips::-webkit-scrollbar{display:none}
+.fm-pe-chip{flex:none;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:transparent;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .16s ease,color .16s ease,transform .12s ease}
+.fm-pe-chip:active{transform:scale(.94)}
+.fm-pe-chip[aria-pressed=true]{background:#fff;color:#101828;border-color:#fff}
+.fm-pe-chip small{font-size:11px;opacity:.7;font-variant-numeric:tabular-nums}
+.fm-pe-rotate{display:flex;justify-content:center;gap:14px;padding:6px 0}
+.fm-pe-rotate button{display:flex;flex-direction:column;align-items:center;gap:6px;width:96px;padding:10px 0;border:0;border-radius:16px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:transform .12s ease}
+.fm-pe-rotate button i{font-size:20px}
+.fm-pe-rotate button:active{transform:scale(.92)}
+.fm-pe-slider{display:flex;align-items:center;gap:12px;padding:6px 2px}
+.fm-pe-slider input{flex:1;accent-color:#fff;height:28px}
+.fm-pe-slider output{width:42px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.8)}
+.fm-pe-reset{border:0;background:none;color:rgba(255,255,255,.75);font:inherit;font-size:13px;font-weight:600;padding:6px;cursor:pointer}
+.fm-pe-tabs{flex:none;display:flex;justify-content:space-around;padding:6px 8px calc(var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)) + 8px);border-top:1px solid rgba(255,255,255,.08)}
+.fm-pe-tabs button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 0;border:0;border-radius:14px;background:none;color:rgba(255,255,255,.65);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:color .16s ease,background .16s ease}
+.fm-pe-tabs button i{font-size:18px}
+.fm-pe-tabs button[aria-selected=true]{color:#fff;background:rgba(255,255,255,.12)}
+@keyframes fmPeIn{from{opacity:0}}@keyframes fmPeOut{to{opacity:0}}@keyframes fmPeUp{from{opacity:0;transform:translateY(8px)}}@keyframes fmPeSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.fm-pe,.fm-pe-panel,.fm-pe-box{animation:none;transition:none}}
+`;
+    doc.head.append(style);
+  }
+  /**
+   * openPhotoEditor({ src, previewSrc, tool: 'crop'|'rotate'|'adjust', items, onSave(file, edits, items), onClose(saved) })
+   * shows at once on the photo already on screen (previewSrc) and loads the full photo (src) for saving.
+   */
+  function openPhotoEditor(options = {}){
+    const doc = document;
+    photoEditorStyles(doc);
+    const el = doc.createElement('div');
+    el.className = 'fm-pe';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', markupText('m_edit_title', 'Edit photo'));
+    const tab = (key, icon, textKey, fallback) => `<button type="button" role="tab" data-pe-tab="${key}"><i class="${icon}" aria-hidden="true"></i><span>${escapeHtml(markupText(textKey, fallback))}</span></button>`;
+    el.innerHTML = `
+      <header class="fm-pe-bar"><button type="button" data-pe-cancel>${escapeHtml(markupText('m_edit_cancel', 'Cancel'))}</button><strong>${escapeHtml(markupText('m_edit_title', 'Edit photo'))}</strong><button type="button" data-pe-save>${escapeHtml(markupText('m_edit_save', 'Save'))}</button></header>
+      <div class="fm-pe-stage"><div class="fm-pe-box"><canvas></canvas><div class="fm-pe-crop"><div class="fm-pe-frame" data-pe-frame>${['tl', 'tr', 'bl', 'br'].map((h) => `<span class="fm-pe-handle" data-pe-handle="${h}"></span>`).join('')}</div></div></div><span class="fm-pe-loader" hidden></span></div>
+      <div class="fm-pe-panel" data-pe-panel="crop"><div class="fm-pe-chips">${PHOTO_CROP_RATIOS.map(([key, , textKey, fallback]) => `<button type="button" class="fm-pe-chip" data-pe-ratio="${key}" aria-pressed="${key === 'free'}">${escapeHtml(textKey ? markupText(textKey, fallback) : fallback)}</button>`).join('')}<button type="button" class="fm-pe-reset" data-pe-crop-reset>${escapeHtml(markupText('m_edit_reset', 'Reset'))}</button></div></div>
+      <div class="fm-pe-panel" data-pe-panel="rotate"><div class="fm-pe-rotate"><button type="button" data-pe-rotate="-1"><i class="fas fa-rotate-left" aria-hidden="true"></i>${escapeHtml(markupText('m_edit_rotate_left', 'Rotate left'))}</button><button type="button" data-pe-rotate="1"><i class="fas fa-rotate-right" aria-hidden="true"></i>${escapeHtml(markupText('m_edit_rotate_right', 'Rotate right'))}</button></div></div>
+      <div class="fm-pe-panel" data-pe-panel="adjust"><div class="fm-pe-chips">${PHOTO_ADJUSTMENTS.map(([key, icon, textKey, fallback]) => `<button type="button" class="fm-pe-chip" data-pe-adjust="${key}" aria-pressed="false"><i class="${icon}" aria-hidden="true"></i>${escapeHtml(markupText(textKey, fallback))} <small data-pe-value="${key}">0</small></button>`).join('')}<button type="button" class="fm-pe-reset" data-pe-adjust-reset>${escapeHtml(markupText('m_edit_reset', 'Reset'))}</button></div><label class="fm-pe-slider"><input type="range" min="-100" max="100" step="1" value="0" data-pe-range aria-label="${escapeHtml(markupText('m_edit_amount', 'Amount'))}"><output data-pe-output>0</output></label></div>
+      <nav class="fm-pe-tabs" role="tablist">${tab('crop', 'fas fa-crop-simple', 'm_edit_crop', 'Crop')}${tab('rotate', 'fas fa-rotate-right', 'm_edit_rotate', 'Rotate')}${tab('adjust', 'fas fa-sliders', 'm_edit_adjust', 'Adjust')}</nav>`;
+    doc.body.append(el);
+    const $ = (sel) => el.querySelector(sel);
+    const canvas = $('canvas'), box = $('.fm-pe-box'), stage = $('.fm-pe-stage'), frame = $('[data-pe-frame]'), range = $('[data-pe-range]');
+    const state = { turns: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, ratio: 0, adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0 }, active: 'brightness', base: null, img: null, closed: false, frameRequest: 0 };
+    let previewImage = null;
+    const turned = () => state.turns % 2 === 1;
+    const natural = () => ({ w: previewImage?.naturalWidth || 4, h: previewImage?.naturalHeight || 3 });
+    const rotatedSize = () => { const n = natural(); return turned() ? { w: n.h, h: n.w } : n; };
+    // The picture as it is turned, at the size it shows, kept so a slider only repaints colours.
+    function drawBase(){
+      if (!previewImage) return;
+      const rs = rotatedSize(), rect = stage.getBoundingClientRect();
+      const fit = Math.min((rect.width - 36) / rs.w, (rect.height - 36) / rs.h, 1.5);
+      const scale = Math.min(fit * Math.min(root.devicePixelRatio || 1, 2), 1600 / Math.max(rs.w, rs.h));
+      canvas.width = Math.max(1, Math.round(rs.w * scale)); canvas.height = Math.max(1, Math.round(rs.h * scale));
+      canvas.style.width = `${Math.round(rs.w * fit)}px`; canvas.style.height = `${Math.round(rs.h * fit)}px`;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(state.turns * Math.PI / 2);
+      const n = natural(), dw = (turned() ? canvas.height : canvas.width), dh = (turned() ? canvas.width : canvas.height);
+      ctx.drawImage(previewImage, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+      state.base = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      void n;
+      paint();
+    }
+    function paint(){
+      if (!state.base) return;
+      cancelAnimationFrame(state.frameRequest);
+      state.frameRequest = requestAnimationFrame(() => {
+        const out = new ImageData(new Uint8ClampedArray(state.base.data), state.base.width, state.base.height);
+        adjustPhotoPixels(out.data, state.adjust);
+        canvas.getContext('2d').putImageData(out, 0, 0);
+      });
+      placeFrame();
+    }
+    function placeFrame(){
+      const c = state.crop;
+      Object.assign(frame.style, { left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` });
+    }
+    function setTool(tool){
+      el.dataset.tool = ['crop', 'rotate', 'adjust'].includes(tool) ? tool : 'crop';
+      el.querySelectorAll('[data-pe-tab]').forEach((button) => button.setAttribute('aria-selected', String(button.dataset.peTab === el.dataset.tool)));
+    }
+    function syncAdjust(){
+      el.querySelectorAll('[data-pe-adjust]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.peAdjust === state.active)));
+      PHOTO_ADJUSTMENTS.forEach(([key]) => { const value = el.querySelector(`[data-pe-value="${key}"]`); if (value) value.textContent = String(state.adjust[key]); });
+      range.value = String(state.adjust[state.active]);
+      $('[data-pe-output]').textContent = String(state.adjust[state.active]);
+    }
+    // Crop: drag a corner to resize, inside the frame to move; a ratio keeps the frame's shape in photo pixels.
+    function fitRatio(crop, anchor){
+      if (!state.ratio) return crop;
+      const rs = rotatedSize(), target = state.ratio * rs.h / rs.w; // width / height in 0..1 units
+      let { x, y, w, h } = crop;
+      if (w / h > target) w = h * target; else h = w / target;
+      if (w > 1) { w = 1; h = w / target; } if (h > 1) { h = 1; w = h * target; }
+      if (anchor?.includes('l')) x = crop.x + crop.w - w;
+      if (anchor?.includes('t')) y = crop.y + crop.h - h;
+      return { x: Math.max(0, Math.min(1 - w, x)), y: Math.max(0, Math.min(1 - h, y)), w, h };
+    }
+    let drag = null;
+    frame.addEventListener('pointerdown', (event) => {
+      if (el.dataset.tool !== 'crop') return;
+      event.preventDefault();
+      const handle = event.target.closest('[data-pe-handle]')?.dataset.peHandle || 'move';
+      const rect = canvas.getBoundingClientRect();
+      drag = { id: event.pointerId, handle, x: event.clientX, y: event.clientY, start: { ...state.crop }, rect };
+      try { frame.setPointerCapture(event.pointerId); } catch (_) {}
+    });
+    frame.addEventListener('pointermove', (event) => {
+      if (drag?.id !== event.pointerId) return;
+      const dx = (event.clientX - drag.x) / drag.rect.width, dy = (event.clientY - drag.y) / drag.rect.height, s = drag.start, min = 0.08;
+      let { x, y, w, h } = s;
+      if (drag.handle === 'move') { x = Math.max(0, Math.min(1 - w, s.x + dx)); y = Math.max(0, Math.min(1 - h, s.y + dy)); }
+      else {
+        if (drag.handle.includes('l')) { x = Math.max(0, Math.min(s.x + s.w - min, s.x + dx)); w = s.x + s.w - x; }
+        if (drag.handle.includes('r')) w = Math.max(min, Math.min(1 - s.x, s.w + dx));
+        if (drag.handle.includes('t')) { y = Math.max(0, Math.min(s.y + s.h - min, s.y + dy)); h = s.y + s.h - y; }
+        if (drag.handle.includes('b')) h = Math.max(min, Math.min(1 - s.y, s.h + dy));
+      }
+      state.crop = drag.handle === 'move' ? { x, y, w, h } : fitRatio({ x, y, w, h }, drag.handle);
+      placeFrame();
+    });
+    const endDrag = (event) => { if (drag?.id === event.pointerId) drag = null; };
+    frame.addEventListener('pointerup', endDrag);
+    frame.addEventListener('pointercancel', endDrag);
+    el.querySelectorAll('[data-pe-ratio]').forEach((button) => button.addEventListener('click', () => {
+      const entry = PHOTO_CROP_RATIOS.find(([key]) => key === button.dataset.peRatio);
+      state.ratio = entry ? entry[1] : 0;
+      el.querySelectorAll('[data-pe-ratio]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      if (state.ratio) {
+        const centred = fitRatio({ x: 0, y: 0, w: 1, h: 1 });
+        state.crop = { ...centred, x: (1 - centred.w) / 2, y: (1 - centred.h) / 2 };
+      }
+      placeFrame();
+    }));
+    $('[data-pe-crop-reset]').addEventListener('click', () => { state.ratio = 0; state.crop = { x: 0, y: 0, w: 1, h: 1 }; el.querySelectorAll('[data-pe-ratio]').forEach((other) => other.setAttribute('aria-pressed', String(other.dataset.peRatio === 'free'))); placeFrame(); });
+    // Rotate: a quarter turn per tap, animated, the crop turning with the picture.
+    el.querySelectorAll('[data-pe-rotate]').forEach((button) => button.addEventListener('click', () => {
+      const direction = Number(button.dataset.peRotate) > 0 ? 1 : -1;
+      box.classList.add(direction > 0 ? 'turning' : 'turning-back');
+      setTimeout(() => {
+        state.turns = (state.turns + direction + 4) % 4;
+        const c = state.crop;
+        state.crop = direction > 0 ? { x: 1 - (c.y + c.h), y: c.x, w: c.h, h: c.w } : { x: c.y, y: 1 - (c.x + c.w), w: c.h, h: c.w };
+        box.style.transition = 'none';
+        box.classList.remove('turning', 'turning-back');
+        drawBase();
+        void box.offsetWidth; box.style.transition = '';
+      }, 200);
+    }));
+    // Adjust: pick what to change, then slide; the picture follows the finger.
+    el.querySelectorAll('[data-pe-adjust]').forEach((button) => {
+      button.addEventListener('click', () => { state.active = button.dataset.peAdjust; syncAdjust(); });
+      button.addEventListener('dblclick', () => { state.adjust[button.dataset.peAdjust] = 0; syncAdjust(); paint(); });
+    });
+    range.addEventListener('input', () => { state.adjust[state.active] = Number(range.value) || 0; syncAdjust(); paint(); });
+    $('[data-pe-adjust-reset]').addEventListener('click', () => { PHOTO_ADJUSTMENTS.forEach(([key]) => { state.adjust[key] = 0; }); syncAdjust(); paint(); });
+    el.querySelectorAll('[data-pe-tab]').forEach((button) => button.addEventListener('click', () => setTool(button.dataset.peTab)));
+    const close = (saved = false) => {
+      if (state.closed) return;
+      state.closed = true;
+      root.removeEventListener('resize', drawBase);
+      el.classList.add('leaving');
+      setTimeout(() => el.remove(), 170);
+      try { options.onClose?.(saved); } catch (_) {}
+    };
+    const keys = (event) => { if (event.key === 'Escape' && !state.closed) { event.preventDefault(); event.stopPropagation(); close(false); } };
+    el.addEventListener('keydown', keys);
+    $('[data-pe-cancel]').addEventListener('click', () => close(false));
+    root.addEventListener('resize', drawBase);
+    const edited = () => state.turns || state.crop.x > 0.001 || state.crop.y > 0.001 || state.crop.w < 0.999 || state.crop.h < 0.999 || PHOTO_ADJUSTMENTS.some(([key]) => state.adjust[key]);
+    // Save: the full photo, turned, cut and coloured, as a new JPEG.
+    $('[data-pe-save]').addEventListener('click', async () => {
+      if (!edited()) { close(false); return; }
+      const save = $('[data-pe-save]');
+      save.disabled = true;
+      $('.fm-pe-loader').hidden = false;
+      try {
+        const full = state.img || await loadPhotoImage(options.src || options.previewSrc);
+        const n = { w: full.naturalWidth, h: full.naturalHeight };
+        const rw = state.turns % 2 ? n.h : n.w, rh = state.turns % 2 ? n.w : n.h;
+        const scale = Math.min(1, 4096 / Math.max(rw * state.crop.w, rh * state.crop.h));
+        const out = doc.createElement('canvas');
+        out.width = Math.max(1, Math.round(rw * state.crop.w * scale)); out.height = Math.max(1, Math.round(rh * state.crop.h * scale));
+        const ctx = out.getContext('2d', { willReadFrequently: true });
+        ctx.scale(scale, scale);
+        ctx.translate(-rw * state.crop.x, -rh * state.crop.y);
+        ctx.translate(rw / 2, rh / 2);
+        ctx.rotate(state.turns * Math.PI / 2);
+        ctx.drawImage(full, -n.w / 2, -n.h / 2, n.w, n.h);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (PHOTO_ADJUSTMENTS.some(([key]) => state.adjust[key])) {
+          const pixels = ctx.getImageData(0, 0, out.width, out.height);
+          adjustPhotoPixels(pixels.data, state.adjust);
+          ctx.putImageData(pixels, 0, 0);
+        }
+        const blob = await new Promise((resolve, reject) => out.toBlob((value) => value ? resolve(value) : reject(new Error('The edited photo could not be made.')), 'image/jpeg', 0.92));
+        const base = cleanText(options.fileName || 'photo').replace(/\.[a-z0-9]{2,5}$/i, '') || 'photo';
+        const file = new File([blob], `${base}-edited.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+        const edits = { rotate: state.turns * 90, crop: { ...state.crop }, adjust: { ...state.adjust } };
+        const items = transformMarkupItems(options.items || [], state.turns, state.crop, n.w / Math.max(1, n.h));
+        close(true);
+        await options.onSave?.(file, edits, items);
+      } catch (error) {
+        save.disabled = false;
+        $('.fm-pe-loader').hidden = true;
+        root.Portal?.ui?.showToast?.(markupText('m_edit_failed', 'Photo not saved'), error?.message || '', false);
+      }
+    });
+    setTool(options.tool);
+    syncAdjust();
+    placeFrame();
+    // The photo on screen shows at once; the full one is loaded for saving behind it.
+    $('.fm-pe-loader').hidden = false;
+    loadPhotoImage(options.previewSrc || options.src).then((img) => {
+      if (state.closed) return;
+      previewImage = img;
+      $('.fm-pe-loader').hidden = true;
+      requestAnimationFrame(drawBase);
+    }).catch(() => { $('.fm-pe-loader').hidden = true; });
+    if (options.src && options.src !== options.previewSrc) loadPhotoImage(options.src).then((img) => { state.img = img; }).catch(() => null);
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    return { element: el, close: () => close(false), state };
+  }
+
   function mountQuickMarkup(host, options = {}){
     if (!host || host.nodeType !== 1) throw new Error('mountQuickMarkup needs a host element.');
     injectStyles();
@@ -4450,6 +4852,9 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
 
   root.FirstMateMarkup = {
     PhotoMarkup,
+    openPhotoEditor,
+    transformMarkupItems,
+    adjustPhotoPixels,
     MediaViewer,
     PhotoViewer: MediaViewer,
     openMediaViewer,

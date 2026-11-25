@@ -6,7 +6,7 @@
   const clean = value => String(value ?? '').trim();
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // Resolved against this script; an inline copy on an opaque page (about:blank) falls back to a relative path.
-  const activityScriptUrl=(()=>{const path='activity-presenter.js?v=20261012-notes-separation-v1';try{return new URL(path,document.currentScript?.src || location.href).href;}catch(_){return path;}})();
+  const activityScriptUrl=(()=>{const path='activity-presenter.js?v=20261125-gp259-photo-edit';try{return new URL(path,document.currentScript?.src || location.href).href;}catch(_){return path;}})();
   let activityPromise;
   function activityPresenter(){
     if(root.FirstMateActivity)return Promise.resolve(root.FirstMateActivity);

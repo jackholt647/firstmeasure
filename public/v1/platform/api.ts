@@ -1718,7 +1718,9 @@ app.get("/auth/google/config", async () => ({
         ...(mediaProjectId ? { project_id: mediaProjectId } : {}),
         content_type: cleanText(media.content_type),
         file_name: cleanText(media.file_name),
-        kind: cleanText(media.kind)
+        kind: cleanText(media.kind),
+        // GP-259: taken with the app's camera ("took a photo"), not chosen from the phone ("uploaded").
+        ...(cleanText(asObject(media.metadata).capture) === "camera" ? { capture: "camera" } : {})
       },
       context: { actor_user_id: ctx.userId }
     });

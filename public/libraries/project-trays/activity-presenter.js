@@ -15,6 +15,7 @@
     const mime=first(p.content_type,p.mime_type,m.content_type,m.mime_type),file=first(m.file_name,p.file_name);
     return t.startsWith('photo.')||mime.startsWith('image/')||/\.(png|jpe?g|webp|gif|heic|avif)$/i.test(file)?'image':/^(document|receipt)\./.test(t)||obj(m.owner).slot==='documents'||mime==='application/pdf'||/\.(pdf|docx?|xlsx?|pptx?|odt|txt)$/i.test(file)?'document':'file';
   };
+  const tookWithCamera=(e,c)=>payload(e).capture==='camera'||obj(get(c,'media',first(payload(e).media_id,target(e).media_id)).metadata).capture==='camera';
   const isTask=(e,c)=>{
     const n=node(e,c),p=plan(e,c),m=obj(n.metadata);
     return n.actionable===true||n.show_in_todo_list===true||['manual','follow_up'].includes(m.kind)||['manual_todo','follow_up'].includes(p.source_type)||/^task[._]|^todo[._]|action[._]item/.test(type(e));
@@ -123,7 +124,9 @@
       if(channel){action+=' '+channel[1];subject=channel[2];}
     }
     const uploaded=e._upload_kind||uploadKind(e,c);
-    if(uploaded){action='Uploaded';const count=e._upload_count||1;subject=count===1?(uploaded==='image'?'an image':'a '+uploaded):count+' '+uploaded+'s';detail='';}
+    // GP-259: a photo or video taken with the app's camera was taken, not uploaded.
+    if(uploaded&&tookWithCamera(e,c)){const count=e._upload_count||1,video=/^video\//.test(first(payload(e).content_type,payload(e).mime_type))||payload(e).kind==='video';action=video?'Recorded':'Took';subject=count===1?(video?'a video':'a photo'):count+(video?' videos':' photos');detail='';}
+    else if(uploaded){action='Uploaded';const count=e._upload_count||1;subject=count===1?(uploaded==='image'?'an image':'a '+uploaded):count+' '+uploaded+'s';detail='';}
     const text=[action,subject,detail?'— '+detail:''].filter(Boolean).join(' ');
     // A communication's participant is context; the complete action and
     // channel form its event label. Other resource/event names belong to the
@@ -135,7 +138,7 @@
   function groupUploads(rows,c){
     const groups=[],out=[];
     for(const e of rows){
-      const kind=uploadKind(e,c),a=actor(e,c),at=Date.parse(stamp(e)),key=a.id&&kind?[a.id,kind,category(e,c)].join(':'):'';
+      const kind=uploadKind(e,c),a=actor(e,c),at=Date.parse(stamp(e)),key=a.id&&kind?[a.id,kind,category(e,c),tookWithCamera(e,c)?'camera':''].join(':'):'';
       const group=key&&Number.isFinite(at)?groups.find(g=>g.key===key&&Math.abs(g.at-at)<=3*60000):null;
       if(group){const resource=first(payload(e).media_id,target(e).media_id,payload(e).document_id,e.id);if(!group.ids.has(resource)){group.ids.add(resource);group.row._upload_count++;}}
       else if(key&&Number.isFinite(at)){const row={...e,_upload_kind:kind,_upload_count:1};groups.push({key,at,row,ids:new Set([first(payload(e).media_id,target(e).media_id,payload(e).document_id,e.id)])});out.push(row);}

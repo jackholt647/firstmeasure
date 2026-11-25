@@ -359,7 +359,7 @@ function markupThumbnailSvg(data: JsonObject, width: number, height: number) {
     }
     if (item.type === "sticker") {
       // The same disc and glyph the markup layer draws (FirstMateMarkup MARKUP_STICKERS), in a 24-unit box.
-      const glyph = MARKUP_STICKER_GLYPHS[String(item.sticker || "")] || MARKUP_STICKER_GLYPHS.check;
+      const glyph = (MARKUP_STICKER_GLYPHS[String(item.sticker || "")] || MARKUP_STICKER_GLYPHS.check)!;
       const boxWidth = markupNumber(item.width, 0.12) * width;
       const boxHeight = markupNumber(item.height, 0.12) * height;
       const size = Math.max(4, Math.min(boxWidth, boxHeight));
@@ -2027,6 +2027,59 @@ async function renderImageVariant(
   };
 }
 
+/**
+ * GP-259: the `thumb_<size>_markup` renditions of a photo, for a store whose files are objects (Postgres + Spaces):
+ * each thumbnail size with the photo's markup drawn into it, written beside the plain ones, then recorded on the media
+ * record with the layer revision they show. The record is read again inside its write lock, so nothing written
+ * meanwhile is lost.
+ */
+async function refreshStoredMarkupThumbnails(orgId: string, mediaId: string, layerValue: unknown) {
+  const normalizedOrgId = sanitizeId(orgId, "organization_id");
+  const normalizedMediaId = sanitizeId(mediaId, "media_id");
+  const layer = asObject(layerValue);
+  const media = await readMediaMetadata(normalizedOrgId, normalizedMediaId);
+  const contentType = String(media.content_type || "").toLowerCase();
+  if (String(media.kind || mediaKind(contentType)) !== "image" || contentType === "image/svg+xml") return media;
+  const variants = asObject(media.variants);
+  const configuredSizes = Array.isArray(asObject(asObject(media.processing).thumbnails).sizes) ? asObject(asObject(media.processing).thumbnails).sizes as unknown[] : [];
+  const existingSizes = Object.keys(variants).map((variant) => variant.match(/^thumb_(\d+)$/)?.[1]).filter(Boolean);
+  const sizes = [...new Set([...configuredSizes, ...existingSizes, 320].map((value) => numberInRange(value, 0, 32, 2400)).filter(Boolean))].sort((a, b) => a - b);
+  const original = await readMediaFile(normalizedOrgId, normalizedMediaId, "original");
+  const sharp = (await import("sharp")).default;
+  const data = asObject(layer.data);
+  const added: Record<string, JsonObject> = {};
+  for (const size of sizes) {
+    const base = await sharp(original.bytes, { failOn: "none" })
+      .rotate()
+      .resize({ width: size, height: size, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer({ resolveWithObject: true });
+    const overlay = markupThumbnailSvg(data, base.info.width, base.info.height);
+    const generated = overlay
+      ? await sharp(base.data).composite([{ input: Buffer.from(overlay) }]).webp({ quality: 82 }).toBuffer({ resolveWithObject: true })
+      : base;
+    const variantName = `thumb_${size}_markup`;
+    const fileName = `${variantName}.webp`;
+    await (await postgresStorage()).writeMediaObject(normalizedOrgId, normalizedMediaId, `renditions/${fileName}`, generated.data, "image/webp");
+    added[variantName] = {
+      path: `renditions/${fileName}`, content_type: "image/webp", file_name: fileName, size_bytes: generated.data.length,
+      width: generated.info.width, height: generated.info.height, updated_at: String(layer.updated_at || nowIso()), markup_revision: Number(layer.revision || 0)
+    };
+  }
+  return await mutateMediaMetadata(normalizedOrgId, normalizedMediaId, (latest) => {
+    const current = asObject(asObject(latest.markup_thumbnail));
+    // A newer save has already drawn its own thumbnails.
+    if (Number(current.revision || 0) > Number(layer.revision || 0)) return latest;
+    const next = { ...asObject(latest.variants), ...added };
+    return {
+      ...latest,
+      variants: next,
+      renditions: Object.entries(next).filter(([key]) => key !== "original").map(([variant, value]) => ({ variant, ...asObject(value) })),
+      markup_thumbnail: { layer_id: String(layer.id || "photo_markup"), revision: Number(layer.revision || 0), updated_at: String(layer.updated_at || nowIso()), variants: Object.keys(added) }
+    };
+  });
+}
+
 async function refreshMarkupThumbnailVariants(orgId: string, mediaId: string, media: JsonObject, layer: JsonObject) {
   const contentType = String(media.content_type || "").toLowerCase();
   if (String(media.kind || mediaKind(contentType)) !== "image" || contentType === "image/svg+xml") return media;
@@ -2127,7 +2180,17 @@ export async function readMediaMarkupLayer(orgId: string, mediaId: string, layer
 }
 
 export async function saveMediaMarkupLayer(orgId: string, mediaId: string, layerId: string, data: JsonObject = {}, metadata: JsonObject = {}) {
-  if (isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled()) return (await postgresStorage()).saveMediaMarkupLayer(orgId, mediaId, layerId, data, metadata);
+  if (isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled()) {
+    const saved = await (await postgresStorage()).saveMediaMarkupLayer(orgId, mediaId, layerId, data, metadata);
+    // GP-259: the thumbnails show the markup as part of the photo here too (the file store makes them in its own save).
+    if (layerId !== "photo_markup" && layerId !== "markup_photo_markup") return saved;
+    try {
+      return { ...saved, media: await refreshStoredMarkupThumbnails(orgId, mediaId, saved.layer) };
+    } catch (error) {
+      console.warn("Markup thumbnails were not made", mediaId, error instanceof Error ? error.message : error);
+      return saved;
+    }
+  }
   const normalizedOrgId = sanitizeId(orgId, "organization_id");
   const normalizedMediaId = sanitizeId(mediaId, "media_id");
   const normalizedLayerId = sanitizeId(layerId, "markup_layer_id");
