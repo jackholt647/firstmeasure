@@ -9566,19 +9566,33 @@ window.PlatformCommerce.onReady(async function(){
     projectCameraOpen = !!open;
     $('#rOverlay')?.classList.toggle('r-camera-mode', projectCameraOpen);
   }
+  // The camera lives in the Photos tab, so another tab hands over to it while the camera is open and gets the window
+  // back the moment it closes (Jack, GP-259: a quick photo from any tab stays in that tab).
+  let cameraReturnTab = '';
   async function openProjectCamera(){
     setProjectCameraMode(true);
-    if (activePreviewTab !== 'photos') setActivePreviewTab('photos', { source:'project-tab' });
+    if (activePreviewTab !== 'photos') {
+      cameraReturnTab = activePreviewTab;
+      setActivePreviewTab('photos', { source:'project-tab' });
+    }
     let opened = false;
     for (let i = 0; i < 40 && !opened; i++) {
       const tab = window.Portal?.ProjectPhotosTab;
       if (tab?.openCamera) { opened = await tab.openCamera(); break; }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    if (!opened && !window.Portal?.ProjectPhotosTab?.cameraOpen?.()) setProjectCameraMode(false);
+    if (!opened && !window.Portal?.ProjectPhotosTab?.cameraOpen?.()) { setProjectCameraMode(false); returnFromCamera(); }
     return opened;
   }
-  window.addEventListener('fm:project-camera', (event) => setProjectCameraMode(!!event.detail?.open));
+  function returnFromCamera(){
+    const back = cameraReturnTab;
+    cameraReturnTab = '';
+    if (back && back !== 'photos' && activePreviewTab === 'photos') setActivePreviewTab(back, { source:'project-tab' });
+  }
+  window.addEventListener('fm:project-camera', (event) => {
+    setProjectCameraMode(!!event.detail?.open);
+    if (!event.detail?.open) returnFromCamera();
+  });
   document.addEventListener('click', (event) => {
     if (!projectCameraOpen || !event.target?.closest?.('#rOverlay [data-window-action=close]')) return;
     event.preventDefault(); event.stopImmediatePropagation();
