@@ -19,7 +19,7 @@ are history. Production is unchanged.
 > Production reads the snapshot only; there is no production write path. See
 > [the config library](docs/architecture/config-library.md#production-not-built).
 
-November 24 App Studio content host (host configuration, not a release): [dev's web node answers `1m8usercontent.com` with the app frame document and nothing else; no certificate yet, so the setting stays off](deploy/digitalocean/development-usercontent-host-20261124.md).
+November 24 App Studio content host (host configuration, not a release): [dev's web node answers `1m8usercontent.com` with the app frame document and nothing else; no certificate yet, so the setting stays off](deploy/digitalocean/usercontent-host-20261124.md).
 
 October 27 measure-internal dev lane: [dev.1m8.ai serves the measure editor from branch `lane/measure-internal` on dev legacy, shipped in about a minute with `tools/dev-push/lanes/measure-internal/ship.mjs`](deploy/digitalocean/development-measure-internal-lane-20261027.md); per-task rollouts of editor files to dev legacy are no longer served.
 

@@ -111,7 +111,7 @@ of the shell is trusted with: after `ready` it is handed the kit, the app's code
 host must be ours, served over TLS, and serve those bytes.
 
 **On development.** Dev's web node serves the content host (site file and installer under `deploy/digitalocean/`,
-record in `development-usercontent-host-20261124.md`). The setting is not turned on there yet: TLS for dev ends at
+record in `usercontent-host-20261124.md`). The setting is not turned on there yet: TLS for dev ends at
 the load balancer, whose certificate names only `dev.1m8.ai`, so a browser refuses `https://1m8usercontent.com`
 until that certificate exists. The record has the two ways to get one and the steps to turn the setting on.
 
