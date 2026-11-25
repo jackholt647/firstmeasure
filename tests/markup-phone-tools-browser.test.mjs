@@ -131,6 +131,46 @@ test('the phone viewer opens from the tile with a blurred thumbnail and loads th
   }
 });
 
+// GP-271: the phone header is ⋯, Tags, X as plain white icons (no glass circles); Tags opens the details sheet's tag
+// editor; the edit pen is white, not grey. Desktop keeps tags in its side column and shows no Tags button.
+test('phone header is ⋯, Tags, X in white and Tags edits the item\'s tags', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await viewerPage(browser);
+    await page.locator('.tile[data-i="0"]').tap();
+    await page.waitForFunction(() => !document.querySelector('.fm-photo-modal').classList.contains('image-loading'), null, { timeout: 5000 });
+    const header = await page.evaluate(() => {
+      const el = document.querySelector('.fm-photo-modal');
+      const visible = [...el.querySelectorAll('.fm-photo-top .fm-photo-iconbtn')].filter((b) => b.offsetParent);
+      const style = (node) => getComputedStyle(node);
+      return {
+        order: visible.map((b) => b.matches('[data-photo-actions]') ? 'more' : b.matches('[data-photo-tags-toggle]') ? 'tags' : b.matches('[data-photo-close]') ? 'close' : 'other'),
+        colors: [...new Set(visible.map((b) => style(b).color))],
+        backgrounds: [...new Set(visible.map((b) => style(b).backgroundColor))],
+        borders: [...new Set(visible.map((b) => style(b).borderTopWidth))],
+        pen: style(el.querySelector('[data-markup-toggle]')).color
+      };
+    });
+    assert.deepEqual(header, { order: ['more', 'tags', 'close'], colors: ['rgb(255, 255, 255)'], backgrounds: ['rgba(0, 0, 0, 0)'], borders: ['0px'], pen: 'rgb(255, 255, 255)' });
+    await page.locator('[data-photo-tags-toggle]').tap();
+    const menu = page.locator('[data-photo-tags-menu]');
+    assert.equal(await menu.evaluate((node) => node.classList.contains('visible')), true);
+    await menu.locator('[data-photo-tag-input]').fill('Gutter');
+    await menu.locator('[data-photo-tag-add]').tap();
+    await page.waitForFunction(() => document.querySelector('[data-photo-tags-menu] [data-photo-tag-remove="gutter"]'));
+    const tags = await page.evaluate(() => ({ viewer: window.__viewer.current().tags, side: !!document.querySelector('[data-photo-side] [data-photo-tag-remove="gutter"]') }));
+    assert.deepEqual(tags, { viewer: ['gutter'], side: true });
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.evaluate((node) => node.classList.contains('visible')), false);
+    assert.deepEqual(errors, []);
+    const desktop = await viewerPage(browser, { mobile: false });
+    await desktop.page.locator('.tile[data-i="0"]').click();
+    assert.equal(await desktop.page.locator('[data-photo-tags-toggle]').isVisible(), false);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('phone markup is a bottom row with a More sheet; the desktop column has neither', async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   try {

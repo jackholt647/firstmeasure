@@ -3551,13 +3551,15 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         }
         if (event.target?.closest?.('[data-photo-tag-add]')) {
           const input = host.querySelector('[data-photo-tag-input]');
-          this.setPhotoTags([...this.photoTags(this.current()), input?.value || '']);
+          this.setPhotoTags([...this.photoTags(this.current()), input?.value || '']).then(refocus);
         }
       });
+      // The editor redraws on every change; keep typing in it so several tags go in one after another.
+      const refocus = () => host.querySelector('[data-photo-tag-input]')?.focus?.({ preventScroll:true });
       host.addEventListener('keydown', (event) => {
         if (!event.target?.matches?.('[data-photo-tag-input]') || !['Enter', ','].includes(event.key)) return;
         event.preventDefault();
-        this.setPhotoTags([...this.photoTags(this.current()), event.target.value || '']);
+        this.setPhotoTags([...this.photoTags(this.current()), event.target.value || '']).then(refocus);
       });
     }
     renderTags(photo = this.current()){
