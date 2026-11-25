@@ -28,7 +28,8 @@ export async function companyContacts(org:string){let created=0;for(let i=0;i<na
 export async function batchProjects(org:string){const rows=await Promise.all(PROJECT_KEYS.map(key=>find(org,'projects',sampleId(org,key))));return rows.filter((p):p is NonNullable<typeof p>=>!!p);}
 export async function companyProjects(ctx:PlatformAuthContext){
  let created=0;const org=ctx.orgId,branch=ctx.branchId||'default';const templates=await listScopeTemplates(org,branch);
- const template=templates.find(t=>t.id==='sales_pipeline')||templates.find(t=>(t.definition as any)?.kind==='pipeline');
+ // An MVP platform organization's one pipeline is generic_roofing (scopes/flow-setup.ts), not a sales_pipeline (GP-263).
+ const template=templates.find(t=>t.id==='sales_pipeline')||templates.find(t=>(t.definition as any)?.kind==='pipeline')||templates.find(t=>t.id==='generic_roofing');
  if(!template)throw new Error('Enable a sales pipeline before generating projects.');
  const root=(template.definition as any)?.work_plan?.root_nodes?.[0];
  const stages=(root?.children||[]).filter((s:any)=>String(s.terminology_key).endsWith('stage'));
