@@ -12,9 +12,10 @@
  *   Details                name, logo, phone and address
  * Every change saves by itself a moment later through the supplier writer (MaterialsAPI.suppliers).
  *
- *   FirstMateSupplierSettings.mount(host, { orgId, pricebook, toast, layout, supplierIds, tabs })
+ *   FirstMateSupplierSettings.mount(host, { orgId, pricebook, toast, layout, supplierIds, tabs, selectedId })
  *     layout 'settings' (default): the list, then one supplier. layout 'setup': only `supplierIds`, as pills to switch
  *     between, showing only `tabs` (the supplier setup, guided-experiences/supplier-setup.js, shows the same tabs).
+ *     `selectedId` opens that supplier first.
  *   -> { reload(), flush(): Promise, select(id), destroy() }
  * Costs are what the company pays. A supplier cost lower than the price book's base cost is offered as the new base
  * cost, never written by itself. Copy goes through PlatformLanguage (`materials` namespace, materials_sup_* keys).
@@ -202,8 +203,8 @@
         if (!api()) throw Error(t('materials_sup_unavailable', 'The supplier service is unavailable.'));
         await pricebook()?.loadState?.();
         state.suppliers = (await api().list(orgId())).suppliers || [];
-        const want = keep || state.selectedId || (setup ? visibleSuppliers()[0]?.id : '');
-        const selected = state.suppliers.find((row) => row.id === want) || null;
+        const want = keep || state.selectedId || text(options.selectedId) || (setup ? visibleSuppliers()[0]?.id : '');
+        const selected = state.suppliers.find((row) => row.id === want && (!setup || visibleSuppliers().includes(row))) || (setup ? visibleSuppliers()[0] : null) || null;
         state.selectedId = selected?.id || ''; state.draft = selected ? draftFrom(selected) : null;
         if (!selected && !setup) state.view = 'list';
         if (!currentLocation()) state.locationId = '';
