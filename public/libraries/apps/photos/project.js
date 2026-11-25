@@ -26,6 +26,8 @@
 
   const state = {
     mounted: false,
+    cameraPlaceholders: new Map(),
+    galleryDirty: false,
     active: false,
     host: null,
     model: null,
@@ -1277,10 +1279,21 @@
       headless: true,
       modes: ['photo', 'video', 'scan', ...(canWalkthrough() ? ['walkthrough'] : [])],
       knownTags: projectPhotoTags,
-      upload: async (file) => {
-        const [photo] = await addPhotoFiles([file], { rethrow: true });
-        if (!photo) throw new Error(globalThis.PlatformLanguage?.text("photos","camera_not_uploaded","This photo was not uploaded.") ?? "This photo was not uploaded.");
-        return photo;
+      // GP-259: a photo is in the gallery the moment it is taken, shown from the file on this device; its upload
+      // (one at a time, behind the camera) then fills in the same tile.
+      onCapture: (entry) => { if (!entry.walkthrough) addCameraPlaceholder(entry); },
+      upload: async (file, entry) => {
+        const placeholder = entry ? state.cameraPlaceholders.get(entry.id) : null;
+        try {
+          const [photo] = await addPhotoFiles([file], { rethrow: true, placeholders: placeholder ? [placeholder] : [] });
+          if (!photo) throw new Error(globalThis.PlatformLanguage?.text("photos","camera_not_uploaded","This photo was not uploaded.") ?? "This photo was not uploaded.");
+          return photo;
+        } catch (error) {
+          if (placeholder) { removeUploadPlaceholder(placeholder.id); renderPhotoGallery(); }
+          throw error;
+        } finally {
+          if (entry) state.cameraPlaceholders.delete(entry.id);
+        }
       },
       // A walkthrough photo reached Photos through its note, not this tab's list: its tags go on the media record
       // and the list reads them back, rather than saving a list that may not have the photo yet.
@@ -1295,8 +1308,22 @@
       saveWalkthrough,
       saveMarkup: (entry, items, mediaId) => window.FirstMateMarkup?.saveMarkup?.(firstMeasurePhotoOptions().orgId, mediaId, items),
       onOpen: () => announceCamera(true),
-      onClose: () => announceCamera(false)
+      onClose: () => {
+        announceCamera(false);
+        // The gallery is not drawn behind the open camera (each photo would redraw it while the shutter is busy);
+        // it is drawn once, now, with every photo just taken.
+        if (state.galleryDirty) { state.galleryDirty = false; renderPhotoGallery(); }
+      }
     });
+  }
+
+  function addCameraPlaceholder(entry){
+    if (!entry?.file || state.cameraPlaceholders.has(entry.id) || !isAcceptedProjectMediaFile(entry.file)) return;
+    const placeholder = uploadPlaceholderPhoto(entry.file, projectPhotosList().length);
+    state.cameraPlaceholders.set(entry.id, placeholder);
+    setProjectPhotosList([...projectPhotosList(), placeholder]);
+    window.dispatchEvent(new CustomEvent('fm:project-media-upload-started', { detail: { projectId: activeProjectId(), photos: [placeholder] } }));
+    renderPhotoGallery();
   }
 
   // Straight into the camera (the camera button in the project's phone bottom bar, GP-259). The tab may still be
@@ -1354,6 +1381,8 @@
       @media(max-width:760px){
         #rPhotoGallery.r-photo-wrap{padding:0;background:#fff}
         .fmc-host>#rPhotoGallery .pf-scroll{padding-bottom:68px}
+        .r-overlay:has([data-tray-camera]) .fmc-host>.fmc-bar{display:none}
+        .r-overlay:has([data-tray-camera]) .fmc-host>#rPhotoGallery .pf-scroll{padding-bottom:12px}
         .fmc-host:is(:has(.pf-has-seldock),:has(.pf-shown-menu))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
         .r-pinned{margin:0;padding:10px 0 4px;border-bottom:1px solid #f2f4f7}
         .r-pinned-strip{flex-wrap:nowrap;gap:8px;overflow-x:auto;padding:0 12px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
@@ -1444,6 +1473,7 @@
 
   function renderPhotoGallery(){
     if (Portal.ExteriorOrder?.active()) { Portal.ExteriorOrder.renderPhotos?.(); return; }
+    if (state.camera?.isOpen?.() && galleryShown()) { state.galleryDirty = true; return; }
     ensureMounted();
     const root = resolveGalleryRoot();
     if (!root) return;
@@ -1736,12 +1766,18 @@
     }
     const hadPhotos = projectPhotosList().length > 0;
     let added = [];
-    const placeholders = files.map((file, index) => uploadPlaceholderPhoto(file, projectPhotosList().length + index));
-    setProjectPhotosList([...projectPhotosList(), ...placeholders]);
-    window.dispatchEvent(new CustomEvent('fm:project-media-upload-started', {
-      detail: { projectId: activeProjectId(), photos: placeholders }
-    }));
-    renderPhotoGallery();
+    // A photo the camera already put in the gallery keeps its tile (GP-259); any other file gets one now.
+    const given = Array.isArray(options.placeholders) ? options.placeholders : [];
+    const placeholders = files.map((file, index) => (given[index] && projectPhotosList().some((photo) => photo?.id === given[index].id))
+      ? given[index] : uploadPlaceholderPhoto(file, projectPhotosList().length + index));
+    const fresh = placeholders.filter((placeholder, index) => placeholder !== given[index]);
+    if (fresh.length) {
+      setProjectPhotosList([...projectPhotosList(), ...fresh]);
+      window.dispatchEvent(new CustomEvent('fm:project-media-upload-started', {
+        detail: { projectId: activeProjectId(), photos: fresh }
+      }));
+      renderPhotoGallery();
+    }
     const orgId = window.projectOrgId?.();
     const uploadProject = activeProject() || {};
     const projectId = String(uploadProject.id || '').trim();
