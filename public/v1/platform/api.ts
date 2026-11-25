@@ -10584,6 +10584,12 @@ function signupOtpCodeValid(identity: JsonObject, verification: JsonObject, code
   return expected === signupOtpCodeHash(identityId, code);
 }
 
+/** Finishing onboarding closes signup in the signup journey (docs/architecture/signup-journey.md); never fails it. */
+async function closeSignupJourney(orgId: string) {
+  try { await (await import("../signup-journey/service.js")).closeSignup(orgId, { reason: "onboarding_completed" }); }
+  catch (error) { console.error("Signup journey close was not recorded:", error instanceof Error ? error.message : error); }
+}
+
 function onboardingCompletionData(actorEmail: string, body: JsonObject) {
   const now = new Date().toISOString();
   return {
@@ -10731,6 +10737,7 @@ async function portalOnboardingSignupVerificationConfirm(orgId: string, userDoc:
   await saveGlobal(orgId, {
     data: onboardingCompletionData(targetEmail, { ...body, email_verified: "1" })
   });
+  await closeSignupJourney(orgId);
   return { success: true, verified: true, email: targetEmail, identity: publicIdentity(nextIdentity), org: await portalOrgView(orgId) };
 }
 
@@ -10748,6 +10755,7 @@ async function portalOnboardingComplete(orgId: string, actorEmail: string, body:
   await saveGlobal(orgId, {
     data: onboardingCompletionData(actorEmail, body)
   });
+  await closeSignupJourney(orgId);
   return { success: true, org: await portalOrgView(orgId) };
 }
 

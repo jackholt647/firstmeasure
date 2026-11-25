@@ -1073,7 +1073,14 @@ export async function addIdentityMembership(identityId: string, orgId: string, u
   });
 }
 
+/** Makes an organization; the signup journey records its starting flags (docs/architecture/signup-journey.md). */
 export async function createOrganization(input: JsonObject = {}) {
+  const organization = await createOrganizationRecord(input);
+  await recordJourney((journey) => journey.recordOrganizationCreated(String(asObject(organization).id), input.global, input.metadata));
+  return organization;
+}
+
+async function createOrganizationRecord(input: JsonObject = {}) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).createOrganization(input);
   await ensurePlatformStorage();
   const id = input.id ? sanitizeId(String(input.id), "organization_id") : generateId("org");
@@ -1405,7 +1412,26 @@ export async function readGlobal(orgId: string) {
   return await readJsonFile<StoredDocument>(globalPath(orgId));
 }
 
+// The signup journey records every change to an organization's app flags, whoever writes them (docs/architecture/
+// signup-journey.md): a write that names the flags, or replaces the whole document, is compared with what was there.
+const FLAG_DATA_KEYS = ["app_flags", "feature_flags", "app_flag_overrides"];
+const touchesFlags = (data: unknown) => FLAG_DATA_KEYS.some((key) => key in asObject(data));
+type JourneyHooks = typeof import("../signup-journey/service.js");
+// Dynamic import (the journey reads flags through modules that import this one); recording never fails a write.
+async function recordJourney(record: (journey: JourneyHooks) => Promise<unknown>) {
+  try { await record(await import("../signup-journey/service.js")); }
+  catch (error) { console.error("Signup journey was not recorded:", error instanceof Error ? error.message : error); }
+}
+
 export async function saveGlobal(orgId: string, input: JsonObject = {}, options: { replace?: boolean } = {}) {
+  const watch = options.replace === true || touchesFlags(input.data);
+  const before = watch ? await readGlobal(orgId).catch(() => null) : null;
+  const saved = await saveGlobalRecord(orgId, input, options);
+  if (watch) await recordJourney((journey) => journey.recordFlagWrite(orgId, before?.data, saved.data));
+  return saved;
+}
+
+async function saveGlobalRecord(orgId: string, input: JsonObject = {}, options: { replace?: boolean } = {}) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).saveGlobal(orgId, input, options) as Promise<StoredDocument>;
   const current = await readGlobal(orgId);
   const expectedRevision = Number(input.expected_revision ?? 0);
@@ -1427,13 +1453,26 @@ export async function saveGlobal(orgId: string, input: JsonObject = {}, options:
 // Compute read/modify/write values under the same lock instead of saving a
 // balance/ledger that was derived from a stale readGlobal snapshot.
 export async function mutateGlobal(orgId: string, mutation: (current: JsonObject) => JsonObject) {
+  let before: unknown = null;
+  let watch = false;
+  const saved = await mutateGlobalRecord(orgId, (current) => {
+    const patch = mutation(current);
+    watch = touchesFlags(asObject(patch).data);
+    before = asObject(current).data;
+    return patch;
+  });
+  if (watch) await recordJourney((journey) => journey.recordFlagWrite(orgId, before, saved.data));
+  return saved;
+}
+
+async function mutateGlobalRecord(orgId: string, mutation: (current: JsonObject) => JsonObject) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).mutateGlobal(orgId, mutation) as Promise<StoredDocument>;
   const normalizedId = sanitizeId(orgId, "organization_id");
   const lockPath = path.join(path.dirname(globalPath(normalizedId)), ".global-mutation.lock");
   return withFileLock(lockPath, async () => {
     const current = await readGlobal(normalizedId);
     const patch = mutation(current);
-    return saveGlobal(normalizedId, { ...patch, expected_revision: current.revision });
+    return saveGlobalRecord(normalizedId, { ...patch, expected_revision: current.revision });
   });
 }
 

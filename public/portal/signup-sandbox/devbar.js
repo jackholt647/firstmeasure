@@ -119,6 +119,78 @@
         history.replaceState(null, '', url.toString());
     }
 
+    // ---- Signup journey (docs/architecture/signup-journey.md) ---------------
+    // A page reads the incoming and signup variables loosely (any may be missing), sets the signup's own variables,
+    // and the end of the workflow closes signup, which snapshots the flags whatever the pages did.
+
+    const journeyBase = () => `${location.origin}/v1/signup-journey`;
+    let journeyCache = null;
+
+    function readCookie(name) {
+        if (!/^[A-Za-z0-9_-]{1,120}$/.test(String(name || ''))) return '';
+        const prefix = `${encodeURIComponent(name)}=`;
+        let jar = '';
+        try { jar = document.cookie; } catch (_) { /* no cookies */ }
+        const cookie = jar.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix));
+        try { return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : ''; } catch (_) { return ''; }
+    }
+
+    async function journeyCall(instance, path, body) {
+        const orgId = encodeURIComponent(String(instance.test_org.org_id));
+        const headers = { Accept: 'application/json' };
+        if (body) {
+            headers['Content-Type'] = 'application/json';
+            const token = readCookie(journeyCache?.csrf_cookie || 'fm_platform_session_csrf');
+            if (token) headers['X-Platform-CSRF'] = token;
+        }
+        const res = await fetch(`${journeyBase()}/organizations/${orgId}${path}`, { method: body ? 'POST' : 'GET', credentials: 'include', headers, body: body ? JSON.stringify(body) : undefined });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || payload.ok === false) throw new Error(payload.error || `Request failed (${res.status}).`);
+        return payload;
+    }
+
+    async function loadJourney(instance) {
+        try { journeyCache = await journeyCall(instance, ''); } catch (_) { journeyCache = journeyCache || { journey: null }; }
+        return journeyCache;
+    }
+
+    function journeyVariables() {
+        const journey = journeyCache?.journey || {};
+        return { incoming: { ...((journey.incoming || {}).variables || {}) }, signup: { ...(journey.signup || {}) } };
+    }
+
+    function looseValue(key) {
+        const { incoming, signup } = journeyVariables();
+        const value = Object.prototype.hasOwnProperty.call(signup, key) ? signup[key] : incoming[key];
+        return value === null ? undefined : value;
+    }
+
+    function looseIs(key, expected) {
+        const value = looseValue(key);
+        if (value === undefined) return false;
+        const matches = (item) => {
+            if (typeof expected === 'number') return Number(item) === expected && String(item).trim() !== '';
+            if (typeof expected === 'boolean') return item === expected || String(item).toLowerCase() === String(expected);
+            if (typeof expected === 'string') return String(item).trim().toLowerCase() === expected.trim().toLowerCase();
+            return JSON.stringify(item) === JSON.stringify(expected);
+        };
+        return Array.isArray(value) ? value.some(matches) : matches(value);
+    }
+
+    function journeyContext(instance) {
+        return {
+            get variables() { return journeyVariables(); },
+            /** A signup variable, else an incoming one; undefined when neither is there. */
+            get: (key) => looseValue(key),
+            has: (key) => looseValue(key) !== undefined,
+            /** Loose comparison: 3 matches "3", text ignores case, a list matches any item; false when missing. */
+            is: (key, expected) => looseIs(key, expected),
+            set: async (variables) => { await journeyCall(instance, '/variables', { variables }); return loadJourney(instance); },
+            close: (reason = 'signup_workflow') => journeyCall(instance, '/close', { reason }),
+            reload: () => loadJourney(instance)
+        };
+    }
+
     function stageContext(instance, stage, index) {
         return {
             workflow: instance.workflow,
@@ -126,6 +198,7 @@
             page: stage.page,
             instanceId: String(instance.test_org.id),
             apiBaseUrl: apiBaseUrl(),
+            journey: journeyContext(instance),
             back: () => goToStage(instance, Math.max(0, index - 1)),
             complete: (input = {}) => completeAndAdvance(instance, stage, index, input)
         };
@@ -168,7 +241,9 @@
         if (stageKind(stage) === 'bundle' && implementation.bundle) {
             const mount = document.createElement('div');
             card.appendChild(mount);
-            const renderFromRegistry = () => {
+            const renderFromRegistry = async () => {
+                // ctx.journey reads synchronously: the variables are there before the page draws.
+                if (!journeyCache) await loadJourney(instance);
                 const registry = window.SignupSandboxPages || {};
                 const module = registry[page.id];
                 if (module && typeof module.render === 'function') {
@@ -233,7 +308,8 @@
             // Workflow complete: boot the configured app cleanly. The current
             // shell was built before the stages applied their flags/settings,
             // so a fresh load is what actually shows the configured instance.
-            location.replace('/portal/');
+            // Signup is over: the journey snapshots the flags now (a second close keeps the first).
+            journeyCall(instance, '/close', { reason: 'signup_workflow' }).catch(() => undefined).finally(() => location.replace('/portal/'));
             return;
         }
         const stage = instance.stages[Math.max(0, index)];

@@ -1,0 +1,89 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { publicAuthContext, rememberPlatformAccount, setPlatformAuthCookies, loginPlatformIdentity } from "../platform/auth.js";
+import { env } from "../src/config/env.js";
+import { gatedAccounts, experimentalAdmin, requireAdminOrigin } from "../signup-sandbox/admin.js";
+import { sandboxStore } from "../signup-sandbox/storage.js";
+import { SUITE_LAYERS } from "../config-library/kinds/signup_suite_preset.js";
+import { JOURNEY_VARIABLE_LAYERS, journeyVariables } from "../signup-journey/variables.js";
+import { deleteInstance, LAUNCH_LAYERS, launch, listInstances, listPresets, planLaunch, readInstance, snapshotPreset } from "./service.js";
+
+/**
+ * The Signup Suite (docs/architecture/signup-journey.md), mounted at /v1/signup-suite. Development only, guarded like
+ * the signup sandbox it is forked from (signup-sandbox/api.ts): it answers 404 in production and, where account
+ * creation is gated, needs the experimental admin login. Launching signs the browser in as the new organization's
+ * owner. Saving a preset is a config library write and needs a library editor.
+ */
+const param = (request: FastifyRequest, key: string) => String(((request.params ?? {}) as Record<string, unknown>)[key] ?? "");
+const body = (request: FastifyRequest) => (request.body && typeof request.body === "object" ? request.body : {}) as Record<string, unknown>;
+
+export async function registerSignupSuiteApi(app: FastifyInstance) {
+  app.addHook("onRequest", async (_request, reply) => {
+    if (env.isProduction) return reply.code(404).send({ ok: false, error: "Not found." });
+  });
+  app.addHook("preHandler", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (!gatedAccounts()) return;
+    requireAdminOrigin(request);
+    await experimentalAdmin(request);
+  });
+  app.setErrorHandler((error, _request, reply) => {
+    const err = error as { statusCode?: number; code?: string; message?: string; details?: unknown };
+    const statusCode = Number(err.statusCode) || 500;
+    void reply.code(statusCode >= 400 && statusCode < 600 ? statusCode : 500).send({ ok: false, code: err.code || "signup_suite_error", error: err.message || "Signup Suite request failed.", ...(err.details ? { details: err.details } : {}) });
+  });
+
+  // Everything the Suite draws from: what can be launched, the presets, the launched organizations, and what code
+  // publishes (declared journey variables, app flags, guided setups, sandbox configurations).
+  app.get("/state", async () => {
+    await import("../platform/capability_defs.js");
+    const { valueCapabilities } = await import("../platform/capabilities.js");
+    const { listExperiences } = await import("../guided-experiences/registry.js");
+    const { ensureGuidedDefinitions } = await import("../guided-experiences/service.js");
+    ensureGuidedDefinitions();
+    const { ensureSeedData } = await import("../signup-sandbox/service.js");
+    await ensureSeedData();
+    const workflows = (await sandboxStore.listWorkflows()).map((workflow) => ({ id: workflow.id, title: workflow.title, entry_mode: workflow.entry_mode, stages: Array.isArray(workflow.stages) ? workflow.stages.length : 0, library: workflow.library ? true : false }));
+    return {
+      ok: true,
+      preset_layers: SUITE_LAYERS,
+      launch_layers: LAUNCH_LAYERS,
+      variable_layers: JOURNEY_VARIABLE_LAYERS,
+      variables: journeyVariables(),
+      flags: valueCapabilities().map((node) => ({ key: node.key, label: node.label, description: node.description, type: node.type, default: node.default, options: node.options, category: node.category, group: node.group })),
+      setups: listExperiences().filter((definition) => definition.scope === "organization" && definition.kind !== "announcement").map((definition) => ({ id: definition.id, title: definition.title.text, tab: definition.tab || null })),
+      workflows,
+      presets: await listPresets(),
+      instances: await listInstances(),
+      csrf_cookie: `${env.platformSessionCookieName}_csrf`
+    };
+  });
+  app.get("/presets", async () => ({ ok: true, presets: await listPresets() }));
+  // What a launch would do, without doing it (the preset chain with the launch's own data laid over it).
+  app.post("/launch/plan", async (request) => ({ ok: true, ...(await planLaunch(body(request))) }));
+  // { layer: "signup" | "org" | "configured", preset_id?, workflow_id?, incoming?, signup?, setup?, label? }
+  app.post("/launch", async (request, reply) => {
+    const result = await launch(body(request));
+    setPlatformAuthCookies(request, reply, result.authContext.sessionId, result.authContext.csrfToken);
+    await rememberPlatformAccount(request, reply, result.authContext);
+    const { password: _password, ...instance } = result.testOrg;
+    return { ok: true, instance, redirect: result.redirect, setup_report: result.setup_report, auth: publicAuthContext(result.authContext) };
+  });
+  app.get("/instances", async () => ({ ok: true, instances: await listInstances() }));
+  app.get("/instances/:id", async (request) => ({ ok: true, ...(await readInstance(param(request, "id"))) }));
+  app.delete("/instances/:id", async (request) => ({ ok: true, ...(await deleteInstance(param(request, "id"))) }));
+  // Open a launched organization again (sign in as its owner).
+  app.post("/instances/:id/open", async (request, reply) => {
+    const record = await sandboxStore.readTestOrg(param(request, "id"));
+    if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
+    const ctx = await loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: String(record.org_id), metadata: { source: "signup_suite_open", sandbox_instance_id: record.id } });
+    setPlatformAuthCookies(request, reply, ctx.sessionId, ctx.csrfToken);
+    await rememberPlatformAccount(request, reply, ctx);
+    return { ok: true, redirect: "/portal/" };
+  });
+  // Save what an organization went through as a preset at a layer: { layer, id, title?, description? }.
+  app.post("/instances/:id/snapshot", async (request) => {
+    const { requireLibraryEditor } = await import("../config-library/access.js");
+    const caller = await requireLibraryEditor(request, { csrf: true });
+    return { ok: true, preset: await snapshotPreset(param(request, "id"), body(request), caller.author) };
+  });
+}
