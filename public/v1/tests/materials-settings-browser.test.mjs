@@ -530,6 +530,56 @@ test('Operations settings plays a sub-tab\'s setup until it is done, then shows 
   } finally { await browser.close(); server.close(); }
 });
 
+// GP-254: Start setup is never disabled, and a setup still playing in the sub-tab the person left (the price book's,
+// which plays when the window opens) ends there, so it no longer holds back the setup of the sub-tab they went to.
+test('Operations settings: leaving a sub-tab ends its setup, and Start setup is never disabled', async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+    const errors = await stub(page, server.address().port, { flags: ['platform.pricebook', 'apps.firstmeasure', 'platform.materials', 'apps.crew'], supplierTools: 'none', assistant: false });
+    await page.evaluate(() => {
+      window.STATUS = { suppliers: { complete: true }, equipment: { complete: true }, workforce: { complete: false } };
+      window.played = []; window.aborted = [];
+      // Every setup plays until whoever started it takes it away (the runtime plays one at a time for the page).
+      window.FirstMateGuides = { play: async (id, options) => {
+        window.played.push({ id, pane: options?.container?.dataset?.mtsPane || '' });
+        return new Promise((resolve) => options.signal.addEventListener('abort', () => { window.aborted.push(id); resolve({ status: 'ended' }); }));
+      } };
+      window.PlatformAPI.publication.invoke = async (org, action) => action === 'operations.setup.status' ? { value: { setup: JSON.parse(JSON.stringify(window.STATUS)) } } : { value: { started: true } };
+    });
+    await openTab(page);
+    await page.locator('[data-mt-materials-settings]').click();
+    await page.locator('.mts-overlay.is-open').waitFor();
+    await page.waitForFunction(() => window.played.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.played[0]), { id: 'materials.pricebook_setup.roofing', pane: 'pricebook' });
+
+    // Crews and Subcontractors: the price book's setup ends as the person leaves it, and the workforce setup plays.
+    await page.locator('[data-mts-tab="workforce"]').click();
+    await page.waitForFunction(() => window.played.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.aborted), ['materials.pricebook_setup.roofing']);
+    assert.deepEqual(await page.evaluate(() => window.played[1]), { id: 'operations.workforce.setup', pane: 'workforce' });
+    const start = page.locator('[data-mts-pane="workforce"] [data-mts-setup-start]');
+    await start.waitFor();
+    assert.equal(await start.isDisabled(), false, 'Start setup is not disabled while its setup plays');
+    await start.click();
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => window.played.length), 2, 'a press while it plays does not start it twice');
+
+    // Leaving it ends it too; back on the sub-tab, Start setup plays it again.
+    await page.locator('[data-mts-tab="calculations"]').click();
+    await page.waitForFunction(() => window.aborted.length === 2);
+    assert.equal(await page.evaluate(() => window.aborted[1]), 'operations.workforce.setup');
+    await page.locator('[data-mts-tab="workforce"]').click();
+    await page.locator('[data-mts-pane="workforce"] [data-mts-setup-start]').waitFor();
+    assert.equal(await page.locator('[data-mts-setup-start]:disabled').count(), 0);
+    await page.locator('[data-mts-pane="workforce"] [data-mts-setup-start]').click();
+    await page.waitForFunction(() => window.played.length === 3);
+    assert.equal(await page.evaluate(() => window.played[2].id), 'operations.workforce.setup');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+});
+
 // FM-394: Calculations is also Settings › Reports › Default materials and labor (company.js). It belongs to the Materials
 // app too: without platform.materials (every customer today) the Reports pane has no such sub-tab and settings search
 // finds none of it. This runs company.js's own Reports pane code and the real settings search over the shipped index.

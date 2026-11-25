@@ -310,12 +310,13 @@
         </div>`).join('') : `<p class="mts-wf-empty">${esc(t('materials_settings_workforce_empty', 'Nobody is set up to do the work yet.'))}</p>`}
         <div class="mts-wf-actions"><button type="button" class="mts-btn" data-mts-wf-setup><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(rows.length ? t('materials_settings_workforce_change', 'Change in the setup') : t('materials_settings_workforce_start', 'Set up who does the work'))}</button></div>
       </div>`;
-      host.querySelector('[data-mts-wf-setup]').addEventListener('click', (event) => play(event.currentTarget));
+      host.querySelector('[data-mts-wf-setup]').addEventListener('click', () => play());
     }
-    async function play(button){
+    async function play(){
       const guides = guidesLibrary();
       if (!guides?.play) { ctx.toast(t('materials_settings_workforce_unavailable', 'The setup is not available here.'), 'error'); return; }
-      button.disabled = true;
+      // Never disabled (GP-254): a second press while it plays is ignored.
+      if (playing) return;
       playing = new AbortController();
       try {
         await startWorkforce(ctx);
@@ -325,7 +326,7 @@
       finally { playing = null; ctx.setupStatus = null; if (!destroyed) load(); }
     }
     load();
-    return { reload(){ if (!playing) load(); }, destroy(){ destroyed = true; playing?.abort(); } };
+    return { reload(){ if (!playing) load(); }, leave(){ playing?.abort(); }, destroy(){ destroyed = true; playing?.abort(); } };
   }
 
   // In a project, the workforce setup's start turns the workforce app on first (as Operations' Workforce card does), with
@@ -376,10 +377,13 @@
   /**
    * A sub-tab with a setup, in the modal: until it is done, opening it plays the setup in its pane (playSetup) and the
    * pane offers it again; once it is done (or finished here) the pane is the sub-tab's settings page.
+   * Start setup is never disabled (GP-254). Only one guide plays in the page at a time, so a setup still playing in a
+   * sub-tab the person left (the price book's, which plays when the window opens) held every other sub-tab's setup
+   * back for good: leaving a sub-tab ends the setup playing in it (`leave`), neither done nor dismissed.
    */
   function mountSetupGate(section, host, ctx){
     const setup = section.setup;
-    let inner = null, destroyed = false, playing = false, played = false;
+    let inner = null, destroyed = false, playing = null, played = false;
     const stop = new AbortController();
     const settingsPage = () => {
       if (destroyed || inner) return;
@@ -407,19 +411,22 @@
       });
     };
     async function play(){
+      // Pressed again while its setup is already on its way (waiting for its prerequisites' answers or its turn).
       if (playing || destroyed) return;
       const guides = guidesLibrary();
       if (!guides?.play) { settingsPage(); return; }
-      playing = true; played = true;
-      host.querySelector('[data-mts-setup-start]')?.setAttribute('disabled', '');
+      const run = new AbortController();
+      const end = () => run.abort();
+      stop.signal.addEventListener('abort', end, { once:true });
+      playing = run; played = true;
       let outcome = null;
       if (setup.once) host.innerHTML = `<div class="mts-pane-fill">${stateMarkup('fa-circle-notch', t('materials_settings_setup_checking', 'Checking your setup…'), true)}</div>`;
       try {
         await setup.before?.(ctx);
-        if (destroyed) return;
-        outcome = await playSetup(guides, setup.guide, host, stop.signal, setup.once);
+        if (destroyed || run.signal.aborted) return;
+        outcome = await playSetup(guides, setup.guide, host, run.signal, setup.once);
       } catch (error) { outcome = { status:'failed', error }; }
-      finally { playing = false; }
+      finally { playing = null; stop.signal.removeEventListener('abort', end); }
       if (destroyed) return;
       ctx.setupStatus = null;
       // A setup this person cannot play here leaves the settings page.
@@ -432,6 +439,8 @@
     check(false);
     return {
       reload(){ if (inner) return inner.reload?.(); },
+      // The person went to another sub-tab: its setup ends there, so the one they went to can play.
+      leave(){ playing?.abort(); try { inner?.leave?.(); } catch (error) {} },
       destroy(){ destroyed = true; stop.abort(); try { inner?.destroy?.(); } catch (error) {} }
     };
   }
@@ -632,6 +641,8 @@
         const section = allowed.find((row) => row.id === id) || allowed[0];
         if (state.active === section.id) return;
         const first = !state.active;
+        // A setup playing in the sub-tab being left ends (GP-254): one guide plays at a time, and it is hidden now.
+        try { handles.get(state.active)?.leave?.(); } catch (error) {}
         state.active = section.id;
         shell.querySelectorAll('[data-mts-tab]').forEach((tab) => { const on = tab.dataset.mtsTab === section.id; tab.setAttribute('aria-selected', String(on)); tab.tabIndex = on ? 0 : -1; if (on && focus) tab.focus(); if (on) tab.scrollIntoView?.({ block:'nearest', inline:'nearest' }); });
         shell.querySelectorAll('[data-mts-pane]').forEach((pane) => {
