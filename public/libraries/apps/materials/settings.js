@@ -20,7 +20,9 @@
  *                        (workforce-setup.status); its button plays that setup again over this window
  * Suppliers, Equipment and Crews and Subcontractors each have a setup (GP-73). In the modal, until the organization has
  * done it (operations.setup.status, the same checklist as Operations' setup cards), the sub-tab plays its setup the
- * first time it is opened and offers it again after; once it is done the sub-tab is its settings page.
+ * first time it is opened and offers it again after; once it is done the sub-tab is its settings page. The price book
+ * plays the price book setup (materials.pricebook_setup.roofing) once, the first time it is opened while that setup is
+ * still to do, and is its settings page after, finished or skipped (GP-230: Operations' own setup sets no prices).
  * These are the Materials app's settings: with the app off (platform.materials) there are none, so Settings has no
  * Material calculations section (FM-394: Calculations alone showed it to FirstMeasure organizations without the app;
  * they keep it in Settings › Reports). With the app on, a sub-tab shows only when the organization has its feature on
@@ -51,13 +53,17 @@
   }
 
   // `settings`: also a sub-tab of Settings › Material calculations; the others are only in the Operations modal (GP-73).
-  // `setup`: the setup the sub-tab plays until it is done (its key in operations.setup.status, the guide that plays).
+  // `setup`: the setup the sub-tab plays until it is done (its key in operations.setup.status, the guide that plays);
+  // `once`: no key, it plays only while the guide itself is still to do, and the settings page shows after it either way.
   const SECTIONS = [
     { id:'pricebook', icon:'fa-book',
       label:() => term('pricebook.pricebook', t('materials_settings_tab_pricebook', 'Price book')),
       tip:() => t('materials_settings_tip_pricebook', 'Material costs and the optional labor prices, shared by every project'),
       // Settings › Pricebook: manage_company_settings and platform.pricebook.
       allowed:() => perm('manage_company_settings') && flag('platform', 'pricebook'),
+      // The price book setup, apart from Operations' scope of work (GP-230): it plays the first time the price book is
+      // opened here, and its own progress (finished or skipped) is what makes it the first time.
+      setup:{ guide:'materials.pricebook_setup.roofing', once:true },
       mount:mountPricebook },
     { id:'suppliers', icon:'fa-truck',
       label:() => t('materials_settings_tab_suppliers', 'Suppliers'),
@@ -345,11 +351,13 @@
    * Only the portal's player around this frame is left (it cannot draw into this frame): it plays over the window, which
    * is hidden while it does.
    */
-  async function playSetup(guides, id, pane, signal){
-    if (guides === root.FirstMateGuides) return guides.play(id, { replay:true, force:true, container:pane, signal });
+  async function playSetup(guides, id, pane, signal, once = false){
+    // `once`: only while it is still to do (a finished or skipped setup answers `done` at once).
+    const again = once ? {} : { replay:true, force:true };
+    if (guides === root.FirstMateGuides) return guides.play(id, { ...again, container:pane, signal });
     const overlay = pane.closest('.mts-overlay');
     if (overlay) overlay.style.visibility = 'hidden';
-    try { return await guides.play(id, { replay:true, force:true }); }
+    try { return await guides.play(id, again); }
     finally { if (overlay) overlay.style.visibility = ''; }
   }
 
@@ -395,6 +403,7 @@
       host.querySelector('[data-mts-setup-start]').addEventListener('click', () => play());
     };
     const check = (force) => {
+      if (setup.once) { if (played) settingsPage(); else play(); return Promise.resolve(); }
       host.innerHTML = `<div class="mts-pane-fill">${stateMarkup('fa-circle-notch', t('materials_settings_setup_checking', 'Checking your setup…'), true)}</div>`;
       return setupStatus(ctx, force).then((status) => {
         if (destroyed) return;
@@ -411,16 +420,17 @@
       playing = true; played = true;
       host.querySelector('[data-mts-setup-start]')?.setAttribute('disabled', '');
       let outcome = null;
+      if (setup.once) host.innerHTML = `<div class="mts-pane-fill">${stateMarkup('fa-circle-notch', t('materials_settings_setup_checking', 'Checking your setup…'), true)}</div>`;
       try {
         await setup.before?.(ctx);
         if (destroyed) return;
-        outcome = await playSetup(guides, setup.guide, host, stop.signal);
+        outcome = await playSetup(guides, setup.guide, host, stop.signal, setup.once);
       } catch (error) { outcome = { status:'failed', error }; }
       finally { playing = false; }
       if (destroyed) return;
       ctx.setupStatus = null;
       // A setup this person cannot play here leaves the settings page.
-      if (outcome?.status === 'unavailable') { ctx.toast(t('materials_settings_setup_unavailable', 'The setup is not available here.'), 'error'); settingsPage(); return; }
+      if (outcome?.status === 'unavailable' && !setup.once) { ctx.toast(t('materials_settings_setup_unavailable', 'The setup is not available here.'), 'error'); settingsPage(); return; }
       if (outcome?.status === 'failed') ctx.toast(outcome.error?.message || t('materials_settings_setup_unavailable', 'The setup is not available here.'), 'error');
       // Whether it is set up now is read again, not taken from how the setup ended: Operations' equipment setup finishes
       // when its inner setup is closed early (FM-619), with nothing saved.
