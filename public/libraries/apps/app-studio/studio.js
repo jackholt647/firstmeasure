@@ -127,11 +127,11 @@
       function sync() { preview.style.setProperty('--aps-app', draft.color); fill(preview, icon(draft.icon)); next.disabled = step === 0 ? draft.title.trim().length < 2 : !draft.surfaces.length; }
       function drawWhat() {
         const icons = h('div', { class: 'aps-icons', role: 'group', 'aria-label': 'Icon' }, ICONS.map((name) => h('button', { type: 'button', 'aria-pressed': String(draft.icon === name), title: name.replace(/^fa-/, '').replace(/-/g, ' '), onClick: () => { draft.icon = name; drawWhat(); } }, icon(name))));
-        const swatches = h('div', { class: 'aps-swatches', role: 'group', 'aria-label': 'Colour' }, COLORS.map((color) => h('button', { type: 'button', style: { background: color }, 'aria-pressed': String(draft.color === color), title: color, onClick: () => { draft.color = color; drawWhat(); } })));
+        const swatches = h('div', { class: 'aps-swatches', role: 'group', 'aria-label': 'Color' }, COLORS.map((color) => h('button', { type: 'button', style: { background: color }, 'aria-pressed': String(draft.color === color), title: color, onClick: () => { draft.color = color; drawWhat(); } })));
         fill(view.body, 
           h('div', { class: 'aps-row' }, preview, h('div', { class: 'grow' }, h('span', { class: 'aps-label' }, 'What is it called?'), title)),
           h('div', {}, h('span', { class: 'aps-label' }, 'What do you want to build?'), description, h('p', { class: 'aps-hint', style: { margin: '6px 0 0' } }, 'Describe it the way you would to a colleague. The assistant starts from this, and you can change anything later.')),
-          h('div', {}, h('span', { class: 'aps-label' }, 'Icon'), icons), h('div', {}, h('span', { class: 'aps-label' }, 'Colour'), swatches));
+          h('div', {}, h('span', { class: 'aps-label' }, 'Icon'), icons), h('div', {}, h('span', { class: 'aps-label' }, 'Color'), swatches));
         sync();
       }
       function drawWhere() {
@@ -214,7 +214,7 @@
       h('div', { class: 'app-header-tools' },
         button({ class: 'ghost', onClick: () => { state.showArchived = !state.showArchived; renderHome(state); } }, icon(state.showArchived ? 'fa-eye-slash' : 'fa-box-archive'), state.showArchived ? 'Hide archived' : 'Show archived'),
         button({ onClick: importApp }, icon('fa-file-import'), 'Import'),
-        button({ class: 'primary', onClick: start }, icon('fa-plus'), 'New app')));
+        apps.length ? button({ class: 'primary', onClick: start }, icon('fa-plus'), 'New app') : null));
     const body = h('div', { class: 'aps-home' });
     if (!apps.length) {
       body.append(empty('fa-cubes', 'Build your first app', 'Describe what you need and the assistant writes it. Your app can be its own page, a tab on every project or contact, or a tray in the top bar, and it only ever shows people what they are already allowed to see.',
@@ -244,29 +244,62 @@
 
   function workspace(state, appId, options = {}) {
     const ws = { destroyed: false, app: null, threads: [], threadId: '', thread: null, messages: [], turns: [], live: null, models: [], model: '', poll: 0, stops: [], pendingPrompt: clean(options.prompt), changes: new Map() };
-    const layout = { threads: 232, side: 0, ...readLayout() };
+    const layout = { threads: 232, side: 0, hideThreads: false, ...readLayout() };
     const top = h('div', { class: 'aps-top' });
     const threadList = h('div', { class: 'aps-thread-list' });
-    const threadsPane = h('aside', { class: 'aps-threads', style: { width: `${Math.max(180, Math.min(360, layout.threads))}px` } },
-      h('div', { class: 'aps-threads-head' }, h('span', {}, 'Conversations'), button({ class: 'ghost icon small', title: 'New conversation', onClick: () => selectThread('') }, icon('fa-plus'))), threadList);
+    // The conversations list is a column when there is room for three, and a drawer over the conversation when there is not.
+    const threadsToggle = button({ class: 'ghost icon small', title: 'Hide conversations', onClick: () => { layout.hideThreads = shell.dataset.mode === 'three'; saveLayout(layout); applyLayout(); } }, icon('fa-angles-left'));
+    const threadsPane = h('aside', { class: 'aps-threads' },
+      h('div', { class: 'aps-threads-head' }, h('span', {}, 'Conversations'), h('span', { class: 'aps-threads-tools' }, button({ class: 'ghost icon small', title: 'New conversation', onClick: () => selectThread('') }, icon('fa-plus')), threadsToggle)), threadList);
     const feed = h('div', { class: 'aps-feed' });
     const scroll = h('div', { class: 'aps-scroll' }, feed);
     const input = h('textarea', { rows: '1', placeholder: 'Describe what to build or change', ariaLabel: 'Message the assistant' });
     const modelPick = h('select', { class: 'aps-model', ariaLabel: 'Model' });
     const send = h('button', { type: 'button', class: 'aps-send', title: 'Send', disabled: true }, icon('fa-arrow-up'));
     const composer = h('div', { class: 'aps-composer' }, input, h('div', { class: 'aps-composer-bar' }, modelPick, h('span', { class: 'spacer' }), send));
-    const chat = h('section', { class: 'aps-chat' }, scroll, composer);
+    const chatTitle = h('span', { class: 't' }, 'New conversation');
+    const chatHead = h('div', { class: 'aps-chat-head' },
+      button({ class: 'ghost small', title: 'Conversations', onClick: () => setDrawer(work.dataset.threads !== 'open') }, icon('fa-comments'), chatTitle, icon('fa-chevron-down')),
+      h('span', { class: 'spacer' }),
+      button({ class: 'ghost icon small', title: 'New conversation', onClick: () => selectThread('') }, icon('fa-pen-to-square')));
+    const chat = h('section', { class: 'aps-chat' }, chatHead, scroll, composer);
     const side = h('aside', { class: 'aps-side' });
     const dividerA = h('div', { class: 'aps-divider', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Resize conversations' });
     const dividerB = h('div', { class: 'aps-divider', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Resize the app panel' });
-    const work = h('div', { class: 'aps-work' }, threadsPane, dividerA, chat, dividerB, side);
-    const shell = h('div', { class: 'aps' }, top, work);
+    const scrim = h('div', { class: 'aps-scrim', onClick: () => setDrawer(false) });
+    const work = h('div', { class: 'aps-work', dataset: { threads: 'closed' } }, threadsPane, dividerA, chat, dividerB, side, scrim);
+    // With room for only one pane, this switch (in the top bar) says which.
+    const paneSwitch = h('div', { class: 'aps-switch', role: 'tablist', 'aria-label': 'Show' },
+      h('button', { type: 'button', role: 'tab', dataset: { pane: 'chat' }, onClick: () => setPane('chat') }, icon('fa-comments'), h('span', {}, 'Assistant')),
+      h('button', { type: 'button', role: 'tab', dataset: { pane: 'app' }, onClick: () => setPane('app') }, icon('fa-cube'), h('span', {}, 'App')));
+    const shell = h('div', { class: 'aps', dataset: { mode: 'three', pane: 'chat' } }, top, work);
     fill(state.root, shell);
 
-    const sideWidth = () => Math.round(Math.max(360, Math.min(work.clientWidth - threadsPane.offsetWidth - 380, layout.side || work.clientWidth * 0.46)));
-    const applyLayout = () => { side.style.width = `${sideWidth()}px`; };
+    function setPane(pane) { shell.dataset.pane = pane; for (const tab of paneSwitch.children) tab.setAttribute('aria-selected', String(tab.dataset.pane === pane)); }
+    function setDrawer(open) { work.dataset.threads = open ? 'open' : 'closed'; }
+    /** Shows the app side when only one pane fits (a file, a change or Publish was asked for from the conversation). */
+    const showSide = () => { if (shell.dataset.mode === 'stack') setPane('app'); };
+    setPane('chat');
+    // The layout follows the room this panel has, not the screen: three panes, two with the list as a drawer, or one.
+    const THREE_AT = 1040; const TWO_AT = 700;
+    const modeOf = () => { const width = work.clientWidth || state.root.clientWidth; return width < TWO_AT ? 'stack' : width < THREE_AT || layout.hideThreads ? 'two' : 'three'; };
+    const sideWidth = (mode = shell.dataset.mode) => {
+      const taken = mode === 'three' ? threadsPane.offsetWidth : 0;
+      return Math.round(Math.max(320, Math.min(work.clientWidth - taken - 340, layout.side || work.clientWidth * (mode === 'three' ? 0.46 : 0.52))));
+    };
+    function applyLayout() {
+      const mode = modeOf();
+      if (shell.dataset.mode !== mode) { shell.dataset.mode = mode; setDrawer(false); }
+      threadsPane.style.width = mode === 'three' ? `${Math.max(180, Math.min(360, layout.threads))}px` : '';
+      side.style.width = mode === 'stack' ? '' : `${sideWidth(mode)}px`;
+      // The list can be kept open only where three panes fit.
+      threadsToggle.hidden = mode !== 'three' && work.clientWidth < THREE_AT;
+      fill(threadsToggle, icon(mode === 'three' ? 'fa-angles-left' : 'fa-thumbtack'));
+      threadsToggle.dataset.fmTooltip = mode === 'three' ? 'Hide conversations' : 'Keep conversations open';
+      threadsToggle.setAttribute('aria-label', threadsToggle.dataset.fmTooltip);
+    }
     function drag(divider, apply) {
-      const move = (delta) => { apply(delta); applyLayout(); saveLayout({ threads: layout.threads, side: layout.side }); };
+      const move = (delta) => { apply(delta); applyLayout(); saveLayout(layout); };
       divider.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return;
         event.preventDefault(); divider.setPointerCapture(event.pointerId); divider.classList.add('dragging');
@@ -281,13 +314,13 @@
     drag(dividerA, (delta) => { layout.threads = Math.max(180, Math.min(360, threadsPane.offsetWidth + delta)); threadsPane.style.width = `${layout.threads}px`; });
     drag(dividerB, (delta) => { layout.side = sideWidth() - delta; });
     const onResize = () => applyLayout();
-    root.addEventListener('resize', onResize);
-    ws.stops.push(() => root.removeEventListener('resize', onResize));
+    if (root.ResizeObserver) { const observer = new ResizeObserver(onResize); observer.observe(work); ws.stops.push(() => observer.disconnect()); }
+    else { root.addEventListener('resize', onResize); ws.stops.push(() => root.removeEventListener('resize', onResize)); }
     applyLayout();
 
     const panels = S.panels.create({ api, h, fill, icon, button, spinner, toast, problem, ago, empty, dialog, places: PLACES, placeOf, icons: ICONS, colors: COLORS, appId, host: side,
       getApp: () => ws.app, reloadApp, goHome: () => goHome(state), statusPill,
-      ask: (text) => { input.value = text; grow(); input.focus(); syncSend(); } });
+      ask: (text) => { setPane('chat'); input.value = text; grow(); input.focus(); syncSend(); } });
     ws.stops.push(() => panels.destroy());
 
     function drawTop() {
@@ -299,7 +332,8 @@
         h('h1', {}, app.title), statusPill(app),
         app.published_version && ws.behind ? h('span', { class: 'aps-pill info' }, 'Unpublished changes') : null,
         h('span', { class: 'spacer' }),
-        button({ class: 'primary', onClick: () => panels.show('publish') }, icon('fa-rocket'), 'Publish'));
+        paneSwitch,
+        button({ class: 'primary', title: 'Publish', onClick: () => { showSide(); panels.show('publish'); } }, icon('fa-rocket'), h('span', {}, 'Publish')));
     }
     async function reloadApp() {
       const result = await api(`/apps/${appId}`);
@@ -312,6 +346,7 @@
 
     // --- Conversations
     function drawThreads() {
+      chatTitle.textContent = ws.threads.find((thread) => thread.id === ws.threadId)?.title || 'New conversation';
       fill(threadList, 
         h('button', { type: 'button', class: 'aps-thread', 'aria-current': String(!ws.threadId), onClick: () => selectThread('') }, icon('fa-pen-to-square'), h('span', { class: 't' }, 'New conversation')),
         ws.threads.map((thread) => h('div', { class: 'aps-thread', role: 'button', tabindex: '0', 'aria-current': String(thread.id === ws.threadId), onClick: () => selectThread(thread.id), onKeydown: (event) => { if (event.key === 'Enter') selectThread(thread.id); } },
@@ -350,6 +385,7 @@
     async function selectThread(threadId) {
       clearInterval(ws.poll); ws.poll = 0;
       ws.threadId = threadId; ws.thread = null; ws.messages = []; ws.turns = []; ws.live = null;
+      setDrawer(false);
       drawThreads();
       watch(threadId);
       if (!threadId) { drawFeed(); syncSend(); input.focus(); return; }
@@ -389,7 +425,7 @@
       const summary = running ? (tools.length ? tools[tools.length - 1].label : 'Thinking') : `Worked for ${seconds < 90 ? `${seconds}s` : `${Math.round(seconds / 60)} min`} · ${tools.length} ${tools.length === 1 ? 'step' : 'steps'}`;
       const list = h('ol', {}, steps.map((step) => {
         if (step.kind === 'text') return h('li', { class: 'aps-step say' }, icon('fa-comment-dots'), h('span', { class: 'l' }, step.label));
-        const label = step.path ? h('button', { type: 'button', class: 'link', onClick: () => panels.openFile(step.path) }, step.label) : h('span', {}, step.label);
+        const label = step.path ? h('button', { type: 'button', class: 'link', onClick: () => { showSide(); panels.openFile(step.path); } }, step.label) : h('span', {}, step.label);
         const line = h('span', { class: 'l' }, label, step.detail ? h('span', { class: 'd' }, step.detail) : null);
         if (step.preview_id) {
           const picture = h('img', { alt: 'What the app looked like', loading: 'lazy' });
@@ -410,7 +446,7 @@
       const key = `${turn.head_before}:${turn.head_after}`;
       const paint = (files) => {
         if (!files.length) { holder.remove(); return; }
-        fill(holder, h('span', { class: 'aps-hint' }, 'Changed'), files.slice(0, 12).map((file) => h('button', { type: 'button', class: 'aps-chip', title: 'See what changed', onClick: () => panels.openDiff(turn.head_before, turn.head_after, file.path) },
+        fill(holder, h('span', { class: 'aps-hint' }, 'Changed'), files.slice(0, 12).map((file) => h('button', { type: 'button', class: 'aps-chip', title: 'See what changed', onClick: () => { showSide(); panels.openDiff(turn.head_before, turn.head_after, file.path); } },
           h('span', {}, file.path), file.kind === 'deleted' ? h('b', { class: 'del' }, 'deleted') : [h('b', { class: 'add' }, `+${file.added}`), h('b', { class: 'del' }, `−${file.removed}`)])),
           files.length > 12 ? h('span', { class: 'aps-hint' }, `and ${files.length - 12} more`) : null,
           h('button', { type: 'button', class: 'aps-chip', onClick: () => undoTurn(turn) }, icon('fa-rotate-left'), h('span', {}, 'Undo these changes')));

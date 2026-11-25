@@ -72,10 +72,14 @@
         // Fonts and icons make the app look right but are not needed to run it: a miss (first use while offline) falls back to system fonts.
         const fonts = (await Promise.all((manifest.fonts || []).map(async (font) => { try { return { family: font.family, weight: font.weight || 'normal', style: font.style || 'normal', buffer: await fetchBuffer(new URL(font.url, location.origin).href) }; } catch (_) { return null; } }))).filter(Boolean);
         let iconCss = '';
-        try { iconCss = manifest.iconCss ? (await fetchText(manifest.iconCss)).replace(/@font-face\s*\{[^}]*\}/g, '') : ''; } catch (_) { iconCss = ''; }
-        return { id, shell, css, js, iconCss, fonts };
+        const iconText = async () => (await fetchText(manifest.iconCss)).replace(/@font-face\s*\{[^}]*\}/g, '');
+        try { iconCss = manifest.iconCss ? await iconText().catch(() => new Promise((resolve) => setTimeout(resolve, 600)).then(iconText)) : ''; } catch (_) { iconCss = ''; }
+        const complete = fonts.length === (manifest.fonts || []).length && (!manifest.iconCss || !!iconCss);
+        return { id, shell, css, js, iconCss, fonts, complete };
       })();
       loading.catch(() => kits.delete(id));
+      // A kit that missed a font or its icons serves the frames already waiting on it, and is fetched again for the next one.
+      loading.then((kit) => { if (!kit.complete && kits.get(id) === loading) kits.delete(id); }).catch(() => {});
       kits.set(id, loading);
     }
     return kits.get(id);

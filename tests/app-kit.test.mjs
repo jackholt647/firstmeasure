@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/app-kit');
 const index = JSON.parse(fs.readFileSync(path.join(root, 'versions.json'), 'utf8'));
-const sha = (file) => createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
+const TEXT = /\.(?:html|css|js|json|md|txt|svg)$/i;
+const sha = (file) => createHash('sha256').update(TEXT.test(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : fs.readFileSync(file)).digest('hex');
 const files = (dir, prefix = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? files(path.join(dir, entry.name), `${prefix}${entry.name}/`) : [prefix + entry.name]);
 
 test('every kit version has its files, and a frozen version has not changed', () => {

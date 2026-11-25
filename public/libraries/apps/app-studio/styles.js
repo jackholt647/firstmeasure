@@ -61,7 +61,7 @@
   .aps-overlay,.aps-overlay *{box-sizing:border-box}
   .aps-overlay{--aps-line:#e4e7ec;--aps-soft:#f8fafc;--aps-ink:#101828;--aps-ink-2:#344054;--aps-mute:#667085;--aps-faint:#98a2b3;color:#101828;font-size:13px;line-height:1.45}
   .aps-overlay button{font-family:inherit}
-  .aps-overlay{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:20px;background:rgba(16,24,40,.5);animation:aps-fade .16s ease}
+  .aps-overlay{position:fixed;inset:0;z-index:2147483300;display:grid;place-items:center;padding:20px;background:rgba(16,24,40,.5);animation:aps-fade .16s ease}
   .aps-dialog{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(88vh,100%);border-radius:18px;background:#fff;box-shadow:0 30px 80px rgba(16,24,40,.32);overflow:hidden;animation:aps-rise .18s ease}
   .aps-dialog.narrow{width:min(520px,100%)}
   .aps-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--aps-line)}
@@ -117,7 +117,30 @@
   .aps-top{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 14px;border-bottom:1px solid var(--aps-line);background:#fff}
   .aps-top h1{margin:0;font-size:15px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .aps-top .spacer{flex:1 1 auto}
-  .aps-work{flex:1 1 auto;min-height:0;display:flex;background:#fff}
+  .aps-work{flex:1 1 auto;min-height:0;display:flex;background:#fff;position:relative;overflow:hidden}
+  /* Narrower than three panes: the conversations list is a drawer over the conversation, opened from its header. */
+  .aps-threads-tools{display:flex;gap:2px}
+  .aps-chat-head{display:none;flex:none;align-items:center;gap:6px;min-width:0;padding:6px 10px;border-bottom:1px solid var(--aps-line)}
+  .aps-chat-head .aps-btn:first-child{min-width:0;flex:0 1 auto;color:var(--aps-ink-2);font-size:12px}
+  .aps-chat-head .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .aps-chat-head .spacer{flex:1 1 auto}
+  .aps:not([data-mode=three]) .aps-chat-head{display:flex}
+  .aps:not([data-mode=three]) .aps-threads{position:absolute;left:0;top:0;bottom:0;z-index:6;width:min(300px,88%);border-right:1px solid var(--aps-line);transform:translateX(-106%);visibility:hidden;transition:transform .18s ease,visibility 0s .18s}
+  .aps:not([data-mode=three]) .aps-work[data-threads=open] .aps-threads{transform:none;visibility:visible;box-shadow:14px 0 40px rgba(16,24,40,.16);transition:transform .18s ease}
+  .aps:not([data-mode=three]) .aps-threads+.aps-divider{display:none}
+  .aps-scrim{display:none;position:absolute;inset:0;z-index:5;background:rgba(16,24,40,.28)}
+  .aps:not([data-mode=three]) .aps-work[data-threads=open] .aps-scrim{display:block}
+  /* Room for one pane only: the switch in the top bar chooses between the assistant and the app. */
+  .aps-switch{display:none;flex:none;padding:2px;border:1px solid var(--aps-line);border-radius:9px;background:var(--aps-soft)}
+  .aps-switch button{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 10px;border:0;border-radius:7px;background:transparent;color:var(--aps-mute);font-size:12px;font-weight:600;cursor:pointer}
+  .aps-switch button[aria-selected=true]{background:#fff;color:var(--aps-ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+  .aps[data-mode=stack] .aps-switch{display:inline-flex}
+  .aps[data-mode=stack] .aps-chat+.aps-divider{display:none}
+  .aps[data-mode=stack] .aps-side{flex:1 1 auto;border-left:0}
+  .aps[data-mode=stack][data-pane=chat] .aps-side,.aps[data-mode=stack][data-pane=app] .aps-chat{display:none}
+  .aps[data-mode=stack] .aps-top .aps-pill,.aps[data-mode=stack] .aps-top .aps-btn.primary span{display:none}
+  .aps[data-mode=stack] .aps-top .aps-btn.primary{width:34px;padding:0}
+  @media (prefers-reduced-motion:reduce){.aps-threads{transition:none!important}}
   .aps-threads{flex:none;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--aps-line);background:var(--aps-soft)}
   .aps-threads-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 8px 14px;color:var(--aps-mute);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
   .aps-thread-list{flex:1 1 auto;min-height:0;overflow:auto;padding:0 8px 10px;display:flex;flex-direction:column;gap:2px}
@@ -262,7 +285,7 @@
   .aps-key{display:flex;gap:8px;align-items:center;padding:10px 12px;border:1px solid #fedf89;border-radius:10px;background:#fffaeb}
   .aps-key code{flex:1 1 0;min-width:0;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#7a2e0e}
   .aps-snippet{margin:0;padding:10px 12px;border:1px solid var(--aps-line);border-radius:10px;background:#f8fafc;color:#1f2937;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;white-space:pre}
-  .aps-shot{position:fixed;inset:0;z-index:2147482100;display:grid;place-items:center;padding:24px;background:rgba(16,24,40,.72);cursor:zoom-out}
+  .aps-shot{position:fixed;inset:0;z-index:2147483310;display:grid;place-items:center;padding:24px;background:rgba(16,24,40,.72);cursor:zoom-out}
   .aps-shot img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.5);background:#fff}
   `;
   document.head.append(style);
