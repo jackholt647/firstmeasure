@@ -146,3 +146,74 @@ test('Done sits at the right end of the strip of photos, within thumb reach', as
   assert.ok(box.strip.right <= box.done.left, 'the strip ends before Done');
   assert.ok(box.done.height >= 44, 'a thumb-sized target');
 });
+
+// GP-259: the camera of the project window. No top bar of its own (the window's header stands in), a white shutter
+// with the camera roll on its left, modes to switch between, tags picked for the next photos and a pen on each photo
+// in the strip; tags and markup are saved once the photo has uploaded, under its media id.
+test('modes, tags and quick markup: a scan carries its tags and markup is saved after the upload', async (t) => {
+  const page = await phone(t);
+  await page.evaluate(() => {
+    window.__saved = [];
+    window.FirstMateMarkup = { mountQuickMarkup: (host, options) => { window.__markup = options; return { destroy(){} }; } };
+    window.__cam = FirstMateCamera.mount(document.getElementById('host'), {
+      headless: true, modes: ['photo', 'video', 'scan'], knownTags: () => ['North slope'], upload: window.__upload,
+      saveTags: (entry, tags, id) => { window.__saved.push({ kind: 'tags', tags, id }); },
+      saveMarkup: (entry, items, id) => { window.__saved.push({ kind: 'markup', items, id }); }
+    });
+    window.__cam.open();
+  });
+  await liveCamera(page);
+  const layout = await page.evaluate(() => ({
+    head: !!document.querySelector('.fmc-head'),
+    shutterIcon: !!document.querySelector('[data-fmc-shutter] i'),
+    roll: !!document.querySelector('.fmc-controls>.fmc-roll:first-child'),
+    modes: [...document.querySelectorAll('[data-fmc-mode]')].map((button) => button.dataset.fmcMode),
+    hint: document.querySelector('.fmc-hint').classList.contains('show')
+  }));
+  assert.deepEqual(layout, { head: false, shutterIcon: false, roll: true, modes: ['photo', 'video', 'scan'], hint: false });
+
+  // Tags: one used before, one typed.
+  await page.click('[data-fmc-tags]');
+  await page.click('[data-fmc-tag="North slope"]');
+  await page.fill('.fmc-tags-add input', 'Skylight');
+  await page.press('.fmc-tags-add input', 'Enter');
+  await page.click('[data-fmc-tags-done]');
+  assert.equal(await page.textContent('[data-fmc-tags] .fmc-badge'), '2');
+
+  await page.click('[data-fmc-mode="scan"]');
+  assert.equal(await page.evaluate(() => document.querySelector('.fmc-hint').classList.contains('show')), true, 'the scan hint shows over the preview');
+  await page.click('[data-fmc-shutter]');
+  await page.waitForFunction(() => window.__uploads.length === 1);
+  const entry = await page.evaluate(() => { const [e] = window.__cam.entries(); return { kind: e.kind, tags: e.tags }; });
+  assert.deepEqual(entry, { kind: 'scan', tags: ['North slope', 'Skylight', 'Document'] });
+
+  // The pen opens markup in the preview; Done there keeps it until the photo has uploaded.
+  await page.click('.fmc-tile [data-fmc-pen]');
+  await page.waitForFunction(() => !!window.__markup);
+  await page.evaluate(() => window.__markup.onDone([{ id: 'm1', type: 'stroke', points: [{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.5 }] }]));
+  assert.deepEqual(await page.evaluate(() => window.__saved), [], 'nothing is saved before the upload');
+  await page.evaluate(() => window.__settle());
+  await page.waitForFunction(() => window.__saved.length === 2);
+  const saved = await page.evaluate(() => window.__saved);
+  const id = saved[0].id;
+  assert.match(id, /^media_fmc/);
+  assert.deepEqual(saved.map((item) => [item.kind, item.id]), [['tags', id], ['markup', id]]);
+  assert.deepEqual(saved[0].tags, ['North slope', 'Skylight', 'Document']);
+  assert.equal(saved[1].items.length, 1);
+  assert.equal(await page.evaluate(() => document.querySelector('.fmc-tile').classList.contains('marked')), true);
+});
+
+// Where tags and markup could not be saved (the Feed's unpaired photos), neither control is offered.
+test('no tag button or pen where they cannot be saved', async (t) => {
+  const page = await phone(t);
+  await page.evaluate(() => {
+    window.FirstMateMarkup = { mountQuickMarkup: () => ({ destroy(){} }) };
+    window.__cam = FirstMateCamera.mount(document.getElementById('host'), {});
+    window.__cam.open();
+  });
+  await liveCamera(page);
+  await page.click('[data-fmc-shutter]');
+  await page.waitForFunction(() => document.querySelectorAll('.fmc-tile').length === 1);
+  assert.equal(await page.isVisible('[data-fmc-tags]'), false);
+  assert.equal(await page.locator('.fmc-tile [data-fmc-pen]').count(), 0);
+});
