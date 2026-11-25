@@ -3,7 +3,7 @@
  */
 (function(){
   const contactsModuleUrl = new URL('../contacts/modal.js?v=20261101-prod-sync', document.currentScript.src);
-  const registryUrl = new URL('../../window-manager/project-windows.js?v=20261124-gp170-theme', document.currentScript.src);
+  const registryUrl = new URL('../../window-manager/project-windows.js?v=20261125-gp278-camera', document.currentScript.src);
   const layoutUrl = new URL('../../window-manager/project-layout.js?v=20261119-gp19-order-pane', document.currentScript.src);
   const shellUrl = new URL('../../window-manager/window-shell.js?v=20261026-phone-tab-labels', document.currentScript.src);
   const registryReady = Promise.all([window.FirstMateWindowShell ? Promise.resolve() : import(shellUrl.href), window.FirstMateProjectWindows ? Promise.resolve() : import(registryUrl.href), window.FirstMateProjectLayout ? Promise.resolve() : import(layoutUrl.href)]);
@@ -13268,7 +13268,7 @@ window.PlatformCommerce.onReady(async function(){
     });
   }
 
-  window.Portal.modules.request = { retainedProjectWindows:true, orderSession, open, openProject, openContact, openProjectContactDraft, openDocumentDraft, close, setPhotos, restoreRouteState, ensureStyles: ensureProjectRequestStyles, ensureProposalContext: installProposalContextAccessors,
+  window.Portal.modules.request = { retainedProjectWindows:true, orderSession, open, openProject, openCamera:openProjectCamera, openContact, openProjectContactDraft, openDocumentDraft, close, setPhotos, restoreRouteState, ensureStyles: ensureProjectRequestStyles, ensureProposalContext: installProposalContextAccessors,
     projectDisplayTitle, formatProjectContactNames, openingHeader:openingProjectHeader, headerState:projectHeaderState,
     prepareHeader:()=>Promise.all([loadBranchProjectConfig(),loadProjectTagBoards()]),
     openingTabs:openingProjectTabs
