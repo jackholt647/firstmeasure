@@ -152,24 +152,50 @@ export async function publisherIssues(auth: PlatformAuthContext, requirements: A
   return issues;
 }
 
-// --- The publisher and givers are checked as they are now, not as they were. A short cache keeps that off the hot path.
-const authCache = new Map<string, { at: number; auth: PlatformAuthContext | null }>();
+// --- The publisher and givers are checked as they are now, not as they were. Working out someone else's access takes
+// seconds on a cold process (measured on dev: 2 to 5 s), so it is kept for a short while and worked out once however
+// many calls are waiting on it.
+type AuthEntry = { at: number; auth: PlatformAuthContext | null; loading: Promise<PlatformAuthContext | null> | null };
+const authCache = new Map<string, AuthEntry>();
 const AUTH_TTL_MS = 30_000;
-export async function currentAuthOf(organizationId: string, userId: string): Promise<PlatformAuthContext | null> {
+/** How old an answer may be when the caller accepts an older one while a new one is fetched (the publisher check only). */
+const AUTH_STALE_MS = 10 * 60_000;
+function refreshAuth(key: string, organizationId: string, userId: string): Promise<PlatformAuthContext | null> {
+  const entry = authCache.get(key) || { at: 0, auth: null, loading: null };
+  if (entry.loading) return entry.loading;
+  const loading = (async () => {
+    let auth: PlatformAuthContext | null = null;
+    try { auth = await backgroundAuthContext(organizationId, userId); } catch { auth = null; }
+    authCache.set(key, { at: Date.now(), auth, loading: null });
+    if (authCache.size > 2000) for (const [other, value] of authCache) if (!value.loading && Date.now() - value.at > AUTH_STALE_MS) authCache.delete(other);
+    return auth;
+  })();
+  authCache.set(key, { ...entry, loading });
+  return loading;
+}
+/**
+ * Someone's access as it is now. `allowStale` answers from what was known up to ten minutes ago while the new answer
+ * is fetched behind it: only for checks that can never add to what a caller may do (the publisher check, which only
+ * ever removes). Checks that add (a permission given inside an app) always wait for an answer under 30 seconds old.
+ */
+export async function currentAuthOf(organizationId: string, userId: string, options: { allowStale?: boolean } = {}): Promise<PlatformAuthContext | null> {
   const key = `${organizationId}:${userId}`;
   const hit = authCache.get(key);
-  if (hit && Date.now() - hit.at < AUTH_TTL_MS) return hit.auth;
-  let auth: PlatformAuthContext | null = null;
-  try { auth = await backgroundAuthContext(organizationId, userId); } catch { auth = null; }
-  authCache.set(key, { at: Date.now(), auth });
-  if (authCache.size > 2000) for (const [entry, value] of authCache) if (Date.now() - value.at > AUTH_TTL_MS) authCache.delete(entry);
-  return auth;
+  const age = hit && hit.at ? Date.now() - hit.at : Infinity;
+  if (hit && age < AUTH_TTL_MS) return hit.auth;
+  const loading = refreshAuth(key, organizationId, userId);
+  if (options.allowStale && hit && age < AUTH_STALE_MS) { void loading.catch(() => null); return hit.auth; }
+  return loading;
 }
 export function clearAuthCacheForTests() { authCache.clear(); }
 
-/** Whether the person who published a version could still use this operation today. A departed publisher fails everything. */
-export async function publisherStillAllows(organizationId: string, publisherId: string, kind: OperationKind, id: string): Promise<boolean> {
-  const auth = await currentAuthOf(organizationId, publisherId);
+/**
+ * Whether the person who published a version could still use this operation today. A departed publisher fails
+ * everything. When the person using the app is the publisher, their own live access is the answer and nothing is
+ * looked up.
+ */
+export async function publisherStillAllows(organizationId: string, publisherId: string, kind: OperationKind, id: string, viewer?: PlatformAuthContext): Promise<boolean> {
+  const auth = viewer && viewer.userId === publisherId && viewer.orgId === organizationId ? viewer : await currentAuthOf(organizationId, publisherId, { allowStale: true });
   return auth ? operationAllowedFor(auth, kind, id) : false;
 }
 

@@ -25,9 +25,10 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    .fm-app-host{position:relative;display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;width:100%;height:100%;background:var(--bg,#f0f2f5)}
-    .fm-app-host[data-surface="project_view"],.fm-app-host[data-surface="contact_view"],.fm-app-host[data-surface="tray"]{background:var(--panel,#fff)}
-    .fm-app-host>iframe{flex:1 1 auto;display:block;width:100%;min-height:0;border:0;background:transparent}
+    .fm-app-host{min-width:0;min-height:0}
+    .fm-app-host-box{position:relative;display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;width:100%;height:100%;background:var(--bg,#f0f2f5)}
+    .fm-app-host[data-surface="project_view"]>.fm-app-host-box,.fm-app-host[data-surface="contact_view"]>.fm-app-host-box,.fm-app-host[data-surface="tray"]>.fm-app-host-box{background:var(--panel,#fff)}
+    .fm-app-host-box>iframe{flex:1 1 auto;display:block;width:100%;min-height:0;border:0;background:transparent}
     .fm-app-host-note{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#667085;font-size:13px;line-height:1.45;background:inherit}
     .fm-app-host-note[hidden]{display:none}
     .fm-app-host-note i.fm-app-host-spin{width:22px;height:22px;border-radius:50%;border:2px solid rgba(16,24,40,.14);border-top-color:var(--primary,#d93025);animation:fm-app-host-spin .8s linear infinite}
@@ -127,7 +128,11 @@
     const bar = document.createElement('div'); bar.className = 'fm-app-host-bar'; bar.hidden = true;
     const note = document.createElement('div'); note.className = 'fm-app-host-note';
     const update = document.createElement('div'); update.className = 'fm-app-host-update'; update.hidden = true;
-    container.replaceChildren(bar, note, update);
+    // The host never sets how the container itself is displayed (a portal tab panel is shown and hidden by the portal's
+    // own rules, which a display set here would fight): everything lives in a box inside it.
+    const box = document.createElement('div'); box.className = 'fm-app-host-box';
+    box.replaceChildren(bar, note, update);
+    container.replaceChildren(box);
     const setState = (value, detail) => { try { options.onState?.(value, detail); } catch (_) {} };
 
     function showNote(kind, title, body, action) {
@@ -298,7 +303,7 @@
         }, { once: true });
         frame.srcdoc = kit.shell;
         state.frame = frame;
-        container.insertBefore(frame, note);
+        box.insertBefore(frame, note);
         state.timer = setTimeout(() => {
           if (generation !== state.generation || state.started) return;
           showNote('error', text('slow_start', 'This app is taking too long to start.'), '', { label: text('try_again', 'Try again'), run: () => void start() });

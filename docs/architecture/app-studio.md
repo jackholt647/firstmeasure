@@ -17,7 +17,10 @@ permissions are `build_custom_apps` (make and change apps, run their development
    anything else is refused before any permission is looked at.
 3. **Nobody publishes what they could not do themselves.** Publishing is refused for every declared operation the
    publisher could not use. A published version stops answering for an operation its publisher can no longer use,
-   until someone who can publishes it again.
+   until someone who can publishes it again. (Working out another person's access costs seconds on a cold process, so
+   `currentAuthOf` keeps it for 30 seconds. The publisher check, which can only take away, may answer from what was
+   known up to ten minutes ago while it fetches the new answer; a check that adds access, rule 4, always waits for
+   an answer under 30 seconds old. When the person using the app is its publisher nothing is looked up.)
 4. **Extra access is given, never implied.** A person can be given one of the permissions an app needs *in that app
    only*, by someone who holds it. It is off until given and lasts only while the giver still holds it.
 5. **The gate is outside the app.** App code runs where it has no session, no storage and no network, so nothing in
