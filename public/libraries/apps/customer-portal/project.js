@@ -2,8 +2,11 @@
  * Project window Customer Portal tab.
  *
  * One page, no sub-tabs: the customer link (preview, copy, email, QR) and the
- * customer's options at the top, the project's media below it, and the
- * portal's history in a narrow column on the right (stacked below on a phone).
+ * customer's options at the top, the project's media and documents below it
+ * (each folds away), and the portal's history in a narrow column on the right
+ * (stacked below on a phone). The title and Preview stay at the top while the
+ * rest scrolls. A document reaches the customer only when it is sent or shared
+ * here, and Hide keeps even a sent one out (GP-242).
  * Explanations live in tooltips, not on the page.
  *
  * Nothing here sends anything: Email opens the user's own mail app with the
@@ -48,6 +51,12 @@
     portal: { loading: false, portal: null, activity: [], error: '' },
     selection: new Set(),
     mediaFilter: 'all',
+    docSelection: new Set(),
+    docFilter: 'all',
+    // Media and Documents fold away (GP-242); both start open.
+    folded: { media: false, documents: false },
+    docSignature: '',
+    docPreviews: null,
     guestOpen: false,
     historyLimit: HISTORY_PAGE,
     mediaSignature: '',
@@ -169,9 +178,11 @@
 
   function injectStyles(){
     const css = `
-      .cpo-panel{height:100%;min-height:0;box-sizing:border-box;background:#f8fafc;color:#101828;container:cpo / inline-size;overflow:auto}
-      .cpo-wrap{min-height:100%;box-sizing:border-box;padding:18px;display:flex;flex-direction:column;gap:14px;max-width:1500px;margin:0 auto}
-      .cpo-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
+      .cpo-panel{height:100%;min-height:0;box-sizing:border-box;background:#f8fafc;color:#101828;container:cpo / inline-size;overflow:hidden}
+      /* The title and Preview stay put; the link, media, documents and history scroll under them (GP-242). */
+      .cpo-wrap{height:100%;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;max-width:1500px;margin:0 auto}
+      .cpo-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;margin:18px 18px 12px}
+      .cpo-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:2px 18px 18px}
       .cpo-title{display:flex;align-items:center;gap:11px;min-width:0}
       .cpo-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:15px}
       .cpo-title strong{font-size:18px;line-height:1.15;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -268,9 +279,36 @@
       .cpo-tile[aria-pressed="true"] .cpo-check i{opacity:1;transform:none}
       .cpo-badge{position:absolute;z-index:3;top:7px;right:7px;height:22px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:1000;background:rgba(16,24,40,.55);color:#fff;backdrop-filter:blur(8px);opacity:0;transform:translateY(-3px) scale(.92);transition:opacity .2s ease,transform .22s cubic-bezier(.22,1,.36,1),background .2s ease}
       .cpo-tile.is-shared .cpo-badge{opacity:1;transform:none;background:#079455}
+      /* Never shared: always a dark grey crossed eye, so an all-hidden grid still says so (GP-242). */
+      .cpo-tile:not(.is-shared) .cpo-badge{opacity:1;transform:none;width:22px;padding:0;justify-content:center;background:rgba(52,64,84,.82)}
+      .cpo-badge .cpo-badge-off,.cpo-tile:not(.is-shared) .cpo-badge-on{display:none}
+      .cpo-tile:not(.is-shared) .cpo-badge-off{display:inline}
       .cpo-tile.is-pending .cpo-badge{opacity:1;transform:none;background:rgba(16,24,40,.55)}
       .cpo-kind{position:absolute;z-index:3;bottom:7px;left:7px;width:22px;height:22px;border-radius:7px;background:rgba(16,24,40,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px}
       .cpo-cover-chip{position:absolute;z-index:3;bottom:7px;left:7px;height:22px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:1000;background:var(--primary,#d93025);color:#fff}
+      .cpo-fold-btn{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;padding:4px 6px 4px 2px;margin:-4px 0 -4px -2px;border-radius:8px;font:inherit;color:inherit;cursor:pointer;text-align:left}
+      .cpo-fold-btn:hover{background:#f2f4f7}
+      .cpo-fold-btn:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.16)}
+      .cpo-fold-btn>i{width:14px;color:#98a2b3;font-size:11px;transition:transform .22s cubic-bezier(.22,1,.36,1)}
+      .cpo-fold-btn[aria-expanded="false"]>i{transform:rotate(-90deg)}
+      .cpo-fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .26s cubic-bezier(.22,1,.36,1)}
+      .cpo-fold>div{min-height:0;overflow:hidden}
+      .cpo-media.is-folded .cpo-fold{grid-template-rows:0fr}
+      .cpo-media.is-folded{gap:0}
+      .cpo-media.is-folded .cpo-media-tools{display:none}
+      /* Documents: mini covers, a page shape, smaller than the Docs tab's. */
+      .cpo-doc-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+      .cpo-doc-tile{aspect-ratio:4/5;background:#fff}
+      .cpo-doc-cover{position:absolute;left:0;right:0;top:0;bottom:30px;overflow:hidden;background:#f2f4f7;display:flex;align-items:center;justify-content:center}
+      .cpo-doc-cover>canvas{position:absolute;top:0;left:0;width:100%;height:auto;min-height:100%;object-fit:cover;object-position:top center;background:#fff}
+      .cpo-doc-cover .fm-doc-page-stage{position:absolute;top:0;left:0;pointer-events:none;background:#fff;overflow:hidden}
+      .cpo-doc-cover.has-preview>.cpo-doc-mark{display:none}
+      .cpo-doc-mark{font-size:26px;color:#98a2b3}
+      .cpo-doc-name{position:absolute;left:0;right:0;bottom:0;height:30px;box-sizing:border-box;padding:0 8px;display:flex;align-items:center;gap:6px;border-top:1px solid #eaecf0;background:#fff;font-size:11px;font-weight:900;color:#101828;text-align:left}
+      .cpo-doc-name span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .cpo-doc-name i{flex:0 0 auto;color:#98a2b3;font-size:10px}
+      .cpo-doc-tile:not(.is-shared) .cpo-doc-cover{filter:saturate(.75)}
+      .cpo-doc-tile.is-canceled .cpo-doc-name span{text-decoration:line-through;color:#667085}
       .cpo-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px 12px;color:#667085;font-size:12px;font-weight:800;text-align:center}
       .cpo-empty i{width:40px;height:40px;border-radius:12px;background:#f2f4f7;color:#98a2b3;display:flex;align-items:center;justify-content:center;font-size:16px}
       .cpo-media{transition:padding-bottom .26s cubic-bezier(.22,1,.36,1)}
@@ -283,7 +321,7 @@
       .cpo-selbar .cpo-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
       .cpo-selbar .cpo-btn:disabled{opacity:.4}
       /* History */
-      .cpo-history{display:flex;flex-direction:column;min-width:0;position:sticky;top:0;max-height:calc(100vh - 150px)}
+      .cpo-history{display:flex;flex-direction:column;min-width:0;position:sticky;top:0;max-height:calc(100vh - 210px)}
       .cpo-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 8px 14px}
       .cpo-history-head strong{font-size:14px;font-weight:1000}
       .cpo-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 12px 10px}
@@ -305,11 +343,13 @@
         .cpo-body{grid-template-columns:minmax(0,1fr) 260px}
       }
       @container cpo (max-width: 760px){
-        .cpo-wrap{padding:12px}
+        .cpo-head{margin:12px 12px 10px}
+        .cpo-scroll{padding:2px 12px 12px}
         .cpo-body{grid-template-columns:minmax(0,1fr)}
         .cpo-history{position:static;max-height:none}
         .cpo-timeline{max-height:420px}
         .cpo-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+        .cpo-doc-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
       }
       @container cpo (max-width: 600px){
         .cpo-link-row{flex-wrap:wrap}
@@ -473,6 +513,7 @@
       setPortal({
         loading: false,
         portal: portalResult.portal || null,
+        documents: Array.isArray(portalResult.documents) ? portalResult.documents : [],
         activity: Array.isArray(activityResult.events) ? activityResult.events : [],
         error: ''
       });
@@ -494,12 +535,44 @@
       const result = shared
         ? await window.PlatformAPI.customerPortals.shareMedia(oid, pid, ids)
         : await window.PlatformAPI.customerPortals.unshareMedia(oid, pid, ids);
-      setPortal({ ...state.portal, loading: false, portal: result.portal || state.portal.portal, error: '' });
+      setPortal({ ...state.portal, loading: false, portal: result.portal || state.portal.portal, ...(Array.isArray(result.documents) ? { documents: result.documents } : {}), error: '' });
       ids.forEach((id) => state.selection.delete(id));
       const count = ids.length;
       showToast(
         shared ? L('cpo_toast_shared', 'Shared with customer') : L('cpo_toast_hidden', 'Hidden from customer'),
         count === 1 ? L('cpo_toast_one_item', '1 item updated.') : L('cpo_toast_items', '{count} items updated.', { count }),
+        true
+      );
+      render();
+      return true;
+    } catch (error) {
+      setPortal({ ...state.portal, loading: false, error: error?.message || L('cpo_share_failed', 'Could not update what the customer sees.') });
+      showToast(L('cpo_toast_update_failed', 'Portal update failed'), state.portal.error, false);
+      render();
+      return false;
+    }
+  }
+
+  // Documents (GP-242): only what is sent or shared here reaches the customer; Hide keeps even a sent one out.
+  async function updateDocSharing(documentIds, shared){
+    const ids = (Array.isArray(documentIds) ? documentIds : [documentIds]).map((id) => String(id || '').trim()).filter(Boolean);
+    const oid = orgId();
+    const pid = projectId();
+    const api = window.PlatformAPI?.customerPortals;
+    if (!oid || !pid || !ids.length || !api) return false;
+    markDocPending(ids, true);
+    try {
+      setPortal({ ...state.portal, loading: true });
+      renderStatus();
+      const result = typeof api.shareDocuments === 'function'
+        ? await (shared ? api.shareDocuments(oid, pid, ids) : api.unshareDocuments(oid, pid, ids))
+        : await api.update(oid, pid, shared ? { share_document_ids: ids } : { unshare_document_ids: ids });
+      setPortal({ ...state.portal, loading: false, portal: result.portal || state.portal.portal, ...(Array.isArray(result.documents) ? { documents: result.documents } : {}), error: '' });
+      ids.forEach((id) => state.docSelection.delete(id));
+      const count = ids.length;
+      showToast(
+        shared ? L('cpo_toast_shared', 'Shared with customer') : L('cpo_toast_hidden', 'Hidden from customer'),
+        count === 1 ? L('cpo_toast_one_doc', '1 document updated.') : L('cpo_toast_docs', '{count} documents updated.', { count }),
         true
       );
       render();
@@ -523,7 +596,7 @@
       const result = await window.PlatformAPI.customerPortals.update(oid, pid, {
         settings: { ...(portal.settings || {}), ...patch(portal.settings || {}) }
       });
-      setPortal({ ...state.portal, loading: false, portal: result.portal || portal, error: '' });
+      setPortal({ ...state.portal, loading: false, portal: result.portal || portal, ...(Array.isArray(result.documents) ? { documents: result.documents } : {}), error: '' });
       showToast(toast[0], toast[1], true);
     } catch (error) {
       setPortal({ ...state.portal, loading: false, error: error?.message || L('cpo_settings_failed', 'Could not update the portal.') });
@@ -840,6 +913,11 @@
     return { thumb, original: original || thumb };
   }
 
+  // Shared shows a green "Shared"; not shared, a dark grey crossed eye (toggled in place by CSS).
+  function badgeHtml(sharedLabel){
+    return `<span class="cpo-badge"><i class="fas fa-eye cpo-badge-on"></i><span class="cpo-badge-on">${esc(sharedLabel)}</span><i class="fas fa-eye-slash cpo-badge-off" aria-label="${H('cpo_badge_hidden', 'Not shared')}"></i></span>`;
+  }
+
   function mediaTileHtml(photo, shared, pending, cover = false){
     const id = photoId(photo);
     const label = firstText(photo?.label, photo?.alt, L('cpo_media_untitled', 'Project media'));
@@ -859,7 +937,7 @@
     return `<button type="button" class="cpo-tile${shared ? ' is-shared' : ''}${pending ? ' is-pending' : ''}" data-cpo-tile="${esc(id)}" data-cpo-label="${esc(label)}" aria-pressed="${selected ? 'true' : 'false'}" aria-label="${esc(label)}" data-fm-tooltip="${esc(tileTip(label, shared))}">
       <span class="cpo-thumb${media ? '' : ' failed'}">${media}<span class="cpo-fallback"><i class="fas ${video ? 'fa-video' : 'fa-image'}"></i></span></span>
       <span class="cpo-check"><i class="fas fa-check"></i></span>
-      <span class="cpo-badge"><i class="fas fa-eye"></i>${H('cpo_badge_shared', 'Shared')}</span>
+      ${badgeHtml(L('cpo_badge_shared', 'Shared'))}
       ${video ? '<span class="cpo-kind"><i class="fas fa-play"></i></span>' : ''}
       ${cover ? `<span class="cpo-cover-chip" data-cpo-tile-cover><i class="fas fa-image"></i>${H('cpo_cover_kicker', 'Cover')}</span>` : ''}
     </button>`;
@@ -892,7 +970,7 @@
         <div class="cpo-link-actions">
           <button type="button" class="cpo-btn" data-cpo-copy${disabled} data-fm-tooltip="${H('cpo_tip_copy', 'Copy the customer link to paste into a text or message.')}"><i class="fas fa-copy cpo-idle"></i><i class="fas fa-check cpo-done"></i><span>${H('cpo_copy', 'Copy')}</span></button>
           <a class="cpo-btn" data-cpo-email${ready ? ` href="${esc(emailHref(links.live))}"` : ' aria-disabled="true"'} data-fm-tooltip="${esc(email ? L('cpo_tip_email_to', 'Opens your email app with the link filled in, addressed to {email}. Nothing is sent until you send it.', { email }) : L('cpo_tip_email', 'Opens your email app with the link filled in. This contact has no email address, so add the recipient yourself. Nothing is sent until you send it.'))}"><i class="fas fa-envelope"></i><span>${H('cpo_email', 'Email')}</span></a>
-          <button type="button" class="cpo-btn" data-cpo-qr${disabled} data-fm-tooltip="${H('cpo_tip_qr', 'Download a QR code of the customer link, for a printout, a yard sign or a leave-behind.')}"><i class="fas fa-qrcode cpo-idle"></i><i class="fas fa-check cpo-done"></i><span>${H('cpo_qr', 'Download QR')}</span></button>
+          <button type="button" class="cpo-btn" data-cpo-qr${disabled} data-fm-tooltip="${H('cpo_tip_qr', 'Download a QR code of the customer link, for a printout, a yard sign or a leave-behind.')}"><i class="fas fa-qrcode cpo-idle"></i><i class="fas fa-check cpo-done"></i><span>${H('cpo_qr_code', 'QR code')}</span></button>
         </div>
       </div>
       ${optionsHtml()}
@@ -958,7 +1036,7 @@
     const filter = state.mediaFilter;
     const head = `
       <div class="cpo-media-head">
-        <div><strong data-fm-tooltip="${H('cpo_tip_media', 'Photos and videos added in the Photos tab. Choose which ones the customer sees in their portal.')}">${H('cpo_media_title', 'Media')}</strong>${items.length ? `<em data-cpo-media-count>${esc(L('cpo_media_count', '{shared} of {total} shared', { shared: sharedCount, total: items.length }))}</em>` : ''}</div>
+        <div>${foldButtonHtml('media', `<strong data-fm-tooltip="${H('cpo_tip_media', 'Photos and videos added in the Photos tab. Choose which ones the customer sees in their portal.')}">${H('cpo_media_title', 'Media')}</strong>`)}${items.length ? `<em data-cpo-media-count>${esc(L('cpo_media_count', '{shared} of {total} shared', { shared: sharedCount, total: items.length }))}</em>` : ''}</div>
         ${items.length ? `<div class="cpo-media-tools">
           <div class="cpo-seg" role="group" aria-label="${H('cpo_filter_label', 'Show media')}">
             ${[
@@ -984,12 +1062,207 @@
         <button type="button" class="cpo-btn" data-cpo-unshare data-fm-tooltip="${H('cpo_tip_unshare', 'Remove the selected items from the customer’s portal. Nothing is deleted from the project.')}"><i class="fas fa-eye-slash"></i><span data-cpo-unshare-label></span></button>
         <button type="button" class="cpo-btn icon" data-cpo-clear aria-label="${H('cpo_clear', 'Clear selection')}" data-fm-tooltip="${H('cpo_clear', 'Clear selection')}"><i class="fas fa-xmark"></i></button>
       </div></div>`;
-    return head + body + selbar;
+    return head + `<div class="cpo-fold"><div>${body}</div></div>` + selbar;
+  }
+
+  function foldButtonHtml(section, title){
+    const open = !state.folded[section];
+    return `<button type="button" class="cpo-fold-btn" data-cpo-fold="${section}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${esc(open ? L('cpo_fold_close', 'Collapse') : L('cpo_fold_open', 'Expand'))}" data-fm-tooltip="${H('cpo_tip_fold', 'Collapse or expand this section.')}"><i class="fas fa-chevron-down"></i>${title}</button>`;
   }
 
   // Which tiles exist; shared state is synced in place so it can animate.
   function mediaSignature(){
     return [`cover|${coverMediaId()}`, ...libraryMedia().map((photo) => { const sources = tileSources(photo); return `${photoId(photo)}|${sources.thumb || sources.original}`; })].join('\n');
+  }
+
+  /* ---------- documents (GP-242) ---------- */
+
+  const DOC_ICONS = {
+    proposal: 'fa-file-signature',
+    estimate: 'fa-file-invoice',
+    invoice: 'fa-file-invoice-dollar',
+    receipt: 'fa-receipt',
+    contract: 'fa-file-contract',
+    change_order: 'fa-file-pen',
+    work_order: 'fa-clipboard-list'
+  };
+
+  function docIcon(type){
+    return DOC_ICONS[String(type || '').toLowerCase()] || 'fa-file-lines';
+  }
+
+  function portalDocuments(){
+    return projectId() && Array.isArray(state.portal.documents) ? state.portal.documents : [];
+  }
+
+  function docTitle(doc){
+    return firstText(doc?.title, L('cpo_doc_untitled', 'Document'));
+  }
+
+  function docTip(doc){
+    const why = {
+      sent: L('cpo_tip_doc_sent', 'Sent to the customer, so it is in their portal.'),
+      shared: L('cpo_tip_doc_shared', 'Shared with the customer from here.'),
+      hidden: L('cpo_tip_doc_hidden', 'Hidden from the customer.'),
+      not_shared: L('cpo_tip_doc_not_shared', 'Not shared: the customer cannot see it.')
+    };
+    return [
+      docTitle(doc),
+      why[doc?.share] || why.not_shared,
+      doc?.status === 'canceled' ? L('cpo_tip_doc_canceled', 'Canceled: it cannot be shared again.') : '',
+      L('cpo_tip_doc_select', 'Click to select it.')
+    ].filter(Boolean).join('\n');
+  }
+
+  function docTileHtml(doc){
+    const id = String(doc?.id || '');
+    const title = docTitle(doc);
+    const icon = docIcon(doc?.document_type);
+    return `<button type="button" class="cpo-tile cpo-doc-tile${doc?.shared ? ' is-shared' : ''}${doc?.status === 'canceled' ? ' is-canceled' : ''}" data-cpo-doc="${esc(id)}" aria-pressed="${state.docSelection.has(id) ? 'true' : 'false'}" aria-label="${esc(title)}" data-fm-tooltip="${esc(docTip(doc))}">
+      <span class="cpo-doc-cover" data-doc-preview-id="${esc(id)}"><i class="fas ${icon} cpo-doc-mark"></i></span>
+      <span class="cpo-doc-name"><i class="fas ${icon}"></i><span>${esc(title)}</span></span>
+      <span class="cpo-check"><i class="fas fa-check"></i></span>
+      ${badgeHtml(doc?.share === 'sent' ? L('cpo_badge_sent', 'Sent') : L('cpo_badge_shared', 'Shared'))}
+    </button>`;
+  }
+
+  function docsCardHtml(){
+    const docs = portalDocuments();
+    const filter = state.docFilter;
+    const sharedCount = docs.filter((doc) => doc.shared).length;
+    const head = `
+      <div class="cpo-media-head">
+        <div>${foldButtonHtml('documents', `<strong data-fm-tooltip="${H('cpo_tip_docs', 'This project’s documents. The customer sees only the ones you send or share here; Hide keeps even a sent one out of their portal.')}">${H('cpo_docs_title', 'Documents')}</strong>`)}${docs.length ? `<em data-cpo-docs-count>${esc(L('cpo_media_count', '{shared} of {total} shared', { shared: sharedCount, total: docs.length }))}</em>` : ''}</div>
+        ${docs.length ? `<div class="cpo-media-tools">
+          <div class="cpo-seg" role="group" aria-label="${H('cpo_doc_filter_label', 'Show documents')}">
+            ${[
+              ['all', L('cpo_filter_all', 'All'), L('cpo_tip_doc_filter_all', 'Every document on the project.')],
+              ['shared', L('cpo_filter_shared', 'Shared'), L('cpo_tip_filter_shared', 'Only what the customer can see.')],
+              ['unshared', L('cpo_filter_hidden', 'Hidden'), L('cpo_tip_filter_hidden', 'Only what the customer cannot see.')]
+            ].map(([id, label, tip]) => `<button type="button" class="${filter === id ? 'active' : ''}" data-cpo-doc-filter="${id}" aria-pressed="${filter === id ? 'true' : 'false'}" data-fm-tooltip="${esc(tip)}">${esc(label)}</button>`).join('')}
+          </div>
+          <button type="button" class="cpo-btn icon" data-cpo-doc-select-all aria-label="${H('cpo_select_all', 'Select all shown')}" data-fm-tooltip="${H('cpo_tip_select_all', 'Select every item shown, then share or hide them together.')}"><i class="fas fa-check-double"></i></button>
+        </div>` : ''}
+      </div>`;
+    const body = docs.length
+      ? `<div class="cpo-grid cpo-doc-grid${state.docSelection.size ? ' has-selection' : ''}" data-cpo-doc-grid data-filter="${esc(filter)}">${docs.map(docTileHtml).join('')}</div>`
+      : `<div class="cpo-empty" data-cpo-docs-empty><i class="fas fa-file-lines"></i><span>${H('cpo_docs_empty', 'No documents on this project yet')}</span></div>`;
+    const selbar = `
+      <div class="cpo-selwrap"><div class="cpo-selbar" data-cpo-doc-selbar role="toolbar" aria-label="${H('cpo_doc_selection_label', 'Selected documents')}">
+        <span data-cpo-doc-sel-count></span>
+        <button type="button" class="cpo-btn primary" data-cpo-doc-share data-fm-tooltip="${H('cpo_tip_doc_share', 'Show the selected documents in the customer’s portal, as they are now. Nothing is sent.')}"><i class="fas fa-eye"></i><span data-cpo-doc-share-label></span></button>
+        <button type="button" class="cpo-btn" data-cpo-doc-unshare data-fm-tooltip="${H('cpo_tip_doc_unshare', 'Take the selected documents out of the customer’s portal, even ones that were sent. Nothing is deleted.')}"><i class="fas fa-eye-slash"></i><span data-cpo-doc-unshare-label></span></button>
+        <button type="button" class="cpo-btn icon" data-cpo-doc-clear aria-label="${H('cpo_clear', 'Clear selection')}" data-fm-tooltip="${H('cpo_clear', 'Clear selection')}"><i class="fas fa-xmark"></i></button>
+      </div></div>`;
+    return head + `<div class="cpo-fold"><div>${body}</div></div>` + selbar;
+  }
+
+  // Which document tiles exist; shared state is synced in place.
+  function docSignature(){
+    return portalDocuments().map((doc) => [doc.id, doc.title, doc.document_type, doc.status, doc.pdf?.latest_media_id || '', doc.updated_at].join('|')).join('\n');
+  }
+
+  // The covers are the Docs tab's own (first page, drawn small), loaded as tiles come into view.
+  function mountDocPreviews(slot){
+    try { state.docPreviews?.(); } catch (_) {}
+    state.docPreviews = null;
+    const grid = slot.querySelector('[data-cpo-doc-grid]');
+    const mountPreviews = window.Portal?.modules?.projectDocsTab?.mountDocumentPreviews;
+    if (!grid || typeof mountPreviews !== 'function') return;
+    const lookup = (id) => {
+      const doc = portalDocuments().find((entry) => String(entry.id) === String(id));
+      return doc ? { id: doc.id, title: doc.title, document_type: doc.document_type, __engineDoc: { id: doc.id, pdf: doc.pdf || {} } } : null;
+    };
+    try { state.docPreviews = mountPreviews(slot, { gallery: grid, lookup, orgId: orgId(), project: project() }) || null; } catch (_) { state.docPreviews = null; }
+  }
+
+  function renderDocs(root, force = false){
+    const slot = root.querySelector('[data-cpo-docs]');
+    if (!slot) return;
+    slot.classList.toggle('is-folded', !!state.folded.documents);
+    const signature = docSignature();
+    if (force || signature !== state.docSignature || !slot.firstElementChild) {
+      state.docSignature = signature;
+      slot.innerHTML = docsCardHtml();
+      mountDocPreviews(slot);
+    }
+    syncDocSelection(root);
+  }
+
+  function markDocPending(ids, pending){
+    const root = state.panelRoot;
+    if (!root) return;
+    ids.forEach((id) => {
+      const tile = root.querySelector(`[data-cpo-doc="${CSS.escape(id)}"]`);
+      if (!tile) return;
+      tile.classList.toggle('is-pending', pending);
+      tile.disabled = pending;
+    });
+    root.querySelectorAll('[data-cpo-doc-share],[data-cpo-doc-unshare]').forEach((button) => { button.disabled = pending || button.disabled; });
+  }
+
+  function syncDocSelection(root){
+    const docs = portalDocuments();
+    const byId = new Map(docs.map((doc) => [String(doc.id), doc]));
+    state.docSelection.forEach((id) => { if (!byId.has(id)) state.docSelection.delete(id); });
+    let toShare = 0;
+    let toHide = 0;
+    state.docSelection.forEach((id) => {
+      const doc = byId.get(id);
+      if (doc.shared) toHide += 1;
+      else if (doc.status !== 'canceled') toShare += 1;
+    });
+    root.querySelectorAll('[data-cpo-doc]').forEach((tile) => {
+      const doc = byId.get(tile.dataset.cpoDoc);
+      if (!doc) return;
+      tile.setAttribute('aria-pressed', state.docSelection.has(tile.dataset.cpoDoc) ? 'true' : 'false');
+      tile.classList.toggle('is-shared', !!doc.shared);
+      tile.setAttribute('data-fm-tooltip', docTip(doc));
+      const label = tile.querySelector('.cpo-badge span.cpo-badge-on');
+      if (label) label.textContent = doc.share === 'sent' ? L('cpo_badge_sent', 'Sent') : L('cpo_badge_shared', 'Shared');
+      if (!state.portal.loading && tile.classList.contains('is-pending')) {
+        tile.classList.remove('is-pending');
+        tile.disabled = false;
+      }
+    });
+    const countEl = root.querySelector('[data-cpo-docs-count]');
+    if (countEl) countEl.textContent = L('cpo_media_count', '{shared} of {total} shared', { shared: docs.filter((doc) => doc.shared).length, total: docs.length });
+    const count = state.docSelection.size;
+    root.querySelector('[data-cpo-doc-grid]')?.classList.toggle('has-selection', count > 0);
+    root.querySelector('[data-cpo-docs]')?.classList.toggle('has-selection', count > 0);
+    const bar = root.querySelector('[data-cpo-doc-selbar]');
+    if (!bar) return;
+    bar.classList.toggle('is-open', count > 0);
+    bar.setAttribute('aria-hidden', count ? 'false' : 'true');
+    bar.inert = !count;
+    const countLabel = bar.querySelector('[data-cpo-doc-sel-count]');
+    if (countLabel && count) countLabel.textContent = count === 1 ? L('cpo_sel_one', '1 selected') : L('cpo_sel_many', '{n} selected', { n: count });
+    const share = bar.querySelector('[data-cpo-doc-share]');
+    const unshare = bar.querySelector('[data-cpo-doc-unshare]');
+    if (share) {
+      share.disabled = !toShare || !!state.portal.loading;
+      share.querySelector('[data-cpo-doc-share-label]').textContent = toShare ? L('cpo_share_n', 'Share {n}', { n: toShare }) : L('cpo_share', 'Share');
+    }
+    if (unshare) {
+      unshare.disabled = !toHide || !!state.portal.loading;
+      unshare.querySelector('[data-cpo-doc-unshare-label]').textContent = toHide ? L('cpo_hide_n', 'Hide {n}', { n: toHide }) : L('cpo_hide', 'Hide');
+    }
+  }
+
+  function setFolded(root, section, folded){
+    state.folded[section] = folded;
+    const slot = root.querySelector(section === 'media' ? '[data-cpo-media]' : '[data-cpo-docs]');
+    slot?.classList.toggle('is-folded', folded);
+    const button = slot?.querySelector(`[data-cpo-fold="${section}"]`);
+    if (button) {
+      button.setAttribute('aria-expanded', folded ? 'false' : 'true');
+      button.setAttribute('aria-label', folded ? L('cpo_fold_open', 'Expand') : L('cpo_fold_close', 'Collapse'));
+    }
+    // A folded section keeps no selection: its bar would act on tiles nobody can see.
+    if (folded) {
+      if (section === 'media') { state.selection.clear(); syncSelection(root); }
+      else { state.docSelection.clear(); syncDocSelection(root); }
+    }
   }
 
   function skeletonHtml(){
@@ -1003,11 +1276,13 @@
             <a class="cpo-btn primary cpo-head-action" data-cpo-preview aria-disabled="true" aria-label="${H('cpo_preview_button', 'Preview customer portal')}" data-fm-tooltip="${H('cpo_tip_preview_open', 'Opens exactly what the customer sees. Nothing can be signed, accepted or paid there, and your visit is not recorded in History.')}"><i class="fas fa-eye"></i><span>${H('cpo_preview_label', 'Preview')}</span></a>
           </div>
         </div>
+        <div class="cpo-scroll" data-cpo-scroll>
         <div data-cpo-error></div>
         <div class="cpo-body">
           <div class="cpo-main">
             <section class="cpo-card cpo-link cpo-enter" data-cpo-link-card aria-label="${H('cpo_link_label', 'Customer link')}"></section>
             <section class="cpo-card cpo-media cpo-enter cpo-d1" data-cpo-media aria-label="${H('cpo_media_title', 'Media')}"></section>
+            <section class="cpo-card cpo-media cpo-docs cpo-enter cpo-d1" data-cpo-docs aria-label="${H('cpo_docs_title', 'Documents')}"></section>
           </div>
           <aside class="cpo-card cpo-history cpo-enter cpo-d2" data-cpo-history aria-label="${H('cpo_history_title', 'History')}">
             <div class="cpo-history-head">
@@ -1017,6 +1292,7 @@
             <div data-cpo-stats></div>
             <div class="cpo-timeline" data-cpo-timeline></div>
           </aside>
+        </div>
         </div>
       </div>
     `;
@@ -1051,6 +1327,7 @@
       return;
     }
     slot.hidden = false;
+    slot.classList.toggle('is-folded', !!state.folded.media);
     const signature = mediaSignature();
     if (force || signature !== state.mediaSignature || !slot.firstElementChild) {
       state.mediaSignature = signature;
@@ -1137,10 +1414,12 @@
     if (!projectId() && (state.portal.portal || state.portal.activity.length) && !state.saving) {
       setPortal({ loading: false, portal: null, activity: [], error: state.portal.error });
       state.selection.clear();
+      state.docSelection.clear();
     }
     if (!root.querySelector('.cpo-wrap')) {
       root.innerHTML = skeletonHtml();
       state.mediaSignature = '';
+      state.docSignature = '';
       if (reducedMotion()) root.querySelectorAll('.cpo-enter').forEach((node) => node.classList.remove('cpo-enter'));
     }
     bindRoot(root);
@@ -1154,6 +1433,7 @@
     }
     renderPreview(root);
     renderMedia(root);
+    renderDocs(root);
     renderHistory(root);
     renderStatus();
   }
@@ -1237,7 +1517,7 @@
     root._cpoOwner = api;
     root.addEventListener('click', (event) => {
       if (root._cpoOwner !== api) return;
-      const target = event.target.closest('[data-cpo-generate],[data-cpo-tile],[data-cpo-filter],[data-cpo-select-all],[data-cpo-share],[data-cpo-unshare],[data-cpo-clear],[data-cpo-copy],[data-cpo-qr],[data-cpo-refresh],[data-cpo-retry],[data-cpo-guests-toggle],[data-cpo-revoke],[data-cpo-guest-copy],[data-cpo-history-more],[data-cpo-preview],[data-cpo-email],[data-cpo-link]');
+      const target = event.target.closest('[data-cpo-generate],[data-cpo-tile],[data-cpo-filter],[data-cpo-select-all],[data-cpo-share],[data-cpo-unshare],[data-cpo-clear],[data-cpo-copy],[data-cpo-qr],[data-cpo-refresh],[data-cpo-retry],[data-cpo-guests-toggle],[data-cpo-revoke],[data-cpo-guest-copy],[data-cpo-history-more],[data-cpo-preview],[data-cpo-email],[data-cpo-link],[data-cpo-fold],[data-cpo-doc],[data-cpo-doc-filter],[data-cpo-doc-select-all],[data-cpo-doc-share],[data-cpo-doc-unshare],[data-cpo-doc-clear]');
       if (!target || !root.contains(target)) return;
       const links = portalLinks();
       if (target.matches('[data-cpo-preview],[data-cpo-email]')) {
@@ -1258,6 +1538,45 @@
         });
         return;
       }
+      if (target.matches('[data-cpo-fold]')) {
+        const section = target.dataset.cpoFold === 'documents' ? 'documents' : 'media';
+        setFolded(root, section, !state.folded[section]);
+        return;
+      }
+      if (target.matches('[data-cpo-doc]')) {
+        const id = target.dataset.cpoDoc;
+        if (!id || target.disabled) return;
+        if (state.docSelection.has(id)) state.docSelection.delete(id);
+        else state.docSelection.add(id);
+        syncDocSelection(root);
+        return;
+      }
+      if (target.matches('[data-cpo-doc-filter]')) {
+        state.docFilter = ['shared', 'unshared'].includes(target.dataset.cpoDocFilter) ? target.dataset.cpoDocFilter : 'all';
+        root.querySelector('[data-cpo-doc-grid]')?.setAttribute('data-filter', state.docFilter);
+        root.querySelectorAll('[data-cpo-doc-filter]').forEach((button) => {
+          const on = button.dataset.cpoDocFilter === state.docFilter;
+          button.classList.toggle('active', on);
+          button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        return;
+      }
+      if (target.matches('[data-cpo-doc-select-all]')) {
+        portalDocuments().forEach((doc) => {
+          if (state.docFilter === 'all' || (state.docFilter === 'shared') === !!doc.shared) state.docSelection.add(String(doc.id));
+        });
+        syncDocSelection(root);
+        return;
+      }
+      if (target.matches('[data-cpo-doc-share],[data-cpo-doc-unshare]')) {
+        const share = target.matches('[data-cpo-doc-share]');
+        const ids = portalDocuments()
+          .filter((doc) => state.docSelection.has(String(doc.id)) && !!doc.shared !== share && (!share || doc.status !== 'canceled'))
+          .map((doc) => String(doc.id));
+        withSavedProject(() => updateDocSharing(ids, share));
+        return;
+      }
+      if (target.matches('[data-cpo-doc-clear]')) { state.docSelection.clear(); syncDocSelection(root); return; }
       if (target.matches('[data-cpo-tile]')) {
         const id = target.dataset.cpoTile;
         if (!id || target.disabled) return;
@@ -1407,6 +1726,10 @@
     closePreview();
     setPortal({ loading: false, portal: null, activity: [], error: '' });
     state.selection = new Set();
+    state.docSelection = new Set();
+    try { state.docPreviews?.(); } catch (_) {}
+    state.docPreviews = null;
+    state.docSignature = '';
     state.guestOpen = false;
     state.historyLimit = HISTORY_PAGE;
     state.mediaSignature = '';
@@ -1418,6 +1741,7 @@
     render,
     load,
     updateSharing,
+    updateDocSharing,
     reset,
     destroy: reset,
     unmount: reset,

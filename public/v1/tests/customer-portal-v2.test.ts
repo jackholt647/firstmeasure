@@ -872,6 +872,66 @@ test("portal documents carry the payment still due, priced by the server, until 
   assert.equal(typeof payload.online_payments, "boolean", "the portal is told whether online payment is offered");
 });
 
+test("the portal lists only documents the company sent or shared, and says signed or paid only from filled fields (GP-242)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await registerOrg(client);
+  await seedProject(orgId, "proj_explicit_docs");
+  const portal = await portalFor(client, orgId, "proj_explicit_docs");
+  const { upsertDocument } = await import("../platform/storage.js");
+  const sent = { sent_at: "2026-10-20T12:00:00.000Z" };
+  const seed = (id: string, data: Json) => upsertDocument(orgId, "documents", {
+    id,
+    data: { project_id: "proj_explicit_docs", document_type: "generic", title: id, ...data, delivery: { public_token: `tok_${id}`, ...asJson(data.delivery) } },
+    metadata: { kind: "document" }
+  }, { replace: true });
+  function asJson(value: unknown): Json { return value && typeof value === "object" ? value as Json : {}; }
+  // Completed in the office and snapshotted, never sent: the Scope of work in the report.
+  await seed("doc_scope", { title: "Scope of work", status: "completed" });
+  await seed("doc_marketing", { status: "sent", delivery: sent });
+  await seed("doc_signed", { status: "signed", delivery: sent, output_defs: { sig: { type: "signature", required: true } }, outputs: { sig: { signer_name: "Pat Customer" } } });
+  // Its status says signed, but nobody signed it.
+  await seed("doc_status_only", { status: "signed", delivery: sent, output_defs: { sig: { type: "signature", required: true } }, outputs: {} });
+  await seed("doc_to_hide", { status: "sent", delivery: sent });
+  await seed("doc_to_share", { title: "Brochure", status: "draft" });
+
+  const listed = async () => {
+    const payload = await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}`);
+    return ((payload.resources?.documents || payload.projects?.[0]?.resources?.documents || []) as Json[]);
+  };
+  let docs = await listed();
+  assert.deepEqual(docs.map((doc) => doc.id).sort(), ["doc_marketing", "doc_signed", "doc_status_only", "doc_to_hide"], "only sent documents, never the office's scope of work or a draft");
+  const state = (id: string) => docs.find((doc) => doc.id === id)?.customer_state;
+  assert.deepEqual(state("doc_marketing"), { signature: "none", payment: "none" }, "no signature or payment field: neither signed nor paid");
+  assert.deepEqual(state("doc_signed"), { signature: "signed", payment: "none" });
+  assert.deepEqual(state("doc_status_only"), { signature: "pending", payment: "none" }, "a status is not a signature");
+
+  // The tab lists every document with why the customer does or does not see it.
+  const staff = await client.request("GET", `/v1/platform/organizations/${orgId}/projects/proj_explicit_docs/customer-portal`);
+  const share = Object.fromEntries((staff.documents as Json[]).map((doc) => [doc.id, doc.share]));
+  assert.equal(share.doc_scope, "not_shared");
+  assert.equal(share.doc_marketing, "sent");
+
+  const updated = await client.request("PATCH", `/v1/platform/organizations/${orgId}/projects/proj_explicit_docs/customer-portal`, {
+    share_document_ids: ["doc_to_share"],
+    unshare_document_ids: ["doc_to_hide"]
+  });
+  const after = Object.fromEntries((updated.documents as Json[]).map((doc) => [doc.id, doc]));
+  assert.equal(after.doc_to_share.share, "shared");
+  assert.equal(after.doc_to_share.shared, true);
+  assert.equal(after.doc_to_hide.share, "hidden", "hiding wins over the send");
+  assert.equal(after.doc_to_hide.shared, false);
+  docs = await listed();
+  assert.equal(docs.some((doc) => doc.id === "doc_to_hide"), false);
+  assert.deepEqual(docs.find((doc) => doc.id === "doc_to_share")?.customer_state, { signature: "none", payment: "none" });
+
+  // A document of another project cannot be shared into this portal.
+  await seedProject(orgId, "proj_other_docs");
+  await upsertDocument(orgId, "documents", { id: "doc_elsewhere", data: { project_id: "proj_other_docs", status: "sent", delivery: { public_token: "tok_elsewhere", ...sent } }, metadata: { kind: "document" } }, { replace: true });
+  await assert.rejects(client.request("PATCH", `/v1/platform/organizations/${orgId}/projects/proj_explicit_docs/customer-portal`, { share_document_ids: ["doc_elsewhere"] }));
+  // Nor can the portal get signing access to a document it was never given.
+  await assert.rejects(client.request("POST", `/v1/platform/customer-portals/${portal.public_uuid}/documents/doc_scope/signing-access`, {}));
+});
+
 test("portal next steps ask for a payment due and never call the documents complete", async () => {
   const vm = await import("node:vm");
   const source = await readFile(new URL("../../customer_portal/customer_portal.js", import.meta.url), "utf8");

@@ -47,10 +47,22 @@ async function setup(browser,{width=1280,height=860,reducedMotion='no-preference
     ]:[];
     const clone=value=>JSON.parse(JSON.stringify(value));
     window.portalRecord=portal;
+    // The project's documents as the server lists them for this tab (GP-242): sent, never shared, hidden after a send.
+    window.portalDocs=[
+      {id:'d1',title:'Proposal',document_type:'proposal',status:'sent',share:'sent',shared:true,sent_at:new Date(now-864e5).toISOString()},
+      {id:'d2',title:'Scope of work',document_type:'scope_of_work',status:'completed',share:'not_shared',shared:false},
+      {id:'d3',title:'Old invoice',document_type:'invoice',status:'sent',share:'hidden',shared:false}
+    ];
     window.PlatformAPI={customerPortals:{
-      ensure:async(...args)=>{calls.push(['ensure',...args]);return {portal:clone(portalRecord)};},
+      ensure:async(...args)=>{calls.push(['ensure',...args]);return {portal:clone(portalRecord),documents:clone(portalDocs)};},
       activity:async(...args)=>{calls.push(['activity',...args]);return {events};},
-      update:async(org,project,body)=>{calls.push(['update',org,project,body]);if(body.settings)portalRecord.settings=body.settings;return {portal:clone(portalRecord)};},
+      update:async(org,project,body)=>{
+        calls.push(['update',org,project,body]);
+        if(body.settings)portalRecord.settings=body.settings;
+        for(const id of body.share_document_ids||[])portalDocs=portalDocs.map(doc=>doc.id===id?{...doc,shared:true,share:'shared'}:doc);
+        for(const id of body.unshare_document_ids||[])portalDocs=portalDocs.map(doc=>doc.id===id?{...doc,shared:false,share:'hidden'}:doc);
+        return {portal:clone(portalRecord),documents:clone(portalDocs)};
+      },
       shareMedia:async(org,project,ids)=>{calls.push(['shareMedia',ids]);if(window.holdShare)await new Promise(resolve=>window.releaseShare=resolve);portalRecord.shared_items=[...portalRecord.shared_items,...ids.map(item_id=>({type:'media',item_id}))];return {portal:clone(portalRecord)};},
       unshareMedia:async(org,project,ids)=>{calls.push(['unshareMedia',ids]);portalRecord.shared_items=portalRecord.shared_items.filter(item=>!ids.includes(item.item_id));return {portal:clone(portalRecord)};},
       revokeShare:async(org,project,id)=>{calls.push(['revokeShare',id]);portalRecord.guest_links=portalRecord.guest_links.map(link=>link.id===id?{...link,status:'revoked'}:link);return {ok:true};}
@@ -194,7 +206,7 @@ test('header is the coloured icon then the title, with no subtitle, sub-tabs or 
   assert.deepEqual(errors,[]);
 }));
 
-test('customer link shows the link with Copy, Email and Download QR, and a preview button for what the customer sees',()=>withBrowser(async browser=>{
+test('customer link shows the link with Copy, Email and QR code, and a preview button for what the customer sees',()=>withBrowser(async browser=>{
   const {page,errors,root}=await setup(browser);
   const field=root.locator('[data-cpo-link]');
   assert.equal(await field.inputValue(),LIVE);
@@ -222,7 +234,8 @@ test('customer link shows the link with Copy, Email and Download QR, and a previ
   await root.getByRole('button',{name:'Copy',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>calls.filter(call=>call[0]==='clipboard')),[['clipboard',LIVE]]);
   await page.waitForFunction(()=>document.querySelector('[data-cpo-copy]').classList.contains('is-done'));
-  assert.equal(await root.getByRole('button',{name:'Download QR'}).count(),1);
+  assert.equal(await root.getByRole('button',{name:'QR code'}).count(),1);
+  assert.match(await root.locator('[data-cpo-qr]').getAttribute('data-fm-tooltip'),/Download/,'the tooltip says it downloads');
   // Nothing was sent: only the reads the tab makes and the clipboard write.
   assert.deepEqual(await page.evaluate(()=>[...new Set(calls.map(call=>call[0]))].sort()),['activity','clipboard','ensure']);
   assert.deepEqual(errors,[]);
@@ -233,7 +246,7 @@ test('media is visible without tabs; selecting and sharing updates tiles in plac
   const tiles=root.locator('[data-cpo-tile]');
   assert.equal(await tiles.count(),3);
   assert.ok(await tiles.nth(0).isVisible());
-  assert.equal(await root.locator('.cpo-tile.is-shared').count(),1);
+  assert.equal(await root.locator('[data-cpo-tile].is-shared').count(),1);
   assert.match(await root.locator('[data-cpo-media-count]').textContent(),/1 of 3 shared/);
   const selbar=root.locator('[data-cpo-selbar]');
   assert.equal(await selbar.evaluate(node=>node.classList.contains('is-open')),false);
@@ -248,7 +261,7 @@ test('media is visible without tabs; selecting and sharing updates tiles in plac
   await root.locator('[data-cpo-share]').click();
   await page.waitForFunction(()=>document.querySelector('[data-cpo-tile="m2"]').classList.contains('is-pending'));
   await page.evaluate(()=>releaseShare());
-  await page.waitForFunction(()=>document.querySelectorAll('.cpo-tile.is-shared').length===3);
+  await page.waitForFunction(()=>document.querySelectorAll('[data-cpo-tile].is-shared').length===3);
   assert.deepEqual(await page.evaluate(()=>calls.find(call=>call[0]==='shareMedia')),['shareMedia',['m2','m3']]);
   assert.equal(await page.evaluate(()=>document.querySelector('[data-cpo-tile="m2"]')===tileBefore),true,'tile kept, so the change animates');
   assert.equal(await page.evaluate(()=>document.querySelector('[data-cpo-tile="m2"]').disabled),false);
@@ -258,9 +271,67 @@ test('media is visible without tabs; selecting and sharing updates tiles in plac
   assert.equal(await tiles.nth(0).isVisible(),false);
   await root.locator('[data-cpo-filter="all"]').click();
   await tiles.nth(0).click();await root.locator('[data-cpo-unshare]').click();
-  await page.waitForFunction(()=>document.querySelectorAll('.cpo-tile.is-shared').length===2);
+  await page.waitForFunction(()=>document.querySelectorAll('[data-cpo-tile].is-shared').length===2);
   assert.deepEqual(await page.evaluate(()=>calls.find(call=>call[0]==='unshareMedia')),['unshareMedia',['m1']]);
   assert.deepEqual(errors,[]);
+}));
+
+test('documents sit under media: only sent or shared ones are shared, and share and hide are explicit (GP-242)',()=>withBrowser(async browser=>{
+  const {page,errors,root}=await setup(browser);
+  const media=await root.locator('[data-cpo-media]').boundingBox();
+  const docsBox=await root.locator('[data-cpo-docs]').boundingBox();
+  assert.ok(docsBox.y>=media.y+media.height-1,'documents sit below media');
+  const tiles=root.locator('[data-cpo-doc]');
+  assert.equal(await tiles.count(),3);
+  assert.equal(await root.locator('[data-cpo-doc].is-shared').count(),1);
+  assert.match(await root.locator('[data-cpo-docs-count]').textContent(),/1 of 3 shared/);
+  assert.match(await root.locator('[data-cpo-doc="d1"] .cpo-badge').innerText(),/Sent/);
+  // Mini covers: smaller than the media tiles.
+  const docTile=await tiles.first().boundingBox();
+  assert.ok(docTile.width<=170,`mini document tile (${docTile.width}px)`);
+  // Not shared always shows: a crossed eye on every hidden tile, documents and media alike.
+  for(const selector of ['[data-cpo-doc="d2"]','[data-cpo-tile="m2"]']){
+    const badge=await root.locator(selector).evaluate(tile=>{const badge=tile.querySelector('.cpo-badge'),off=badge.querySelector('.cpo-badge-off');return {opacity:getComputedStyle(badge).opacity,off:getComputedStyle(off).display,text:badge.innerText.trim()};});
+    assert.equal(badge.opacity,'1',selector);
+    assert.notEqual(badge.off,'none',selector);
+    assert.equal(badge.text,'',`${selector}: an icon, no word`);
+  }
+  assert.equal(await root.locator('[data-cpo-tile="m1"] .cpo-badge-off').evaluate(node=>getComputedStyle(node).display),'none','a shared tile shows Shared, not the crossed eye');
+  await root.locator('[data-cpo-doc="d2"]').click();
+  assert.equal((await root.locator('[data-cpo-doc-share-label]').textContent()).trim(),'Share 1');
+  await root.locator('[data-cpo-doc-share]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-cpo-doc="d2"]').classList.contains('is-shared'));
+  assert.deepEqual(await page.evaluate(()=>calls.filter(call=>call[0]==='update').map(call=>call[3])),[{share_document_ids:['d2']}]);
+  await root.locator('[data-cpo-doc="d1"]').click();
+  await root.locator('[data-cpo-doc-unshare]').click();
+  await page.waitForFunction(()=>!document.querySelector('[data-cpo-doc="d1"]').classList.contains('is-shared'));
+  assert.deepEqual(await page.evaluate(()=>calls.filter(call=>call[0]==='update').map(call=>call[3])).then(list=>list[1]),{unshare_document_ids:['d1']});
+  await root.locator('[data-cpo-doc-filter="shared"]').click();
+  assert.equal(await root.locator('[data-cpo-doc="d1"]').isVisible(),false);
+  assert.equal(await root.locator('[data-cpo-doc="d2"]').isVisible(),true);
+  // Both sections fold, open by default.
+  for(const section of ['media','documents']){
+    const button=root.locator(`[data-cpo-fold="${section}"]`);
+    assert.equal(await button.getAttribute('aria-expanded'),'true');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-expanded'),'false');
+  }
+  await page.waitForTimeout(400);
+  assert.ok((await root.locator('[data-cpo-docs] .cpo-fold').boundingBox()).height<2,'folded');
+  assert.deepEqual(errors,[]);
+}));
+
+test('the title and Preview stay at the top while the content scrolls; on a phone documents come between media and history',()=>withBrowser(async browser=>{
+  const {page,root}=await setup(browser,{width:390,height:600,photos:12,phone:true});
+  const head=await root.locator('[data-app-header]').boundingBox();
+  const scrolled=await root.locator('[data-cpo-scroll]').evaluate(node=>{node.scrollTop=400;return node.scrollTop;});
+  assert.ok(scrolled>100,`content scrolls (${scrolled})`);
+  assert.equal(await page.evaluate(()=>document.getElementById('rCustomerPortalPanel').scrollTop),0,'the panel itself never scrolls');
+  assert.deepEqual(await root.locator('[data-app-header]').boundingBox(),head,'header did not move');
+  const media=await root.locator('[data-cpo-media]').evaluate(node=>node.getBoundingClientRect().top);
+  const docs=await root.locator('[data-cpo-docs]').evaluate(node=>node.getBoundingClientRect().top);
+  const history=await root.locator('[data-cpo-history]').evaluate(node=>node.getBoundingClientRect().top);
+  assert.ok(media<docs&&docs<history,`media, documents, history (${media}, ${docs}, ${history})`);
 }));
 
 test('history is a narrow right column on desktop and stacks below on a phone',()=>withBrowser(async browser=>{
@@ -662,7 +733,7 @@ test('on a phone every link, media and history control is at least 40px; a compu
     const {errors,root}=await setup(browser,{width:390,height:844,phone:true});
     const phone=await sizes(root);
     for(const [selector,[width,height]] of Object.entries(phone))assert.ok(height>=40&&width>=40,`${selector} ${width}x${height}`);
-    const seg=await root.locator('.cpo-seg').boundingBox();
+    const seg=await root.locator('.cpo-seg').first().boundingBox();
     assert.ok(seg.height>=40,`media filter ${seg.height}px`);
     assert.deepEqual(errors,[]);
   }
@@ -674,7 +745,7 @@ test('on a phone every link, media and history control is at least 40px; a compu
     assert.deepEqual(desktop['[data-cpo-select-all]'],[32,36]);
     assert.equal(desktop['[data-cpo-preview]'][1],38);
     assert.equal(desktop['[data-cpo-link]'][1],38);
-    assert.equal(Math.round((await root.locator('.cpo-seg').boundingBox()).height),34);
+    assert.equal(Math.round((await root.locator('.cpo-seg').first().boundingBox()).height),34);
     assert.deepEqual(errors,[]);
   }
 }));
