@@ -2421,7 +2421,7 @@ window.PlatformCommerce.onReady(async function(){
       .r-overlay.mobile-order .r-modal-header{display:none}
       /* Make room for the ordering workspace by folding away the bars, without moving the title. */
       .r-overlay.window-managed .fm-shell-header.r-window-bar[data-window-mobile=true]{grid-template-rows:48px 42px!important;transition:grid-template-rows .34s cubic-bezier(.22,1,.36,1)}
-      .r-overlay.window-managed .r-win>.fm-project-tray-tabs[data-placement=footer]{box-sizing:border-box;height:calc(53px + env(safe-area-inset-bottom,0px));overflow:hidden;transition:height .34s cubic-bezier(.22,1,.36,1),padding .34s cubic-bezier(.22,1,.36,1),opacity .22s ease}
+      .r-overlay.window-managed .r-win>.fm-project-tray-tabs[data-placement=footer]{box-sizing:border-box;height:calc(61px + env(safe-area-inset-bottom,0px));overflow:hidden;transition:height .34s cubic-bezier(.22,1,.36,1),padding .34s cubic-bezier(.22,1,.36,1),opacity .22s ease}
       .r-overlay.overview-order-focused .fm-shell-header.r-window-bar[data-window-mobile=true]{display:grid!important;grid-template-rows:48px 0px!important;min-height:48px!important}
       .r-overlay.overview-order-focused .fm-shell-header.r-window-bar[data-window-mobile=true]>.fm-shell-tabs{height:0!important;min-height:0!important;overflow:hidden;visibility:hidden;pointer-events:none}
       .r-overlay.overview-order-focused .r-win>.fm-project-tray-tabs[data-placement=footer]{height:0!important;min-height:0!important;padding:0!important;border:0!important;opacity:0;visibility:hidden;pointer-events:none}

@@ -47,7 +47,7 @@
     versionedBundle('../channels-ui/channels-ui.js', '20261124-gp190-tour'),
     versionedBundle('../project-notes/project-notes.js', '20261111-offline-uploads'),
     versionedBundle('../project-trays/activity-presenter.js', '20261012-notes-separation-v1'),
-    versionedBundle('../project-trays/project-trays.js', '20261125-gp259-camera')
+    versionedBundle('../project-trays/project-trays.js', '20261125-gp259-instant')
   ];
   const fieldApprovalBundles = [
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
@@ -169,7 +169,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp265-walkthrough'), versionedBundle('photos/project.js', '20261125-gp265-walkthrough')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261125-gp259-instant'), versionedBundle('photos/project.js', '20261125-gp259-instant')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
