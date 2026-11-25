@@ -7921,37 +7921,47 @@
       if (!summary || viewState.billingView === 'storage') { strip.hidden = true; return; }
       const usedText = storageText('bst_strip_used', `${formatStorageBytes(summary.used_bytes)} of ${formatStorageBytes(summary.allowance_bytes)} used`, { used:formatStorageBytes(summary.used_bytes), limit:formatStorageBytes(summary.allowance_bytes) });
       strip.hidden = false;
-      strip.innerHTML = `<div class="sto-strip"><div class="sto-strip-text"><strong>${storageHtml('bst_storage', 'Storage')}</strong><span>${escapeHtml(usedText)} · ${escapeHtml(storageCostText(summary))}</span></div>${storageBar(summary)}<button class="cs-btn ghost" type="button" data-open-storage>${storageHtml('bst_view_storage', 'View storage')} <i class="fas fa-chevron-right"></i></button></div>`;
+      strip.innerHTML = `<div class="sto-strip"><div class="sto-strip-text"><strong>${storageHtml('bst_storage', 'Storage')}</strong><span>${escapeHtml(usedText)} · ${escapeHtml(storageCostText(summary))}</span></div>${storageBar(summary)}<button class="sto-btn" type="button" data-open-storage>${storageHtml('bst_view_storage', 'View storage')} <i class="fas fa-chevron-right"></i></button></div>`;
       strip.querySelector('[data-open-storage]')?.addEventListener('click', () => showBillingView('storage', { route:true }));
     }
     function storageStyles(){
+      // Same look as the newer Settings tabs (Notifications): rectangular 34px buttons, 10px cards, no pills (GP-224).
       injectCSS('billing_storage_view', `
-    .sto{display:grid;gap:18px;max-width:980px;color:#101828}
-    .sto-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.sto-head h3{margin:0;font-size:20px;font-weight:900}.sto-head p{margin:4px 0 0;color:#667085;font-size:13px}
+    .sto{display:grid;gap:16px;max-width:980px;color:#101828;font-size:13px}
+    .sto-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.sto-head h3{margin:0;font-size:16px;font-weight:700}.sto-head p{margin:2px 0 0;color:#667085;font-size:13px}
     .sto-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    .sto-hero{border:1px solid #eaecf0;border-radius:14px;background:#fff;padding:18px;display:grid;gap:12px}
-    .sto-total{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.sto-total strong{font-size:30px;font-weight:950;letter-spacing:-.03em;line-height:1}.sto-total span{color:#667085;font-size:14px;font-weight:700}
-    .sto-bar{position:relative;display:flex;height:14px;border-radius:999px;background:#eef2f7;overflow:hidden;border:1px solid #e4e7ec;min-width:120px}.sto-bar>span{display:block;height:100%}.sto-bar>span+span{box-shadow:inset 1px 0 0 rgba(255,255,255,.7)}
-    .sto-bar-limit{position:absolute;top:-2px;bottom:-2px;width:2px;background:#101828}
-    .sto-meta{display:flex;justify-content:space-between;gap:12px;color:#667085;font-size:12px;font-weight:700;flex-wrap:wrap}.sto-over{color:#b42318}
-    .sto-cost{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #eaecf0;border-bottom:1px solid #eaecf0}
-    .sto-cost>div{padding:16px 18px;border-left:1px solid #eaecf0;display:grid;gap:3px;min-width:0}.sto-cost>div:first-child{border-left:0;padding-left:0}
-    .sto-cost small{color:#667085;font-size:12px;font-weight:700}.sto-cost strong{font-size:20px;font-weight:900;overflow-wrap:anywhere}.sto-cost span{color:#667085;font-size:12px}
-    .sto-breakdown h4{margin:0 0 10px;font-size:15px;font-weight:900}
-    .sto-breakdown>ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-    .sto-breakdown>ul>li{display:grid;grid-template-columns:12px minmax(130px,1.2fr) minmax(80px,2fr) 84px 48px;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f2f4f7}
-    .sto-swatch{width:12px;height:12px;border-radius:3px}
-    .sto-cat{display:grid;min-width:0}.sto-cat strong{font-size:13px}.sto-cat small{color:#667085;font-size:11px}
-    .sto-cat-bar{height:8px;border-radius:999px;background:#f2f4f7;overflow:hidden}.sto-cat-bar>span{display:block;height:100%;border-radius:999px}
-    .sto-cat-size{text-align:right;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}.sto-cat-pct{text-align:right;color:#667085;font-size:12px;font-variant-numeric:tabular-nums}
-    .sto-sources{margin-top:12px}.sto-sources summary{cursor:pointer;font-size:12px;font-weight:800;color:#475467}
-    .sto-sources ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}.sto-sources li{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#475467;padding:4px 0}
-    .sto-warn{margin:10px 0 0;color:#b54708;font-size:12px;font-weight:700}.sto-note{margin:10px 0 0;color:#98a2b3;font-size:11px}
-    .sto-error{color:#b42318;font-weight:700;font-size:13px}
-    .sto-trash{border:1px solid #eaecf0;border-radius:14px;background:#f8fafc;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sto-trash strong{display:block;font-size:14px}.sto-trash span{display:block;margin-top:3px;color:#667085;font-size:12px}
-    .sto-strip{display:grid;grid-template-columns:minmax(0,auto) minmax(120px,1fr) auto;align-items:center;gap:16px;border:1px solid #eaecf0;border-radius:12px;background:#fff;padding:10px 14px;margin:0 0 16px}
-    .sto-strip-text{display:grid;gap:2px}.sto-strip-text strong{font-size:13px}.sto-strip-text span{font-size:12px;color:#667085}
-    @container (max-width:640px){.sto-cost{grid-template-columns:1fr}.sto-cost>div{border-left:0;padding-left:0;border-bottom:1px solid #eaecf0}.sto-cost>div:last-child{border-bottom:0}.sto-breakdown>ul>li{grid-template-columns:12px minmax(0,1fr) 76px 44px}.sto-cat-bar{display:none}.sto-strip{grid-template-columns:1fr}}
+    .sto-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;box-sizing:border-box;padding:0 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font:inherit;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+    .sto-btn:hover{background:#f9fafb}.sto-btn:disabled{opacity:.5;cursor:default}.sto-btn:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}.sto-btn i{font-size:12px}
+    .sto-btn.primary{background:var(--primary-readable,var(--primary,#d93025));border-color:transparent;color:var(--on-primary,#fff)}.sto-btn.primary:hover{filter:brightness(.94)}
+    .sto-btn.danger{color:#b42318}.sto-btn.danger:hover:not(:disabled){background:#fef3f2;border-color:#fda29b}
+    .sto-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+    .sto-card{border:1px solid #e4e7ec;border-radius:10px;background:#fff;min-width:0}
+    .sto-usage{display:grid;gap:10px;padding:16px}
+    .sto-usage-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+    .sto-total{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.sto-total strong{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.sto-total span{color:#667085;font-size:13px;font-weight:600}
+    .sto-bar{position:relative;display:flex;height:8px;border-radius:4px;background:#f2f4f7;overflow:hidden;min-width:120px}.sto-bar>span{display:block;height:100%}.sto-bar>span+span{box-shadow:inset 1px 0 0 rgba(255,255,255,.7)}
+    .sto-bar-limit{position:absolute;top:0;bottom:0;width:2px;background:#101828}
+    .sto-meta{display:flex;gap:6px;color:#667085;font-size:12px;font-weight:600;flex-wrap:wrap}.sto-over{color:#b42318}
+    .sto-cost{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:6px -16px -16px;border-top:1px solid #eaecf0}
+    .sto-cost>div{padding:12px 16px;border-left:1px solid #eaecf0;display:grid;gap:2px;min-width:0}.sto-cost>div:first-child{border-left:0}
+    .sto-cost small{color:#667085;font-size:12px}.sto-cost strong{font-size:15px;font-weight:700;overflow-wrap:anywhere}.sto-cost span{color:#667085;font-size:12px}
+    .sto-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #eaecf0}
+    .sto-card-head h4{margin:0;font-size:14px;font-weight:700}
+    .sto-breakdown>ul{list-style:none;margin:0;padding:0 16px;display:grid}
+    .sto-breakdown>ul>li{display:grid;grid-template-columns:10px minmax(130px,1.2fr) minmax(80px,2fr) 84px 44px;align-items:center;gap:12px;min-height:44px;padding:6px 0;border-bottom:1px solid #f2f4f7}
+    .sto-breakdown>ul>li:last-child{border-bottom:0}
+    .sto-swatch{width:10px;height:10px;border-radius:3px}
+    .sto-cat{display:grid;min-width:0}.sto-cat strong{font-size:13px;font-weight:600}.sto-cat small{color:#667085;font-size:11px}
+    .sto-cat-bar{height:6px;border-radius:3px;background:#f2f4f7;overflow:hidden}.sto-cat-bar>span{display:block;height:100%;border-radius:3px}
+    .sto-cat-size{text-align:right;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums}.sto-cat-pct{text-align:right;color:#667085;font-size:12px;font-variant-numeric:tabular-nums}
+    .sto-sources{padding:10px 16px;border-top:1px solid #eaecf0}.sto-sources summary{cursor:pointer;font-size:12px;font-weight:600;color:#475467}
+    .sto-sources ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px}.sto-sources li{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#475467;padding:3px 0}
+    .sto-warn{margin:0;padding:10px 16px;border-top:1px solid #eaecf0;background:#fffaeb;color:#b54708;font-size:12px;font-weight:600}.sto-note{color:#98a2b3;font-size:12px}
+    .sto-error{color:#b42318;font-weight:600;font-size:13px}
+    .sto-trash{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sto-trash strong{display:block;font-size:14px;font-weight:700}.sto-trash span{display:block;margin-top:2px;color:#667085;font-size:12px}
+    .sto-strip{display:grid;grid-template-columns:minmax(0,auto) minmax(120px,1fr) auto;align-items:center;gap:16px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:10px 12px 10px 16px;margin:0 0 16px}
+    .sto-strip-text{display:grid;gap:1px}.sto-strip-text strong{font-size:13px;font-weight:700}.sto-strip-text span{font-size:12px;color:#667085}
+    @container (max-width:640px){.sto-cost{grid-template-columns:1fr}.sto-cost>div{border-left:0;border-top:1px solid #eaecf0}.sto-cost>div:first-child{border-top:0}.sto-breakdown>ul>li{grid-template-columns:10px minmax(0,1fr) 76px 40px}.sto-cat-bar{display:none}.sto-strip{grid-template-columns:1fr}.sto-head .sto-btn{width:100%}.sto-trash .sto-actions{width:100%}.sto-trash .sto-btn{flex:1}}
     #csPaneBilling{container-type:inline-size}
   `);
     }
@@ -7967,7 +7977,7 @@
       let summary = null;
       try { summary = await loadStorageSummary(options.fresh === true); }
       catch (error) {
-        paneStorage.innerHTML = `<div class="sto"><div class="sto-error">${storageHtml('bst_load_error', 'Storage could not be measured.')} ${escapeHtml(error?.message || '')}</div><div><button class="cs-btn ghost" type="button" data-storage-retry><i class="fas fa-rotate"></i> ${storageHtml('bst_retry', 'Try again')}</button></div></div>`;
+        paneStorage.innerHTML = `<div class="sto"><div class="sto-error">${storageHtml('bst_load_error', 'Storage could not be measured.')} ${escapeHtml(error?.message || '')}</div><div><button class="sto-btn" type="button" data-storage-retry><i class="fas fa-rotate"></i> ${storageHtml('bst_retry', 'Try again')}</button></div></div>`;
         paneStorage.querySelector('[data-storage-retry]')?.addEventListener('click', () => renderStorage({ fresh:true }));
         return;
       }
@@ -7997,42 +8007,41 @@
         return `<li><span class="sto-swatch" style="background:${color(c.id)}"></span><span class="sto-cat"><strong>${storageHtml('bst_cat_' + c.id, c.label)}</strong><small>${escapeHtml(items)}</small></span><span class="sto-cat-bar"><span style="width:${String(pct)}%;background:${color(c.id)}"></span></span><span class="sto-cat-size">${escapeHtml(formatStorageBytes(c.bytes))}</span><span class="sto-cat-pct">${escapeHtml(`${pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%`)}</span></li>`;
       }).join('');
       const sources = summary.sources.map((source) => `<li><span>${escapeHtml(source.label)}</span><span>${source.error ? `<em>${storageHtml('bst_not_measured', 'Not measured')}</em>` : escapeHtml(formatStorageBytes(source.bytes))}</span></li>`).join('');
+      const trashCount = Number(trash.count || 0);
       paneStorage.innerHTML = `
         <div class="sto">
           <header class="sto-head">
             <div><h3>${storageHtml('bst_storage', 'Storage')}</h3><p>${storageHtml('bst_intro', 'Everything your organization stores: photos, videos, recordings, documents and records.')}</p></div>
-            <div class="sto-actions">
-              <button class="cs-btn ghost" id="storageRefresh" type="button"><i class="fas fa-rotate"></i> ${storageHtml('bst_refresh', 'Refresh')}</button>
-              ${purchasable ? `<button class="cs-btn primary" id="storageBuy" type="button"><i class="fas fa-plus"></i> ${storageHtml('bst_get_more', 'Get more storage')}</button>` : ''}
-            </div>
+            ${purchasable ? `<button class="sto-btn primary" id="storageBuy" type="button"><i class="fas fa-plus"></i> ${storageHtml('bst_get_more', 'Get more storage')}</button>` : ''}
           </header>
-          <section class="sto-hero">
-            <div class="sto-total"><strong>${escapeHtml(formatStorageBytes(used))}</strong><span>${escapeHtml(storageText('bst_of_limit', `of ${formatStorageBytes(limit)}`, { limit:formatStorageBytes(limit) }))}</span></div>
+          <section class="sto-card sto-usage">
+            <div class="sto-usage-top">
+              <div class="sto-total"><strong>${escapeHtml(formatStorageBytes(used))}</strong><span>${escapeHtml(storageText('bst_of_limit', `of ${formatStorageBytes(limit)}`, { limit:formatStorageBytes(limit) }))}</span></div>
+              <div class="sto-meta"><span>${escapeHtml(storageText('bst_pct_used', `${pctText}% used`, { pct:pctText }))}</span><span aria-hidden="true">·</span>${remaining}</div>
+            </div>
             ${storageBar(summary)}
-            <div class="sto-meta"><span>${escapeHtml(storageText('bst_pct_used', `${pctText}% used`, { pct:pctText }))}</span>${remaining}</div>
+            <div class="sto-cost" role="group" aria-label="${storageHtml('bst_cost_label', 'What storage costs')}">
+              <div><small>${storageHtml('bst_free_included', 'Free storage')}</small><strong>${escapeHtml(formatStorageBytes(summary.free_bytes))}</strong><span>${storageHtml('bst_included_every', 'Included with your account')}</span></div>
+              <div><small>${storageHtml('bst_plan', 'Storage plan')}</small><strong>${plan ? escapeHtml(plan.name) : storageHtml('bst_no_plan', 'None')}</strong><span>${escapeHtml(planDetail)}</span></div>
+              <div><small>${storageHtml('bst_paying', 'You pay for storage')}</small><strong>${escapeHtml(storageCostText(summary))}</strong><span>${summary.monthly_cents > 0 ? storageHtml('bst_billed_monthly', 'Billed monthly') : storageHtml('bst_within_free', 'Within your free storage')}</span></div>
+            </div>
           </section>
-          <section class="sto-cost" aria-label="${storageHtml('bst_cost_label', 'What storage costs')}">
-            <div><small>${storageHtml('bst_free_included', 'Free storage')}</small><strong>${escapeHtml(formatStorageBytes(summary.free_bytes))}</strong><span>${storageHtml('bst_included_every', 'Included with your account')}</span></div>
-            <div><small>${storageHtml('bst_plan', 'Storage plan')}</small><strong>${plan ? escapeHtml(plan.name) : storageHtml('bst_no_plan', 'None')}</strong><span>${escapeHtml(planDetail)}</span></div>
-            <div><small>${storageHtml('bst_paying', 'You pay for storage')}</small><strong>${escapeHtml(storageCostText(summary))}</strong><span>${summary.monthly_cents > 0 ? storageHtml('bst_billed_monthly', 'Billed monthly') : storageHtml('bst_within_free', 'Within your free storage')}</span></div>
-          </section>
-          <section class="sto-breakdown">
-            <h4>${storageHtml('bst_breakdown', 'What is using your storage')}</h4>
+          <section class="sto-card sto-breakdown">
+            <div class="sto-card-head"><h4>${storageHtml('bst_breakdown', 'What is using your storage')}</h4><span class="sto-note">${escapeHtml(storageText('bst_measured', `Measured ${new Date(summary.measured_at).toLocaleString()}`, { at:new Date(summary.measured_at).toLocaleString() }))}</span></div>
             <ul>${rows}</ul>
+            ${failed.length ? `<p class="sto-warn">${storageHtml('bst_incomplete_retry', 'Some storage could not be measured just now, so the total may be low.')} <button class="sto-link" type="button" data-storage-retry>${storageHtml('bst_retry', 'Try again')}</button></p>` : ''}
             <details class="sto-sources"><summary>${storageHtml('bst_where', 'Where it is stored')}</summary><ul>${sources}</ul></details>
-            ${failed.length ? `<p class="sto-warn">${storageHtml('bst_incomplete', 'Some storage could not be measured just now, so the total may be low. Refresh to try again.')}</p>` : ''}
-            <p class="sto-note">${escapeHtml(storageText('bst_measured', `Measured ${new Date(summary.measured_at).toLocaleString()}`, { at:new Date(summary.measured_at).toLocaleString() }))}</p>
           </section>
-          <section class="sto-trash">
-            <div><strong>${storageHtml('bst_trash', 'Trash')}</strong><span>${escapeHtml(storageText('bst_trash_detail', `${trash.count || 0} media item${Number(trash.count || 0) === 1 ? '' : 's'} still using ${formatStorageBytes(trash.bytes || 0)}`, { count:trash.count || 0, size:formatStorageBytes(trash.bytes || 0) }))}</span></div>
+          <section class="sto-card sto-trash">
+            <div><strong>${storageHtml('bst_trash', 'Trash')}</strong><span>${escapeHtml(storageText('bst_trash_detail', `${trashCount} media item${trashCount === 1 ? '' : 's'} still using ${formatStorageBytes(trash.bytes || 0)}`, { count:trashCount, size:formatStorageBytes(trash.bytes || 0) }))}</span></div>
             <div class="sto-actions">
-              <button class="cs-btn ghost" id="storageOpenTrash" type="button"><i class="fas fa-trash"></i> ${storageHtml('bst_go_trash', 'Go to Trash')}</button>
-              <button class="cs-btn danger" id="storageEmptyTrash" type="button"><i class="fas fa-trash-can"></i> ${storageHtml('bst_empty_trash', 'Empty Trash')}</button>
+              <button class="sto-btn" id="storageOpenTrash" type="button"><i class="fas fa-trash"></i> ${storageHtml('bst_go_trash', 'Go to Trash')}</button>
+              <button class="sto-btn danger" id="storageEmptyTrash" type="button"${trashCount ? '' : ' disabled'}><i class="fas fa-trash-can"></i> ${storageHtml('bst_empty_trash', 'Empty Trash')}</button>
             </div>
           </section>
         </div>
       `;
-      $('#storageRefresh', paneStorage)?.addEventListener('click', () => renderStorage({ fresh:true }));
+      paneStorage.querySelector('[data-storage-retry]')?.addEventListener('click', () => renderStorage({ fresh:true }));
       $('#storageBuy', paneStorage)?.addEventListener('click', openStorageCheckoutModal);
       $('#storageOpenTrash', paneStorage)?.addEventListener('click', () => window.Portal?.PhotoFeed?.openTrash?.());
       $('#storageEmptyTrash', paneStorage)?.addEventListener('click', async () => {
