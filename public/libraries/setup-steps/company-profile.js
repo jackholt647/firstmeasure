@@ -66,15 +66,15 @@ const css = `
 .gxc-all:hover{background:#f9fafb}
 .gxc-all:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .gxc-loading{display:grid;place-items:center;min-height:160px}
-.gxc-grid.gxc-count{grid-template-columns:repeat(4,minmax(0,1fr))}
-.gxc-count .gxc-tile{min-height:64px;justify-content:center}
+.gxs-choice-icon.gxc-count-icon{gap:2px;grid-auto-flow:column;place-content:center}
+.gxc-count-icon[data-n="2"] i{font-size:19px}
+.gxc-count-icon[data-n="3"] i{font-size:15px}
 .gxc-more{display:flex;align-items:center;gap:10px;animation:gxcIn .25s ease both}
 .gxc-more .gxc-input{width:110px;padding-left:14px}
 .gxc-more[hidden]{display:none}
 .gxc-error{color:#b42318;font-size:13px;margin:0}
 @keyframes gxcIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:560px){.gxc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.gxc-tile{min-height:64px;padding:10px 34px 10px 12px}.gxc-tile.gxc-service{min-height:56px}.gxc-tile small{display:none}.gxc-tick{top:8px;right:8px;width:20px;height:20px}}
-@media(max-width:560px){.gxc-grid.gxc-count{grid-template-columns:repeat(2,minmax(0,1fr))}.gxc-count .gxc-tile small{display:block}}
 @media(prefers-reduced-motion:reduce){.gxc *{animation:none!important;transition:none!important}}
 `;
 const searchIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
@@ -220,10 +220,11 @@ export function mount(el, ctx){
     const MAX = 20;
     const given = Number(answer.locations ?? profile.locations) || 0;
     let chosen = given >= 4 ? 'more' : given ? String(given) : '';
-    const tiles = [['1', L('gx_step_company_locations_one', 'One location'), L('gx_step_company_locations_one_hint', 'We keep it all at one shop or yard.')],
-      ['2', L('gx_step_company_locations_two', 'Two'), ''], ['3', L('gx_step_company_locations_three', 'Three'), ''],
-      ['more', L('gx_step_company_locations_more', 'More than three'), '']];
-    el.innerHTML = `<div class="gxc"><div class="gxc-grid gxc-count" role="radiogroup" aria-label="${esc(L('gx_step_company_locations_title', 'How many of your own locations do you store equipment at?'))}">${tiles.map(([id, text, hint]) => `<button type="button" class="gxc-tile" role="radio" data-count="${id}" aria-checked="${chosen === id}" aria-selected="${chosen === id}"><strong>${esc(text)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}${tick}</button>`).join('')}</div>
+    // Every setup's choice row (GP-258): a large tile each, its icon as many buildings as it says, and no line under any.
+    const tiles = [['1', L('gx_step_company_locations_one', 'One location'), 1], ['2', L('gx_step_company_locations_two', 'Two'), 2],
+      ['3', L('gx_step_company_locations_three', 'Three'), 3], ['more', L('gx_step_company_locations_more', 'More than three'), 0]];
+    const icon = (n) => `<span class="gxc-icon gxs-choice-icon gxc-count-icon" data-n="${n}" aria-hidden="true">${n ? '<i class="fas fa-warehouse"></i>'.repeat(n) : '<i class="fas fa-city"></i>'}</span>`;
+    el.innerHTML = `<div class="gxc"><div class="gxc-choices gxs-choices" style="--gxs-n:${tiles.length}" role="radiogroup" aria-label="${esc(L('gx_step_company_locations_title', 'How many of your own locations do you store equipment at?'))}">${tiles.map(([id, text, n]) => `<button type="button" class="gxc-choice gxs-choice" role="radio" data-count="${id}" aria-checked="${chosen === id}" aria-selected="${chosen === id}">${icon(n)}<span class="gxs-choice-text"><strong>${esc(text)}</strong></span>${choiceTick}</button>`).join('')}</div>
       <div class="gxc-more" data-more ${chosen === 'more' ? '' : 'hidden'}><label class="gxc-lead" for="gxc-locations">${esc(L('gx_step_company_locations_how_many', 'How many?'))}</label><input id="gxc-locations" class="gxc-input" type="number" inputmode="numeric" min="4" max="${MAX}" value="${given >= 4 ? given : 4}"></div></div>`;
     const more = el.querySelector('[data-more]'), input = more.querySelector('input');
     const count = () => chosen === 'more' ? Math.round(Number(input.value)) : Number(chosen) || 0;
