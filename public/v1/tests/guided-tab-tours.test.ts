@@ -77,8 +77,14 @@ test("each tab tour registers, validates, and words every step with a gx_ key", 
   assert.match(docs.find((step) => step.id === "reports").body.text, /measurement report/);
   assert.match(docs.find((step) => step.id === "new").body.text, /proposal/);
   assert.equal(experience("documents.tab_tutorial"), null, "one Docs tour, under the tab's own name");
-  // Photos is basic: upload or take photos, and open one. The cover photo has no step of its own (GP-42).
-  assert.deepEqual((experience("photos.tab_tutorial")!.steps as any[]).map((step) => step.id), ["intro", "upload", "open", "outro"]);
+  // Photos is basic: upload or take photos, search them, and open one. The cover photo has no step of its own (GP-42).
+  // The search step says the search finds what is in a photo, not only its tags (GP-267, platform/media_descriptions.ts).
+  const photoSteps = experience("photos.tab_tutorial")!.steps as any[];
+  assert.deepEqual(photoSteps.map((step) => step.id), ["intro", "upload", "search", "open", "outro"]);
+  const photoSearch = photoSteps.find((step) => step.id === "search");
+  assert.deepEqual(photoSearch.targets, ["#rPhotoFeedMount .pf-search"]);
+  assert.match(photoSearch.body.text, /what's in a photo/);
+  assert.match(photoSearch.body.text, /AI-powered/);
   // Finance (GP-40): the totals, the ledger and its actions, then payment setup: a step only for someone who may set
   // payments up, pointing only at what the tab draws while they are not set up, whose button starts the Money setup.
   const money = experience("money.tab_tutorial")!.steps as any[];
