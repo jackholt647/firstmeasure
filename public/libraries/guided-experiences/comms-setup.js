@@ -77,6 +77,8 @@ const css = `
 .gxc-row strong{display:block;font-size:15px}.gxc-row p{font-size:13px}
 .gxc-row[data-state=done]{background:#f6fef9;border-color:#d1fadf}
 .gxc-row[data-state=wait]{background:#fffcf5;border-color:#fedf89}
+.gxc-congrats{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:16px;border:1px solid #abefc6;border-radius:16px;background:#ecfdf3}
+.gxc-congrats>div{flex:1;min-width:0}.gxc-congrats strong{display:block;font-size:16px;color:#05603a}.gxc-congrats p{margin:2px 0 0;font-size:13px;color:#067647}
 .gxc-row[data-state=offer]{border-style:dashed;border-color:#d0d5dd}
 .gxc-mark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff;background:#12b76a}
 .gxc-row[data-state=wait] .gxc-mark{background:#f79009}
@@ -127,12 +129,12 @@ export function mount(el, ctx){
   const finishLabel = () => text(options.finish, L('gx_comms_go', 'Go to Communications'));
   // `domainFlow`: the email domain workflow's controller while it shows here (GP-207). `backTo`: where the done page's
   // Back goes when an email choice led to it (the choices).
-  let alive = true, busy = false, watcher = null, page = 'intro', status = { phone: {}, email: {}, done: {} }, billing = null, domains = null, phoneFlow = null, domainFlow = null, backTo = '', openedReady = false;
+  let alive = true, busy = false, watcher = null, page = 'intro', status = { phone: {}, email: {}, done: {} }, billing = null, domains = null, phoneFlow = null, domainFlow = null, backTo = '', openedReady = false, planAdded = false;
   // Where this setup is, for a live redraw, a reload and an issue filed from it (guided-setup.js ctx.place). The domain
   // workflow comes back to the email choices on a redraw. The business phone's flow (its
   // explanation, then carrier registration) is drawn here: the place names which, so a reload reopens on it (GP-203)
   // instead of the start, and Back still returns to the page that opened it.
-  ctx.place?.keep?.(() => ({ page: domainFlow ? `${page}:domain` : phoneFlow ? `${page}:phone` : page, ...(phoneFlow ? { phone: phoneFlow.at?.() || 'explain' } : {}), openedReady }));
+  ctx.place?.keep?.(() => ({ page: domainFlow ? `${page}:domain` : phoneFlow ? `${page}:phone` : page, ...(phoneFlow ? { phone: phoneFlow.at?.() || 'explain' } : {}), openedReady, ...(planAdded ? { planAdded } : {}) }));
   const was = object(ctx.place?.restored);
   const PAGES = ['intro', 'email', 'billing', 'phones', 'done'];
 
@@ -265,8 +267,11 @@ export function mount(el, ctx){
         ? row('wait', 'fa-clock', L('gx_comms_email_name', 'Email'), email.address ? L('gx_comms_email_domain_wait', 'Sends from {address} until its email records are set up.', { address: email.address }) : '', button('data-gxc-email', L('gx_comms_change', 'Change')), address(domain.address))
         : row('done', 'fa-check', L('gx_comms_email_name', 'Email'), '', button('data-gxc-email', L('gx_comms_change', 'Change')), address(domain.state === 'ready' ? domain.address : email.address))
       : row('offer', 'fa-plus', L('gx_comms_offer_email', 'Add email'), '', button('data-gxc-email', L('gx_comms_set_up', 'Set up'), !done.phone || registered()));
+    // The texting plan was just bought (GP-253): the done page says so first.
+    const plan = planAdded ? currentPlan() : null;
+    const added = plan ? `<div class="gxc-congrats" role="status">${mark('fa-check')}<div><strong>${esc(L('gx_comms_plan_added_title', 'You’re all set'))}</strong><p>${esc(L('gx_comms_plan_added_body', 'Your {plan} plan is active. Payment complete.', { plan: clean(plan.price?.name) || L('gx_comms_plan_row', 'Texting plan') }))}</p></div></div>` : '';
     el.innerHTML = `<div class="gxc">
-      <div class="gxc-rows">${(only === 'email' ? [emailRow] : only === 'phone' ? [phoneRow] : done.phone || !done.email ? [phoneRow, emailRow] : [emailRow, phoneRow]).join('')}<div data-gxc-plan-row hidden></div></div>
+      ${added}<div class="gxc-rows">${(only === 'email' ? [emailRow] : only === 'phone' ? [phoneRow] : done.phone || !done.email ? [phoneRow, emailRow] : [emailRow, phoneRow]).join('')}<div data-gxc-plan-row hidden></div></div>
       ${errorLine}
       <div class="gxc-actions">
         ${only === 'email' && done.email ? '' : `<button type="button" class="gxc-btn" data-gxc-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>`}
@@ -357,7 +362,7 @@ export function mount(el, ctx){
     if (billing) return billing.plans.length > 0;
     billing = { plans: [], data: null };
     try {
-      if (!window.FirstMatePlatformBilling) await loadScript('/libraries/apps/settings/platform-billing.js');
+      if (!window.FirstMatePlatformBilling) await loadScript('/libraries/apps/settings/platform-billing.js?v=20261125-gp253');
       if (!window.FirstMatePlatformBilling?.isEnabled?.()) return false;
       const base = window.PlatformAPI.baseUrl().replace(/\/platform\/?$/, '/platform-billing');
       const data = await window.PlatformAPI.request(`${base}/organizations/${encodeURIComponent(orgId)}`);
@@ -374,6 +379,24 @@ export function mount(el, ctx){
   function currentPlan(){
     const now = new Date().toISOString();
     return array(object(billing?.data).subscriptions).find((sub) => sub.product_id === 'sms' && (!sub.ends_at || sub.ends_at > now));
+  }
+  // The setup this step is playing in, for Stripe's checkout to come back to (GP-253).
+  const setupId = () => el.closest('[data-gx-setup]')?.dataset.gxSetup || (only === 'phone' ? 'comms.call_center_setup' : 'comms.setup');
+  // Back from Stripe's checkout for the texting plan (GP-253: this page reopened the setup): paid, the done page says so;
+  // not, the plans again with what happened. Resolves false when this page is no such return.
+  async function checkoutReturned(){
+    let search = '';
+    try { search = window.top.location.search; } catch { search = window.location.search; }
+    if (only === 'email' || !new URLSearchParams(search).get('billing_checkout') || !await billingAvailable()) return false;
+    const back = await Promise.resolve(window.FirstMatePlatformBilling.returned?.(orgId)).catch(() => null);
+    if (!back || !alive) return false;
+    billing = null; await billingAvailable();
+    if (!alive) return true;
+    if (back.paid || currentPlan()) { planAdded = !!back.paid; show('done'); return true; }
+    show('billing');
+    const note = el.querySelector('[data-gxc-error]');
+    if (note) note.textContent = back.cancelled ? L('gx_comms_billing_cancelled', 'Checkout closed, so no plan was added. Pick one to try again.') : L('gx_comms_billing_unpaid', 'The payment didn’t finish, so no plan was added yet. Pick one to try again.');
+    return true;
   }
   function drawBilling(){
     title(L('gx_comms_billing_title', 'Add a texting plan'));
@@ -403,8 +426,10 @@ export function mount(el, ctx){
     el.querySelectorAll('[data-gxc-plan]').forEach((button) => button.addEventListener('click', async () => {
       if (busy) return; busy = true; button.disabled = true;
       try {
-        const paid = await window.FirstMatePlatformBilling.review({ orgId, priceId: button.dataset.gxcPlan });
-        if (paid && alive) { billing = null; await billingAvailable(); if (alive) drawBilling(); }
+        // Stripe's checkout comes back to this setup (GP-253): to this page, which reopens it (checkoutReturned), or, in
+        // the phone app, to the app, where this review sees the person come back paid.
+        const paid = await window.FirstMatePlatformBilling.review({ orgId, priceId: button.dataset.gxcPlan, returnSetup: setupId() });
+        if (paid && alive) { billing = null; await billingAvailable(); planAdded = true; if (alive) show('done', backTo); }
       } catch (error) { fail(error); } finally { busy = false; if (button.isConnected) button.disabled = false; }
     }));
   }
@@ -473,11 +498,12 @@ export function mount(el, ctx){
   const asked = (only === 'email' ? only : '') || window.__fmCommsSetupStart || top.__fmCommsSetupStart;
   const start = ['phone', 'email'].includes(asked) ? asked : '';
   window.__fmCommsSetupStart = ''; try { top.__fmCommsSetupStart = ''; } catch {}
-  invoke('comms.setup.status').then((value) => {
+  invoke('comms.setup.status').then(async (value) => {
     status = value; draw();
+    if (await checkoutReturned()) return;
     const back = clean(was.page).split(':')[0];
     if (PAGES.includes(back)) {
-      openedReady = was.openedReady === true; show(back);
+      openedReady = was.openedReady === true; planAdded = was.planAdded === true; show(back);
       // It was in the business phone's flow (GP-203): back into it, on the explanation or in registration.
       if (['explain', 'registration'].includes(was.phone)) void startPhone(null, { explained: only === 'phone', resume: was.phone });
     }

@@ -1821,5 +1821,23 @@
     isPlaying: () => { releaseGone(); return !!shared.active; },
     L, esc, api, injectCss, holdPage, reducedMotion
   };
-  if (document?.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => refresh(), { once: true }); else setTimeout(() => refresh(), 0);
+  /**
+   * GP-253: a page someone comes back to from a payment (Stripe Checkout's return) reopens the setup they paid from,
+   * where it was: `?setup_return=<experience id>` (platform-billing.js review's `returnSetup`), taken off the address
+   * at once. The setup's own module reads the rest of the return (FirstMatePlatformBilling.returned). Top page only.
+   */
+  function setupReturnedTo(){
+    let id = '';
+    try {
+      if (root.top !== root) return '';
+      const url = new URL(root.location.href);
+      id = clean(url.searchParams.get('setup_return'));
+      if (!id) return '';
+      url.searchParams.delete('setup_return');
+      root.history.replaceState(root.history.state, '', url.href);
+    } catch (_) { return ''; }
+    return /^[a-z0-9_.-]{1,80}$/i.test(id) ? id : '';
+  }
+  const boot = () => { const id = setupReturnedTo(); void refresh().then(() => id ? play(id, { force: true }) : null).catch(() => null); };
+  if (document?.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else setTimeout(boot, 0);
 })(window);
