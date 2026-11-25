@@ -56,7 +56,10 @@ export function stripeBillingFixture() {
     } else if(route==="billing_portal/configurations") {value={id:id("bpc"),livemode:false};
     } else if(route==="billing_portal/sessions") {value={id:id("bps"),livemode:false,url:"https://billing.stripe.com/p/session/fixture"};
     } else if(route.endsWith("/expire")) {
-      value=sessions.get(route.split("/").at(-2)!);value.status="expired";
+      value=sessions.get(route.split("/").at(-2)!);
+      // Stripe refuses to expire a session that is no longer open.
+      if(value.status!=="open")return new Response(JSON.stringify({error:{message:"Only Checkout Sessions with a status in [\"open\"] can be expired."}}),{status:400,headers:{"content-type":"application/json"}});
+      value.status="expired";
     } else if(route.endsWith("/void")) {
       value=invoices.get(route.split("/").at(-2)!);value.status="void";const sub=subscriptions.get(value.parent.subscription_details.subscription);sub.pending_update=null;
     } else throw new Error(`Unhandled POST ${route}`);
