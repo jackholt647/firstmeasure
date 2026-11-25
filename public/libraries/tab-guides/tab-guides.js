@@ -293,7 +293,8 @@
     if (tutorial && !hasSeen(SEEN_TUTORIALS, tutorial.id) && !playing) {
       const timer = setTimeout(() => {
         pendingTimers.delete(timer);
-        if (isActive()) play(tutorial.id);
+        // Not under a window over the page (GP-255): the tab is not what the person sees.
+        if (isActive() && !root.FirstMateWindows?.covering?.()) play(tutorial.id);
       }, delay);
       pendingTimers.add(timer);
     }

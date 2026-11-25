@@ -28,7 +28,8 @@
  * that is not a tab (the details tray, `project.details`) opens or the person closes it; `surface_opened` plays when the
  * page shows a surface inside a tab (the report order, `project.report_order`): every tour belongs to one surface, and
  * one that finds itself on another pauses at its step and carries on there later (GP-204, "Surfaces" below). While such a panel covers the
- * page (the tray on a phone) a tab's tour waits, and plays when it closes. Where the panel is a column beside the tab
+ * page (the tray on a phone), or a window covers it (a project window over a portal tab, GP-255), a tab's tour waits,
+ * and plays when it closes. Where the panel is a column beside the tab
  * (the tray on a desktop), a tour of it still to play (`covering: false`) goes first and the tab's tour follows it
  * (GP-88). A tab's tour closed before it was used
  * counts as dismissed only once the person then does something on the tab; left without that, it plays again on the
@@ -752,6 +753,9 @@
     // A surface inside the tab (GP-204) stands in for it as a covering panel does: the tab's tour waits for it to close.
     if (currentSurface()) return true;
     for (const panel of panels.values()) { try { if (panel.covering?.()) return true; } catch (_) {} }
+    // A window over the page (a project window over the portal's Contacts tab, GP-255) covers it the same way. Only the
+    // windows this frame opened count: a project window's own tabs, in its frame, keep their tours.
+    try { if (root.FirstMateWindows?.covering?.()) return true; } catch (_) {}
     return false;
   }
   function suspendVisit(reason = 'a panel covers its tab'){
@@ -791,6 +795,9 @@
     if (covered()) suspendVisit(); else armVisit();
     playPanelTrigger('panel_opened', { ...detail, panel }, () => { try { return !!isOpen(); } catch (_) { return false; } });
   });
+  // A window opened over the page suspends its tab's tour (ended quietly, or held before it starts); the last one closing
+  // or leaving it (minimized, docked) arms the tab again (GP-255).
+  root.addEventListener?.('fm:windows:covering', () => { if (covered()) suspendVisit('a window covers its tab'); else armVisit(); });
   root.addEventListener?.('fm:project-panel:closed', (event) => {
     const detail = object(event?.detail), panel = clean(detail.panel);
     if (!panel) return;

@@ -384,6 +384,18 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
 `;
     document.head.append(style);
   }
+  // Whether a window covers the page it was opened over (GP-255): one showing over all of it (modal, fullscreen, or
+  // filling its host). Docked, floating and minimized windows leave the page in view. The page's own tab tours wait
+  // while one does; `fm:windows:covering` { covering } says when that changes.
+  const coveringModes = ['full', 'modal', 'fullscreen'];
+  let lastCovering = false;
+  function covering(){ return [...windows].some(win => win.visible && coveringModes.includes(win.mode) && win.element.isConnected); }
+  function announceCovering(){
+    const now = covering();
+    if (now === lastCovering) return;
+    lastCovering = now;
+    try { root.dispatchEvent(new CustomEvent('fm:windows:covering', {detail:{covering:now}})); } catch (_) {}
+  }
   function closeMenu(){ menu?.remove(); menu = null; menuTitle?.removeAttribute('aria-expanded'); menuTitle = null; }
   const dismissMenuOnPointer = event => { if (menu && !menu.contains(event.target)) closeMenu(); };
   document.addEventListener('pointerdown', dismissMenuOnPointer);
@@ -542,6 +554,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       const target=win.ownedBackdrop || win.stackElement;
       if(target && target.dataset.fmWindowBackdrop !== (modal?'modal':'off'))target.dataset.fmWindowBackdrop=modal?'modal':'off';
       if(win.ownedBackdrop)win.ownedBackdrop.hidden=!modal;
+      announceCovering();
     }
     function fitFloatingSize(){
       const width=win.host.clientWidth,height=Math.max(0,win.host.clientHeight-win.topInset());
@@ -873,8 +886,8 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       setVisible,
       rehost(nextHost,contentTarget){if(nextHost===win.host)return;const old=win.host;registerHost(nextHost);win.host=nextHost;win.contentTarget=contentTarget;nextHost.append(element);if(win.ownedBackdrop)nextHost.append(win.ownedBackdrop);layout(old);releaseHost(old);layout(nextHost);},
       refresh(){layout(win.host);},
-      destroy(){win.animation?.cancel();if(headerDocument!==document){headerDocument.removeEventListener('keydown',keydown);headerDocument.removeEventListener('pointerdown',dismissMenuOnPointer);headerDocument.defaultView?.removeEventListener('keydown',dismissMenuOnKey,true);}window.removeEventListener('resize',refreshViewport);endGesture?.();closeMenu();windows.delete(win);controls.remove();grips.forEach(grip=>grip.remove());header.removeEventListener('pointerdown',drag);header.removeEventListener('pointerdown',sheetDrag);header.removeEventListener('contextmenu',showMenu);header.removeEventListener('click',titleClick);element.removeEventListener('keydown',keydown);element.removeEventListener('pointerdown',focus);win.ownedBackdrop?.remove();win.stackElement?.removeAttribute('data-fm-window-backdrop');element.remove();layout(win.host);releaseHost(win.host);}
+      destroy(){win.animation?.cancel();if(headerDocument!==document){headerDocument.removeEventListener('keydown',keydown);headerDocument.removeEventListener('pointerdown',dismissMenuOnPointer);headerDocument.defaultView?.removeEventListener('keydown',dismissMenuOnKey,true);}window.removeEventListener('resize',refreshViewport);endGesture?.();closeMenu();windows.delete(win);controls.remove();grips.forEach(grip=>grip.remove());header.removeEventListener('pointerdown',drag);header.removeEventListener('pointerdown',sheetDrag);header.removeEventListener('contextmenu',showMenu);header.removeEventListener('click',titleClick);element.removeEventListener('keydown',keydown);element.removeEventListener('pointerdown',focus);win.ownedBackdrop?.remove();win.stackElement?.removeAttribute('data-fm-window-backdrop');element.remove();layout(win.host);releaseHost(win.host);announceCovering();}
     };
   }
-  root.FirstMateWindows={attach, ensureStyles:styles, minimizedTooltip, backdrops, opening, reloadPlacements, takeReloadPlacement, savePlacementsForReload};
+  root.FirstMateWindows={attach, covering, ensureStyles:styles, minimizedTooltip, backdrops, opening, reloadPlacements, takeReloadPlacement, savePlacementsForReload};
 })(window);

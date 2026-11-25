@@ -472,6 +472,38 @@ test("a frame removed while its tour plays lets go of the page's lock, so the ne
   } finally { await page.close(); }
 });
 
+// GP-255: a window over the page (a project window restored over the portal's Contacts tab) covers the tab: the tab's
+// tour waits while one is open, plays when it closes, and one already playing goes away when a window opens.
+test("a tab's tour waits under a window the page opened, and plays when it closes", async () => {
+  const userId = "user_window_covers_tab";
+  const { page, errors } = await open(TABS.photos, userId);
+  try {
+    await page.addScriptTag({ content: await readFile(new URL("../../libraries/window-manager/window-manager.js", import.meta.url), "utf8") });
+    const openWindow = (mode: string) => page.evaluate((mode) => {
+      const element = document.createElement("div"), header = document.createElement("div");
+      element.innerHTML = "<div>Project</div>"; element.prepend(header); document.body.append(element);
+      (window as any).win = (window as any).FirstMateWindows.attach({ element, header, host: document.body, name: "project", mode });
+    }, mode);
+    const closeWindow = () => page.evaluate(() => (window as any).win.destroy());
+    await openWindow("modal");
+    await opened(page, TABS.photos.app);
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator(".gx-pop").count(), 0, "no tour under the window");
+    await closeWindow();
+    await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
+    assert.equal(await heading(page), "Welcome to Photos", "the tab's tour plays once the window closes");
+    await openWindow("modal");
+    await page.waitForFunction(() => !document.querySelector(".gx-pop"), null, { timeout: 4000 });
+    await page.evaluate(() => (window as any).win.setMode("minimized"));
+    await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
+    assert.equal(await heading(page), "Welcome to Photos", "a minimized window leaves the tab in view");
+    await page.evaluate(() => (window as any).win.setMode("docked"));
+    await page.waitForTimeout(500);
+    assert.equal(await heading(page), "Welcome to Photos", "a docked window leaves the tab in view");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
 async function waitUntilAsync(check: () => Promise<boolean>, message: string, timeout = 8000) {
   const started = Date.now();
   while (!(await check())) {
