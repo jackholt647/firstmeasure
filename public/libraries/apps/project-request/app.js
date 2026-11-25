@@ -8314,8 +8314,23 @@ window.PlatformCommerce.onReady(async function(){
 
   function projectModalPanelHtml(app, context = projectModalRuntimeContext()){
     const body=typeof app.panelHtml==='function' ? app.panelHtml(context) : (typeof app.panelHtml==='string' ? app.panelHtml : `<div id="${escapeHtml(app.id)}Panel" style="height:100%"></div>`);
-    const rail=projectTabHasSidebar(app.id) && !app.app?.promoBadge && app.entitlement?.offered !== true ? `<aside class="r-tab-sidebar r-proposal-section visible"${app.id==='proposal'?' id="rProposalSection"':''}>${app.id==='proposal'?`<div class="r-step-shell"><div class="r-step-inner"><div class="r-step-body"><label id="rProposalLabel">${(globalThis.PlatformLanguage?.htmlText("project-request","m_1d8655e967c464","Proposal") ?? "Proposal")}</label><div class="r-proposal-listing" id="rProposalList"></div></div></div></div>`:''}</aside>` : '';
-    return `<div class="r-tab-content">${rail}<div class="r-tab-main">${body}</div></div>`;
+    return `<div class="r-tab-content">${projectModalRailHtml(app)}<div class="r-tab-main">${body}</div></div>`;
+  }
+  function projectModalRailHtml(app){
+    if (!projectTabHasSidebar(app.id) || app.app?.promoBadge || app.entitlement?.offered === true) return '';
+    return `<aside class="r-tab-sidebar r-proposal-section visible"${app.id==='proposal'?' id="rProposalSection"':''}>${app.id==='proposal'?`<div class="r-step-shell"><div class="r-step-inner"><div class="r-step-body"><label id="rProposalLabel">${(globalThis.PlatformLanguage?.htmlText("project-request","m_1d8655e967c464","Proposal") ?? "Proposal")}</label><div class="r-proposal-listing" id="rProposalList"></div></div></div></div>`:''}</aside>`;
+  }
+  /** The tab's rail. An offered app's panel is built without one and keeps its panel when it is started from its
+   *  welcome, so the rail is added then: without it Operations has no measurements, documents or photos (GP-248). */
+  function projectModalRail(app, panelRoot){
+    const content = panelRoot?.parentElement;
+    if (!content) return null;
+    const rail = content.querySelector(':scope > .r-tab-sidebar');
+    if (rail) return rail;
+    const html = projectModalRailHtml(app);
+    if (!html) return null;
+    content.insertAdjacentHTML('afterbegin', html);
+    return content.querySelector(':scope > .r-tab-sidebar');
   }
   function projectModalAppPanelsHtml(){
     return projectModalApps().map(app=>`<div class="r-preview-panel${app.id===activePreviewTab?' active':''}" data-panel="${escapeHtml(app.id)}">${projectModalPanelHtml(app)}</div>`).join('');
@@ -8404,7 +8419,7 @@ window.PlatformCommerce.onReady(async function(){
     if (pending && !force && !offerChanged) return pending;
     const host = projectWorkspaceHost();
     const active = app.id === activePreviewTab;
-    const sidebarRoot = panelRoot.parentElement.querySelector(':scope > .r-tab-sidebar');
+    const sidebarRoot = projectModalRail(app, panelRoot);
     const overlayRoot = $('#rOverlay');
     const mountPromise = runtime.mount({ main: panelRoot, overlay: overlayRoot }, app.appId, projectModalRuntimeContext({
       active,
