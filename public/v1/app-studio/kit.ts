@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
  * The app kit: the SDK, UI styles and frame shell a custom app runs on (docs/architecture/app-studio.md, "The kit").
  * A kit version is a folder, `public/app-kit/v<N>/`, that never changes once it is frozen: an app names the version
  * it was written against and keeps getting exactly those files. `public/app-kit/versions.json` lists the versions and,
- * for frozen ones, the hash of every file; tests/app-kit-frozen.test.mjs fails when a frozen file's bytes change.
+ * for frozen ones, the hash of every file; tests/app-kit.test.mjs fails when a frozen file's bytes change.
  * Improving the kit means adding a version, never editing one that apps already run on.
  */
 export type KitVersion = { id: string; status: "draft" | "frozen" | "retired"; released: string; files: Record<string, string>; notes: string };
@@ -20,7 +20,7 @@ let cached: { at: number; root: string; index: KitIndex } | undefined;
 export function publicRoot(): string {
   let dir = path.dirname(fileURLToPath(import.meta.url));
   for (let depth = 0; depth < 6; depth += 1) {
-    if (fs.existsSync(path.join(dir, "libraries")) && fs.existsSync(path.join(dir, "portal"))) return dir;
+    if (fs.existsSync(path.join(dir, "libraries")) && fs.existsSync(path.join(dir, "app-kit"))) return dir;
     dir = path.dirname(dir);
   }
   return "";
