@@ -35,3 +35,15 @@ test('no setup or checkout library draws the old underlined head', () => {
     'public/libraries/payment-intake/payment-intake.js',
   ]) assert.doesNotMatch(read(file), OLD_UNDERLINE, file);
 });
+
+test('the billing review step has no subtitle and a one-line due-today note (GP-227)', () => {
+  const source = read('public/libraries/apps/settings/platform-billing.js');
+  const review = /function quoteHtml[\s\S]*?<div class="pbx-summary">/.exec(source)?.[0] || '';
+  assert.ok(review, 'the review step is drawn by quoteHtml');
+  assert.match(review, /Review and pay[^<]*<\/h3><\/div>/, 'the heading stands alone');
+  assert.doesNotMatch(source, /Check what changes, then confirm\./);
+  const due = /<div class="pbx-due">[\s\S]*?<\/small>/.exec(source)?.[0] || '';
+  assert.ok(due, 'the due-today block has a note');
+  for (const note of due.match(/['`][A-Z][^'`]*['`]/g) || []) assert.ok(note.replace(/\$\{[^`]*?\)\}/g, '11/11/2026').length <= 60, `due-today note too long: ${note}`);
+  assert.doesNotMatch(due, /existing paid subscription is credited|charged at checkout/);
+});
