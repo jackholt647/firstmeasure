@@ -159,6 +159,28 @@ function refreshLabel() {
   return 'Update ready: ' + names.slice(0, 2).join(', ') + (names.length > 2 ? ' +' + (names.length - 2) : '');
 }
 
+/**
+ * On a touch screen the capsule is a little larger and each button's tap area reaches past what is drawn (an
+ * invisible ::after), so it is easy to hit with a finger while covering little more of the page.
+ */
+function touchSizing(doc) {
+  if (doc.getElementById('fm-live-assets-refresh-touch')) return;
+  const style = doc.createElement('style');
+  style.id = 'fm-live-assets-refresh-touch';
+  style.textContent = `@media (pointer: coarse) {
+  #fm-live-assets-refresh { left: 10px !important; bottom: 10px !important; padding: 3px !important; }
+  #fm-live-assets-refresh button { position: relative; touch-action: manipulation; }
+  #fm-live-assets-refresh button:first-child { width: 34px !important; height: 34px !important; }
+  #fm-live-assets-refresh button:first-child svg { width: 19px; height: 19px; }
+  #fm-live-assets-refresh button:last-child { width: 26px !important; height: 26px !important; }
+  #fm-live-assets-refresh button:last-child svg { width: 10px; height: 10px; }
+  #fm-live-assets-refresh button::after { content: ''; position: absolute; top: -12px; bottom: -12px; }
+  #fm-live-assets-refresh button:first-child::after { left: -12px; right: 0; }
+  #fm-live-assets-refresh button:last-child::after { left: 0; right: -14px; }
+}`;
+  doc.head?.append(style);
+}
+
 function drawRefresh() {
   try {
     const doc = window.top.document;
@@ -192,6 +214,7 @@ function drawRefresh() {
       close.addEventListener('click', () => { pill.remove(); });
       pill.append(refresh, close);
       doc.body.append(pill);
+      touchSizing(doc);
     }
     pill.title = refreshLabel();
     pill.firstChild.title = refreshLabel() + ': tap to refresh';
