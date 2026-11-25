@@ -27,6 +27,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.*;
 import org.json.JSONObject;
@@ -46,6 +48,10 @@ public class MainActivity extends ComponentActivity {
     private SensorEventListener shakeListener;
     private WebView web;
     private LinearLayout root;
+    // GP-270: the bars as the app has them, read before the page first asks for black ones.
+    private BarStrips barStrips;
+    private boolean barsLightStatus,barsLightNavigation;
+    private int barsStatusColor,barsNavigationColor;
     private NativeCameraController nativeCamera;
     private String nativeCameraSession="";
     private Runnable pendingNativeCamera;
@@ -141,7 +147,7 @@ public class MainActivity extends ComponentActivity {
             handle(message.getData(),reply);
         });
         web.setWebViewClient(new WebViewClient(){
-            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){loadFailed=false;nativeCameraSession="";nativeCamera.close();}
+            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){loadFailed=false;nativeCameraSession="";nativeCamera.close();systemBars(false,false);}
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
                 if(!request.isForMainFrame()) return !"https".equals(request.getUrl().getScheme());
                 return navigate(request.getUrl().toString());
@@ -205,6 +211,48 @@ public class MainActivity extends ComponentActivity {
         watchNetwork();
         offlineIo.execute(uploads::start);
     }
+    /**
+     * GP-270: a black status bar (top) and navigation bar (bottom), with light icons, while the page shows a black screen
+     * that reaches that edge (the photo viewer, the camera); the app's own bars otherwise. With edge-to-edge (Android 15
+     * and later) the bars are transparent over the root's padding (the insets listener), so the root paints those strips;
+     * earlier versions colour the bars themselves.
+     */
+    @SuppressWarnings("deprecation")
+    private void systemBars(boolean top,boolean bottom){
+        if(root==null)return;
+        Window window=getWindow();
+        WindowInsetsControllerCompat bars=WindowCompat.getInsetsController(window,window.getDecorView());
+        if(barStrips==null){
+            if(!top&&!bottom)return;
+            barsStatusColor=window.getStatusBarColor();barsNavigationColor=window.getNavigationBarColor();
+            barsLightStatus=bars.isAppearanceLightStatusBars();barsLightNavigation=bars.isAppearanceLightNavigationBars();
+            barStrips=new BarStrips(root);root.setBackground(barStrips);
+        }
+        barStrips.top=top;barStrips.bottom=bottom;barStrips.invalidateSelf();
+        window.setStatusBarColor(top?android.graphics.Color.BLACK:barsStatusColor);
+        window.setNavigationBarColor(bottom?android.graphics.Color.BLACK:barsNavigationColor);
+        bars.setAppearanceLightStatusBars(!top&&barsLightStatus);
+        bars.setAppearanceLightNavigationBars(!bottom&&barsLightNavigation);
+    }
+    /** The root's padding painted black: the top strip, and the bottom and side strips (where the navigation bar is). */
+    private static final class BarStrips extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint paint=new android.graphics.Paint();
+        private final View view;
+        boolean top,bottom;
+        BarStrips(View view){this.view=view;paint.setColor(android.graphics.Color.BLACK);}
+        @Override public void draw(android.graphics.Canvas canvas){
+            android.graphics.Rect b=getBounds();
+            if(top)canvas.drawRect(b.left,b.top,b.right,b.top+view.getPaddingTop(),paint);
+            if(bottom){
+                canvas.drawRect(b.left,b.bottom-view.getPaddingBottom(),b.right,b.bottom,paint);
+                canvas.drawRect(b.left,b.top,b.left+view.getPaddingLeft(),b.bottom,paint);
+                canvas.drawRect(b.right-view.getPaddingRight(),b.top,b.right,b.bottom,paint);
+            }
+        }
+        @Override public void setAlpha(int alpha){}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter){}
+        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+    }
     private boolean navigate(String url){ if(policy.trusted(url))return false;external(url);return true; }
     private void external(String url){
         if(!OriginPolicy.external(url))return;
@@ -260,7 +308,7 @@ public class MainActivity extends ComponentActivity {
                     String challenge=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(authVerifier.getBytes(java.nio.charset.StandardCharsets.UTF_8)),android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING);
                     startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(BuildConfig.PORTAL_ORIGIN+"/v1/mobile/auth/browser?challenge="+challenge+"&state="+authState)));respond(reply,id,true,null);break;
                 case "info": {
-                    List<String> capabilities=new ArrayList<>(List.of("files","camera","liveCamera","nativeCameraZoom","physicalCameraZoom","share","download","haptic","settings","push","offlineUploads","photoLibrarySave","offlineShell"));
+                    List<String> capabilities=new ArrayList<>(List.of("files","camera","liveCamera","nativeCameraZoom","physicalCameraZoom","share","download","haptic","settings","push","offlineUploads","photoLibrarySave","offlineShell","systemBars"));
                     if(DEV_TOOLS){capabilities.add("shake");capabilities.add("screenshot");}
                     respond(reply,id,new JSONObject().put("bridgeVersion",1).put("platform","android").put("version",BuildConfig.VERSION_NAME).put("environment",BuildConfig.FLAVOR).put("capabilities",new org.json.JSONArray(capabilities)),null);break;
                 }
@@ -274,6 +322,7 @@ public class MainActivity extends ComponentActivity {
                     } else requestPushToken(reply,id);
                     break;
                 case "pushUnregister": respond(reply,id,true,null); break;
+                case "systemBars":systemBars(payload.optBoolean("top"),payload.optBoolean("bottom"));respond(reply,id,true,null);break;
                 case "haptic": web.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);respond(reply,id,true,null);break;
                 case "settings":startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));respond(reply,id,true,null);break;
                 case "share":

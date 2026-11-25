@@ -22,6 +22,17 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
     // Development tools (README "Development tools"): a shake opens the portal's dev tray and the page can capture the
     // web view for an issue. Development builds only; production neither reports nor answers them.
     private let devTools = (Bundle.main.object(forInfoDictionaryKey: "AppEnvironment") as? String ?? "development") == "development"
+    /// GP-270: the strips above and below the web view (status bar, home indicator) are the controller's own. While the
+    /// page shows a black screen that reaches an edge (the photo viewer, the camera), that strip is black, and the status
+    /// bar's text light.
+    private let topBar = UIView(), bottomBar = UIView()
+    override var preferredStatusBarStyle: UIStatusBarStyle { topBar.isHidden ? .default : .lightContent }
+    private func systemBars(top: Bool, bottom: Bool) {
+        bottomBar.isHidden = !bottom
+        guard topBar.isHidden == top else { return }
+        topBar.isHidden = !top
+        setNeedsStatusBarAppearanceUpdate()
+    }
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window! }
     private func nonce() -> String { var bytes = [UInt8](repeating: 0, count: 32); precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess); return encoded(Data(bytes)) }
     private func encoded(_ data: Data) -> String { data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "") }
@@ -49,13 +60,18 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
         offlineScreen.translatesAutoresizingMaskIntoConstraints = false
         offlineScreen.onRetry = { [weak self] in self?.retryLoad() }
         view.addSubview(web); view.addSubview(progress); view.addSubview(offlineScreen)
+        for bar in [topBar, bottomBar] { bar.backgroundColor = .black; bar.isHidden = true; bar.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(bar) }
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             progress.topAnchor.constraint(equalTo: web.topAnchor), progress.leadingAnchor.constraint(equalTo: view.leadingAnchor), progress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             offlineScreen.topAnchor.constraint(equalTo: web.topAnchor), offlineScreen.bottomAnchor.constraint(equalTo: web.bottomAnchor),
-            offlineScreen.leadingAnchor.constraint(equalTo: web.leadingAnchor), offlineScreen.trailingAnchor.constraint(equalTo: web.trailingAnchor)
+            offlineScreen.leadingAnchor.constraint(equalTo: web.leadingAnchor), offlineScreen.trailingAnchor.constraint(equalTo: web.trailingAnchor),
+            topBar.topAnchor.constraint(equalTo: view.topAnchor), topBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor), topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), bottomBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bottomBar.leadingAnchor.constraint(equalTo: view.leadingAnchor), bottomBar.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         observation = web.observe(\.estimatedProgress, options: [.new]) { [weak self] web, _ in
             self?.progress.progress = Float(web.estimatedProgress); self?.progress.isHidden = web.estimatedProgress >= 1
@@ -105,7 +121,7 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
         // Someone may have signed in: uploads that waited for a session go again.
         OfflineUploader.shared.sessionChanged()
     }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { offlineScreen.isHidden = true }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { offlineScreen.isHidden = true; systemBars(top: false, bottom: false) }
     func openNotification(_ id: String) { pendingNotificationId = id; deliverPendingNotification() }
     private func deliverPendingNotification() {
         guard let id = pendingNotificationId, let web, policy.trusted(web.url),
@@ -195,7 +211,7 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
             authentication?.presentationContextProvider = self
             if authentication?.start() == true { reply(id, result: true) } else { reply(id, error: "authentication_unavailable") }
         case "info":
-            var capabilities = ["files", "camera", "liveCamera", "share", "download", "haptic", "settings", "push", "offlineUploads", "photoLibrarySave", "offlineShell"]
+            var capabilities = ["files", "camera", "liveCamera", "share", "download", "haptic", "settings", "push", "offlineUploads", "photoLibrarySave", "offlineShell", "systemBars"]
             if devTools { capabilities += ["shake", "screenshot"] }
             reply(id, result: ["bridgeVersion": 1, "platform": "ios", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0", "environment": Bundle.main.object(forInfoDictionaryKey: "AppEnvironment") as? String ?? "development", "capabilities": capabilities])
         case "screenshot":
@@ -211,6 +227,7 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
                 else { self.reply(id, result: ["granted": false]) }
             }
         case "pushUnregister": reply(id, result: true)
+        case "systemBars": systemBars(top: payload["top"] as? Bool ?? false, bottom: payload["bottom"] as? Bool ?? false); reply(id, result: true)
         case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred(); reply(id, result: true)
         case "settings": if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }; reply(id, result: true)
         case "share":

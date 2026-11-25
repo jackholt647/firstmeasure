@@ -136,7 +136,26 @@
     const bytes=Uint8Array.from(atob(shot.data),c=>c.charCodeAt(0));
     return new Blob([bytes],{type:shot.mime});
   }
-  root.PhoneFeatures=Object.freeze({version:1,screenshot,ready,isNative:()=>!!transport(),info:()=>info,supports,offlineUploads,saveToPhotoLibrary,pickFiles,capturePhoto:()=>pickFiles({source:'camera'}),share,download,saveFile,camera,
+  // System bars (GP-270): the status bar (top) and the navigation bar (bottom) sit outside the web view in the app's
+  // own colour. A black screen that reaches an edge (the photo and video viewer, the camera) holds that bar black with
+  // light icons; it returns to the app's colour when the last holder lets go. A holder in a frame passes its window,
+  // so a frame that goes away lets go. App builds without the 'systemBars' capability keep their bars as they are.
+  const darkHolds={top:0,bottom:0},barsSent={top:false,bottom:false};
+  function syncBars(){
+    ready.then(()=>{
+      const want={top:darkHolds.top>0,bottom:darkHolds.bottom>0};
+      if((want.top===barsSent.top&&want.bottom===barsSent.bottom)||!supports('systemBars'))return;
+      Object.assign(barsSent,want);return request('systemBars',want);
+    }).catch(()=>{});
+  }
+  function darkSystemBars({owner,top=true,bottom=true}={}){
+    const edges=[top&&'top',bottom&&'bottom'].filter(Boolean);let held=true;
+    edges.forEach(edge=>darkHolds[edge]++);syncBars();
+    const release=()=>{if(!held)return;held=false;edges.forEach(edge=>darkHolds[edge]--);try{owner?.removeEventListener?.('pagehide',release);}catch{}syncBars();};
+    try{if(owner&&owner!==root)owner.addEventListener('pagehide',release);}catch{}
+    return release;
+  }
+  root.PhoneFeatures=Object.freeze({version:1,screenshot,darkSystemBars,ready,isNative:()=>!!transport(),info:()=>info,supports,offlineUploads,saveToPhotoLibrary,pickFiles,capturePhoto:()=>pickFiles({source:'camera'}),share,download,saveFile,camera,
     haptic:()=>transport()?request('haptic'):Promise.resolve(),openSettings:()=>request('settings'),authenticate:()=>request('authenticate'),
     pushStatus:()=>request('pushStatus'),pushRegister:()=>request('pushRegister'),pushUnregister:()=>request('pushUnregister')});
 })(window);

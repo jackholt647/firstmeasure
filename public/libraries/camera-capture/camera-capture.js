@@ -1357,9 +1357,26 @@
     const onVisibility = () => { if (!active) return; if (document.hidden) { if (markup) closeMarkup(markup, keptItems(markup)); stop(); } else void start(); };
     const onResize = () => { if (active) centerMode(false); };
 
+    // GP-270: the app's status and navigation bars go black at the edges the black camera reaches: both full screen,
+    // only the bottom when mounted under a host's own header (the project window).
+    let releaseBars = null;
+    function reachedEdges(){
+      if (fullscreen) return { top: true, bottom: true };
+      const rect = shell.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { top: false, bottom: false };
+      let top = rect.top, bottom = rect.bottom, win = root;
+      try { while (win !== win.top && win.frameElement) { const frame = win.frameElement.getBoundingClientRect(); top += frame.top; bottom += frame.top; win = win.parent; } } catch (_) {}
+      return { top: top <= 2, bottom: bottom >= win.innerHeight - 2 };
+    }
+    function holdBars(){
+      const edges = reachedEdges();
+      if (!edges.top && !edges.bottom) return;
+      try { releaseBars = phoneFeatures()?.darkSystemBars?.({ owner: root, ...edges }) || null; } catch (_) { releaseBars = null; }
+    }
     function show(){
       if (active) return;
       active = true;
+      holdBars();
       sessionId = 'fmcs' + (++sequence);
       shell.inert = false;
       requestAnimationFrame(() => { shell.classList.add('open'); centerMode(false); });
@@ -1379,6 +1396,7 @@
       closeMenu();
       shell.classList.remove('open');
       shell.inert = true;
+      releaseBars?.(); releaseBars = null;
       root.removeEventListener('keydown', onKey, true);
       root.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -1449,5 +1467,5 @@
     };
   }
 
-  root.FirstMateCamera = { mount, open, commonTags: COMMON_TAGS.slice(), version: '20261125-gp265-walkthrough' };
+  root.FirstMateCamera = { mount, open, commonTags: COMMON_TAGS.slice(), version: '20261125-gp270-bars' };
 })(window);
