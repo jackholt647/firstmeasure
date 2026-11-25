@@ -140,7 +140,7 @@ export async function previewApp(auth: PlatformAuthContext, appId: string, input
       const url = new URL(route.request().url());
       if (url.origin === origin) {
         if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: HARNESS(auth.orgId) });
-        const allowed = url.pathname === "/libraries/app-host/app-host.js" || /^\/app-kit\/v[0-9]+\/(shell\.html|kit\.css|kit\.js|kit\.json)$/.test(url.pathname) || /^\/fonts\/[A-Za-z0-9_-]+\.ttf$/.test(url.pathname);
+        const allowed = url.pathname === "/libraries/app-host/app-host.js" || /^\/app-kit\/v[0-9]+\/(shell\.html|kit\.css|kit\.js|kit\.json|fonts\/[A-Za-z0-9_-]+\.(ttf|woff2))$/.test(url.pathname) || /^\/fonts\/[A-Za-z0-9_-]+\.ttf$/.test(url.pathname);
         const file = allowed ? path.join(root, url.pathname) : "";
         if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
         return route.fulfill({ contentType: CONTENT[path.extname(file).slice(1)] || "application/octet-stream", body: fs.readFileSync(file) });
