@@ -31,6 +31,16 @@
   ];
   const MAX_OUTPUT_DIMENSION = 1920;
   const EXPORT_FPS = 30;
+  // Pen sizes, as a fraction of the output height so a stroke looks the same
+  // in the preview and in the exported clip.
+  const DRAW_SIZES = [
+    { size: 0.007, dot: 6, label: (globalThis.PlatformLanguage?.text("video-editor","m_8a9f855ea0adbb","Thin pen") ?? "Thin pen") },
+    { size: 0.013, dot: 10, label: (globalThis.PlatformLanguage?.text("video-editor","m_91bb79067f836e","Medium pen") ?? "Medium pen") },
+    { size: 0.024, dot: 15, label: (globalThis.PlatformLanguage?.text("video-editor","m_99b72db20e3bbc","Thick pen") ?? "Thick pen") }
+  ];
+  // The same breakpoint the photo viewer uses for its phone layout, plus a
+  // phone held sideways.
+  const PHONE_QUERY = '(max-width: 760px), (pointer: coarse) and (max-height: 520px)';
 
   function cleanText(value){ return String(value ?? '').trim(); }
   function escapeHtml(value){
@@ -162,6 +172,71 @@
         .fm-video-editor-tool span{display:none}
         .fm-video-editor-time{display:none}
       }
+      .fm-video-editor-phone-only{display:none}
+      .fm-video-editor-notice{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(251,188,4,.12);border:1px solid rgba(251,188,4,.35);color:#fde68a;font-size:12.5px;font-weight:750;line-height:1.4}
+      .fm-video-editor-notice[hidden]{display:none}
+      .fm-video-editor-notice i{margin-top:2px;color:#fbbc04}
+      .fm-video-editor-draw{position:absolute;inset:0;z-index:2;cursor:crosshair;touch-action:none}
+      .fm-video-editor-chip:disabled{opacity:.4;cursor:default}
+      .fm-video-editor-size{width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+      .fm-video-editor-dot{display:block;border-radius:999px;background:currentColor}
+      .fm-video-editor-bigplay{display:none}
+      .fm-video-editor.is-phone{background:#05070c;backdrop-filter:none;animation:fmVeIn .2s cubic-bezier(.2,.8,.2,1)}
+      @keyframes fmVeIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+      @keyframes fmVeSub{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+      .fm-video-editor.is-phone .fm-video-editor-phone-only{display:inline-flex}
+      .fm-video-editor.is-phone .fm-video-editor-desktop-only{display:none}
+      .fm-video-editor.is-phone button{-webkit-tap-highlight-color:transparent;transition:transform .08s ease,background-color .12s ease,opacity .16s ease}
+      .fm-video-editor.is-phone button:active:not(:disabled){transform:scale(.92)}
+      .fm-video-editor.is-phone .fm-video-editor-head{min-height:52px;gap:4px;padding:calc(var(--fm-window-safe-top,env(safe-area-inset-top,0px)) + 6px) 8px 6px;border-bottom:0}
+      .fm-video-editor.is-phone .fm-video-editor-head strong{flex:1;text-align:center;font-size:14px;font-weight:800;color:#cbd5e1}
+      .fm-video-editor.is-phone .fm-video-editor-head strong i{display:none}
+      .fm-video-editor.is-phone .fm-video-editor-head-actions{gap:4px}
+      .fm-video-editor.is-phone .fm-video-editor-iconbtn{width:40px;height:40px;border:0;background:transparent;font-size:16px}
+      .fm-video-editor-headbtn{height:40px;min-width:44px;padding:0 12px;border-radius:999px;border:0;background:transparent;color:#f8fafc;font:inherit;font-size:15px;font-weight:700;cursor:pointer;align-items:center;justify-content:center;gap:6px;flex:0 0 auto}
+      .fm-video-editor-headbtn.primary{background:var(--primary,#2563eb);color:#fff;font-weight:850;padding:0 18px}
+      .fm-video-editor-headbtn:disabled{opacity:.4;cursor:default}
+      .fm-video-editor.is-phone .fm-video-editor-stage{padding:4px 0}
+      .fm-video-editor.is-phone .fm-video-editor-frame canvas{box-shadow:none}
+      .fm-video-editor.is-phone .fm-video-editor-bigplay{display:flex;position:absolute;left:50%;top:50%;z-index:3;width:68px;height:68px;margin:-34px 0 0 -34px;border-radius:999px;border:0;background:rgba(15,23,42,.55);backdrop-filter:blur(8px);color:#fff;font-size:24px;align-items:center;justify-content:center;cursor:pointer}
+      .fm-video-editor.is-phone .fm-video-editor-bigplay i{margin-left:4px}
+      .fm-video-editor.is-phone:not(.is-ready) .fm-video-editor-bigplay,.fm-video-editor.is-phone.is-playing .fm-video-editor-bigplay,.fm-video-editor.is-phone:is([data-tool=crop],[data-tool=draw],.has-text-selected) .fm-video-editor-bigplay{opacity:0;pointer-events:none;transform:scale(.8)}
+      .fm-video-editor.is-phone .fm-video-editor-panel{gap:8px;padding:6px 10px calc(var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)) + 8px);border-top:0}
+      .fm-video-editor.is-phone .fm-video-editor-subbar{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 0;animation:fmVeSub .16s ease-out}
+      .fm-video-editor.is-phone .fm-video-editor-subbar::-webkit-scrollbar{display:none}
+      .fm-video-editor.is-phone .fm-video-editor-subbar label{white-space:nowrap;flex:0 0 auto}
+      .fm-video-editor.is-phone .fm-video-editor-chip{height:38px;flex:0 0 auto;padding:0 14px;font-size:13px;white-space:nowrap}
+      .fm-video-editor.is-phone .fm-video-editor-size{width:38px;padding:0}
+      .fm-video-editor.is-phone .fm-video-editor-swatch{width:30px;height:30px;flex:0 0 auto}
+      .fm-video-editor.is-phone .fm-video-editor-text-input{flex:1 1 170px;min-width:0;height:38px;font-size:16px}
+      .fm-video-editor.is-phone .fm-video-editor-subbar:is([data-kind=draw],[data-kind=text]){flex-wrap:wrap;justify-content:center;overflow:visible;gap:8px 6px}
+      .fm-video-editor.is-phone .fm-video-editor-subbar[data-kind=text] [data-ve-text-delete]{order:1}
+      .fm-video-editor.is-phone .fm-video-editor-subbar[data-kind=text]::after{content:'';order:1;flex-basis:100%;height:0;margin-bottom:-6px}
+      .fm-video-editor.is-phone .fm-video-editor-subbar[data-kind=text] .fm-video-editor-swatch{order:2}
+      .fm-video-editor.is-phone .fm-video-editor-subbar[data-kind=text] label{order:3}
+      .fm-video-editor.is-phone .fm-video-editor-subbar[data-kind=text] input[type=range]{width:90px}
+      .fm-video-editor.is-phone .fm-video-editor-subbar[data-kind=draw] .fm-video-editor-size{width:34px;height:34px}
+      .fm-video-editor.is-phone .fm-video-editor-timeline{flex-wrap:wrap;gap:6px 10px}
+      .fm-video-editor.is-phone .fm-video-editor-play{width:44px;height:44px;font-size:15px}
+      .fm-video-editor.is-phone .fm-video-editor-time{display:block;order:3;flex-basis:100%;min-width:0;font-size:12px;text-align:center}
+      .fm-video-editor.is-phone .fm-video-editor-track{height:56px;border-radius:12px}
+      .fm-video-editor.is-phone .fm-video-editor-trim-window{border-width:3px 14px;border-radius:12px}
+      .fm-video-editor.is-phone .fm-video-editor-trim-handle{width:44px}
+      .fm-video-editor.is-phone .fm-video-editor-trim-handle[data-ve-trim=start]{margin-left:-15px}
+      .fm-video-editor.is-phone .fm-video-editor-trim-handle[data-ve-trim=end]{margin-left:-29px}
+      .fm-video-editor.is-phone .fm-video-editor-trim-handle::after{height:22px}
+      .fm-video-editor.is-phone .fm-video-editor-playhead{width:3px;margin-left:-1px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+      .fm-video-editor.is-phone .fm-video-editor-tools{flex-wrap:nowrap;justify-content:space-between;gap:2px;overflow-x:auto;scrollbar-width:none}
+      .fm-video-editor.is-phone .fm-video-editor-tools::-webkit-scrollbar{display:none}
+      .fm-video-editor.is-phone .fm-video-editor-tool{flex:1 0 50px;min-width:50px;height:58px;padding:6px 2px;border:0;border-radius:12px;background:transparent;color:#cbd5e1;flex-direction:column;justify-content:center;gap:5px;font-size:10.5px;font-weight:800}
+      .fm-video-editor.is-phone .fm-video-editor-tool i{font-size:18px}
+      .fm-video-editor.is-phone .fm-video-editor-tool span{display:block}
+      .fm-video-editor.is-phone .fm-video-editor-tool.active{background:rgba(255,255,255,.14);color:#fff}
+      .fm-video-editor.is-phone .fm-video-editor-foot{display:none}
+      @media (prefers-reduced-motion: reduce){
+        .fm-video-editor.is-phone,.fm-video-editor.is-phone *{animation:none!important;transition:none!important}
+        .fm-video-editor.is-phone button:active:not(:disabled){transform:none}
+      }
     `;
     document.head.appendChild(style);
   }
@@ -190,6 +265,9 @@
         cropPreset: 'free',
         texts: [],
         selectedTextId: '',
+        strokes: [],
+        drawColor: TEXT_COLORS[2],
+        drawSize: DRAW_SIZES[1].size,
         activeTool: '',
         exporting: false,
         saving: false
@@ -205,6 +283,9 @@
       // also keeps the canvas untainted for cross-origin sources.
       this.playbackSrc = '';
       this.objectUrl = '';
+      this.exportSupport = exportSupport();
+      this.phoneQuery = root.matchMedia?.(PHONE_QUERY) || null;
+      this.phone = !!this.phoneQuery?.matches;
 
       injectStyles();
       this.render();
@@ -248,7 +329,8 @@
         || this.state.muted
         || this.state.volume < 0.99
         || crop.x > 0.001 || crop.y > 0.001 || crop.w < 0.999 || crop.h < 0.999
-        || this.state.texts.length > 0;
+        || this.state.texts.length > 0
+        || this.state.strokes.length > 0;
     }
 
     /* ------------------------------------------------------------------ */
@@ -259,10 +341,12 @@
       this.el.className = 'fm-video-editor';
       this.el.innerHTML = `
         <div class="fm-video-editor-head">
+          <button type="button" class="fm-video-editor-headbtn fm-video-editor-phone-only" data-ve-cancel>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
           <strong title="${String(escapeHtml(this.title))}"><i class="fas fa-clapperboard" style="margin-right:8px;color:#94a3b8"></i>${String(escapeHtml(this.title))}</strong>
           <div class="fm-video-editor-head-actions">
             <button type="button" class="fm-video-editor-iconbtn" data-ve-reset data-fm-tooltip="Reset all edits"><i class="fas fa-rotate-left"></i></button>
-            <button type="button" class="fm-video-editor-iconbtn" data-ve-close aria-label="${(globalThis.PlatformLanguage?.htmlText("video-editor","m_031b2e8c9c1d7f","Close editor") ?? "Close editor")}"><i class="fas fa-times"></i></button>
+            <button type="button" class="fm-video-editor-iconbtn fm-video-editor-desktop-only" data-ve-close aria-label="${(globalThis.PlatformLanguage?.htmlText("video-editor","m_031b2e8c9c1d7f","Close editor") ?? "Close editor")}"><i class="fas fa-times"></i></button>
+            <button type="button" class="fm-video-editor-headbtn primary fm-video-editor-phone-only" data-ve-save>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_5bab3e72de1ebf","Save") ?? "Save")}</button>
           </div>
         </div>
         <div class="fm-video-editor-stage" data-ve-stage>
@@ -271,8 +355,10 @@
             <div class="fm-video-editor-overlay" data-ve-overlay></div>
           </div>
           <div class="fm-video-editor-loading" data-ve-loading><i class="fas fa-circle-notch fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_9436da07c68314"," Loading video…") ?? " Loading video…")}</div>
+          <button type="button" class="fm-video-editor-bigplay" data-ve-bigplay aria-label="${(globalThis.PlatformLanguage?.htmlText("video-editor","m_c997552a7cb8dd","Play or pause") ?? "Play or pause")}"><i class="fas fa-play"></i></button>
         </div>
         <div class="fm-video-editor-panel">
+          <div class="fm-video-editor-notice" data-ve-notice hidden><i class="fas fa-triangle-exclamation"></i><span>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_721db262291175","This device can’t save edited videos yet. You can still trim and mark up to preview; open the video on a computer to save it as a new clip.") ?? "This device can’t save edited videos yet. You can still trim and mark up to preview; open the video on a computer to save it as a new clip.")}</span></div>
           <div class="fm-video-editor-subbar" data-ve-subbar hidden></div>
           <div class="fm-video-editor-tools">
             <button type="button" class="fm-video-editor-tool" data-ve-tool="crop"><i class="fas fa-crop-simple"></i><span>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_6d84414c70b27c","Crop") ?? "Crop")}</span></button>
@@ -281,6 +367,7 @@
             <button type="button" class="fm-video-editor-tool" data-ve-tool="speed"><i class="fas fa-gauge-high"></i><span data-ve-speed-label>1x</span></button>
             <button type="button" class="fm-video-editor-tool" data-ve-tool="volume"><i class="fas fa-volume-high" data-ve-volume-icon></i><span>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_c28ec04f0667fb","Audio") ?? "Audio")}</span></button>
             <button type="button" class="fm-video-editor-tool" data-ve-add-text><i class="fas fa-font"></i><span>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_124287f184b88b","Text") ?? "Text")}</span></button>
+            <button type="button" class="fm-video-editor-tool" data-ve-tool="draw"><i class="fas fa-pen"></i><span>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_aef70f7de91a93","Draw") ?? "Draw")}</span></button>
           </div>
           <div class="fm-video-editor-timeline">
             <button type="button" class="fm-video-editor-play" data-ve-play aria-label="${(globalThis.PlatformLanguage?.htmlText("video-editor","m_c997552a7cb8dd","Play or pause") ?? "Play or pause")}"><i class="fas fa-play"></i></button>
@@ -303,6 +390,7 @@
             </div>
           </div>
         </div>`;
+      this.applyPhoneMode();
       document.body.appendChild(this.el);
 
       this.canvas = this.el.querySelector('[data-ve-canvas]');
@@ -311,10 +399,30 @@
       this.subbar = this.el.querySelector('[data-ve-subbar]');
 
       this.el.querySelector('[data-ve-close]').addEventListener('click', () => this.requestClose());
-      this.el.querySelector('[data-ve-cancel]').addEventListener('click', () => this.requestClose());
+      this.el.querySelectorAll('[data-ve-cancel]').forEach((btn) => btn.addEventListener('click', () => this.requestClose()));
       this.el.querySelector('[data-ve-reset]').addEventListener('click', () => this.resetEdits());
-      this.el.querySelector('[data-ve-save]').addEventListener('click', () => this.save());
+      this.el.querySelectorAll('[data-ve-save]').forEach((btn) => btn.addEventListener('click', () => this.save()));
       this.el.querySelector('[data-ve-play]').addEventListener('click', () => this.togglePlay());
+      this.el.querySelector('[data-ve-bigplay]').addEventListener('click', () => this.togglePlay());
+      // Phone: tapping the picture plays or pauses, or puts away the text
+      // being edited (a tap that just selected a text is not a second tap).
+      this.el.querySelector('[data-ve-stage]').addEventListener('click', (event) => {
+        if (!this.phone || !this.state.ready || this.state.exporting) return;
+        if (['crop', 'draw'].includes(this.state.activeTool)) return;
+        if (event.target.closest?.('button,.fm-video-editor-text-handle')) return;
+        if (performance.now() - (this.lastHandleTapAt || 0) < 450) return;
+        if (this.state.selectedTextId) {
+          this.state.selectedTextId = '';
+          this.renderTextHandles();
+          this.renderSubbar();
+          return;
+        }
+        this.togglePlay();
+      });
+      if (!this.exportSupport.ok) {
+        this.el.querySelector('[data-ve-notice]').hidden = false;
+        this.el.querySelectorAll('[data-ve-save]').forEach((btn) => { btn.disabled = true; });
+      }
       this.el.querySelector('[data-ve-rotate]').addEventListener('click', () => {
         this.state.rotation = (this.state.rotation + 90) % 360;
         this.state.crop = { x: 0, y: 0, w: 1, h: 1 };
@@ -342,7 +450,11 @@
         }
       };
       window.addEventListener('keydown', this.keyHandler);
-      this.boundResize = () => this.syncLayout();
+      this.boundResize = () => {
+        this.applyPhoneMode();
+        this.syncLayout();
+        this.queueFilmstripRebuild();
+      };
       window.addEventListener('resize', this.boundResize);
 
       this.modalHandle = root.Portal?.modals?.register?.(this.el, {
@@ -351,6 +463,28 @@
         closeOnBackdrop: false,
         onClose: () => this.requestClose()
       }) || null;
+    }
+
+    /* Full-screen touch layout on phones; the desktop layout is untouched. */
+    applyPhoneMode(){
+      this.phone = !!this.phoneQuery?.matches;
+      if (!this.el) return;
+      this.el.classList.toggle('is-phone', this.phone);
+      // The portal's window manager repaints full-screen modals with its
+      // translucent scrim; on a phone the editor is an opaque screen of its own.
+      if (this.phone) this.el.dataset.fmWindowBackdrop = 'off';
+      else if (this.el.dataset.fmWindowBackdrop === 'off') delete this.el.dataset.fmWindowBackdrop;
+    }
+
+    queueFilmstripRebuild(){
+      if (!this.state.ready) return;
+      clearTimeout(this.filmstripTimer);
+      this.filmstripTimer = setTimeout(() => {
+        const track = this.el?.querySelector('[data-ve-track]');
+        if (!track || this.destroyed) return;
+        const rect = track.getBoundingClientRect();
+        if (Math.abs(rect.width - (this.filmstripWidth || 0)) > 40 || Math.abs(rect.height - (this.filmstripHeight || 0)) > 2) this.buildFilmstrip();
+      }, 250);
     }
 
     /* ------------------------------------------------------------------ */
@@ -485,6 +619,7 @@
         this.state.trimEnd = duration;
         this.state.ready = true;
         this.el.querySelector('[data-ve-loading]')?.remove();
+        this.el.classList.add('is-ready');
         this.video.currentTime = 0;
         this.syncLayout();
         this.startPreviewLoop();
@@ -541,6 +676,7 @@
       ctx.restore();
 
       if (options.ignoreCrop) return;
+      this.state.strokes.forEach((stroke) => drawStroke(ctx, stroke, outW, outH));
       this.state.texts.forEach((text) => {
         const fontSize = Math.max(10, text.size * outH);
         ctx.save();
@@ -575,8 +711,9 @@
       if (this.canvas.height !== out.h) this.canvas.height = out.h;
       const stage = this.el.querySelector('[data-ve-stage]');
       const stageRect = stage.getBoundingClientRect();
-      const maxW = Math.max(120, stageRect.width - 36);
-      const maxH = Math.max(120, stageRect.height - 36);
+      const inset = this.phone ? 8 : 36;
+      const maxW = Math.max(120, stageRect.width - inset);
+      const maxH = Math.max(120, stageRect.height - inset);
       const scale = Math.min(maxW / out.w, maxH / out.h, 1.6);
       this.displayW = Math.round(out.w * scale);
       this.displayH = Math.round(out.h * scale);
@@ -584,11 +721,14 @@
       this.canvas.style.height = `${this.displayH}px`;
       this.renderTextHandles();
       this.renderCropOverlay();
+      this.renderDrawLayer();
     }
 
     updatePlayButton(){
       const icon = this.el.querySelector('[data-ve-play] i');
-      if (icon) icon.className = `fas ${this.video && !this.video.paused ? 'fa-pause' : 'fa-play'}`;
+      const playing = !!(this.video && !this.video.paused);
+      if (icon) icon.className = `fas ${playing ? 'fa-pause' : 'fa-play'}`;
+      this.el.classList.toggle('is-playing', playing);
     }
 
     togglePlay(){
@@ -620,10 +760,11 @@
         const time = timeAt(event.clientX);
         if (dragging === 'start') {
           this.state.trimStart = clamp(time, 0, this.trimRange().end - 0.1);
-          if (this.video.currentTime < this.state.trimStart) this.video.currentTime = this.state.trimStart;
+          // Phones show the frame under the handle while it moves.
+          if (this.phone || this.video.currentTime < this.state.trimStart) this.video.currentTime = this.state.trimStart;
         } else if (dragging === 'end') {
           this.state.trimEnd = clamp(time, this.trimRange().start + 0.1, this.state.duration);
-          if (this.video.currentTime > this.state.trimEnd) this.video.currentTime = this.state.trimEnd - 0.05;
+          if (this.phone || this.video.currentTime > this.state.trimEnd) this.video.currentTime = Math.max(this.state.trimStart, this.state.trimEnd - 0.05);
         } else if (dragging === 'seek') {
           const { start, end } = this.trimRange();
           this.video.currentTime = clamp(time, start, end);
@@ -635,6 +776,7 @@
         if (!this.state.ready || this.state.exporting) return;
         const handle = event.target.closest?.('[data-ve-trim]');
         dragging = handle ? handle.dataset.veTrim : 'seek';
+        if (this.phone && !this.video.paused) this.video.pause();
         // Capture is a nicety for dragging; never let it block the seek.
         try { track.setPointerCapture?.(event.pointerId); } catch (_) {}
         onMove(event);
@@ -672,12 +814,19 @@
       const strip = this.el.querySelector('[data-ve-filmstrip]');
       const track = this.el.querySelector('[data-ve-track]');
       if (!strip || !track || !this.state.duration) return;
+      const token = (this.filmstripToken || 0) + 1;
+      this.filmstripToken = token;
       const rect = track.getBoundingClientRect();
       const width = Math.max(240, Math.round(rect.width));
-      const height = 52;
-      strip.width = width;
-      strip.height = height;
+      const height = Math.max(40, Math.round(rect.height) || 52);
+      this.filmstripWidth = rect.width;
+      this.filmstripHeight = rect.height;
+      // Sharp frames on high-density screens.
+      const dpr = Math.min(2, Math.max(1, Number(root.devicePixelRatio) || 1));
+      strip.width = Math.round(width * dpr);
+      strip.height = Math.round(height * dpr);
       const ctx = strip.getContext('2d');
+      ctx.scale(dpr, dpr);
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(0, 0, width, height);
 
@@ -691,12 +840,17 @@
         sampler.addEventListener('error', resolve, { once: true });
         sampler.load();
       });
-      if (!sampler.videoWidth || this.destroyed) return;
+      const stale = () => this.destroyed || token !== this.filmstripToken;
+      if (!sampler.videoWidth || stale()) {
+        sampler.removeAttribute('src');
+        sampler.load();
+        return;
+      }
       const aspect = sampler.videoWidth / Math.max(1, sampler.videoHeight);
       const thumbW = Math.max(24, Math.round(height * aspect));
       const count = Math.ceil(width / thumbW);
       for (let i = 0; i < count; i += 1) {
-        if (this.destroyed) return;
+        if (stale()) break;
         const time = ((i + 0.5) / count) * this.state.duration;
         const drawn = await new Promise((resolve) => {
           const timer = setTimeout(() => resolve(false), 1200);
@@ -722,6 +876,11 @@
 
     setTool(tool){
       this.state.activeTool = tool || '';
+      this.el.dataset.tool = this.state.activeTool;
+      if (this.state.activeTool === 'draw' && this.state.selectedTextId) {
+        this.state.selectedTextId = '';
+        this.renderTextHandles();
+      }
       this.el.querySelectorAll('[data-ve-tool]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.veTool === this.state.activeTool);
       });
@@ -732,6 +891,8 @@
     renderSubbar(){
       const bar = this.subbar;
       const tool = this.state.activeTool;
+      bar.dataset.kind = tool || (this.state.selectedTextId ? 'text' : '');
+      this.el.classList.toggle('has-text-selected', !!this.state.selectedTextId);
       if (!tool && !this.state.selectedTextId) {
         bar.hidden = true;
         bar.innerHTML = '';
@@ -772,6 +933,32 @@
           this.state.volume = clamp(Number(event.target.value) || 0, 0, 1);
           this.video.volume = this.state.volume;
           this.updateVolumeIcon();
+        });
+      } else if (tool === 'draw') {
+        bar.innerHTML = `
+          ${TEXT_COLORS.map((color) => `<button type="button" class="fm-video-editor-swatch${this.state.drawColor === color ? ' active' : ''}" data-ve-draw-color="${color}" style="background:${color}"></button>`).join('')}
+          ${DRAW_SIZES.map((item) => `<button type="button" class="fm-video-editor-chip fm-video-editor-size${this.state.drawSize === item.size ? ' active' : ''}" data-ve-draw-size="${item.size}" aria-label="${escapeHtml(item.label)}"><span class="fm-video-editor-dot" style="width:${item.dot}px;height:${item.dot}px"></span></button>`).join('')}
+          <button type="button" class="fm-video-editor-chip" data-ve-draw-undo ${this.state.strokes.length ? '' : 'disabled'}><i class="fas fa-rotate-left"></i>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_d085255851a912"," Undo") ?? " Undo")}</button>
+          <button type="button" class="fm-video-editor-chip" data-ve-draw-clear ${this.state.strokes.length ? '' : 'disabled'}><i class="fas fa-trash"></i>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_687e1653230514"," Clear") ?? " Clear")}</button>`;
+        bar.querySelectorAll('[data-ve-draw-color]').forEach((swatch) => {
+          swatch.addEventListener('click', () => {
+            this.state.drawColor = swatch.dataset.veDrawColor;
+            this.renderSubbar();
+          });
+        });
+        bar.querySelectorAll('[data-ve-draw-size]').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            this.state.drawSize = Number(chip.dataset.veDrawSize) || DRAW_SIZES[1].size;
+            this.renderSubbar();
+          });
+        });
+        bar.querySelector('[data-ve-draw-undo]').addEventListener('click', () => {
+          this.state.strokes.pop();
+          this.renderSubbar();
+        });
+        bar.querySelector('[data-ve-draw-clear]').addEventListener('click', () => {
+          this.state.strokes = [];
+          this.renderSubbar();
         });
       } else {
         bar.hidden = true;
@@ -891,6 +1078,53 @@
     }
 
     /* ------------------------------------------------------------------ */
+    /* Draw: pen strokes over the video, burned into the export like text  */
+
+    renderDrawLayer(){
+      this.overlay.querySelector('.fm-video-editor-draw')?.remove();
+      if (this.state.activeTool !== 'draw' || !this.state.ready) return;
+      const layer = document.createElement('div');
+      layer.className = 'fm-video-editor-draw';
+      this.overlay.appendChild(layer);
+      // Strokes are stored in output-frame fractions; the preview loop draws
+      // them every frame, so a stroke appears as the finger moves.
+      const point = (event) => {
+        const rect = layer.getBoundingClientRect();
+        return [
+          clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 1),
+          clamp((event.clientY - rect.top) / Math.max(1, rect.height), 0, 1)
+        ];
+      };
+      let stroke = null;
+      let pointerId = null;
+      layer.addEventListener('pointerdown', (event) => {
+        if (stroke || event.button > 0) return;
+        event.preventDefault();
+        try { layer.setPointerCapture?.(event.pointerId); } catch (_) {}
+        pointerId = event.pointerId;
+        stroke = { id: uid('ves'), color: this.state.drawColor, size: this.state.drawSize, points: [point(event)] };
+        this.state.strokes.push(stroke);
+      });
+      layer.addEventListener('pointermove', (event) => {
+        if (!stroke || event.pointerId !== pointerId) return;
+        const events = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
+        (events.length ? events : [event]).forEach((item) => {
+          const next = point(item);
+          const last = stroke.points[stroke.points.length - 1];
+          if (Math.hypot(next[0] - last[0], next[1] - last[1]) >= 0.002) stroke.points.push(next);
+        });
+      });
+      const finish = (event) => {
+        if (!stroke || event.pointerId !== pointerId) return;
+        stroke = null;
+        pointerId = null;
+        this.renderSubbar();
+      };
+      layer.addEventListener('pointerup', finish);
+      layer.addEventListener('pointercancel', finish);
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Text overlays                                                       */
 
     addText(){
@@ -928,6 +1162,8 @@
         return;
       }
       bar.hidden = false;
+      bar.dataset.kind = 'text';
+      this.el.classList.add('has-text-selected');
       bar.innerHTML = `
         <input type="text" class="fm-video-editor-text-input" data-ve-text-value value="${String(escapeHtml(text.text))}" maxlength="120" placeholder="${(globalThis.PlatformLanguage?.htmlText("video-editor","m_26c21323be63c8","Overlay text") ?? "Overlay text")}">
         ${String(TEXT_COLORS.map((color) => `<button type="button" class="fm-video-editor-swatch${text.color === color ? ' active' : ''}" data-ve-text-color="${color}" style="background:${color}"></button>`).join(''))}
@@ -990,6 +1226,7 @@
           const wasDrag = drag?.moved;
           drag = null;
           if (!wasDrag) {
+            this.lastHandleTapAt = performance.now();
             this.state.selectedTextId = text.id;
             this.setTool('');
             this.renderTextHandles();
@@ -1016,7 +1253,8 @@
         crop: { x: 0, y: 0, w: 1, h: 1 },
         cropPreset: 'free',
         texts: [],
-        selectedTextId: ''
+        selectedTextId: '',
+        strokes: []
       });
       if (this.video) {
         this.video.playbackRate = 1;
@@ -1086,7 +1324,7 @@
         <i class="fas fa-clapperboard" style="font-size:26px;color:#94a3b8"></i>
         <strong data-ve-export-label>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_1e73e3d186f159","Rendering video…") ?? "Rendering video…")}</strong>
         <div class="fm-video-editor-progress"><i data-ve-export-bar></i></div>
-        <span data-ve-export-detail>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_bc7e11e4421412","This happens right in your browser.") ?? "This happens right in your browser.")}</span>
+        ${this.phone ? `<span data-ve-export-detail>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_0727122946e4ec","Keep this screen open until it finishes.") ?? "Keep this screen open until it finishes.")}</span>` : `<span data-ve-export-detail>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_bc7e11e4421412","This happens right in your browser.") ?? "This happens right in your browser.")}</span>`}
         <button type="button" class="fm-video-editor-btn" data-ve-export-cancel>${(globalThis.PlatformLanguage?.htmlText("video-editor","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>`;
       this.el.appendChild(this.exportOverlay);
       this.exportOverlay.querySelector('[data-ve-export-cancel]').addEventListener('click', () => this.cancelExport());
@@ -1116,21 +1354,39 @@
       exportVideo.preload = 'auto';
       exportVideo.playsInline = true;
       exportVideo.src = this.playbackSrc || this.src;
-      await new Promise((resolve, reject) => {
-        exportVideo.addEventListener('loadeddata', resolve, { once: true });
-        exportVideo.addEventListener('error', () => reject(new Error('Could not load the video for export.')), { once: true });
-        exportVideo.load();
-      });
-      await new Promise((resolve) => {
-        const timer = setTimeout(resolve, 5000);
-        exportVideo.addEventListener('seeked', () => {
-          clearTimeout(timer);
-          resolve();
-        }, { once: true });
-        exportVideo.currentTime = start;
-      });
-      if (start > 0.05 && exportVideo.currentTime < start - 0.5) {
-        throw new Error('This video could not be scrubbed for export. Try re-uploading it.');
+      // Made before the first await, while the Save tap still counts as a
+      // gesture: iOS keeps an AudioContext made later suspended (silent clip),
+      // and load() below unlocks sound playback for this element.
+      const wantsAudio = !this.state.muted && this.state.volume > 0;
+      let audioCtx = null;
+      if (wantsAudio) {
+        try {
+          audioCtx = new (root.AudioContext || root.webkitAudioContext)();
+          audioCtx.resume?.()?.catch?.(() => null);
+        } catch (_) {
+          audioCtx = null;
+        }
+      }
+      try {
+        await new Promise((resolve, reject) => {
+          exportVideo.addEventListener('loadeddata', resolve, { once: true });
+          exportVideo.addEventListener('error', () => reject(new Error('Could not load the video for export.')), { once: true });
+          exportVideo.load();
+        });
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 5000);
+          exportVideo.addEventListener('seeked', () => {
+            clearTimeout(timer);
+            resolve();
+          }, { once: true });
+          exportVideo.currentTime = start;
+        });
+        if (start > 0.05 && exportVideo.currentTime < start - 0.5) {
+          throw new Error('This video could not be scrubbed for export. Try re-uploading it.');
+        }
+      } catch (error) {
+        audioCtx?.close?.()?.catch?.(() => null);
+        throw error;
       }
       exportVideo.playbackRate = this.state.speed;
 
@@ -1145,10 +1401,8 @@
       const stream = exportCanvas.captureStream(EXPORT_FPS);
       const canvasTrack = stream.getVideoTracks()[0];
       const tracks = [...stream.getVideoTracks()];
-      let audioCtx = null;
-      if (!this.state.muted && this.state.volume > 0) {
+      if (wantsAudio && audioCtx) {
         try {
-          audioCtx = new (root.AudioContext || root.webkitAudioContext)();
           const source = audioCtx.createMediaElementSource(exportVideo);
           const gain = audioCtx.createGain();
           gain.gain.value = this.state.volume;
@@ -1157,9 +1411,10 @@
           gain.connect(destination);
           tracks.push(...destination.stream.getAudioTracks());
         } catch (_) {
+          audioCtx.close?.()?.catch?.(() => null);
           audioCtx = null;
         }
-      } else {
+      } else if (!wantsAudio) {
         exportVideo.muted = true;
       }
 
@@ -1235,6 +1490,10 @@
 
     async save(){
       if (!this.state.ready || this.state.exporting || this.state.saving) return;
+      if (!this.exportSupport.ok) {
+        await (root.PlatformUI?.alert?.((globalThis.PlatformLanguage?.text("video-editor","m_0b6a5ec8fbd6e1","This device can’t save edited videos yet. Open the video on a computer to save it as a new clip.") ?? "This device can’t save edited videos yet. Open the video on a computer to save it as a new clip."), { title: (globalThis.PlatformLanguage?.text("video-editor","m_78ed70f44ef04d","Can’t save here") ?? "Can’t save here") }) || Promise.resolve());
+        return;
+      }
       if (!this.onSave) {
         await (root.PlatformUI?.alert?.((globalThis.PlatformLanguage?.text("video-editor","m_168d40a0d47a96","Saving is not available here.") ?? "Saving is not available here.")) || Promise.resolve());
         return;
@@ -1273,7 +1532,8 @@
             muted: this.state.muted,
             volume: this.state.volume,
             crop: { ...this.state.crop },
-            textCount: this.state.texts.length
+            textCount: this.state.texts.length,
+            strokeCount: this.state.strokes.length
           }
         });
         this.close();
@@ -1286,6 +1546,37 @@
         await (root.PlatformUI?.alert?.(error?.message || 'Could not export this video.', { title: (globalThis.PlatformLanguage?.text("video-editor","m_499773c0da7033","Export failed") ?? "Export failed") }) || Promise.resolve(alert(error?.message || 'Could not export this video.')));
       }
     }
+  }
+
+  function drawStroke(ctx, stroke, outW, outH){
+    const points = stroke.points || [];
+    if (!points.length) return;
+    const width = Math.max(1.5, stroke.size * outH);
+    ctx.save();
+    ctx.strokeStyle = stroke.color;
+    ctx.fillStyle = stroke.color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (points.length === 1) {
+      ctx.beginPath();
+      ctx.arc(points[0][0] * outW, points[0][1] * outH, width / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    // Smooth through the midpoints so a finger stroke does not look jagged.
+    ctx.beginPath();
+    ctx.moveTo(points[0][0] * outW, points[0][1] * outH);
+    for (let i = 1; i < points.length - 1; i += 1) {
+      const midX = ((points[i][0] + points[i + 1][0]) / 2) * outW;
+      const midY = ((points[i][1] + points[i + 1][1]) / 2) * outH;
+      ctx.quadraticCurveTo(points[i][0] * outW, points[i][1] * outH, midX, midY);
+    }
+    const last = points[points.length - 1];
+    ctx.lineTo(last[0] * outW, last[1] * outH);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function cleanTextErrorIsCancel(error){
@@ -1358,10 +1649,28 @@
     });
   }
 
+  /* Whether this browser can render an edited clip: MediaRecorder, a canvas
+   * stream and a container it can record (iOS Safari records only mp4). */
+  function exportSupport(){
+    if (typeof root.MediaRecorder === 'undefined') return { ok: false, reason: 'no_media_recorder' };
+    if (typeof document.createElement('canvas').captureStream !== 'function') return { ok: false, reason: 'no_canvas_capture' };
+    if (!pickRecorderMimeType()) return { ok: false, reason: 'no_recorder_format' };
+    return { ok: true, reason: '' };
+  }
+  function canExport(){
+    return exportSupport().ok;
+  }
+
+  /* Whether the editor can open. The viewer shows its Edit video button on
+   * this, so it stays true where only saving is impossible: the editor still
+   * trims and marks up as a preview and says plainly that this device cannot
+   * save (canExport() is the saving check). */
   function isSupported(){
-    return typeof root.MediaRecorder !== 'undefined'
-      && typeof document.createElement('canvas').captureStream === 'function'
-      && !!pickRecorderMimeType();
+    try {
+      return typeof document !== 'undefined' && !!document.createElement('canvas').getContext;
+    } catch (_) {
+      return false;
+    }
   }
 
   function open(options = {}){
@@ -1376,6 +1685,8 @@
   root.FirstMateVideoEditor = {
     open,
     isSupported,
+    canExport,
+    exportSupport,
     VideoEditor
   };
 })();
