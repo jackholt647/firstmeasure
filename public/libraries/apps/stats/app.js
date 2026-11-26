@@ -184,6 +184,7 @@
       .st-composer .fma-compose-shell{padding-left:12px;}
       .st-composer .fma-compose-shell textarea{max-height:160px;}
       .st-composer textarea:placeholder-shown ~ .fma-send{opacity:.45;}
+      .st-chat .fma-stage{flex:1;min-height:0;display:flex;flex-direction:column;}
       /* Modal */
       .st-overlay{position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:1200;display:flex;align-items:center;justify-content:center;padding:18px;animation:stFadeIn .18s ease both;}
       .st-modal{background:#fff;border-radius:14px;width:min(480px,100%);max-height:92vh;overflow:auto;padding:20px;animation:stPop .2s ease both;transform-origin:center;}
@@ -224,6 +225,14 @@
         .st-menu-pop.st-views-pop .st-menu-item{min-height:44px;font-size:15px;}
       }
       @media (max-width:380px){.st-pick-icon{display:none;}.st-view-pick{padding-left:11px;}}
+      /* Phone (GP-289): the assistant is the project window's agent bar (FirstMateAgentBar), its head and composer at
+         the bottom with the conversation folded above, so the header and the dashboard stay in view. */
+      .st-body[data-agent-compact=true]{position:relative;}
+      .st-body[data-agent-compact=true][data-tray-open=true] > .st-main{padding-bottom:calc(136px + var(--fm-safe-bottom, env(safe-area-inset-bottom, 0px)));}
+      .st-body[data-agent-compact=true] > .st-chat.st-closed{display:flex;}
+      .st-chat[data-agent-compact=true] .st-chat-grip{display:none;}
+      .st-chat[data-agent-compact=true]:not([data-agent-history=open]) :is([data-c="history"],.st-menu,[data-c="new"],.st-chat-id .sub){display:none;}
+      ${window.FirstMateAgentBar?.css ? window.FirstMateAgentBar.css({ host: '.st-body', bar: '.st-chat', panel: '.st-chat-panel' }) : ''}
     `;
     document.head.appendChild(style);
   }
@@ -509,6 +518,23 @@
       viewsOpen: false,
       syncPollTimer: null
     };
+
+    // On a phone the open assistant is the shared agent bar (GP-289): head and composer at the bottom, the
+    // conversation folded above until the person unfolds it or an answer arrives; never focused by itself.
+    const phoneQuery = window.matchMedia?.('(max-width: 760px)');
+    const agentBar = window.FirstMateAgentBar?.create ? window.FirstMateAgentBar.create({ drawer: () => root.querySelector('[data-st="chat"]'), sync: syncAgentBar }) : null;
+    const chatCompact = () => !!agentBar && !!phoneQuery?.matches;
+    function syncAgentBar(){
+      const body = root.querySelector('.st-body');
+      const chat = root.querySelector('[data-st="chat"]');
+      if (!body || !chat) return;
+      const compact = chatCompact();
+      body.dataset.agentCompact = chat.dataset.agentCompact = String(compact);
+      body.dataset.trayOpen = String(state.chatOpen);
+      if (compact) agentBar.update(chat, { open: state.chatOpen, voice: false });
+      else chat.querySelector('.fm-project-agent-history')?.remove();
+    }
+    phoneQuery?.addEventListener?.('change', syncAgentBar);
 
     function activeView(){
       return state.views.find((view) => view.id === state.activeViewId) || state.views[0] || null;
@@ -919,6 +945,7 @@
       const toggle = root.querySelector('[data-st="chat-toggle"]');
       toggle?.classList.toggle('primary', !open);
       toggle?.setAttribute('aria-pressed', String(open));
+      syncAgentBar();
       if (open) ensureChatThread();
       else if (state.chat.menuOpen) { state.chat.menuOpen = false; renderChat(); }
     }
@@ -1134,6 +1161,7 @@
     function renderChat(){
       const chat = root.querySelector('[data-st="chat"]');
       if (!chat) return;
+      const typing = !!document.activeElement?.matches?.('[data-st="chat"] [data-c="input"]');
       window.PlatformAssistant?.injectStyles?.();
       const view = activeView();
       const history = state.chat.mode === 'history';
@@ -1142,7 +1170,7 @@
       const hasConversation = state.chat.threadId && asked;
       const shown = state.chat.messages.filter((message) => asked ? !object(message.data).welcome : true);
       const body = history
-        ? `<div class="fma-msgs" data-c="msgs" style="gap:8px;">
+        ? `<div class="fma-stage"><div class="fma-msgs" data-c="msgs" data-fma="msgs" style="gap:8px;">
             <div class="st-history-head">${(globalThis.PlatformLanguage?.htmlText("stats","m_6cd0ffdbdacd6f","Past conversations") ?? "Past conversations")}</div>
             ${String(state.chat.threads.length ? state.chat.threads.map((thread) => {
               const item = object(thread);
@@ -1152,11 +1180,11 @@
                 <span class="meta"><span>${esc(threadDate(item.updated_at))}</span>${badge ? `<span class="view-badge"><i class="fas fa-table-columns"></i> ${esc(badge)}</span>` : `<span class="view-badge">${(globalThis.PlatformLanguage?.htmlText("stats","m_df7920138f71f7","General") ?? "General")}</span>`}</span>
               </div>`;
             }).join('') : `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_872b5ed945ab78","No conversations yet") ?? "No conversations yet")}</div>`)}
-          </div>`
-        : `<div class="fma-msgs" data-c="msgs">
+          </div></div>`
+        : `<div class="fma-stage"><div class="fma-msgs" data-c="msgs" data-fma="msgs">
             ${String(shown.map((message, index) => object(message.data).welcome ? welcomeHtml(message) : messageHtml(message, index === shown.length - 1)).join(''))}
             ${String(state.chat.sending ? `<div class="fma-pending fma-anim"><i class="fas fa-wand-magic-sparkles"></i><span>${(globalThis.PlatformLanguage?.htmlText("stats","m_d8d206799cb842","Working on it") ?? "Working on it")}<span class="dots"><span>.</span><span>.</span><span>.</span></span></span></div>` : '')}
-          </div>
+          </div></div>
           <div class="fma-composer st-composer" data-fma="composer" data-can-send="true">
             <div class="fma-compose-shell">
               <textarea data-c="input" rows="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" placeholder="Ask about your stats…" ${String(state.chat.sending ? 'disabled' : '')}></textarea>
@@ -1180,7 +1208,7 @@
                 </div>` : ''}
               </span>
               <button type="button" class="fma-icon-btn ghost" data-c="new" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_84e4d3109d655d","New conversation") ?? "New conversation")}"><i class="fas fa-plus" aria-hidden="true"></i></button>`)}
-          <button type="button" class="fma-icon-btn ghost" data-c="close" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+          <button type="button" class="fma-icon-btn ghost" data-c="close" data-fma="closeSurface" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </div>
         ${String(body)}`;
       // The tab's suggested questions above the composer, as on the FirstMate assistant: attached once, the same strip
@@ -1269,7 +1297,9 @@
       });
       chat.querySelectorAll('[data-c="sample"]').forEach((button) => button.addEventListener('click', () => askSample(button.textContent)));
       send?.addEventListener('click', sendMessage);
-      if (!state.chat.sending) input?.focus();
+      syncAgentBar();
+      // A phone keeps its keyboard down unless the person was typing.
+      if (!state.chat.sending && (!chatCompact() || typing)) input?.focus();
     }
 
     function askSample(text){
@@ -1289,6 +1319,8 @@
       state.chat.sending = true;
       state.chat.messages = [...state.chat.messages, { role: 'user', content: value, data: {} }];
       renderChat();
+      // Asked from the folded bar: it says Working, then unfolds to the answer.
+      if (chatCompact()) agentBar.turn('sent');
       try {
         if (!state.chat.threadId) {
           const view = activeView();
@@ -1326,6 +1358,7 @@
       } finally {
         state.chat.sending = false;
         renderChat();
+        agentBar?.turn('done');
         if (failedText) {
           const retryInput = root.querySelector('[data-st="chat"] [data-c="input"]');
           if (retryInput) retryInput.value = failedText;
@@ -1387,6 +1420,7 @@
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onKeyDown, true);
         window.removeEventListener('fm:guides:playing', onGuidePlaying);
+        phoneQuery?.removeEventListener?.('change', syncAgentBar);
         closeModal();
         state.faqs?.handle?.destroy?.();
         root.innerHTML = '';
