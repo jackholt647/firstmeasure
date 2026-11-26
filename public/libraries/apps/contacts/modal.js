@@ -1292,6 +1292,11 @@
       saved = saved?.contact;
     } catch(error){ setMeta(error.message || 'Could not save contact.'); return false; }
     if (!saved?.id) { setMeta('Could not save contact.'); return false; }
+    // A new contact joins the route on its first save, as open() does for a stored one: the Contacts tab reloads on
+    // fm:projects:refresh and closes a contact window the route does not name (GP-284).
+    if (!state.stored && state.open && !window.Portal?.navigation?.applying && !cleanText(window.Portal?.navigation?.read?.()?.contact)) {
+      window.Portal?.navigation?.push?.({ contact:saved.id }, { source:'contact-open', ownedKeys:['contact'] });
+    }
     state.stored = true;
     state.contact = { ...(revision===savingRevision?contact:state.contact), id: saved.id };
     state.originalContact = { ...contact };
