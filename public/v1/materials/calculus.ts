@@ -87,7 +87,7 @@ async function publishFilledSets(org: string, ledger: MaterialsLedger) {
   }
 }
 async function authorize(ctx: PublicationContext, project: string, write: boolean) {
-  await authorizePublication(ctx, { scope: "project", organizationId: ctx.organizationId, projectId: project }, { scopes: ["project"], permissions: [write ? "manage_projects" : "view_materials"], capabilities: ["platform.materials"], systemKinds: [] }, write ? "materials.calculus.command" : "materials.calculus.read");
+  await authorizePublication(ctx, { scope: "project", organizationId: ctx.organizationId, projectId: project }, { scopes: ["project"], permissions: [write ? "manage_projects" : "view_materials"], capabilities: ["platform.materials"], systemKinds: ["work"] }, write ? "materials.calculus.command" : "materials.calculus.read");
   if (!(await readDocument(ctx.organizationId, "projects", project))) throw notFound("project_missing", "Project not found.");
 }
 async function evidenceAccess(ctx: PublicationContext, ledger: MaterialsLedger) {
@@ -226,7 +226,8 @@ export async function publishDefaultsMaterialArtifact(org: string, project: stri
     const ledger = await rawLedger(org, project), revision = ledger.revision;
     const next = setFromDefinition(project, definition, id, {}, scopeJson({ ...origin, type: "defaults", key: definition.key }), org, String(origin.branch_id || "default"));
     const existing = ledger.sets.find(set => set.id === id);
-    if (existing && contentHash(existing.definition) === contentHash(next.definition)) return { set_id: id, created: false };
+    // The same calculation is not published again; only a work order now driving it (GP-294) is recorded on its origin.
+    if (existing && contentHash(existing.definition) === contentHash(next.definition) && (!origin.driver_document_id || existing.origin.driver_document_id === origin.driver_document_id)) return { set_id: id, created: false };
     if (existing) { existing.definition = next.definition; existing.origin = { ...next.origin, at: new Date().toISOString() }; }
     else ledger.sets.push({ ...next, origin: { ...next.origin, at: new Date().toISOString() } });
     try { await saveLedger(org, ledger, revision); return { set_id: id, created: !existing }; }

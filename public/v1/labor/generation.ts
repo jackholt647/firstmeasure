@@ -123,7 +123,8 @@ export async function previewLaborList(orgId: string, input: unknown) {
   // Anything else that could not be priced is on the list as a line with no price, saying what it is waiting for.
   evaluation.unresolved.filter((entry) => !typedIds.has(entry.entry_id)).forEach((entry, index) => items.push({ id: `ps_unresolved_${entry.entry_id}_${index}`, section: "labor", name: entry.label, quantity: 0, unit: "", description: entry.reason, metadata: stamp({ pay_entry_id: entry.entry_id, unresolved: true, unresolved_reason: entry.reason, unresolved_input: entry.input, ...cover(entry) }) }));
   evaluation.equipment.forEach((entry, index) => items.push({ id: `ps_equipment_${index}`, section: "labor", name: entry.name, quantity: 1, unit: "job", projected_unit_price: entry.total_cents / 100, projected_total: entry.total_cents / 100, metadata: stamp({ equipment: true, equipment_included: entry.included, ...(entry.equipment_type_id ? { equipment_type_id: entry.equipment_type_id } : {}), ...(entry.provides.length ? { provides: entry.provides } : {}) }) }));
-  const kept = current.filter((item) => obj(item.metadata)[GENERATED] !== true);
+  // The unpriced work a measurement work order listed (GP-294) is what the sheet now prices, so it is replaced too.
+  const kept = current.filter((item) => obj(item.metadata)[GENERATED] !== true && obj(item.metadata).measurement_operations !== true);
   // Numbers a person must supply that are not a line's quantity (a gate, a duration) still have to be asked for.
   const typedInputs = new Set(typedInList.map(({ input: source }) => source.name));
   const ask = sheet.inputs.filter((candidate) => candidate.source.kind === "manual" && !typedInputs.has(candidate.name)).map((candidate) => ({ name: candidate.name, label: candidate.label || candidate.name, required: candidate.required }));

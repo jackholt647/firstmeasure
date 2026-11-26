@@ -1,0 +1,117 @@
+// A project's default work order from its measurements alone (GP-294, operations/measurement-operations.ts): the
+// materials from the measurement defaults, an unpriced unassigned labor list, the dumpster, and the work order document
+// that drives them; gutters only for a report that measured them.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
+import { closePlatformFixtureStores, enableExpandedPlatformFixture } from "./helpers/platform-fixture.js";
+
+const dir = await mkdtemp(path.join(os.tmpdir(), "measurement-operations-"));
+Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(dir, "platform"), PRICEBOOK_STORAGE_ROOT: path.join(dir, "pricebook"), FIRSTMEASURE_STORAGE_ROOT: path.join(dir, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(dir, "index.sqlite"), PLATFORM_HEARTBEAT_DISABLED: "1" });
+after(async () => { await closePlatformFixtureStores(); await rm(dir, { recursive: true, force: true }).catch(() => {}); });
+
+const ORG = "org_measurement_operations";
+const owner = { orgId: ORG, userId: "owner", role: "owner", permissions: { "*": true }, branchId: "default", capabilities: { effectiveByKey: { "platform.materials": true } }, applicationAccess: { management: { enabled: true, permissions: { "*": true } } } } as any;
+const unit = (value: number, of: string) => ({ value, unit: of, source: "manual" });
+const ROOF = { roofSquares: unit(30, "roofing_square"), hipsLf: unit(60, "ft"), valleyLf: unit(20, "ft"), ridgesLf: unit(40, "ft"), eavesLf: unit(150, "ft"), rakesLf: unit(60, "ft"), sideWallLf: unit(23, "ft") };
+
+let ready: Promise<void> | null = null;
+function setup() {
+  return ready ||= (async () => {
+    const s = await import("../platform/storage.js");
+    await s.createOrganization({ id: ORG, name: "Measurement operations" });
+    await s.saveGlobal(ORG, { data: { app_flags: { platform: { expanded_access: true, materials: true } } } }, { replace: false });
+    await enableExpandedPlatformFixture(ORG, { "platform.materials": true, "platform.pricebook": true, "platform.documents": true, "apps.equipment": true });
+  })();
+}
+async function project(id: string, measurements?: object) {
+  const s = await import("../platform/storage.js"), ds = await import("../platform/publication/datasets.js"), { systemPublicationContext } = await import("../platform/publication/context.js");
+  await s.upsertDocument(ORG, "projects", { id, data: { title: id } });
+  if (!measurements) return;
+  const writer = systemPublicationContext({ kind: "module", organizationId: ORG, projectId: id, operations: ["datasets.save", "datasets.select", "datasets.value"], mode: "command" }), target = { scope: "project" as const, organizationId: ORG, projectId: id };
+  const dataset = await ds.importMeasurementDataset(writer, target, { name: "FirstMeasure report", value: { measurements } });
+  await ds.selectProjectDataset(writer, target, "measurements", dataset.id, Number((await s.readDocument(ORG, "projects", id)).revision));
+}
+
+test("a dumpster holds the debris: the smallest size that fits, else as many of the largest as it takes", async () => {
+  const { dumpsters } = await import("../operations/measurement-operations.js");
+  assert.deepEqual(dumpsters(12, [10, 15, 20, 30, 40]), { size: 15, count: 1 });
+  assert.deepEqual(dumpsters(40, [40, 10]), { size: 40, count: 1 });
+  assert.deepEqual(dumpsters(95, [10, 20, 40]), { size: 40, count: 3 });
+  assert.equal(dumpsters(0, [10]), null);
+});
+
+test("a measured project gets its work order and the lists it drives, with no prices and nobody assigned", async () => {
+  await setup();
+  await project("roof", ROOF);
+  const m = await import("../operations/measurement-operations.js"), storage = await import("../materials/storage.js"), docs = await import("../documents/storage.js");
+  const result = await m.ensureMeasurementOperations(ORG, "roof", { trigger: "report" });
+  assert.equal(result.status, "generated");
+  assert.equal(result.gutters, false);
+  assert.ok(result.material_set_id && result.labor_list_id && result.equipment_list_id && result.work_order_document_id);
+
+  const lists = await storage.listProjectMaterialLists(ORG, "roof");
+  const labor = lists.find((list: any) => list.id === result.labor_list_id) as any, equipment = lists.find((list: any) => list.id === result.equipment_list_id) as any;
+  assert.equal(labor.resource_type, "labor");
+  assert.deepEqual(labor.assignment.work_resource_ref || null, null, "nobody is assigned");
+  const lines = labor.current_items.map((item: any) => [item.name, item.quantity, item.unit]);
+  assert.ok(lines.some(([name, quantity]: any) => name === "Edge metal" && quantity === 210), "eaves and rakes of edge metal, as a piece of work");
+  assert.ok(labor.current_items.every((item: any) => !Number(item.projected_unit_price) && !Number(item.projected_total)), "no line carries a price");
+  assert.ok(labor.current_items.every((item: any) => item.metadata.covers?.length === 1), "each line covers its work item");
+  assert.ok(!labor.current_items.some((item: any) => item.metadata.covers[0] === "disposal.debris"), "disposal is equipment, not labor");
+  assert.equal(equipment.resource_type, "equipment");
+  assert.deepEqual(equipment.current_items.map((item: any) => [item.name, item.quantity]), [["15 yd dumpster", 1]], "12 yd³ of debris from 30 squares goes in one 15 yd dumpster");
+
+  const document = await docs.readDocumentInstance(ORG, result.work_order_document_id!);
+  assert.equal(document.document_type, "work_order");
+  const meta = document.metadata as any;
+  assert.equal(meta.measurement_operations, true);
+  assert.deepEqual(meta.drives.map((entry: any) => entry.resource_type), ["material", "labor", "equipment"], "the work order says it drives all three lists");
+  const params = document.params as any;
+  assert.deepEqual(params.columns.map((column: any) => column.key), ["list", "name", "quantity", "unit"], "prices are off: no rate or amount");
+  assert.ok(!params.total_label, "and no total");
+
+  // The lists account for what the job requires: the work is covered by labor lines, the debris by the dumpster.
+  const { projectRequirements } = await import("../labor/requirements.js");
+  const requirements = (await projectRequirements(ORG, "roof")).requirements as any[];
+  const debris = requirements.find((row) => row.id === "disposal.debris" || row.item === "disposal.debris");
+  assert.ok(debris && debris.status !== "open", "the dumpster provides the debris disposal");
+  assert.ok(requirements.filter((row) => row.kind === "work").every((row) => row.status !== "open"), "every kind of work is on the labor list");
+
+  // Nothing has changed: nothing is written again. Forced, a line someone added by hand stays.
+  assert.equal((await m.ensureMeasurementOperations(ORG, "roof", { trigger: "open" })).status, "exists");
+  await storage.createMaterialVersion(ORG, labor.id, { expected_revision: Number(labor.revision), reason: "supplement", add_items: [{ id: "by_hand", name: "Skylight reflash", quantity: 1, unit: "ea" }] }, owner);
+  const again = await m.ensureMeasurementOperations(ORG, "roof", { trigger: "regenerate", force: true, auth: owner });
+  assert.equal(again.labor_list_id, labor.id, "the same list, not a second one");
+  const relisted = (await storage.listProjectMaterialLists(ORG, "roof")).filter((list: any) => list.resource_type === "labor") as any[];
+  assert.equal(relisted.length, 1);
+  assert.ok(relisted[0].current_items.some((item: any) => item.name === "Skylight reflash"), "a line added by hand is kept");
+  assert.equal(relisted[0].current_items.filter((item: any) => item.name === "Edge metal").length, 1, "generated lines are replaced, not added again");
+});
+
+test("gutters are bought only for a report that measured them, in their own section", async () => {
+  await setup();
+  await project("gutters", ROOF);
+  const d = await import("../materials/measurement-defaults.js"), calculus = await import("../materials/calculus.js"), { userPublicationContext } = await import("../platform/publication/context.js");
+  const ctx = userPublicationContext(owner, { projectId: "gutters" });
+  const groups = async () => {
+    const ledger = await calculus.readMaterialsLedger(ctx, "gutters");
+    return (ledger.sets as any[]).find((set) => set.origin.type === "defaults").lines.filter((line: any) => line.group === "Gutters").map((line: any) => [line.key, line.order_quantity ?? line.quantity]);
+  };
+  await d.generateFromMeasurementDefaults(ctx, "gutters", {});
+  assert.deepEqual(await groups(), [], "no gutters on the report, none in the list");
+  const withGutters = await d.generateFromMeasurementDefaults(ctx, "gutters", { gutters: true });
+  const found = new Map((await groups()) as [string, number][]);
+  assert.equal(found.get("gutter"), 157.5, "150 ft of eaves and 5%");
+  assert.equal(found.get("downspouts"), 5, "a downspout about every 35 ft");
+  assert.ok((withGutters as any).work >= 2, "gutter work is part of the job too");
+});
+
+test("a project with no measurements gets nothing yet", async () => {
+  await setup();
+  await project("empty");
+  const m = await import("../operations/measurement-operations.js");
+  assert.equal((await m.ensureMeasurementOperations(ORG, "empty", { trigger: "open", auth: owner })).status, "unmeasured");
+});
