@@ -69,7 +69,6 @@
     padding: 2px 2px 0;
 }
 
-.ss-side-note { font-size: 12px; color: var(--sbx-muted); margin: 6px 2px 0; line-height: 1.45; }
 .ss-group-label { font-size: 11.5px; font-weight: 700; color: var(--sbx-muted); margin: 8px 2px 0; }
 
 .ss-main { padding: 22px 28px 60px; min-width: 0; }
@@ -93,8 +92,6 @@
 .ss-entry.active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; background: #fffafa; }
 .ss-entry-head { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; }
 .ss-entry-head i { color: var(--primary); width: 18px; text-align: center; }
-.ss-entry-blurb { font-size: 12.5px; color: var(--secondary); margin-top: 5px; line-height: 1.4; }
-.ss-entry-meta { font-size: 11.5px; color: var(--sbx-muted); margin-top: 6px; }
 
 /* ── Lists ──────────────────────────────────────────── */
 
