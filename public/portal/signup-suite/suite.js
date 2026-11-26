@@ -328,14 +328,7 @@
             tab.classList.toggle('active', active);
             tab.setAttribute('aria-selected', active ? 'true' : 'false');
         }
-        const count = (tab, n) => {
-            const node = document.querySelector(`.ss-tab[data-tab="${tab}"]`);
-            let badge = node.querySelector('.ss-tab-count');
-            if (!badge) { badge = el('span', 'ss-tab-count'); node.appendChild(badge); }
-            badge.textContent = n ? String(n) : '';
-        };
-        count('instances', instances().length);
-        count('presets', presets().length);
+        renderCounts();
         side.innerHTML = '';
         main.innerHTML = '';
         if (!state.data) {
@@ -349,6 +342,17 @@
         if (state.route.tab === 'launch') { renderLaunchSide(side, id); if (id) renderLaunch(main, id); }
         if (state.route.tab === 'instances') { renderInstancesSide(side, id); if (id) renderInstance(main, id); else main.appendChild(emptyState('fa-building', 'No instance open', 'Launch an organization, then open it here to read its journey.')); }
         if (state.route.tab === 'presets') { renderPresetsSide(side, id); if (id) renderPreset(main, id); else main.appendChild(emptyState('fa-bookmark', 'No presets yet', presetHelpText())); }
+    }
+
+    function renderCounts() {
+        const count = (tab, n) => {
+            const node = document.querySelector(`.ss-tab[data-tab="${tab}"]`);
+            let badge = node.querySelector('.ss-tab-count');
+            if (!badge) { badge = el('span', 'ss-tab-count'); node.appendChild(badge); }
+            badge.textContent = n ? String(n) : '';
+        };
+        count('instances', instances().length);
+        count('presets', presets().length);
     }
 
     function emptyState(iconName, title, text) {
@@ -505,11 +509,19 @@
         const info = LAUNCH[layer];
         const d = draft(layer);
         backBar(main, 'Launch', '#launch');
+        // The Launch button sits top right, beside the title, so a launch needs no scrolling past the plan (GP-280).
         const head = el('div', 'ss-head');
+        const row = el('div', 'ss-head-row');
         const title = el('h2', 'ss-title');
         title.appendChild(icon(info.icon));
         title.appendChild(el('span', '', info.title));
-        head.appendChild(title);
+        row.appendChild(title);
+        const actions = el('div', 'ss-head-actions');
+        const launchBtn = button(`Launch ${info.title.toLowerCase()}`, 'sbx-btn-primary ss-launch-btn', () => guarded(() => launchNow(layer, launchBtn)), 'fa-rocket');
+        launchBtn.title = 'Opens the new organization in a new tab, signed in as its owner. This tab stays as it is.';
+        actions.appendChild(launchBtn);
+        row.appendChild(actions);
+        head.appendChild(row);
         head.appendChild(el('p', 'ss-sub', info.blurb));
         main.appendChild(head);
 
@@ -568,9 +580,7 @@
         const planBody = el('div', 'ss-plan-body');
         planBody.id = 'ss-plan-body';
         planCard.body.appendChild(planBody);
-        const launchBtn = button(`Launch ${info.title.toLowerCase()}`, 'sbx-btn-primary ss-launch-btn', () => guarded(() => launchNow(layer, launchBtn)), 'fa-rocket');
-        planCard.body.appendChild(launchBtn);
-        planCard.body.appendChild(el('div', 'ss-hint', 'Launching signs this browser in as the new organization\'s owner and takes you there.'));
+        planCard.body.appendChild(el('div', 'ss-hint', 'Launch (top right) opens the new organization in a new tab, signed in as its owner; this tab stays where it is.'));
         aside.appendChild(planCard.root);
         renderPlan(layer);
         if (!state.plans[layer]) schedulePlan(layer, 0);
@@ -1043,10 +1053,11 @@
             const errors = (payload.setup_report || []).filter((entry) => entry && entry.error);
             if (errors.length) toast(`Launched; ${errors.length} setup item${errors.length === 1 ? '' : 's'} did not finish (see the instance).`);
             sendTab(tab, payload.redirect || '/portal/');
+            // This tab stays on the launch form (GP-280); only the Instances count catches up.
             if (tab) {
                 state.views = {};
-                await refreshState();
-                if (payload.instance && payload.instance.id) go(routeHash('instances', payload.instance.id));
+                state.data = await api('/state').catch(() => state.data);
+                renderCounts();
             }
         } catch (error) {
             closeTab(tab);
