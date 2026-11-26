@@ -2991,6 +2991,13 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
 
 
 
+  // The materials page from the organization's measurement defaults (GP-297), evaluated against the report's own
+  // totals as the page sends them (else those saved with it). `applies: false` keeps the report's own page.
+  app.post("/projects/:id/report-materials", async (request) => {
+    const manifest = await readManifest(getProjectId(request.params));
+    const { reportMaterials } = await import("../materials/report-materials.js");
+    return (await reportMaterials(manifest, request.body ?? {})) ?? { applies: false, stored: false, revision: 0, lines: [], warnings: [], low_slope: false };
+  });
   app.post("/projects/:id/editor/save", async (request) => {
 
     const projectId = getProjectId(request.params);

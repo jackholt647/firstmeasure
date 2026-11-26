@@ -177,6 +177,18 @@ export async function renderSharedProjectPdfs(request: SharedPdfBatchRequest): P
       });
     });
 
+    // The materials page asks for its organization's measurement defaults against the totals it is drawing (GP-297),
+    // as the editor asks /projects/:id/report-materials. The answer is a few lines; a failure keeps the report's own page.
+    await page.exposeFunction("__fmReportMaterials", async (input: unknown) => {
+      try {
+        const { reportMaterials } = await import("../materials/report-materials.js");
+        return await reportMaterials(request.manifest, input);
+      } catch (error) {
+        pushDebugEntry({ ts: new Date().toISOString(), source: "browser-console", level: "warning", text: `[PDF] Report materials unavailable: ${error instanceof Error ? error.message : String(error)}` });
+        return null;
+      }
+    });
+
     const blankRuntimeUrl = `${request.assetBaseUrl.replace(/\/+$/, "")}/blank`;
     await page.goto(blankRuntimeUrl, { waitUntil: "domcontentloaded" });
     await page.evaluate(({ assetBaseUrl }) => {

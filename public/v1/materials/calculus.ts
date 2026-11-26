@@ -166,12 +166,16 @@ function makeLines(set: SetRecord, requirements: Requirement[], removed: Line[],
     if (line.replaces && (!prior || replaced.has(line.replaces))) throw badRequest("amendment_reference", "Each replacement must reference one removed line, at most once.");
     if (prior) replaced.add(prior.id);
     const id = identity("line", [set.id, command, line.key]);
-    const packages = line.packaging ? line.quantity / line.packaging.coverage : 0;
-    // Absorb only representational noise at integer package boundaries.
-    const order_quantity = line.packaging ? (line.quantity === 0 ? 0 : Math.max(1, Math.ceil(packages - Math.min(1e-9, Number.EPSILON * Math.max(1, packages) * 4)))) : line.quantity;
-    if (!Number.isFinite(order_quantity) || order_quantity > 1e12) throw badRequest("material_quantity", "Order quantity exceeds the supported range.");
-    return { ...line, id, order_quantity, order_unit: line.packaging?.unit || line.unit, lineage: [...(prior?.lineage || []), id] };
+    return { ...line, id, ...orderQuantity(line), lineage: [...(prior?.lineage || []), id] };
   });
+}
+/** What a line is bought as: whole packages when it has packaging, else its own quantity and unit. */
+export function orderQuantity(line: Pick<Requirement, "quantity" | "unit" | "packaging">) {
+  const packages = line.packaging ? line.quantity / line.packaging.coverage : 0;
+  // Absorb only representational noise at integer package boundaries.
+  const order_quantity = line.packaging ? (line.quantity === 0 ? 0 : Math.max(1, Math.ceil(packages - Math.min(1e-9, Number.EPSILON * Math.max(1, packages) * 4)))) : line.quantity;
+  if (!Number.isFinite(order_quantity) || order_quantity > 1e12) throw badRequest("material_quantity", "Order quantity exceeds the supported range.");
+  return { order_quantity, order_unit: line.packaging?.unit || line.unit };
 }
 function amend(ledger: MaterialsLedger, set: SetRecord, input: JsonObject, command: string, at: string, source: JsonObject = { type: "manual" }) {
   if (input.set_revision !== set.revision) throw conflict("material_set_revision", "The material set changed. Review its latest revision before applying this amendment.");

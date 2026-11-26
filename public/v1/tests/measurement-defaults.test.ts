@@ -292,3 +292,53 @@ test("the same editor covers the default work order's labor and equipment (GP-29
   assert.match(await materialCalculationsConversationContext(owner, "equipment-calculations"), /about the equipment/);
   await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
 });
+
+test("a roof report's materials page is the organization's measurement defaults evaluated against the report's own totals (GP-297)", async () => {
+  const s = await import("../platform/storage.js"), ds = await import("../platform/publication/datasets.js"), { systemPublicationContext, userPublicationContext } = await import("../platform/publication/context.js");
+  const d = await import("../materials/measurement-defaults.js"), calculus = await import("../materials/calculus.js"), r = await import("../materials/report-materials.js");
+  const { measurementPayloadFromSavedReport } = await import("../platform/publication/firstmeasure-datasets.js");
+  const REPORT_ORG = "org_report_materials";
+  await s.createOrganization({ id: REPORT_ORG, name: "Report materials" });
+  await enableExpandedPlatformFixture(REPORT_ORG, { "platform.materials": true, "platform.pricebook": true });
+  // The page's own totals, as the editor saves them: 30 squares, 2 of them flat, 6 steep.
+  const report = { materials: { totalSquares: 30, squares: { "0/12": 2, "6/12": 22, "10/12": 6 }, linear: { hip: 60, valley: 20, ridge: 40, eave: 150, rake: 60, side_wall: 23 } } };
+  const manifest = (gutters: boolean) => ({ id: "report_materials_report", organization_ref: { id: REPORT_ORG }, include_gutter_measurements: gutters }) as any;
+
+  // An organization that never saved its own formula keeps the report's own page.
+  const untouched = await r.reportMaterials(manifest(false), { report });
+  assert.deepEqual([untouched!.applies, untouched!.stored, untouched!.lines.length], [false, false, 0]);
+
+  await d.saveMeasurementDefaults(REPORT_ORG, { settings: d.industryMeasurementDefaults() });
+  const page = (await r.reportMaterials(manifest(false), { report }))!;
+  assert.deepEqual([page.applies, page.stored, page.low_slope], [true, true, true]);
+  const line = (key: string) => page.lines.find((entry) => entry.key === key)!;
+  assert.deepEqual([line("shingles").quantity, line("shingles").unit, line("shingles").order_quantity, line("shingles").order_unit, line("shingles").group], [31.5, "sq", 95, "bundle", "Shingles"], "28 shingled squares plus 12.5% roof waste, in bundles");
+  assert.deepEqual([line("low_slope_cap").quantity, line("low_slope_cap").low_slope, line("shingles").low_slope], [2.2, true, false], "the flat squares' lines are the low-slope page's");
+  assert.equal(page.lines.some((entry) => entry.group === "Gutters"), false, "no gutter lines for a report without gutters");
+  const withGutters = (await r.reportMaterials(manifest(true), { report }))!;
+  assert.deepEqual(withGutters.lines.filter((entry) => entry.group === "Gutters").map((entry) => [entry.key, entry.quantity]).slice(0, 2), [["gutter", 157.5], ["downspouts", 150]]);
+  assert.equal((await r.reportMaterials(manifest(true), { report, gutters: false }))!.lines.some((entry) => entry.group === "Gutters"), false, "the page's own gutter switch wins");
+
+  // Exactly what the Operations Materials list generates for a project measured by the same report.
+  const id = "report_materials_project";
+  await s.upsertDocument(REPORT_ORG, "projects", { id, data: { title: id } });
+  const writer = systemPublicationContext({ kind: "module", organizationId: REPORT_ORG, projectId: id, operations: ["datasets.save", "datasets.select", "datasets.value"], mode: "command" }), target = { scope: "project" as const, organizationId: REPORT_ORG, projectId: id };
+  const dataset = await ds.importMeasurementDataset(writer, target, { name: "FirstMeasure report", value: { measurements: measurementPayloadFromSavedReport({ report }) } });
+  await ds.selectProjectDataset(writer, target, "measurements", dataset.id, Number((await s.readDocument(REPORT_ORG, "projects", id)).revision));
+  const ctx = userPublicationContext({ ...owner, orgId: REPORT_ORG }, { projectId: id });
+  for (const gutters of [false, true]) {
+    const generated = await d.generateFromMeasurementDefaults(ctx, id, { gutters });
+    const set = ((await calculus.readMaterialsLedger(ctx, id)).sets as any[]).find((entry) => entry.id === (generated as any).set_id);
+    const facts = (lines: any[]) => lines.map((entry) => [entry.key, entry.name, entry.group, entry.quantity, entry.unit, entry.order_quantity, entry.order_unit]);
+    assert.deepEqual(facts((await r.reportMaterials(manifest(gutters), { report }))!.lines), facts(set.lines), `the report shows the Ops list's lines (gutters ${gutters})`);
+  }
+
+  // A later change to the formula shows on the next report.
+  const changed = d.industryMeasurementDefaults();
+  changed.materials.rules = changed.materials.rules.filter((entry) => !entry.key.startsWith("low_slope"));
+  changed.materials.rules[0]!.label = "Our shingles";
+  await d.saveMeasurementDefaults(REPORT_ORG, { settings: changed });
+  const later = (await r.reportMaterials(manifest(false), { report }))!;
+  assert.equal(later.low_slope, false, "with no low-slope rules the report follows the formula's groups on one page");
+  assert.equal(later.lines.find((entry) => entry.key === "shingles")!.name, "Our shingles");
+});
