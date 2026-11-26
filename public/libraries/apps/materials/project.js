@@ -3180,9 +3180,10 @@
       const operation = captureProjectOperation();
       await requestMeasurementHydration();
       if (!projectOperationIsCurrent(operation)) return;
-      // GP-294: the header's wand has the server build the measurement lists and their work order again first. A project
-      // whose lists come from a document or the scope (or that has no measurements) goes on to the chain below.
-      if (!only) {
+      // GP-294: the wands (the header's, and the Materials column's, the one a phone shows) have the server build the
+      // measurement lists and their work order again first. A project whose lists come from a document or the scope (or
+      // that has no measurements) goes on to the chain below.
+      if (!only || only === 'material') {
         const built = await ensureMeasurementLists({ force: true }).catch(() => null);
         if (!projectOperationIsCurrent(operation)) return;
         if (built?.status === 'generated') {

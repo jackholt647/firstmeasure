@@ -67,6 +67,25 @@ async function reportGutters(ctx: PublicationContext, projectId: string, dataset
   } catch { return false; }
 }
 
+/** Publishes the measurements of the delivered report a project links as its dataset; true when there are some. */
+async function publishLinkedReportMeasurements(orgId: string, projectId: string) {
+  try {
+    const project = await readDocument(orgId, "projects", projectId);
+    const { linkedReportId, reportDeliveredToProject } = await import("../firstmeasure/project-events.js");
+    const reportId = linkedReportId(obj(project?.data));
+    if (!reportId) return false;
+    const { readManifest } = await import("../firstmeasure/storage.js");
+    const manifest = await readManifest(reportId);
+    if (!reportDeliveredToProject(manifest as unknown as JsonObject) || text(obj(manifest.organization_ref).id) !== orgId) return false;
+    const { publishCompletedFirstMeasureDataset } = await import("../platform/publication/firstmeasure-datasets.js");
+    await publishCompletedFirstMeasureDataset(manifest, projectId);
+    return true;
+  } catch (error) {
+    console.warn("Publishing a linked report's measurements failed", projectId, error instanceof Error ? error.message : error);
+    return false;
+  }
+}
+
 /** How many containers of which size take this much debris: the smallest that holds it, else as many of the largest. */
 export function dumpsters(cubicYards: number, sizes: number[]) {
   const sorted = [...new Set(sizes.filter((size) => size > 0))].sort((a, b) => a - b);
@@ -154,8 +173,14 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
 
   // What the measurements are now. Without roof squares there is nothing to work a roof out from.
   const { effectiveProjectMeasurements } = await import("../platform/publication/firstmeasure-datasets.js");
-  const measured = await effectiveProjectMeasurements(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId);
-  const pay = await projectPayContext(orgId, projectId, {});
+  let measured = await effectiveProjectMeasurements(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId);
+  let pay = await projectPayContext(orgId, projectId, {});
+  // A delivered report the project links whose measurements never became the project's (one that was already done
+  // when it was linked, like an instant report, GP-294): publish them now, as delivery would have.
+  if (pay.measurement_source === "none" && await publishLinkedReportMeasurements(orgId, projectId)) {
+    measured = await effectiveProjectMeasurements(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId);
+    pay = await projectPayContext(orgId, projectId, {});
+  }
   if (pay.measurement_source === "none") return { status: "unmeasured" };
   const gutters = measured.status === "ready" ? await reportGutters(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId, String(measured.datasetId || "")) : false;
   const driver = workOrderDocumentId({ project_id: projectId });
