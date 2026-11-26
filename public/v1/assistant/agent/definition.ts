@@ -5,6 +5,7 @@ import { formsTools, formsInstructions, formConversationContext } from '../../fo
 import { flowsTools, flowsInstructions, flowConversationContext } from '../../flows/assistant.js';
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext } from '../../materials/calculations-assistant.js';
+import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { projectConversationContext } from '../project-context.js';
 import { channelConversationContext } from '../channel-context.js';
@@ -166,6 +167,7 @@ const TOOLS: AgentTool[] = [
   ...flowsTools,
   ...crmTools,
   ...materialCalculationsTools,
+  ...scopeVariantsTools,
   {
     name:'open_scheduling_widget',
     description:'Open the shared appointment booking calendar so the user can choose a project, available day and time, and confirm a new appointment.',
@@ -748,6 +750,7 @@ ${flowsInstructions}
 ${run.scratch.flowContext || ''}
 ${run.scratch.materialsSettingsContext || ''}
 ${materialCalculationsInstructions}
+${scopeVariantsInstructions}
 ${run.scratch.materialCalculationsContext || ''}
 ${crmInstructions}
 ${run.scratch.crmContext || ''}

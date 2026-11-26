@@ -19,6 +19,7 @@ import {
   describeMeasurementDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, readMeasurementDefaults, saveMeasurementDefaults,
   type MeasurementDefaults, type MeasurementDefaultsRule
 } from "./measurement-defaults.js";
+import { calculationsLaunchContext, ensureLaunchedCalculationsConversation, isCalculationsSubject, parseCalculationsLaunch } from "./scope-variants-assistant.js";
 
 export const MATERIAL_CALCULATIONS_SUBJECT = "material-calculations";
 const PERMISSION = "manage_company_settings";
@@ -165,7 +166,7 @@ export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthCo
 }
 
 export async function materialCalculationsConversationContext(ctx: PlatformAuthContext | null, subject: string) {
-  if (subject !== MATERIAL_CALCULATIONS_SUBJECT) return "";
+  if (!isCalculationsSubject(subject)) return "";
   if (!ctx) throw forbidden("material_calculations_user", "Sign in to work on material calculations.");
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
   return `## Material calculations editor
@@ -173,13 +174,17 @@ You are the right side of the material calculations editor, in the user's privat
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
 - Conditions ("on roofs under 10/12", "when there are valleys") are cases on the line; "3 bundles a square over 10/12" may also mean counting only the squares over 10/12 (terms with a pitch range). If you cannot tell which, ask.
-- A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.`;
+- A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.
+- The left side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
+${await calculationsLaunchContext(ctx, subject)}`;
 }
 
 export function registerMaterialCalculationsAssistantApi(app: FastifyInstance) {
   app.post("/organizations/:orgId/calculations/conversation", async (request) => {
     const { orgId } = request.params as { orgId: string };
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true });
-    return { ok: true, thread: await ensureMaterialCalculationsConversation(ctx) };
+    // `launch` (GP-298): the lists, tab and groups to open on, and a topic with its own conversation and starting context.
+    const launch = parseCalculationsLaunch((request.body as { launch?: unknown } | null)?.launch);
+    return { ok: true, thread: await ensureLaunchedCalculationsConversation(ctx, launch, ensureMaterialCalculationsConversation, MATERIAL_CALCULATIONS_OPENING), launch };
   });
 }
