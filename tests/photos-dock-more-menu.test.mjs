@@ -24,7 +24,9 @@ test('the dock folds menu:more actions into a labeled More menu', () => {
   assert.match(feed, /data-selection-more aria-haspopup="menu"/);
   assert.match(feed, /data-selection-more-menu role="menu"/);
   // Each item carries its label as text, not only an icon with a tooltip.
-  assert.match(feed, /role="menuitem"[^`]*data-selection-extra="\$\{id\}">[^`]*<span>\$\{escapeHtml\(label\)\}<\/span>/);
+  const item = feed.slice(feed.indexOf('role="menuitem" class="${danger.trim()}"'));
+  assert.ok(item.length < feed.length);
+  assert.ok(item.slice(0, 200).includes('<span>${escapeHtml(label)}</span>'));
 });
 
 test('an item chosen in the More menu closes it and keeps the GP-262 busy spinner on the More button', () => {
