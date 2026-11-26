@@ -195,6 +195,7 @@ test("a line can depend on the roof (GP-296): cases on its pitch or measurements
   assert.equal(described.formula[1]!.expression, "⌈ Squares over 2/12 up to 10/12 × (1 + roof waste) × 3 ⌉ bundles");
   assert.match(d.describeMeasurementRule(rule("valley_metal")).summary, /When the roof has no valleys: not bought\./);
   assert.match(d.describeMeasurementRule(d.industryMeasurementDefaults().materials.rules.find((entry) => entry.key === "pipe_boots")!).summary, /^3 on every roof\.$/);
+  assert.equal(d.describeMeasurementRule({ ...rule("paint"), fixed: 2, package: { unit: "tube", coverage: 1 } }).summary, "2 tubes on every roof.");
 
   const generate = async (id: string, measurements: object) => {
     await s.upsertDocument(ORG, "projects", { id, data: { title: id } });

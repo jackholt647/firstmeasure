@@ -375,7 +375,6 @@
     if (!assistantOn) agentOff(t('calc_editor_agent_off', 'The assistant is off for your company. Turn it on in Settings to change these by asking; switch lines on or off here meanwhile.'));
     else if (typeof root.PlatformAssistant?.mountSurface === 'function') {
       try {
-        let pending = false;
         state.assistant = root.PlatformAssistant.mountSurface(host, {
           orgId,
           welcome:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'),
@@ -392,8 +391,9 @@
             const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ ...(Object.keys(launch).length ? { launch } : {}) } });
             return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
           },
-          // While the agent works, each of its saves is read as it lands; once it is done, once more.
-          onState:({ pending:now }) => { if (now && !pending) startPolling(); if (!now && pending) { stopPolling(); void refresh(); } pending = !!now; }
+          // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
+          // turn is sent and when it ends; onState only when the composer redraws.)
+          onTurn:(phase) => { if (phase === 'sent') startPolling(); else { stopPolling(); void refresh(); } }
         });
         // A boot that fails (no assistant for this person) leaves the pane empty: say why.
         Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
