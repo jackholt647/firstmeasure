@@ -85,7 +85,9 @@ by hand until the website sends it (a tracking token later).
 - **Presets** are config library entries of kind `signup_suite_preset`
   (`config-library/kinds/signup_suite_preset.ts`), one layer each:
   `incoming` (sources and variables), `signup` (also the signup's variables,
-  the flags it set and the offered apps) and `configured` (also guided
+  the flags it set, the offered apps and other settings it left, by dot path
+  into the organization's global data, such as `app_placements` and
+  `app_groups`, never flags, offers or money) and `configured` (also guided
   setups finished with their selections, synthetic data from
   `development/synthetic-data.ts`, and published setup actions). `based_on`
   names an earlier preset to start from, so a variant is only its
