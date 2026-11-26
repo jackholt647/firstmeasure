@@ -46,6 +46,16 @@ async function emit(orgId: string, projectId: string, project: JsonObject, type:
   });
 }
 
+async function publishLinkedReportDataset(reportId: string, projectId: string) {
+  try {
+    const { readManifest } = await import("./storage.js");
+    const { publishCompletedFirstMeasureDataset } = await import("../platform/publication/firstmeasure-datasets.js");
+    await publishCompletedFirstMeasureDataset(await readManifest(reportId), projectId);
+  } catch (error) {
+    console.warn("Publishing a linked report's measurements failed", projectId, error instanceof Error ? error.message : error);
+  }
+}
+
 /** A completed report's top-down image becomes a photo in each linked project's library (projects/satellite-media.ts). */
 async function saveReportSatellite(orgId: string, projectIds: string[]) {
   const { saveSatelliteMediaForReport } = await import("../projects/satellite-media.js");
@@ -64,6 +74,9 @@ export async function publishProjectReportLink(orgId: string, projectId: string,
     const status = clean(report.status || obj(report.raw).status).toLowerCase();
     await emit(orgId, projectId, after, "measurement.report.ordered", reportId, { report_status: status }, actorUserId);
     if (status !== "completed" || !await linkedReportDelivered(reportId, report)) return;
+    // Delivery published the report's measurements to the projects that linked it then; this one links it only now
+    // (an instant report), so its measurements are published here, before anything listening to the event reads them.
+    await publishLinkedReportDataset(reportId, projectId);
     await emit(orgId, projectId, after, "measurement.report.completed", reportId, {}, actorUserId);
     await saveReportSatellite(orgId, [projectId]);
   } catch (error) {

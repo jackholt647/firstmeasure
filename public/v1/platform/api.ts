@@ -4638,7 +4638,9 @@ export async function upsertProjectDocumentPreservingEvents(
   let before: JsonObject = {};
   const reportEvents = async (document: JsonObject) => {
     await (await import("../firstmeasure/project-events.js")).publishProjectReportLink(orgId, cleanText(document.id), before, asObject(document.data));
-    return document;
+    // Linking a delivered report can select its measurements on the project (GP-294): answer with the project as it is now.
+    const latest = await readDocument(orgId, "projects", cleanText(document.id)).catch(() => null);
+    return latest && Number(latest.revision) !== Number(document.revision) ? latest as unknown as JsonObject : document;
   };
   if (!id) {
     const made = await createWithScope(input);

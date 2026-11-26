@@ -170,3 +170,32 @@ test("scope-of-work variants (GP-298): no answers make the default lists, a shak
   await m.ensureMeasurementOperations(ORG, "variants", { trigger: "regenerate", answers: { roof_type: "thatch" }, auth: owner });
   assert.ok((await materials()).has("shingles"));
 });
+
+// GP-294 (Jack, instant dev report): a report already delivered when the project links it never had its measurements
+// published to that project, so the work order was never made. Linking now publishes them before the event, and the
+// generator publishes them itself for a project linked before that.
+test("a project linking an already delivered report gets its measurements and its work order", async () => {
+  await setup();
+  const s = await import("../platform/storage.js"), fm = await import("../firstmeasure/storage.js"), m = await import("../operations/measurement-operations.js");
+  const { systemPublicationContext } = await import("../platform/publication/context.js"), { effectiveProjectMeasurements } = await import("../platform/publication/firstmeasure-datasets.js");
+  const events = await import("../firstmeasure/project-events.js");
+  const xml = `<FACE id="roof"><POLYGON size="3000" pitch="6"/></FACE>`;
+  const measured = (id: string) => effectiveProjectMeasurements(systemPublicationContext({ kind: "module", organizationId: ORG, projectId: id, operations: ["datasets.value"] }), id);
+  for (const [report, project] of [["report_instant", "linked_now"], ["report_instant_old", "linked_before"]] as const) {
+    await fm.createProject({ id: report, address: "5 Quick Street", organization_ref: { id: ORG } });
+    await fm.saveStoredXml(report, xml);
+    await fm.patchManifest(report, { status: "completed" });
+  }
+  // Linked through a project write: the measurements are the project's before anything hears the report arrived.
+  const after = { title: "linked_now", measurement_project: { id: "report_instant", status: "completed" } };
+  await s.upsertDocument(ORG, "projects", { id: "linked_now", data: after });
+  await events.publishProjectReportLink(ORG, "linked_now", {}, after);
+  assert.equal((await measured("linked_now")).status, "ready");
+  // Linked before that fix: the generator publishes the report's measurements itself.
+  await s.upsertDocument(ORG, "projects", { id: "linked_before", data: { title: "linked_before", measurement_project: { id: "report_instant_old" } } });
+  assert.equal((await measured("linked_before")).status, "missing");
+  const result = await m.ensureMeasurementOperations(ORG, "linked_before", { trigger: "open", auth: owner });
+  assert.equal(result.status, "generated");
+  assert.ok(result.work_order_document_id && result.labor_list_id, JSON.stringify(result));
+  assert.equal((await measured("linked_before")).status, "ready");
+});
