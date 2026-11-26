@@ -488,6 +488,8 @@ const OP_WORDS: Record<string, string> = { "<": "under", "<=": "at most", ">": "
 const UNIT_NAMES: Record<string, [string, string]> = { sq: ["square", "squares"], lf: ["ft", "ft"], "sq ft": ["sq ft", "sq ft"], ea: ["each", "each"] };
 const number = (value: number) => String(Math.round(value * 100) / 100);
 const lowerFirst = (value: string) => value.replace(/^([A-Z])(?=[a-z])/, (letter) => letter.toLowerCase());
+const PACKAGE_WORDS: Record<string, string> = { pc: "piece", pcs: "piece", ea: "piece", rl: "roll", bdl: "bundle", bx: "box" };
+const packageWord = (unit: string) => PACKAGE_WORDS[unit.toLowerCase()] || unit;
 const plural = (unit: string, count: number) => count === 1 || /s$/.test(unit) ? unit : /(ch|sh|x)$/.test(unit) ? `${unit}es` : `${unit}s`;
 function measurementName(id: string, pitch?: Term["pitch"]) {
   const label = definitions().get(id)?.label || id;
@@ -521,7 +523,7 @@ function quantityWords(rule: Rule) {
 }
 function packageWords(rule: Rule) {
   if (!rule.package) return "";
-  const unit = ruleLineUnit(rule), names = UNIT_NAMES[unit] || [unit, unit], coverage = rule.package.coverage, pack = rule.package.unit;
+  const unit = ruleLineUnit(rule), names = UNIT_NAMES[unit] || [unit, unit], coverage = rule.package.coverage, pack = packageWord(rule.package.unit);
   const per = 1 / coverage;
   if (coverage < 1 && Math.abs(per - Math.round(per)) < 0.02) return `${Math.round(per)} ${plural(pack, Math.round(per))} a ${names[0]}`;
   if (unit === "ea") return `in ${plural(pack, 2)} of ${number(coverage)}`;
@@ -536,8 +538,8 @@ function formula(rule: Rule) {
   const unit = ruleLineUnit(rule);
   if (!rule.package) return `${expression} ${UNIT_NAMES[unit]?.[1] || unit}`;
   const per = 1 / rule.package.coverage;
-  const scaled = rule.package.coverage < 1 && Math.abs(per - Math.round(per)) < 0.02 ? `${expression} × ${Math.round(per)}` : `${expression} ÷ ${number(rule.package.coverage)}`;
-  return `⌈ ${scaled} ⌉ ${plural(rule.package.unit, 2)}`;
+  const scaled = rule.package.coverage === 1 ? expression : rule.package.coverage < 1 && Math.abs(per - Math.round(per)) < 0.02 ? `${expression} × ${Math.round(per)}` : `${expression} ÷ ${number(rule.package.coverage)}`;
+  return `⌈ ${scaled} ⌉ ${plural(packageWord(rule.package.unit), 2)}`;
 }
 type Described = { key: string; label: string; group: string; enabled: boolean; product: string; summary: string; formula: { when: string; expression: string }[]; cases: { when: string; summary: string; product: string }[] };
 /** One rule in plain English: a summary, how each case changes it, and the formula as math, one line per case. */
@@ -554,7 +556,10 @@ export function describeMeasurementRule(rule: Rule, productName: (rule: Rule) =>
   const gate = rule.only_with === "gutters" ? " Only when the report measured gutters." : "";
   const summary = `${line(rule)}.${cases.map((entry) => ` When ${entry.when}: ${entry.summary}.`).join("")}${cases.length ? " Otherwise as above." : ""}${gate}`.replace(/^\./, "Nothing.").replace(/^./, (letter) => letter.toUpperCase());
   const math = [
-    ...(rule.cases || []).map((option) => ({ when: `if ${option.when.map(conditionMath).join(" and ")}`, expression: option.skip ? "nothing" : formula(ruleCase(rule, option)) })),
+    ...(rule.cases || []).map((option) => {
+      const entry = ruleCase(rule, option), named = option.product_id !== undefined || option.product_type !== undefined || option.label !== undefined ? productName(entry) || entry.label : "";
+      return { when: `if ${option.when.map(conditionMath).join(" and ")}`, expression: option.skip ? "nothing" : `${formula(entry)}${named ? ` of ${named}` : ""}` };
+    }),
     { when: rule.cases?.length ? "otherwise" : "", expression: formula(rule) }
   ];
   const described: Described = { key: rule.key, label: rule.label, group: rule.group, enabled: rule.enabled, product: productName(rule), summary, formula: math, cases };

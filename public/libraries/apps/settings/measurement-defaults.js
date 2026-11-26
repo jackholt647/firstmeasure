@@ -213,7 +213,10 @@
       const parts = (rule.terms || []).map((term, index) => `${term.factor < 0 ? '− ' : index ? '+ ' : ''}${Math.abs(term.factor) !== 1 ? `${round(Math.abs(term.factor), 2)} × ` : ''}${measurement(term.measurement)?.label || term.measurement}`);
       const waste = rule.waste === 'roof' ? t('md_waste_roof_short', 'roof waste') : num(rule.waste) ? `${round(rule.waste, 2)}% waste` : '';
       const pack = rule.package ? t('md_bought_by', 'bought by the {unit} of {coverage} {lineUnit}', { unit:rule.package.unit, coverage:round(rule.package.coverage, 3), lineUnit:unitOf(rule) }) : '';
-      return [parts.join(' '), waste ? `+ ${waste}` : '', pack ? `· ${pack}` : ''].filter(Boolean).join(' ');
+      // A count bought on every roof, and conditions, are written in the calculations editor (GP-296).
+      const fixed = num(rule.fixed) ? t('md_fixed_count', '{count} on every roof', { count:round(rule.fixed, 2) }) : '';
+      const cases = Array.isArray(rule.cases) && rule.cases.length ? t('md_has_cases', '· changes with the roof ({count})', { count:rule.cases.length }) : '';
+      return [parts.join(' '), fixed ? `${parts.length ? '+ ' : ''}${fixed}` : '', waste ? `+ ${waste}` : '', pack ? `· ${pack}` : '', cases].filter(Boolean).join(' ');
     }
     function productFor(rule){ return (rule.product_id && state.products.find((item) => item.id === rule.product_id)) || null; }
     function productOptions(){
@@ -274,12 +277,13 @@
             ${titled ? `<h3>${esc(t('md_title', 'Default materials and labor'))}</h3>` : ''}
             ${info(t('md_intro', 'When a project has a measurement report but no signed document, Generate materials in the Project tab uses these to build its materials, and the work the job includes when default labor is on. A signed document’s scope always replaces them.'))}
             <span class="md-status ${state.statusKind}" data-md-status role="status">${esc(status)}</span>
+            ${root.FirstMateCalculationsEditor || calculationsEditorUrl ? `<button type="button" class="md-btn" data-md-calculations data-fm-tooltip="${esc(t('md_calculations_editor_tip', 'Change the material calculations with the agent, full screen'))}"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('md_calculations_editor', 'Open calculations editor'))}</button>` : ''}
             <button type="button" class="md-btn ghost" data-md-reset data-fm-tooltip="${esc(t('md_reset_tip', 'Replace every rule and switch here with the industry defaults'))}"><i class="fas fa-rotate-left" aria-hidden="true"></i>${esc(t('md_reset_short', 'Reset to defaults'))}</button>
           </div>
           <section class="md-card ${s.materials.enabled ? '' : 'md-off'}" data-md-section="materials">
             <div class="md-card-head">
               <h4>${esc(t('md_materials', 'Default materials'))}</h4>
-              ${info(`${t('md_materials_sub', 'Each line adds roof measurements together, adds waste, and is ordered in whole packages.')} ${t('md_materials_note', 'Pipe boots, vents and other penetrations are not in a measurement report, so they are not generated. A line with nothing measured (a roof with no valleys) is left out.')}`)}
+              ${info(`${t('md_materials_sub', 'Each line adds roof measurements together, adds waste, and is ordered in whole packages.')} ${t('md_materials_note_counts', 'Pipe boots, vents and other penetrations are not in a measurement report: a line can buy a usual count on every roof. A line with nothing measured (a roof with no valleys) is left out.')}`)}
               <span class="md-spacer"></span>
               <button type="button" class="md-waste-pill" data-md-waste-toggle aria-expanded="${state.wasteOpen}" data-fm-tooltip="${esc(t('md_waste_note', 'Roof waste grows with how cut up the roof is and how steep it is: a plain gable gets the base, a hip roof with valleys a few points more. Steep squares add their share of the steep allowance. Rounded to the half percent.'))}"><i class="fas fa-scissors" aria-hidden="true"></i>${esc(t('md_waste_pill', 'Roof waste {range}', { range:wasteRange }))}<i class="fas fa-chevron-${state.wasteOpen ? 'up' : 'down'}" aria-hidden="true"></i></button>
               <input type="checkbox" class="md-switch" data-md-switch="materials" ${s.materials.enabled ? 'checked' : ''} aria-label="${esc(t('md_materials', 'Default materials'))}" data-fm-tooltip="${esc(s.materials.enabled ? t('md_on', 'On') : t('md_off', 'Off'))}">
@@ -397,6 +401,7 @@
         return;
       }
       if (target.closest('[data-md-reset]')) { state.settings = clone(state.industry); state.open.clear(); changed(); }
+      if (target.closest('[data-md-calculations]')) openCalculationsEditor({ orgId:orgId(), onClose:() => { if (!destroyed) load(); } });
     });
 
     async function save(){
@@ -426,5 +431,16 @@
     return { reload(){ if (!state.saving && !saveTimer) return load(); return Promise.resolve(); }, destroy(){ destroyed = true; clearTimeout(saveTimer); closePop(); } };
   }
 
-  root.FirstMateMeasurementDefaults = { mount };
+  // The full-screen calculations editor (materials/calculations-editor.js, GP-296), loaded the first time it is opened.
+  const calculationsEditorUrl = (() => { try { return new URL('../materials/calculations-editor.js?v=20261126-gp296', document.currentScript?.src || location.href).href; } catch (_) { return ''; } })();
+  function openCalculationsEditor(options){
+    const editor = root.FirstMateCalculationsEditor;
+    if (editor) return editor.openAnywhere(options);
+    const script = document.createElement('script');
+    script.src = calculationsEditorUrl;
+    script.onload = () => root.FirstMateCalculationsEditor?.openAnywhere(options);
+    document.head.appendChild(script);
+  }
+
+  root.FirstMateMeasurementDefaults = { mount, openCalculationsEditor };
 })(window);

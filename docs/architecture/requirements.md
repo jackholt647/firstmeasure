@@ -106,7 +106,19 @@ What a project requires is `requiredWork(sets, context)` over its artifacts.
   (`materials/calculus.ts` `lineCost`; an order is priced per package). A
   package's coverage is in the rule's own unit, so the price book setup copies a
   product's coverage onto a rule only when its research rule measures the same
-  unit. The calculation only interprets what it is
+  unit. A rule may also buy a count on every roof (`fixed`: pipe boots), count
+  only the squares over or up to a pitch (a term on `roof.squares_at_pitch`
+  with `pitch`), and have `cases`: the first whose conditions (a measured amount,
+  or the roof's main or steepest pitch) all hold replaces the line's product,
+  amount, waste or package, or leaves it out. A report with only pitch bands
+  decides a pitch condition by its band when the band decides it, and otherwise
+  the case is not used and the line says so (GP-296). Lines carry a category
+  (`group`: Shingles, Dry-in, ...). The material calculations editor
+  (`libraries/apps/materials/calculations-editor.js`, opened from Settings and
+  the Materials column) shows them in plain English
+  (`describeMeasurementRule`) beside the assistant, which edits them with its
+  `material_calculations_*` tools ([global assistant](global-assistant.md#material-calculations)).
+  The calculation only interprets what it is
   given: the rules, and the measured amounts read on the server (the selected
   dataset, else the Project tab's `legacy_measurements`). Work is named without
   amounts, so the scope set sizes it; an optional item is named only where the
