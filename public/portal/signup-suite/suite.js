@@ -386,13 +386,12 @@
             head.appendChild(icon(info.icon));
             head.appendChild(el('span', 'ss-entry-title', info.title));
             card.appendChild(head);
-            card.appendChild(el('div', 'ss-entry-blurb', info.blurb));
+            // Titles only; what each launch does is the tooltip (GP-280: the column was too much text).
             const count = presets().filter((preset) => preset.data && preset.data.layer === info.needs).length;
-            card.appendChild(el('div', 'ss-entry-meta', `From ${info.needs === 'incoming' ? 'an' : 'a'} ${PRESET_LABEL[info.needs].toLowerCase()} preset, e.g. “${info.example}” · ${count} saved`));
+            card.title = `${info.blurb}\nFrom ${info.needs === 'incoming' ? 'an' : 'a'} ${PRESET_LABEL[info.needs].toLowerCase()} preset, e.g. “${info.example}” · ${count} saved`;
             card.addEventListener('click', () => go(`#launch/${layer}`));
             side.appendChild(card);
         }
-        side.appendChild(el('p', 'ss-side-note', 'Launching signs this browser in as the new organization\'s owner. The Suite stays open to you through the admin login.'));
     }
 
     function defaultPreset(layer) {
@@ -518,7 +517,7 @@
         row.appendChild(title);
         const actions = el('div', 'ss-head-actions');
         const launchBtn = button(`Launch ${info.title.toLowerCase()}`, 'sbx-btn-primary ss-launch-btn', () => guarded(() => launchNow(layer, launchBtn)), 'fa-rocket');
-        launchBtn.title = 'Opens the new organization in a new tab, signed in as its owner. This tab stays as it is.';
+        launchBtn.title = 'Opens in a new tab';
         actions.appendChild(launchBtn);
         row.appendChild(actions);
         head.appendChild(row);
@@ -580,7 +579,6 @@
         const planBody = el('div', 'ss-plan-body');
         planBody.id = 'ss-plan-body';
         planCard.body.appendChild(planBody);
-        planCard.body.appendChild(el('div', 'ss-hint', 'Launch (top right) opens the new organization in a new tab, signed in as its owner; this tab stays where it is.'));
         aside.appendChild(planCard.root);
         renderPlan(layer);
         if (!state.plans[layer]) schedulePlan(layer, 0);
