@@ -312,7 +312,11 @@
 
     // ---- The assistant: the person's private material-calculations conversation.
     const host = overlay.querySelector('[data-mce-agent]');
-    if (typeof root.PlatformAssistant?.mountSurface === 'function') {
+    const agentOff = (message) => { host.innerHTML = `<p class="mce-agent-off">${esc(message || t('calc_editor_agent_unavailable', 'The agent is unavailable.'))}</p>`; };
+    const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
+    const assistantOn = !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
+    if (!assistantOn) agentOff(t('calc_editor_agent_off', 'The assistant is off for your company. Turn it on in Settings to change these by asking; switch lines on or off here meanwhile.'));
+    else if (typeof root.PlatformAssistant?.mountSurface === 'function') {
       try {
         let pending = false;
         state.assistant = root.PlatformAssistant.mountSurface(host, {
@@ -327,9 +331,10 @@
           // While the agent works, each of its saves is read as it lands; once it is done, once more.
           onState:({ pending:now }) => { if (now && !pending) startPolling(); if (!now && pending) { stopPolling(); void refresh(); } pending = !!now; }
         });
-        state.assistant?.ready?.catch?.((error) => { host.innerHTML = `<p class="mce-agent-off">${esc(error?.message || t('calc_editor_agent_unavailable', 'The agent is unavailable.'))}</p>`; });
-      } catch (error) { host.innerHTML = `<p class="mce-agent-off">${esc(error?.message || t('calc_editor_agent_unavailable', 'The agent is unavailable.'))}</p>`; }
-    } else host.innerHTML = `<p class="mce-agent-off">${esc(t('calc_editor_agent_unavailable', 'The agent is unavailable.'))}</p>`;
+        // A boot that fails (no assistant for this person) leaves the pane empty: say why.
+        Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
+      } catch (error) { agentOff(error?.message); }
+    } else agentOff();
 
     load().then((data) => { if (data) { accept(data); draw(); } }).catch((error) => { artifact.innerHTML = `<div class="mce-state">${esc(error?.status === 403 ? t('calc_editor_forbidden', 'Changing material calculations needs permission to manage company settings.') : (error?.message || t('calc_editor_load_failed', 'Could not load your calculations.')))}</div>`; });
 

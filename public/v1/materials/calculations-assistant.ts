@@ -83,7 +83,9 @@ function tool(name: string, description: string, properties: JsonObject, require
 export const materialCalculationsTools: AgentTool[] = [
   tool("material_calculations_read", "The organization's default material calculations: every line by category with its rule and its plain-English summary, the roof waste, the measurements a line can read and the line format. Read before changing anything: the user may have edited them by hand.", {}, [], "read", async (run) => {
     const ctx = auth(run);
-    const { settings, revision, stored } = await readMeasurementDefaults(ctx.orgId);
+    const read = await readMeasurementDefaults(ctx.orgId), { revision, stored } = read;
+    // As JSON: the industry defaults an organization has never saved carry undefined parts (no package), which a tool result cannot.
+    const settings = JSON.parse(JSON.stringify(read.settings)) as MeasurementDefaults;
     const plain = await described(ctx.orgId, settings);
     const categories: { category: string; lines: JsonObject[] }[] = [];
     for (const rule of settings.materials.rules) {
