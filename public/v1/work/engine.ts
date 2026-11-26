@@ -243,6 +243,15 @@ async function executeEvent(event: JsonObject) {
     await handleFeedbackDeliveryEvent(event);
     await assertEventLease(event);
   }
+  // A delivered measurement report brings the project's default work order and its lists (GP-294). Runs under the
+  // durable claim like feedback; a failure is logged and never stops the rules and scopes listening to the event.
+  if (cleanText(event.type) === "measurement.report.completed" && cleanText(event.project_id)) {
+    try {
+      const { ensureMeasurementOperations } = await import("../operations/measurement-operations.js");
+      await ensureMeasurementOperations(cleanText(event.organization_id), cleanText(event.project_id), { trigger: "report" });
+    } catch (error) { console.warn("Measurement work order on report delivery failed", cleanText(event.project_id), error instanceof Error ? error.message : error); }
+    await assertEventLease(event);
+  }
   registerBuiltinWorkAutomations();
   registerBuiltinContextProviders();
   const orgId = cleanText(event.organization_id);

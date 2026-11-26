@@ -183,7 +183,7 @@ function normalizeOrderSources(value: unknown) {
   })).filter((source) => source.id);
 }
 
-function systemMaterialContext(orgId: string, branchId = "default"): PlatformAuthContext {
+export function systemMaterialContext(orgId: string, branchId = "default"): PlatformAuthContext {
   return {
     sessionId: "system",
     session: {},

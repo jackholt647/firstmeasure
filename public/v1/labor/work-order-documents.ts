@@ -19,6 +19,8 @@ import { laborLinesOf } from "./commitments.js";
 
 export const WORK_ORDER_TEMPLATE_ID = "tpl_work_order_default";
 const SOURCE_SYSTEM = "labor_work_order";
+/** What the measurement work order records about the lists it drives (operations/measurement-operations.ts). */
+const DRIVER_KEYS = ["measurement_operations", "drives", "measurement_fingerprint"];
 
 const text = (value: unknown) => String(value ?? "").trim();
 const obj = (value: unknown): JsonObject => (value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {});
@@ -46,12 +48,17 @@ async function sourceLists(orgId: string, projectId: string, listId?: string) {
 const assigneeName = (list: JsonObject) => text(obj(obj(list.assignment).work_resource_ref).name);
 const listTitle = (list: JsonObject) => text(list.title) || (kind(list) === "equipment" ? "Equipment" : "Work order");
 
-/** What the document says, worked out from the lists as they stand. Pay is the list's own line totals. */
+/**
+ * What the document says, worked out from the lists as they stand. Pay is the list's own line totals. Where the
+ * organization has list prices off (`materials.prices`, GP-294) it is the work alone: no rate, amount or total.
+ */
 export async function workOrderParams(orgId: string, lists: JsonObject[], scope: "list" | "project") {
   const several = lists.length > 1;
+  const prices = await isCapabilityEnabled(orgId, "materials.prices").catch(() => false);
   const columns = [
     ...(several ? [{ key: "list", label: "Work order" }] : []),
-    { key: "name", label: "Work" }, { key: "quantity", label: "Qty" }, { key: "unit", label: "Unit" }, { key: "rate", label: "Rate" }, { key: "amount", label: "Amount" }
+    { key: "name", label: "Work" }, { key: "quantity", label: "Qty" }, { key: "unit", label: "Unit" },
+    ...(prices ? [{ key: "rate", label: "Rate" }, { key: "amount", label: "Amount" }] : [])
   ];
   const rows: JsonObject[] = [];
   let totalCents = 0;
@@ -78,9 +85,10 @@ export async function workOrderParams(orgId: string, lists: JsonObject[], scope:
     work_order_title: scope === "list" ? listTitle(lists[0] || {}) : "Work order",
     assignee_name: assignees.join(", ") || "Unassigned",
     scheduled_date: starts[0] || "",
-    columns, rows,
-    total_label: money(totalCents),
-    total_cents: totalCents
+    columns, rows: prices ? rows : rows.map(({ rate: _rate, amount: _amount, ...row }) => row),
+    // The template shows "Total pay" only beside a total (`not_empty(params.total_label)`).
+    total_label: prices ? money(totalCents) : "",
+    total_cents: prices ? totalCents : null
   };
 }
 
@@ -117,7 +125,7 @@ export async function listWorkOrderDocuments(orgId: string, projectId: string) {
  * Writes the work order document for one labor list (`list_id`) or for the whole project, or brings the existing one
  * up to date. Returns the same shape as a listing entry.
  */
-export async function generateWorkOrderDocument(orgId: string, projectId: string, input: { list_id?: string }, ctx: PlatformAuthContext) {
+export async function generateWorkOrderDocument(orgId: string, projectId: string, input: { list_id?: string }, ctx: PlatformAuthContext, options: { metadata?: JsonObject } = {}) {
   const listId = text(input.list_id), lists = await sourceLists(orgId, projectId, listId || undefined);
   if (!lists.length) throw badRequest("work_order_empty", "This project has no work order lists yet.");
   const scope = listId ? "list" : "project";
@@ -132,7 +140,10 @@ export async function generateWorkOrderDocument(orgId: string, projectId: string
     params,
     metadata: {
       source_system: SOURCE_SYSTEM, work_order_scope: scope, source_list_id: listId, source_project_id: projectId,
-      source_list_revisions: revisions(lists), generated_at: new Date().toISOString(), generated_by_user_id: text(ctx.userId)
+      source_list_revisions: revisions(lists), generated_at: new Date().toISOString(), generated_by_user_id: text(ctx.userId),
+      // A work order generated from measurements (GP-294) stays the driver of its lists when it is written again here.
+      ...Object.fromEntries(DRIVER_KEYS.filter((key) => existing && obj(existing.metadata)[key] !== undefined).map((key) => [key, obj(existing!.metadata)[key]])),
+      ...(options.metadata || {})
     }
   });
   return entry(document, lists);

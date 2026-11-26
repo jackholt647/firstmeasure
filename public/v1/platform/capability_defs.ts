@@ -1098,6 +1098,28 @@ const definitions: CapabilityDefinition[] = [
     label: "Resource Categories",
     description: "Edit the columns on every project's Materials tab (names, icons, colors and line item sources) from Materials settings."
   },
+  // GP-294: Operations lists are plain lists (what, how much) until these are turned on; all off by default.
+  {
+    key: "materials.prices",
+    kind: "feature",
+    parent: "platform.materials",
+    label: "List Prices",
+    description: "Prices and totals on Operations lists (materials, labor, equipment) and the projected total, from the price book."
+  },
+  {
+    key: "materials.labor_assignment",
+    kind: "feature",
+    parent: "platform.materials",
+    label: "Labor Assignment",
+    description: "Assign a project's labor items to the people, groups or companies who do them (and price them on their pay sheets)."
+  },
+  {
+    key: "materials.equipment_assignment",
+    kind: "feature",
+    parent: "platform.materials",
+    label: "Equipment Assignment",
+    description: "Assign a project's equipment requirements to actual pieces of equipment, instead of only showing what is needed."
+  },
   {
     key: "customer_portal.payments",
     kind: "feature",
