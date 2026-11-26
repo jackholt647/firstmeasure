@@ -17,6 +17,7 @@ const PORTAL_STUB = `
   const patch = (next) => { for (const [key, value] of Object.entries(next)) { if (value == null) delete window.__route[key]; else window.__route[key] = value; } };
   window.Portal = {
     cfg:{ orgId:'org_test' }, util:{ hasPerm:() => true }, ui:{ showToast(){} },
+    modules:{ contacts:{ open(contact, options){ window.__opened = { contact, options }; } } },
     appFlags:{ current:() => ({}), has:() => true, load:async () => {} },
     apps:{ registerPortalApp(app){ window.__contactsApp = app; }, unregisterPortalApp(){} },
     tabs:{ renderTabs(){}, activateTab(){} },
@@ -108,3 +109,29 @@ test('desktop: import stays an inline workspace with the tabs on top and no icon
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-284: the tab header ends with a primary-colour New contact button (icon only on a phone) that opens a blank contact.
+for (const [label, viewport, text] of [['phone', { width: 433, height: 870 }, ''], ['desktop', { width: 1280, height: 860 }, 'New contact']]) {
+  test(`${label}: New contact sits at the top right and opens a blank contact`, async () => {
+    const browser = await chromium.launch({ executablePath: CHROME });
+    try {
+      const { page, errors } = await openContacts(browser, viewport);
+      const button = await page.evaluate(() => {
+        const button = document.querySelector('[data-ct-new-contact]'), box = button.getBoundingClientRect();
+        const tools = document.querySelector('.ct-tools'), last = [...tools.children].filter(child => getComputedStyle(child).display !== 'none').pop();
+        const probe = document.createElement('i'); probe.style.color = 'var(--primary,#d93025)'; document.body.append(probe);
+        const primary = getComputedStyle(probe).color; probe.remove();
+        return { last: last === button, right: box.right, text: button.innerText.trim(), label: button.getAttribute('aria-label'), primary: getComputedStyle(button).backgroundColor === primary, width: document.documentElement.scrollWidth };
+      });
+      assert.equal(button.last, true, 'New contact is the last control in the header');
+      assert.ok(button.right <= viewport.width && button.right > viewport.width - 60, `it sits at the right edge (right ${button.right})`);
+      assert.equal(button.text, text);
+      assert.equal(button.label, 'New contact');
+      assert.equal(button.primary, true, 'it is filled with the primary colour');
+      assert.equal(button.width, viewport.width, 'the header does not widen the page');
+      await page.click('[data-ct-new-contact]');
+      assert.deepEqual(await page.evaluate(() => window.__opened), { contact: { contact_kind: 'human', tags: [] }, options: { projects: [], projectsComplete: true } });
+      assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+  });
+}

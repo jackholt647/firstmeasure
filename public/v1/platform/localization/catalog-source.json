@@ -1586,7 +1586,8 @@
       "message": "More types ({count})",
       "format": "icu"
     },
-    "contacts_type_filter_none_yet": "No contacts yet."
+    "contacts_type_filter_none_yet": "No contacts yet.",
+    "m_9ed0a85dcdfd8e": "New contact"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
