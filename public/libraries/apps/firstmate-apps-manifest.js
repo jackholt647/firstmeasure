@@ -44,7 +44,7 @@
     versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
     versionedBundle('photos/feed.js', '20261126-gp281-more'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261125-gp268-simple'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'),
     versionedBundle('../project-notes/project-notes.js', '20261125-gp268-simple'),
     versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
     versionedBundle('../project-trays/project-trays.js', '20261125-gp259-photo-edit')
@@ -135,7 +135,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261125-gp268-simple'), versionedBundle('photos/feed.js', '20261126-gp281-more')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'), versionedBundle('photos/feed.js', '20261126-gp281-more')]
     },
     {
       id: 'portal.receipts',
@@ -597,7 +597,7 @@
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261124-gp191-styles'),
         versionedBundle('photos/feed.js', '20261126-gp281-more'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261125-gp268-simple'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'),
     versionedBundle('../project-notes/project-notes.js', '20261125-gp268-simple'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')

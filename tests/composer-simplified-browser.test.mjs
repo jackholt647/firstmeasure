@@ -51,6 +51,15 @@ test('a phone composer keeps B, I, S and More on top and attach, dictate, record
     assert.ok(items[0].endsWith('Insert emoji') && items[1].endsWith('Mention a teammate'), items.join(' | '));
     for (const format of ['Bulleted list', 'Numbered list', 'Link', 'Clear formatting', 'Quote', 'Code block']) assert.ok(items.some((item) => item.endsWith(format)), format);
     assert.ok(!items.some((item) => /Bold|Italic|Strikethrough|Attach a file|Dictate|Record an audio/.test(item)));
+    // GP-282: the menu is two columns, as wide as the phone allows, and shows every item without scrolling.
+    const box = await page.$eval('.fm-ch-popover', (pop) => {
+      const rect = pop.getBoundingClientRect(), lefts = new Set([...pop.querySelectorAll('[role=menuitem]')].map((item) => Math.round(item.getBoundingClientRect().left)));
+      const clipped = [...pop.querySelectorAll('[role=menuitem]')].filter((item) => item.scrollWidth > item.clientWidth + 1).length;
+      return { left: rect.left, right: rect.right, width: rect.width, columns: lefts.size, scrolls: pop.scrollHeight > pop.clientHeight + 1, clipped };
+    });
+    assert.equal(box.columns, 2, JSON.stringify(box));
+    assert.ok(!box.scrolls && box.left >= 8 && box.right <= 433 - 8 && box.width >= 400, JSON.stringify(box));
+    assert.equal(box.clipped, 0, JSON.stringify(box));
     await page.click('.fm-ch-more-labelled [role=menuitem]:first-child');
     assert.equal(await page.evaluate(() => window.__emoji), 1, 'a menu item runs the control it stands for');
     assert.deepEqual(errors, []);
