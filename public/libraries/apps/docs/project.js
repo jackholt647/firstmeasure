@@ -773,6 +773,13 @@
       showToast((globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"), (globalThis.PlatformLanguage?.text("docs","m_ccbdf9fdec6e32","Save the project before creating a document.") ?? "Save the project before creating a document."), false);
       return;
     }
+    // A new project gets its id only here (ensureProject), so the tab drew without its folders: read them now, so
+    // the sheet offers Folder the first time too (GP-291).
+    if (foldersEnabled() && !foldersActive()) {
+      await loadFolders();
+      if (foldersActive() && !state.viewerOpen) renderIfChanged();
+    }
+    if (foldersActive()) options = { ...options, onCreateFolder:() => createFolder() };
     try { await ensureEngine(); } catch (error) { /* denied or unavailable */ }
     if (!state.engineApi) {
       showToast((globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"), (globalThis.PlatformLanguage?.text("docs","m_cb90160bd8fd49","Documents could not be opened. Try again.") ?? "Documents could not be opened. Try again."), false);
@@ -2123,11 +2130,10 @@
         showLabel:true,
         // On a phone this is the only New/Upload button: the New dialog
         // offers Upload beside Scan (the desktop keeps its own Upload).
-        // With folders on, Folder is in the same dialog, no menu first (GP-277).
+        // With folders on, Folder is in the same dialog, no menu first (GP-277); startNewDocument adds it.
         onClick:() => startNewDocument({
           onUploadFiles:() => input?.click(),
-          onAddFiles:(files) => addFiles(files),
-          ...(withFolders ? { onCreateFolder:() => createFolder() } : {})
+          onAddFiles:(files) => addFiles(files)
         })
       }] : (withFolders ? [{
         id:'new_folder',
