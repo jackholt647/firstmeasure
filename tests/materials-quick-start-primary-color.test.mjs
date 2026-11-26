@@ -1,4 +1,4 @@
-// The Materials quick start's primary button (Open proposal, Create proposal, Generate materials) is drawn in the
+// The Operations quick start's primary button (Generate materials, Add materials / labor items / equipment manually) is drawn in the
 // organization's primary color, not the Materials category color it sits in (GP-158: it showed the category red).
 import test from 'node:test';
 import assert from 'node:assert/strict';
