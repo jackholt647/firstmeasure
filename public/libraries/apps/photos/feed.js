@@ -2011,7 +2011,7 @@
       .pf-upload{height:38px;border:1px dashed #d0d5dd;border-radius:10px;background:#fff;color:#344054;padding:0 12px;font-size:12px;font-weight:900;cursor:pointer;display:flex;align-items:center;gap:8px}.pf-upload:hover{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.04)}
       .pf-selectionbar{position:sticky;top:52px;z-index:3;margin:0 0 12px;border:1px solid #e4e7ec;border-radius:14px;background:rgba(255,255,255,.96);backdrop-filter:blur(14px);padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
       .pf-selectionbar strong{font-size:13px}.pf-selection-actions{display:flex;align-items:center;gap:8px}.pf-action{height:34px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;padding:0 11px;font-size:12px;font-weight:900;cursor:pointer}.pf-action.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}.pf-action.danger{border-color:#fecdca;color:#b42318;background:#fff5f5}.pf-action.danger:hover{background:#fee4e2}.pf-download-wrap{position:relative}.pf-download-menu{position:absolute;right:0;top:40px;z-index:6;width:190px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 44px rgba(15,23,42,.16);padding:6px;display:none}.pf-download-menu.visible{display:block}.pf-download-menu button{width:100%;border:0;background:transparent;border-radius:9px;padding:10px;text-align:left;font-size:12px;font-weight:900;color:#344054;cursor:pointer}.pf-download-menu button:hover{background:#f2f4f7}
-      .pf-gallery-host{position:relative}.pf-seldock{position:absolute;left:50%;bottom:16px;z-index:25;display:flex;align-items:center;gap:6px;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px;border:1px solid #e4e7ec;border-radius:14px;background:rgba(255,255,255,.97);backdrop-filter:blur(14px);box-shadow:0 12px 32px rgba(16,24,40,.16),0 2px 6px rgba(16,24,40,.06);color:#101828;opacity:0;transform:translate(-50%,14px) scale(.98);pointer-events:none;transition:opacity .16s ease,transform .2s cubic-bezier(.2,.8,.2,1)}.pf-seldock.open{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}.pf-seldock-count{display:flex;align-items:center;gap:2px;white-space:nowrap}.pf-seldock-count strong{font-size:13px;font-weight:800;padding:0 6px 0 2px;font-variant-numeric:tabular-nums}.pf-seldock-link{height:30px;border:0;border-radius:8px;background:transparent;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-size:12px;font-weight:800;padding:0 8px;cursor:pointer;white-space:nowrap}.pf-seldock-link:hover{background:#f2f4f7}.pf-seldock-sep{width:1px;height:22px;background:#e4e7ec;flex:none;margin:0 2px}.pf-seldock-group{display:flex;align-items:center;gap:2px}.pf-seldock-icon{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#475467;display:inline-flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer;flex:none}.pf-seldock-icon:hover{background:#f2f4f7;color:#101828}.pf-seldock-icon.danger:hover{background:#fef3f2;color:#b42318}.pf-seldock-primary{height:34px;border:0;border-radius:9px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:12px;font-weight:800;padding:0 12px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}.pf-seldock-primary:hover{filter:brightness(.94)}.pf-seldock-primary.danger{background:#fef3f2;color:#b42318;box-shadow:inset 0 0 0 1px #fecdca}.pf-seldock-primary.danger:hover{filter:none;background:#fee4e2}.pf-seldock-caret{font-size:9px;opacity:.85}.pf-seldock .pf-download-menu{top:auto;bottom:44px;right:0}.pf-seldock button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}.pf-gallery-host.pf-has-seldock .pf-scroll{padding-bottom:84px}.pf-seldock-link i{display:none}.pf-seldock.compact{bottom:10px;gap:3px}.pf-seldock.compact .pf-seldock-primary span,.pf-seldock.compact .pf-seldock-link span{display:none}.pf-seldock.compact .pf-seldock-link i{display:inline}.pf-seldock.compact .pf-seldock-link{width:34px;height:34px;padding:0}.pf-seldock.compact .pf-seldock-primary{padding:0 10px}@media(prefers-reduced-motion:reduce){.pf-seldock{transition:none}}
+      .pf-gallery-host{position:relative}.pf-seldock{position:absolute;left:50%;bottom:16px;z-index:25;display:flex;align-items:center;gap:6px;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px;border:1px solid #e4e7ec;border-radius:14px;background:rgba(255,255,255,.97);backdrop-filter:blur(14px);box-shadow:0 12px 32px rgba(16,24,40,.16),0 2px 6px rgba(16,24,40,.06);color:#101828;opacity:0;transform:translate(-50%,14px) scale(.98);pointer-events:none;transition:opacity .16s ease,transform .2s cubic-bezier(.2,.8,.2,1)}.pf-seldock.open{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}.pf-seldock-count{display:flex;align-items:center;gap:2px;white-space:nowrap}.pf-seldock-count strong{font-size:13px;font-weight:800;padding:0 6px 0 2px;font-variant-numeric:tabular-nums}.pf-seldock-link{height:30px;border:0;border-radius:8px;background:transparent;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-size:12px;font-weight:800;padding:0 8px;cursor:pointer;white-space:nowrap}.pf-seldock-link:hover{background:#f2f4f7}.pf-seldock-sep{width:1px;height:22px;background:#e4e7ec;flex:none;margin:0 2px}.pf-seldock-group{display:flex;align-items:center;gap:2px}.pf-seldock-icon{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#475467;display:inline-flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer;flex:none}.pf-seldock-icon:hover{background:#f2f4f7;color:#101828}.pf-seldock-icon.danger:hover{background:#fef3f2;color:#b42318}.pf-seldock-primary{height:34px;border:0;border-radius:9px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:12px;font-weight:800;padding:0 12px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}.pf-seldock-primary:hover{filter:brightness(.94)}.pf-seldock-primary.danger{background:#fef3f2;color:#b42318;box-shadow:inset 0 0 0 1px #fecdca}.pf-seldock-primary.danger:hover{filter:none;background:#fee4e2}.pf-seldock-caret{font-size:9px;opacity:.85}.pf-seldock .pf-download-menu{top:auto;bottom:44px;right:0}.pf-seldock-more .pf-download-menu{width:auto;min-width:190px}.pf-seldock-more .pf-download-menu button{display:flex;align-items:center;gap:10px;white-space:nowrap}.pf-seldock-more .pf-download-menu button i{width:16px;text-align:center;color:#667085}.pf-seldock-more .pf-download-menu button.danger{color:#b42318}.pf-seldock button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}.pf-gallery-host.pf-has-seldock .pf-scroll{padding-bottom:84px}.pf-seldock-link i{display:none}.pf-seldock.compact{bottom:10px;gap:3px}.pf-seldock.compact .pf-seldock-primary span,.pf-seldock.compact .pf-seldock-link span{display:none}.pf-seldock.compact .pf-seldock-link i{display:inline}.pf-seldock.compact .pf-seldock-link{width:34px;height:34px;padding:0}.pf-seldock.compact .pf-seldock-primary{padding:0 10px}@media(prefers-reduced-motion:reduce){.pf-seldock{transition:none}}
       .pf-scroll{overflow:auto;flex:1;padding:0 2px 16px;min-height:0}.pf-day{margin-bottom:26px}.pf-wrap .pf-day-title{font-size:13px;font-weight:700;line-height:1.4;color:#344054;text-transform:none;letter-spacing:0;margin:0 0 16px}.pf-day-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}.pf-wrap .pf-day-heading .pf-day-title{margin:0}.pf-day-summary{font-size:12px;font-weight:400;color:#667085;display:flex;gap:14px;flex-wrap:wrap}
       .pf-group{background:#fff;border:1px solid #eaecf0;border-radius:8px;margin-bottom:14px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}
       .pf-group-head{padding:13px 14px;border-bottom:1px solid #f2f4f7;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.pf-group-head strong{font-size:14px}.pf-group-head span{display:block;color:#667085;font-size:12px;margin-top:3px}.pf-project-link{border:0;background:transparent;color:#101828;padding:0;font:inherit;font-size:14px;font-weight:1000;cursor:pointer;text-align:left}.pf-project-link:hover{color:var(--primary-readable,var(--primary,#d93025));text-decoration:underline}.pf-uploaders{font-size:12px;color:#475467;text-align:right;max-width:320px}.pf-user-link{border:0;background:transparent;color:#475467;padding:0;font:inherit;font-size:12px;font-weight:900;cursor:pointer}.pf-user-link:hover{color:var(--primary-readable,var(--primary,#d93025));text-decoration:underline}.pf-user-sep{color:#98a2b3}
@@ -5386,6 +5386,7 @@
       dragPreview: new Set(),
       suppressClickId: '',
       downloadMenuOpen: false,
+      moreMenuOpen: false,
       pointerUpBound: false,
       routeRestoreKey: '',
       tagMenuOpen: false,
@@ -5451,6 +5452,7 @@
       local.dragPreview.clear();
       local.dragLeftStartTile = false;
       local.downloadMenuOpen = false;
+      local.moreMenuOpen = false;
     };
     const dragRange = (endId) => {
       const ids = filtered().map((item) => item.id);
@@ -5505,18 +5507,28 @@
       // The host's own actions (the project tab's portal sharing) sit together as one group of icon buttons.
       // deleteEnabled:false (a contact's media, which has no trash) leaves Delete out.
       const hostActions = options.trashMode || !Array.isArray(options.selectionActions) ? [] : options.selectionActions.filter((action) => cleanText(action?.id));
-      const hostGroup = hostActions.length ? `<span class="pf-seldock-sep"></span><div class="pf-seldock-group" role="group">${hostActions.map((action) => {
-        const id = escapeHtml(cleanText(action.id));
+      // menu:'more' puts an action in the dock's More (⋯) menu with its label, instead of a bare icon (GP-281).
+      const moreActions = hostActions.filter((action) => action.menu === 'more');
+      const dockActions = hostActions.filter((action) => action.menu !== 'more');
+      const actionText = (action) => ({
+        id: escapeHtml(cleanText(action.id)),
         // A label or icon may be a function of the selected items (Pin to top / Unpin).
-        const label = cleanText((typeof action.label === 'function' ? action.label(selectedLocalItems()) : action.label) || action.id);
-        const icon = cleanText(typeof action.icon === 'function' ? action.icon(selectedLocalItems()) : action.icon);
-        const danger = cleanText(action.className).split(/\s+/).includes('danger') ? ' danger' : '';
+        label: cleanText((typeof action.label === 'function' ? action.label(selectedLocalItems()) : action.label) || action.id),
+        icon: cleanText(typeof action.icon === 'function' ? action.icon(selectedLocalItems()) : action.icon),
+        danger: cleanText(action.className).split(/\s+/).includes('danger') ? ' danger' : ''
+      });
+      const moreMenu = moreActions.length ? `<div class="pf-download-wrap pf-seldock-more"><button type="button" class="pf-seldock-icon" data-selection-more aria-haspopup="menu" aria-expanded="${local.moreMenuOpen ? 'true' : 'false'}" ${dockTip(T('pf_dock_more', 'More'))}><i class="fas fa-ellipsis"></i></button><div class="pf-download-menu${local.moreMenuOpen ? ' visible' : ''}" data-selection-more-menu role="menu">${moreActions.map((action) => {
+        const { id, label, icon, danger } = actionText(action);
+        return `<button type="button" role="menuitem" class="${danger.trim()}" data-selection-extra="${id}">${icon ? `<i class="fas ${escapeHtml(icon)}"></i>` : ''}<span>${escapeHtml(label)}</span></button>`;
+      }).join('')}</div></div>` : '';
+      const hostGroup = hostActions.length ? `<span class="pf-seldock-sep"></span><div class="pf-seldock-group" role="group">${dockActions.map((action) => {
+        const { id, label, icon, danger } = actionText(action);
         // showLabel: the action says what it does beside its icon (a narrow tab keeps the icon and a tooltip).
         if (action.showLabel === true) return `<button type="button" class="pf-seldock-primary${danger}" data-selection-extra="${id}" ${compact ? dockTip(label) : `aria-label="${escapeHtml(label)}"`}>${icon ? `<i class="fas ${escapeHtml(icon)}"></i>` : ''}<span>${escapeHtml(label)}</span></button>`;
         return icon
           ? `<button type="button" class="pf-seldock-icon${danger}" data-selection-extra="${id}" ${dockTip(label)}><i class="fas ${escapeHtml(icon)}"></i></button>`
           : `<button type="button" class="pf-seldock-link" data-selection-extra="${id}">${escapeHtml(label)}</button>`;
-      }).join('')}</div>` : '';
+      }).join('')}${moreMenu}</div>` : '';
       // downloadEnabled:false (a project's documents, most of which are not files) leaves Download out.
       const primary = options.downloadEnabled === false && !options.trashMode ? '' : options.trashMode
         ? `<button type="button" class="pf-seldock-primary" data-selection-restore><i class="fas fa-rotate-left"></i><span>${escapeHtml(T('pf_dock_restore', 'Restore'))}</span></button>`
@@ -5539,19 +5551,35 @@
       selectionDownload?.addEventListener('pointerenter', () => { selectionHasMarkup(selectedLocalItems()); });
       selectionDownload?.addEventListener('click', () => {
         if (local.downloadMenuOpen) { local.downloadMenuOpen = false; syncDock(); return; }
-        selectionDownloadClick(selectionDownload, selectedLocalItems(), () => { local.downloadMenuOpen = true; syncDock(); }, downloadLocal);
+        selectionDownloadClick(selectionDownload, selectedLocalItems(), () => { local.downloadMenuOpen = true; local.moreMenuOpen = false; syncDock(); }, downloadLocal);
+      });
+      // More (⋯) opens and closes like Download's menu; one of the two is open at a time.
+      el.querySelector('[data-selection-more]')?.addEventListener('click', () => {
+        local.moreMenuOpen = !local.moreMenuOpen;
+        if (local.moreMenuOpen) local.downloadMenuOpen = false;
+        syncDock();
       });
       el.querySelector('[data-download-selected-plain]')?.addEventListener('click', () => downloadLocal(false));
       el.querySelector('[data-download-selected-markup]')?.addEventListener('click', () => downloadLocal(true));
       el.querySelector('[data-selection-delete]')?.addEventListener('click', () => mutateLocal('trash'));
       el.querySelector('[data-selection-restore]')?.addEventListener('click', () => mutateLocal('restore'));
       el.querySelector('[data-selection-hard-delete]')?.addEventListener('click', () => mutateLocal('hard_delete'));
-      el.querySelectorAll('[data-selection-extra]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
+      el.querySelectorAll('[data-selection-extra]').forEach((target) => {
+        target.addEventListener('click', async () => {
+          let btn = target;
           const id = btn.dataset.selectionExtra || '';
           const items = selectedLocalItems();
           const action = (Array.isArray(options.selectionActions) ? options.selectionActions : []).find((entry) => cleanText(entry?.id) === id);
           if (!items.length || typeof action?.onClick !== 'function' || btn.classList.contains('busy')) return;
+          // An item chosen in the More menu closes it, and the More button carries the busy spinner.
+          const more = btn.closest('[data-selection-more-menu]') ? el.querySelector('[data-selection-more]') : null;
+          if (more) {
+            local.moreMenuOpen = false;
+            btn.closest('[data-selection-more-menu]').classList.remove('visible');
+            more.setAttribute('aria-expanded', 'false');
+            if (more.classList.contains('busy')) return;
+            btn = more;
+          }
           // GP-262: the button answers at once; the host's action (a pin, portal sharing) may wait on the server.
           const icon = btn.querySelector('i');
           const iconClass = icon?.className || '';
