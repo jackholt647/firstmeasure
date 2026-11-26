@@ -492,7 +492,7 @@
         <div class="ct-list-projects">
           ${projects.map((project) => `
             <button type="button" class="ct-chip" data-ct-project="${escapeHtml(project.id)}">
-              <span>${escapeHtml(project.title)}</span>
+              <span><i class="fas fa-folder" aria-hidden="true"></i>${escapeHtml(project.title)}</span>
               <small>${escapeHtml(project.address || project.stage)}</small>
             </button>
           `).join('')}
@@ -947,13 +947,14 @@
       .ct-table-row:hover{background:#eef2f6}
       .ct-table-row:last-child{border-bottom:0}
       .ct-list-contact{appearance:none;border:0;background:transparent;padding:0;display:flex;align-items:center;gap:10px;text-align:left;min-width:0;cursor:pointer}
-      .ct-list-contact>span{display:grid;justify-items:start;gap:3px;min-width:0}
+      .ct-list-contact>span:not(.ct-avatar){display:grid;justify-items:start;gap:3px;min-width:0}
       .ct-list-contact>span>:is(strong,small){max-width:100%}
       .ct-list-contact strong{font-size:16px;font-weight:1000;color:#101828;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ct-list-contact small a{color:#475467;text-decoration:none}.ct-list-contact small a:hover{text-decoration:underline}
       .ct-list-contact small{font-size:13px;font-weight:800;color:#667085;display:flex;gap:7px;min-width:0;overflow:hidden}
       .ct-list-projects{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
       .ct-chip{appearance:none;border:1px solid #eef2f7;border-radius:8px;background:#f8fafc;padding:6px 8px;display:grid;gap:1px;min-width:0;max-width:190px;text-align:left;cursor:pointer}
+      .ct-chip span i{margin-right:6px;font-size:10px;color:#98a2b3}
       .ct-list-projects .ct-chip{flex:0 1 auto;min-width:64px}.ct-list-projects .ct-chip-more{flex:0 0 auto;white-space:nowrap}
       .ct-list-phone,.ct-list-email{min-width:0;font-size:13px;font-weight:800;color:#475467;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ct-list-phone a,.ct-list-email a{color:#344054;text-decoration:none}.ct-list-phone a:hover,.ct-list-email a:hover{text-decoration:underline}
