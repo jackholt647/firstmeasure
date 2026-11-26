@@ -518,6 +518,7 @@
     viewer?.close?.();
   }
 
+  // GP-281: Share and Remove sit in the dock's More menu with their labels; a bare link icon was unclear.
   function portalSelectionActions(){
     if (!window.customerPortalMediaEnabled?.()) return [topPinSelectionAction()];
     return [
@@ -527,6 +528,7 @@
         label: (globalThis.PlatformLanguage?.text("photos","m_a39840b5c977a8","Share to Portal") ?? "Share to Portal"),
         icon: 'fa-link',
         className: 'primary',
+        menu: 'more',
         onClick: async (items, helpers = {}) => {
           const ids = items.map((item) => projectPhotoId(item.photo || item)).filter(Boolean);
           const oid = window.projectOrgId?.();
@@ -543,6 +545,7 @@
         id: 'unshare_customer_portal',
         label: (globalThis.PlatformLanguage?.text("photos","m_9f74ba121a3c17","Remove from Portal") ?? "Remove from Portal"),
         icon: 'fa-link-slash',
+        menu: 'more',
         onClick: async (items, helpers = {}) => {
           const ids = items.map((item) => projectPhotoId(item.photo || item)).filter(Boolean);
           const oid = window.projectOrgId?.();
