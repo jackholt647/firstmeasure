@@ -1220,6 +1220,8 @@
     contactCamera?.destroy?.();
     contactCamera=window.FirstMateCamera.mount(host,{
       label:globalThis.PlatformLanguage?.text("photos","camera_bar","Take photos") ?? "Take photos",
+      // The one camera (GP-287): Photo, Video and Scan, with tags and markup saved on the contact's media.
+      orgId:orgId(),
       upload:uploadContactCameraPhoto,
       onDone:async(entries=[])=>{
         await Promise.all(entries.map(entry=>entry.settled));

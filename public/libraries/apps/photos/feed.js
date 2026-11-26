@@ -173,6 +173,7 @@
     camera: null,
     cameraNext: false,
     cameraBatches: new Map(),
+    cameraChoices: new Map(),
     reloadAfterLoad: false
   };
 
@@ -3850,8 +3851,9 @@
   // Unpaired photos are organization media in the photos slot (catalog.unassigned_media). They show in one group at
   // the top of the Feed on every device, open and select like any Feed photo, and are paired with a project by
   // POST media/assign (projects/media-assignment.ts); the catalog is then fetched again so they join the project.
-  // On a phone the Feed has the shared camera bar (FirstMateCamera); its photos upload unpaired, one batch per
-  // camera session, and the step after Done asks for a project.
+  // On a phone the Feed has the shared camera bar (FirstMateCamera), full screen and with every mode the project
+  // camera has (GP-287); its photos and videos upload unpaired, one batch per camera session, and the step after Done
+  // asks for a project. A walkthrough is saved as a note on the project picked there.
   const ASSIGN_BATCH_LIMIT = 100;
   const UNASSIGNED_BATCHES_SHOWN = 5;
   // A catalogued message gets `vars`; an uncatalogued key returns its fallback as given, so it is filled in first.
@@ -4036,7 +4038,8 @@
   /*
    * Renders the picker into `host` and resolves { kind:'assigned', project, ids } once photos are paired, or
    * { kind:'left' } when the person keeps them unassigned. config: mediaIds(say) → ids to pair (may wait for
-   * uploads), thumbnails, describe() → the summary line, hint, leaveLabel, leaveIcon, warning() → a standing note.
+   * uploads), thumbnails, describe() → the summary line, hint, leaveLabel, leaveIcon, warning() → a standing note,
+   * allowEmpty → a project may be picked with no photos (a camera session that only took a walkthrough).
    */
   function mountAssignPicker(host, config = {}){
     let ids = Array.isArray(config.ids) ? config.ids.slice() : null;
@@ -4152,6 +4155,7 @@
       setBusy(button);
       try {
         if (!ids) ids = await config.mediaIds((text) => say(text, 'busy'));
+        if (!ids.length && config.allowEmpty) { rememberRecentProject(row.id); finish({ kind:'assigned', project:row, ids:[], dropped:[...dropped], results:[] }); return; }
         if (!ids.length) {
           setBusy(null);
           say(feedText('feed_assign_nothing','None of these photos uploaded, so there is nothing to add yet.'), 'error');
@@ -4277,10 +4281,11 @@
     const session = cleanText(entry?.session);
     if (!state.cameraBatches.has(session)) state.cameraBatches.set(session, newFeedBatchId());
     const batchId = state.cameraBatches.get(session);
+    const video = cleanText(file.type).startsWith('video/');
     const result = await media.upload(orgId(), file, {
       ownerType:'organization', slot:'photos', replaceSlot:false, thumbnails:true,
-      compression:{ quality:0.88, max_width:2400, max_height:2400 },
-      metadata:{ field:'photos', source:'feed_camera_capture', media_type:'image', mime_type:file.type || 'image/jpeg', upload_batch_id:batchId, uploaded_at:new Date().toISOString() }
+      ...(video ? {} : { compression:{ quality:0.88, max_width:2400, max_height:2400 } }),
+      metadata:{ field:'photos', source:'feed_camera_capture', capture:'camera', ...(entry?.kind ? { capture_mode:entry.kind } : {}), media_type:video ? 'video' : 'image', mime_type:file.type || 'image/jpeg', upload_batch_id:batchId, uploaded_at:new Date().toISOString() }
     });
     const item = result?.media || result;
     if (!cleanText(item?.id)) throw new Error(feedText('feed_camera_not_uploaded','This photo was not uploaded.'));
@@ -4297,30 +4302,66 @@
     // A photo that waits on the device (no connection) has its id already; pairing it waits behind its upload.
     return entries.filter((entry) => entry.status === 'done' || entry.status === 'waiting').map((entry) => cleanText(entry.result?.id || entry.result?.media_id)).filter(Boolean);
   }
+  // The project a camera session's walkthroughs are saved to: settled by its "Add to a project?" step (null when the
+  // photos were left unassigned).
+  function cameraChoice(session){
+    const key = cleanText(session);
+    if (!state.cameraChoices.has(key)) {
+      let resolve;
+      const promise = new Promise((done) => { resolve = done; });
+      state.cameraChoices.set(key, { promise, resolve });
+    }
+    return state.cameraChoices.get(key);
+  }
+  async function feedWalkthroughProject(walk){
+    const project = await cameraChoice(walk.session).promise;
+    if (project?.id) return { id:project.id };
+    showToast?.(feedText('feed_walk_not_kept_title','Walkthrough not kept'), feedText('feed_walk_not_kept','A walkthrough is saved as a note on a project, and none was picked.'), false);
+    return null;
+  }
   function feedCameraNextStep(entries, step){
     step.setTitle(feedText('feed_camera_step_title','Add to a project?'));
     const failed = () => entries.filter((entry) => entry.status === 'failed').length;
-    return mountAssignPicker(step.body, {
+    const walks = Number(step.walkthroughs) || 0;
+    const outcome = mountAssignPicker(step.body, {
       thumbnails: entries.map((entry) => entry.thumbnail),
-      hint: feedText('feed_camera_step_hint','Pick a project, or leave them unassigned and add them later from the Feed.'),
+      hint: walks
+        ? feedText('feed_camera_step_hint_walk','Pick the project this belongs to. The walkthrough is saved in its Notes.')
+        : feedText('feed_camera_step_hint','Pick a project, or leave them unassigned and add them later from the Feed.'),
       describe: () => {
         const uploading = entries.filter((entry) => entry.status === 'pending' || entry.status === 'uploading').length;
-        return [photoCountText(entries.length), uploading ? feedText('feed_camera_uploading','{count} uploading',{count:uploading}) : '', failed() ? feedText('feed_camera_failed_count','{count} not uploaded',{count:failed()}) : ''].filter(Boolean).join(' · ');
+        return [walks ? feedText('feed_camera_walkthrough','Walkthrough') : '', entries.length || !walks ? photoCountText(entries.length) : '', uploading ? feedText('feed_camera_uploading','{count} uploading',{count:uploading}) : '', failed() ? feedText('feed_camera_failed_count','{count} not uploaded',{count:failed()}) : ''].filter(Boolean).join(' · ');
       },
-      warning: () => failed() ? feedText('feed_camera_failed','{photos} didn’t upload. Go back to the camera and tap it to retry.',{photos:photoCountText(failed())}) : '',
+      warning: () => failed() ? feedText('feed_camera_failed','{photos} didn’t upload. Go back to the camera and tap it to retry.',{photos:photoCountText(failed())})
+        : walks ? feedText('feed_camera_walk_warning','Left unassigned, the walkthrough is not kept: it is saved as a note on a project.') : '',
+      allowEmpty: walks > 0,
       leaveLabel: feedText('feed_assign_leave','Leave unassigned'),
       leaveIcon: 'fa-inbox',
       mediaIds: (say) => cameraMediaIds(entries, say)
     });
+    outcome.then((value) => {
+      if (value?.kind) cameraChoice(step.session).resolve(value.kind === 'assigned' ? value.project : null);
+    });
+    return outcome;
   }
   // The camera closes at once (FM-473); photos still uploading are only called saved once they are.
   async function feedCameraDone(entries = [], outcome){
-    if (!entries.length) return;
+    if (!entries.length) { if (outcome?.kind === 'assigned') refreshFeed(); return; }
     if (outcome?.kind === 'assigned') { afterAssigned(outcome); return; }
     await Promise.all(entries.map((entry) => entry.settled));
     const saved = entries.filter((entry) => entry.status === 'done' || entry.status === 'waiting').length;
     if (saved && !entries.some((entry) => entry.status === 'failed')) showToast?.(feedText('feed_camera_saved_title','Saved to Unassigned'), feedText('feed_camera_saved','{photos} saved. Add them to a project from the Unassigned group.',{photos:photoCountText(saved)}), true);
     refreshFeed();
+  }
+  // Every tag on the photos the Feed shows, most used first: the camera offers them first.
+  function feedPhotoTags(){
+    const counts = new Map();
+    [...(state.items || []), ...(state.unassigned || [])].forEach((item) => {
+      const photo = item?.photo || {};
+      const tags = [...(Array.isArray(photo.tags) ? photo.tags : []), ...(Array.isArray(photo.metadata?.tags) ? photo.metadata.tags : [])];
+      new Set(tags.map(cleanText).filter(Boolean)).forEach((tag) => counts.set(tag, (counts.get(tag) || 0) + 1));
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
   }
   // The bar is there from the first render, so it never appears late over a loaded list. Until the catalog says
   // whether the person may pair photos it has no "Add to a project?" step; it is mounted again with one if so.
@@ -4335,13 +4376,15 @@
     state.camera?.destroy?.();
     host.classList.add('pf-feed-camera-host');
     state.cameraNext = next;
+    // The same camera as a project's Photos (GP-287): full screen over the Feed's header, every mode, tags and
+    // markup saved on the photo. Scans are photos tagged Document here: there is no project to make a document in.
     state.camera = window.FirstMateCamera.mount(host, {
       label: feedText('feed_camera_bar','Take photos'),
+      cover: true,
+      orgId: orgId(),
+      knownTags: feedPhotoTags,
       upload: uploadFeedCameraPhoto,
-      onOpen: () => {
-        host.style.setProperty('--pf-feed-camera-top', `${Math.max(0, Math.round(host.getBoundingClientRect().top))}px`);
-      },
-      ...(next ? { next:feedCameraNextStep } : {}),
+      ...(next ? { next:feedCameraNextStep, walkthroughProject:feedWalkthroughProject } : {}),
       onDone: feedCameraDone
     });
   }
@@ -4397,7 +4440,6 @@
         .main-panels:has(>.pf-feed-camera-host.active){padding-bottom:0}
         .pf-feed-camera-host{--fm-safe-bottom:var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px))}
         .pf-feed-camera-host>.fmc-bar{left:0;right:0;bottom:max(12px,var(--fm-safe-bottom))}
-        .pf-feed-camera-host>.fmc-shell{position:fixed;top:var(--pf-feed-camera-top,0px);left:0;right:0;bottom:0}
         .pf-feed-camera-host.fmc-host .pf-wrap>[data-photo-feed-dynamic]>.pf-scroll{padding-bottom:calc(76px + var(--fm-safe-bottom))}
         .pf-feed-camera-host:not(.pf-feed-camera-again)>.fmc-bar{animation:pfFeedBarIn .28s ease both}
         .pf-feed-camera-host:is(:has(.pf-shown-menu),:has(.pf-overlay),:has(.pf-selectionbar))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
