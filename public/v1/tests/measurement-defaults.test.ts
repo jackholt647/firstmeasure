@@ -263,3 +263,35 @@ test("the assistant edits the calculations one line at a time with its material_
   const denied: any = await tool("material_calculations_read").execute({ ...run(), ctx: clerk }, {}, "k7");
   assert.equal(denied.ok, false, "it needs manage_company_settings");
 });
+
+test("scope-of-work variants (GP-298) are optional data: questions with defaults and plain-English groups, checked against each other", async () => {
+  const d = await import("../materials/measurement-defaults.js"), v = await import("../materials/scope-variants.js"), { flowDefinitionSchema } = await import("../flows/contracts.js");
+  const base = d.industryMeasurementDefaults();
+  assert.equal(base.workflow, undefined, "off by default: no questions");
+  assert.equal(base.groups, undefined);
+  assert.deepEqual(v.resolveScopeAnswers(base, { roof_type: "shake" }), {}, "with no questions there is nothing to answer");
+  const workflow = { enabled: true, title: "Scope of work", questions: [{ key: "roof_type", label: "What kind of roof is this?", default: "shingles", options: [{ value: "shingles", label: "Shingles" }, { value: "shake", label: "Shake" }] }] };
+  const groups = [{ name: "Shake", applies_when: "Shake roofs only.", when: [{ question: "roof_type", in: ["shake"] }] }, { name: "Shingles", applies_when: "Not shake roofs.", when: [{ question: "roof_type", not_in: ["shake"] }] }];
+  const settings = d.parseMeasurementDefaults({ ...base, workflow, groups });
+  assert.deepEqual(d.parseMeasurementDefaults(settings), settings, "round-trips");
+  assert.deepEqual(v.resolveScopeAnswers(settings), { roof_type: "shingles" });
+  assert.deepEqual(v.resolveScopeAnswers(settings, { roof_type: "shake", other: "x" }), { roof_type: "shake" }, "an unknown question is dropped");
+  assert.equal(v.scopeGroupApplies(settings, "shake", { roof_type: "shake" }), true, "group names ignore case");
+  assert.equal(v.scopeGroupApplies(settings, "Shingles", { roof_type: "shake" }), false);
+  assert.equal(v.scopeGroupApplies(settings, "Accessories", { roof_type: "shake" }), true, "a category with no group is on every job");
+  assert.deepEqual(v.describeScope(settings, { roof_type: "shake" }).groups.map((group) => [group.name, group.when, group.applies]), [["Shake", "What kind of roof is this: Shake", true], ["Shingles", "What kind of roof is this: not Shake", false]]);
+  // The same questions as a flow the flow library accepts, should it host the form.
+  const flow = flowDefinitionSchema.parse(v.scopeFlowDefinition(settings));
+  assert.deepEqual(flow.steps[0]!.blocks.map((block: any) => [block.key, block.input, block.options.map((option: any) => option.id)]), [["roof_type", "select", ["shingles", "shake"]]]);
+  // The calculation's rules carry their group's conditions, and its defaults the default answers.
+  const calculus = d.measurementDefaultsCalculus({ ...settings, materials: { ...settings.materials, rules: settings.materials.rules.filter((rule) => rule.group === "Shingles").slice(0, 1) } }, []);
+  assert.deepEqual((calculus.defaults.rules[0] as any).applies, [{ question: "roof_type", not_in: ["shake"] }]);
+  assert.deepEqual(calculus.defaults.answers, { roof_type: "shingles" });
+
+  const invalid = (change: Record<string, unknown>, pattern: RegExp) => assert.throws(() => d.parseMeasurementDefaults({ ...base, workflow, groups, ...change }), pattern);
+  invalid({ workflow: { ...workflow, questions: [{ ...workflow.questions[0], default: "metal" }] } }, /default \(metal\) is not one of its answers/);
+  invalid({ groups: [{ name: "Shake", when: [{ question: "roof_pitch", in: ["steep"] }] }] }, /does not ask/);
+  invalid({ groups: [{ name: "Shake", when: [{ question: "roof_type", in: ["thatch"] }] }] }, /thatch is not an answer/);
+  invalid({ groups: [groups[0], { ...groups[0], name: "shake " }] }, /Two groups are called/);
+  invalid({ groups: [{ name: "Shake", when: [{ question: "roof_type" }] }] }, /needs \(in\) or excludes/);
+});
