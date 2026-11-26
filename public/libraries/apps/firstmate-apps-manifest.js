@@ -194,7 +194,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('docs/project.js', '20261125-gp272-folders')]
+      bundles: [versionedBundle('docs/project.js', '20261126-gp295-drives')]
     },
     {
       id: 'project.documents',
@@ -289,7 +289,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261125-gp231-po-workflow'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261126-gp296c'), versionedBundle('materials/project.js', '20261126-gp296c')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261125-gp231-po-workflow'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261126-gp296c'), versionedBundle('materials/project.js', '20261126-gp295-plain-lists')]
     },
     {
       id: 'project.money',

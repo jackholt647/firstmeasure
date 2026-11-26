@@ -8,7 +8,7 @@
   let draftSave = null;
   let refreshTimer;
   const draftText = (key, fallback) => globalThis.PlatformLanguage?.text("materials", key, fallback) ?? fallback;
-  const scopeWorkspaceUrl = new URL('./scope-of-work.js?v=20261124-gp216-dense', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
+  const scopeWorkspaceUrl = new URL('./scope-of-work.js?v=20261126-gp295-plain-lists', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const calculusAdapterUrl = new URL('./calculus-native.js?v=20261026-package-cost', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const closeoutUrl = new URL('./closeout.js?v=20261019-closeout-partial', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const calculationsEditorUrl = new URL('./calculations-editor.js?v=20261126-gp296c', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
@@ -427,8 +427,20 @@
   // labor line items added by hand: no assignment, pay sheet generation or pay out. Its lines are the same records, so
   // turning groups on later brings assignment back to the same lists.
   function laborAssignmentOn(){
+    if (!materialsFlag('labor_assignment')) return false;
     return groupsOn() || (state.crews || []).some((resource) => cleanText(resource.resource_kind) === 'organization_connection');
   }
+  // GP-294: Operations lists are plain lists (what, how much) until the organization turns these on, all off by default:
+  // materials.prices (prices and totals), materials.labor_assignment, materials.equipment_assignment (a unit of the fleet
+  // on an equipment line) and materials.ordering. What one turns on is not drawn while it is off.
+  function materialsFlag(name){
+    const flags = rootWindow.Portal?.appFlags || window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+    if (!flags?.current?.()) return false;
+    return flags.has?.('materials', name) === true || flags.value?.('materials', name, false) === true;
+  }
+  function pricesOn(){ return materialsFlag('prices'); }
+  function orderingOn(){ return materialsFlag('ordering'); }
+  function equipmentAssignmentOn(){ return materialsFlag('equipment_assignment'); }
   function resourceScheduleEnabled(list = state.activeList){
     if (!schedulingOn()) return false;
     return list?.schedule?.enabled === true || (resourceType(list) === 'material' && list?.schedule?.enabled !== false);
@@ -2511,6 +2523,7 @@
       // Opening Scope is a read. Document deliverables own material generation;
       // legacy scope regeneration remains an explicit sidebar action.
       await Promise.all([loadActiveListDetails(loadContext), loadExpenseProjection(loadContext)]);
+      void settleMeasurementLists(loadContext);
     } catch (error) {
       if (!loadContextIsCurrent(loadContext)) return;
       // The rail reads its own data; it still loads (or says it could not) when the lists fail first.
@@ -3167,6 +3180,17 @@
       const operation = captureProjectOperation();
       await requestMeasurementHydration();
       if (!projectOperationIsCurrent(operation)) return;
+      // GP-294: the header's wand has the server build the measurement lists and their work order again first. A project
+      // whose lists come from a document or the scope (or that has no measurements) goes on to the chain below.
+      if (!only) {
+        const built = await ensureMeasurementLists({ force: true }).catch(() => null);
+        if (!projectOperationIsCurrent(operation)) return;
+        if (built?.status === 'generated') {
+          await reloadMeasurementLists(operation);
+          showToast((globalThis.PlatformLanguage?.text("materials","m_fdb490d1f9c5fe","Lists regenerated") ?? "Lists regenerated"), (globalThis.PlatformLanguage?.text("materials","m_98c5b01b1a451b","The materials, labor and equipment lists and their work order were built again from the measurements.") ?? "The materials, labor and equipment lists and their work order were built again from the measurements."), true);
+          return;
+        }
+      }
       // An accepted document's material comes first, or the measurement defaults when there is none; the scope's own list
       // definitions are added to it.
       const fromDefaults = await generateFromReportDefaults();
@@ -3198,7 +3222,11 @@
       state.generatingMaterials = false;
       renderLeft();
       render({ preserveScroll: true });
-      if (nothingToBuildFrom && state.mounted) promptToStartSourceDocument(nothingToBuildFrom);
+      // With no measurements, the rail's Measurements view is where to get them (GP-294).
+      if (nothingToBuildFrom === 'unmeasured' && state.mounted && scopeWorkspace && !phoneLayout()) {
+        scopeWorkspace.showSidebarView(leftContentRoot(), 'roof');
+        showToast((globalThis.PlatformLanguage?.text("materials","m_99a60ff764a0a5","No measurements yet") ?? "No measurements yet"), (globalThis.PlatformLanguage?.text("materials","m_780e938972ee3d","Order a measurement report or enter the measurements in the panel on the left, and the lists are built from them.") ?? "Order a measurement report or enter the measurements in the panel on the left, and the lists are built from them."), false);
+      } else if (nothingToBuildFrom && state.mounted) promptToStartSourceDocument(nothingToBuildFrom);
     }
   }
   // Materials come from a document (a signed proposal or work order publishes them), the scope's lists or the
@@ -3288,47 +3316,104 @@
     const proposals = newest('proposal'), scopes = newest('scope_of_work');
     const fromDocument = state.lists.some((list) => resourceType(list) === 'material' && list.metadata?.artifact_origin === 'document');
     const source = proposals.find(published) ? 'proposal' : scopes.find(published) ? 'scope_of_work' : fromDocument ? 'document' : '';
-    const docsOn = documentsOn() && !!(rootWindow.Portal?.modules?.projectDocsTab || window.Portal?.ProjectDocsTab);
-    const guides = typeof (window.FirstMateGuides || rootWindow.FirstMateGuides)?.play === 'function';
-    return {
-      loading: state.quickStartLoading && !state.quickStartDocs,
-      generate: source,
-      proposal: source || !docsOn ? null : (proposals[0] ? { action: 'open-proposal', document: proposals[0] } : { action: 'create-proposal' }),
-      scope: source || !guides ? null : { action: scopes[0] ? 'continue-scope' : 'create-scope' }
-    };
+    return { loading: state.quickStartLoading && !state.quickStartDocs, generate: source };
   }
+  // GP-294: no Create proposal / Create scope of work here any more. Lists come from the measurements; an accepted
+  // document that published materials still offers to generate them.
   function renderMaterialsQuickStart(){
     const start = materialsQuickStart();
     const T = (key, text) => globalThis.PlatformLanguage?.htmlText("materials", key, text) ?? text;
-    const button = (action, icon, label, primary) => `<button type="button" class="${primary ? 'primary' : ''}" data-mt-quick-start="${action}"${state.generatingMaterials ? ' disabled' : ''}><i class="fas ${icon}" aria-hidden="true"></i>${label}</button>`;
-    if (start.generate) {
-      const label = start.generate === 'proposal' ? T('m_983547431c9c3b', 'Generate from proposal') : start.generate === 'scope_of_work' ? T('m_a27e1339566bdc', 'Generate from scope of work') : T('m_9c8ebeff6a708a', 'Generate materials');
-      return `<div class="mt-quick-start" data-mt-quick-start-panel><p>${T('m_36965f45c0d53b', 'This project has a document to build its materials from.')}</p><div class="mt-quick-start-actions">${button('generate', 'fa-wand-magic-sparkles', label, true)}</div></div>`;
-    }
-    const actions = [
-      start.proposal ? button(start.proposal.action, 'fa-file-signature', start.proposal.action === 'open-proposal' ? T('m_cfc3604ebdac28', 'Open proposal') : T('m_f92c72190aa503', 'Create proposal'), true) : '',
-      start.scope ? button(start.scope.action, 'fa-list-check', start.scope.action === 'continue-scope' ? T('m_bf1c978df6ef43', 'Continue scope of work') : T('m_7056a60793c42d', 'Create scope of work'), !start.proposal) : ''
-    ].join('');
-    if (!actions) return '<div class="mt-empty">Empty List</div>';
-    const text = start.proposal?.action === 'open-proposal'
-      ? T('m_c27269278337ac', 'Materials are built from the proposal once it is signed, or from a scope of work.')
-      : T('m_ac62702ea23953', 'Materials are built from a proposal or a scope of work. Start one here.');
-    return `<div class="mt-quick-start" data-mt-quick-start-panel${start.loading ? ' aria-busy="true"' : ''}><p>${text}</p><div class="mt-quick-start-actions">${actions}</div></div>`;
+    if (!start.generate) return '';
+    const label = start.generate === 'proposal' ? T('m_983547431c9c3b', 'Generate from proposal') : start.generate === 'scope_of_work' ? T('m_a27e1339566bdc', 'Generate from scope of work') : T('m_9c8ebeff6a708a', 'Generate materials');
+    return `<div class="mt-quick-start" data-mt-quick-start-panel><p>${T('m_36965f45c0d53b', 'This project has a document to build its materials from.')}</p><div class="mt-quick-start-actions"><button type="button" class="primary" data-mt-quick-start="generate"${state.generatingMaterials ? ' disabled' : ''}><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${label}</button></div></div>`;
   }
   async function runMaterialsQuickStart(action){
-    const start = materialsQuickStart();
     if (action === 'generate') return regenerateMaterialListsFromScope({ resourceType: 'material' });
-    if (action === 'create-proposal') return openSourceDocument({ document_type: 'proposal' });
-    if (action === 'open-proposal' && start.proposal?.document) return openSourceDocument({ document: start.proposal.document });
-    if (action === 'create-scope' || action === 'continue-scope') {
-      // Operations' scope of work workflow: it resumes this project's draft, publishes the scope when finished and offers
-      // to generate the materials (the setup's own last screen).
-      const guides = window.FirstMateGuides || rootWindow.FirstMateGuides;
-      const outcome = await Promise.resolve(guides?.play?.('operations.scope.setup', { replay: true, force: true })).catch(() => ({ status: 'failed' }));
-      state.quickStartStale = true;
-      if (state.mounted && state.active) syncMaterialsGrid();
-      if (['unavailable', 'failed'].includes(outcome?.status)) showToast((globalThis.PlatformLanguage?.text("materials","m_043f0adb7b16cd","The scope of work could not be opened") ?? "The scope of work could not be opened"), (globalThis.PlatformLanguage?.text("materials","m_229e109b5ae5c3","Ask an administrator to turn on Operations for your account, or create a proposal instead.") ?? "Ask an administrator to turn on Operations for your account, or create a proposal instead."), false);
+  }
+
+  // GP-294: the lists are built from the project's measurements by the server (operations.measurements.ensure: the
+  // materials set, a labor list, an equipment list and the work order document that drives them). It runs by itself when
+  // a report is delivered or measurements are entered by hand; this tab runs it on a measured project each time it loads
+  // and with force from the Regenerate wand. With no measurements, each column says so and offers to add its lines by
+  // hand, and the rail opens on Measurements, where a report is ordered or measurements typed in.
+  function projectMeasured(){
+    if (measurementsHaveValues()) return true;
+    return (state.scopeDocuments || []).some((doc) => doc.source === 'measurement' || (doc.source === 'manual' && (doc.reportReady || Object.keys(doc.form?.manual?.values || {}).length || Object.keys(doc.form?.in_use?.values || {}).length)));
+  }
+  // Only once this project's measurements and rail documents have been read, so nothing says "No measurements" early.
+  function measurementsMissing(){
+    return !!projectId() && !draftProject() && state.measurementsKnownFor === `${orgId()}:${projectId()}` && !projectMeasured();
+  }
+  function measurementListsBuilt(){
+    return state.lists.some((list) => list.metadata?.driver_document_id || list.metadata?.measurement_operations || ['defaults', 'document'].includes(list.metadata?.artifact_origin));
+  }
+  function renderUnmeasuredNote(types){
+    const T = (key, text) => globalThis.PlatformLanguage?.htmlText("materials", key, text) ?? text;
+    const labels = { material: T('m_c4f9609a385468', 'Add materials manually'), labor: T('m_a2533f5cd91183', 'Add labor items manually'), equipment: T('m_8f894d39014e58', 'Add equipment manually') };
+    const buttons = types.filter((type) => labels[type] && (type !== 'equipment' || equipmentOn())).map((type, index) => `<button type="button" class="${index ? '' : 'primary'}" data-mt-add-section="${type === 'material' ? 'accessories' : type}"><i class="fas fa-plus" aria-hidden="true"></i>${labels[type]}</button>`).join('');
+    return `<div class="mt-quick-start" data-mt-unmeasured><p>${T('m_1eee491f8fad6f', 'No measurements. Order Measurements in the panel on the left or')}</p>${buttons ? `<div class="mt-quick-start-actions">${buttons}</div>` : ''}</div>`;
+  }
+  function renderBuildingNote(){
+    return `<div class="mt-empty" role="status"><i class="fas fa-rotate mt-spin" aria-hidden="true"></i> ${globalThis.PlatformLanguage?.htmlText("materials", "m_de4b841443d51b", "Building the lists from the measurements…") ?? "Building the lists from the measurements…"}</div>`;
+  }
+  function ensureMeasurementLists(options = {}){
+    const invoke = window.PlatformAPI?.publication?.invoke, org = orgId(), project = projectId();
+    if (typeof invoke !== 'function' || !project || draftProject()) return Promise.resolve(null);
+    return Promise.resolve(window.PlatformAPI.publication.invoke(org, 'operations.measurements.ensure', { scope: 'project', organizationId: org, projectId: project }, options.force ? { force: true } : {}, { idempotencyKey: `operations.measurements.ensure:${org}:${project}:${crypto.randomUUID()}` }))
+      .then((result) => { const value = result?.value ?? result?.result ?? result; return value && typeof value === 'object' ? value : null; });
+  }
+  async function reloadMeasurementLists(operation){
+    const refreshed = await (materialsAPI || window.MaterialsAPI).projects.list(operation.orgId, operation.projectId);
+    if (!projectOperationIsCurrent(operation)) return false;
+    // A labor or equipment column the server did not show before the lists existed shows now.
+    if (Array.isArray(refreshed.resource_types)) state.resourceTypes = refreshed.resource_types;
+    applyMaterialLists(Array.isArray(refreshed.material_lists) ? refreshed.material_lists : []);
+    await loadActiveListDetails();
+    if (!projectOperationIsCurrent(operation)) return false;
+    refreshRequirements();
+    return true;
+  }
+  // After a load: open Measurements when there are none, or have the server bring the lists up to date when there are.
+  async function settleMeasurementLists(loadContext){
+    if (!loadContextIsCurrent(loadContext) || draftProject()) return;
+    // A rail read that failed says nothing about measurements: leave the columns as they are.
+    if (!projectMeasured() && state.scopeDocumentsError) return;
+    const key = `${loadContext.orgId}:${loadContext.projectId}`;
+    state.measurementsKnownFor = key;
+    if (!projectMeasured()) {
+      if (scopeWorkspace && !phoneLayout()) scopeWorkspace.showSidebarView(leftContentRoot(), 'roof');
+      return;
     }
+    // Cheap when the work order is up to date (it answers "exists" and writes nothing), so asked on every load.
+    await buildFromMeasurements(captureProjectOperation());
+  }
+  async function buildFromMeasurements(operation, options = {}){
+    state.buildingFromMeasurements = true;
+    if (!workspaceIsEditing()) syncMaterialsGrid();
+    try {
+      const result = await ensureMeasurementLists(options);
+      if (!projectOperationIsCurrent(operation)) return null;
+      if (result?.status === 'generated' || (result?.status === 'exists' && !measurementListsBuilt())) await reloadMeasurementLists(operation);
+      return result;
+    } catch (error) {
+      if (options.force && projectOperationIsCurrent(operation)) throw error;
+      return null;
+    } finally {
+      if (projectOperationIsCurrent(operation)) { state.buildingFromMeasurements = false; if (!workspaceIsEditing()) syncMaterialsGrid(); }
+    }
+  }
+  // Measurements typed in by hand (the rail's Measurements view) build the lists on the server; read them again once the
+  // typing has settled.
+  let measurementsSavedTimer = 0;
+  function measurementsSaved(){
+    clearTimeout(measurementsSavedTimer);
+    const operation = captureProjectOperation();
+    if (!workspaceIsEditing()) syncMaterialsGrid();
+    measurementsSavedTimer = setTimeout(() => {
+      if (!state.mounted || !projectOperationIsCurrent(operation) || !projectMeasured()) return;
+      state.measurementsKnownFor = `${operation.orgId}:${operation.projectId}`;
+      void buildFromMeasurements(operation);
+    }, 1500);
   }
 
   function laborItemsForRegeneration(list){
@@ -3806,11 +3891,12 @@
     const skuOnly = categorySkuOnly(resourceType(list));
     if (sources.includes('pricebook')) state.pricebookItems.forEach((item) => {
       if (skuOnly && !cleanText(item.code)) return;
-      if (matches(`${item.name || ''} ${item.variantName || ''} ${item.category || ''}`)) entries.push({ label: item.name, group: autofillGroup(item), detail: `${money(item.unitPrice || 0)}/${item.unit || 'ea'}`, catalogItem: item });
+      if (matches(`${item.name || ''} ${item.variantName || ''} ${item.category || ''}`)) entries.push({ label: item.name, group: autofillGroup(item), detail: pricesOn() ? `${money(item.unitPrice || 0)}/${item.unit || 'ea'}` : cleanText(item.unit || 'ea'), catalogItem: item });
     });
     if (sources.includes('equipment') && equipmentOn()) {
       loadEquipmentUnits();
-      (state.equipmentUnits || []).forEach((unit) => {
+      // A unit of the fleet is an assignment (materials.equipment_assignment); without it a line names a type.
+      (equipmentAssignmentOn() ? state.equipmentUnits || [] : []).forEach((unit) => {
         const name = cleanText(unit.name || unit.label);
         if (!name || !matches(name)) return;
         const daily = number(unit.rates?.daily_cents, 0);
@@ -3820,7 +3906,7 @@
         const name = cleanText(type.name);
         if (!name || !matches(name) || entries.some((entry) => entry.label === name)) return;
         const daily = number(type.default_rates?.daily_cents, 0);
-        entries.push({ label: name, detail: daily > 0 ? `Equipment type · ${money(daily / 100)} per day` : 'Equipment type', patch: { name, unit: 'day', ...(daily > 0 ? { projected_unit_price: daily / 100 } : {}), metadata: { equipment_unit_id: '', equipment_type_id: cleanText(type.id), provides: equipmentProvides(type.provides) } } });
+        entries.push({ label: name, detail: daily > 0 && pricesOn() ? `Equipment type · ${money(daily / 100)} per day` : 'Equipment type', patch: { name, unit: 'day', ...(daily > 0 ? { projected_unit_price: daily / 100 } : {}), metadata: { equipment_unit_id: '', equipment_type_id: cleanText(type.id), provides: equipmentProvides(type.provides) } } });
       });
     }
     return entries.slice(0, 8);
@@ -4526,7 +4612,7 @@
           ${String(state.pricebookOpen && activeType === 'material' ? renderPricebookPanel() : '')}
         </main>
       </div>
-      ${String(activeType === 'material' ? renderOrderDialog() : '')}
+      ${String(activeType === 'material' && orderingOn() ? renderOrderDialog() : '')}
       ${String(renderNewListDialog())}
     `;
     timingMark('render:innerHTML', { items: listItems().length, pricebookOpen: state.pricebookOpen, loading: state.loading }, htmlStart);
@@ -4798,7 +4884,7 @@
     const leaving=Object.keys(want).some(key=>shown[key]&&!want[key]);
     state.headerActions=want;
     if(leaving)setTimeout(()=>syncResourceHeader(),300);
-    return `<header class="mt-workspace-header"><div class="mt-projected-total" data-fm-tooltip="Projected total: the projected cost of every list on this project, including projected delivery"><span>Projected total</span><strong data-mt-projected-total>${money(projectProjected())}</strong></div><div class="mt-collapsed-pills">${resourceCategories().filter(category=>state.minimizedTypes?.has(category.id)&&!(category.id==='equipment'&&(workOrderMerged()||!equipmentListed()))).map(category=>`<button type="button" data-mt-restore-type="${escapeHtml(category.id)}" style="--tab-color:${escapeHtml(category.color)}" data-fm-tooltip="Show ${escapeHtml(category.name||'Untitled')}" aria-label="Show ${escapeHtml(category.name||'Untitled')}"><i class="fas ${escapeHtml(category.icon)}"></i><span class="mt-pill-name"> ${escapeHtml(category.name||'Untitled')}</span></button>`).join('')}${renderSetupTabs()}${state.lists.filter(list=>!state.visibleListIds.has(cleanText(list.id))&&(resourceType(list)!=='equipment'||equipmentListed())).map(list=>`<button type="button" data-mt-restore-list="${escapeHtml(list.id)}" data-fm-tooltip="Expand ${escapeHtml(list.title)}" aria-label="Expand ${escapeHtml(list.title)}"><i class="fas ${escapeHtml(resourceTerms(resourceType(list),list).icon)}"></i><span class="mt-pill-name"> ${escapeHtml(list.title)}</span></button>`).join('')}</div><div class="mt-workspace-actions"><button type="button" data-mt-new-category data-fm-tooltip="New category column" aria-label="New category"><i class="fas fa-plus" aria-hidden="true"></i><span>Category</span></button><span class="mt-icon-toggles"><button type="button" data-mt-units-toggle aria-pressed="${order}" data-fm-tooltip="${order?'Units: order (bundles, boxes). Click for measured units.':'Units: measured. Click for order units (bundles, boxes).'}" aria-label="Units: ${order?'order':'measured'}. Switch."><i class="fas ${order?'fa-boxes-stacked':'fa-ruler-combined'}"></i></button><button type="button" data-mt-generate-materials data-fm-tooltip="Regenerate: build the lists again from the scope" aria-label="Regenerate lists from the scope" ${state.generatingMaterials||state.saving?'disabled':''}><i class="fas ${state.generatingMaterials?'fa-rotate mt-spin':'fa-wand-magic-sparkles'}"></i></button></span>${workOrderActions('project',headerButton).join('')}${!schedulingOn()||!equipmentOn()?'':action('equipment','data-mt-reserve-equipment data-fm-tooltip="Reserve Equipment: reserve the equipment on this project" aria-label="Reserve Equipment"','fa-truck-pickup')}${action('material','data-mt-order-all data-fm-tooltip="Order Materials: order every material list, each from its own supplier" aria-label="Order Materials: order every material list"','fa-cart-shopping')}${scheduleJobButton()}${closeoutButton()}${materialsSettingsButton()}</div></header>`;
+    return `<header class="mt-workspace-header">${pricesOn()?`<div class="mt-projected-total" data-fm-tooltip="Projected total: the projected cost of every list on this project, including projected delivery"><span>Projected total</span><strong data-mt-projected-total>${money(projectProjected())}</strong></div>`:''}<div class="mt-collapsed-pills">${resourceCategories().filter(category=>state.minimizedTypes?.has(category.id)&&!(category.id==='equipment'&&(workOrderMerged()||!equipmentListed()))).map(category=>`<button type="button" data-mt-restore-type="${escapeHtml(category.id)}" style="--tab-color:${escapeHtml(category.color)}" data-fm-tooltip="Show ${escapeHtml(category.name||'Untitled')}" aria-label="Show ${escapeHtml(category.name||'Untitled')}"><i class="fas ${escapeHtml(category.icon)}"></i><span class="mt-pill-name"> ${escapeHtml(category.name||'Untitled')}</span></button>`).join('')}${renderSetupTabs()}${state.lists.filter(list=>!state.visibleListIds.has(cleanText(list.id))&&(resourceType(list)!=='equipment'||equipmentListed())).map(list=>`<button type="button" data-mt-restore-list="${escapeHtml(list.id)}" data-fm-tooltip="Expand ${escapeHtml(list.title)}" aria-label="Expand ${escapeHtml(list.title)}"><i class="fas ${escapeHtml(resourceTerms(resourceType(list),list).icon)}"></i><span class="mt-pill-name"> ${escapeHtml(list.title)}</span></button>`).join('')}</div><div class="mt-workspace-actions"><button type="button" data-mt-new-category data-fm-tooltip="New category column" aria-label="New category"><i class="fas fa-plus" aria-hidden="true"></i><span>Category</span></button><span class="mt-icon-toggles"><button type="button" data-mt-units-toggle aria-pressed="${order}" data-fm-tooltip="${order?'Units: order (bundles, boxes). Click for measured units.':'Units: measured. Click for order units (bundles, boxes).'}" aria-label="Units: ${order?'order':'measured'}. Switch."><i class="fas ${order?'fa-boxes-stacked':'fa-ruler-combined'}"></i></button><button type="button" data-mt-generate-materials data-fm-tooltip="Regenerate: build the lists and their work order again from the measurements" aria-label="Regenerate lists from the measurements" ${state.generatingMaterials||state.saving?'disabled':''}><i class="fas ${state.generatingMaterials?'fa-rotate mt-spin':'fa-wand-magic-sparkles'}"></i></button></span>${workOrderActions('project',headerButton).join('')}${!schedulingOn()||!equipmentOn()||!equipmentAssignmentOn()?'':action('equipment','data-mt-reserve-equipment data-fm-tooltip="Reserve Equipment: reserve the equipment on this project" aria-label="Reserve Equipment"','fa-truck-pickup')}${!orderingOn()?'':action('material','data-mt-order-all data-fm-tooltip="Order Materials: order every material list, each from its own supplier" aria-label="Order Materials: order every material list"','fa-cart-shopping')}${scheduleJobButton()}${closeoutButton()}${materialsSettingsButton()}</div></header>`;
   }
   function syncResourceHeader(){
     const header=materialRoot()?.querySelector('.mt-workspace-header');
@@ -4856,7 +4942,10 @@
     return has('manage_projects')&&has('manage_company_settings');
   }
   function setupKey(){ return `${orgId()}:${projectId()}`; }
-  function setupStatusReadable(){ return !!projectId()&&setupPermitted()&&typeof window.PlatformAPI?.publication?.invoke==='function'; }
+  // GP-294: Operations' own setup is off (operations.setup is manual-only), so the header draws no Setup tabs, the status
+  // is not read and every column shows from the start. Kept, switched off here, for when a setup comes back.
+  const SETUP_TABS=false;
+  function setupStatusReadable(){ return SETUP_TABS&&!!projectId()&&setupPermitted()&&typeof window.PlatformAPI?.publication?.invoke==='function'; }
   function loadSetupStatus(force=false){
     const key=setupKey(),org=orgId(),project=projectId();
     if(!setupStatusReadable())return;
@@ -4878,7 +4967,8 @@
     if(!RESOURCE_SETUPS[type]||!status?.setup||status.key!==setupKey())return false;
     if(type==='labor')return !resourceCategories().some(row=>row.id==='labor');
     const value=status.setup.equipment;
-    return equipmentOn()&&!(value===true||value?.complete===true);
+    // Without equipment assignment an equipment list only says what the job needs, so it waits for no fleet (GP-294).
+    return equipmentOn()&&equipmentAssignmentOn()&&!(value===true||value?.complete===true);
   }
   // Whether equipment is a list (its column, or its lists in the work order). Equipment already on this project's
   // lists always shows. While the status is still being read it waits, so its column does not show and then go.
@@ -4920,20 +5010,10 @@
     // A finished workforce setup turns the work order column on.
     if(type==='labor'&&outcome?.status==='completed')loadData();
   }
-  // A project whose documents require no work (nothing but material) opens with its work order column minimized. It is
-  // decided once per project, after the lists and the requirements have both loaded, and only while the column holds
-  // no work; restoring it from its tab keeps it open.
-  function minimizeIdleWorkOrder(entry = requirementSet()){
-    const key = requirementsKey();
-    if (state.loading || !entry?.data || entry.loading || entry.error || entry.key !== key || state.workOrderMinimizeDecided === key) return false;
-    state.workOrderMinimizeDecided = key;
-    if (!resourceCategories().some((row) => row.id === 'labor') || state.minimizedTypes.has('labor')) return false;
-    if ((entry.data.requirements || []).some((row) => row.kind !== 'material')) return false;
-    const members = workOrderMerged() ? ['labor', 'equipment'] : ['labor'];
-    if (state.lists.some((list) => members.includes(resourceType(list)) && (listItems(list).length || assignmentWorkResourceRef(list)?.id))) return false;
-    state.minimizedTypes.add('labor');
-    return true;
-  }
+  // GP-294: the work order column is never minimized by itself any more. Materials, the work order and equipment are the
+  // three lists every project shows from the start (before, a project whose documents required no work opened with it
+  // minimized). Someone can still minimize it from its heading.
+  function minimizeIdleWorkOrder(){ return false; }
   function renderMaterialSections(){
     minimizeIdleWorkOrder();
     const items = filteredItems();
@@ -4948,8 +5028,12 @@
       const terms = resourceTerms(type, state.lists.find((list) => resourceType(list) === type));
       const lists=state.lists.filter(list=>members.includes(resourceType(list))&&state.visibleListIds.has(cleanText(list.id))).sort((a,b)=>members.indexOf(resourceType(a))-members.indexOf(resourceType(b)));
       const listTotal=list=>listProjected(list);
-      // FM-490: an empty Materials column starts with buttons in its first list (or in place of one).
-      const quickStart=type==='material'&&!rows.length&&!state.loading?renderMaterialsQuickStart():'';
+      // FM-490: an empty Materials column starts with buttons in its first list (or in place of one). GP-294: on a project
+      // with no measurements every column says so instead, with its own way to add lines by hand.
+      const unmeasured=measurementsMissing()&&['material','labor','equipment'].includes(type);
+      const fromDocument=type==='material'&&!rows.length&&!state.loading?renderMaterialsQuickStart():'';
+      // An accepted document that published materials needs no measurements: it is offered first (GP-294).
+      const quickStart=rows.length||state.loading?'':fromDocument||(unmeasured?renderUnmeasuredNote(members):state.buildingFromMeasurements?renderBuildingNote():'');
       const weight=Number(state.columnWeights?.[type])>0?Number(state.columnWeights[type]):0;
       return `<section class="mt-resource-column" data-resource-type="${escapeHtml(type)}" style="--resource-color:${escapeHtml(category.color)}${weight>0?`;--column-weight:${weight}`:''}" data-empty="${!rows.length&&!lists.length}" data-all-empty="${allEmpty}">
         <h3 class="mt-resource-heading"><button type="button" class="mt-resource-tool" data-mt-category-icon="${escapeHtml(type)}" aria-label="Edit ${escapeHtml(terms.plural)} icon and color" title="Icon and color"><i class="fas ${escapeHtml(category.icon)}" aria-hidden="true"></i></button>${merged?'<span class="mt-column-title" title="Who does the work, what they are paid for it, and the equipment it takes">Work order</span>':`<input data-mt-category-name="${escapeHtml(type)}" value="${escapeHtml(category.name||'')}" placeholder="Untitled" aria-label="Resource type name">`}<span class="mt-category-tools">${type==='material'?`<button type="button" data-mt-generate-column="material" title="Generate materials from the signed document and the scope, or from the measurement report when nothing is signed" aria-label="Generate materials"${state.generatingMaterials?' disabled':''}><i class="fas ${state.generatingMaterials?'fa-rotate mt-spin':'fa-wand-magic-sparkles'}" aria-hidden="true"></i></button>`:''}${['material','labor','equipment'].includes(type)&&canManageSuppliers()?`<button type="button" data-mt-calculations="${type==='material'?'materials':type}" data-mt-calculations-lists="${type==='material'?'materials':members.map(member=>member==='material'?'materials':member).join(',')}" title="${type==='material'?'Material':type==='labor'?'Labor':'Equipment'} calculations: what every new work order gets from its measurements" aria-label="${type==='material'?'Material':type==='labor'?'Labor':'Equipment'} calculations"><i class="fas fa-calculator" aria-hidden="true"></i></button>`:''}<button type="button" data-mt-category-sources="${escapeHtml(type)}" aria-haspopup="dialog" title="Line item sources" aria-label="Line item sources for ${escapeHtml(terms.plural)}"><i class="fas fa-gear"></i></button><button type="button" data-mt-new-category-list="${escapeHtml(type)}" title="${merged?'Add a work order':'Add list'}" aria-label="Add list to ${escapeHtml(terms.plural)}"><i class="fas fa-list"></i><i class="fas fa-plus"></i></button>${merged&&equipmentOn()&&equipmentListed()?'<button type="button" data-mt-new-category-list="equipment" title="Add an equipment list" aria-label="Add an equipment list"><i class="fas fa-truck-pickup"></i><i class="fas fa-plus"></i></button>':''}<button type="button" data-mt-minimize-type="${escapeHtml(type)}" title="Minimize ${escapeHtml(terms.plural)}" aria-label="Minimize ${escapeHtml(terms.plural)}"><i class="fas fa-minus"></i></button>${['material','labor','equipment'].includes(type)?'':`<button type="button" data-mt-delete-type="${escapeHtml(type)}" title="Remove resource type" aria-label="Remove ${escapeHtml(category.name||'this resource type')}"><i class="fas fa-trash"></i></button>`}</span></h3>
@@ -4963,11 +5047,11 @@
           const startHere=!!quickStart&&listIndex===0;
           const tools=list.metadata?.calculus_pending&&!startHere?`<div class="mt-list-secondary"><button type="button" data-mt-generate="${escapeHtml(id)}">Generate materials</button></div>`:'';
           const actions=`${type==='labor'&&!list.metadata?.calculus_pending?renderLaborListControls(list,{bare:true}):''}${renderListHeaderActions(list,type,title)}`;
-          return `<article class="mt-list-pane${collapsed?' is-collapsed':''}${type==='labor'&&laborListFinalized(list)?' is-finalized':''}${retired?' is-retired':''}" data-mt-pane-list="${escapeHtml(id)}"><div class="mt-list-pane-inner"><header class="mt-list-head" data-mt-actions-head><button type="button" data-mt-collapse-list="${escapeHtml(id)}" aria-expanded="${!collapsed}" aria-label="${collapsed?'Expand':'Collapse'} ${escapeHtml(title||'Default')}" title="${collapsed?'Expand':'Collapse'} list"><i class="fas fa-chevron-${collapsed?'right':'down'}"></i></button><input data-mt-list-name="${escapeHtml(id)}" value="${escapeHtml(title)}" placeholder="${merged&&type==='equipment'?'Equipment':'Default'}" aria-label="List name"${retired?' readonly':''}>${lists.length>1||collapsed?`<span class="mt-list-total" data-mt-list-total="${escapeHtml(id)}" title="List total">${money(listTotal(list))}</span>`:''}${actions}</header>${collapsed?'':`${tools?`<div class="mt-list-tools">${tools}</div>`:''}${retired?`<p class="mt-retired-note" data-mt-retired-note>${(globalThis.PlatformLanguage?.htmlText("materials","m_equipment_off_list_kept","Equipment is turned off for your organization. This list is kept as it was and cannot be changed.") ?? "Equipment is turned off for your organization. This list is kept as it was and cannot be changed.")}</p>`:''}${sections.map(section=>renderMaterialSection(section,listRows.filter(item=>lineSectionKey(item)===section.key),id,sections.length>1)).join('')||(type==='labor'&&laborAssignmentOn()&&!assignmentWorkResourceRef(list)?.id?renderAssignBlock(list):startHere?quickStart:'<div class="mt-empty">Empty List</div>')}${retired?'':`<button type="button" class="mt-resource-add mt-list-add-item" data-mt-add-section="${type==='material'?'accessories':type}" data-mt-list-id="${escapeHtml(id)}">+ Add ${escapeHtml(terms.singular.toLowerCase())}</button>`}`}</div></article>`;
+          return `<article class="mt-list-pane${collapsed?' is-collapsed':''}${type==='labor'&&laborListFinalized(list)?' is-finalized':''}${retired?' is-retired':''}" data-mt-pane-list="${escapeHtml(id)}"><div class="mt-list-pane-inner"><header class="mt-list-head" data-mt-actions-head><button type="button" data-mt-collapse-list="${escapeHtml(id)}" aria-expanded="${!collapsed}" aria-label="${collapsed?'Expand':'Collapse'} ${escapeHtml(title||'Default')}" title="${collapsed?'Expand':'Collapse'} list"><i class="fas fa-chevron-${collapsed?'right':'down'}"></i></button><input data-mt-list-name="${escapeHtml(id)}" value="${escapeHtml(title)}" placeholder="${merged&&type==='equipment'?'Equipment':'Default'}" aria-label="List name"${retired?' readonly':''}>${pricesOn()&&(lists.length>1||collapsed)?`<span class="mt-list-total" data-mt-list-total="${escapeHtml(id)}" title="List total">${money(listTotal(list))}</span>`:''}${actions}</header>${collapsed?'':`${tools?`<div class="mt-list-tools">${tools}</div>`:''}${retired?`<p class="mt-retired-note" data-mt-retired-note>${(globalThis.PlatformLanguage?.htmlText("materials","m_equipment_off_list_kept","Equipment is turned off for your organization. This list is kept as it was and cannot be changed.") ?? "Equipment is turned off for your organization. This list is kept as it was and cannot be changed.")}</p>`:''}${sections.map(section=>renderMaterialSection(section,listRows.filter(item=>lineSectionKey(item)===section.key),id,sections.length>1)).join('')||(type==='labor'&&laborAssignmentOn()&&!assignmentWorkResourceRef(list)?.id?renderAssignBlock(list):startHere?quickStart:'<div class="mt-empty">Empty List</div>')}${retired?'':`<button type="button" class="mt-resource-add mt-list-add-item" data-mt-add-section="${type==='material'?'accessories':type}" data-mt-list-id="${escapeHtml(id)}">+ Add ${escapeHtml(terms.singular.toLowerCase())}</button>`}`}</div></article>`;
         }).join('')||quickStart||'<div class="mt-empty">Empty List</div>'}</div>
-        ${lists.length?'':`<button type="button" class="mt-resource-add" data-mt-add-section="${type==='material'?'accessories':type}">+ Add ${escapeHtml(terms.singular.toLowerCase())}</button>`}
-        ${members.map(type=>(estimate=>estimate.available?`<div class="mt-delivery-row${estimate.enabled?'':' off'}" title="One delivery for this category's unordered lists, estimated from your suppliers' fees. An order replaces it with the supplier's real fee."><i class="fas fa-truck" aria-hidden="true"></i><span>Projected delivery</span><strong>${estimate.enabled?`$${Math.round(estimate.amount).toLocaleString('en-US')}`:'Off'}</strong><button type="button" data-mt-delivery-toggle="${escapeHtml(type)}" aria-pressed="${estimate.enabled}" title="${estimate.enabled?'Leave delivery out of the projection':`Include projected delivery (${money(estimate.estimate)})`}" aria-label="Projected delivery"><i class="fas fa-toggle-${estimate.enabled?'on':'off'}" aria-hidden="true"></i></button></div>`:'')(projectedDelivery(type))).join('')}
-        <footer class="mt-column-total"><span>Total</span><strong>${money(members.reduce((sum,member)=>sum+categoryProjected(member,lists.filter(list=>resourceType(list)===member)),0))}</strong></footer>
+        ${lists.length||unmeasured?'':`<button type="button" class="mt-resource-add" data-mt-add-section=""${type==='material'?'accessories':type}">+ Add ${escapeHtml(terms.singular.toLowerCase())}</button>`}
+        ${!pricesOn()?'':members.map(type=>(estimate=>estimate.available?`<div class="mt-delivery-row${estimate.enabled?'':' off'}" title="One delivery for this category's unordered lists, estimated from your suppliers' fees. An order replaces it with the supplier's real fee."><i class="fas fa-truck" aria-hidden="true"></i><span>Projected delivery</span><strong>${estimate.enabled?`$${Math.round(estimate.amount).toLocaleString('en-US')}`:'Off'}</strong><button type="button" data-mt-delivery-toggle="${escapeHtml(type)}" aria-pressed="${estimate.enabled}" title="${estimate.enabled?'Leave delivery out of the projection':`Include projected delivery (${money(estimate.estimate)})`}" aria-label="Projected delivery"><i class="fas fa-toggle-${estimate.enabled?'on':'off'}" aria-hidden="true"></i></button></div>`:'')(projectedDelivery(type))).join('')}
+        ${!pricesOn()?'':`<footer class="mt-column-total"><span>Total</span><strong>${money(members.reduce((sum,member)=>sum+categoryProjected(member,lists.filter(list=>resourceType(list)===member)),0))}</strong></footer>`}
       </section>`;
     }).join('<button type="button" class="mt-column-divider" role="separator" aria-orientation="vertical" aria-label="Resize the columns on either side" title="Drag to resize. Double-click to reset."></button>')+renderRequirementsTray();
   }
@@ -4978,13 +5062,14 @@
     const terms = resourceTerms(type, materialListById(items[0]?.__material_list_id));
     const material = type === 'material';
     const labor = type === 'labor';
+    const prices = pricesOn();
     return `
       <section class="mt-section${String(needsData ? ' needs-data' : '')}" data-mt-section-key="${String(escapeHtml(section.key))}">
         ${material && (labelled || section.key!=='accessories') ? `<div class="mt-section-label">${escapeHtml(section.title)}</div>` : ''}
         <table class="mt-table">
-          <colgroup><col>${String(material ? '<col style="width:52px">' : '')}${String(labor ? '<col style="width:90px">' : '')}<col style="width:82px"><col style="width:58px"><col style="width:74px"><col style="width:52px"></colgroup>
-          <thead><tr><th>${String(escapeHtml(terms.singular))}</th>${String(material ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_db7002926d9977","Color") ?? "Color")}</th>` : '')}${String(labor ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_d9b2666bd68237","Pay type") ?? "Pay type")}</th>` : '')}<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_1a29aea570fbc4","Qty") ?? "Qty")}</th><th>${(globalThis.PlatformLanguage?.htmlText("materials","m_4b91b73dae1ff3","Unit") ?? "Unit")}</th><th>${String(type === 'labor' ? 'Rate' : 'Unit $')}</th><th></th></tr></thead>
-          <tbody>${String(items.length ? items.map(renderLineRow).join('') : `<tr><td colspan="${material ? 6 : labor ? 6 : 5}"><div class="mt-empty">${((v1) => globalThis.PlatformLanguage?.htmlText("materials","m_78337592690145",`No ${v1} in this category.`,{v1}) ?? `No ${v1} in this category.`)(escapeHtml(terms.plural.toLowerCase()))}</div></td></tr>`)}</tbody>
+          <colgroup><col>${String(material ? '<col style="width:52px">' : '')}${String(labor ? '<col style="width:90px">' : '')}<col style="width:82px"><col style="width:58px">${prices ? '<col style="width:74px">' : ''}<col style="width:52px"></colgroup>
+          <thead><tr><th>${String(escapeHtml(terms.singular))}</th>${String(material ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_db7002926d9977","Color") ?? "Color")}</th>` : '')}${String(labor ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_d9b2666bd68237","Pay type") ?? "Pay type")}</th>` : '')}<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_1a29aea570fbc4","Qty") ?? "Qty")}</th><th>${(globalThis.PlatformLanguage?.htmlText("materials","m_4b91b73dae1ff3","Unit") ?? "Unit")}</th>${prices ? `<th>${String(type === 'labor' ? 'Rate' : 'Unit $')}</th>` : ''}<th></th></tr></thead>
+          <tbody>${String(items.length ? items.map(renderLineRow).join('') : `<tr><td colspan="${(material || labor ? 6 : 5) - (prices ? 0 : 1)}"><div class="mt-empty">${((v1) => globalThis.PlatformLanguage?.htmlText("materials","m_78337592690145",`No ${v1} in this category.`,{v1}) ?? `No ${v1} in this category.`)(escapeHtml(terms.plural.toLowerCase()))}</div></td></tr>`)}</tbody>
         </table>
       </section>
     `;
@@ -5015,7 +5100,8 @@
     // Rows are one line; the hover summary carries whatever the pane is too narrow to show.
     // A generated packaged line is priced for the whole packages bought (calculus-native.js lineCost), so its sum is told in packages.
     const packed = item.metadata?.calculus_line_id && number(item.order_packaging?.units_per_package, 0) > 0 && Number.isFinite(unitPrice) ? { count: number(item.order_quantity, 0), unit: cleanText(item.order_unit), price: Math.round(unitPrice * number(item.order_packaging.units_per_package, 0) * 100) / 100 } : null;
-    const reckoning = packed ? `${quantity || 0}${unit ? ` ${unit}` : ''}: ${packed.count} ${packed.unit} × ${money(packed.price)}${Number.isFinite(lineTotal) ? ` = ${money(lineTotal)}` : ''}` : `${quantity || 0}${unit ? ` ${unit}` : ''}${Number.isFinite(unitPrice) ? ` × ${money(unitPrice)}` : ''}${Number.isFinite(lineTotal) ? ` = ${money(lineTotal)}` : ''}`;
+    const prices = pricesOn();
+    const reckoning = !prices ? `${quantity || 0}${unit ? ` ${unit}` : ''}` : packed ? `${quantity || 0}${unit ? ` ${unit}` : ''}: ${packed.count} ${packed.unit} × ${money(packed.price)}${Number.isFinite(lineTotal) ? ` = ${money(lineTotal)}` : ''}` : `${quantity || 0}${unit ? ` ${unit}` : ''}${Number.isFinite(unitPrice) ? ` × ${money(unitPrice)}` : ''}${Number.isFinite(lineTotal) ? ` = ${money(lineTotal)}` : ''}`;
     const summary = [name, reckoning, [variantName !== name ? variantName : '', secondary !== variantName ? secondary : ''].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
     const fit = (value, minimum) => `style="width:calc(${Math.max(minimum, String(value ?? '').length)}ch + 10px)" data-mt-fit="${minimum}"`;
     // Whole dollars with separators; cents only survive on small fractional prices, where rounding would misstate them.
@@ -5034,10 +5120,10 @@
         <td class="mt-c-unit"><div class="mt-order-qty-cell" data-fm-tooltip="${escapeHtml(orderTooltip)}"><strong>${escapeHtml(orderInfo.order_unit)}</strong>${orderInfo.packaging?.description ? `<span>${escapeHtml(orderInfo.packaging.description)}</span>` : ''}</div></td>` : `
         <td class="mt-c-qty"><input class="mt-input mt-cell-input mt-number" aria-label="Quantity" placeholder="0" ${fit(quantity || '', 3)} data-mt-item-qty="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" type="number" min="0" step="${type === 'material' && !item.metadata?.calculus_line_id ? '1' : '0.01'}" value="${escapeHtml(quantity || '')}" ${state.saving ? 'disabled' : ''}></td>
         <td class="mt-c-unit"><input class="mt-input mt-cell-input" aria-label="Unit" placeholder="unit" ${fit(unit, 2)} data-mt-item-unit="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" value="${escapeHtml(item.unit || '')}" ${state.saving ? 'disabled' : ''}></td>`)}
-        <td class="mt-c-total">${Number.isFinite(lineTotal) ? `$${Math.round(lineTotal).toLocaleString('en-US')}` : ''}</td>
-        <td class="mt-c-expand"><button type="button" class="mt-expand" data-mt-expand-item="${escapeHtml(item.id)}" aria-expanded="${state.expandedItemIds?.has(cleanText(item.id)) ? 'true' : 'false'}" title="${labor ? 'Rate' : 'Unit price'} and remove" aria-label="Show ${labor ? 'rate' : 'unit price'} and remove for ${escapeHtml(name)}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></td>
+        ${prices ? `<td class="mt-c-total">${Number.isFinite(lineTotal) ? `$${Math.round(lineTotal).toLocaleString('en-US')}` : ''}</td>` : ''}
+        <td class="mt-c-expand"><button type="button" class="mt-expand" data-mt-expand-item="${escapeHtml(item.id)}" aria-expanded="${state.expandedItemIds?.has(cleanText(item.id)) ? 'true' : 'false'}" title="${prices ? `${labor ? 'Rate' : 'Unit price'} and remove` : 'Remove'}" aria-label="${prices ? `Show ${labor ? 'rate' : 'unit price'} and remove` : 'Show remove'} for ${escapeHtml(name)}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></td>
         <td class="mt-c-detail"><span class="mt-c-meta">${meta}</span>
-          <label class="mt-c-price"><span>${labor ? 'Rate' : 'Unit price'}</span><input class="mt-input mt-cell-input mt-number" aria-label="${labor?'Rate':'Unit price'}" placeholder="0" ${fit(priceText, 6)} data-mt-item-price="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" data-mt-raw="${String(escapeHtml(item.projected_unit_price ?? ''))}" type="text" inputmode="decimal" value="${escapeHtml(priceText)}" ${String(state.saving ? 'disabled' : '')}></label>
+          ${prices ? `<label class="mt-c-price"><span>${labor ? 'Rate' : 'Unit price'}</span><input class="mt-input mt-cell-input mt-number" aria-label="${labor?'Rate':'Unit price'}" placeholder="0" ${fit(priceText, 6)} data-mt-item-price="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" data-mt-raw="${String(escapeHtml(item.projected_unit_price ?? ''))}" type="text" inputmode="decimal" value="${escapeHtml(priceText)}" ${String(state.saving ? 'disabled' : '')}></label>` : ''}
           <button type="button" class="mt-row-remove" data-mt-remove="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="${(globalThis.PlatformLanguage?.htmlText("materials","m_f643f568915438","Remove") ?? "Remove")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("materials","m_f643f568915438","Remove") ?? "Remove")}" ${String(state.saving ? 'disabled' : '')}><i class="fas fa-trash" aria-hidden="true"></i> Remove</button></td>
       </tr>
     `;
@@ -5250,7 +5336,7 @@
         ${String(list && activeType === 'material' ? `<button type="button" class="mt-btn${state.pricebookOpen ? ' primary' : ''}" data-mt-open-pricebook ${!list ? 'disabled' : ''}><i class="fas fa-book"></i>${(globalThis.PlatformLanguage?.htmlText("materials","m_cf3630161575f6"," Price Book") ?? " Price Book")}</button>` : '')}
         <button type="button" class="mt-btn" data-mt-add-custom ${list ? '' : 'hidden'} ${String(!list ? 'disabled' : '')}><i class="fas fa-plus"></i> ${String(escapeHtml(activeTerms.singular))}</button>
         ${String(canSchedule ? `<button type="button" class="mt-btn" data-mt-schedule-list="${escapeHtml(list?.id || '')}" ${state.saving || state.schedulingListId ? 'disabled' : ''}><i class="fas ${state.schedulingListId === cleanText(list?.id) ? 'fa-rotate mt-spin' : 'fa-calendar-day'}"></i>${(globalThis.PlatformLanguage?.htmlText("materials","m_80ce49ac8b6049"," Schedule") ?? " Schedule")}</button>` : '')}
-        ${String(list && activeType === 'material' ? `<button type="button" class="mt-btn ${ordered ? 'success' : 'primary'}" data-mt-order ${!listItems().length || state.saving ? 'disabled' : ''}><i class="fas ${ordered ? 'fa-circle-check' : 'fa-cart-shopping'}"></i> ${ordered ? 'Ordered' : 'Order'}</button>` : '')}
+        ${String(list && activeType === 'material' && orderingOn() ? `<button type="button" class="mt-btn ${ordered ? 'success' : 'primary'}" data-mt-order ${!listItems().length || state.saving ? 'disabled' : ''}><i class="fas ${ordered ? 'fa-circle-check' : 'fa-cart-shopping'}"></i> ${ordered ? 'Ordered' : 'Order'}</button>` : '')}
       </div>
     </div>`;
   }
@@ -5376,7 +5462,7 @@
   function syncOrderDialog(open = false){
     const root = materialRoot();
     const existing = root?.querySelector?.('[data-mt-order-dialog]');
-    if (resourceType(state.activeList) !== 'material') {
+    if (resourceType(state.activeList) !== 'material' || !orderingOn()) {
       existing?.remove?.();
       return false;
     }
@@ -5497,7 +5583,7 @@
           <div class="mt-suggest-list">
             ${String(suggestions.map((item) => `
               <div class="mt-suggest">
-                <div><strong>${escapeHtml(item.name)}</strong><span>${((v1,v2,v3) => globalThis.PlatformLanguage?.htmlText("materials","m_7d0042dbf4f2fd",`${v1} / ${v2} per ${v3}`,{v1,v2,v3}) ?? `${v1} / ${v2} per ${v3}`)(escapeHtml(item.category || ''),money(item.unitPrice || 0),escapeHtml(item.unit || 'ea'))}</span></div>
+                <div><strong>${escapeHtml(item.name)}</strong><span>${!pricesOn() ? escapeHtml(item.category || '') : ((v1,v2,v3) => globalThis.PlatformLanguage?.htmlText("materials","m_7d0042dbf4f2fd",`${v1} / ${v2} per ${v3}`,{v1,v2,v3}) ?? `${v1} / ${v2} per ${v3}`)(escapeHtml(item.category || ''),money(item.unitPrice || 0),escapeHtml(item.unit || 'ea'))}</span></div>
                 <button type="button" class="mt-icon-btn" data-mt-add-pricebook="${escapeHtml(item.id)}" title="${(globalThis.PlatformLanguage?.htmlText("materials","m_c807a71e1c06f5","Add") ?? "Add")}"><i class="fas fa-plus"></i></button>
               </div>
             `).join('') || `<div class="mt-empty">${(globalThis.PlatformLanguage?.htmlText("materials","m_d8588ab21f5ab1","No price book items") ?? "No price book items")}</div>`)}
@@ -7064,7 +7150,7 @@
       target.replaceChildren();
       return;
     }
-    if(scopeWorkspace)scopeWorkspace.mountSidebar(target,state.scopeDocuments,state.scopeDocumentsError,`${orgId()}:${projectId()}`,{draft:!projectId(),canOrderMeasurements:callHost('canOrderMeasurements')===true,reportPending:state.context?.reportOrderPending===true,onOrderMeasurements:()=>callHost('orderMeasurements'),scheduling:schedulingOn(),widgetContext:scopeWidgetContext(),scheduleContext:state.context,measurementOverrides:state.measurementOverrides,onMeasurementChange:(key,value)=>{state.measurementOverrides={...state.measurementOverrides,[key]:value};syncMaterialsGrid();}});
+    if(scopeWorkspace)scopeWorkspace.mountSidebar(target,state.scopeDocuments,state.scopeDocumentsError,`${orgId()}:${projectId()}`,{draft:!projectId(),canOrderMeasurements:callHost('canOrderMeasurements')===true,reportPending:state.context?.reportOrderPending===true,onOrderMeasurements:()=>callHost('orderMeasurements'),scheduling:schedulingOn(),widgetContext:scopeWidgetContext(),scheduleContext:state.context,measurementOverrides:state.measurementOverrides,onMeasurementChange:(key,value)=>{state.measurementOverrides={...state.measurementOverrides,[key]:value};syncMaterialsGrid();},onMeasurementsSaved:()=>measurementsSaved()});
     else renderRailState(target);
     scopeWorkspace?.installDivider(state.sidebarRoot, railLayout());
     timingMark('renderLeft:end', { active: state.active }, timingStart);
@@ -7366,7 +7452,7 @@
     const items = type === 'labor'
       ? [schedule, assigned && assignable && !done && !pending ? button('generate', 'Generate from pay sheet', 'fa-wand-magic-sparkles', `data-mt-labor-generate="${escapeHtml(id)}"`, '', `Generate this list from ${cleanText(assignmentWorkResourceRef(list)?.name) || 'their'}'s pay sheet. Lines added by hand are kept.`) : '', !pending && (assignable || done) ? button('payout', done ? 'Paid out · Reopen…' : 'Pay out', 'fa-money-check-dollar', `data-mt-labor-more="${escapeHtml(id)}" aria-haspopup="menu" aria-expanded="false"`) : '', ...(!pending ? workOrderActions(id, button) : []), remove]
       : type === 'material'
-        ? [!pending ? button('order', ordered ? 'Ordered' : 'Order', ordered ? 'fa-circle-check' : 'fa-cart-shopping', `data-mt-list-order="${escapeHtml(id)}"`, ordered ? 'class="is-done"' : '') : '', schedule, button('pricebook', `Add to ${title || 'this list'} from the price book`, 'fa-book', `data-mt-open-pricebook data-mt-list-id="${escapeHtml(id)}" aria-pressed="${state.pricebookOpen && cleanText(state.pricebookListId) === id}"`), remove]
+        ? [!pending && orderingOn() ? button('order', ordered ? 'Ordered' : 'Order', ordered ? 'fa-circle-check' : 'fa-cart-shopping', `data-mt-list-order="${escapeHtml(id)}"`, ordered ? 'class="is-done"' : '') : '', schedule, button('pricebook', `Add to ${title || 'this list'} from the price book`, 'fa-book', `data-mt-open-pricebook data-mt-list-id="${escapeHtml(id)}" aria-pressed="${state.pricebookOpen && cleanText(state.pricebookListId) === id}"`), remove]
         : [schedule, remove];
     return `${items.filter(Boolean).join('')}<button type="button" class="mt-list-more" data-mt-list-more="${escapeHtml(id)}" hidden aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More for this list"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>`;
   }
@@ -7454,8 +7540,9 @@
   function renderListActionControls(list, type, ordered){
     const id = cleanText(list.id);
     const schedule = resourceScheduleEnabled(list);
-    if (!schedule && type !== 'material') return '';
-    return `<div class="mt-list-secondary">${schedule ? `<button type="button" data-mt-list-schedule="${escapeHtml(id)}" title="Schedule" aria-label="Schedule" ${state.schedulingListId ? 'disabled' : ''}><i class="fas fa-calendar-day"></i></button>` : ''}${type === 'material' ? `<button type="button" class="${ordered ? 'is-done' : ''}" data-mt-list-order="${escapeHtml(id)}" title="${ordered ? 'Ordered' : 'Order'}" aria-label="${ordered ? 'Ordered' : 'Order'}"><i class="fas ${ordered ? 'fa-circle-check' : 'fa-cart-shopping'}"></i></button>` : ''}</div>`;
+    const order = type === 'material' && orderingOn();
+    if (!schedule && !order) return '';
+    return `<div class="mt-list-secondary">${schedule ? `<button type="button" data-mt-list-schedule="${escapeHtml(id)}" title="Schedule" aria-label="Schedule" ${state.schedulingListId ? 'disabled' : ''}><i class="fas fa-calendar-day"></i></button>` : ''}${order ? `<button type="button" class="${ordered ? 'is-done' : ''}" data-mt-list-order="${escapeHtml(id)}" title="${ordered ? 'Ordered' : 'Order'}" aria-label="${ordered ? 'Ordered' : 'Order'}"><i class="fas ${ordered ? 'fa-circle-check' : 'fa-cart-shopping'}"></i></button>` : ''}</div>`;
   }
 
   function laborPayLabel(mode){
@@ -7754,7 +7841,7 @@
     const tip = [`${row.label}${requirementAmount(row) ? `, ${requirementAmount(row)}` : ''}`, `${kind.what}.${row.description ? ` ${cleanText(row.description)}` : ''}`, from.length && row.kind !== 'material' ? `Required by: ${from.join(', ')}` : '', meaning + (by.length ? `: ${[...new Set(by)].join(', ')}` : ''), ...(row.warnings || []).map((warning) => cleanText(warning.message)), cleanText(row.reason)].filter(Boolean).join('\n');
     // How a cover reads depends on what is covered: work is done by someone, a function is taken care of, material is listed.
     const coverSays = (cover) => row.kind === 'material' ? 'Listed here' : cover.mode === 'included' ? (row.kind === 'function' ? 'Takes care of this at no separate charge' : 'Does this work at no separate charge') : cover.mode === 'provided' ? 'Brings equipment that takes care of this' : row.kind === 'function' ? (cover.assignee_name ? 'Takes care of this, on these line items' : 'These line items take care of this') : 'Does this work, on these line items';
-    const lineMoney = (line) => line.total_cents == null ? '' : money(number(line.total_cents, 0) / 100);
+    const lineMoney = (line) => line.total_cents == null || !pricesOn() ? '' : money(number(line.total_cents, 0) / 100);
     // Lines a person added to a work order, which they may mark as taking care of this.
     const handLines = row.kind === 'material' || row.status !== 'open' ? [] : state.lists.filter((list) => (row.kind === 'function' && equipmentOn() ? ['labor', 'equipment'] : ['labor']).includes(resourceType(list))).flatMap((list) => listItems(list).filter((item) => item.metadata?.generated_from_pay_sheet !== true && !(item.metadata?.covers || []).includes(id)).map((item) => ({ list, item })));
     const detail = !expanded ? '' : `<div class="mt-req-detail">${byHand ? `<div class="mt-req-source" title="You added this to the job by hand.${from.length > 1 ? ` It is also required by ${from.filter((title) => title !== 'Added by hand').join(', ')}, which stays.` : ''}"><span>Added by hand</span><button type="button" class="mt-req-remove" data-mt-req-unrequire="${escapeHtml(id)}">Remove</button></div>` : ''}${row.reason ? `<p class="mt-req-note">${escapeHtml(row.reason)}</p>` : ''}
@@ -8099,7 +8186,7 @@
       }
       // 5. Functions still open, such as debris disposal: equipment that provides it, as much as the job needs.
       const openFunctions = open().filter((row) => row.kind === 'function');
-      if (openFunctions.length && equipmentOn()) {
+      if (openFunctions.length && equipmentOn() && equipmentAssignmentOn()) {
         await ensureEquipmentCatalog();
         for (const row of openFunctions) {
           const pick = equipmentForRequirement(row);

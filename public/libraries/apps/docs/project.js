@@ -605,6 +605,18 @@
     draft:'muted', issued:'info', sent:'info', open:'info', viewed:'warn', in_progress:'warn', partially_paid:'warn', needs_review:'warn', pending_review:'warn',
     signed:'good', paid:'good', completed:'good', applied:'good', declined:'bad', expired:'bad', void:'bad', overdue:'bad'
   };
+  // GP-294: a work order made from the measurements drives the Operations lists (metadata.drives, set by
+  // operations.measurements.ensure). Its tile says which: "Drives: Materials, Labor, Equipment".
+  function drivesText(record = {}){
+    const drives = Array.isArray(record?.metadata?.drives) ? record.metadata.drives : [];
+    const order = ['material', 'labor', 'equipment'], T = (key, text, vars) => globalThis.PlatformLanguage?.text("docs", key, text, vars) ?? text;
+    const names = { material: T('m_691187e28aba8e', 'Materials'), labor: T('m_7acfa5ed3b7739', 'Labor'), equipment: T('m_2813f320a63b94', 'Equipment') };
+    const kinds = [...new Set(drives.map((entry) => entry?.kind === 'material_set' ? 'material' : cleanText(entry?.resource_type) || 'material'))]
+      .sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9));
+    if (!kinds.length) return '';
+    const lists = kinds.map((kind) => names[kind] || cleanText(drives.find((entry) => cleanText(entry?.resource_type) === kind)?.title) || kind).join(', ');
+    return T('m_2ad63b8358bed2', `Drives: ${lists}`, { lists });
+  }
   const TILE_SUMMARIES = [
     {
       // Documents from the document engine: proposals, contracts, change
@@ -623,7 +635,8 @@
           amountCents: summary.total_cents,
           facts: [
             milestone ? `${milestone[0]} ${shortDate(milestone[1])}` : '',
-            Number(summary.paid_cents) > 0 ? `Paid ${moneyText(summary.paid_cents)}` : ''
+            Number(summary.paid_cents) > 0 ? `Paid ${moneyText(summary.paid_cents)}` : '',
+            drivesText(doc.__engineDoc)
           ]
         };
       }

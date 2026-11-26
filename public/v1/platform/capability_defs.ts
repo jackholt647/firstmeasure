@@ -76,6 +76,8 @@ const definitions: CapabilityDefinition[] = [
   { key: "firstmeasure.exteriors_photo_review_test", kind: "feature", label: "Full House Photo Review Test", description: "Non-production only: preview review without photos. Does not bypass order validation.", requires: ["firstmeasure.exteriors"] },
   { key: "firstmeasure.exteriors_commercial", kind: "feature", label: "Commercial Full House Reports", description: "Allow full-house ordering for commercial properties.", requires: ["firstmeasure.exteriors"] },
   { key: "firstmeasure.exteriors_multifamily", kind: "feature", label: "Multifamily Full House Reports", description: "Allow full-house ordering for multifamily properties.", requires: ["firstmeasure.exteriors"] },
+  // GP-297: dev only until released on purpose; off by default, so an editor release that carries the page changes nothing.
+  { key: "firstmeasure.report_org_materials", kind: "feature", label: "Report Materials From Company Formula", description: "The roof report's materials page draws the company's own material formula (the Operations measurement defaults) instead of the report's standard estimate. Only for companies that saved their own formula." },
   { key: "firstmeasure.materials_promo", kind: "feature", label: "Materials Coming Soon Promo", description: "Pilot a Materials advertising tab in projects. Hidden when the real Materials app is enabled; does not grant platform access." },
   { key: "platform.expanded_access", kind: "feature", label: "Expanded Platform Access", description: "Operator-controlled access to platform apps beyond FirstMeasure." },
   { key: "platform.more_apps", kind: "feature", label: "More Apps", description: "Shows the app catalog and discovery controls.", requires: ["platform.expanded_access"] },

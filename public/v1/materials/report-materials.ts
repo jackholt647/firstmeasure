@@ -1,3 +1,4 @@
+import { isCapabilityEnabled } from "../platform/capabilities.js";
 import { z } from "zod";
 import { runModuleCode } from "../documents/modules/runtime.js";
 import { forbidden } from "../platform/errors.js";
@@ -14,7 +15,7 @@ import type { ProjectManifest } from "../firstmeasure/storage.js";
  * sandboxed source, the same measured amounts and package arithmetic) but writes nothing: a report is drawn from it and
  * a later change to the formula shows on the next report. Gutter rules apply only to a report that measured gutters.
  *
- * Which organizations' reports use it: those that saved their own defaults (`stored`). Everyone else keeps the report's
+ * Which organizations' reports use it: those with `firstmeasure.report_org_materials` on that saved their own defaults (`stored`). Everyone else keeps the report's
  * own materials page. That decision is `appliesTo`, the one place to change it.
  */
 export type ReportMaterialLine = {
@@ -27,7 +28,9 @@ export type ReportMaterials = {
   low_slope: boolean;
 };
 
-const appliesTo = (defaults: { stored: boolean; settings: { materials: { enabled: boolean } } }) => defaults.stored && defaults.settings.materials.enabled;
+// Behind `firstmeasure.report_org_materials` (default off, GP-294): every other organization's report is unchanged.
+const appliesTo = async (orgId: string, defaults: { stored: boolean; settings: { materials: { enabled: boolean } } }) => defaults.stored && defaults.settings.materials.enabled
+  && await isCapabilityEnabled(orgId, "firstmeasure.report_org_materials").catch(() => false);
 const LOW_SLOPE_GROUP = /\b(low[\s-]?slope|flat)\b/i;
 type Term = { measurement: string; factor: number; pitch?: { above?: number; up_to?: number } };
 /** A rule that only reads squares at 2/12 or below (the report's flat squares) is bought for the low-slope roof. */
@@ -45,7 +48,7 @@ function lowSlopeRule(rule: { group?: string; terms: Term[] } | undefined) {
  */
 export async function evaluateMeasurementDefaults(orgId: string, value: unknown, options: { gutters?: boolean; force?: boolean } = {}): Promise<ReportMaterials> {
   const defaults = await readMeasurementDefaults(orgId);
-  const applies = appliesTo(defaults);
+  const applies = await appliesTo(orgId, defaults);
   const empty = { applies, stored: defaults.stored, revision: defaults.revision, lines: [], warnings: [], low_slope: false };
   if ((!applies && !options.force) || !defaults.settings.materials.enabled) return empty;
   const definition = measurementDefaultsCalculus(defaults.settings, await pricebookItems(orgId));

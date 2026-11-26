@@ -254,7 +254,7 @@ test('on a phone the price book is a full-screen modal that Esc closes; desktop 
   const rootWindow = window, state = { pricebookOpen: false, pricebookListId: 'l1', pricebookSearch: '', activeList: { id: 'l1', resource_type: 'material' } };
   const cleanText = (v) => String(v ?? '').trim(), escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const money = (v) => '$' + v, resourceType = (list) => list?.resource_type, materialListById = () => ({ title: 'Roof materials' }), materialRoot = () => document.querySelector('[data-materials-root]');
-  const phoneLayout = () => matchMedia('(max-width:760px)').matches;
+  const phoneLayout = () => matchMedia('(max-width:760px)').matches, pricesOn = () => true; // materials.prices on (GP-294)
   const items = [{ id: 'i1', name: 'Architectural Shingles', category: 'Shingles', unitPrice: 365, unit: 'sq' }, { id: 'i2', name: 'Ridge Cap', category: 'Shingles', unitPrice: 80, unit: 'bundle' }];
   const suggestedItems = () => items.filter((item) => item.name.toLowerCase().includes(state.pricebookSearch.toLowerCase()));
   const bindMain = (root) => {
