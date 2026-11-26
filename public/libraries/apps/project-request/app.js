@@ -4983,7 +4983,11 @@ window.PlatformCommerce.onReady(async function(){
   function detailsTrayStartsOpen(){
     return !detailsTraySheet() || !projectOpenId() || detailsTrayWorkflow();
   }
+  // The form is the work during a report order, and for a new project until something that takes the tray's place
+  // runs: a window started with New project keeps its creation mode after the project is saved, so counting it here
+  // kept the tray open on Operations for every project made in the window (GP-293).
   function detailsTrayWorkflow(){
+    if(overviewWorkflowMode==='project' && (detailsTrayTab.owner || detailsTrayFlows.size))return false;
     return !!overviewWorkflowMode || (requestedWorkflow==='report' && !hasReportOrdered());
   }
   function ensureDetailsTray(){
@@ -5158,14 +5162,14 @@ window.PlatformCommerce.onReady(async function(){
   // the apps manifest (an organization's entitlement may set it too), and each visit to it is one run of a flow,
   // `tab:<tab id>`: the tray steps aside when the tab shows and opens again on leaving if the tab closed it, with
   // every rule of holdDetailsTray (a person's toggle holds, phones keep the sheet, never over the form's work).
-  // Operations (FM-611) is one: it shows the project's measurements itself. Only the app itself takes the tray: an app
-  // only offered shows its welcome, which leaves it alone. A guided experience on screen when the tab opens (a tour of
-  // the tray, a setup) keeps the tray until it ends; the tab then closes it. Whether the organization finished a setup
-  // is not asked: most never finish or skip one, and the tab is in use all the same (GP-163, GP-195).
+  // Operations (FM-611) is one: it shows the project's measurements itself. The declaration is the only gate: an app
+  // only offered (its welcome), a new project and an organization that never finished a setup take the tray all the
+  // same (GP-163, GP-195, GP-293). A guided experience on screen when the tab opens (a tour of the tray, a setup) keeps
+  // the tray until it ends; the tab then closes it.
   let detailsTrayTab={owner:'',asked:false};
   function detailsTrayTabAside(tab=activePreviewTab){
     const policy=projectModalResolvedPresentation(tab);
-    return !!policy?.app && policy.app.entitlement?.offered!==true && String(policy.modal?.detailsTray || '').trim().toLowerCase()==='aside';
+    return !!policy?.app && String(policy.modal?.detailsTray || '').trim().toLowerCase()==='aside';
   }
   // Runs on every tab change and when the tab's app changes (an offer started); `again` asks once more on the same
   // visit (a guide ended, the window left a phone layout).

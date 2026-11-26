@@ -15,6 +15,9 @@ const harness=`
   const isMobileProjectOrder=()=>phone;
   const shouldUseMobileOrderPagination=()=>isMobileProjectOrder() && requestedWorkflow==='report' && !hasReportOrdered();
   const syncTrayMeasurements=()=>{};
+  // The window's surface announcement (GP-204): no shell loading, no report order showing.
+  let projectShellLoading=false;
+  const reportOrderOpen=()=>requestedWorkflow==='report' && !ordered;
   // The tab apps' manifest presentation as the window resolves it (projectModalResolvedPresentation): Operations
   // declares detailsTray 'aside' (GP-195); an app only offered shows its welcome.
   window.tabApps={materials:{detailsTray:'aside'},docs:{},map:{}};
@@ -24,6 +27,8 @@ const harness=`
     sync:syncDetailsTray,
     openProject(id){detailsTrayProjectKey=null;activeBaseProject=id?{id}:null;overviewWorkflowMode=id?'':'project';syncDetailsTray();},
     save(id){activeBaseProject={id};overviewWorkflowMode='';syncDetailsTray();},
+    // A project made with New project and saved in the same window: the window keeps its creation mode (GP-293).
+    autosave(id){activeBaseProject={id};syncDetailsTray();},
     startOrder(){requestedWorkflow='report';overviewWorkflowMode='report';syncDetailsTray();},
     orderPlaced(id){activeBaseProject={id};requestedWorkflow='project';overviewWorkflowMode='';ordered=true;syncDetailsTray();},
     orderPages(on){document.getElementById('rOverlay').classList.toggle('mobile-order',on);syncDetailsTray();},
@@ -240,12 +245,13 @@ test('a tab takes the tray only as declared, only as the app itself, and not fro
     await run('tab','map');
     assert.equal(await isOpen(),true,'and comes back after the last');
     await run('app','docs',{});
-    // An app only offered shows its welcome: the tray stays, until it is started on the tab.
+    // The declaration is the only gate: an app only offered (its welcome) takes it too, and starting it there keeps it
+    // aside (GP-293).
     await run('app','materials',{detailsTray:'aside',offered:true});
     await run('tab','materials');
-    assert.equal(await isOpen(),true,'its welcome leaves the tray');
+    assert.equal(await isOpen(),false,'its welcome takes the tray');
     await run('app','materials',{detailsTray:'aside'});
-    assert.equal(await isOpen(),false,'started there, the app takes it');
+    assert.equal(await isOpen(),false,'started there, the app keeps it');
     await run('tab','map');
     assert.equal(await isOpen(),true);
     // A guide on screen (the tray's own tour, a setup) keeps the tray until it ends; the tab then closes it.
@@ -270,6 +276,40 @@ test('a tab takes the tray only as declared, only as the app itself, and not fro
     await run('userSet',false);await run('userSet',true);
     await run('guideEnded','project.details_tour');await settle();
     assert.equal(await isOpen(),true,'the person\'s tray holds');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+// GP-293: the three earlier fixes (FM-611, GP-163, GP-195) were each checked on a saved project opened from a link. A
+// project started with New project keeps the window's creation mode (overviewWorkflowMode 'project') while it is open,
+// also after it is saved, and the tray counted that as "the form is the work", so Operations never took it there.
+test('a project started with New project gives the tray to Operations, before and after it is saved',async()=>{
+  const browser=await launch();
+  try{
+    const {run,isOpen,errors}=await mount(browser,1280);
+    await run('openProject','');
+    assert.equal(await isOpen(),true,'a new project starts with its form open');
+    await run('tab','materials');
+    assert.equal(await isOpen(),false,'Operations takes the tray from a new project');
+    await run('tab','map');
+    assert.equal(await isOpen(),true,'and gives it back on leaving');
+    await run('autosave','project_new');
+    assert.equal(await isOpen(),true,'saving it keeps the tray');
+    await run('tab','materials');
+    assert.equal(await isOpen(),false,'saved in the window, still in its creation mode: Operations takes it');
+    await run('sync');
+    assert.equal(await isOpen(),false,'the window rendering again does not open it over Operations');
+    await run('tab','docs');
+    assert.equal(await isOpen(),true);
+    // A flow (a new document) takes it from a new project too.
+    await run('hold','documents.new');
+    assert.equal(await isOpen(),false);
+    await run('end','documents.new');
+    assert.equal(await isOpen(),true);
+    // A report order's form is still the work: Operations leaves it.
+    await run('startOrder');
+    await run('tab','materials');
+    assert.equal(await isOpen(),true,'never over a report order in progress');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
@@ -370,8 +410,11 @@ test('tab apps reach the flows through their host, and a new document is one',as
 test('the window tells the tray about every tab change and app mount, and Operations declares its tab takes it',async()=>{
   assert.match(source,/syncProjectModalAppActivation\(previousTab\);\n\s+syncDetailsTrayTab\(\);/);
   assert.match(source,/if \(app\.id === activePreviewTab\) syncDetailsTrayTab\(\);/);
-  // No setup or capability is asked: a tab declares it in its manifest presentation (GP-195).
-  assert.doesNotMatch(tray,/operations\.setup|platform\.materials|'materials'/);
+  // No setup, capability or offer is asked: a tab declares it in its manifest presentation (GP-195, GP-293).
+  assert.doesNotMatch(tray,/operations\.setup|platform\.materials|'materials'|\.offered\b|entitlement\?\./);
+  // The tab's rule asks only the declaration; the new-project creation mode gives way to a tab or flow (GP-293).
+  assert.match(tray,/return !!policy\?\.app && String\(policy\.modal\?\.detailsTray \|\| ''\)\.trim\(\)\.toLowerCase\(\)==='aside';/);
+  assert.match(tray,/if\(overviewWorkflowMode==='project' && \(detailsTrayTab\.owner \|\| detailsTrayFlows\.size\)\)return false;/);
   const manifest=(await readFile(new URL('../../libraries/apps/firstmate-apps-manifest.js',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
   const ops=manifest.slice(manifest.indexOf("id: 'project.materials'"),manifest.indexOf("id: 'project.money'"));
   assert.match(ops,/presentation: \{ projectModal: \{ detailsTray: 'aside' \} \}/);

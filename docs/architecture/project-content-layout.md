@@ -282,7 +282,8 @@ order or picker is in progress.
 Work that needs the window's width runs as a **flow**: the tray steps aside while it runs and comes back when it ends
 (GP-100). A flow starts with `holdDetailsTray(owner)` (in `project-request/app.js`; tab apps call their host's
 `holdDetailsTray`) and ends with the release it returns. The tray steps aside on a desktop when the flow starts,
-unless the form is the work (a new project, an order in progress); when the last running flow ends it opens again
+unless the form is the work (a report order in progress, or a new project on its own: a running flow or a tab that
+takes the tray outranks a new project's form, GP-293); when the last running flow ends it opens again
 only if a flow closed it. Opening or closing it by hand while flows run is what stays: that cancels the giving back,
 and each running flow then leaves the tray alone for the rest of its run. Anything else opening it (a measurements
 request) also cancels the giving back. Another project drops every run. The automatic close is announced as not the
@@ -295,11 +296,15 @@ There are two ways to make something a flow (GP-195):
 - **A whole tab** declares it in its app's manifest entry: `presentation: { projectModal: { detailsTray: 'aside' } }`
   (an organization's entitlement presentation may set it too). Each visit to the tab is a run named `tab:<tab id>`:
   the tray steps aside when the tab shows and comes back on leaving, only if the tab closed it. Moving between two
-  such tabs keeps it aside without opening in between. Only the app itself takes the tray: an app only offered (its
-  welcome) leaves it, and starting the app there takes it. A guided experience playing in the window when the tab
-  opens (the tray's own tour, a setup) keeps the tray until the last one ends; the tab then closes it. Nothing asks
-  whether a setup was finished: Operations used to wait for `operations.setup` to be completed or skipped (FM-611,
-  GP-163), but most organizations leave it half done or never see it, so the tray never stepped aside for them.
+  such tabs keeps it aside without opening in between. The declaration is the only gate: an app only offered (its
+  welcome) takes the tray too, and so does a project made with New project, also once it is saved in that window
+  (the window keeps its creation mode until it closes). A guided experience playing in the window when the tab
+  opens (the tray's own tour, a setup, the tab's tour) keeps the tray until the last one ends; the tab then closes
+  it. Nothing asks whether a setup was finished: Operations used to wait for `operations.setup` to be completed or
+  skipped (FM-611, GP-163), but most organizations leave it half done or never see it, so the tray never stepped
+  aside for them. GP-195 removed that, but its checks, like the two before, used a saved project opened from a link;
+  a project started with New project still counted as "the form is the work" and kept the tray (GP-293).
+  `tests/project-details-tray-browser.test.mjs` covers both kinds of project; run it for any change to the tray.
   Operations (`project.materials`) is the tab that declares it today, because it shows the measurements itself.
 - **Part of a tab** calls the host's `holdDetailsTray('<name>')` at its start and the release at its end:
   `documents.new` is a new document from the Docs tab's New, once a kind is picked (its opening screen) until the
