@@ -363,7 +363,9 @@
       .fm-contact-window-identity i,.fm-contact-title-icon{color:var(--primary-readable,var(--primary,#d93025));flex:0 0 auto}
       .fm-contact-window-identity span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .fm-contact-content{display:flex;flex:1;min-height:0;min-width:0}
-      .fm-contact-photo-tile{width:100px;height:100px;border:1px dashed #cfd5df;border-radius:10px;background:#f8fafc;color:#667085;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;overflow:hidden;font:inherit;font-size:12px}.fm-contact-photo-tile img{width:100%;height:100%;object-fit:cover}.fm-contact-photo-remove{width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:#667085;cursor:pointer}.fm-contact-photo-remove:hover{background:#f2f4f7;color:#b42318}.fm-contact-tabs{padding:12px 20px;margin:0;gap:8px;flex:0 0 auto;background:#fff;border-bottom:1px solid #eaecf0}.fm-contact-tabs .fm-contact-btn.primary{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}#fmContactGallery .pf-title strong{white-space:nowrap}.fm-contact-tabs>button{display:inline-flex;align-items:center;gap:6px}.fm-contact-tabs .fm-contact-btn{border-radius:9px;height:36px;flex:0 0 auto}.fm-contact-profile{margin:0 0 8px;flex-wrap:nowrap}.fm-contact-actions .fm-contact-btn{flex:1}.fm-contact-fields{flex:1 1 auto}.fm-contact-left{width:min(420px,42%);min-height:0;border-right:1px solid rgba(15,23,42,.08);padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#fff;overflow:hidden}
+      /* GP-285: the photo is a round avatar centred at the top of the details; Remove is a badge on it, so nothing sits beside it. */
+      .fm-contact-photo-wrap{position:relative;flex:none}.fm-contact-photo-wrap>[data-contact-waiting]{position:absolute;left:-2px;bottom:2px}
+      .fm-contact-photo-tile{width:104px;height:104px;border:1px dashed #cfd5df;border-radius:50%;background:#f8fafc;color:#667085;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;overflow:hidden;font:inherit;font-size:12px}.fm-contact-photo-tile:has(img){border-style:solid;border-color:#eaecf0}.fm-contact-photo-tile img{width:100%;height:100%;object-fit:cover}.fm-contact-photo-remove{position:absolute;right:-2px;bottom:2px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #e4e7ec;border-radius:50%;background:#fff;color:#667085;font-size:12px;cursor:pointer;box-shadow:0 1px 3px rgba(16,24,40,.12)}.fm-contact-photo-remove:hover{background:#fef3f2;color:#b42318}.fm-contact-tabs{padding:12px 20px;margin:0;gap:8px;flex:0 0 auto;background:#fff;border-bottom:1px solid #eaecf0}.fm-contact-tabs .fm-contact-btn.primary{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}#fmContactGallery .pf-title strong{white-space:nowrap}.fm-contact-tabs>button{display:inline-flex;align-items:center;gap:6px}.fm-contact-tabs .fm-contact-btn{border-radius:9px;height:36px;flex:0 0 auto}.fm-contact-profile{margin:2px 0 12px;flex-wrap:nowrap;justify-content:center}.fm-contact-actions .fm-contact-btn{flex:1}.fm-contact-fields{flex:1 1 auto}.fm-contact-left{width:min(420px,42%);min-height:0;border-right:1px solid rgba(15,23,42,.08);padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#fff;overflow:hidden}
       .fm-contact-right{flex:1;min-width:0;background:#eef2f6;display:flex;flex-direction:column;position:relative}
       .fm-contact-right .fm-shell-pane{padding:18px;box-sizing:border-box}
       #fmContactGallery{padding:0;min-height:0}
@@ -445,8 +447,12 @@
         .fm-contact-left{height:auto;flex:0 0 auto;overflow:visible;padding:14px 16px 16px;gap:10px}
         .fm-contact-fields{overflow:visible;padding-right:0;gap:10px;scrollbar-gutter:auto}
         .fm-contact-right{flex:1 0 auto;min-height:280px}
-        .fm-contact-profile{margin:0}
-        .fm-contact-photo-tile,.fm-contact-profile-image{width:76px;height:76px;border-radius:50%}
+        .fm-contact-profile{margin:10px 0 14px}
+        .fm-contact-photo-tile,.fm-contact-profile-image{width:112px;height:112px;border-radius:50%}
+        .fm-contact-photo-remove{width:36px;height:36px;font-size:14px}
+        /* The window manager sizes the full-screen window to the whole-pixel innerWidth; a WebView a fraction wider showed
+           the dark backdrop as a line down the right edge (GP-285). A white edge covers the fraction. */
+        .fm-contact-overlay .fm-contact-win[data-window-mobile="true"]:not([data-window="minimized"]){box-shadow:0 0 0 2px #fff}
         .fm-contact-field label{font-size:11px}
         .fm-contact-input{min-height:46px;font-size:16px;font-weight:700;border-radius:12px;padding:8px 12px}
         .fm-contact-phone-controls{grid-template-columns:minmax(0,1fr) 112px}
@@ -1096,8 +1102,8 @@
   function renderProfile(){
     const mount=$('#fmContactProfile');if(!mount)return;
     const id=state.contact.profile_media_id || state.contact.custom_field_values?.profile_photo?.media_id;
-    mount.innerHTML=`<button type="button" class="fm-contact-photo-tile" id="fmContactPhotoEdit" aria-label="${id?'Edit profile photo':'Upload profile photo'}">${id?`<img src="${escapeHtml(window.PlatformAPI.media.fileUrl(orgId(),id))}" alt="Contact profile photo">`:'<i class="fas fa-camera"></i><span>Upload</span>'}</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden id="fmContactPhotoUpload">${id?'<button class="fm-contact-photo-remove" type="button" id="fmContactPhotoRemove" aria-label="Remove profile photo" title="Remove photo"><i class="fas fa-trash-can"></i></button>':''}`;
-    if(id){mount.setAttribute('data-offline-record',id);mount.setAttribute('data-offline-compact','');markWaiting(mount.parentElement);}else mount.removeAttribute('data-offline-record');
+    mount.innerHTML=`<div class="fm-contact-photo-wrap"><button type="button" class="fm-contact-photo-tile" id="fmContactPhotoEdit" aria-label="${id?'Edit profile photo':'Upload profile photo'}">${id?`<img src="${escapeHtml(window.PlatformAPI.media.fileUrl(orgId(),id))}" alt="Contact profile photo">`:'<i class="fas fa-camera"></i><span>Upload</span>'}</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden id="fmContactPhotoUpload">${id?'<button class="fm-contact-photo-remove" type="button" id="fmContactPhotoRemove" aria-label="Remove profile photo" title="Remove photo"><i class="fas fa-trash-can"></i></button>':''}</div>`;
+    const wrap=mount.firstElementChild;if(id){wrap.setAttribute('data-offline-record',id);wrap.setAttribute('data-offline-compact','');markWaiting(mount);}
     $('#fmContactPhotoEdit').addEventListener('click',()=>id?editProfilePhoto(id):$('#fmContactPhotoUpload').click());
     $('#fmContactPhotoUpload')?.addEventListener('change',event=>uploadContactFiles(event.target.files,true));
     $('#fmContactPhotoRemove')?.addEventListener('click',()=>{
