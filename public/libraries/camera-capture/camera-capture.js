@@ -16,6 +16,9 @@
  *     next: async (entries, step) => value,       // optional "what next" step after Done (see below)
  *     label: 'Take photos',                       // optional bar text
  *     headless: true,                             // optional: no top bar; the host's own header stands in (the project window)
+ *     cover: true,                                // optional: the open camera covers the whole screen, above the page's
+ *                                                 //   own header (the Feed, GP-287); the bar stays in the host
+ *     orgId,                                      // optional: saves tags and markup, writes walkthroughs down (below)
  *     onOpen() {}, onClose() {},                  // optional: the camera opened / closed
  *   });
  *   cam.open(); cam.close(); cam.destroy(); cam.entries();
@@ -25,8 +28,9 @@
  *   session.close();                  // ends the session
  *   const entries = await session;    // (or session.done) resolves when it closes
  *
- * Modes (GP-259): `modes: ['photo', 'video', 'scan', 'walkthrough']` (default ['photo']) lists what the carousel under
- * the shutter offers, starting on the first (only Scan for the document scanner); Video needs MediaRecorder and an `upload` (or projectId) that takes video files. A scan is a photo
+ * Modes (GP-259): `modes: ['photo', 'video', 'scan', 'walkthrough']` lists what the carousel under the shutter offers,
+ * starting on the first (only Scan for the document scanner). Every camera gets all four unless its caller lists
+ * fewer (GP-287: one camera everywhere); each is left out where it cannot work. Video needs MediaRecorder and an `upload` (or projectId) that takes video files. A scan is a photo
  * taken with the scanning hint over the preview and the tag "Document"; in Scan, a picture chosen with the camera roll
  * button is a scan too. Each entry says which: entry.kind.
  *
@@ -41,6 +45,12 @@
  * { kind: 'speech', start, end, text, failed } and { kind: 'photo', at, entry }. Its tile in the strip shows the
  * save, and Retry when it threw. The mode is offered only with `saveWalkthrough` and `transcribe`. The sound itself
  * is not kept.
+ *
+ * Walkthroughs are one system (GP-287): with `orgId`, `transcribe` defaults to the platform's (FirstMateAudioNotes),
+ * and a walkthrough is saved as a project note tagged Walkthrough (FirstMateCamera.saveWalkthroughNote(project,
+ * walk), the same note everywhere) to `projectId`, or to the project `walkthroughProject(walk)` resolves to (the Feed
+ * waits for the project picked after Done; null keeps nothing). A caller's own `saveWalkthrough` replaces that.
+ * A walkthrough in the session shows the "what next" step even with no photos (step.walkthroughs counts them).
  *
  * Tags (GP-259): the tag button picks tags for the photos taken next (common home-services tags, the ones
  * `knownTags()` returns, or typed ones); each entry carries them as entry.tags. Once a photo has uploaded they are
@@ -77,7 +87,8 @@
  * heading) and resolves with any value, which is passed to onDone as its second argument. Resolve
  * `false` to go back to the camera. Back on the step panel also returns to the camera.
  *
- * The step's `remove(entry)` takes a photo out of the session (and its strip), for a step that lets people drop one.
+ * The step's `remove(entry)` takes a photo out of the session (and its strip), for a step that lets people drop one;
+ * `step.session` names the camera session and `step.walkthroughs` is how many walkthroughs it ended.
  *
  * Scans as documents (GP-273): with `scanReview(scans, step)` (FirstMateDocumentScanner.review), a Scan is a page
  * of a document rather than a photo: it is not uploaded, and Done first shows the review over the scans in the same
@@ -128,6 +139,9 @@
   .fmc-bar[hidden],.fmc-host.fmc-open>.fmc-bar{display:none}
   .fmc-shell{--fmc-safe:var(--fm-safe-bottom,env(safe-area-inset-bottom,0px));position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;background:#000;color:#fff;overflow:hidden;clip-path:inset(calc(100% - 54px - var(--fmc-safe)) 10px calc(10px + var(--fmc-safe)) 10px round 16px);opacity:0;pointer-events:none;transition:clip-path .36s cubic-bezier(.2,.8,.2,1),opacity .18s ease}
   .fmc-shell.open{clip-path:inset(0 0 0 0 round 0);opacity:1;pointer-events:auto}
+  .fmc-shell.cover{--fmc-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px));--fmc-safe:var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px));position:fixed;z-index:2147483300;padding-top:var(--fmc-top)}
+  .fmc-shell.cover .fmc-head{top:var(--fmc-top)}
+  .fmc-shell.cover .fmc-step{top:var(--fmc-top)}
 }
 .fmc-shell.fullscreen{position:fixed;inset:0;z-index:2147483300;display:flex;flex-direction:column;background:#000;color:#fff;overflow:hidden;clip-path:none;opacity:0;transform:translateY(28px);pointer-events:none;transition:opacity .2s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
 .fmc-shell.fullscreen.open{opacity:1;transform:none;pointer-events:auto}
@@ -358,7 +372,7 @@
   // Uploads still running on this page, across sessions: leaving the page would lose them.
   let running = 0;
   root.addEventListener?.('beforeunload', (event) => { if (running > 0) { event.preventDefault(); event.returnValue = ''; } });
-  const toast = (title, text) => { try { root.Portal?.ui?.showToast?.(title, text, false); } catch (_) {} };
+  const toast = (title, text, ok = false) => { try { root.Portal?.ui?.showToast?.(title, text, ok); } catch (_) {} };
 
   function readSettings(){
     try { return { grid: false, stamp: false, haptics: true, hd: false, ...JSON.parse(root.localStorage?.getItem(SETTINGS_KEY) || '{}') }; }
@@ -427,22 +441,80 @@
   }
   const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
+  // Walkthroughs (GP-265, GP-287): written down by the platform's transcription and saved as a project note, the same
+  // way from every camera. Its photos are the note's attachments when they were uploaded into the note (the project
+  // Photos tab), else named by their media ids (photos that went to Photos or, from the Feed, to the project picked).
+  const notesApi = () => {
+    const notes = root.Portal?.ProjectNotes;
+    return notes && typeof notes.add === 'function' ? notes : null;
+  };
+  const canTranscribe = () => typeof root.FirstMateAudioNotes?.transcribe === 'function';
+  async function transcribeWalkthrough(orgId, file){
+    const result = await root.FirstMateAudioNotes.transcribe(orgId, file, { prompt: 'A walkthrough of a home services job, said while taking photos.' });
+    return String(result?.text ?? result ?? '').trim();
+  }
+  async function saveWalkthroughNote(project, walk){
+    const notes = notesApi();
+    if (!notes || !project?.id) throw new Error(T('walk_note_unavailable', 'Walkthroughs cannot be saved here.'));
+    const parts = await walk.ready;
+    if (walk.saved) return walk.saved;
+    let date = '';
+    try { date = new Date(walk.startedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (_) { date = new Date(walk.startedAt).toISOString().slice(0, 10); }
+    const lines = [`${T('walk_note_title', 'Walkthrough')} · ${date} · ${clock(walk.duration)}`];
+    const attachments = [], photos = [], segments = [];
+    let number = 0;
+    parts.forEach((part) => {
+      if (part.kind === 'speech') {
+        segments.push({ start_ms: part.start, end_ms: part.end, text: part.text || '', ...(part.failed ? { failed: true } : {}) });
+        if (part.text) lines.push(part.text);
+        else if (part.failed) lines.push(T('walk_note_part_failed', '(This part could not be written down.)'));
+        return;
+      }
+      number += 1;
+      const attachment = part.entry?.result?.attachment;
+      const uploaded = part.entry?.status === 'done' || part.entry?.status === 'waiting';
+      const mediaId = attachment?.media_id || (uploaded ? recordId(part.entry?.result) : '');
+      lines.push(`📷 ${T('walk_note_photo', 'Photo')} ${number} · ${clock(part.at)}`);
+      if (attachment?.id) attachments.push(attachment);
+      photos.push({ number, at_ms: part.at, media_id: mediaId, attachment_id: attachment?.id || '', ...(mediaId ? {} : { missing: true }) });
+    });
+    if (lines.length === 1) lines.push(T('walk_note_nothing_said', '(Nothing was said.)'));
+    const note = notes.add(project, lines.join('\n\n'), notes.GROUPS, [], ['walkthrough'], {
+      attachments,
+      metadata: { walkthrough: { version: 1, started_at: new Date(walk.startedAt).toISOString(), duration_ms: walk.duration, tags: walk.tags || [], photos, segments } }
+    });
+    if (!note) throw new Error(T('walk_note_not_saved', 'The walkthrough could not be saved.'));
+    walk.saved = note;
+    toast(T('walk_note_saved_title', 'Walkthrough saved'), photos.some((photo) => photo.missing)
+      ? T('walk_note_saved_missing', 'It is in Notes. A photo did not upload and is left out.')
+      : photos.length ? T('walk_note_saved', 'It is in Notes, with its photos in Photos.') : T('walk_note_saved_plain', 'It is in Notes.'), true);
+    return note;
+  }
+
   // One camera session UI: viewport, controls, strip, uploads. `shell` is created here; the caller places it.
   function createSession(options = {}){
     styles();
     const fullscreen = options.fullscreen === true;
     const headless = !fullscreen && options.headless === true;
     const recordType = recorderType();
+    // GP-287: the platform's transcription and the walkthrough note, unless the caller brings its own.
+    const orgId = String(options.orgId || '').trim();
+    const transcribe = typeof options.transcribe === 'function' ? options.transcribe
+      : orgId && canTranscribe() ? (file) => transcribeWalkthrough(orgId, file) : null;
+    const saveWalkthrough = typeof options.saveWalkthrough === 'function' ? options.saveWalkthrough
+      : typeof options.walkthroughProject === 'function' && notesApi() ? async (walk) => { const project = await options.walkthroughProject(walk); return project ? saveWalkthroughNote(project, walk) : null; }
+      : options.projectId && notesApi() ? (walk) => saveWalkthroughNote({ id: String(options.projectId) }, walk) : null;
+    options = { ...options, transcribe, saveWalkthrough };
     const canWalk = typeof options.saveWalkthrough === 'function' && typeof options.transcribe === 'function'
       && typeof root.MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-    const modes = (Array.isArray(options.modes) && options.modes.length ? options.modes : ['photo'])
+    const modes = (Array.isArray(options.modes) && options.modes.length ? options.modes : ['photo', 'video', 'scan', 'walkthrough'])
       .filter((mode, index, all) => ['photo', 'video', 'scan', 'walkthrough'].includes(mode) && all.indexOf(mode) === index)
       .filter((mode) => mode !== 'video' || !!recordType)
       .filter((mode) => mode !== 'walkthrough' || canWalk);
     if (!modes.length) modes.push('photo');
     const MODE_LABELS = { photo: T('mode_photo', 'Photo'), video: T('mode_video', 'Video'), scan: T('mode_scan', 'Scan'), walkthrough: T('mode_walkthrough', 'Walkthrough') };
     const shell = document.createElement('section');
-    shell.className = 'fmc-shell' + (fullscreen ? ' fullscreen' : '') + (headless ? ' headless' : '');
+    shell.className = 'fmc-shell' + (fullscreen ? ' fullscreen' : '') + (headless ? ' headless' : '') + (!fullscreen && options.cover === true ? ' cover' : '');
     shell.dataset.mode = modes[0];
     shell.setAttribute('role', fullscreen ? 'dialog' : 'region');
     shell.setAttribute('aria-label', T('camera', 'Camera'));
@@ -490,7 +562,7 @@
     const endBtn = $('[data-fmc-end]'), caption = $('.fmc-caption');
     const roll = $('[data-fmc-library]'), settingsBtn = $('[data-fmc-settings]'), tagsBtn = $('[data-fmc-tags]'), modesBox = $('.fmc-modes'), track = $('.fmc-modes-track');
     let stream = null, facing = 'environment', starting = false, torchOn = false, torchSupported = false, zoom = null, devices = 0, active = false, sessionId = '';
-    let entries = [], sessionEntries = [], queue = Promise.resolve(), statusTimer = 0, step = null, mode = modes[0];
+    let entries = [], sessionEntries = [], sessionWalks = 0, queue = Promise.resolve(), statusTimer = 0, step = null, mode = modes[0];
     let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null, walk = null;
     // The microphone (GP-259): asked for as soon as Video or Walkthrough is chosen, so the phone's prompt comes then and a
     // recording starts on the tap. Each recording takes its own copy of the one live microphone stream.
@@ -548,7 +620,7 @@
     }
     const upload = typeof options.upload === 'function' ? options.upload : (options.orgId && options.projectId ? projectUploader(options.orgId, options.projectId) : null);
     // Tags show only where they can be saved: a saveTags callback, or this camera's own project uploads.
-    const canTag = typeof options.saveTags === 'function' || (!!options.orgId && !!upload && typeof options.upload !== 'function');
+    const canTag = typeof options.saveTags === 'function' || (!!orgId && !!upload);
     tagsBtn.hidden = !canTag;
     let removeOverlay = null;
     try { removeOverlay = typeof options.overlay === 'function' ? options.overlay({ stage, video }) : null; } catch (error) { console.warn('Camera overlay failed', error); }
@@ -632,7 +704,7 @@
         return `<button type="button" data-zoom="${v}" aria-pressed="${on}" aria-label="${esc(T('zoom_to', 'Zoom {level}', { level: label(v) }))}">${label(shown)}</button>`;
       }).join('') : '';
       const count = sessionEntries.length;
-      doneBtn.hidden = !count;
+      doneBtn.hidden = !count && !sessionWalks;
       doneBtn.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i>${esc(count ? `${T('done', 'Done')} · ${count}` : T('done', 'Done'))}`;
       tray.hidden = !count && !strip.children.length;
       const last = entries[entries.length - 1];
@@ -1004,8 +1076,9 @@
       syncControls();
       const duration = Date.now() - current.startedAt;
       if (!keep || (!current.photos && duration < 1500)) return;
+      sessionWalks += 1;
       const record = {
-        id: current.id, startedAt: current.startedAt, duration, tags: tags.slice(), status: 'saving', error: '', tile: null,
+        id: current.id, session: sessionId, startedAt: current.startedAt, duration, tags: tags.slice(), status: 'saving', error: '', tile: null,
         ready: Promise.all(current.parts.map(async (part) => part.kind === 'speech'
           ? { kind: 'speech', start: part.segment.start, end: part.segment.end, text: await part.segment.text, failed: part.segment.failed }
           : (await part.entry.settled, { kind: 'photo', at: part.at, entry: part.entry })))
@@ -1325,7 +1398,7 @@
         step.innerHTML = `<div class="fmc-step-head"><button type="button" class="fmc-round" data-fmc-step-back aria-label="${esc(T('back_to_camera', 'Back to the camera'))}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button><strong></strong></div><div class="fmc-step-body"></div>`;
         shell.append(step);
         const back = new Promise((resolve) => { step.querySelector('[data-fmc-step-back]').onclick = () => resolve(false); });
-        const api = { element: step, body: step.querySelector('.fmc-step-body'), setTitle: (text) => { step.querySelector('strong').textContent = String(text || ''); }, close: () => {}, remove };
+        const api = { element: step, body: step.querySelector('.fmc-step-body'), setTitle: (text) => { step.querySelector('strong').textContent = String(text || ''); }, close: () => {}, remove, session: sessionId, walkthroughs: sessionWalks };
         const result = await Promise.race([Promise.resolve().then(() => run(list, api)), back]);
         step?.remove(); step = null;
         return result;
@@ -1339,12 +1412,12 @@
       }
       const taken = sessionEntries.slice();
       let nextResult;
-      if (typeof options.next === 'function' && taken.length) {
+      if (typeof options.next === 'function' && (taken.length || sessionWalks)) {
         nextResult = await runStep(options.next, taken);
         if (nextResult === false) { void start(); return; }
       }
       hide();
-      sessionEntries = [];
+      sessionEntries = []; sessionWalks = 0;
       syncControls();
       reportLate(taken);
       try { options.onDone?.(taken, nextResult); } catch (error) { console.warn('Camera onDone failed', error); }
@@ -1450,7 +1523,10 @@
     bar.setAttribute('aria-label', T('open_camera', 'Open camera'));
     bar.innerHTML = `<i class="fas fa-camera" aria-hidden="true"></i><span>${esc(options.label || T('take_photos', 'Take photos'))}</span>`;
     const session = createSession({ ...options, onOpen: () => { host.classList.add('fmc-open'); options.onOpen?.(); }, onClose: () => { host.classList.remove('fmc-open'); bar.focus({ preventScroll: true }); options.onClose?.(); } });
-    host.append(bar, session.shell);
+    // Covering the screen, the camera is not inside the host: no header, transform or stacking order around the host
+    // can keep it under the page's own header.
+    host.append(bar);
+    (options.cover === true ? document.body : host).append(session.shell);
     bar.onclick = () => session.show();
     const repaint = () => paintBar(bar);
     repaint();
@@ -1486,5 +1562,5 @@
     };
   }
 
-  root.FirstMateCamera = { mount, open, commonTags: COMMON_TAGS.slice(), version: '20261125-gp270-bars' };
+  root.FirstMateCamera = { mount, open, saveWalkthroughNote, transcribeWalkthrough, commonTags: COMMON_TAGS.slice(), version: '20261126-gp287-one-camera' };
 })(window);
