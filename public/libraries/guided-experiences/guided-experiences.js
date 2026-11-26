@@ -1058,7 +1058,9 @@
     follow();
     return release;
   }
-  const visible = (selector) => { try { const el = document.querySelector(selector); if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && el.offsetParent !== null ? el : null; } catch (_) { return null; } };
+  // A fixed element (a menu or sheet a page opened for the step: My Contacts' type filter, GP-283) has no offsetParent
+  // even when it shows, so only its box says whether it is there.
+  const visible = (selector) => { try { const el = document.querySelector(selector); if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (el.offsetParent !== null || getComputedStyle(el).position === 'fixed') ? el : null; } catch (_) { return null; } };
   /**
    * The panel covering the page over a tour's target, if one does (GP-34): a covering panel whose element does not
    * hold the target. A host that names no element is asked by hit test: the target's centre shows something else.
