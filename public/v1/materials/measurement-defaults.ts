@@ -27,6 +27,7 @@ import { materialsCommand, publishDefaultsMaterialArtifact, readMaterialsLedger 
 export const MEASUREMENT_DEFAULTS_MODULE = "measurement_defaults";
 export const MEASUREMENT_DEFAULTS_KEY = "measurement_defaults";
 const SCHEMA_ID = "roofing";
+const GUTTER_WORK = ["gutters.remove", "gutters.install"];
 
 const key = z.string().trim().regex(/^[a-z][a-z0-9_]{0,59}$/);
 const definitionId = z.string().trim().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/).max(120);
@@ -42,6 +43,8 @@ const ruleSchema = z.object({
   package: z.object({ unit: z.string().trim().min(1).max(40), coverage: z.number().finite().positive().max(1e6) }).strict().optional(),
   /** The price book product, by id; else the first product of this item type. */
   product_id: z.string().trim().max(120).default(""), product_type: z.string().trim().max(120).default(""),
+  /** Only when the report measured this too (GP-294): gutter lines are bought only for a report with gutters. */
+  only_with: z.enum(["gutters"]).optional(),
   /**
    * Another product when another rule's product has an attribute (price book item `attributes`): the starter rule
    * buys a coloured starter when the shingle it goes with has `reveals_starter`. The first that holds wins.
@@ -56,10 +59,20 @@ const wasteSchema = z.object({
   base_percent: percent, per_cut_foot_percent: z.number().finite().min(0).max(10), steep_percent: percent,
   min_percent: percent, max_percent: percent
 }).strict();
+/**
+ * The equipment a job needs from its measurements (GP-294): somewhere for the torn-off roof to go. The debris is the
+ * work rule's `disposal.debris` (cubic yards); it is put in the smallest container size that holds it, and in more of
+ * the largest when none does.
+ */
+const equipmentSchema = z.object({
+  enabled: z.boolean(),
+  dumpster: z.object({ label: z.string().trim().min(1).max(80), sizes: z.array(z.number().finite().positive().max(200)).min(1).max(8) }).strict()
+}).strict();
 export const measurementDefaultsSchema = z.object({
   version: z.literal(1).default(1),
   materials: z.object({ enabled: z.boolean(), waste: wasteSchema, rules: z.array(ruleSchema).max(60) }).strict(),
-  labor: z.object({ enabled: z.boolean(), items: z.array(z.object({ item: definitionId, enabled: z.boolean().default(true) }).strict()).max(60) }).strict()
+  labor: z.object({ enabled: z.boolean(), items: z.array(z.object({ item: definitionId, enabled: z.boolean().default(true) }).strict()).max(60) }).strict(),
+  equipment: equipmentSchema.default({ enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } })
 }).strict();
 export type MeasurementDefaults = z.infer<typeof measurementDefaultsSchema>;
 type Rule = z.infer<typeof ruleSchema>;
@@ -106,6 +119,9 @@ export function parseMeasurementDefaults(value: unknown): MeasurementDefaults { 
 const term = (measurement: string, factor = 1) => ({ measurement, factor });
 const shingled = [term("roof.squares"), term("roof.flat_squares", -1)];
 const rule = (key: string, label: string, group: string, terms: Rule["terms"], waste: Rule["waste"], pack: Rule["package"], product_id: string, product_type = ""): Rule => ({ key, enabled: true, label, group, terms, waste, package: pack, product_id, product_type, alternatives: [] });
+/** Gutters run along the eaves, as the report's gutter page measures them; a downspout about every 35 ft (report.js). */
+const eaves = [term("roof.eave_length")];
+const gutter = (key: string, label: string, waste: Rule["waste"], pack: Rule["package"]): Rule => ({ ...rule(key, label, "Gutters", eaves, waste, pack, ""), only_with: "gutters" });
 /**
  * Industry defaults for a shingle roof replacement. Every number is a starting point an organization changes in
  * Settings; the product ids are the roofing library's, and a price book without them falls back to the item type, or
@@ -139,10 +155,20 @@ export function industryMeasurementDefaults(): MeasurementDefaults {
         // fastens to the full pattern sets 10 in Settings.
         rule("cap_nails", "Plastic cap nails", "Fasteners", shingled, 0, { unit: "pail", coverage: 20 }, "lib-cap-nails-1"),
         rule("low_slope_base", "Low-slope base sheet", "Low slope", [term("roof.flat_squares")], 10, { unit: "roll", coverage: 2 }, "lib-modbit-base-sheet"),
-        rule("low_slope_cap", "Low-slope cap sheet", "Low slope", [term("roof.flat_squares")], 10, { unit: "roll", coverage: 1 }, "lib-modbit-cap-sheet")
+        rule("low_slope_cap", "Low-slope cap sheet", "Low slope", [term("roof.flat_squares")], 10, { unit: "roll", coverage: 1 }, "lib-modbit-cap-sheet"),
+        // Only for a report that measured gutters, in their own section so they come off in one go.
+        gutter("gutter", "Seamless gutter", 5, undefined),
+        gutter("downspouts", "Downspouts", 0, { unit: "ea", coverage: 35 }),
+        gutter("gutter_hangers", "Gutter hangers", 0, { unit: "ea", coverage: 2 }),
+        gutter("gutter_outlets", "Gutter outlets", 0, { unit: "ea", coverage: 35 }),
+        // Three elbows a downspout: two at the eave, one at the ground.
+        gutter("downspout_elbows", "Downspout elbows", 0, { unit: "ea", coverage: 35 / 3 }),
+        // About one run, so two end caps, every 40 ft of eave.
+        gutter("gutter_end_caps", "Gutter end caps", 0, { unit: "ea", coverage: 20 })
       ]
     },
-    labor: { enabled: true, items: roofingWork().map((entry) => ({ item: entry.item, enabled: true })) }
+    labor: { enabled: true, items: roofingWork().map((entry) => ({ item: entry.item, enabled: true })) },
+    equipment: { enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } }
   };
 }
 
@@ -188,6 +214,7 @@ let roofWaste = Number(w.base_percent || 0) + Number(w.per_cut_foot_percent || 0
 roofWaste = Math.min(Number(w.max_percent ?? 100), Math.max(Number(w.min_percent ?? 0), Math.round(roofWaste * 2) / 2));
 for (const rule of v.rules || []) {
   if (rule.enabled === false) continue;
+  if (rule.only_with === 'gutters' && v.gutters !== true) continue;
   let total = 0; const parts = [];
   for (const term of rule.terms) {
     const x = amount(term.measurement);
@@ -230,7 +257,7 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
     const entry = alternative ? { ...rawEntry, product_id: alternative.product_id, product_type: "", ...(alternative.package ? { package: alternative.package } : {}) } : rawEntry;
     const found = alternative ? product(entry, items) : chosen.get(entry.key) ?? null;
     if (!found && (entry.product_id || entry.product_type)) missing.push(entry.label);
-    return { key: entry.key, label: entry.label, group: entry.group, terms: entry.terms, waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}) };
+    return { key: entry.key, label: entry.label, group: entry.group, terms: entry.terms, waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.only_with ? { only_with: entry.only_with } : {}), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}) };
   });
   const notes = [
     ...(rules.length ? ["Pipe boots, vents and other penetrations are not in the measurement report. Add them by hand."] : []),
@@ -238,7 +265,7 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
   ];
   return {
     type: "materials_calculus" as const, key: MEASUREMENT_DEFAULTS_KEY, title: "Materials from measurements", source: SOURCE, bindings: {},
-    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" } }, required: ["rules", "waste"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" } }, required: ["rules", "waste"], additionalProperties: false },
     defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [] }
   };
 }
@@ -271,7 +298,9 @@ async function projectMeasures(orgId: string, projectId: string, rules: { terms:
  * a scope, which overrides the defaults. Generating again re-applies the calculation to the defaults as they stand.
  */
 export async function generateFromMeasurementDefaults(ctx: PublicationContext, projectId: string, input: unknown = {}) {
-  const parsed = z.object({ legacy_measurements: z.record(z.unknown()).optional() }).strict().parse(input || {});
+  // `gutters`: the report measured gutters, so the gutter rules and gutter work apply (GP-294). `driver_document_id`: the
+  // work order this artifact is generated for, recorded on its origin so the Documents tab can say what drives it.
+  const parsed = z.object({ legacy_measurements: z.record(z.unknown()).optional(), gutters: z.boolean().optional(), driver_document_id: z.string().trim().max(200).optional() }).strict().parse(input || {});
   const orgId = ctx.organizationId;
   const { settings } = await readMeasurementDefaults(orgId);
   if (!settings.materials.enabled && !settings.labor.enabled) return { status: "off" as const };
@@ -285,10 +314,12 @@ export async function generateFromMeasurementDefaults(ctx: PublicationContext, p
   const sized = new Map(workRequirements([SCHEMA_ID], { measurements: measured.value }, { includeEmpty: true }).map((row) => [row.item, row.quantity]));
   const optional = new Map(roofingWork().map((entry) => [entry.item, !!entry.optional]));
   const work = settings.labor.enabled ? settings.labor.items.filter((entry) => entry.enabled && (!optional.get(entry.item) || Number(sized.get(entry.item)) > 0)).map((entry) => ({ item: entry.item })) : [];
-  const published = await publishDefaultsMaterialArtifact(orgId, projectId, definition, { title: "Measurement defaults", branch_id: ctx.branchId || "default" });
+  // Gutter work only for a report that measured gutters, sized by the gutters schema from the same eaves.
+  if (settings.labor.enabled && parsed.gutters) for (const item of GUTTER_WORK) if (workItem(item) && !work.some((entry) => entry.item === item)) work.push({ item });
+  const published = await publishDefaultsMaterialArtifact(orgId, projectId, definition, { title: "Measurement defaults", branch_id: ctx.branchId || "default", ...(parsed.driver_document_id ? { driver_document_id: parsed.driver_document_id } : {}) });
   const command = async (revision: number, operation: string, payload: Record<string, unknown>) => materialsCommand(ctx, projectId, { key: `defaults_${operation}_${randomUUID()}`, expected_revision: revision, operation, input: payload });
   const current = await readMaterialsLedger(ctx, projectId);
-  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, work, measurement_source: measured.source } });
+  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, work, measurement_source: measured.source, gutters: parsed.gutters === true } });
   const evaluationId = String((evaluated.result as { evaluation_id?: string }).evaluation_id);
   const applied = await command(evaluated.ledger.revision, "apply", { set_id: published.set_id, evaluation_id: evaluationId, reason: "Generate from measurement defaults" });
   const set = (applied.ledger.sets as unknown as { id: string; lines: unknown[]; work?: unknown[]; evaluations: { id: string; warnings: string[] }[] }[]).find((entry) => entry.id === published.set_id);

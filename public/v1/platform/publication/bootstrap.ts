@@ -27,6 +27,7 @@ import { registerMaterialOrderingPublication } from '../../materials/ordering-pu
 import { registerMaterialsGeneratePublication } from '../../materials/generate-publication.js';
 import { registerPricebookSetupPublication } from '../../pricebook/setups/index.js';
 import { registerOperationsDocumentPublication } from '../../operations/documents.js';
+import { registerMeasurementOperationsPublication } from '../../operations/measurement-operations.js';
 import { registerSupplierPricesPublication } from '../../materials/supplier-prices-publication.js';
 import { registerLaborSetupPublication } from '../../labor/labor-setup.js';
 import { registerWorkforceUserPublication } from '../../workforce/user-publication.js';
@@ -94,6 +95,7 @@ export function initializePublication() {
   registerLaborSetupPublication();
   registerWorkforceUserPublication();
   registerOperationsSetupPublication();
+  registerMeasurementOperationsPublication();
   registerChecklistsSetupPublication();
   registerChecklistDefaultsPublication();
   registerCommsSetupPublication();

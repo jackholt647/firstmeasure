@@ -25,8 +25,17 @@ const workforceInput = z.object({ labor: laborSetupInputSchema, include_labor: z
 /** The first scope setup starts with materials. Existing configured columns are never reset. */
 export async function initializeOperationsResources(ctx: PublicationContext) {
   if (!ctx.auth || ctx.auth.orgId !== ctx.organizationId || !hasPermission(ctx.auth, 'manage_projects')) throw forbidden('operations_setup_denied', 'Project management access is required.');
-  // Operations offers Equipment without enabling its operational capability. Previously activated fleets stay on.
-  await mutateGlobal(ctx.organizationId, current => {
+  await offerOperationsEquipment(ctx.organizationId);
+  const labor = (await listResourceTypes(ctx.organizationId, { includeHidden: true })).find(row => row.id === 'labor');
+  if (!labor || labor.revision || !ctx.auth) return;
+  const { revision, ...fields } = labor;
+  try { await saveResourceType(ctx.organizationId, { ...fields, shown: 'when_configured', expected_revision: revision }, ctx.auth); }
+  catch (error: any) { if (error?.statusCode !== 409) throw error; }
+}
+
+/** Operations offers Equipment without enabling its operational capability. Previously activated fleets stay on. */
+export async function offerOperationsEquipment(organizationId: string) {
+  await mutateGlobal(organizationId, current => {
     const data = (current.data || {}) as Record<string, unknown>;
     const flags = flattenGroupedValues((data.app_flags || data.feature_flags || {}) as JsonObject);
     const pending = offeredAppIds(data.app_offers);
@@ -34,11 +43,6 @@ export async function initializeOperationsResources(ctx: PublicationContext) {
     if (flags['apps.equipment'] === true && !pending.includes('portal.equipment')) return { data: {} };
     return { data: { app_flags: groupCapabilityValues({ ...flags, 'apps.equipment': true }), app_offers: [...new Set([...pending, 'portal.equipment'])] } };
   });
-  const labor = (await listResourceTypes(ctx.organizationId, { includeHidden: true })).find(row => row.id === 'labor');
-  if (!labor || labor.revision || !ctx.auth) return;
-  const { revision, ...fields } = labor;
-  try { await saveResourceType(ctx.organizationId, { ...fields, shown: 'when_configured', expected_revision: revision }, ctx.auth); }
-  catch (error: any) { if (error?.statusCode !== 409) throw error; }
 }
 
 export async function operationsSetupStatus(ctx: PublicationContext, value: unknown) {
