@@ -5,7 +5,7 @@ import { SIGNUP_SUITE_PRESET_KIND, signupSuitePresetSchema, SUITE_LAYERS, type S
 import { withChangeSource } from "../history/source.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
-import { readGlobal, saveGlobal } from "../platform/storage.js";
+import { mutateGlobal, readGlobal, saveGlobal } from "../platform/storage.js";
 import { closeSignup, flagState, readJourney, setSignupVariables, startSignup } from "../signup-journey/service.js";
 import { journeyVariables } from "../signup-journey/variables.js";
 import { createTestInstance, deleteTestOrg, ensureSeedData } from "../signup-sandbox/service.js";
@@ -42,7 +42,7 @@ export async function listPresets() {
 type Resolved = Required<Pick<SignupSuitePresetData, "workflow_id" | "incoming">> & { layer: SuiteLayer; signup: NonNullable<SignupSuitePresetData["signup"]>; setup: NonNullable<SignupSuitePresetData["setup"]>; chain: string[] };
 
 function emptyResolved(): Resolved {
-  return { layer: "incoming", workflow_id: "swf_mvp_platform", incoming: { sources: [], variables: {} }, signup: { variables: {}, app_flags: {} }, setup: { setups: [], steps: [] }, chain: [] };
+  return { layer: "incoming", workflow_id: "swf_mvp_platform", incoming: { sources: [], variables: {} }, signup: { variables: {}, app_flags: {}, settings: {} }, setup: { setups: [], steps: [] }, chain: [] };
 }
 
 /** Lays one preset's data over what came before it (its `based_on` chain, or the launch's own overrides). */
@@ -62,6 +62,7 @@ function layer(onto: Resolved, data: Partial<SignupSuitePresetData>, label: stri
     signup: {
       variables: { ...onto.signup.variables, ...(data.signup?.variables || {}) },
       app_flags: { ...onto.signup.app_flags, ...(data.signup?.app_flags || {}) },
+      settings: { ...onto.signup.settings, ...(data.signup?.settings || {}) },
       ...((data.signup?.app_offers ?? onto.signup.app_offers) ? { app_offers: data.signup?.app_offers ?? onto.signup.app_offers } : {})
     },
     setup: {
@@ -86,6 +87,21 @@ export async function resolvePreset(id: string): Promise<Resolved> {
     next = entry.data.based_on;
   }
   return chain.reduce((resolved, entry) => layer(resolved, entry.data, entry.id), emptyResolved());
+}
+
+/** The top-level keys of an organization's global data that `settings` (dot paths) change, each with the rest kept. */
+function settingsPatch(data: JsonObject, settings: Record<string, unknown>) {
+  const patch: JsonObject = {};
+  for (const [path, value] of Object.entries(settings)) {
+    const [top, ...rest] = path.split(".");
+    if (!rest.length) { patch[top!] = value as JsonObject; continue; }
+    const root: JsonObject = patch[top!] && typeof patch[top!] === "object" ? patch[top!] as JsonObject : structuredClone(object(data[top!]));
+    let node = root;
+    for (const segment of rest.slice(0, -1)) node = (node[segment] = structuredClone(object(node[segment])));
+    node[rest[rest.length - 1]!] = value as JsonObject;
+    patch[top!] = root;
+  }
+  return patch;
 }
 
 // ---- Launch ----------------------------------------------------------------------------------------------------------
@@ -167,6 +183,7 @@ export async function launch(input: LaunchInput) {
         await saveCapabilityValues(orgId, plan.signup.app_flags);
       }
       if (plan.signup.app_offers) await saveGlobal(orgId, { data: { app_offers: plan.signup.app_offers } });
+      if (Object.keys(plan.signup.settings).length) await mutateGlobal(orgId, (current) => ({ data: settingsPatch(object(object(current).data), plan.signup.settings) }));
       // Signup is done: the wizard and the run bar have nothing left to show.
       const at = nowIso();
       await saveGlobal(orgId, { data: { onboarding_completed: true, onboarding_completed_at: at } });

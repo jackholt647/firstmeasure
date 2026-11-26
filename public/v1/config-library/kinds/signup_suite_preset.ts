@@ -21,6 +21,9 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 const json: z.ZodType<Json> = z.lazy(() => z.union([z.null(), z.boolean(), z.number().finite(), z.string().max(4000), z.array(json).max(200), z.record(json)]));
 const variableKey = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,119}$/, "Variable keys are lower case letters, digits, _, . or -.");
 const variables = z.record(variableKey, json).default({});
+const SETTING_PATH = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+/** Settings a preset sets through its own fields, or never (an organization's money). */
+const NOT_SETTINGS: Record<string, string> = { app_flags: "set flags in signup.app_flags", app_offers: "set offered apps in signup.app_offers", credits_balance: "a preset never sets an organization's money", credits_ledger: "a preset never sets an organization's money", billing: "a preset never sets an organization's money" };
 
 export const incomingSchema = z.object({
   sources: z.array(z.object({ id: z.string().trim().min(1).max(120), label: z.string().trim().max(200).optional() }).strict()).max(20).default([]),
@@ -31,7 +34,10 @@ export const signupSchema = z.object({
   /** Flags the signup set, `group.flag: value`, laid over the workflow's own. */
   app_flags: z.record(z.string().regex(CAPABILITY_KEY), capabilityValueSchema).default({}),
   /** The apps offered (settings.app_offers); left out, the workflow's offers stay. */
-  app_offers: z.array(z.string().max(80)).max(80).optional()
+  app_offers: z.array(z.string().max(80)).max(80).optional(),
+  /** Other organization settings the signup left, by dot path into the organization's global data, like a sandbox
+   * configuration's `defaults.settings`: where apps appear (`app_placements`), app group layouts (`app_groups`). */
+  settings: z.record(z.string().regex(SETTING_PATH), json).default({})
 }).strict();
 export const setupLayerSchema = z.object({
   /** Guided setups finished, with the selections a person would have made (completeGuided). */
@@ -65,6 +71,10 @@ export const signupSuitePresetKind: LibraryKind<SignupSuitePresetData> = {
   validate: (data, ctx) => {
     const errors: string[] = [];
     if (data.signup) errors.push(...capabilityValuesErrors(data.signup.app_flags, "signup.app_flags"));
+    for (const path of Object.keys(data.signup?.settings || {})) {
+      const reason = NOT_SETTINGS[path.split(".")[0]!];
+      if (reason) errors.push(`signup.settings.${path}: ${reason}.`);
+    }
     if (data.layer === "incoming" && (data.signup || data.setup)) errors.push("An incoming preset holds only incoming data; make it a signup or configured preset to add more.");
     if (data.layer === "signup" && data.setup) errors.push("A signup preset holds no setup; make it a configured preset.");
     if (data.based_on === ctx.id) errors.push("based_on: a preset cannot be based on itself.");

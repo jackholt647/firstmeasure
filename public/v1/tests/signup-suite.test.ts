@@ -17,7 +17,8 @@ test('the Signup Suite launches at signup or as a signed-up org from layered pre
  try {
   const author={kind:'person' as const,id:'operator@1m8.test'};
   await saveLibraryEntry('signup_suite_preset','test_ad',{title:'Came from the CompanyCam replacer ad',layer:'incoming',incoming:{sources:[{id:'companycam_replacer_ad'}],variables:{'ad.id':'companycam_replacer','ad.variant':3}}},author);
-  await saveLibraryEntry('signup_suite_preset','test_photos_only',{title:'Photos only',layer:'signup',based_on:'test_ad',signup:{variables:{'signup.use_case':'photos_only'},app_flags:{'apps.crm':true}}},author);
+  await saveLibraryEntry('signup_suite_preset','test_photos_only',{title:'Photos only',layer:'signup',based_on:'test_ad',signup:{variables:{'signup.use_case':'photos_only'},app_flags:{'apps.crm':true},settings:{'app_placements':{'portal.automations_hub':'hidden'},'app_groups.communications.members.center':'hidden'}}},author);
+  await assert.rejects(saveLibraryEntry('signup_suite_preset','test_bad_settings',{title:'Bad',layer:'signup',signup:{settings:{'app_flags.apps.crm':true}}},author),/signup\.app_flags/,'flags are set as flags, not settings');
 
   const plan=await suite.planLaunch({layer:'org',preset_id:'test_photos_only',incoming:{variables:{'ad.variant':4}}});
   assert.deepEqual(plan.plan.chain,['test_ad','test_photos_only']);
@@ -36,6 +37,10 @@ test('the Signup Suite launches at signup or as a signed-up org from layered pre
   assert.equal((crm?.source as any).tool,'signup_suite:test_photos_only','a flag a preset set says so');
   assert.deepEqual(view.events.map((event)=>event.type).filter((type)=>type!=='flag.changed'),['organization.created','signup.started','variable.set','signup.closed']);
   assert.equal(view.current.onboarding_completed,true);
+  const {readGlobal}=await import('../platform/storage.js');
+  const global=(await readGlobal(String(org.testOrg.org_id))).data as any;
+  assert.equal(global.app_placements['portal.automations_hub'],'hidden','signup settings are laid onto the organization');
+  assert.deepEqual(global.app_groups.communications,{default:'inbox',members:{center:'hidden'}},'a dot path keeps the rest of the setting');
   assert.equal((view.instance as any).password,undefined,'the test login is never sent');
 
   const walking=await suite.launch({layer:'signup',preset_id:'test_ad'});
