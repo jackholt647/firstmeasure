@@ -540,7 +540,7 @@
       },
       bundles: [
         versionedBundle('../stats-api/stats-api.js', '20260722-stats-v10'),
-        versionedBundle('stats/app.js', '20261124-gp191-assistant')
+        versionedBundle('stats/app.js', '20261126-gp289-phone-bar')
       ]
     },
     {

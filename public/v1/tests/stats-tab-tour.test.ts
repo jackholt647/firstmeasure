@@ -82,6 +82,15 @@ test("the Stats assistant wears the FirstMate assistant's look and starts open",
   assert.match(source, /'fm:guides:playing'/);
 });
 
+test("on a phone the Stats assistant is the shared agent bar at the bottom, never focused by itself", () => {
+  // GP-289: the project window's phone agent bar (FirstMateAgentBar) instead of a stacked full-height panel.
+  assert.match(source, /window\.FirstMateAgentBar\.css\(\{ host: '\.st-body', bar: '\.st-chat'/);
+  assert.match(source, /window\.FirstMateAgentBar\.create\(/);
+  assert.match(source, /<div class="fma-stage"><div class="fma-msgs" data-c="msgs" data-fma="msgs">/, "the conversation folds as the bar's stage");
+  assert.match(source, /if \(!state\.chat\.sending && \(!chatCompact\(\) \|\| typing\)\) input\?\.focus\(\);/, "no keyboard on a phone unless the person was typing");
+  assert.equal(/if \(!state\.chat\.sending\) input\?\.focus\(\)/.test(source), false);
+});
+
 test("a fresh organization's people get the Stats tour where Stats is on, and not where it is off", async () => {
   const s = await import("../platform/storage.js");
   await s.createOrganization({ id: ORG, name: "Stats tour" });
