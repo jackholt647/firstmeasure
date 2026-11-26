@@ -80,6 +80,13 @@ test('My Contacts on a phone: no doubled title, one control row, tappable rows, 
   await page.mouse.click(200,150);
   assert.equal(await page.locator('[data-contact-type-menu]').count(),0,'tapping outside closes it');
   assert.equal(await page.evaluate(()=>window.opened.length),0,'and opens nothing underneath');
+  // GP-283: the tour's Untick to hide step on a phone opens the sheet in place, short of the card at the top, with the
+  // tour's scrim as the only dim.
+  const phoneStep=targets=>page.evaluate(t=>window.dispatchEvent(new CustomEvent('fm:guides:step',{detail:{experienceId:'contacts.tab_tutorial',step:'x',targets:t}})),targets);
+  await phoneStep(['[data-contact-type-menu]','[data-contact-type-filter="contacts"]']);
+  assert.deepEqual(await page.locator('[data-contact-type-menu]').evaluate(e=>{const s=getComputedStyle(e);return{animation:s.animationName,scrim:/100vmax|\d{4,}px/.test(s.boxShadow),room:Math.round(innerHeight-parseFloat(s.maxHeight))};}),{animation:'none',scrim:false,room:240},'the guided sheet leaves the top for the card');
+  await phoneStep([]);
+  assert.equal(await page.locator('[data-contact-type-menu]').count(),0);
   await avery.locator('.ct-row-meta').click();
   assert.equal(await page.evaluate(()=>window.opened.at(-1)?.contact.id),'c1','tapping the row opens the contact');
   await avery.locator('.ct-chip').first().click();
