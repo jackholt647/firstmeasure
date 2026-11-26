@@ -172,3 +172,90 @@ test("a packaged rule is bought and priced in whole packages: 31 squares of cap 
   const ordered = await calculus.materialsCommand(ctx, id, { key: "order_nails", expected_revision: ledger.revision, operation: "order", input: { supplier: "ABC Supply", lines: [{ set_id: set.id, line_id: cap.id, quantity: 2 }, { set_id: set.id, line_id: coil.id, quantity: 2 }] } });
   assert.deepEqual((ordered.ledger.orders.at(-1) as any).lines.map((allocation: any) => allocation.unit_cost), [39, 49.98]);
 });
+
+test("a line can depend on the roof (GP-296): cases on its pitch or measurements, squares over a pitch and counts bought on every roof", async () => {
+  const d = await import("../materials/measurement-defaults.js"), calculus = await import("../materials/calculus.js"), { userPublicationContext, systemPublicationContext } = await import("../platform/publication/context.js");
+  const s = await import("../platform/storage.js"), ds = await import("../platform/publication/datasets.js"), pricebook = await import("../pricebook/storage.js");
+  const book = await pricebook.getOrganizationPricebook(ORG);
+  await pricebook.saveOrganizationCatalog(ORG, { ...book.catalog, items: [...book.catalog.items, { id: "our-ns", kind: "atomic", name: "GAF Timberline NS", type: "Shingles", category: "shingle_roofs", unit: "bundle", unit_price: 50, internal_cost: 36 }] }, Number(book.manifest.revision));
+  const settings = d.industryMeasurementDefaults(), rule = (key: string) => settings.materials.rules.find((entry) => entry.key === key)!;
+  assert.deepEqual([...new Set(settings.materials.rules.map((entry) => entry.group))], ["Shingles", "Dry-in", "Flashing", "Ventilation", "Fasteners", "Accessories", "Low slope", "Gutters"], "a roofer's categories");
+  assert.deepEqual([rule("pipe_boots").terms, rule("pipe_boots").fixed], [[], 3], "pipe boots are not measured: a usual count");
+  // "GAF Timberline NS on roofs under 10/12; 4 bundles a square for the squares over 10/12."
+  rule("shingles").terms = [{ measurement: "roof.squares_at_pitch", factor: 1, pitch: { above: 2, up_to: 10 } }];
+  rule("shingles").cases = [{ when: [{ pitch: "main", op: "<", value: 10 }], product_id: "our-ns", label: "GAF Timberline NS" }];
+  settings.materials.rules.splice(1, 0, { key: "steep_shingles", enabled: true, label: "Steep shingles", group: "Shingles", terms: [{ measurement: "roof.squares_at_pitch", factor: 1, pitch: { above: 10 } }], waste: 0, package: { unit: "bundle", coverage: 0.25 }, product_id: "", product_type: "", alternatives: [] });
+  rule("valley_metal").cases = [{ when: [{ measurement: "roof.valley_length", op: "=", value: 0 }], skip: true }];
+  assert.deepEqual(d.parseMeasurementDefaults(settings), settings, "the cases round-trip");
+  await d.saveMeasurementDefaults(ORG, { settings });
+
+  const described = d.describeMeasurementRule(d.parseMeasurementDefaults(settings).materials.rules[0]!, (entry) => entry.product_id === "our-ns" ? "GAF Timberline NS" : "");
+  assert.equal(described.summary, "Squares over 2/12 up to 10/12, plus the roof's waste; 3 bundles a square. When the main pitch is under 10/12: GAF Timberline NS. Otherwise as above.");
+  assert.deepEqual(described.formula.map((entry) => entry.when), ["if main pitch < 10/12", "otherwise"]);
+  assert.equal(described.formula[1]!.expression, "⌈ Squares over 2/12 up to 10/12 × (1 + roof waste) × 3 ⌉ bundles");
+  assert.match(d.describeMeasurementRule(rule("valley_metal")).summary, /When the roof has no valleys: not bought\./);
+  assert.match(d.describeMeasurementRule(d.industryMeasurementDefaults().materials.rules.find((entry) => entry.key === "pipe_boots")!).summary, /^3 on every roof\.$/);
+
+  const generate = async (id: string, measurements: object) => {
+    await s.upsertDocument(ORG, "projects", { id, data: { title: id } });
+    const writer = systemPublicationContext({ kind: "module", organizationId: ORG, projectId: id, operations: ["datasets.save", "datasets.select", "datasets.value"], mode: "command" }), target = { scope: "project" as const, organizationId: ORG, projectId: id };
+    const dataset = await ds.importMeasurementDataset(writer, target, { name: "Report", value: { measurements } });
+    await ds.selectProjectDataset(writer, target, "measurements", dataset.id, Number((await s.readDocument(ORG, "projects", id)).revision));
+    const ctx = userPublicationContext(owner, { projectId: id });
+    await d.generateFromMeasurementDefaults(ctx, id);
+    const set = ((await calculus.readMaterialsLedger(ctx, id)).sets as any[]).find((entry) => entry.origin.type === "defaults");
+    return { line: (key: string) => set.lines.find((entry: any) => entry.key === key), warnings: set.evaluations.at(-1).warnings as string[] };
+  };
+  // A report with exact pitches: 20 squares at 6/12 and 10 at 12/12, so the main pitch is 6/12.
+  const exact = await generate("pitched", { roofSquares: unit(30, "roofing_square"), pitch6Squares: unit(20, "roofing_square"), pitch12Squares: unit(10, "roofing_square"), eavesLf: unit(150, "ft"), ridgesLf: unit(40, "ft") });
+  assert.deepEqual([exact.line("shingles").name, exact.line("shingles").product_id, exact.line("shingles").quantity], ["GAF Timberline NS", "our-ns", 22.2], "the case's product, for the 20 squares up to 10/12 plus 11% roof waste (a third of the roof is steep)");
+  assert.match(exact.line("shingles").explanation, /Squares over 2\/12 up to 10\/12 20 sq .*\(the main pitch is under 10\/12\)/);
+  assert.deepEqual([exact.line("steep_shingles").quantity, exact.line("steep_shingles").order_quantity, exact.line("steep_shingles").order_unit], [10, 40, "bundle"], "4 bundles a square for the 10 squares over 10/12");
+  assert.equal(exact.line("valley_metal"), undefined, "no valleys, no valley metal");
+  assert.deepEqual([exact.line("pipe_boots").quantity, exact.line("paint").quantity, exact.line("sealant").order_quantity], [3, 2, 3], "counts on every roof; a tube of sealant every 10 squares");
+  // A report with bands only: its main band (over 8/12 up to 12/12) cannot say whether the pitch is under 10/12.
+  const banded = await generate("banded", { roofSquares: unit(30, "roofing_square"), pitch9to12Squares: unit(20, "roofing_square"), pitch4to6Squares: unit(10, "roofing_square"), valleyLf: unit(20, "ft"), eavesLf: unit(150, "ft") });
+  assert.notEqual(banded.line("shingles").name, "GAF Timberline NS", "an undecided case is not used");
+  assert.ok(banded.warnings.some((warning) => /pitch only in bands/.test(warning)));
+  assert.ok(banded.warnings.some((warning) => /only whole bands were counted/.test(warning)), "squares up to 10/12 cannot be cut from a band that runs to 12/12");
+  assert.ok(banded.line("valley_metal"), "a roof with valleys keeps its valley metal");
+
+  const broken = (change: (rules: any[]) => void) => { const copy = structuredClone(settings) as any; change(copy.materials.rules); return () => d.parseMeasurementDefaults(copy); };
+  assert.throws(broken((rules) => { rules[0].terms = [{ measurement: "roof.squares", factor: 1, pitch: { above: 10 } }]; }), /only squares at each pitch/);
+  assert.throws(broken((rules) => { rules[0].cases = [{ when: [{ pitch: "main", op: "<", value: 4 }] }]; }), /changes nothing/);
+  assert.throws(broken((rules) => { rules[0].terms = []; rules[0].cases = []; }), /needs measurements to add or a count/);
+  assert.throws(broken((rules) => { rules[0].cases = [{ when: [{ measurement: "exterior_wall.net_area", op: ">", value: 0 }], skip: true }]; }), /not a roofing measurement/);
+});
+
+test("the assistant edits the calculations one line at a time with its material_calculations tools (GP-296)", async () => {
+  const d = await import("../materials/measurement-defaults.js"), { materialCalculationsTools, materialCalculationsConversationContext } = await import("../materials/calculations-assistant.js");
+  await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
+  const tool = (name: string) => materialCalculationsTools.find((entry) => entry.name === name)!;
+  const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "material-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  const read: any = await tool("material_calculations_read").execute(run(), {}, "k1");
+  assert.deepEqual(read.categories.map((entry: any) => entry.category).slice(0, 3), ["Shingles", "Dry-in", "Flashing"]);
+  assert.match(read.categories[0].lines[0].plain, /Roof squares minus flat roof squares|Roof squares less flat roof squares/);
+  const shingles = structuredClone(read.categories[0].lines[0].rule);
+  shingles.cases = [{ when: [{ pitch: "main", op: "<", value: 10 }], label: "GAF Timberline NS" }];
+  const turn = run();
+  const saved: any = await tool("material_calculations_save_line").execute(turn, { line: JSON.stringify(shingles) }, "k2");
+  assert.equal(saved.ok, true);
+  assert.match(saved.line.plain, /When the main pitch is under 10\/12: GAF Timberline NS/);
+  assert.deepEqual(turn.renders, [{ type: "material_calculation", key: "shingles", revision: saved.revision }], "the editor is told which line changed");
+  const added: any = await tool("material_calculations_save_line").execute(run(), { line: JSON.stringify({ key: "drip_edge_extra", label: "Extra drip edge", group: "Dry-in", terms: [{ measurement: "roof.rake_length", factor: 1 }], waste: 5 }), before: "underlayment" }, "k3");
+  assert.equal(added.ok, true);
+  const rules = (await d.readMeasurementDefaults(ORG)).settings.materials.rules.map((entry) => entry.key);
+  assert.equal(rules.indexOf("drip_edge_extra") + 1, rules.indexOf("underlayment"));
+  const refused: any = await tool("material_calculations_save_line").execute(run(), { line: JSON.stringify({ ...shingles, terms: [{ measurement: "roof.eave_length", factor: 1 }, { measurement: "roof.squares", factor: 1 }] }) }, "k4");
+  assert.equal(refused.ok, false); assert.match(refused.errors[0], /different units/);
+  const removed: any = await tool("material_calculations_remove_line").execute(run(), { key: "drip_edge_extra" }, "k5");
+  assert.equal(removed.ok, true);
+  assert.equal((await d.readMeasurementDefaults(ORG)).settings.materials.rules.some((entry) => entry.key === "drip_edge_extra"), false);
+  const products: any = await tool("material_calculations_products").execute(run(), { search: "timberline ns" }, "k6");
+  assert.ok(products.products.some((entry: any) => entry.id === "our-ns" && entry.name === "GAF Timberline NS"));
+  assert.match(await materialCalculationsConversationContext(owner, "material-calculations"), /Material calculations editor/);
+  assert.equal(await materialCalculationsConversationContext(owner, "main"), "");
+  const clerk = { ...owner, role: "member", accessProfile: { roles: [] }, permissions: { view_projects: true } };
+  const denied: any = await tool("material_calculations_read").execute({ ...run(), ctx: clerk }, {}, "k7");
+  assert.equal(denied.ok, false, "it needs manage_company_settings");
+});

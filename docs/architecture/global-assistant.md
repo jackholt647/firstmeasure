@@ -409,6 +409,20 @@ sub-tab with `PlatformAssistant.mountSurface`, in the person's private
 settings are already on screen; the page context carries the open sub-tab. After
 a turn the open panels reload. It can be collapsed.
 
+## Material calculations
+
+The material calculations editor (`libraries/apps/materials/calculations-editor.js`, GP-296) shows the
+organization's measurement defaults full screen: the lines in collapsible categories on the left, in plain English
+with their formula as math on click, and the assistant on the right with no border between them, mounted with
+`PlatformAssistant.mountSurface` in the person's private `material-calculations` conversation
+(`POST /v1/materials/organizations/:orgId/calculations/conversation`, `materials/calculations-assistant.ts`). A new
+conversation starts with an assistant message saying these are the defaults, asking which shingle brands they use
+and offering to turn an attached material sheet into rules. The `material_calculations_*` tools (read, save one
+line, remove one line, roof waste, price book products) are the assistant's in every conversation and need
+`manage_company_settings`. Each edit is one revision-checked save, so while a turn runs the editor reads the
+defaults again, scrolls each changed line into a comfortable view and types it out. `ui_context.surface` is
+`material_calculations`, with the open line's key as `tab`.
+
 ## Widget-owned presentation (October 6)
 
 Assistant panel hosts provide layout without a visible card, padding, duplicate title or timestamp. Registered widgets own their visual card and header. The host supplies an accessible X outside the content by default in side and inline views, reserving a narrow close gutter on small screens. Inline dismissal leaves a chip that reopens the panel; dashboard close uses the existing dashboard removal. Text, tables and charts own their visualization card and title. Inline Expand is hidden when widget content already fits its preview.
