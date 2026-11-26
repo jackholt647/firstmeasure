@@ -14,7 +14,6 @@ import { generateFromMeasurementDefaults, readMeasurementDefaults } from "../mat
 import { readMaterialsLedger } from "../materials/calculus.js";
 import { createMaterialList, createMaterialVersion, listProjectMaterialLists, patchMaterialList, systemMaterialContext } from "../materials/storage.js";
 import { equipmentListsAllowed } from "../materials/resource-types.js";
-import { offerOperationsEquipment } from "./onboarding.js";
 import { projectScope, requiredWork, type RequiredWork } from "../labor/scope-artifacts.js";
 import { projectPayContext } from "../labor/pay-sheet-publication.js";
 import { generateWorkOrderDocument, workOrderDocumentId } from "../labor/work-order-documents.js";
@@ -48,6 +47,8 @@ const items = (list: JsonObject) => (Array.isArray(list.current_items) ? list.cu
 const archived = (list: JsonObject) => !!text(list.archived_at) || text(list.status) === "archived";
 const ours = (item: JsonObject) => obj(item.metadata)[MARK] === true;
 const round = (value: number) => Math.round(value * 100) / 100;
+/** The words a list shows for a work item's unit, as the measurement defaults write them (sq, lf). */
+const UNIT_WORDS: Record<string, string> = { roofing_square: "sq", ft: "lf", ft2: "sq ft", yd3: "yd³" };
 
 /** The report the project's measurements were read from, when they come from one, and whether it measured gutters. */
 async function reportGutters(ctx: PublicationContext, projectId: string, datasetId: string) {
@@ -74,7 +75,7 @@ export function dumpsters(cubicYards: number, sizes: number[]) {
 /** The lines this writes on the labor list: each kind of work the job requires, as much as it requires, unpriced. */
 export function laborLines(required: RequiredWork[]): JsonObject[] {
   return required.filter((row) => row.kind === "work" && typeof row.quantity === "number" && row.quantity > 0).map((row) => ({
-    id: `mo_${row.item.replace(/[^a-z0-9]+/gi, "_")}`, section: "labor", name: row.label, quantity: round(row.quantity!), unit: row.unit || "ea",
+    id: `mo_${row.item.replace(/[^a-z0-9]+/gi, "_")}`, section: "labor", name: row.label, quantity: round(row.quantity!), unit: UNIT_WORDS[row.unit] || row.unit || "ea",
     ...(row.measure ? { description: row.measure } : {}),
     metadata: { [MARK]: true, covers: [row.item], compensation_kind: "piece_rate", unpriced: true }
   }));
@@ -169,8 +170,6 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
   const { settings } = await readMeasurementDefaults(orgId);
   const required = requiredWork((await projectScope(orgId, projectId)).sets, pay);
   const labor = settings.labor.enabled ? laborLines(required) : [];
-  // The dumpster is an equipment list, which needs the Equipment app: offered as Operations always offered it.
-  if (settings.equipment.enabled) await offerOperationsEquipment(orgId);
   const equipmentAllowed = await equipmentListsAllowed(orgId);
   const equipment = settings.equipment.enabled && equipmentAllowed ? equipmentLines(required, settings.equipment.dumpster) : [];
   const generationId = newGenerationId();

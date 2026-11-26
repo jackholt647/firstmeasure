@@ -16,10 +16,12 @@ const DEFAULT_LINE_ITEM_SOURCES:Record<string,string[]>={material:['pricebook'],
 export const resourceTypeInputSchema=z.object({id:resourceTypeIdSchema,name:z.string().trim().max(100),icon:z.string().regex(/^fa-[a-z0-9-]{1,76}$/),color:z.string().regex(/^#[0-9a-fA-F]{6}$/),line_item_sources:z.array(z.enum(LINE_ITEM_SOURCES)).max(LINE_ITEM_SOURCES.length).optional(),pricebook_sku_only:z.boolean().optional(),shown:z.enum(['always','with_assignees','when_configured']).optional(),expected_revision:z.number().int().nonnegative().optional()}).strict();
 export const resourceTypeArchiveSchema=z.object({id:resourceTypeIdSchema,expected_revision:z.number().int().nonnegative().optional()}).strict();
 export const defaultResourceTypes=[{id:'material',name:'Materials',icon:'fa-boxes-stacked',color:'#d93025',line_item_sources:['pricebook'],pricebook_sku_only:true,revision:0},{id:'labor',name:'Labor',icon:'fa-helmet-safety',color:'#2563eb',line_item_sources:[],pricebook_sku_only:false,revision:0},{id:'equipment',name:'Equipment',icon:'fa-truck-pickup',color:'#0f766e',line_item_sources:['equipment'],pricebook_sku_only:false,revision:0}];
-// Equipment is a column, and an equipment list can be made, only while the organization has the Equipment app on
-// (apps.equipment). With it off the column is not offered and no writer makes an equipment list; lists made while it
-// was on are kept and read as they are. Nothing here asks what kind of organization it is.
-export async function equipmentListsAllowed(orgId:string){return await isCapabilityEnabled(orgId,'apps.equipment').catch(()=>false);}
+// Equipment is a column of every Operations tab (GP-294): what a job needs (a dumpster for its debris) is listed and
+// made by hand whatever else is on. What needs the Equipment app (apps.equipment) is the fleet: a scope's equipment
+// lists with their schedule events (equipmentAppOn, materials/storage.ts) and assigning a requirement to a unit.
+// Lists a scope made while the app was on are kept and read as they are. Nothing here asks what kind of organization it is.
+export async function equipmentListsAllowed(orgId:string){return await isCapabilityEnabled(orgId,'platform.materials').catch(()=>false)||await equipmentAppOn(orgId);}
+export async function equipmentAppOn(orgId:string){return await isCapabilityEnabled(orgId,'apps.equipment').catch(()=>false);}
 /**
  * When the Labor column shows (docs/architecture/guided-experiences.md, "Who does your labor"). It follows the labor
  * type's `shown` setting and the organization's data, never its configuration:

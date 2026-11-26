@@ -1,4 +1,4 @@
-import {requireResourceType,equipmentListsAllowed,listResourceTypes} from './resource-types.js';
+import {requireResourceType,equipmentAppOn,listResourceTypes} from './resource-types.js';
 import { publishScopeMaterialArtifact, scopeMaterialRequirements, assertLegacyMaterialWritable, assertLegacyMaterialSnapshotWritable, importedLegacyMaterialArtifact } from "./calculus.js";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -1755,7 +1755,7 @@ async function buildProjectListsFromScope(
       const orderSources = allowedSourceIds.size ? allOrderSources.filter((source) => allowedSourceIds.has(cleanText(source.id))) : allOrderSources;
       // With the Equipment app off a scope makes no equipment list. One it made while the app was on is kept as it is
       // (read-only in the Project tab) and its generated schedule event is withdrawn.
-      if (cleanText(definition.resource_type).toLowerCase() === "equipment" && !(await equipmentListsAllowed(orgId))) {
+      if (cleanText(definition.resource_type).toLowerCase() === "equipment" && !(await equipmentAppOn(orgId))) {
         if (list) createdLists.push(cleanText(list.schedule_event_id || asObject(list.schedule).event_id) ? await disableGeneratedResourceScheduleEvent(orgId, list) : list);
         continue;
       }
