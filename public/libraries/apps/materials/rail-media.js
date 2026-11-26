@@ -798,6 +798,17 @@ async function removeDocument(api, doc) {
     return { count: 0 };
   }
 }
+// GP-294: a work order made from the measurements drives the Operations lists (metadata.drives, set by
+// operations.measurements.ensure): "Drives: Materials, Labor, Equipment".
+function drivesLabel(doc = {}) {
+  const drives = Array.isArray(doc.metadata?.drives) ? doc.metadata.drives : [];
+  const order = ['material', 'labor', 'equipment'], names = { material: T('m_691187e28aba8e', 'Materials'), labor: T('m_7acfa5ed3b7739', 'Labor'), equipment: T('m_2813f320a63b94', 'Equipment') };
+  const kinds = [...new Set(drives.map((entry) => entry?.kind === 'material_set' ? 'material' : clean(entry?.resource_type) || 'material'))]
+    .sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9));
+  if (!kinds.length) return '';
+  const lists = kinds.map((kind) => names[kind] || clean(drives.find((entry) => clean(entry?.resource_type) === kind)?.title) || kind).join(', ');
+  return T('m_2ad63b8358bed2', `Drives: ${lists}`, { lists });
+}
 function documentIndicators() {
   const statusLabel = (status) => clean(status).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   return [
@@ -809,6 +820,10 @@ function documentIndicators() {
       label: ({ photo }) => { const count = materialsCount(photo); return count ? T('rail_docs_published_count', `Published ${count} ${plural(count, 'material', 'materials')}`, { count }) : T('rail_docs_published_pending', 'Published a material calculation'); },
       detail: ({ photo }) => (photo.sets || []).map((set) => set.title).filter(Boolean).join(', '),
       visible: ({ photo }) => Array.isArray(photo?.sets) && photo.sets.length > 0 },
+    { id: 'drives_lists', icon: 'sitemap', tone: 'info',
+      label: ({ photo }) => drivesLabel(photo),
+      detail: () => T('m_5d26943d40867f', 'The Operations lists are built from this work order.'),
+      visible: ({ photo }) => !!drivesLabel(photo) },
     { id: 'document_status', icon: 'circle-info',
       tone: ({ photo }) => STATUS_TONES[clean(photo.status)] || 'info',
       label: ({ photo }) => statusLabel(photo.status), detail: ({ photo }) => photo.total || '',

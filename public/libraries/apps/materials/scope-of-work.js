@@ -152,7 +152,7 @@ export function mountSidebar(root,documents,error,contextKey,options={}) {
     root.querySelectorAll('[data-scope-panel]').forEach(panel=>panel.setAttribute('role','tabpanel'));
     state.measurementViewers=new Set();
     // Photos and Documents are the shared media carousel (rail-media.js), given the project window's host for its tabs and uploads.
-    const railMedia=()=>import(new URL('./rail-media.js?v=20261125-gp259-photo-edit',import.meta.url).href),railHost=options.scheduleContext?.projectWorkspace||options.scheduleContext?.host||null;
+    const railMedia=()=>import(new URL('./rail-media.js?v=20261126-gp295-drives',import.meta.url).href),railHost=options.scheduleContext?.projectWorkspace||options.scheduleContext?.host||null;
     // Mount both report views once, before the user selects them. Their DOM,
     // network results and viewer state survive all local tab changes.
     for(const key of only?['roof']:['roof','aerial']){
@@ -296,7 +296,8 @@ function drawManual(root,state,contextKey){
         panel.textContent='';
         const current=(state.documents||[]).find(d=>d.source==='manual');
         state.manualHandle=module.mount(panel,{orgId,projectId,form:current?.form||doc.form,mode:manualMeasurementMode(current?.form,current?.reportReady)==='edit'?'edit':'compare',reportLinked:!!(current?.form||doc.form).report_linked,
-          onSaved:form=>{const entry=(state.documents||[]).find(d=>d.source==='manual');if(entry)entry.form=form;drawManual(root,state,contextKey);},
+          // GP-294: the server builds the lists from measurements entered by hand; the host reads them again.
+          onSaved:form=>{const entry=(state.documents||[]).find(d=>d.source==='manual');if(entry)entry.form=form;drawManual(root,state,contextKey);state.options?.onMeasurementsSaved?.(form);},
           onBack:()=>{state.manualOpen=false;drawManual(root,state,contextKey);root.querySelector('[data-scope-manual-flip]')?.focus();}});
       }).catch(()=>{state.manualLoading=false;if(panel.isConnected)panel.textContent=text('mm_load_failed','The measurements editor could not load.');});
     }

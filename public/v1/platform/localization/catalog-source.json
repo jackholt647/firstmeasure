@@ -2370,6 +2370,13 @@
     "docs_trash_failed": {
       "message": "Could not move {count} of them to trash. Try again.",
       "format": "icu"
+    },
+    "m_691187e28aba8e": "Materials",
+    "m_7acfa5ed3b7739": "Labor",
+    "m_2813f320a63b94": "Equipment",
+    "m_2ad63b8358bed2": {
+      "message": "Drives: {lists}",
+      "format": "icu"
     }
   },
   "documents": {
@@ -5338,7 +5345,21 @@
       "message": "{v0} is not an email address.",
       "format": "icu"
     },
-    "m_2def005d755a14": "Could not save the shopping list"
+    "m_2def005d755a14": "Could not save the shopping list",
+    "m_c4f9609a385468": "Add materials manually",
+    "m_a2533f5cd91183": "Add labor items manually",
+    "m_8f894d39014e58": "Add equipment manually",
+    "m_1eee491f8fad6f": "No measurements. Order Measurements in the panel on the left or",
+    "m_de4b841443d51b": "Building the lists from the measurements…",
+    "m_fdb490d1f9c5fe": "Lists regenerated",
+    "m_98c5b01b1a451b": "The materials, labor and equipment lists and their work order were built again from the measurements.",
+    "m_99a60ff764a0a5": "No measurements yet",
+    "m_780e938972ee3d": "Order a measurement report or enter the measurements in the panel on the left, and the lists are built from them.",
+    "m_2ad63b8358bed2": {
+      "message": "Drives: {lists}",
+      "format": "icu"
+    },
+    "m_5d26943d40867f": "The Operations lists are built from this work order."
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
