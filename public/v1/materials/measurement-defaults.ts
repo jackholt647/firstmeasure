@@ -517,12 +517,14 @@ function quantityWords(rule: Rule) {
     const name = measurementName(term.measurement, term.pitch), scaled = Math.abs(term.factor) !== 1 ? `${number(Math.abs(term.factor))} × ${lowerFirst(name)}` : index ? lowerFirst(name) : name;
     return index === 0 ? (term.factor < 0 ? `minus ${scaled}` : scaled) : `${term.factor < 0 ? "less" : "plus"} ${scaled}`;
   });
-  if (rule.fixed) parts.push(parts.length ? `plus ${number(rule.fixed)}` : `${number(rule.fixed)} on every roof`);
+  // A count bought one by one names what it buys: "2 tubes on every roof".
+  const each = !rule.terms.length && rule.package?.coverage === 1 ? ` ${plural(packageWord(rule.package.unit), rule.fixed || 0)}` : "";
+  if (rule.fixed) parts.push(parts.length ? `plus ${number(rule.fixed)}` : `${number(rule.fixed)}${each} on every roof`);
   const waste = rule.waste === "roof" ? "plus the roof's waste" : Number(rule.waste) > 0 ? `plus ${number(Number(rule.waste))}% waste` : "";
   return [parts.join(" "), waste].filter(Boolean).join(", ");
 }
 function packageWords(rule: Rule) {
-  if (!rule.package) return "";
+  if (!rule.package || (!rule.terms.length && rule.package.coverage === 1)) return "";
   const unit = ruleLineUnit(rule), names = UNIT_NAMES[unit] || [unit, unit], coverage = rule.package.coverage, pack = packageWord(rule.package.unit);
   const per = 1 / coverage;
   if (coverage < 1 && Math.abs(per - Math.round(per)) < 0.02) return `${Math.round(per)} ${plural(pack, Math.round(per))} a ${names[0]}`;
