@@ -421,7 +421,12 @@ and offering to turn an attached material sheet into rules. The `material_calcul
 line, remove one line, roof waste, price book products) are the assistant's in every conversation and need
 `manage_company_settings`. Each edit is one revision-checked save, so while a turn runs the editor reads the
 defaults again, scrolls each changed line into a comfortable view and types it out. `ui_context.surface` is
-`material_calculations`, with the open line's key as `tab`.
+`material_calculations`, with the lists on screen and the open line as `tab` (`lists:m,l line:m:shingles`).
+The same editor covers the default work order's labor (roofing work items on or off, each sized by the roofing work
+schema) and equipment (the dumpster's name and sizes): `open({ orgId, lists, focus })` shows any combination of
+materials, labor and equipment side by side, and `focus` picks the conversation and its opening message
+(`material-calculations`, `labor-calculations`, `equipment-calculations`). Their tools are
+`calculations_labor_save` and `calculations_equipment_save`.
 
 ## Widget-owned presentation (October 6)
 

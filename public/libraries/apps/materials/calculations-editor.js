@@ -10,7 +10,10 @@
  * one save; while a turn runs this reads the calculations again, and every line that changed is scrolled into a
  * comfortable view and typed out. The server writes the plain English; this file only shows it.
  *
- *   FirstMateCalculationsEditor.open({ orgId })   opens it over the whole page (in the top window when it can)
+ *   FirstMateCalculationsEditor.open({ orgId, lists, focus })   opens it over the whole page
+ *     lists: which of 'materials', 'labor', 'equipment' are shown side by side (any combination; the header switches
+ *     them); focus: the one the agent starts on, with its own conversation and opening message.
+ *   FirstMateCalculationsEditor.openAnywhere(options)   the same, in the top window when this page is a project frame
  *   FirstMateCalculationsEditor.close()
  *
  * Openers: Settings > Reports > Default materials and labor (settings/measurement-defaults.js) and the Ops tab's
@@ -19,7 +22,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261126-gp296b';
+  const VERSION = '20261126-gp296c';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
@@ -102,10 +105,24 @@
       .mce-math-expr{font-style:italic}
       .mce-actions{display:flex;flex-wrap:wrap;gap:6px}
       .mce-ask{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:0;border-radius:8px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+      .mce-chips{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#f2f4f7}
+      .mce-chip{height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+      .mce-chip[aria-pressed="true"]{background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+      .mce-lists{display:grid;gap:22px;align-items:start}
+      .mce-lists[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .mce-lists[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .mce-lists:not([data-count="1"]) .mce-cols{columns:1}
+      .mce-list-head{display:flex;align-items:center;gap:10px;margin:2px 4px 10px}
+      .mce-list-head h3{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+      .mce-list-head small{color:#98a2b3;font-size:11.5px}
+      .mce-list-head .mce-switch{margin-left:auto}
+      .mce-list.is-off .mce-cols{opacity:.55}
+      .mce-note{margin:0;color:#667085;font-size:12.5px;line-height:1.45}
       .mce-agent{min-height:0;display:flex;flex-direction:column;background:#fff}
       .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
       .mce-agent-off{padding:24px;color:#667085}
-      @media(max-width:900px){.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}.mce-titles p{display:none}}
+      @media(max-width:1300px){.mce-lists[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}.mce-titles p{display:none}}
       @media(min-width:901px){.mce-agent-toggle{display:none}}
     `;
     document.head.appendChild(style);
@@ -116,18 +133,29 @@
   function readCollapsed(){ try { return new Set(JSON.parse(root.localStorage?.getItem(COLLAPSED_KEY) || '[]')); } catch (_) { return new Set(); } }
   function writeCollapsed(set){ try { root.localStorage?.setItem(COLLAPSED_KEY, JSON.stringify([...set])); } catch (_) {} }
 
+  const LISTS = ['materials', 'labor', 'equipment'];
+  const LIST_NAMES = { materials:() => t('calc_editor_list_materials', 'Materials'), labor:() => t('calc_editor_list_labor', 'Labor'), equipment:() => t('calc_editor_list_equipment', 'Equipment') };
+  const LIST_PREFIX = { materials:'m', labor:'l', equipment:'e' };
+
   function open(options = {}){
     const orgId = text(typeof options.orgId === 'function' ? options.orgId() : options.orgId) || text(root.__APP?.orgId || root.Portal?.state?.orgId);
     if (!orgId) throw new Error('An organization is required.');
     if (current) { current.focus(); return current; }
+    // Which lists to show side by side, and which one the agent starts on (its own conversation and opening message).
+    const asked = (Array.isArray(options.lists) ? options.lists : [options.lists || 'materials']).filter((list) => LISTS.includes(list));
+    const shown = new Set(asked.length ? asked : ['materials']);
+    const focus = LISTS.includes(options.focus) ? options.focus : [...shown][0];
+    shown.add(focus);
     injectStyles();
     const overlay = document.createElement('div');
     overlay.className = 'mce-overlay';
+    const title = { materials:t('calc_editor_title', 'Material calculations'), labor:t('calc_editor_title_labor', 'Labor calculations'), equipment:t('calc_editor_title_equipment', 'Equipment calculations') }[focus];
     overlay.innerHTML = `
       <section class="mce" role="dialog" aria-modal="true" aria-labelledby="mceTitle">
         <header class="mce-head">
           <span class="mce-mark" aria-hidden="true"><i class="fas fa-calculator"></i></span>
-          <div class="mce-titles"><h2 id="mceTitle">${esc(t('calc_editor_title', 'Material calculations'))}</h2><p>${esc(t('calc_editor_subtitle', 'Your default work order’s materials. Every roof report and new work order buys these from its measurements.'))}</p></div>
+          <div class="mce-titles"><h2 id="mceTitle">${esc(title)}</h2><p>${esc(t('calc_editor_subtitle_work_order', 'Your default work order. Every roof report and new work order is worked out from its measurements with these.'))}</p></div>
+          <div class="mce-chips" role="group" aria-label="${esc(t('calc_editor_lists', 'Lists shown'))}">${LISTS.map((list) => `<button type="button" class="mce-chip" data-mce-list-toggle="${list}" aria-pressed="false">${esc(LIST_NAMES[list]())}</button>`).join('')}</div>
           <button type="button" class="mce-tool" data-mce-all>${esc(t('calc_editor_collapse_all', 'Collapse all'))}</button>
           <button type="button" class="mce-tool mce-agent-toggle" data-mce-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('calc_editor_agent', 'Agent'))}</button>
           <button type="button" class="mce-tool mce-close" data-mce-close aria-label="${esc(t('calc_editor_close', 'Close'))}" data-fm-tooltip="${esc(t('calc_editor_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
@@ -141,56 +169,77 @@
     requestAnimationFrame(() => overlay.classList.add('is-open'));
     const artifact = overlay.querySelector('[data-mce-artifact]');
     // `waiting`: lines changed by the agent that have not been typed out yet, with what they said before.
-    const state = { orgId, data:null, revision:-1, described:new Map(), collapsed:readCollapsed(), openKey:'', assistant:null, poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map() };
+    const state = { orgId, data:null, revision:-1, entries:[], collapsed:readCollapsed(), openKey:'', assistant:null, poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map(), shown };
 
-    const ruleOf = (key) => state.data?.settings?.materials?.rules?.find((rule) => rule.key === key) || null;
-    const groups = () => {
+    // Every line of every list as one shape: id `m:<rule key>`, `l:<work item>`, `e:dumpster`.
+    const entriesOf = (data) => {
+      const described = new Map((data.described || []).map((entry) => [entry.key, entry]));
+      const work = data.described_work || { labor:{ enabled:true, items:[] }, equipment:null };
+      return [
+        ...(data.settings?.materials?.rules || []).map((rule) => { const plain = described.get(rule.key) || {}; return { id:`m:${rule.key}`, list:'materials', key:rule.key, group:rule.group || 'Materials', label:rule.label, product:plain.product && plain.product !== rule.label ? plain.product : '', summary:plain.summary || '', formula:plain.formula || [], enabled:rule.enabled !== false, sign:JSON.stringify(rule) }; }),
+        ...(work.labor.items || []).map((item) => ({ id:`l:${item.item}`, list:'labor', key:item.item, group:t('calc_editor_group_roofing_work', 'Roofing work'), label:item.label, product:item.unit || '', summary:item.summary, detail:item.description, enabled:item.enabled, sign:`${item.enabled}|${item.summary}` })),
+        ...(work.equipment ? [{ id:'e:dumpster', list:'equipment', key:'dumpster', group:t('calc_editor_group_disposal', 'Disposal'), label:work.equipment.label, product:'', summary:work.equipment.summary, enabled:work.equipment.enabled, sign:`${work.equipment.enabled}|${work.equipment.label}|${work.equipment.summary}` }] : [])
+      ];
+    };
+    const entryOf = (id) => state.entries.find((entry) => entry.id === id) || null;
+    const listOn = (list) => { const s = state.data?.settings; return !s ? true : list === 'materials' ? s.materials.enabled !== false : list === 'labor' ? s.labor.enabled !== false : s.equipment?.enabled !== false; };
+    const groupsOf = (list) => {
       const out = [];
-      for (const rule of state.data?.settings?.materials?.rules || []) {
-        let group = out.find((entry) => entry.name === rule.group);
-        if (!group) out.push(group = { name:rule.group || 'Materials', rules:[] });
-        group.rules.push(rule);
+      for (const entry of state.entries.filter((row) => row.list === list)) {
+        let group = out.find((row) => row.name === entry.group);
+        if (!group) out.push(group = { id:`${list}:${entry.group}`, name:entry.group, entries:[] });
+        group.entries.push(entry);
       }
       return out;
     };
-    const lineHtml = (rule) => {
-      const plain = state.described.get(rule.key) || {};
-      const opened = state.openKey === rule.key;
-      return `<article class="mce-line${rule.enabled === false ? ' is-off' : ''}${opened ? ' is-open' : ''}" data-mce-line="${esc(rule.key)}" tabindex="0" aria-expanded="${opened}">
-        <div class="mce-line-top"><span class="mce-name" data-mce-part="label">${esc(rule.label)}</span><span class="mce-product" data-mce-part="product">${esc(plain.product && plain.product !== rule.label ? plain.product : '')}</span>
-          <button type="button" class="mce-switch" role="switch" aria-checked="${rule.enabled !== false}" aria-label="${esc(t('calc_editor_buy', 'Buy {label}', { label:rule.label }))}" data-mce-switch></button></div>
-        <p class="mce-plain" data-mce-part="summary">${esc(plain.summary || '')}</p>
-        ${opened ? detailHtml(rule, plain) : ''}
+    const visibleGroups = () => LISTS.filter((list) => state.shown.has(list)).flatMap(groupsOf);
+    const lineHtml = (entry) => {
+      const opened = state.openKey === entry.id;
+      return `<article class="mce-line${entry.enabled ? '' : ' is-off'}${opened ? ' is-open' : ''}" data-mce-line="${esc(entry.id)}" tabindex="0" aria-expanded="${opened}">
+        <div class="mce-line-top"><span class="mce-name" data-mce-part="label">${esc(entry.label)}</span><span class="mce-product" data-mce-part="product">${esc(entry.product)}</span>
+          <button type="button" class="mce-switch" role="switch" aria-checked="${entry.enabled}" aria-label="${esc(t('calc_editor_include', 'Include {label}', { label:entry.label }))}" data-mce-switch></button></div>
+        <p class="mce-plain" data-mce-part="summary">${esc(entry.summary)}</p>
+        ${opened ? detailHtml(entry) : ''}
       </article>`;
     };
-    const detailHtml = (rule, plain) => `<div class="mce-detail">
-        <div class="mce-math" aria-label="${esc(t('calc_editor_formula', 'Formula'))}">${(plain.formula || []).map((row) => `<div class="mce-math-row">${row.when ? `<span class="mce-math-when">${esc(row.when)}:</span>` : ''}<span class="mce-math-expr">${esc(row.expression)}</span></div>`).join('')}</div>
+    const detailHtml = (entry) => `<div class="mce-detail">
+        ${entry.formula?.length ? `<div class="mce-math" aria-label="${esc(t('calc_editor_formula', 'Formula'))}">${entry.formula.map((row) => `<div class="mce-math-row">${row.when ? `<span class="mce-math-when">${esc(row.when)}:</span>` : ''}<span class="mce-math-expr">${esc(row.expression)}</span></div>`).join('')}</div>` : ''}
+        ${entry.detail ? `<p class="mce-note">${esc(entry.detail)}</p>` : ''}
         <div class="mce-actions"><button type="button" class="mce-ask" data-mce-ask><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('calc_editor_ask', 'Change this with the agent'))}</button></div>
       </div>`;
     const catHtml = (group) => {
-      const collapsed = state.collapsed.has(group.name);
-      return `<section class="mce-cat" data-mce-cat="${esc(group.name)}"><button type="button" class="mce-cat-head" aria-expanded="${!collapsed}" data-mce-cat-toggle><i class="fas fa-chevron-down" aria-hidden="true"></i><span>${esc(group.name)}</span><small>${group.rules.filter((rule) => rule.enabled !== false).length}/${group.rules.length}</small></button><div class="mce-lines">${group.rules.map(lineHtml).join('')}</div></section>`;
+      const collapsed = state.collapsed.has(group.id);
+      return `<section class="mce-cat" data-mce-cat="${esc(group.id)}"><button type="button" class="mce-cat-head" aria-expanded="${!collapsed}" data-mce-cat-toggle><i class="fas fa-chevron-down" aria-hidden="true"></i><span>${esc(group.name)}</span><small>${group.entries.filter((entry) => entry.enabled).length}/${group.entries.length}</small></button><div class="mce-lines">${group.entries.map(lineHtml).join('')}</div></section>`;
+    };
+    const listHtml = (list) => {
+      const groups = groupsOf(list);
+      const empty = { materials:t('calc_editor_empty', 'No material lines yet. Tell the agent what you buy for a roof.'), labor:t('calc_editor_empty_labor', 'No labor items.'), equipment:t('calc_editor_empty_equipment', 'No equipment.') }[list];
+      return `<section class="mce-list${listOn(list) ? '' : ' is-off'}" data-mce-list="${list}">
+        <header class="mce-list-head"><h3>${esc(LIST_NAMES[list]())}</h3>${listOn(list) ? '' : `<small>${esc(t('calc_editor_list_off', 'Off: not on new work orders'))}</small>`}<button type="button" class="mce-switch" role="switch" aria-checked="${listOn(list)}" aria-label="${esc(t('calc_editor_list_on', '{list} on new work orders', { list:LIST_NAMES[list]() }))}" data-mce-list-switch="${list}"></button></header>
+        ${groups.length ? `<div class="mce-cols">${groups.map(catHtml).join('')}</div>` : `<div class="mce-state">${esc(empty)}</div>`}
+      </section>`;
     };
     const draw = () => {
       if (!state.data) return;
-      const scroll = artifact.scrollTop;
-      artifact.innerHTML = state.data.settings.materials.rules.length ? `<div class="mce-cols">${groups().map(catHtml).join('')}</div>` : `<div class="mce-state">${esc(t('calc_editor_empty', 'No material lines yet. Tell the agent what you buy for a roof.'))}</div>`;
+      const scroll = artifact.scrollTop, lists = LISTS.filter((list) => state.shown.has(list));
+      artifact.innerHTML = `<div class="mce-lists" data-count="${lists.length}">${lists.map(listHtml).join('')}</div>`;
       artifact.scrollTop = scroll;
+      overlay.querySelectorAll('[data-mce-list-toggle]').forEach((button) => button.setAttribute('aria-pressed', String(state.shown.has(button.dataset.mceListToggle))));
       // A line still waiting to be typed out keeps showing what it said.
-      for (const [key, before] of state.waiting) {
-        const element = artifact.querySelector(`[data-mce-line="${CSS.escape(key)}"]`);
+      for (const [id, before] of state.waiting) {
+        const element = artifact.querySelector(`[data-mce-line="${CSS.escape(id)}"]`);
         if (!element) continue;
         element.querySelector('[data-mce-part="label"]').textContent = before?.label ?? '';
-        element.querySelector('[data-mce-part="product"]').textContent = before ? (before.product && before.product !== before.label ? before.product : '') : '';
+        element.querySelector('[data-mce-part="product"]').textContent = before?.product ?? '';
         element.querySelector('[data-mce-part="summary"]').textContent = before?.summary ?? '';
       }
       const all = overlay.querySelector('[data-mce-all]');
-      all.textContent = groups().every((group) => state.collapsed.has(group.name)) ? t('calc_editor_expand_all', 'Expand all') : t('calc_editor_collapse_all', 'Collapse all');
+      all.textContent = visibleGroups().every((group) => state.collapsed.has(group.id)) ? t('calc_editor_expand_all', 'Expand all') : t('calc_editor_collapse_all', 'Collapse all');
     };
     const accept = (data) => {
       state.data = data;
       state.revision = Number(data.revision || 0);
-      state.described = new Map((data.described || []).map((entry) => [entry.key, entry]));
+      state.entries = entriesOf(data);
     };
     const load = async () => {
       const data = await request(`/organizations/${encodeURIComponent(orgId)}/measurement-defaults`);
@@ -199,10 +248,10 @@
     };
 
     // ---- The agent's edits, as they land: scroll each changed line into view and type it out.
-    const card = (key) => artifact.querySelector(`[data-mce-line="${CSS.escape(key)}"]`);
+    const card = (id) => artifact.querySelector(`[data-mce-line="${CSS.escape(id)}"]`);
     const bringIntoView = (element) => new Promise((resolve) => {
       const box = artifact.getBoundingClientRect(), at = element.getBoundingClientRect();
-      // Comfortably visible: below the top quarter and above the bottom edge, not pinned to the top.
+      // Comfortably visible: away from both edges, and brought to about a quarter of the way down, not pinned to the top.
       if (at.top >= box.top + box.height * 0.12 && at.bottom <= box.bottom - box.height * 0.12) return resolve();
       const target = artifact.scrollTop + (at.top - box.top) - box.height * 0.28;
       if (reduced()) { artifact.scrollTop = target; return resolve(); }
@@ -226,34 +275,34 @@
       };
       requestAnimationFrame(step);
     });
-    const animate = async (key, before) => {
-      let element = card(key);
-      if (!element) { state.waiting.delete(key); return; }
-      const group = ruleOf(key)?.group;
-      if (group && state.collapsed.has(group)) { state.collapsed.delete(group); writeCollapsed(state.collapsed); draw(); element = card(key); }
-      const rule = ruleOf(key), plain = state.described.get(key) || {};
+    const animate = async (id, before) => {
+      const entry = entryOf(id);
+      if (!entry) { state.waiting.delete(id); return; }
+      // A change to a list or a category not on screen opens it.
+      const group = `${entry.list}:${entry.group}`;
+      if (!state.shown.has(entry.list) || state.collapsed.has(group)) { state.shown.add(entry.list); state.collapsed.delete(group); writeCollapsed(state.collapsed); draw(); }
+      const element = card(id);
+      if (!element) { state.waiting.delete(id); return; }
       await bringIntoView(element);
-      state.waiting.delete(key);
+      state.waiting.delete(id);
       element.classList.add('is-changing');
       if (!before) element.classList.add('is-new');
-      const shown = (value, label) => value && value !== label ? value : '';
-      const parts = [['label', rule?.label || '', before?.label], ['product', shown(plain.product, rule?.label), before ? shown(before.product, before.label) : undefined], ['summary', plain.summary || '', before?.summary]];
-      for (const [part, value, old] of parts) if (value !== old) await typeOut(element.querySelector(`[data-mce-part="${part}"]`), value);
+      for (const part of ['label', 'product', 'summary']) if (entry[part] !== (before ? before[part] : undefined)) await typeOut(element.querySelector(`[data-mce-part="${part}"]`), entry[part]);
       setTimeout(() => element.classList.remove('is-changing', 'is-new'), 1400);
     };
-    // Every line whose rule or English changed between two reads, in the artifact's order, then those that went away.
+    // Every line whose data or English changed between two reads, in the artifact's order, then those that went away.
     const apply = (data) => {
-      const old = new Map((state.data?.settings?.materials?.rules || []).map((rule) => [rule.key, { rule:JSON.stringify(rule), label:rule.label, ...(state.described.get(rule.key) || {}) }]));
+      const old = new Map(state.entries.map((entry) => [entry.id, entry]));
       accept(data);
-      const changed = state.data.settings.materials.rules.filter((rule) => { const was = old.get(rule.key); return !was || was.rule !== JSON.stringify(rule) || was.summary !== state.described.get(rule.key)?.summary; });
-      const gone = [...old.keys()].filter((key) => !ruleOf(key));
-      gone.forEach((key) => card(key)?.classList.add('is-leaving'));
+      const changed = state.entries.filter((entry) => { const was = old.get(entry.id); return !was || was.sign !== entry.sign || was.summary !== entry.summary; });
+      const gone = [...old.keys()].filter((id) => !entryOf(id));
+      gone.forEach((id) => card(id)?.classList.add('is-leaving'));
       state.queue = state.queue.then(() => new Promise((resolve) => setTimeout(resolve, gone.length ? 300 : 0))).then(async () => {
         if (state.closed) return;
         // Draw the new state with the changed lines still showing what they said, then type each one out.
-        for (const rule of changed) state.waiting.set(rule.key, old.get(rule.key) || null);
+        for (const entry of changed) state.waiting.set(entry.id, old.get(entry.id) || null);
         draw();
-        for (const rule of changed) await animate(rule.key, old.get(rule.key) || null);
+        for (const entry of changed) await animate(entry.id, old.get(entry.id) || null);
         state.waiting.clear();
       });
       return state.queue;
@@ -267,7 +316,7 @@
     const startPolling = () => { if (state.poll) return; state.poll = setInterval(() => { if (!state.saving) void refresh(); }, POLL_MS); };
     const stopPolling = () => { clearInterval(state.poll); state.poll = null; };
 
-    // ---- Manual changes: on/off. The rest goes through the agent ("Change this with the agent").
+    // ---- Manual changes: lines and whole lists on or off. The rest goes through the agent ("Change this with the agent").
     const save = async (change) => {
       const settings = JSON.parse(JSON.stringify(state.data.settings));
       change(settings);
@@ -278,32 +327,47 @@
         const data = await load().catch(() => null); if (data) accept(data);
       } finally { state.saving = false; draw(); }
     };
+    const toggleEntry = (entry) => save((settings) => {
+      if (entry.list === 'materials') { const rule = settings.materials.rules.find((row) => row.key === entry.key); if (rule) rule.enabled = rule.enabled === false; }
+      else if (entry.list === 'labor') { const item = settings.labor.items.find((row) => row.item === entry.key); if (item) item.enabled = item.enabled === false; else settings.labor.items.push({ item:entry.key, enabled:true }); }
+      else settings.equipment.enabled = settings.equipment.enabled === false;
+    });
+    const toggleList = (list) => save((settings) => { const part = list === 'materials' ? settings.materials : list === 'labor' ? settings.labor : settings.equipment; part.enabled = part.enabled === false; });
 
     overlay.addEventListener('click', (event) => {
       if (event.target === overlay) return close();
       if (event.target.closest('[data-mce-close]')) return close();
       if (event.target.closest('[data-mce-agent-toggle]')) { overlay.querySelector('.mce-body').classList.toggle('agent-shown'); return; }
+      const listToggle = event.target.closest('[data-mce-list-toggle]');
+      if (listToggle) {
+        const list = listToggle.dataset.mceListToggle;
+        if (state.shown.has(list) && state.shown.size > 1) state.shown.delete(list); else state.shown.add(list);
+        draw(); return;
+      }
+      const listSwitch = event.target.closest('[data-mce-list-switch]');
+      if (listSwitch) { void toggleList(listSwitch.dataset.mceListSwitch); return; }
       if (event.target.closest('[data-mce-all]')) {
-        const names = groups().map((group) => group.name), collapse = !names.every((name) => state.collapsed.has(name));
-        state.collapsed = new Set(collapse ? names : []); writeCollapsed(state.collapsed); draw(); return;
+        const ids = visibleGroups().map((group) => group.id), collapse = !ids.every((id) => state.collapsed.has(id));
+        state.collapsed = new Set(collapse ? ids : []); writeCollapsed(state.collapsed); draw(); return;
       }
       const toggle = event.target.closest('[data-mce-cat-toggle]');
       if (toggle) {
-        const name = toggle.closest('[data-mce-cat]').dataset.mceCat;
-        if (state.collapsed.has(name)) state.collapsed.delete(name); else state.collapsed.add(name);
+        const id = toggle.closest('[data-mce-cat]').dataset.mceCat;
+        if (state.collapsed.has(id)) state.collapsed.delete(id); else state.collapsed.add(id);
         writeCollapsed(state.collapsed); draw(); return;
       }
       const line = event.target.closest('[data-mce-line]');
       if (!line) return;
-      const key = line.dataset.mceLine;
-      if (event.target.closest('[data-mce-switch]')) { void save((settings) => { const rule = settings.materials.rules.find((entry) => entry.key === key); if (rule) rule.enabled = rule.enabled === false; }); return; }
+      const entry = entryOf(line.dataset.mceLine);
+      if (!entry) return;
+      if (event.target.closest('[data-mce-switch]')) { void toggleEntry(entry); return; }
       if (event.target.closest('[data-mce-ask]')) {
         overlay.querySelector('.mce-body').classList.add('agent-shown');
-        state.assistant?.setDraft?.(t('calc_editor_ask_draft', '{label}: ', { label:ruleOf(key)?.label || key }));
+        state.assistant?.setDraft?.(t('calc_editor_ask_draft', '{label}: ', { label:entry.label }));
         return;
       }
       if (event.target.closest('.mce-detail')) return;
-      state.openKey = state.openKey === key ? '' : key; draw();
+      state.openKey = state.openKey === entry.id ? '' : entry.id; draw();
     });
     overlay.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !event.target.closest('.mce-agent')) { event.preventDefault(); event.stopPropagation(); close(); return; }
@@ -320,11 +384,12 @@
       try {
         state.assistant = root.PlatformAssistant.mountSurface(host, {
           orgId,
-          welcome:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'),
-          suggestions:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')],
-          getContext:() => ({ surface:'material_calculations', ...(state.openKey ? { tab:state.openKey.slice(0, 80) } : {}) }),
+          welcome:{ materials:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'), labor:t('calc_editor_agent_welcome_labor', 'Tell me which work your crews do.'), equipment:t('calc_editor_agent_welcome_equipment', 'Tell me which container sizes your hauler offers.') }[focus],
+          suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'We sub out the gutters.'), t('calc_editor_ask_labor_2', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.')] }[focus],
+          // The lists on screen and the line opened, as navigation metadata: "lists:m,l line:m:shingles".
+          getContext:() => ({ surface:'material_calculations', tab:`lists:${LISTS.filter((list) => state.shown.has(list)).map((list) => LIST_PREFIX[list]).join(',')}${state.openKey ? ` line:${state.openKey}` : ''}`.slice(0, 80) }),
           loadContext:async () => {
-            const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{} });
+            const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ focus } });
             return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
           },
           // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a

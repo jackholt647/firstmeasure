@@ -573,3 +573,42 @@ export async function describeMeasurementDefaults(orgId: string, settings: Measu
   const name = (rule: Rule) => product(rule, items)?.name || "";
   return settings.materials.rules.map((rule) => describeMeasurementRule(rule, name));
 }
+
+/*
+ * The default work order's labor and equipment in plain English (GP-296): the calculations editor shows them beside
+ * the materials. Labor is the roofing work schema's items, each sized from the measurements by the schema (config
+ * library data); the organization switches each on or off. Equipment is the dumpster sized from the debris item.
+ */
+const FIELD_WORDS: Record<string, string> = { existing_layers: "the layers being torn off" };
+const WORK_UNITS: Record<string, string> = { roofing_square: "squares", ft: "ft", yd3: "cubic yards", ea: "each", job: "once a job" };
+export function describeLaborItem(entry: { item: string; enabled: boolean }) {
+  const schema = roofingWork().find((row) => row.item === entry.item), item = workItem(entry.item);
+  const quantity = schema?.quantity as { fixed?: number; measurements?: string[]; factor?: number; scale?: { field: string; default: number }[] } | undefined;
+  const unit = WORK_UNITS[item?.unit || ""] || item?.unit || "";
+  let summary = "";
+  if (quantity && "fixed" in quantity && quantity.fixed !== undefined) summary = item?.unit === "job" && quantity.fixed === 1 ? "Once a job" : `${number(quantity.fixed)} ${unit} on every roof`;
+  else if (quantity?.measurements?.length) {
+    const names = quantity.measurements.map((id, index) => index ? lowerFirst(measurementName(id)) : measurementName(id)).join(" plus ");
+    const factor = quantity.factor !== undefined && quantity.factor !== 1 ? `${number(quantity.factor)} ${unit} for every ${lowerFirst(definitions().get(quantity.measurements[0]!)?.label || "").replace(/s$/, "") || "one"}: ` : "";
+    const scale = (quantity.scale || []).map((entry) => ` × ${FIELD_WORDS[entry.field] || entry.field.replace(/_/g, " ")} (${number(entry.default)} if not known)`).join("");
+    summary = factor ? `${factor}${lowerFirst(names)}${scale}` : `${names}${names.toLowerCase().includes(unit) ? "" : `, in ${unit}`}${scale}`;
+  } else summary = "Sized by hand";
+  const parent = schema?.under ? workItem(schema.under)?.label : "";
+  return {
+    item: entry.item, label: item?.label || entry.item, enabled: entry.enabled, unit, description: item?.description || "",
+    summary: `${summary.replace(/^./, (letter) => letter.toUpperCase())}.${schema?.optional ? " Only where the roof has some." : ""}${parent ? ` Part of ${lowerFirst(parent)}.` : ""}`
+  };
+}
+export function describeEquipment(equipment: MeasurementDefaults["equipment"]) {
+  const sizes = equipment.dumpster.sizes.map((size) => number(size));
+  const list = sizes.length > 1 ? `${sizes.slice(0, -1).join(", ")} or ${sizes.at(-1)}` : sizes[0];
+  return { key: "dumpster", label: equipment.dumpster.label, enabled: equipment.enabled, sizes: equipment.dumpster.sizes, summary: `The tear-off debris in the smallest ${lowerFirst(equipment.dumpster.label)} that holds it: ${list} yd; more of the largest when none does.` };
+}
+/** The default work order's labor (every roofing work item, listed or not) and equipment, described. */
+export function describeWorkOrderDefaults(settings: MeasurementDefaults) {
+  const listed = new Map(settings.labor.items.map((entry) => [entry.item, entry.enabled]));
+  return {
+    labor: { enabled: settings.labor.enabled, items: roofingWork().map((row) => describeLaborItem({ item: row.item, enabled: listed.get(row.item) === true })) },
+    equipment: describeEquipment(settings.equipment)
+  };
+}

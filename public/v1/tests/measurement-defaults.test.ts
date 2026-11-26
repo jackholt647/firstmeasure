@@ -246,7 +246,7 @@ test("the assistant edits the calculations one line at a time with its material_
   const saved: any = await tool("material_calculations_save_line").execute(turn, { line: JSON.stringify(shingles) }, "k2");
   assert.equal(saved.ok, true);
   assert.match(saved.line.plain, /When the main pitch is under 10\/12: GAF Timberline NS/);
-  assert.deepEqual(turn.renders, [{ type: "material_calculation", key: "shingles", revision: saved.revision }], "the editor is told which line changed");
+  assert.deepEqual(turn.renders, [{ type: "material_calculation", list: "materials", key: "shingles", revision: saved.revision }], "the editor is told which line changed");
   const added: any = await tool("material_calculations_save_line").execute(run(), { line: JSON.stringify({ key: "drip_edge_extra", label: "Extra drip edge", group: "Dry-in", terms: [{ measurement: "roof.rake_length", factor: 1 }], waste: 5 }), before: "underlayment" }, "k3");
   assert.equal(added.ok, true);
   const rules = (await d.readMeasurementDefaults(ORG)).settings.materials.rules.map((entry) => entry.key);
@@ -258,9 +258,37 @@ test("the assistant edits the calculations one line at a time with its material_
   assert.equal((await d.readMeasurementDefaults(ORG)).settings.materials.rules.some((entry) => entry.key === "drip_edge_extra"), false);
   const products: any = await tool("material_calculations_products").execute(run(), { search: "timberline ns" }, "k6");
   assert.ok(products.products.some((entry: any) => entry.id === "our-ns" && entry.name === "GAF Timberline NS"));
-  assert.match(await materialCalculationsConversationContext(owner, "material-calculations"), /Material calculations editor/);
+  assert.match(await materialCalculationsConversationContext(owner, "material-calculations"), /Calculations editor[^]*about its materials/);
   assert.equal(await materialCalculationsConversationContext(owner, "main"), "");
   const clerk = { ...owner, role: "member", accessProfile: { roles: [] }, permissions: { view_projects: true } };
   const denied: any = await tool("material_calculations_read").execute({ ...run(), ctx: clerk }, {}, "k7");
   assert.equal(denied.ok, false, "it needs manage_company_settings");
+});
+
+test("the same editor covers the default work order's labor and equipment (GP-296)", async () => {
+  const d = await import("../materials/measurement-defaults.js"), { materialCalculationsTools, materialCalculationsConversationContext } = await import("../materials/calculations-assistant.js");
+  await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
+  const described = d.describeWorkOrderDefaults(d.industryMeasurementDefaults());
+  const labor = (item: string) => described.labor.items.find((entry) => entry.item === item)!;
+  assert.equal(labor("roofing.edge_metal").summary, "Eaves plus rakes, in ft. Only where the roof has some.");
+  assert.equal(labor("disposal.debris").summary, "0.4 cubic yards for every roof square: roof squares × the layers being torn off (1 if not known). Part of tear off old roofing.");
+  assert.equal(labor("roofing.cleanup").summary, "Once a job.");
+  assert.match(described.equipment.summary, /smallest dumpster that holds it: 10, 15, 20, 30 or 40 yd/);
+  const tool = (name: string) => materialCalculationsTools.find((entry) => entry.name === name)!;
+  const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "labor-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  const read: any = await tool("material_calculations_read").execute(run(), {}, "l0");
+  assert.equal(read.labor.items.length, 9); assert.equal(read.equipment.label, "Dumpster");
+  const turn = run();
+  const off: any = await tool("calculations_labor_save").execute(turn, { items: JSON.stringify([{ item: "roofing.valleys", listed: false }]) }, "l1");
+  assert.equal(off.ok, true); assert.equal(off.labor.includes("Valleys"), false);
+  assert.deepEqual(turn.renders, [{ type: "material_calculation", list: "labor", key: "roofing.valleys", revision: off.revision }]);
+  assert.equal((await d.readMeasurementDefaults(ORG)).settings.labor.items.find((entry) => entry.item === "roofing.valleys")!.enabled, false);
+  const bogus: any = await tool("calculations_labor_save").execute(run(), { items: JSON.stringify([{ item: "siding.install", listed: true }]) }, "l2");
+  assert.equal(bogus.ok, false);
+  const roll: any = await tool("calculations_equipment_save").execute(run(), { equipment: JSON.stringify({ label: "Roll-off", sizes: [30, 10, 20, 20] }) }, "l3");
+  assert.equal(roll.ok, true);
+  assert.deepEqual((await d.readMeasurementDefaults(ORG)).settings.equipment.dumpster, { label: "Roll-off", sizes: [10, 20, 30] });
+  assert.match(await materialCalculationsConversationContext(owner, "labor-calculations"), /conversation about its labor/);
+  assert.match(await materialCalculationsConversationContext(owner, "equipment-calculations"), /about the equipment/);
+  await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
 });
