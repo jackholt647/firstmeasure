@@ -57,7 +57,14 @@ test('the camera sits in the middle of the phone bar, opens the camera, and the 
   assert.equal(await page.locator('[data-tray-camera]').count(), 0);
 });
 
-test('a desktop window shows no camera button', async (t) => {
+// GP-292: not merely hidden, which a desktop header rule (window-shell.js) undid between To Do and Activity: not there.
+test('a desktop window has no camera button, and gets it only while the window is a phone', async (t) => {
   const page = await phone(t, 1280);
-  assert.equal(await page.locator('[data-tray-camera]').isVisible(), false);
+  assert.equal(await page.locator('[data-tray-camera]').count(), 0);
+  await page.evaluate(() => { document.querySelector('.r-modal-header').dataset.windowMobile = 'true'; });
+  await page.waitForFunction(() => document.querySelector('.fm-project-tray-tabs[data-placement=footer] [data-tray-camera]'));
+  await page.evaluate(() => { document.querySelector('.r-modal-header').dataset.windowMobile = 'false'; });
+  await page.waitForFunction(() => !document.querySelector('[data-tray-camera]'));
+  await page.evaluate(() => window.__trays.update());
+  assert.equal(await page.locator('[data-tray-camera]').count(), 0);
 });

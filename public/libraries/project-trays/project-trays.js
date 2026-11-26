@@ -390,14 +390,15 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       const focused = tabs.contains(document.activeElement) ? document.activeElement.dataset.tray : '';
       const buttons = allowed.map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
       // GP-259: on a phone the bar has the camera in its middle, a round button in the organization's colour.
-      if (cameraAvailable()) {const words=globalThis.PlatformLanguage?.text?.('photos','tray_camera','Take photos') ?? 'Take photos';buttons.splice(Math.floor(buttons.length/2),0,`<button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="${esc(words)}" title="${esc(words)}"><i class="fas fa-camera" aria-hidden="true"></i></button>`);}
+      // Only there: a desktop window's header has no camera (GP-292).
+      if (tabs.dataset.placement === 'footer' && cameraAvailable()) {const words=globalThis.PlatformLanguage?.text?.('photos','tray_camera','Take photos') ?? 'Take photos';buttons.splice(Math.floor(buttons.length/2),0,`<button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="${esc(words)}" title="${esc(words)}"><i class="fas fa-camera" aria-hidden="true"></i></button>`);}
       tabs.innerHTML = buttons.join('');
       if (focused) tabs.querySelector(`[data-tray="${focused}"]`)?.focus({preventScroll:true});
     }
     // A phone (the window manager's data-window-mobile, else a 760px top-window query) has no
     // header room for the trays: the same buttons, from the same list, become a footer bar
     // along the bottom of the window, under the app, and trays open above it.
-    // The project's camera (GP-259): options.camera = {available(), open()}; the CSS shows it only in the phone footer bar.
+    // The project's camera (GP-259): options.camera = {available(), open()}; only the phone footer bar has it.
     const cameraAvailable=()=>{try{return typeof options.camera?.open==='function' && options.camera.available?.()!==false;}catch(_){return false;}};
     const trayPhone=()=>{const flag=header.dataset.windowMobile;if(flag)return flag==='true';try{return root.top.matchMedia('(max-width: 760px)').matches;}catch(_){return root.matchMedia('(max-width: 760px)').matches;}};
     function syncPlacement() {
@@ -406,6 +407,7 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       if (phone) {if (tabs.previousElementSibling !== content) content.after(tabs); tabs.dataset.placement = 'footer';}
       else {if (tabsAnchor.parentNode && tabsAnchor.nextSibling !== tabs) tabsAnchor.after(tabs); delete tabs.dataset.placement;}
       content.dataset.phone = String(phone);
+      if (tabs.childElementCount && !!tabs.querySelector('[data-tray-camera]') !== (phone && cameraAvailable())) renderTabs();
     }
     syncPlacement();
     const placementObserver = new MutationObserver(() => {syncPlacement(); syncAgentPin();});
