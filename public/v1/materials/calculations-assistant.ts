@@ -19,6 +19,7 @@ import {
   describeMeasurementDefaults, describeWorkOrderDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, readMeasurementDefaults, saveMeasurementDefaults,
   type MeasurementDefaults, type MeasurementDefaultsRule
 } from "./measurement-defaults.js";
+import { calculationsLaunchContext, ensureLaunchedCalculationsConversation, isCalculationsSubject, parseCalculationsLaunch } from "./scope-variants-assistant.js";
 
 export const MATERIAL_CALCULATIONS_SUBJECT = "material-calculations";
 /** One conversation per list the editor starts on: its opening message and first context differ (GP-296). */
@@ -210,7 +211,8 @@ export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthCo
 }
 
 export async function materialCalculationsConversationContext(ctx: PlatformAuthContext | null, subject: string) {
-  const focus = focusOf(subject);
+  // A launched conversation (GP-298, `material-calculations:<topic>`) is about the materials unless it says otherwise.
+  const focus = focusOf(subject) || (isCalculationsSubject(subject) ? "materials" : "");
   if (!focus) return "";
   if (!ctx) throw forbidden("material_calculations_user", "Sign in to work on material calculations.");
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
@@ -220,14 +222,20 @@ You are the right side of the calculations editor, in the user's private convers
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
 - Conditions ("on roofs under 10/12", "when there are valleys") are cases on the line; "3 bundles a square over 10/12" may also mean counting only the squares over 10/12 (terms with a pitch range). If you cannot tell which, ask.
 - Labor: switch items on or off with calculations_labor_save; how each is sized comes from the roofing work schema and is not changed here, and pay is set elsewhere later. Equipment: calculations_equipment_save.
-- A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.`;
+- A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.
+- The left side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
+${await calculationsLaunchContext(ctx, subject)}`;
 }
 
 export function registerMaterialCalculationsAssistantApi(app: FastifyInstance) {
   app.post("/organizations/:orgId/calculations/conversation", async (request) => {
     const { orgId } = request.params as { orgId: string };
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true });
+    // `focus` (GP-296): which list's conversation; `launch` (GP-298): the lists, tab and groups to open on, and a topic
+    // with its own conversation and starting context.
     const focus = cleanText(asObject(request.body).focus) as Focus;
-    return { ok: true, thread: await ensureMaterialCalculationsConversation(ctx, focus in CALCULATIONS_SUBJECTS ? focus : "materials") };
+    const launch = parseCalculationsLaunch((request.body as { launch?: unknown } | null)?.launch);
+    const own = (person: PlatformAuthContext) => ensureMaterialCalculationsConversation(person, focus in CALCULATIONS_SUBJECTS ? focus : "materials");
+    return { ok: true, thread: await ensureLaunchedCalculationsConversation(ctx, launch, own, MATERIAL_CALCULATIONS_OPENING), launch };
   });
 }

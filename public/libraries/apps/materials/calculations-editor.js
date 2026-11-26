@@ -14,6 +14,11 @@
  *     lists: which of 'materials', 'labor', 'equipment' are shown side by side (any combination; the header switches
  *     them); focus: the one the agent starts on, with its own conversation and opening message.
  *   FirstMateCalculationsEditor.openAnywhere(options)   the same, in the top window when this page is a project frame
+ *
+ * Tabs (GP-298): Lists (the side by side lists above) and Workflow, the scope-of-work questions and which categories
+ * each answer uses (calculations-workflow.js). The agent switches them with its material_calculations_view renders;
+ * people click them. `launch` ({ lists, tab, groups, topic, context, opening }, materials/scope-variants-assistant.ts)
+ * opens the editor on a tab with categories brought up, and with a `topic`, in its own conversation from `context`.
  *   FirstMateCalculationsEditor.close()
  *
  * Openers: Settings > Reports > Default materials and labor (settings/measurement-defaults.js) and the Ops tab's
@@ -22,7 +27,8 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261126-gp296c';
+  const VERSION = '20261126-gp298m';
+  const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
@@ -68,6 +74,10 @@
       .mce-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#475467;font-size:12.5px;font-weight:600;cursor:pointer}
       .mce-tool:hover{background:rgba(15,23,42,.06)}
       .mce-close{width:34px;justify-content:center;padding:0;font-size:17px;color:#667085}
+      .mce-tabs{display:flex;gap:4px;padding:4px 18px 0 22px;flex:none}
+      .mce-tab{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
+      .mce-tab:hover{background:rgba(15,23,42,.05)}
+      .mce-tab[aria-selected="true"]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
       .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,30%)}
       .mce-artifact{min-height:0;overflow:auto;padding:8px 18px 40px 22px;scroll-behavior:auto}
       .mce-state{padding:60px 20px;text-align:center;color:#667085}
@@ -142,7 +152,9 @@
     if (!orgId) throw new Error('An organization is required.');
     if (current) { current.focus(); return current; }
     // Which lists to show side by side, and which one the agent starts on (its own conversation and opening message).
-    const asked = (Array.isArray(options.lists) ? options.lists : [options.lists || 'materials']).filter((list) => LISTS.includes(list));
+    // `launch` (GP-298) can name the lists and tab too.
+    const launch = options.launch && typeof options.launch === 'object' ? options.launch : {};
+    const asked = [...(Array.isArray(options.lists) ? options.lists : [options.lists || (Array.isArray(launch.lists) ? '' : 'materials')]), ...(Array.isArray(launch.lists) ? launch.lists : []), ...(LISTS.includes(launch.tab) ? [launch.tab] : [])].filter((list) => LISTS.includes(list));
     const shown = new Set(asked.length ? asked : ['materials']);
     const focus = LISTS.includes(options.focus) ? options.focus : [...shown][0];
     shown.add(focus);
@@ -160,6 +172,7 @@
           <button type="button" class="mce-tool mce-agent-toggle" data-mce-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('calc_editor_agent', 'Agent'))}</button>
           <button type="button" class="mce-tool mce-close" data-mce-close aria-label="${esc(t('calc_editor_close', 'Close'))}" data-fm-tooltip="${esc(t('calc_editor_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </header>
+        <nav class="mce-tabs" role="tablist" data-mce-tabs></nav>
         <div class="mce-body">
           <main class="mce-artifact" data-mce-artifact><div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div></main>
           <aside class="mce-agent" aria-label="${esc(t('calc_editor_agent', 'Agent'))}"><div class="mce-agent-host" data-mce-agent></div></aside>
@@ -170,6 +183,48 @@
     const artifact = overlay.querySelector('[data-mce-artifact]');
     // `waiting`: lines changed by the agent that have not been typed out yet, with what they said before.
     const state = { orgId, data:null, revision:-1, entries:[], collapsed:readCollapsed(), openKey:'', assistant:null, poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map(), shown };
+    // ---- Tabs (GP-298): the lists, and the scope-of-work questions. `launch` says which, and which tab, to open on.
+    const TABS = [['lists', t('calc_editor_tab_lists', 'Lists')], ['workflow', t('calc_editor_tab_workflow', 'Workflow')]]
+      .filter(([id]) => id !== 'workflow' || !Array.isArray(launch.lists) || launch.lists.includes('workflow') || !launch.lists.some((list) => LISTS.includes(list)));
+    state.tab = launch.tab === 'workflow' && TABS.some(([id]) => id === 'workflow') ? 'workflow' : 'lists';
+    const workflowModule = () => new Promise((resolve) => {
+      if (root.FirstMateCalculationsWorkflow) return resolve(root.FirstMateCalculationsWorkflow);
+      const script = document.createElement('script');
+      try { script.src = new URL(WORKFLOW_SRC, SCRIPT_SRC || `${location.origin}/libraries/apps/materials/calculations-editor.js`).href; } catch (_) { script.src = `/libraries/apps/materials/${WORKFLOW_SRC}`; }
+      script.onload = () => resolve(root.FirstMateCalculationsWorkflow || null);
+      script.onerror = () => resolve(null);
+      document.head.appendChild(script);
+    });
+    void workflowModule().then(() => { if (!state.closed) draw(); });
+    const drawTabs = () => {
+      const nav = overlay.querySelector('[data-mce-tabs]');
+      nav.hidden = TABS.length < 2;
+      nav.innerHTML = TABS.map(([id, label]) => `<button type="button" class="mce-tab" role="tab" aria-selected="${state.tab === id}" data-mce-tab="${id}">${esc(label)}</button>`).join('');
+      overlay.querySelector('[data-mce-all]').style.display = state.tab === 'lists' ? '' : 'none';
+      const chips = overlay.querySelector('.mce-chips'); if (chips) chips.style.display = state.tab === 'lists' ? '' : 'none';
+    };
+    // The agent's or a launch's tab: a list name shows that list on the Lists tab.
+    const setTab = (tab) => {
+      if (LISTS.includes(tab)) { const added = !state.shown.has(tab); state.shown.add(tab); if (state.tab !== 'lists') { state.tab = 'lists'; artifact.scrollTop = 0; draw(); } else if (added) draw(); return; }
+      if (!TABS.some(([id]) => id === tab) || tab === state.tab) return;
+      state.tab = tab; artifact.scrollTop = 0; draw();
+    };
+    // Categories the agent (or a launch) brings up, by name, in any list shown or not: opened, the first scrolled into
+    // view, each marked a moment.
+    const bringUp = (names) => {
+      const wanted = (names || []).map((name) => text(name).toLowerCase()).filter(Boolean);
+      if (!wanted.length || !state.data) return;
+      const found = LISTS.flatMap(groupsOf).filter((group) => wanted.includes(text(group.name).toLowerCase()));
+      if (!found.length) return;
+      found.forEach((group) => { state.shown.add(group.id.split(':')[0]); state.collapsed.delete(group.id); });
+      writeCollapsed(state.collapsed);
+      if (state.tab !== 'lists') state.tab = 'lists';
+      draw();
+      const sections = found.map((group) => artifact.querySelector(`[data-mce-cat="${CSS.escape(group.id)}"]`)).filter(Boolean);
+      sections.forEach((section) => section.classList.add('is-brought-up'));
+      if (sections[0]) void bringIntoView(sections[0]);
+      setTimeout(() => sections.forEach((section) => section.classList.remove('is-brought-up')), 2400);
+    };
 
     // Every line of every list as one shape: id `m:<rule key>`, `l:<work item>`, `e:dumpster`.
     const entriesOf = (data) => {
@@ -209,7 +264,7 @@
       </div>`;
     const catHtml = (group) => {
       const collapsed = state.collapsed.has(group.id);
-      return `<section class="mce-cat" data-mce-cat="${esc(group.id)}"><button type="button" class="mce-cat-head" aria-expanded="${!collapsed}" data-mce-cat-toggle><i class="fas fa-chevron-down" aria-hidden="true"></i><span>${esc(group.name)}</span><small>${group.entries.filter((entry) => entry.enabled).length}/${group.entries.length}</small></button><div class="mce-lines">${group.entries.map(lineHtml).join('')}</div></section>`;
+      return `<section class="mce-cat" data-mce-cat="${esc(group.id)}"><button type="button" class="mce-cat-head" aria-expanded="${!collapsed}" data-mce-cat-toggle><i class="fas fa-chevron-down" aria-hidden="true"></i><span>${esc(group.name)}</span><small>${group.entries.filter((entry) => entry.enabled).length}/${group.entries.length}</small></button>${root.FirstMateCalculationsWorkflow?.categoryTagHtml(state.data.settings, group.name, { t, esc }) || ''}<div class="mce-lines">${group.entries.map(lineHtml).join('')}</div></section>`;
     };
     const listHtml = (list) => {
       const groups = groupsOf(list);
@@ -221,6 +276,13 @@
     };
     const draw = () => {
       if (!state.data) return;
+      drawTabs();
+      if (state.tab === 'workflow') {
+        const scroll = artifact.scrollTop, module = root.FirstMateCalculationsWorkflow;
+        if (module) module.render(artifact, { settings:state.data.settings, save, t, esc }); else artifact.innerHTML = `<div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div>`;
+        artifact.scrollTop = scroll;
+        return;
+      }
       const scroll = artifact.scrollTop, lists = LISTS.filter((list) => state.shown.has(list));
       artifact.innerHTML = `<div class="mce-lists" data-count="${lists.length}">${lists.map(listHtml).join('')}</div>`;
       artifact.scrollTop = scroll;
@@ -293,7 +355,10 @@
     // Every line whose data or English changed between two reads, in the artifact's order, then those that went away.
     const apply = (data) => {
       const old = new Map(state.entries.map((entry) => [entry.id, entry]));
+      // The agent changed the questions: show them as it works (GP-298).
+      const questionsBefore = JSON.stringify(state.data?.settings?.workflow || null);
       accept(data);
+      if (JSON.stringify(state.data.settings.workflow || null) !== questionsBefore && state.tab !== 'workflow') setTab('workflow');
       const changed = state.entries.filter((entry) => { const was = old.get(entry.id); return !was || was.sign !== entry.sign || was.summary !== entry.summary; });
       const gone = [...old.keys()].filter((id) => !entryOf(id));
       gone.forEach((id) => card(id)?.classList.add('is-leaving'));
@@ -338,6 +403,9 @@
       if (event.target === overlay) return close();
       if (event.target.closest('[data-mce-close]')) return close();
       if (event.target.closest('[data-mce-agent-toggle]')) { overlay.querySelector('.mce-body').classList.toggle('agent-shown'); return; }
+      const tab = event.target.closest('[data-mce-tab]');
+      if (tab) { setTab(tab.dataset.mceTab); return; }
+      if (event.target.closest('[data-mcw]')) return;
       const listToggle = event.target.closest('[data-mce-list-toggle]');
       if (listToggle) {
         const list = listToggle.dataset.mceListToggle;
@@ -388,8 +456,15 @@
           suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'We sub out the gutters.'), t('calc_editor_ask_labor_2', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.')] }[focus],
           // The lists on screen and the line opened, as navigation metadata: "lists:m,l line:m:shingles".
           getContext:() => ({ surface:'material_calculations', tab:`lists:${LISTS.filter((list) => state.shown.has(list)).map((list) => LIST_PREFIX[list]).join(',')}${state.openKey ? ` line:${state.openKey}` : ''}`.slice(0, 80) }),
+          // The agent's material_calculations_view renders: the tab it is working on and the categories it means.
+          onReply:(message) => {
+            for (const render of Array.isArray(message?.data?.renders) ? message.data.renders : []) {
+              if (render?.type !== 'material_calculations_view') continue;
+              if (render.groups?.length) bringUp(render.groups); else if (render.tab) setTab(render.tab);
+            }
+          },
           loadContext:async () => {
-            const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ focus } });
+            const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ focus, ...(Object.keys(launch).length ? { launch } : {}) } });
             return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
           },
           // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
@@ -401,7 +476,7 @@
       } catch (error) { agentOff(error?.message); }
     } else agentOff();
 
-    load().then((data) => { if (data) { accept(data); draw(); } }).catch((error) => { artifact.innerHTML = `<div class="mce-state">${esc(error?.status === 403 ? t('calc_editor_forbidden', 'Changing material calculations needs permission to manage company settings.') : (error?.message || t('calc_editor_load_failed', 'Could not load your calculations.')))}</div>`; });
+    load().then((data) => { if (data) { accept(data); draw(); if (launch.groups?.length) bringUp(launch.groups); } }).catch((error) => { artifact.innerHTML = `<div class="mce-state">${esc(error?.status === 403 ? t('calc_editor_forbidden', 'Changing material calculations needs permission to manage company settings.') : (error?.message || t('calc_editor_load_failed', 'Could not load your calculations.')))}</div>`; });
 
     function close(){
       if (state.closed) return;

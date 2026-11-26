@@ -346,3 +346,93 @@ test("a roof report's materials page is the organization's measurement defaults 
   assert.equal(later.low_slope, false, "with no low-slope rules the report follows the formula's groups on one page");
   assert.equal(later.lines.find((entry) => entry.key === "shingles")!.name, "Our shingles");
 });
+
+test("scope-of-work variants (GP-298) are optional data: questions with defaults and plain-English groups, checked against each other", async () => {
+  const d = await import("../materials/measurement-defaults.js"), v = await import("../materials/scope-variants.js"), { flowDefinitionSchema } = await import("../flows/contracts.js");
+  const base = d.industryMeasurementDefaults();
+  assert.equal(base.workflow, undefined, "off by default: no questions");
+  assert.equal(base.groups, undefined);
+  assert.deepEqual(v.resolveScopeAnswers(base, { roof_type: "shake" }), {}, "with no questions there is nothing to answer");
+  const workflow = { enabled: true, title: "Scope of work", questions: [{ key: "roof_type", label: "What kind of roof is this?", default: "shingles", options: [{ value: "shingles", label: "Shingles" }, { value: "shake", label: "Shake" }] }] };
+  const groups = [{ name: "Shake", applies_when: "Shake roofs only.", when: [{ question: "roof_type", in: ["shake"] }] }, { name: "Shingles", applies_when: "Not shake roofs.", when: [{ question: "roof_type", not_in: ["shake"] }] }];
+  const settings = d.parseMeasurementDefaults({ ...base, workflow, groups });
+  assert.deepEqual(d.parseMeasurementDefaults(settings), settings, "round-trips");
+  assert.deepEqual(v.resolveScopeAnswers(settings), { roof_type: "shingles" });
+  assert.deepEqual(v.resolveScopeAnswers(settings, { roof_type: "shake", other: "x" }), { roof_type: "shake" }, "an unknown question is dropped");
+  assert.equal(v.scopeGroupApplies(settings, "shake", { roof_type: "shake" }), true, "group names ignore case");
+  assert.equal(v.scopeGroupApplies(settings, "Shingles", { roof_type: "shake" }), false);
+  assert.equal(v.scopeGroupApplies(settings, "Accessories", { roof_type: "shake" }), true, "a category with no group is on every job");
+  assert.deepEqual(v.describeScope(settings, { roof_type: "shake" }).groups.map((group) => [group.name, group.when, group.applies]), [["Shake", "What kind of roof is this: Shake", true], ["Shingles", "What kind of roof is this: not Shake", false]]);
+  // The same questions as a flow the flow library accepts, should it host the form.
+  const flow = flowDefinitionSchema.parse(v.scopeFlowDefinition(settings));
+  assert.deepEqual(flow.steps[0]!.blocks.map((block: any) => [block.key, block.input, block.options.map((option: any) => option.id)]), [["roof_type", "select", ["shingles", "shake"]]]);
+  // The calculation's rules carry their group's conditions, and its defaults the default answers.
+  const calculus = d.measurementDefaultsCalculus({ ...settings, materials: { ...settings.materials, rules: settings.materials.rules.filter((rule) => rule.group === "Shingles").slice(0, 1) } }, []);
+  assert.deepEqual((calculus.defaults.rules[0] as any).applies, [{ question: "roof_type", not_in: ["shake"] }]);
+  assert.deepEqual(calculus.defaults.answers, { roof_type: "shingles" });
+
+  const invalid = (change: Record<string, unknown>, pattern: RegExp) => assert.throws(() => d.parseMeasurementDefaults({ ...base, workflow, groups, ...change }), pattern);
+  invalid({ workflow: { ...workflow, questions: [{ ...workflow.questions[0], default: "metal" }] } }, /default \(metal\) is not one of its answers/);
+  invalid({ groups: [{ name: "Shake", when: [{ question: "roof_pitch", in: ["steep"] }] }] }, /does not ask/);
+  invalid({ groups: [{ name: "Shake", when: [{ question: "roof_type", in: ["thatch"] }] }] }, /thatch is not an answer/);
+  invalid({ groups: [groups[0], { ...groups[0], name: "shake " }] }, /Two groups are called/);
+  invalid({ groups: [{ name: "Shake", when: [{ question: "roof_type" }] }] }, /needs \(in\) or excludes/);
+});
+
+test("the assistant builds scope-of-work variants with its tools, switches the editor's tab and is launched with a starting context (GP-298)", async () => {
+  const d = await import("../materials/measurement-defaults.js"), a = await import("../materials/scope-variants-assistant.js"), { materialCalculationsConversationContext } = await import("../materials/calculations-assistant.js");
+  await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
+  const tool = (name: string) => a.scopeVariantsTools.find((entry) => entry.name === name)!;
+  const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "material-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  const before: any = await tool("material_calculations_variants_read").execute(run(), {}, "v1");
+  assert.equal(before.set_up, false, "nothing is set up by default");
+  assert.equal(before.categories.find((entry: any) => entry.name === "Dry-in").when, "every job");
+
+  const turn = run();
+  const workflow = { title: "Scope of work", questions: [{ key: "roof_type", label: "What kind of roof is this?", default: "shingles", options: [{ value: "shingles", label: "Shingles" }, { value: "metal", label: "Metal" }, { value: "shake", label: "Shake" }] }] };
+  const asked: any = await tool("material_calculations_workflow_save").execute(turn, { workflow: JSON.stringify(workflow) }, "v2");
+  assert.equal(asked.ok, true);
+  assert.deepEqual(turn.renders, [{ type: "material_calculations_view", tab: "workflow", revision: asked.revision }], "the editor switches to the workflow tab");
+  assert.equal((await tool("material_calculations_group_save").execute(run(), { group: JSON.stringify({ name: "Dry-in", applies_when: "Every roof but shake.", when: [{ question: "roof_type", not_in: ["shake"] }] }) }, "v3") as any).ok, true);
+  const copy = run();
+  const copied: any = await tool("material_calculations_copy_group").execute(copy, { from: "Dry-in", group: JSON.stringify({ name: "Shake dry-in", applies_when: "Shake roofs only, instead of Dry-in.", when: [{ question: "roof_type", in: ["shake"] }] }) }, "v4");
+  assert.equal(copied.ok, true);
+  const settings = (await d.readMeasurementDefaults(ORG)).settings;
+  const shakeLines = settings.materials.rules.filter((rule) => rule.group === "Shake dry-in");
+  assert.deepEqual(shakeLines.map((rule) => rule.key), ["drip_edge_shake_dry_in", "ice_water_shake_dry_in", "underlayment_shake_dry_in"]);
+  assert.ok(copy.renders.some((render: any) => render.type === "material_calculation" && render.key === "underlayment_shake_dry_in"), "each copied line is shown landing");
+  const bad: any = await tool("material_calculations_group_save").execute(run(), { group: JSON.stringify({ name: "Tile", when: [{ question: "roof_type", in: ["tile"] }] }) }, "v5");
+  assert.equal(bad.ok, false, "an answer the question does not offer is refused");
+  assert.match(bad.errors[0], /tile is not an answer/);
+  const labor: any = await tool("material_calculations_labor_group").execute(run(), { items: ["roofing.dry_in"], group: "Dry-in" }, "v6");
+  assert.equal(labor.ok, true);
+
+  // "I want to modify how we do shake roofs": the tags say which categories, and the editor brings them up.
+  const read: any = await tool("material_calculations_variants_read").execute(run(), {}, "v7");
+  const shake = read.categories.filter((entry: any) => /shake/i.test(entry.applies_when) && /: Shake$/.test(entry.when)).map((entry: any) => entry.name);
+  assert.deepEqual(shake, ["Shake dry-in"]);
+  assert.deepEqual(read.categories.find((entry: any) => entry.name === "Dry-in").labor_items, ["roofing.dry_in"]);
+  const view = run();
+  assert.equal((await tool("material_calculations_show").execute(view, { tab: "materials", groups: shake, lists: ["materials", "labor"] }, "v8") as any).ok, true);
+  assert.deepEqual(view.renders, [{ type: "material_calculations_view", tab: "materials", groups: ["Shake dry-in"], lists: ["materials", "labor"] }]);
+  assert.equal((await tool("material_calculations_show").execute(run(), { tab: "materials", groups: ["Thatch"] }, "v9") as any).ok, false);
+  const preview: any = await tool("material_calculations_workflow_preview").execute(run(), { answers: JSON.stringify({ roof_type: "shake" }) }, "v10");
+  assert.deepEqual(preview.groups.filter((group: any) => group.applies).map((group: any) => group.name), ["Shake dry-in"]);
+  assert.equal(preview.flow.steps[0].blocks[0].key, "roof_type");
+
+  // Launch parameters: a topic gets its own conversation, opened with the launcher's message, and the assistant its context.
+  assert.throws(() => a.parseCalculationsLaunch({ tab: "prices" }));
+  const launch = a.parseCalculationsLaunch({ topic: "roof_type_variants", lists: ["materials", "workflow"], tab: "workflow", context: "We are setting up roof-type variants.", opening: "Let's set up how your lists change by roof type." });
+  const { ensureMaterialCalculationsConversation, MATERIAL_CALCULATIONS_OPENING } = await import("../materials/calculations-assistant.js");
+  await import("../assistant/capabilities.js"); // registers apps.assistant
+  const person = { ...owner, capabilities: { effectiveByKey: { ...owner.capabilities?.effectiveByKey, "apps.assistant": true } } };
+  const thread: any = await a.ensureLaunchedCalculationsConversation(person, launch, ensureMaterialCalculationsConversation as any, MATERIAL_CALCULATIONS_OPENING);
+  assert.equal(thread.subject_id, "material-calculations:roof_type_variants");
+  const again: any = await a.ensureLaunchedCalculationsConversation(person, launch, ensureMaterialCalculationsConversation as any, MATERIAL_CALCULATIONS_OPENING);
+  assert.equal(again.id, thread.id, "the same topic reopens its conversation");
+  const context = await materialCalculationsConversationContext(owner, "material-calculations:roof_type_variants");
+  assert.match(context, /Calculations editor/);
+  assert.match(context, /We are setting up roof-type variants\./);
+  assert.match(context, /opened showing: materials, workflow, on workflow/);
+  assert.doesNotMatch(await materialCalculationsConversationContext(owner, "material-calculations"), /How the editor was opened/);
+});

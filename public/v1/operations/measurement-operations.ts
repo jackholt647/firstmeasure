@@ -11,6 +11,7 @@ import { contentHash } from "../platform/publication/validation.js";
 import { newGenerationId, recordGeneration } from "../history/storage.js";
 import { withChangeSource } from "../history/source.js";
 import { generateFromMeasurementDefaults, readMeasurementDefaults } from "../materials/measurement-defaults.js";
+import { describeScope, resolveScopeAnswers, type ScopeAnswers } from "../materials/scope-variants.js";
 import { readMaterialsLedger } from "../materials/calculus.js";
 import { createMaterialList, createMaterialVersion, listProjectMaterialLists, patchMaterialList, systemMaterialContext } from "../materials/storage.js";
 import { equipmentListsAllowed } from "../materials/resource-types.js";
@@ -35,6 +36,10 @@ import { generateWorkOrderDocument, workOrderDocumentId } from "../labor/work-or
  * what this wrote: lines people added by hand stay, a labor list someone assigned and priced on a pay sheet or
  * finalized is left alone. Without `force` nothing is written when the work order already reflects the project's
  * measurements, so this can run on every report delivery, manual save and visit to the Operations tab.
+ *
+ * Scope-of-work variants (GP-298, materials/scope-variants.ts): when the organization's defaults ask questions about
+ * the job, its answers are kept on the work order (`scope_answers`) and the lists are made for them; a job nobody
+ * answered for takes each question's default. New answers (`answers`) make the lists again.
  */
 const GENERATOR = "operations.measurements";
 const MARK = "measurement_operations";
@@ -122,13 +127,15 @@ export type EnsureResult = {
   status: "generated" | "exists" | "unmeasured" | "document" | "off";
   work_order_document_id?: string; material_set_id?: string; labor_list_id?: string; equipment_list_id?: string;
   gutters?: boolean; warnings?: string[];
+  /** The organization's scope-of-work questions with this job's answers and the groups they turn on (GP-298); only when it has any. */
+  scope?: ReturnType<typeof describeScope>;
 };
 
 /**
  * Makes or brings up to date the project's measurement work order and the lists it drives. `auth` is the person who
  * asked; without one (a report delivered in the worker) it runs as the system for this project only.
  */
-export async function ensureMeasurementOperations(orgId: string, projectId: string, options: { auth?: PlatformAuthContext | null; trigger: Trigger; force?: boolean }): Promise<EnsureResult> {
+export async function ensureMeasurementOperations(orgId: string, projectId: string, options: { auth?: PlatformAuthContext | null; trigger: Trigger; force?: boolean; answers?: Record<string, string> }): Promise<EnsureResult> {
   if (!orgId || !projectId || !await isCapabilityEnabled(orgId, "platform.materials").catch(() => false)) return { status: "off" };
   const project = await readDocument(orgId, "projects", projectId).catch(() => null);
   if (!project) return { status: "off" };
@@ -146,20 +153,26 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
   const pay = await projectPayContext(orgId, projectId, {});
   if (pay.measurement_source === "none") return { status: "unmeasured" };
   const gutters = measured.status === "ready" ? await reportGutters(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId, String(measured.datasetId || "")) : false;
-  const fingerprint = contentHash({ measurements: pay.measurements, gutters });
-
   const driver = workOrderDocumentId({ project_id: projectId });
-  if (!options.force) {
-    const { readDocumentInstance } = await import("../documents/storage.js");
-    const existing = await readDocumentInstance(orgId, driver).catch(() => null);
-    if (existing && text(existing.status) !== "void" && obj(existing.metadata)[MARK] === true && text(obj(existing.metadata).measurement_fingerprint) === fingerprint) {
-      return { status: "exists", work_order_document_id: driver, gutters };
-    }
+  const { readDocumentInstance } = await import("../documents/storage.js");
+  const existing = await readDocumentInstance(orgId, driver).catch(() => null);
+  const current = existing && text(existing.status) !== "void" && obj(existing.metadata)[MARK] === true ? existing : null;
+
+  // The job's scope-of-work answers: those just given, else those its work order was made for, else the defaults.
+  const { settings } = await readMeasurementDefaults(orgId);
+  const answers: ScopeAnswers = resolveScopeAnswers(settings, options.answers ?? obj(current?.metadata).scope_answers);
+  const variants = !!settings.workflow || !!settings.groups?.length;
+  const scope = variants ? { scope: describeScope(settings, answers) } : {};
+  // Without questions there are no answers, and the fingerprint is what it always was.
+  const fingerprint = contentHash({ measurements: pay.measurements, gutters, ...(Object.keys(answers).length ? { answers } : {}) });
+
+  if (!options.force && current && text(obj(current.metadata).measurement_fingerprint) === fingerprint) {
+    return { status: "exists", work_order_document_id: driver, gutters, ...scope };
   }
 
   // 1. Materials: the measurement defaults as this project's artifact, with the work it includes.
   let defaults: Awaited<ReturnType<typeof generateFromMeasurementDefaults>>;
-  try { defaults = await generateFromMeasurementDefaults(ctx, projectId, { gutters, driver_document_id: driver }); }
+  try { defaults = await generateFromMeasurementDefaults(ctx, projectId, { gutters, driver_document_id: driver, answers }); }
   catch (error) {
     if ((error as { code?: string }).code === "measurement_defaults_unmeasured") return { status: "unmeasured" };
     throw error;
@@ -167,7 +180,6 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
   if (defaults.status === "document") return { status: "document" };
 
   // 2. Labor and equipment from what that adds up to, recorded as one generator run.
-  const { settings } = await readMeasurementDefaults(orgId);
   const required = requiredWork((await projectScope(orgId, projectId)).sets, pay);
   const labor = settings.labor.enabled ? laborLines(required) : [];
   const equipmentAllowed = await equipmentListsAllowed(orgId);
@@ -175,7 +187,7 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
   const generationId = newGenerationId();
   await recordGeneration(orgId, {
     id: generationId, project_id: projectId, generator: GENERATOR, generator_version: "1", subject_type: "project", subject_id: projectId,
-    user_id: text(options.auth?.userId), inputs: { trigger: options.trigger, measurement_source: pay.measurement_source, measurements: pay.measurements as JsonObject, gutters, required_work: required.map((row) => ({ item: row.item, quantity: row.quantity })) },
+    user_id: text(options.auth?.userId), inputs: { trigger: options.trigger, measurement_source: pay.measurement_source, measurements: pay.measurements as JsonObject, gutters, ...(Object.keys(answers).length ? { scope_answers: answers } : {}), required_work: required.map((row) => ({ item: row.item, quantity: row.quantity })) },
     output: { labor: labor.map((line) => ({ name: line.name, quantity: line.quantity, unit: line.unit })), equipment: equipment.map((line) => ({ name: line.name, quantity: line.quantity })) }
   });
   const written = await withChangeSource({ kind: "generator", generator: GENERATOR, generator_version: "1", generation_id: generationId }, async () => ({
@@ -192,13 +204,13 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
   ];
   let documentId = "";
   if (written.labor || written.equipment) {
-    const entry = await generateWorkOrderDocument(orgId, projectId, {}, auth, { metadata: { [MARK]: true, drives, measurement_fingerprint: fingerprint, generation_id: generationId } });
+    const entry = await generateWorkOrderDocument(orgId, projectId, {}, auth, { metadata: { [MARK]: true, drives, measurement_fingerprint: fingerprint, generation_id: generationId, scope_answers: answers } });
     documentId = entry.document_id;
   }
   return {
     status: "generated", work_order_document_id: documentId || undefined, material_set_id: setId || undefined,
     labor_list_id: written.labor || undefined, equipment_list_id: written.equipment || undefined, gutters,
-    warnings: defaults.status === "generated" ? defaults.warnings : []
+    warnings: defaults.status === "generated" ? defaults.warnings : [], ...scope
   };
 }
 
@@ -219,11 +231,12 @@ export function scheduleMeasurementOperations(orgId: string, projectId: string, 
   pending.set(key, timer);
 }
 
-const inputSchema = z.object({ force: z.boolean().optional() }).strict();
+/** `answers`: the job's scope-of-work answers (GP-298), by question key; the host that asked them (a flow, a setup) sends them here. */
+const inputSchema = z.object({ force: z.boolean().optional(), answers: z.record(z.string().trim().max(60)).optional() }).strict();
 export function registerMeasurementOperationsPublication() {
   registerAction({
     id: "operations.measurements.ensure", version: "1", domain: "operations", implementation: backendImplementationDigest(),
-    description: "Make or bring up to date the project's default work order from its measurements (a delivered report or measurements entered by hand), and the lists it drives: materials from the organization's measurement defaults (gutters only when the report measured them), an unassigned labor list of unpriced piece-rate work, and an equipment list with the dumpster. Nothing changes when it is already up to date, unless `force`. A published scope document overrides it.",
+    description: "Make or bring up to date the project's default work order from its measurements (a delivered report or measurements entered by hand), and the lists it drives: materials from the organization's measurement defaults (gutters only when the report measured them), an unassigned labor list of unpriced piece-rate work, and an equipment list with the dumpster. Nothing changes when it is already up to date, unless `force`. `answers` are the job's scope-of-work answers when the organization asks any (what kind of roof this is): they are kept on the work order and the lists are made for them. A published scope document overrides it.",
     inputSchema: zodToJsonSchema(inputSchema, { $refStrategy: "none" }) as Record<string, unknown>,
     outputSchema: { type: "object" },
     policy: { scopes: ["project"], permissions: ["manage_projects"], capabilities: ["platform.materials"] },
@@ -231,7 +244,7 @@ export function registerMeasurementOperationsPublication() {
     validateInput: (input) => { inputSchema.parse(input); },
     execute: async (ctx, target, input) => {
       const parsed = inputSchema.parse(input || {});
-      return ensureMeasurementOperations(ctx.organizationId, target.projectId!, { auth: ctx.auth, trigger: parsed.force ? "regenerate" : "open", force: parsed.force });
+      return ensureMeasurementOperations(ctx.organizationId, target.projectId!, { auth: ctx.auth, trigger: parsed.force || parsed.answers ? "regenerate" : "open", force: parsed.force, answers: parsed.answers });
     }
   });
 }

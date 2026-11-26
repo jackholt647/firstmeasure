@@ -428,6 +428,18 @@ materials, labor and equipment side by side, and `focus` picks the conversation 
 (`material-calculations`, `labor-calculations`, `equipment-calculations`). Their tools are
 `calculations_labor_save` and `calculations_equipment_save`.
 
+**Scope-of-work variants (GP-298).** The editor has tabs, Materials and Workflow (the questions a job is asked and
+which categories each answer uses, `calculations-workflow.js`, editable by hand). The variant tools
+(`materials/scope-variants-assistant.ts`: `material_calculations_variants_read`, `_workflow_save`, `_group_save`,
+`_group_remove`, `_copy_group`, `_labor_group`, `_show`, `_workflow_preview`) build them; the shared prompt says the
+feature exists and is offered, never set up unasked, when lists should vary by kind of roof. The assistant picks which
+categories a request is about from their plain-English tags. `_show` and every variant edit add a
+`material_calculations_view` render (`tab`, `groups`, `lists`); the editor follows it at the end of the turn
+(`onReply`) and switches to Workflow as soon as the questions change. **Launch parameters:** `open({ launch })` and the
+conversation route's body `{ launch: { lists, tab, groups, topic, context, opening } }` open the editor on a tab with
+categories brought up; a `topic` gets the person's own conversation `material-calculations:<topic>`, opened with
+`opening`, whose assistant context carries `context` (an upsell's "we are setting up roof-type variants").
+
 ## Widget-owned presentation (October 6)
 
 Assistant panel hosts provide layout without a visible card, padding, duplicate title or timestamp. Registered widgets own their visual card and header. The host supplies an accessible X outside the content by default in side and inline views, reserving a narrow close gutter on small screens. Inline dismissal leaves a chip that reopens the panel; dashboard close uses the existing dashboard removal. Text, tables and charts own their visualization card and title. Inline Expand is hidden when widget content already fits its preview.
