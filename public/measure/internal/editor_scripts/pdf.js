@@ -2627,7 +2627,22 @@ async function generatePDFFromState(state, mode = 'full', updateStatusCallback, 
     // ==========================================
     // MATERIALS — SPLIT BY PITCH: STEEP vs FLAT
     // ==========================================
-    if (s.page_materials) {
+    const formulaMaterials = s.page_materials ? await loadReportMaterialFormula(state) : null;
+    if (formulaMaterials) {
+        // The organization's own material formula (GP-297): the lines its Operations Materials list shows, by group.
+        // Steep and flat pages only when the formula buys for the low-slope roof; otherwise one page.
+        const flatLines = formulaMaterials.lines.filter(line => line.low_slope);
+        const steepLines = formulaMaterials.lines.filter(line => !line.low_slope);
+        const split = formulaMaterials.low_slope && flatLines.length && steepLines.length;
+        const pages = split
+            ? [[roofTitle("Steep-Slope Roof Materials", "Steep-Slope Materials"), steepLines], ["Flat Roof Materials", flatLines]]
+            : [[roofTitle("Roof Materials", "Materials"), formulaMaterials.lines]];
+        for (const [title, lines] of pages) {
+            beginReportPage(title);
+            pageCount += drawFormulaMaterialTable(doc, lines, marginLeft, 40, availableW,
+                { logoData, pageNum: pageCount, address: state.address, brandingColors, pageTitle: title, dateLabel: state.pdfRenderDateLabel });
+        }
+    } else if (s.page_materials) {
         const pitchSplit = splitSquaresByPitch(state.report.materials.squares || {}, 2);
         const hasSteep = pitchSplit.steepTotal > 0;
         const hasFlat  = pitchSplit.flatTotal > 0;
@@ -7965,6 +7980,138 @@ function estimateMaterials(report, pitchSplit) {
 // Fix: row backgrounds match divider line width (pad on both sides)
 // Restore: Parapet Wall Heights table (also aligned to padded width)
 // ─────────────────────────────────────────────────────────────────────────────
+/**
+ * The organization's material formula for this report (GP-297): its measurement defaults evaluated on the server
+ * against the totals this report draws, through the same calculation as its Operations Materials list. The headless
+ * renderer provides window.__fmReportMaterials; the editor asks /projects/:id/report-materials. Null (the report's
+ * own materials page) when the organization has not saved its own formula, or when it cannot be reached.
+ */
+async function loadReportMaterialFormula(state) {
+    try {
+        const projectId = String(state?.folderId || window.currentProjectId || '');
+        const materials = state?.report?.materials;
+        if (!projectId || !materials || window.FIRSTMEASURE_TUTORIAL?.enabled) return null;
+        const lines = Array.isArray(state.report.lines) ? state.report.lines.slice(0, 20000)
+            .map(line => ({ type: String(line?.type || '').slice(0, 60), length: Number(line?.length) }))
+            .filter(line => line.type && Number.isFinite(line.length)) : [];
+        const number = value => (Number.isFinite(Number(value)) ? Number(value) : undefined);
+        const numbers = value => Object.fromEntries(Object.entries(value && typeof value === 'object' ? value : {})
+            .filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
+        const payload = {
+            report: {
+                materials: { linear: numbers(materials.linear), squares: numbers(materials.squares), totalSquares: number(materials.totalSquares), ventilationSquares: number(materials.ventilationSquares) },
+                lines
+            },
+            gutters: shouldIncludePdfGutters(state)
+        };
+        let result = null;
+        if (typeof window.__fmReportMaterials === 'function') {
+            result = await window.__fmReportMaterials(payload);
+        } else if (typeof window.firstMeasureFetchJson === 'function') {
+            result = await window.firstMeasureFetchJson(`/projects/${encodeURIComponent(projectId)}/report-materials`, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        }
+        return result && result.applies && Array.isArray(result.lines) && result.lines.length ? result : null;
+    } catch (error) {
+        console.warn('[PDF] Material formula unavailable; drawing the report\'s own materials page.', error?.message || error);
+        return null;
+    }
+}
+
+/** The formula's lines, in its groups: what is needed and what to order (whole packages). */
+function drawFormulaMaterialTable(doc, lines, x, y, w, pageContext) {
+    var pad = 8;
+    var contentLeft = x + pad, contentRight = x + w - pad, contentW = contentRight - contentLeft;
+    var nameColW = contentW * 0.52, qtyColW = contentW * 0.24;
+    var qtyRight = contentLeft + nameColW + qtyColW - 4, orderRight = contentRight;
+    var ROW_H = 5.5, SECTION_H = 6, SECTION_GAP = 2;
+    var cursorY = y;
+    var round = function(n) { return Math.round(Number(n) * 100) / 100; };
+    var amount = function(n, unit) {
+        var legacy = round(n).toLocaleString('en-US');
+        return pdfMaterialAmount(round(n), unit, legacy) + ' ' + pdfMaterialUnit(unit || '');
+    };
+
+    var drawColumnHeaders = function() {
+        doc.setFont("Montserrat", "bold");
+        doc.setFontSize(8);
+        doc.setTextColor(80);
+        doc.text(pdfLabel("Material"), contentLeft, cursorY);
+        doc.text(pdfLabel("Needed"), qtyRight, cursorY, { align: 'right' });
+        doc.text(pdfLabel("Order"), orderRight, cursorY, { align: 'right' });
+        cursorY += 2.5;
+        doc.setDrawColor(180);
+        doc.setLineWidth(0.3);
+        doc.line(contentLeft, cursorY, contentRight, cursorY);
+        cursorY += 3;
+    };
+    drawColumnHeaders();
+
+    var extraPages = 0;
+    var breakPageIfNeeded = function(needed) {
+        if (!pageContext || cursorY + needed <= doc.internal.pageSize.getHeight() - 26) return;
+        extraPages++;
+        doc.addPage();
+        drawReportTemplate(doc, pageContext.pageNum + extraPages, pageContext.logoData, false, pageContext.pageTitle || "Roof Materials", pageContext.address, pageContext.brandingColors, pageContext.dateLabel);
+        cursorY = y;
+        drawColumnHeaders();
+    };
+
+    var groups = [];
+    lines.forEach(function(line) {
+        var name = String(line.group || 'Materials');
+        var group = groups.find(function(entry) { return entry.name === name; });
+        if (!group) groups.push(group = { name: name, lines: [] });
+        group.lines.push(line);
+    });
+
+    groups.forEach(function(group) {
+        breakPageIfNeeded(SECTION_GAP + SECTION_H + ROW_H);
+        cursorY += SECTION_GAP;
+        doc.setFont("Montserrat", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(0);
+        doc.text(group.name, contentLeft, cursorY);
+        doc.setDrawColor(210);
+        doc.line(contentLeft, cursorY + 1.5, contentRight, cursorY + 1.5);
+        cursorY += SECTION_H;
+
+        group.lines.forEach(function(line, idx) {
+            breakPageIfNeeded(ROW_H);
+            if (idx % 2 === 0) {
+                doc.setFillColor(252, 252, 252);
+                doc.rect(contentLeft, cursorY - 3.5, contentW, ROW_H, 'F');
+            }
+            doc.setFont("Montserrat", "normal");
+            doc.setFontSize(8);
+            doc.setTextColor(40);
+            var name = String(line.name || '');
+            var wrapped = doc.splitTextToSize(name, nameColW - 4);
+            doc.text(wrapped.length > 1 ? wrapped[0] + '\u2026' : name, contentLeft, cursorY);
+            doc.setTextColor(120);
+            doc.text(amount(line.quantity, line.unit), qtyRight, cursorY, { align: 'right' });
+            doc.setFont("Montserrat", "bold");
+            doc.setTextColor(0);
+            var ordered = line.order_unit && line.order_unit !== line.unit
+                ? round(line.order_quantity).toLocaleString('en-US') + ' ' + line.order_unit
+                : amount(line.order_quantity, line.unit);
+            doc.text(ordered, orderRight, cursorY, { align: 'right' });
+            cursorY += ROW_H;
+        });
+    });
+
+    cursorY += 6;
+    breakPageIfNeeded(6);
+    doc.setFont("Montserrat", "normal");
+    doc.setFontSize(6);
+    doc.setTextColor(130);
+    doc.text(pdfLabel("Quantities from your company's material formula, waste included. Numbers are estimates only."), contentLeft, cursorY);
+    return extraPages;
+}
+
 function drawFlatMaterialTable(doc, flatEst, x, y, w, manualWastePct, pageContext) {
     var pad = 8;
     var wasteFactor = 1 + (manualWastePct / 100);
