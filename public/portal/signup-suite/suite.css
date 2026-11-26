@@ -92,6 +92,14 @@
 .ss-entry.active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; background: #fffafa; }
 .ss-entry-head { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; }
 .ss-entry-head i { color: var(--primary); width: 18px; text-align: center; }
+.ss-preset-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.ss-preset-choice { display: flex; flex-direction: column; gap: 3px; text-align: left; border: 1px solid var(--sbx-border); background: var(--sbx-card); border-radius: var(--sbx-radius); padding: 10px 12px; cursor: pointer; font: inherit; color: inherit; min-height: 44px; }
+.ss-preset-choice:hover { border-color: #c6cbd4; }
+.ss-preset-choice.active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; background: #fffafa; }
+.ss-preset-choice-title { font-weight: 600; font-size: 13.5px; line-height: 1.3; }
+.ss-preset-choice-sub { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--sbx-muted); overflow-wrap: anywhere; }
+.ss-advanced { margin-top: 12px; }
+.ss-preset-choices + .ss-chain, .ss-preset-choices + .ss-hint, .ss-preset-choices + .ss-warn { margin-top: 10px; }
 
 /* ── Lists ──────────────────────────────────────────── */
 

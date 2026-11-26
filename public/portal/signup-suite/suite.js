@@ -495,6 +495,12 @@
         if (state.route.tab === 'launch' && shownId() !== 'signup') render();
     }
 
+    // The configuration a preset chain names, or the default.
+    function presetWorkflow(presetId) {
+        for (const id of presetChain(presetId)) { const preset = presetById(id); if (preset && preset.data.workflow_id) return preset.data.workflow_id; }
+        return 'swf_mvp_platform';
+    }
+
     function effectiveWorkflow(layer) {
         const d = draft(layer);
         if (d.workflow_id) return d.workflow_id;
@@ -531,26 +537,43 @@
         grid.appendChild(aside);
         main.appendChild(grid);
 
-        // Start from
+        // Start from: only this launch's own presets, as buttons (GP-280); the configuration comes from the preset and
+        // is changed only under Advanced.
         const start = card('Start from', 'fa-bookmark');
-        const presetOptions = [{ value: '', label: 'No preset (start empty)' }];
-        for (const presetLayer of PRESET_LAYERS) {
-            const group = presets().filter((preset) => preset.data && preset.data.layer === presetLayer);
-            if (group.length) presetOptions.push({ group: `${PRESET_LABEL[presetLayer]} presets`, options: group.map((preset) => ({ value: preset.id, label: `${preset.data.title || preset.id} (${preset.id})` })) });
-        }
-        start.body.appendChild(field('Preset', select(presetOptions, d.preset_id, (value) => { d.preset_id = value; render(); schedulePlan(layer); }, 'Preset'),
-            presets().length ? 'Your edits below are laid over the preset; the plan shows the result.' : `No presets saved yet. ${presetHelpText()}`));
+        const choose = (value) => { d.preset_id = value; delete state.plans[layer]; render(); schedulePlan(layer); };
+        const own = presets().filter((preset) => preset.data && preset.data.layer === info.needs);
+        const choices = el('div', 'ss-preset-choices');
+        choices.setAttribute('role', 'radiogroup');
+        choices.setAttribute('aria-label', 'Preset');
+        const choice = (value, label, sub) => {
+            const node = el('button', `ss-preset-choice${d.preset_id === value ? ' active' : ''}`);
+            node.type = 'button';
+            node.setAttribute('role', 'radio');
+            node.setAttribute('aria-checked', d.preset_id === value ? 'true' : 'false');
+            node.dataset.preset = value;
+            node.appendChild(el('span', 'ss-preset-choice-title', label));
+            if (sub) node.appendChild(el('span', 'ss-preset-choice-sub', sub));
+            node.addEventListener('click', () => choose(value));
+            choices.appendChild(node);
+        };
+        for (const preset of own) choice(preset.id, preset.data.title || preset.id, preset.id);
+        choice('', 'No preset', 'start empty');
+        start.body.appendChild(choices);
+        if (!own.length) start.body.appendChild(el('div', 'ss-hint', `No ${PRESET_LABEL[info.needs].toLowerCase()} presets saved yet. ${presetHelpText()}`));
         if (d.preset_id) {
             const preset = presetById(d.preset_id);
-            if (preset && RANK[preset.data.layer] < RANK[info.needs]) start.body.appendChild(el('div', 'ss-warn', `This is ${preset.data.layer === 'incoming' ? 'an' : 'a'} ${preset.data.layer} preset: it holds no ${info.needs} data, so add it below.`));
-            if (preset && RANK[preset.data.layer] > RANK[info.needs]) start.body.appendChild(el('div', 'ss-note', `This ${preset.data.layer} preset holds more than this launch uses; the rest is left out.`));
+            if (preset && preset.data.layer !== info.needs) start.body.appendChild(el('div', 'ss-warn', `${preset.data.title || preset.id} is ${preset.data.layer === 'incoming' ? 'an' : 'a'} ${preset.data.layer} preset, not ${info.needs === 'incoming' ? 'an' : 'a'} ${info.needs} one.`));
             start.body.appendChild(chainNode(d.preset_id));
         }
-        const workflowOptions = [{ value: '', label: 'From the preset (or the default)' }]
+        const workflowOptions = [{ value: '', label: `From the preset (${presetWorkflow(d.preset_id)})` }]
             .concat(((state.data && state.data.workflows) || []).map((workflow) => ({ value: workflow.id, label: `${workflow.title} (${workflow.id})` })));
-        start.body.appendChild(field('Sandbox configuration', select(workflowOptions, d.workflow_id, (value) => { d.workflow_id = value; render(); schedulePlan(layer); }, 'Sandbox configuration'),
+        const advanced = el('details', 'ss-sub-details ss-advanced');
+        if (d.workflow_id) advanced.open = true;
+        advanced.appendChild(el('summary', '', 'Advanced'));
+        advanced.appendChild(field('Sandbox configuration', select(workflowOptions, d.workflow_id, (value) => { d.workflow_id = value; render(); schedulePlan(layer); }, 'Sandbox configuration'),
             'The configuration the organization is made from: its signup pages, base flags and setup steps.'));
-        start.body.appendChild(field('Label', input(d.label, { placeholder: 'Optional, e.g. “ad X, variant 3”', onInput: (value) => { d.label = value; } })));
+        advanced.appendChild(field('Label', input(d.label, { placeholder: 'Optional, e.g. “ad X, variant 3”', onInput: (value) => { d.label = value; } })));
+        start.body.appendChild(advanced);
         form.appendChild(start.root);
 
         // Incoming

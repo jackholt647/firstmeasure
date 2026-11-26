@@ -106,7 +106,9 @@ by hand until the website sends it (a tracking token later).
     actions, landing in a set-up app.
   Flags set by a launch are recorded with the source
   `signup_suite:<preset id>`.
-  The Suite page's Launch button (top right of the launch form) opens the
+  On the Suite page each launch offers only presets of its own layer, as
+  buttons; the sandbox configuration comes from the preset unless changed
+  under Advanced. The Suite page's Launch button (top right of the launch form) opens the
   launched organization in a new tab and leaves the Suite tab as it was
   (GP-280); Open on an instance also opens a new tab.
 - **Instances** (`GET /v1/signup-suite/instances[/:id]`): each launched
