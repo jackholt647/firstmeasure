@@ -315,7 +315,7 @@
 .ss-plan dd.ss-muted { font-family: inherit; }
 .ss-pre-line { white-space: pre-line; }
 .ss-plan-loading { font-size: 11.5px; color: var(--sbx-muted); margin-bottom: 6px; }
-.ss-launch-btn { width: 100%; min-height: 44px; font-size: 14px; font-weight: 600; }
+.ss-launch-btn { min-height: 40px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .ss-launch-btn.busy { cursor: progress; }
 
 .ss-raw, .ss-sub-details { margin: 6px 0; font-size: 12.5px; }
