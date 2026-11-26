@@ -1088,6 +1088,9 @@
     state.typeMenuForGuide = true;
     // Under the tour's card (z 2147483400) and over its scrim, so the card is never covered by the menu.
     menu.style.zIndex = '2147483350';
+    // GP-283: on a phone the menu is a sheet along the bottom; the step points at it, so the card goes to the top.
+    // The sheet stops short of the card, comes up in place for the tour to measure, and the tour's scrim is the only dim.
+    if (window.matchMedia?.('(max-width:760px)').matches) Object.assign(menu.style, { animation:'none', maxHeight:'min(78vh, calc(100vh - 240px))', boxShadow:'0 -14px 40px rgba(16,24,40,.22)' });
   }
 
   function mount(root){
