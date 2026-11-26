@@ -232,6 +232,10 @@ test("the assistant edits the calculations one line at a time with its material_
   await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
   const tool = (name: string) => materialCalculationsTools.find((entry) => entry.name === name)!;
   const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "material-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  // An organization that never saved its own gets the industry defaults, as plain JSON (no undefined parts).
+  const fresh: any = await tool("material_calculations_read").execute({ ...run(), orgId: "org_never_saved", ctx: { ...owner, orgId: "org_never_saved" } }, {}, "k0");
+  assert.equal(fresh.saved_by_organization, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(fresh)), fresh, "a tool result is finite JSON");
   const read: any = await tool("material_calculations_read").execute(run(), {}, "k1");
   assert.deepEqual(read.categories.map((entry: any) => entry.category).slice(0, 3), ["Shingles", "Dry-in", "Flashing"]);
   assert.match(read.categories[0].lines[0].plain, /Roof squares minus flat roof squares|Roof squares less flat roof squares/);
