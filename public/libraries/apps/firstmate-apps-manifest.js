@@ -125,7 +125,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261118-fm546-call-default'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261118-fm545-preferences'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261125-gp233-contact-types')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261118-fm546-call-default'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261118-fm545-preferences'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261126-gp286-list-row')]
     },
     {
       id: 'portal.photos_feed',
