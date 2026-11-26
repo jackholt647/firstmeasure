@@ -33,11 +33,7 @@ export async function initializeOperationsResources(ctx: PublicationContext) {
   catch (error: any) { if (error?.statusCode !== 409) throw error; }
 }
 
-/**
- * Operations offers Equipment without enabling its operational capability: the Equipment app is on (so a project can
- * have an equipment list, the dumpster of a measurement work order among them) and waits in More apps as an offer.
- * Previously activated fleets stay on. Also used by measurement work orders (measurement-operations.ts, GP-294).
- */
+/** Operations offers Equipment without enabling its operational capability. Previously activated fleets stay on. */
 export async function offerOperationsEquipment(organizationId: string) {
   await mutateGlobal(organizationId, current => {
     const data = (current.data || {}) as Record<string, unknown>;

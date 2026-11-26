@@ -655,8 +655,11 @@ test("roof replacement scopes automatically create piece-rate labor, and equipme
   assert.ok(labor);
   assert.ok(!result.material_lists.some((list: any) => list.resource_type === "equipment"), "no equipment list without the Equipment app");
   assert.ok(!result.schedule_events.some((event: any) => event.resource_type === "equipment"));
-  await assert.rejects(client.request("POST", `/v1/materials/organizations/${orgId}/projects/${projectId}/material-lists`, { title: "", resource_type: "equipment", items: [] }), /403[\s\S]*equipment_app_disabled/);
-  assert.deepEqual((await client.request("GET", `/v1/materials/organizations/${orgId}/resource-types`)).resource_types.map((row: any) => row.id), ["material", "labor"], "the equipment column is not offered");
+  // What a job needs is still listed (GP-294): the Equipment column is every Operations tab's, and a list is made by hand.
+  assert.deepEqual((await client.request("GET", `/v1/materials/organizations/${orgId}/resource-types`)).resource_types.map((row: any) => row.id), ["material", "labor", "equipment"], "the equipment column is offered without the fleet");
+  const byHand = (await client.request("POST", `/v1/materials/organizations/${orgId}/projects/${projectId}/material-lists`, { title: "Dumpster", resource_type: "equipment", items: [] })).material_list;
+  assert.equal(byHand.resource_type, "equipment");
+  await client.request("DELETE", `/v1/materials/organizations/${orgId}/material-lists/${byHand.id}`).catch(() => client.request("PATCH", `/v1/materials/organizations/${orgId}/material-lists/${byHand.id}`, { status: "archived" }));
   // How a labor list is paid is its assignee's pay sheet; the list carries no pay mode of its own.
   assert.equal(labor.compensation, undefined);
   assert.equal(labor.current_items[0].unit, "sq");
@@ -697,7 +700,6 @@ test("roof replacement scopes automatically create piece-rate labor, and equipme
   assert.equal(read.resource_type, "equipment");
   const renamed = await client.request("PATCH", `/v1/materials/organizations/${orgId}/material-lists/${kept.id}`, { expected_revision: read.revision, title: "Old equipment", resource_type: "equipment" });
   assert.equal(renamed.material_list.title, "Old equipment");
-  await assert.rejects(client.request("PATCH", `/v1/materials/organizations/${orgId}/material-lists/${labor.id}`, { resource_type: "equipment" }), /403[\s\S]*equipment_app_disabled/, "a list cannot become an equipment list either");
 
   const repeated = await client.request("POST", `/v1/materials/organizations/${orgId}/projects/${projectId}/material-lists/initialize-from-scope`, {
     scope_template_id: "roof_replacement",

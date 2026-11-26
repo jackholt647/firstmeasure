@@ -57,7 +57,7 @@ test("a measured project gets its work order and the lists it drives, with no pr
   assert.equal(labor.resource_type, "labor");
   assert.deepEqual(labor.assignment.work_resource_ref || null, null, "nobody is assigned");
   const lines = labor.current_items.map((item: any) => [item.name, item.quantity, item.unit]);
-  assert.ok(lines.some(([name, quantity]: any) => name === "Edge metal" && quantity === 210), "eaves and rakes of edge metal, as a piece of work");
+  assert.ok(lines.some(([name, quantity, unit]: any) => name === "Edge metal" && quantity === 210 && unit === "lf"), "eaves and rakes of edge metal, as a piece of work");
   assert.ok(labor.current_items.every((item: any) => !Number(item.projected_unit_price) && !Number(item.projected_total)), "no line carries a price");
   assert.ok(labor.current_items.every((item: any) => item.metadata.covers?.length === 1), "each line covers its work item");
   assert.ok(!labor.current_items.some((item: any) => item.metadata.covers[0] === "disposal.debris"), "disposal is equipment, not labor");
