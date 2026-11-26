@@ -133,6 +133,15 @@ What a project requires is `requiredWork(sets, context)` over its artifacts.
   recommendation): `scopeForm` gives the form as data and `scopeFlowDefinition`
   the same questions as a flow definition, and a host passes its answers to that
   action.
+  Labor items and equipment have per-organization formulas the same way
+  (terms, fixed counts, cases; no waste, product or package). A labor item
+  with none is sized by the roofing work schema, the standard every
+  organization starts with; with one, the defaults' calculation states its
+  quantity in the set's `work`. Equipment beside the dumpster
+  (`equipment.items`) is evaluated by the same formula code in the module
+  sandbox (`evaluateEquipmentFormulas`) when `operations.measurements.ensure`
+  writes the equipment list. Labor and equipment are only for the Ops tab's
+  lists: the roof report's materials page evaluates materials alone.
   The calculation only interprets what it is
   given: the rules, and the measured amounts read on the server (the selected
   dataset, else the Project tab's `legacy_measurements`). Work is named without

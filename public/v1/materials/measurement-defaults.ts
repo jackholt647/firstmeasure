@@ -103,15 +103,47 @@ const wasteSchema = z.object({
  * work rule's `disposal.debris` (cubic yards); it is put in the smallest container size that holds it, and in more of
  * the largest when none does.
  */
+/**
+ * A labor or equipment formula (GP-296): measurements added together, a count on every roof, and cases that change
+ * them (or leave the line out) by the roof's measurements or pitch, as a material rule does. No waste, product or
+ * package: labor is in its work item's unit, equipment in its own.
+ */
+const formulaCaseSchema = z.object({
+  when: z.array(conditionSchema).min(1).max(4),
+  terms: z.array(termSchema).min(1).max(8).optional(),
+  fixed: z.number().finite().min(0).max(10000).optional(),
+  skip: z.boolean().optional()
+}).strict();
+const formulaFields = {
+  terms: z.array(termSchema).max(8).optional(),
+  fixed: z.number().finite().min(0).max(10000).optional(),
+  cases: z.array(formulaCaseSchema).max(6).optional()
+};
+/**
+ * A labor item: a work item the default work order lists. With no formula it is sized as the work schema sizes it (the
+ * standard); a formula is the organization's own. An item outside the roofing schema needs a formula.
+ */
+const laborItemSchema = z.object({
+  item: definitionId, enabled: z.boolean().default(true),
+  /** `group`: the category a labor item is in, so a scope-of-work variant can turn it on or off (GP-298); none is every job. */
+  group: z.string().trim().max(80).optional(),
+  ...formulaFields
+}).strict();
+/** A piece of equipment the default work order lists beside the dumpster, by its own formula (GP-296). */
+const equipmentItemSchema = z.object({
+  key, enabled: z.boolean().default(true), label: z.string().trim().min(1).max(120), unit: z.string().trim().min(1).max(20).default("ea"),
+  ...formulaFields
+}).strict();
 const equipmentSchema = z.object({
   enabled: z.boolean(),
-  dumpster: z.object({ label: z.string().trim().min(1).max(80), sizes: z.array(z.number().finite().positive().max(200)).min(1).max(8) }).strict()
+  dumpster: z.object({ label: z.string().trim().min(1).max(80), sizes: z.array(z.number().finite().positive().max(200)).min(1).max(8) }).strict(),
+  items: z.array(equipmentItemSchema).max(20).optional()
 }).strict();
 export const measurementDefaultsSchema = z.object({
   version: z.literal(1).default(1),
   materials: z.object({ enabled: z.boolean(), waste: wasteSchema, rules: z.array(ruleSchema).max(60) }).strict(),
   /** `group`: the category a labor item is in, so a scope-of-work variant can turn it on or off (GP-298); none is every job. */
-  labor: z.object({ enabled: z.boolean(), items: z.array(z.object({ item: definitionId, enabled: z.boolean().default(true), group: z.string().trim().max(80).optional() }).strict()).max(60) }).strict(),
+  labor: z.object({ enabled: z.boolean(), items: z.array(laborItemSchema).max(60) }).strict(),
   equipment: equipmentSchema.default({ enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } }),
   /**
    * Scope-of-work variants (GP-298, materials/scope-variants.ts), both optional and absent by default: `groups` tag the
@@ -125,6 +157,11 @@ export type MeasurementDefaultsRule = z.infer<typeof ruleSchema>;
 type Rule = MeasurementDefaultsRule;
 type Term = z.infer<typeof termSchema>;
 export type MeasurementDefaultsCondition = z.infer<typeof conditionSchema>;
+export type LaborItem = z.infer<typeof laborItemSchema>;
+export type EquipmentItem = z.infer<typeof equipmentItemSchema>;
+type Formula = { terms?: Term[]; fixed?: number; cases?: z.infer<typeof formulaCaseSchema>[] };
+/** A labor item or piece of equipment has its own formula: something to add up, or cases. */
+export const hasFormula = (entry: Formula) => !!(entry.terms?.length || entry.fixed !== undefined || entry.cases?.length);
 /** The pitch partition the bands cut, over `above` and up to `upTo` (x/12), as the dictionary derives them. */
 export const PITCH_BANDS: [string, number, number | null][] = [["roof.flat_squares", -1, 2], ["roof.squares_2_to_4", 2, 4], ["roof.squares_4_to_6", 4, 6], ["roof.squares_6_to_8", 6, 8], ["roof.squares_9_to_12", 8, 12], ["roof.squares_13_plus", 12, null]];
 const AT_PITCH = "roof.squares_at_pitch";
@@ -192,13 +229,37 @@ function check(settings: MeasurementDefaults) {
   }));
   if (settings.materials.waste.min_percent > settings.materials.waste.max_percent) throw badRequest("measurement_defaults_invalid", "The lowest waste is above the highest.", { path: "materials.waste.min_percent" });
   const offered = new Set(roofingWork().map((entry) => entry.item)), items = new Set<string>();
+  // A formula reads roofing measurements, never feet and squares together, and buys something unless a case skips.
+  const formula = (name: string, entry: Formula, at: string) => {
+    const owner = { label: name } as Rule;
+    if (entry.terms) terms(owner, entry.terms, `${at}.terms`);
+    if (!hasFormula(entry)) return;
+    const counted = (list: Term[] | undefined, fixed: number | undefined) => (list?.length || 0) > 0 || Number(fixed) > 0;
+    if (!counted(entry.terms, entry.fixed) && !(entry.cases || []).some((option) => option.skip || counted(option.terms, option.fixed))) throw invalid(`${name} needs measurements to add or a count on every roof.`, `${at}.terms`);
+    (entry.cases || []).forEach((option, caseIndex) => {
+      const where = `${at}.cases.${caseIndex}`;
+      if (option.terms) terms(owner, option.terms, `${where}.terms`);
+      if (!option.skip && !option.terms && option.fixed === undefined) throw invalid(`${name}: case ${caseIndex + 1} changes nothing.`, where);
+      option.when.forEach((condition, conditionIndex) => { if ("measurement" in condition) measurement(owner, condition.measurement, `${where}.when.${conditionIndex}.measurement`); });
+    });
+  };
   settings.labor.items.forEach((entry, index) => {
-    if (!offered.has(entry.item) || !workItem(entry.item)) throw badRequest("measurement_defaults_invalid", `${entry.item} is not roofing work.`, { path: `labor.items.${index}.item` });
+    const definition = workItem(entry.item);
+    // Roofing work is sized by the schema unless the organization gives a formula; other work only by its own formula.
+    if (!definition || definition.kind !== "work" && !offered.has(entry.item) || !offered.has(entry.item) && !hasFormula(entry)) throw badRequest("measurement_defaults_invalid", `${entry.item} is not roofing work${definition ? "; give it a formula to list it" : ""}.`, { path: `labor.items.${index}.item` });
+    formula(definition.label, entry, `labor.items.${index}`);
     if (items.has(entry.item)) throw badRequest("measurement_defaults_invalid", `${entry.item} is listed twice.`, { path: `labor.items.${index}.item` });
     items.add(entry.item);
   });
   const scope = checkScope(settings);
   if (scope) throw badRequest("measurement_defaults_invalid", scope.message, { path: scope.path });
+  const equipmentKeys = new Set<string>();
+  (settings.equipment.items || []).forEach((entry, index) => {
+    if (equipmentKeys.has(entry.key) || entry.key === "dumpster") throw invalid(`Two pieces of equipment use the key ${entry.key}.`, `equipment.items.${index}.key`);
+    equipmentKeys.add(entry.key);
+    if (!hasFormula(entry)) throw invalid(`${entry.label} needs measurements to add or a count on every roof.`, `equipment.items.${index}.terms`);
+    formula(entry.label, entry, `equipment.items.${index}`);
+  });
   return settings;
 }
 export function parseMeasurementDefaults(value: unknown): MeasurementDefaults { return check(measurementDefaultsSchema.parse(value)); }
@@ -291,22 +352,11 @@ export function measurementDefaultsCatalog() {
 }
 
 /**
- * The calculation the artifact carries. It only interprets what it is given: the rules and waste (its defaults, taken
- * from the organization's settings when published) and the project's measured amounts and work (its values, read on
- * the server when generated). It reads nothing itself.
+ * How a formula is worked out (GP-296): shared by the materials calculation and the equipment one, so the two read
+ * measurements, pitch and cases the same way. It expects m (the measured amounts), v and warnings to be defined.
  */
-const SOURCE = `const v = inputs.values, m = v.measures || {}, w = v.waste || {}, lines = [], warnings = (v.notes || []).slice();
-const amount = (id) => { const x = m[id]; return x && typeof x.amount === 'number' && Number.isFinite(x.amount) ? x.amount : null; };
+const FORMULA_JS = `const amount = (id) => { const x = m[id]; return x && typeof x.amount === 'number' && Number.isFinite(x.amount) ? x.amount : null; };
 const fmt = (n) => String(Math.round(n * 100) / 100);
-// The job's scope-of-work answers (GP-298): a rule whose category needs other answers is not this job's.
-const answers = v.answers || {};
-const answered = (rule) => (rule.applies || []).every((c) => (!c.in || c.in.includes(answers[c.question])) && (!c.not_in || !c.not_in.includes(answers[c.question])));
-const squares = amount('roof.squares');
-if (!(squares > 0)) throw new Error('This project has no roof squares measured yet. Finish its measurement report, then generate again.');
-const cut = (amount('roof.hip_length') || 0) + (amount('roof.valley_length') || 0);
-const steep = (amount('roof.squares_9_to_12') || 0) + (amount('roof.squares_13_plus') || 0);
-let roofWaste = Number(w.base_percent || 0) + Number(w.per_cut_foot_percent || 0) * cut / squares + Number(w.steep_percent || 0) * steep / squares;
-roofWaste = Math.min(Number(w.max_percent ?? 100), Math.max(Number(w.min_percent ?? 0), Math.round(roofWaste * 2) / 2));
 // Squares at each exact pitch when the report has them; else only the bands, each over its low pitch and up to its high.
 const exact = Object.entries(v.pitches || {}).map(([p, x]) => [Number(p), Number(x)]).filter(([p, x]) => Number.isFinite(p) && x > 0);
 const bands = (v.bands || []).map((b) => [b[1], b[2] == null ? 99 : b[2], amount(b[0]) || 0]).filter((b) => b[2] > 0);
@@ -341,35 +391,93 @@ const termAmount = (term, label) => {
   if (unsure) warnings.push(label + ': this report has pitch bands, not exact pitches, so only whole bands were counted.');
   return total;
 };
-for (const rule of v.rules || []) {
-  if (rule.enabled === false) continue;
-  if (rule.only_with === 'gutters' && v.gutters !== true) continue;
-  if (!answered(rule)) continue;
-  let line = rule;
-  for (const c of rule.cases || []) {
+// The first case of a formula whose conditions all hold, else the formula itself.
+const pick = (f, label) => {
+  for (const c of f.cases || []) {
     const results = c.when.map(holds);
-    if (results.every((r) => r === true)) { line = c; break; }
-    if (results.some((r) => r === null) && !results.some((r) => r === false)) warnings.push(rule.label + ": the report has the roof's pitch only in bands, so a case that depends on it was not used.");
+    if (results.every((r) => r === true)) return c;
+    if (results.some((r) => r === null) && !results.some((r) => r === false)) warnings.push(label + ": the report has the roof's pitch only in bands, so a case that depends on it was not used.");
   }
-  if (line.skip) continue;
+  return f;
+};
+// What a formula adds up to: its measurements, each times its factor, and its count on every roof, with the working.
+const measure = (line, label) => {
   let total = 0; const parts = [];
   for (const term of line.terms || []) {
-    const x = termAmount(term, line.label);
+    const x = termAmount(term, label);
     if (x === null || x === 0) continue;
     total += term.factor * x;
     const name = (m[term.measurement] && m[term.measurement].label) || term.measurement;
     parts.push((term.factor < 0 ? '- ' : parts.length ? '+ ' : '') + (Math.abs(term.factor) !== 1 ? fmt(Math.abs(term.factor)) + ' x ' : '') + (term.pitch ? name.replace(/ at each pitch$/, '') + ' ' + (term.pitch.above != null && term.pitch.above >= 0 ? 'over ' + fmt(term.pitch.above) + '/12' : '') + (term.pitch.up_to != null ? (term.pitch.above != null && term.pitch.above >= 0 ? ' ' : '') + 'up to ' + fmt(term.pitch.up_to) + '/12' : '') : name) + ' ' + fmt(x));
   }
   const fixed = Number(line.fixed) > 0 ? Number(line.fixed) : 0;
-  if (!(total > 0) && !fixed) continue;
   if (fixed) parts.push((parts.length ? '+ ' : '') + fmt(fixed) + ' on every roof');
+  return { measured: total, fixed, total: Math.max(0, total) + fixed, parts };
+};
+// A labor or equipment formula as the case that holds makes it: null when the case leaves it out.
+const resolve = (f, label) => {
+  const c = pick(f, label);
+  if (c === f) return { line: f, because: '' };
+  if (c.skip) return null;
+  return { line: { terms: c.terms || f.terms, fixed: c.terms ? c.fixed : (c.fixed !== undefined ? c.fixed : f.fixed) }, because: c.because || '' };
+};
+`;
+
+/**
+ * The calculation the artifact carries. It only interprets what it is given: the rules and waste (its defaults, taken
+ * from the organization's settings when published), the labor formulas, and the project's measured amounts and work
+ * (its values, read on the server when generated). It reads nothing itself. A labor item with the organization's own
+ * formula is stated with its quantity; the others are left for the work schema to size (GP-296).
+ */
+const SOURCE = `const v = inputs.values, m = v.measures || {}, w = v.waste || {}, lines = [], warnings = (v.notes || []).slice();
+${FORMULA_JS}
+// The job's scope-of-work answers (GP-298): a rule whose category needs other answers is not this job's.
+const answers = v.answers || {};
+const answered = (rule) => (rule.applies || []).every((c) => (!c.in || c.in.includes(answers[c.question])) && (!c.not_in || !c.not_in.includes(answers[c.question])));
+const squares = amount('roof.squares');
+if (!(squares > 0)) throw new Error('This project has no roof squares measured yet. Finish its measurement report, then generate again.');
+const cut = (amount('roof.hip_length') || 0) + (amount('roof.valley_length') || 0);
+const steep = (amount('roof.squares_9_to_12') || 0) + (amount('roof.squares_13_plus') || 0);
+let roofWaste = Number(w.base_percent || 0) + Number(w.per_cut_foot_percent || 0) * cut / squares + Number(w.steep_percent || 0) * steep / squares;
+roofWaste = Math.min(Number(w.max_percent ?? 100), Math.max(Number(w.min_percent ?? 0), Math.round(roofWaste * 2) / 2));
+for (const rule of v.rules || []) {
+  if (rule.enabled === false) continue;
+  if (rule.only_with === 'gutters' && v.gutters !== true) continue;
+  if (!answered(rule)) continue;
+  const line = pick(rule, rule.label);
+  if (line.skip) continue;
+  const sum = measure(line, line.label);
+  if (!(sum.measured > 0) && !sum.fixed) continue;
   const pct = line.waste === 'roof' ? roofWaste : Number(line.waste || 0);
-  const quantity = Math.round((Math.max(0, total) + fixed) * (1 + pct / 100) * 100) / 100;
+  const quantity = Math.round(sum.total * (1 + pct / 100) * 100) / 100;
   lines.push({ key: rule.key, product_id: (line.product && line.product.id) || ('default:' + rule.key), name: (line.product && line.product.name) || line.label, quantity, unit: line.unit, group: rule.group || 'Materials',
-    explanation: parts.join(' ') + ' ' + line.unit + (pct ? ' + ' + fmt(pct) + '% waste' + (line.waste === 'roof' ? ' (roof waste from hips, valleys and pitch)' : '') : '') + (line !== rule && line.because ? ' (' + line.because + ')' : ''),
+    explanation: sum.parts.join(' ') + ' ' + line.unit + (pct ? ' + ' + fmt(pct) + '% waste' + (line.waste === 'roof' ? ' (roof waste from hips, valleys and pitch)' : '') : '') + (line !== rule && line.because ? ' (' + line.because + ')' : ''),
     ...(line.package ? { packaging: line.package } : {}), ...(line.product && typeof line.product.unit_cost === 'number' ? { unit_cost: line.product.unit_cost } : {}) });
 }
-return { outputs: { lines, warnings, work: v.work || [] } };`;
+const labor = v.labor || {}, work = [];
+for (const entry of v.work || []) {
+  const own = labor[entry.item];
+  if (!own) { work.push(entry); continue; }
+  const chosen = resolve(own, own.label);
+  if (!chosen) continue;
+  const sum = measure(chosen.line, own.label);
+  if (!(sum.total > 0)) continue;
+  work.push({ item: entry.item, quantity: Math.round(sum.total * 100) / 100, explanation: (sum.parts.join(' ') + ' ' + own.unit + (chosen.because ? ' (' + chosen.because + ')' : '')).slice(0, 4000) });
+}
+return { outputs: { lines, warnings, work } };`;
+
+/** The equipment beside the dumpster, by the organization's formulas: the same formula code, in the same sandbox. */
+const EQUIPMENT_SOURCE = `const v = inputs.values, m = v.measures || {}, lines = [], warnings = [];
+${FORMULA_JS}
+for (const item of v.items || []) {
+  if (item.enabled === false) continue;
+  const chosen = resolve(item, item.label);
+  if (!chosen) continue;
+  const sum = measure(chosen.line, item.label);
+  if (!(sum.total > 0)) continue;
+  lines.push({ key: item.key, label: item.label, quantity: Math.round(sum.total * 100) / 100, unit: item.unit, explanation: sum.parts.join(' ') + ' ' + item.unit + (chosen.because ? ' (' + chosen.because + ')' : '') });
+}
+return { outputs: { lines, warnings } };`;
 
 type PricebookItem = { id: string; name: string; type: string; unit: string; cost: number; attributes?: Record<string, unknown> };
 const lower = (value: unknown) => String(value ?? "").trim().toLowerCase();
@@ -407,16 +515,47 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
     const applies = scopeConditionsFor(settings, entry.group);
     return { key: entry.key, label: entry.label, group: entry.group, ...(applies.length ? { applies } : {}), terms: entry.terms, ...(entry.fixed ? { fixed: entry.fixed } : {}), waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.only_with ? { only_with: entry.only_with } : {}), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}), ...(cases.length ? { cases } : {}) };
   });
+  // The organization's own labor formulas, by work item: the calculation states these items' quantities (GP-296).
+  const labor = Object.fromEntries((settings.labor.enabled ? settings.labor.items : []).filter((entry) => entry.enabled && hasFormula(entry)).map((entry) => [entry.item, formulaInput(entry, workItem(entry.item)?.label || entry.item, WORK_UNITS[workItem(entry.item)?.unit || ""] || workItem(entry.item)?.unit || "")]));
   const notes = [
     ...(rules.length ? ["Pipe boots, vents and other penetrations are not in the measurement report: the defaults buy a usual count. Check them for this roof."] : []),
     ...(missing.length ? [`Not in the price book, so named from the defaults: ${[...new Set(missing)].join(", ")}.`] : [])
   ];
   return {
     type: "materials_calculus" as const, key: MEASUREMENT_DEFAULTS_KEY, title: "Materials from measurements", source: SOURCE, bindings: {},
-    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" }, pitches: { type: "object" }, bands: { type: "array" }, answers: { type: "object" } }, required: ["rules", "waste"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" }, pitches: { type: "object" }, bands: { type: "array" }, answers: { type: "object" }, labor: { type: "object" } }, required: ["rules", "waste"], additionalProperties: false },
     // The workflow's defaults, so a job nobody answered for gets the default formula.
-    defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [], pitches: {}, bands: PITCH_BANDS, answers: resolveScopeAnswers(settings) }
+    defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [], pitches: {}, bands: PITCH_BANDS, answers: resolveScopeAnswers(settings), labor }
   };
+}
+
+/** A labor or equipment formula as the calculation reads it: each case with the words for why it applies. */
+function formulaInput(entry: Formula, label: string, unit: string) {
+  return { label, unit, terms: entry.terms || [], ...(entry.fixed !== undefined ? { fixed: entry.fixed } : {}), ...(entry.cases?.length ? { cases: entry.cases.map((option) => ({ ...option, because: conditionsText(option.when) })) } : {}) };
+}
+/** What every labor and equipment formula reads, for the measured amounts (`measuresFromValue`). */
+export function formulaMeasuring(settings: MeasurementDefaults) {
+  return [...settings.labor.items, ...(settings.equipment.items || [])].filter(hasFormula).map((entry) => ({ terms: entry.terms || [], ...(entry.cases ? { cases: entry.cases } : {}) }));
+}
+
+/**
+ * The equipment beside the dumpster, by the organization's formulas (GP-296), for a measurement value as a dataset holds
+ * it. Run in the module sandbox with the same formula code as the materials; it reads nothing and writes nothing.
+ */
+export async function evaluateEquipmentFormulas(settings: MeasurementDefaults, value: unknown) {
+  const items = (settings.equipment.items || []).filter((entry) => entry.enabled && hasFormula(entry)).map((entry) => ({ key: entry.key, enabled: true, ...formulaInput(entry, entry.label, entry.unit) }));
+  if (!settings.equipment.enabled || !items.length) return { lines: [] as { key: string; label: string; quantity: number; unit: string; explanation: string }[], warnings: [] as string[] };
+  const { runModuleCode } = await import("../documents/modules/runtime.js");
+  const values = { items, bands: PITCH_BANDS, ...measuresFromValue(value, formulaMeasuring(settings)) };
+  const result = await runModuleCode({ source: EQUIPMENT_SOURCE, inputs: { document: {}, values }, state: {}, mode: "evaluate", now: new Date().toISOString() }, {
+    read: async () => { throw badRequest("equipment_formula_pure", "Equipment formulas read nothing."); },
+    invoke: async () => { throw badRequest("equipment_formula_pure", "Equipment formulas invoke nothing."); }
+  });
+  const output = z.object({
+    lines: z.array(z.object({ key, label: z.string().max(120), quantity: z.number().finite().nonnegative(), unit: z.string().max(20), explanation: z.string().max(4000) }).strict()).max(20),
+    warnings: z.array(z.string().max(2000)).max(100)
+  }).strict().parse(result.outputs);
+  return output;
 }
 
 export async function pricebookItems(orgId: string): Promise<PricebookItem[]> {
@@ -481,14 +620,15 @@ export async function generateFromMeasurementDefaults(ctx: PublicationContext, p
   const before = await readMaterialsLedger(ctx, projectId);
   if ((before.sets as unknown as { origin?: { type?: string } }[]).some((set) => set.origin?.type === "document")) return { status: "document" as const };
   const definition = measurementDefaultsCalculus(settings, settings.materials.enabled ? await pricebookItems(orgId) : []);
-  const measured = await projectMeasures(orgId, projectId, definition.defaults.rules, parsed.legacy_measurements);
+  const measured = await projectMeasures(orgId, projectId, [...definition.defaults.rules, ...formulaMeasuring(settings)], parsed.legacy_measurements);
   if (measured.measures["roof.squares"]?.amount == null) throw badRequest("measurement_defaults_unmeasured", "This project has no roof measurements yet. Finish its measurement report, then generate again.");
   // Work the job includes, left unsized so the scope set sizes it from the measurements. An item only some roofs have
   // (valleys, wall flashing) is included where this one has some.
   const sized = new Map(workRequirements([SCHEMA_ID], { measurements: measured.value }, { includeEmpty: true }).map((row) => [row.item, row.quantity]));
   const optional = new Map(roofingWork().map((entry) => [entry.item, !!entry.optional]));
+  // An item with the organization's own formula is always passed on: its formula decides whether this roof needs it.
   const answers = resolveScopeAnswers(settings, parsed.answers);
-  const work = settings.labor.enabled ? settings.labor.items.filter((entry) => entry.enabled && scopeGroupApplies(settings, entry.group, answers) && (!optional.get(entry.item) || Number(sized.get(entry.item)) > 0)).map((entry) => ({ item: entry.item })) : [];
+  const work = settings.labor.enabled ? settings.labor.items.filter((entry) => entry.enabled && scopeGroupApplies(settings, entry.group, answers) && (hasFormula(entry) || !optional.get(entry.item) || Number(sized.get(entry.item)) > 0)).map((entry) => ({ item: entry.item })) : [];
   // Gutter work only for a report that measured gutters, sized by the gutters schema from the same eaves.
   if (settings.labor.enabled && parsed.gutters) for (const item of GUTTER_WORK) if (workItem(item) && !work.some((entry) => entry.item === item)) work.push({ item });
   const published = await publishDefaultsMaterialArtifact(orgId, projectId, definition, { title: "Measurement defaults", branch_id: ctx.branchId || "default", ...(parsed.driver_document_id ? { driver_document_id: parsed.driver_document_id } : {}) });
@@ -552,14 +692,14 @@ function packageWords(rule: Rule) {
   if (unit === "ea") return `in ${plural(pack, 2)} of ${number(coverage)}`;
   return `a ${pack} covers ${number(coverage)} ${coverage === 1 ? names[0] : names[1]}`;
 }
-function formula(rule: Rule) {
+function formula(rule: Rule, unitWord?: string) {
   const terms = rule.terms.map((term, index) => `${term.factor < 0 ? "− " : index ? "+ " : ""}${Math.abs(term.factor) !== 1 ? `${number(Math.abs(term.factor))} × ` : ""}${measurementName(term.measurement, term.pitch)}`);
   if (rule.fixed) terms.push(`${terms.length ? "+ " : ""}${number(rule.fixed)}`);
   let expression = terms.join(" ") || "0";
   const waste = rule.waste === "roof" ? "(1 + roof waste)" : Number(rule.waste) > 0 ? number(1 + Number(rule.waste) / 100) : "";
   if (waste) expression = `${terms.length > 1 ? `(${expression})` : expression} × ${waste}`;
   const unit = ruleLineUnit(rule);
-  if (!rule.package) return `${expression} ${UNIT_NAMES[unit]?.[1] || unit}`;
+  if (!rule.package) return `${expression} ${unitWord ?? (UNIT_NAMES[unit]?.[1] || unit)}`;
   const per = 1 / rule.package.coverage;
   const scaled = rule.package.coverage === 1 ? expression : rule.package.coverage < 1 && Math.abs(per - Math.round(per)) < 0.02 ? `${expression} × ${Math.round(per)}` : `${expression} ÷ ${number(rule.package.coverage)}`;
   return `⌈ ${scaled} ⌉ ${plural(packageWord(rule.package.unit), 2)}`;
@@ -602,10 +742,45 @@ export async function describeMeasurementDefaults(orgId: string, settings: Measu
  */
 const FIELD_WORDS: Record<string, string> = { existing_layers: "the layers being torn off" };
 const WORK_UNITS: Record<string, string> = { roofing_square: "squares", ft: "ft", yd3: "cubic yards", ea: "each", job: "once a job" };
-export function describeLaborItem(entry: { item: string; enabled: boolean }) {
+/** A labor or equipment formula as a rule, so it is described the way a material line is (no waste, product or package). */
+const formulaRule = (entry: Formula, label: string): Rule => ({ key: "formula", enabled: true, label, group: "", terms: entry.terms || [], ...(entry.fixed !== undefined ? { fixed: entry.fixed } : {}), waste: 0, product_id: "", product_type: "", alternatives: [] });
+/** The organization's own labor or equipment formula in plain English, with the formula as math, one row per case. */
+const MATH_UNITS: Record<string, string> = { squares: "sq", "cubic yards": "yd³", "once a job": "a job" };
+function describeFormula(entry: Formula, label: string, unit: string) {
+  const math = MATH_UNITS[unit] || unit;
+  const base = formulaRule(entry, label);
+  const words = (rule: Rule) => { const amount = quantityWords(rule) || "nothing"; return `${amount}${!rule.terms.length || amount.toLowerCase().includes(unit) ? "" : `, in ${unit}`}`; };
+  const caseRule = (option: NonNullable<Formula["cases"]>[number]) => formulaRule({ terms: option.terms || entry.terms, fixed: option.terms ? option.fixed : option.fixed ?? entry.fixed }, label);
+  const cases = (entry.cases || []).map((option) => ` When ${conditionsText(option.when)}: ${option.skip ? "not listed" : lowerFirst(words(caseRule(option)))}.`).join("");
+  return {
+    summary: `${words(base).replace(/^./, (letter) => letter.toUpperCase())}.${cases}${cases ? " Otherwise as above." : ""}`,
+    formula: [
+      ...(entry.cases || []).map((option) => ({ when: `if ${option.when.map(conditionMath).join(" and ")}`, expression: option.skip ? "nothing" : formula(caseRule(option), math) })),
+      { when: entry.cases?.length ? "otherwise" : "", expression: formula(base, math) }
+    ]
+  };
+}
+/** The work schema's standard sizing of an item as math: "(Eaves + Rakes) ft", "0.4 × Roof squares × layers torn off". */
+function schemaFormula(quantity: { fixed?: number; measurements?: string[]; factor?: number; scale?: { field: string; default: number }[] } | undefined, unit: string) {
+  if (!quantity) return "";
+  if (quantity.fixed !== undefined) return `${number(quantity.fixed)} ${MATH_UNITS[unit] || unit}`;
+  const names = (quantity.measurements || []).map((id) => measurementName(id));
+  let expression = names.length > 1 ? `(${names.join(" + ")})` : names[0] || "0";
+  if (quantity.factor !== undefined && quantity.factor !== 1) expression = `${number(quantity.factor)} × ${expression}`;
+  for (const entry of quantity.scale || []) expression += ` × ${FIELD_WORDS[entry.field] || entry.field.replace(/_/g, " ")}`;
+  return `${expression} ${MATH_UNITS[unit] || unit}`;
+}
+/**
+ * A labor item in plain English: the organization's own formula when it has one, else how the roofing work schema
+ * sizes it (the standard every organization starts with).
+ */
+export function describeLaborItem(entry: { item: string; enabled: boolean } & Formula) {
   const schema = roofingWork().find((row) => row.item === entry.item), item = workItem(entry.item);
-  const quantity = schema?.quantity as { fixed?: number; measurements?: string[]; factor?: number; scale?: { field: string; default: number }[] } | undefined;
   const unit = WORK_UNITS[item?.unit || ""] || item?.unit || "";
+  const label = item?.label || entry.item, parent = schema?.under ? workItem(schema.under)?.label : "";
+  const common = { item: entry.item, label, enabled: entry.enabled, unit, description: item?.description || "", standard: !hasFormula(entry), in_schema: !!schema };
+  if (hasFormula(entry)) return { ...common, ...describeFormula(entry, label, unit) };
+  const quantity = schema?.quantity as { fixed?: number; measurements?: string[]; factor?: number; scale?: { field: string; default: number }[] } | undefined;
   let summary = "";
   if (quantity && "fixed" in quantity && quantity.fixed !== undefined) summary = item?.unit === "job" && quantity.fixed === 1 ? "Once a job" : `${number(quantity.fixed)} ${unit} on every roof`;
   else if (quantity?.measurements?.length) {
@@ -614,22 +789,32 @@ export function describeLaborItem(entry: { item: string; enabled: boolean }) {
     const scale = (quantity.scale || []).map((entry) => ` × ${FIELD_WORDS[entry.field] || entry.field.replace(/_/g, " ")} (${number(entry.default)} if not known)`).join("");
     summary = factor ? `${factor}${lowerFirst(names)}${scale}` : `${names}${names.toLowerCase().includes(unit) ? "" : `, in ${unit}`}${scale}`;
   } else summary = "Sized by hand";
-  const parent = schema?.under ? workItem(schema.under)?.label : "";
   return {
-    item: entry.item, label: item?.label || entry.item, enabled: entry.enabled, unit, description: item?.description || "",
+    ...common, formula: [{ when: "", expression: schemaFormula(quantity, unit) }].filter((row) => row.expression),
     summary: `${summary.replace(/^./, (letter) => letter.toUpperCase())}.${schema?.optional ? " Only where the roof has some." : ""}${parent ? ` Part of ${lowerFirst(parent)}.` : ""}`
   };
 }
+/** The dumpster, and each piece of equipment the organization lists by its own formula. */
 export function describeEquipment(equipment: MeasurementDefaults["equipment"]) {
   const sizes = equipment.dumpster.sizes.map((size) => number(size));
   const list = sizes.length > 1 ? `${sizes.slice(0, -1).join(", ")} or ${sizes.at(-1)}` : sizes[0];
-  return { key: "dumpster", label: equipment.dumpster.label, enabled: equipment.enabled, sizes: equipment.dumpster.sizes, summary: `The tear-off debris in the smallest ${lowerFirst(equipment.dumpster.label)} that holds it: ${list} yd; more of the largest when none does.` };
+  return {
+    key: "dumpster", label: equipment.dumpster.label, enabled: equipment.enabled, sizes: equipment.dumpster.sizes,
+    summary: `The tear-off debris in the smallest ${lowerFirst(equipment.dumpster.label)} that holds it: ${list} yd; more of the largest when none does.`,
+    formula: [{ when: "", expression: `smallest size ≥ Debris disposal yd³ (${sizes.join(", ")} yd)` }],
+    items: (equipment.items || []).map((entry) => ({ key: entry.key, label: entry.label, enabled: entry.enabled, unit: entry.unit, ...describeFormula(entry, entry.label, plural(packageWord(entry.unit), 2)) }))
+  };
 }
 /** The default work order's labor (every roofing work item, listed or not) and equipment, described. */
 export function describeWorkOrderDefaults(settings: MeasurementDefaults) {
-  const listed = new Map(settings.labor.items.map((entry) => [entry.item, entry.enabled]));
+  const listed = new Map(settings.labor.items.map((entry) => [entry.item, entry]));
+  const schema = new Set(roofingWork().map((row) => row.item));
   return {
-    labor: { enabled: settings.labor.enabled, items: roofingWork().map((row) => describeLaborItem({ item: row.item, enabled: listed.get(row.item) === true })) },
+    labor: { enabled: settings.labor.enabled, items: [
+      ...roofingWork().map((row) => { const own = listed.get(row.item); return describeLaborItem({ ...(own || {}), item: row.item, enabled: own?.enabled === true }); }),
+      // Work outside the roofing schema the organization lists by its own formula.
+      ...settings.labor.items.filter((entry) => !schema.has(entry.item)).map((entry) => describeLaborItem(entry))
+    ] },
     equipment: describeEquipment(settings.equipment)
   };
 }

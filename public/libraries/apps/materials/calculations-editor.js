@@ -27,7 +27,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261126-gp298m';
+  const VERSION = '20261126-gp296e';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -232,8 +232,10 @@
       const work = data.described_work || { labor:{ enabled:true, items:[] }, equipment:null };
       return [
         ...(data.settings?.materials?.rules || []).map((rule) => { const plain = described.get(rule.key) || {}; return { id:`m:${rule.key}`, list:'materials', key:rule.key, group:rule.group || 'Materials', label:rule.label, product:plain.product && plain.product !== rule.label ? plain.product : '', summary:plain.summary || '', formula:plain.formula || [], enabled:rule.enabled !== false, sign:JSON.stringify(rule) }; }),
-        ...(work.labor.items || []).map((item) => ({ id:`l:${item.item}`, list:'labor', key:item.item, group:t('calc_editor_group_roofing_work', 'Roofing work'), label:item.label, product:item.unit || '', summary:item.summary, detail:item.description, enabled:item.enabled, sign:`${item.enabled}|${item.summary}` })),
-        ...(work.equipment ? [{ id:'e:dumpster', list:'equipment', key:'dumpster', group:t('calc_editor_group_disposal', 'Disposal'), label:work.equipment.label, product:'', summary:work.equipment.summary, enabled:work.equipment.enabled, sign:`${work.equipment.enabled}|${work.equipment.label}|${work.equipment.summary}` }] : [])
+        // Labor: the standard sizing every organization starts with, or the organization's own formula.
+        ...(work.labor.items || []).map((item) => ({ id:`l:${item.item}`, list:'labor', key:item.item, group:item.in_schema === false ? t('calc_editor_group_other_work', 'Other work') : t('calc_editor_group_roofing_work', 'Roofing work'), label:item.label, product:item.standard === false ? t('calc_editor_own_formula', 'your formula · {unit}', { unit:item.unit || '' }) : item.unit || '', summary:item.summary, formula:item.formula || [], detail:item.description, enabled:item.enabled, sign:`${item.enabled}|${item.summary}|${JSON.stringify(item.formula || [])}` })),
+        ...(work.equipment ? [{ id:'e:dumpster', list:'equipment', key:'dumpster', group:t('calc_editor_group_disposal', 'Disposal'), label:work.equipment.label, product:'', summary:work.equipment.summary, formula:work.equipment.formula || [], enabled:work.equipment.enabled, sign:`${work.equipment.enabled}|${work.equipment.label}|${work.equipment.summary}` }] : []),
+        ...((work.equipment?.items) || []).map((item) => ({ id:`e:${item.key}`, list:'equipment', key:item.key, group:t('calc_editor_group_equipment', 'On site'), label:item.label, product:item.unit || '', summary:item.summary, formula:item.formula || [], enabled:item.enabled, sign:`${item.enabled}|${item.label}|${item.summary}|${JSON.stringify(item.formula || [])}` }))
       ];
     };
     const entryOf = (id) => state.entries.find((entry) => entry.id === id) || null;
@@ -395,7 +397,8 @@
     const toggleEntry = (entry) => save((settings) => {
       if (entry.list === 'materials') { const rule = settings.materials.rules.find((row) => row.key === entry.key); if (rule) rule.enabled = rule.enabled === false; }
       else if (entry.list === 'labor') { const item = settings.labor.items.find((row) => row.item === entry.key); if (item) item.enabled = item.enabled === false; else settings.labor.items.push({ item:entry.key, enabled:true }); }
-      else settings.equipment.enabled = settings.equipment.enabled === false;
+      else if (entry.key === 'dumpster') settings.equipment.enabled = settings.equipment.enabled === false;
+      else { const item = (settings.equipment.items || []).find((row) => row.key === entry.key); if (item) item.enabled = item.enabled === false; }
     });
     const toggleList = (list) => save((settings) => { const part = list === 'materials' ? settings.materials : list === 'labor' ? settings.labor : settings.equipment; part.enabled = part.enabled === false; });
 
@@ -453,7 +456,7 @@
         state.assistant = root.PlatformAssistant.mountSurface(host, {
           orgId,
           welcome:{ materials:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'), labor:t('calc_editor_agent_welcome_labor', 'Tell me which work your crews do.'), equipment:t('calc_editor_agent_welcome_equipment', 'Tell me which container sizes your hauler offers.') }[focus],
-          suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'We sub out the gutters.'), t('calc_editor_ask_labor_2', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.')] }[focus],
+          suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'Count edge metal along the eaves only.'), t('calc_editor_ask_labor_2', 'Steep roofs count install 1.25 times.'), t('calc_editor_ask_labor_3', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.'), t('calc_editor_ask_equipment_2', 'Add a pair of roof jacks for every 2 steep squares.')] }[focus],
           // The lists on screen and the line opened, as navigation metadata: "lists:m,l line:m:shingles".
           getContext:() => ({ surface:'material_calculations', tab:`lists:${LISTS.filter((list) => state.shown.has(list)).map((list) => LIST_PREFIX[list]).join(',')}${state.openKey ? ` line:${state.openKey}` : ''}`.slice(0, 80) }),
           // The agent's material_calculations_view renders: the tab it is working on and the categories it means.
