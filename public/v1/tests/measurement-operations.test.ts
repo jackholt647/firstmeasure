@@ -115,3 +115,58 @@ test("a project with no measurements gets nothing yet", async () => {
   const m = await import("../operations/measurement-operations.js");
   assert.equal((await m.ensureMeasurementOperations(ORG, "empty", { trigger: "open", auth: owner })).status, "unmeasured");
 });
+
+/** Shingles by default, cedar shake on a shake roof (GP-298): the organization's groups and question, nothing in code. */
+function roofTypeVariants(settings: any) {
+  const shingled = [{ measurement: "roof.squares", factor: 1 }, { measurement: "roof.flat_squares", factor: -1 }];
+  settings.materials.rules.push(
+    { key: "shakes", enabled: true, label: "Cedar shakes", group: "Shake", terms: shingled, waste: 10, package: { unit: "bundle", coverage: 0.25 }, product_id: "", product_type: "", alternatives: [] },
+    { key: "shake_interlay", enabled: true, label: "Shake felt interlay", group: "Shake dry-in", terms: shingled, waste: 10, package: { unit: "roll", coverage: 2 }, product_id: "", product_type: "", alternatives: [] }
+  );
+  settings.labor.items = settings.labor.items.map((entry: any) => entry.item === "roofing.install" ? { ...entry, group: "Shingles" } : entry);
+  settings.workflow = { enabled: true, title: "Scope of work", questions: [{ key: "roof_type", label: "What kind of roof is this?", default: "shingles", options: [{ value: "shingles", label: "Shingles" }, { value: "metal", label: "Metal" }, { value: "shake", label: "Shake" }, { value: "tile", label: "Tile" }] }] };
+  settings.groups = [
+    { name: "Shingles", applies_when: "Shingle roofs, not shake roofs.", when: [{ question: "roof_type", not_in: ["shake"] }] },
+    { name: "Dry-in", applies_when: "Every roof but shake, which has its own dry-in.", when: [{ question: "roof_type", not_in: ["shake"] }] },
+    { name: "Shake", applies_when: "Shake roofs only.", when: [{ question: "roof_type", in: ["shake"] }] },
+    { name: "Shake dry-in", applies_when: "Shake roofs only, instead of Dry-in.", when: [{ question: "roof_type", in: ["shake"] }] }
+  ];
+  return settings;
+}
+
+test("scope-of-work variants (GP-298): no answers make the default lists, a shake answer the shake groups, kept on the work order", async () => {
+  await setup();
+  await project("variants", ROOF);
+  const d = await import("../materials/measurement-defaults.js"), m = await import("../operations/measurement-operations.js"), docs = await import("../documents/storage.js");
+  const calculus = await import("../materials/calculus.js"), storage = await import("../materials/storage.js"), { userPublicationContext } = await import("../platform/publication/context.js");
+  await d.saveMeasurementDefaults(ORG, { settings: roofTypeVariants(d.industryMeasurementDefaults()) });
+  const ctx = userPublicationContext(owner, { projectId: "variants" });
+  const materials = async () => new Set(((await calculus.readMaterialsLedger(ctx, "variants")).sets as any[]).find((set) => set.origin.type === "defaults").lines.map((line: any) => line.key));
+  const labor = async () => ((await storage.listProjectMaterialLists(ORG, "variants")).find((list: any) => list.resource_type === "labor") as any).current_items.flatMap((item: any) => item.metadata.covers || []);
+
+  const first = await m.ensureMeasurementOperations(ORG, "variants", { trigger: "report" });
+  assert.equal(first.status, "generated");
+  assert.deepEqual(first.scope?.answers.map((entry) => [entry.question, entry.value, entry.is_default]), [["roof_type", "shingles", true]], "nobody answered: the default");
+  let keys = await materials();
+  assert.ok(keys.has("shingles") && keys.has("underlayment") && keys.has("pipe_boots"), "the default formula: shingles, dry-in, and categories with no group");
+  assert.ok(!keys.has("shakes") && !keys.has("shake_interlay"), "no shake groups on a shingle roof");
+  assert.ok((await labor()).includes("roofing.install"));
+
+  const shake = await m.ensureMeasurementOperations(ORG, "variants", { trigger: "regenerate", answers: { roof_type: "shake" }, auth: owner });
+  assert.equal(shake.status, "generated", "new answers make the lists again");
+  keys = await materials();
+  assert.ok(keys.has("shakes") && keys.has("shake_interlay"), "the shake groups");
+  assert.ok(!keys.has("shingles") && !keys.has("starter") && !keys.has("underlayment"), "and not the shingle ones");
+  assert.ok(keys.has("pipe_boots") && keys.has("ridge_vent"), "categories with no group are on every job");
+  assert.ok(!(await labor()).includes("roofing.install"), "labor in a shingle-only group is left out too");
+  assert.deepEqual(shake.scope?.groups.filter((group) => group.applies).map((group) => group.name), ["Shake", "Shake dry-in"]);
+  assert.deepEqual(((await docs.readDocumentInstance(ORG, shake.work_order_document_id!)).metadata as any).scope_answers, { roof_type: "shake" }, "the answers are kept on the work order");
+
+  // The next visit keeps the job's answers rather than going back to the defaults.
+  const again = await m.ensureMeasurementOperations(ORG, "variants", { trigger: "open", auth: owner });
+  assert.equal(again.status, "exists");
+  assert.equal(again.scope?.answers[0]?.value, "shake");
+  // An answer the question does not offer is its default.
+  await m.ensureMeasurementOperations(ORG, "variants", { trigger: "regenerate", answers: { roof_type: "thatch" }, auth: owner });
+  assert.ok((await materials()).has("shingles"));
+});

@@ -9,6 +9,7 @@ import { listWorkSchemas, workItem, workRequirements } from "../platform/publica
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { legacyMeasurements } from "../labor/pay-sheet-publication.js";
 import { materialsCommand, publishDefaultsMaterialArtifact, readMaterialsLedger } from "./calculus.js";
+import { checkScope, resolveScopeAnswers, scopeConditionsFor, scopeGroupApplies, scopeGroupSchema, scopeWorkflowSchema } from "./scope-variants.js";
 
 /**
  * An organization's measurement defaults: what a roof needs, worked out from its measurements alone, for a project no
@@ -109,8 +110,15 @@ const equipmentSchema = z.object({
 export const measurementDefaultsSchema = z.object({
   version: z.literal(1).default(1),
   materials: z.object({ enabled: z.boolean(), waste: wasteSchema, rules: z.array(ruleSchema).max(60) }).strict(),
-  labor: z.object({ enabled: z.boolean(), items: z.array(z.object({ item: definitionId, enabled: z.boolean().default(true) }).strict()).max(60) }).strict(),
-  equipment: equipmentSchema.default({ enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } })
+  /** `group`: the category a labor item is in, so a scope-of-work variant can turn it on or off (GP-298); none is every job. */
+  labor: z.object({ enabled: z.boolean(), items: z.array(z.object({ item: definitionId, enabled: z.boolean().default(true), group: z.string().trim().max(80).optional() }).strict()).max(60) }).strict(),
+  equipment: equipmentSchema.default({ enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } }),
+  /**
+   * Scope-of-work variants (GP-298, materials/scope-variants.ts), both optional and absent by default: `groups` tag the
+   * categories in plain English with the answers each needs, and `workflow` is the questions a job is asked.
+   */
+  groups: z.array(scopeGroupSchema).max(40).optional(),
+  workflow: scopeWorkflowSchema.optional()
 }).strict();
 export type MeasurementDefaults = z.infer<typeof measurementDefaultsSchema>;
 export type MeasurementDefaultsRule = z.infer<typeof ruleSchema>;
@@ -189,6 +197,8 @@ function check(settings: MeasurementDefaults) {
     if (items.has(entry.item)) throw badRequest("measurement_defaults_invalid", `${entry.item} is listed twice.`, { path: `labor.items.${index}.item` });
     items.add(entry.item);
   });
+  const scope = checkScope(settings);
+  if (scope) throw badRequest("measurement_defaults_invalid", scope.message, { path: scope.path });
   return settings;
 }
 export function parseMeasurementDefaults(value: unknown): MeasurementDefaults { return check(measurementDefaultsSchema.parse(value)); }
@@ -288,6 +298,9 @@ export function measurementDefaultsCatalog() {
 const SOURCE = `const v = inputs.values, m = v.measures || {}, w = v.waste || {}, lines = [], warnings = (v.notes || []).slice();
 const amount = (id) => { const x = m[id]; return x && typeof x.amount === 'number' && Number.isFinite(x.amount) ? x.amount : null; };
 const fmt = (n) => String(Math.round(n * 100) / 100);
+// The job's scope-of-work answers (GP-298): a rule whose category needs other answers is not this job's.
+const answers = v.answers || {};
+const answered = (rule) => (rule.applies || []).every((c) => (!c.in || c.in.includes(answers[c.question])) && (!c.not_in || !c.not_in.includes(answers[c.question])));
 const squares = amount('roof.squares');
 if (!(squares > 0)) throw new Error('This project has no roof squares measured yet. Finish its measurement report, then generate again.');
 const cut = (amount('roof.hip_length') || 0) + (amount('roof.valley_length') || 0);
@@ -331,6 +344,7 @@ const termAmount = (term, label) => {
 for (const rule of v.rules || []) {
   if (rule.enabled === false) continue;
   if (rule.only_with === 'gutters' && v.gutters !== true) continue;
+  if (!answered(rule)) continue;
   let line = rule;
   for (const c of rule.cases || []) {
     const results = c.when.map(holds);
@@ -390,7 +404,8 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
     if (!found && (entry.product_id || entry.product_type)) missing.push(entry.label);
     // Each case as the line it buys, its product looked up now like the rule's own; the calculation only picks one.
     const cases = (rawEntry.cases || []).map((option) => ({ when: option.when, because: conditionsText(option.when), ...(option.skip ? { skip: true } : resolve(ruleCase(entry, option))) }));
-    return { key: entry.key, label: entry.label, group: entry.group, terms: entry.terms, ...(entry.fixed ? { fixed: entry.fixed } : {}), waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.only_with ? { only_with: entry.only_with } : {}), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}), ...(cases.length ? { cases } : {}) };
+    const applies = scopeConditionsFor(settings, entry.group);
+    return { key: entry.key, label: entry.label, group: entry.group, ...(applies.length ? { applies } : {}), terms: entry.terms, ...(entry.fixed ? { fixed: entry.fixed } : {}), waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.only_with ? { only_with: entry.only_with } : {}), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}), ...(cases.length ? { cases } : {}) };
   });
   const notes = [
     ...(rules.length ? ["Pipe boots, vents and other penetrations are not in the measurement report: the defaults buy a usual count. Check them for this roof."] : []),
@@ -398,8 +413,9 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
   ];
   return {
     type: "materials_calculus" as const, key: MEASUREMENT_DEFAULTS_KEY, title: "Materials from measurements", source: SOURCE, bindings: {},
-    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" }, pitches: { type: "object" }, bands: { type: "array" } }, required: ["rules", "waste"], additionalProperties: false },
-    defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [], pitches: {}, bands: PITCH_BANDS }
+    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" }, pitches: { type: "object" }, bands: { type: "array" }, answers: { type: "object" } }, required: ["rules", "waste"], additionalProperties: false },
+    // The workflow's defaults, so a job nobody answered for gets the default formula.
+    defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [], pitches: {}, bands: PITCH_BANDS, answers: resolveScopeAnswers(settings) }
   };
 }
 
@@ -457,7 +473,8 @@ async function projectMeasures(orgId: string, projectId: string, rules: Measurin
 export async function generateFromMeasurementDefaults(ctx: PublicationContext, projectId: string, input: unknown = {}) {
   // `gutters`: the report measured gutters, so the gutter rules and gutter work apply (GP-294). `driver_document_id`: the
   // work order this artifact is generated for, recorded on its origin so the Documents tab can say what drives it.
-  const parsed = z.object({ legacy_measurements: z.record(z.unknown()).optional(), gutters: z.boolean().optional(), driver_document_id: z.string().trim().max(200).optional() }).strict().parse(input || {});
+  // `answers`: the job's scope-of-work answers (GP-298), kept on its work order; missing ones are the workflow's defaults.
+  const parsed = z.object({ legacy_measurements: z.record(z.unknown()).optional(), gutters: z.boolean().optional(), driver_document_id: z.string().trim().max(200).optional(), answers: z.record(z.string()).optional() }).strict().parse(input || {});
   const orgId = ctx.organizationId;
   const { settings } = await readMeasurementDefaults(orgId);
   if (!settings.materials.enabled && !settings.labor.enabled) return { status: "off" as const };
@@ -470,17 +487,18 @@ export async function generateFromMeasurementDefaults(ctx: PublicationContext, p
   // (valleys, wall flashing) is included where this one has some.
   const sized = new Map(workRequirements([SCHEMA_ID], { measurements: measured.value }, { includeEmpty: true }).map((row) => [row.item, row.quantity]));
   const optional = new Map(roofingWork().map((entry) => [entry.item, !!entry.optional]));
-  const work = settings.labor.enabled ? settings.labor.items.filter((entry) => entry.enabled && (!optional.get(entry.item) || Number(sized.get(entry.item)) > 0)).map((entry) => ({ item: entry.item })) : [];
+  const answers = resolveScopeAnswers(settings, parsed.answers);
+  const work = settings.labor.enabled ? settings.labor.items.filter((entry) => entry.enabled && scopeGroupApplies(settings, entry.group, answers) && (!optional.get(entry.item) || Number(sized.get(entry.item)) > 0)).map((entry) => ({ item: entry.item })) : [];
   // Gutter work only for a report that measured gutters, sized by the gutters schema from the same eaves.
   if (settings.labor.enabled && parsed.gutters) for (const item of GUTTER_WORK) if (workItem(item) && !work.some((entry) => entry.item === item)) work.push({ item });
   const published = await publishDefaultsMaterialArtifact(orgId, projectId, definition, { title: "Measurement defaults", branch_id: ctx.branchId || "default", ...(parsed.driver_document_id ? { driver_document_id: parsed.driver_document_id } : {}) });
   const command = async (revision: number, operation: string, payload: Record<string, unknown>) => materialsCommand(ctx, projectId, { key: `defaults_${operation}_${randomUUID()}`, expected_revision: revision, operation, input: payload });
   const current = await readMaterialsLedger(ctx, projectId);
-  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, pitches: measured.pitches, work, measurement_source: measured.source, gutters: parsed.gutters === true } });
+  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, pitches: measured.pitches, work, measurement_source: measured.source, gutters: parsed.gutters === true, answers } });
   const evaluationId = String((evaluated.result as { evaluation_id?: string }).evaluation_id);
   const applied = await command(evaluated.ledger.revision, "apply", { set_id: published.set_id, evaluation_id: evaluationId, reason: "Generate from measurement defaults" });
   const set = (applied.ledger.sets as unknown as { id: string; lines: unknown[]; work?: unknown[]; evaluations: { id: string; warnings: string[] }[] }[]).find((entry) => entry.id === published.set_id);
-  return { status: "generated" as const, set_id: published.set_id, lines: set?.lines.length || 0, work: (set?.work || []).length, warnings: set?.evaluations.find((entry) => entry.id === evaluationId)?.warnings || [], measurement_source: measured.source, ledger: applied.ledger };
+  return { status: "generated" as const, set_id: published.set_id, lines: set?.lines.length || 0, work: (set?.work || []).length, warnings: set?.evaluations.find((entry) => entry.id === evaluationId)?.warnings || [], measurement_source: measured.source, answers, ledger: applied.ledger };
 }
 
 /*

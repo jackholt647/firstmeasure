@@ -118,6 +118,21 @@ What a project requires is `requiredWork(sets, context)` over its artifacts.
   the Materials column) shows them in plain English
   (`describeMeasurementRule`) beside the assistant, which edits them with its
   `material_calculations_*` tools ([global assistant](global-assistant.md#material-calculations)).
+  **Scope-of-work variants** (GP-298, `materials/scope-variants.ts`) are
+  optional and absent by default: `workflow` is a few questions asked about a
+  job before its lists are made ("What kind of roof is this?"), each with its
+  answers and a default, and `groups` tag categories (of material rules and of
+  labor items, by `group`) in plain English (`applies_when`) with the answers
+  they are used for (`when`: `in` / `not_in`). Nothing names a roof type in
+  code. The calculation takes the job's `answers` (the defaults when nobody
+  answered) and skips a rule whose category needs other answers; default labor
+  leaves such items out too. `operations.measurements.ensure { answers }` keeps
+  a job's answers on its work order (`metadata.scope_answers`) and makes the
+  lists for them; a later run without answers reuses them. The host that asks
+  the questions is not chosen yet (the [flow library](flows.md) is the
+  recommendation): `scopeForm` gives the form as data and `scopeFlowDefinition`
+  the same questions as a flow definition, and a host passes its answers to that
+  action.
   The calculation only interprets what it is
   given: the rules, and the measured amounts read on the server (the selected
   dataset, else the Project tab's `legacy_measurements`). Work is named without

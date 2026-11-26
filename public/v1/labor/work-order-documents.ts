@@ -20,7 +20,8 @@ import { laborLinesOf } from "./commitments.js";
 export const WORK_ORDER_TEMPLATE_ID = "tpl_work_order_default";
 const SOURCE_SYSTEM = "labor_work_order";
 /** What the measurement work order records about the lists it drives (operations/measurement-operations.ts). */
-const DRIVER_KEYS = ["measurement_operations", "drives", "measurement_fingerprint"];
+// `scope_answers`: the job's scope-of-work answers (GP-298), which the lists it drives were made for.
+const DRIVER_KEYS = ["measurement_operations", "drives", "measurement_fingerprint", "scope_answers"];
 
 const text = (value: unknown) => String(value ?? "").trim();
 const obj = (value: unknown): JsonObject => (value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {});
