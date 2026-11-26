@@ -15,6 +15,7 @@ import { asObject, cleanText, errorMessage, parseJsonArg, parseJsonValue, toolEr
 import { hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
+import { listWorkItems } from "../platform/publication/work-items.js";
 import {
   describeMeasurementDefaults, describeWorkOrderDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, readMeasurementDefaults, saveMeasurementDefaults,
   type MeasurementDefaults, type MeasurementDefaultsRule
@@ -54,10 +55,14 @@ const GUIDE = `A line is a rule: { key, label, group (its category: Shingles, Dr
 - cases: up to 6 cases, the first whose every condition holds replaces the line's parts it names (label, terms, fixed, waste, package, product_id, product_type) or leaves the line out with skip: true. Conditions: { pitch: "main" | "steepest", op: "<" | "<=" | ">" | ">=" | "=", value: 10 } (x/12; the main pitch has the most squares) or { measurement: "roof.valley_length", op: ">", value: 0 }.
   Example, "GAF Timberline NS on roofs under 10/12": on the shingles line, cases: [{ when: [{ pitch: "main", op: "<", value: 10 }], product_id: "<the NS product id>", label: "GAF Timberline NS" }].
   Example, "4 bundles a square over 10/12" for just those squares: the shingles line's terms narrowed to { measurement: "roof.squares_at_pitch", factor: 1, pitch: { up_to: 10 } } and a second line with pitch { above: 10 } and package { unit: "bundle", coverage: 0.25 }.
-- Lines are bought in whole packages after waste.`;
+- Lines are bought in whole packages after waste.
+
+Labor and equipment formulas (the default work order's Ops tab lists only, never the roof report PDF) use the same terms, fixed and cases, without waste, product or package; a case has when plus terms, fixed or skip.
+- A labor item is { item (a work item id), enabled, terms?, fixed?, cases? } in its work item's unit. With no formula it is the standard: the roofing work schema sizes it (its plain text says how). Give it a formula to change that, e.g. edge metal from the eaves only: { item: "roofing.edge_metal", terms: [{ measurement: "roof.eave_length", factor: 1 }] }; steep install counted 1.25 times: cases [{ when: [{ pitch: "main", op: ">", value: 9 }], terms: [{ measurement: "roof.squares", factor: 1.25 }] }]. Work outside the roofing list (work_items) can be listed only with a formula. standard: true goes back to the schema's sizing.
+- A piece of equipment beside the dumpster is { key, label, unit (e.g. "ea", "pair", "day"), enabled, terms?, fixed?, cases? }: roof jacks, a pair for every 2 squares over 7/12: { key: "roof_jacks", label: "Roof jacks", unit: "pair", terms: [{ measurement: "roof.squares_at_pitch", factor: 0.5, pitch: { above: 7 } }] }. The dumpster itself is sized from the debris (the labor item disposal.debris).`;
 
 export const materialCalculationsInstructions = `## Default work order calculations
-The organization's default work order (Settings > Reports > Default materials and labor; the Ops tab's lists and every roof report's materials page) is worked out from a roof's measurements: material rules, labor items and the dumpster. material_calculations_read shows all three in plain English with the material format; material_calculations_save_line adds or changes one material line, material_calculations_remove_line removes one, material_calculations_waste sets the roof waste, material_calculations_products finds price book products, calculations_labor_save switches labor items on or off and calculations_equipment_save sets the dumpster. Describe them in plain words, never as JSON or ids.`;
+The organization's default work order (Settings > Reports > Default materials and labor; the Ops tab's lists and every roof report's materials page) is worked out from a roof's measurements: material rules, labor items and the dumpster. material_calculations_read shows all three in plain English with the material format; material_calculations_save_line adds or changes one material line, material_calculations_remove_line removes one, material_calculations_waste sets the roof waste, material_calculations_products finds price book products, calculations_labor_save switches labor items on or off, calculations_labor_formula sets one labor item's formula, calculations_equipment_save sets the dumpster, and calculations_equipment_item / calculations_equipment_remove add, change or remove other equipment by formula. Labor and equipment are for the Ops tab's lists only; the roof report PDF shows only materials. Describe them in plain words, never as JSON or ids.`;
 
 function auth(run: AgentRun): PlatformAuthContext {
   if (!run.ctx) throw forbidden("material_calculations_user", "A signed-in user is required to change material calculations.");
@@ -79,8 +84,9 @@ async function change(run: AgentRun, edit: (settings: MeasurementDefaults) => { 
   const saved = await saveMeasurementDefaults(ctx.orgId, { settings: next, expected_revision: current.revision });
   run.changeLog.push(done.change);
   run.renders.push({ type: "material_calculation", list: done.list || "materials", key: done.key, revision: saved.revision });
-  if (done.list === "labor") return { ok: true, revision: saved.revision, labor_on: saved.settings.labor.enabled, labor: describeWorkOrderDefaults(saved.settings).labor.items.filter((entry) => entry.enabled).map((entry) => entry.label) };
-  if (done.list === "equipment") return { ok: true, revision: saved.revision, equipment: describeWorkOrderDefaults(saved.settings).equipment };
+  const work = describeWorkOrderDefaults(saved.settings);
+  if (done.list === "labor") { const line = work.labor.items.find((entry) => entry.item === done.key); return { ok: true, revision: saved.revision, labor_on: saved.settings.labor.enabled, labor: work.labor.items.filter((entry) => entry.enabled).map((entry) => entry.label), ...(line ? { line: { item: line.item, label: line.label, plain: line.summary } } : {}) }; }
+  if (done.list === "equipment") return { ok: true, revision: saved.revision, equipment: { dumpster: work.equipment.summary, items: work.equipment.items.map((entry) => ({ key: entry.key, label: entry.label, plain: entry.summary })) } };
   const rule = saved.settings.materials.rules.find((entry) => entry.key === done.key);
   return { ok: true, revision: saved.revision, ...(rule ? { line: { key: rule.key, label: rule.label, category: rule.group, plain: (await described(ctx.orgId, saved.settings))(rule).summary } } : {}) };
 }
@@ -112,8 +118,9 @@ export const materialCalculationsTools: AgentTool[] = [
     const work = describeWorkOrderDefaults(settings);
     return {
       revision, saved_by_organization: stored, materials_on: settings.materials.enabled, roof_waste: settings.materials.waste, categories,
-      labor: { on: work.labor.enabled, items: work.labor.items.map((entry) => ({ item: entry.item, label: entry.label, listed: entry.enabled, plain: entry.summary })) },
-      equipment: { on: settings.equipment.enabled, label: settings.equipment.dumpster.label, sizes_yd: settings.equipment.dumpster.sizes, plain: work.equipment.summary },
+      labor: { on: work.labor.enabled, items: work.labor.items.map((entry) => { const own = settings.labor.items.find((row) => row.item === entry.item); return { item: entry.item, label: entry.label, unit: entry.unit, listed: entry.enabled, plain: entry.summary, ...(entry.standard ? { standard: true } : { formula: { terms: own?.terms, fixed: own?.fixed, cases: own?.cases } }) }; }) },
+      equipment: { on: settings.equipment.enabled, dumpster: { label: settings.equipment.dumpster.label, sizes_yd: settings.equipment.dumpster.sizes, plain: work.equipment.summary }, items: (settings.equipment.items || []).map((entry) => ({ ...entry, plain: work.equipment.items.find((row) => row.key === entry.key)?.summary || "" })) },
+      work_items: listWorkItems().filter((entry) => entry.kind === "work").slice(0, 120).map((entry) => ({ id: entry.id, label: entry.label, unit: entry.unit })),
       measurements: measurementDefaultsCatalog().measurements, pitch_bands: PITCH_BANDS.map(([id, above, upTo]) => ({ id, over: above, up_to: upTo })),
       format: GUIDE
     };
@@ -177,6 +184,35 @@ export const materialCalculationsTools: AgentTool[] = [
     if (Array.isArray(given.sizes)) settings.equipment.dumpster.sizes = [...new Set(given.sizes.map(Number).filter((size) => size > 0))].sort((a, b) => a - b);
     return { key: "dumpster", list: "equipment", change: "Changed the default equipment." };
   })),
+  tool("calculations_labor_formula", "Set one labor item's formula on the default work order (it is listed too), or put it back to the standard sizing with standard true. One item per call so the user sees each change.", {
+    formula: { type: "string", description: "JSON object { item, terms?, fixed?, cases?, standard? } in the format material_calculations_read gives." }
+  }, ["formula"], "write", async (run, args) => change(run, (settings) => {
+    const given = parseJsonArg(args.formula, "formula"), item = cleanText(given.item);
+    const own = given.standard === true ? {} : Object.fromEntries(["terms", "fixed", "cases"].filter((name) => given[name] !== undefined).map((name) => [name, given[name]]));
+    const at = settings.labor.items.findIndex((row) => row.item === item);
+    const entry = { item, enabled: true, ...own } as MeasurementDefaults["labor"]["items"][number];
+    if (at >= 0) settings.labor.items[at] = entry; else settings.labor.items.push(entry);
+    parseMeasurementDefaults(settings);
+    return { key: item, list: "labor", change: `${given.standard === true ? "Put back the standard sizing for" : "Changed the formula for"} ${item}.` };
+  })),
+  tool("calculations_equipment_item", "Add or change one piece of equipment the default work order lists beside the dumpster, by its formula: the whole item, replacing the one with the same key.", {
+    item: { type: "string", description: "JSON object { key, label, unit, enabled, terms?, fixed?, cases? } in the format material_calculations_read gives." }
+  }, ["item"], "write", async (run, args) => change(run, (settings) => {
+    const entry = parseJsonArg(args.item, "item") as unknown as NonNullable<MeasurementDefaults["equipment"]["items"]>[number];
+    const items = settings.equipment.items = settings.equipment.items || [];
+    const at = items.findIndex((row) => row.key === entry.key);
+    if (at >= 0) items[at] = entry; else items.push(entry);
+    parseMeasurementDefaults(settings);
+    return { key: cleanText(entry.key), list: "equipment", change: `${at >= 0 ? "Changed" : "Added"} the equipment "${cleanText(entry.label) || entry.key}".` };
+  })),
+  tool("calculations_equipment_remove", "Remove a piece of equipment (not the dumpster) from the default work order.", {
+    key: { type: "string", description: "The equipment's key." }
+  }, ["key"], "write", async (run, args) => change(run, (settings) => {
+    const key = cleanText(args.key), found = (settings.equipment.items || []).find((row) => row.key === key);
+    if (!found) throw new Error(`There is no equipment with the key ${key}.`);
+    settings.equipment.items = (settings.equipment.items || []).filter((row) => row !== found);
+    return { key, list: "equipment", change: `Removed the equipment "${found.label}".` };
+  })),
   tool("material_calculations_products", "Find products in the organization's price book to name on a material line: id, name, item type, unit and cost.", {
     search: { type: "string", description: "Words in the product's name or type, e.g. \"timberline ns\" or \"pipe boot\". Empty lists the first products." },
     limit: { type: "integer", description: "At most 40. Default 20." }
@@ -221,7 +257,7 @@ You are the right side of the calculations editor, in the user's private convers
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
 - Conditions ("on roofs under 10/12", "when there are valleys") are cases on the line; "3 bundles a square over 10/12" may also mean counting only the squares over 10/12 (terms with a pitch range). If you cannot tell which, ask.
-- Labor: switch items on or off with calculations_labor_save; how each is sized comes from the roofing work schema and is not changed here, and pay is set elsewhere later. Equipment: calculations_equipment_save.
+- Labor: every organization starts with the standard sizing of each roofing work item; switch items on or off with calculations_labor_save and give one its own formula (or add work outside the list) with calculations_labor_formula. Pay is set elsewhere later. Equipment: the dumpster with calculations_equipment_save; anything else (roof jacks, a lift, a dump trailer) by formula with calculations_equipment_item. Labor and equipment are only for the Ops tab's lists, never the roof report PDF.
 - A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.
 - The left side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
 ${await calculationsLaunchContext(ctx, subject)}`;

@@ -426,7 +426,9 @@ The same editor covers the default work order's labor (roofing work items on or 
 schema) and equipment (the dumpster's name and sizes): `open({ orgId, lists, focus })` shows any combination of
 materials, labor and equipment side by side, and `focus` picks the conversation and its opening message
 (`material-calculations`, `labor-calculations`, `equipment-calculations`). Their tools are
-`calculations_labor_save` and `calculations_equipment_save`.
+`calculations_labor_save` and `calculations_equipment_save` (on/off, the dumpster), `calculations_labor_formula`
+(one labor item's own formula, or back to the standard sizing) and `calculations_equipment_item` /
+`calculations_equipment_remove` (equipment by formula).
 
 **Scope-of-work variants (GP-298).** The editor has tabs, Materials and Workflow (the questions a job is asked and
 which categories each answer uses, `calculations-workflow.js`, editable by hand). The variant tools

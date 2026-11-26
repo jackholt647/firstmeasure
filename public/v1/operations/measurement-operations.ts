@@ -10,7 +10,7 @@ import type { PublicationContext } from "../platform/publication/contracts.js";
 import { contentHash } from "../platform/publication/validation.js";
 import { newGenerationId, recordGeneration } from "../history/storage.js";
 import { withChangeSource } from "../history/source.js";
-import { generateFromMeasurementDefaults, readMeasurementDefaults } from "../materials/measurement-defaults.js";
+import { evaluateEquipmentFormulas, generateFromMeasurementDefaults, readMeasurementDefaults } from "../materials/measurement-defaults.js";
 import { describeScope, resolveScopeAnswers, type ScopeAnswers } from "../materials/scope-variants.js";
 import { readMaterialsLedger } from "../materials/calculus.js";
 import { createMaterialList, createMaterialVersion, listProjectMaterialLists, patchMaterialList, systemMaterialContext } from "../materials/storage.js";
@@ -98,6 +98,11 @@ export function equipmentLines(required: RequiredWork[], dumpster: { label: stri
   }];
 }
 
+/** The equipment lines the organization's own formulas add (measurement defaults `equipment.items`). */
+export function formulaEquipmentLines(lines: { key: string; label: string; quantity: number; unit: string; explanation: string }[]): JsonObject[] {
+  return lines.map((line) => ({ id: `mo_equipment_${line.key}`, section: "equipment", name: line.label, quantity: round(line.quantity), unit: line.unit, description: line.explanation, metadata: { [MARK]: true, equipment_formula: line.key, unpriced: true } }));
+}
+
 /** Writes this run's lines onto the list of its kind, creating it the first time. Returns the list id, or "" when left alone. */
 async function writeList(orgId: string, projectId: string, kind: Kind, lines: JsonObject[], auth: PlatformAuthContext, driver: string, generationId: string, fingerprint: string) {
   const lists = (await listProjectMaterialLists(orgId, projectId)).filter((list) => !archived(list) && text(list.resource_type) === kind);
@@ -183,7 +188,9 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
   const required = requiredWork((await projectScope(orgId, projectId)).sets, pay);
   const labor = settings.labor.enabled ? laborLines(required) : [];
   const equipmentAllowed = await equipmentListsAllowed(orgId);
-  const equipment = settings.equipment.enabled && equipmentAllowed ? equipmentLines(required, settings.equipment.dumpster) : [];
+  // The dumpster for the debris, then the organization's own equipment by its formulas (GP-296).
+  const formulaEquipment = settings.equipment.enabled && equipmentAllowed ? await evaluateEquipmentFormulas(settings, pay.measurements) : { lines: [], warnings: [] };
+  const equipment = settings.equipment.enabled && equipmentAllowed ? [...equipmentLines(required, settings.equipment.dumpster), ...formulaEquipmentLines(formulaEquipment.lines)] : [];
   const generationId = newGenerationId();
   await recordGeneration(orgId, {
     id: generationId, project_id: projectId, generator: GENERATOR, generator_version: "1", subject_type: "project", subject_id: projectId,
@@ -210,7 +217,7 @@ export async function ensureMeasurementOperations(orgId: string, projectId: stri
   return {
     status: "generated", work_order_document_id: documentId || undefined, material_set_id: setId || undefined,
     labor_list_id: written.labor || undefined, equipment_list_id: written.equipment || undefined, gutters,
-    warnings: defaults.status === "generated" ? defaults.warnings : [], ...scope
+    warnings: [...(defaults.status === "generated" ? defaults.warnings : []), ...formulaEquipment.warnings], ...scope
   };
 }
 

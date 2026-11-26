@@ -277,7 +277,8 @@ test("the same editor covers the default work order's labor and equipment (GP-29
   const tool = (name: string) => materialCalculationsTools.find((entry) => entry.name === name)!;
   const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "labor-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
   const read: any = await tool("material_calculations_read").execute(run(), {}, "l0");
-  assert.equal(read.labor.items.length, 9); assert.equal(read.equipment.label, "Dumpster");
+  assert.equal(read.labor.items.length, 9); assert.equal(read.equipment.dumpster.label, "Dumpster");
+  assert.equal(read.labor.items.every((entry: any) => entry.standard === true), true, "every organization starts with the standard sizing");
   const turn = run();
   const off: any = await tool("calculations_labor_save").execute(turn, { items: JSON.stringify([{ item: "roofing.valleys", listed: false }]) }, "l1");
   assert.equal(off.ok, true); assert.equal(off.labor.includes("Valleys"), false);
@@ -435,4 +436,45 @@ test("the assistant builds scope-of-work variants with its tools, switches the e
   assert.match(context, /We are setting up roof-type variants\./);
   assert.match(context, /opened showing: materials, workflow, on workflow/);
   assert.doesNotMatch(await materialCalculationsConversationContext(owner, "material-calculations"), /How the editor was opened/);
+});
+
+test("labor and equipment have per-organization formulas like materials, for the Ops lists only (GP-296)", async () => {
+  const d = await import("../materials/measurement-defaults.js"), { materialCalculationsTools } = await import("../materials/calculations-assistant.js"), { userPublicationContext, systemPublicationContext } = await import("../platform/publication/context.js");
+  const s = await import("../platform/storage.js"), ds = await import("../platform/publication/datasets.js"), { projectScope, requiredWork } = await import("../labor/scope-artifacts.js");
+  await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
+  const tool = (name: string) => materialCalculationsTools.find((entry) => entry.name === name)!;
+  const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "labor-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  // Edge metal from the eaves only; install counted 1.25 times on a roof whose main pitch is over 9/12; no valleys item on a roof without valleys.
+  const eaves: any = await tool("calculations_labor_formula").execute(run(), { formula: JSON.stringify({ item: "roofing.edge_metal", terms: [{ measurement: "roof.eave_length", factor: 1 }] }) }, "f1");
+  assert.equal(eaves.ok, true); assert.equal(eaves.line.plain, "Eaves, in ft.");
+  const steep: any = await tool("calculations_labor_formula").execute(run(), { formula: JSON.stringify({ item: "roofing.install", terms: [{ measurement: "roof.squares", factor: 1 }], cases: [{ when: [{ pitch: "steepest", op: ">", value: 9 }], terms: [{ measurement: "roof.squares", factor: 1.25 }] }] }) }, "f2");
+  assert.equal(steep.ok, true); assert.match(steep.line.plain, /When the steepest pitch is over 9\/12: 1\.25 × roof squares/);
+  const jacks: any = await tool("calculations_equipment_item").execute(run(), { item: JSON.stringify({ key: "roof_jacks", label: "Roof jacks", unit: "pair", enabled: true, terms: [{ measurement: "roof.squares_at_pitch", factor: 0.5, pitch: { above: 7 } }] }) }, "f3");
+  assert.equal(jacks.ok, true); assert.match(jacks.equipment.items[0].plain, /0\.5 × squares over 7\/12, in pairs/);
+  const settings = (await d.readMeasurementDefaults(ORG)).settings;
+  const described = d.describeWorkOrderDefaults(settings);
+  assert.deepEqual(described.labor.items.find((entry) => entry.item === "roofing.install")!.formula.map((row) => row.expression), ["1.25 × Roof squares sq", "Roof squares sq"]);
+  assert.equal(described.labor.items.find((entry) => entry.item === "roofing.valleys")!.standard, true);
+  assert.throws(() => d.parseMeasurementDefaults({ ...settings, labor: { enabled: true, items: [{ item: "gutters.install", enabled: true }] } }), /give it a formula/, "work outside roofing needs its own formula");
+  assert.doesNotThrow(() => d.parseMeasurementDefaults({ ...settings, labor: { enabled: true, items: [{ item: "gutters.install", enabled: true, terms: [{ measurement: "roof.eave_length", factor: 1 }] }] } }));
+  assert.throws(() => d.parseMeasurementDefaults({ ...settings, equipment: { ...settings.equipment, items: [{ key: "lift", label: "Lift", unit: "day", enabled: true }] } }), /needs measurements to add or a count/);
+
+  const id = "labor_formulas";
+  await s.upsertDocument(ORG, "projects", { id, data: { title: id } });
+  const writer = systemPublicationContext({ kind: "module", organizationId: ORG, projectId: id, operations: ["datasets.save", "datasets.select", "datasets.value"], mode: "command" }), target = { scope: "project" as const, organizationId: ORG, projectId: id };
+  const value = { measurements: { ...ROOF, pitch6Squares: unit(20, "roofing_square"), pitch10Squares: unit(10, "roofing_square") } };
+  const dataset = await ds.importMeasurementDataset(writer, target, { name: "Report", value });
+  await ds.selectProjectDataset(writer, target, "measurements", dataset.id, Number((await s.readDocument(ORG, "projects", id)).revision));
+  await d.generateFromMeasurementDefaults(userPublicationContext(owner, { projectId: id }), id);
+  const work = new Map(requiredWork((await projectScope(ORG, id)).sets, { measurements: value }).map((row) => [row.item, row.quantity]));
+  assert.equal(work.get("roofing.edge_metal"), 150, "the organization's formula: eaves only, not eaves and rakes");
+  assert.equal(work.get("roofing.install"), 37.5, "30 squares counted 1.25 times: the steepest pitch is 10/12");
+  assert.equal(work.get("roofing.dry_in"), 30, "an item with no formula keeps the standard sizing");
+  const equipment = await d.evaluateEquipmentFormulas(settings, value);
+  assert.deepEqual(equipment.lines.map((line) => [line.label, line.quantity, line.unit]), [["Roof jacks", 5, "pair"]], "a pair for every 2 of the 10 squares at 10/12");
+  // The roof report's materials page never carries labor or equipment.
+  const { evaluateMeasurementDefaults } = await import("../materials/report-materials.js");
+  const report = await evaluateMeasurementDefaults(ORG, value, { force: true });
+  assert.equal(report.lines.some((line) => /edge metal|install|jacks/i.test(line.name)), false);
+  await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
 });
