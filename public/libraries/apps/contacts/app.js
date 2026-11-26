@@ -574,6 +574,7 @@
               <option value="recent" ${String(state.sort === 'recent' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_fec172c2f71d24","Recent") ?? "Recent")}</option>
               <option value="projects" ${String(state.sort === 'projects' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_6e3f0973d60412","Project count") ?? "Project count")}</option>
             </select></label>${sharingView()?.fields() || ''}</div></details>
+            <button type="button" class="ct-action ct-new" data-ct-new-contact aria-label="${(globalThis.PlatformLanguage?.htmlText("contacts","m_9ed0a85dcdfd8e","New contact") ?? "New contact")}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("contacts","m_9ed0a85dcdfd8e","New contact") ?? "New contact")}"><i class="fas fa-plus" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_9ed0a85dcdfd8e","New contact") ?? "New contact")}</span></button>
           </div>
         </header>
         <main class="ct-body" data-ct-results></main>
@@ -676,6 +677,16 @@
     state.root?.querySelector('#ctViewTiles')?.addEventListener('click', () => setView('tiles'));
     state.root?.querySelector('#ctViewList')?.addEventListener('click', () => setView('list'));
     state.root?.querySelector('[data-ct-open-import]')?.addEventListener('click', () => setWorkspace('import'));
+    state.root?.querySelector('[data-ct-new-contact]')?.addEventListener('click', newContact);
+  }
+
+  // A blank contact: the modal creates it on its first save, and fm:projects:refresh reloads this list.
+  function newContact(){
+    if (Portal.modules?.contacts?.open) {
+      Portal.modules.contacts.open({ contact_kind:'human', tags:[] }, { projects:[], projectsComplete:true });
+      return;
+    }
+    showToast((globalThis.PlatformLanguage?.text("contacts","m_13f30a7658f842","Contact unavailable") ?? "Contact unavailable"), (globalThis.PlatformLanguage?.text("contacts","m_718ab1c0aa9b50","Contact details are still loading.") ?? "Contact details are still loading."), false);
   }
 
   function setWorkspace(workspace, options = {}){
@@ -892,6 +903,7 @@
       .ct-segment button:last-child{border-right:0}
       .ct-segment button.active{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
       .ct-action{height:38px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;padding:0 12px;display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:12px;font-weight:900;cursor:pointer}.ct-action:hover{background:#f8fafc;border-color:rgba(var(--primary-rgb,217,48,37),.3);color:var(--primary-readable,var(--primary,#d93025))}
+      .ct-shell .ct-new,.ct-shell .ct-new:hover{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.ct-shell .ct-new:hover{filter:brightness(.94)}
       .ct-icon{width:38px;height:38px;border:1px solid #d0d5dd;border-radius:10px;flex:0 0 auto}
       .ct-icon:hover,.ct-open-contact:hover,.ct-project-row:hover,.ct-chip:hover{border-color:rgba(var(--primary-rgb,217,48,37),.28);color:var(--primary-readable,var(--primary,#d93025))}
       .ct-body{flex:1 1 auto;min-height:0;overflow:auto;padding:0 2px 16px}
