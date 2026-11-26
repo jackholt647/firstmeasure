@@ -32,15 +32,52 @@ const GUTTER_WORK = ["gutters.remove", "gutters.install"];
 const key = z.string().trim().regex(/^[a-z][a-z0-9_]{0,59}$/);
 const definitionId = z.string().trim().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/).max(120);
 const percent = z.number().finite().min(0).max(100);
+const packageSchema = z.object({ unit: z.string().trim().min(1).max(40), coverage: z.number().finite().positive().max(1e6) }).strict();
+/**
+ * A measurement added into a line, times its factor. `pitch` narrows squares at each pitch (`roof.squares_at_pitch`)
+ * to the squares over `above` and up to `up_to` (x/12), as the pitch bands are cut: "squares over 10/12" (GP-296).
+ */
+const termSchema = z.object({
+  measurement: definitionId, factor: z.number().finite().min(-10).max(10),
+  pitch: z.object({ above: z.number().finite().min(-1).max(30).optional(), up_to: z.number().finite().min(0).max(30).optional() }).strict().optional()
+}).strict();
+const comparison = z.enum(["<", "<=", ">", ">=", "="]);
+/**
+ * What a case asks of the roof (GP-296): a measured amount ("valleys over 0 ft"), or the roof's main pitch (the pitch
+ * with the most squares) or its steepest, in x/12. A pitch the report only has in bands is decided from the band when
+ * the band decides it, and otherwise the case does not apply and the line says so.
+ */
+const conditionSchema = z.union([
+  z.object({ measurement: definitionId, op: comparison, value: z.number().finite().min(-1e6).max(1e6) }).strict(),
+  z.object({ pitch: z.enum(["main", "steepest"]), op: comparison, value: z.number().finite().min(0).max(30) }).strict()
+]);
+/**
+ * One case of a rule (GP-296): when every condition holds, the line is worked out with the case's own measurements,
+ * count, waste, product and package, and the rule's own for anything the case leaves out; `skip` buys nothing. The
+ * first case that holds wins; with none, the rule's own. "GAF Timberline NS on roofs under 10/12."
+ */
+const caseSchema = z.object({
+  when: z.array(conditionSchema).min(1).max(4),
+  label: z.string().trim().min(1).max(120).optional(),
+  terms: z.array(termSchema).min(1).max(8).optional(),
+  fixed: z.number().finite().min(0).max(10000).optional(),
+  waste: z.union([z.literal("roof"), percent]).optional(),
+  package: packageSchema.optional(),
+  product_id: z.string().trim().max(120).optional(), product_type: z.string().trim().max(120).optional(),
+  skip: z.boolean().optional()
+}).strict();
 const ruleSchema = z.object({
   key, enabled: z.boolean().default(true),
+  /** `group` is the line's category: the Materials list's sections and the calculations editor's (Shingles, Dry-in, ...). */
   label: z.string().trim().min(1).max(120), group: z.string().trim().max(80).default("Materials"),
   /** Measurements added together, each times its factor. A negative factor takes a part away (flat squares from all squares). */
-  terms: z.array(z.object({ measurement: definitionId, factor: z.number().finite().min(-10).max(10) }).strict()).min(1).max(8),
+  terms: z.array(termSchema).max(8),
+  /** A count bought on every roof the rule applies to, added to the measured amount: three pipe boots, two cans of paint (GP-296). */
+  fixed: z.number().finite().min(0).max(10000).optional(),
   /** `roof` is the roof's own waste, from its hips, valleys and pitch; a number is a fixed allowance. */
   waste: z.union([z.literal("roof"), percent]).default(0),
   /** How it is bought: one package covers this much of the line's unit. */
-  package: z.object({ unit: z.string().trim().min(1).max(40), coverage: z.number().finite().positive().max(1e6) }).strict().optional(),
+  package: packageSchema.optional(),
   /** The price book product, by id; else the first product of this item type. */
   product_id: z.string().trim().max(120).default(""), product_type: z.string().trim().max(120).default(""),
   /** Only when the report measured this too (GP-294): gutter lines are bought only for a report with gutters. */
@@ -52,8 +89,9 @@ const ruleSchema = z.object({
   alternatives: z.array(z.object({
     when: z.object({ rule: key, attribute: z.string().trim().regex(/^[a-z][a-z0-9_]{0,59}$/), equals: z.union([z.boolean(), z.string().max(120), z.number()]).default(true) }).strict(),
     product_id: z.string().trim().min(1).max(120),
-    package: z.object({ unit: z.string().trim().min(1).max(40), coverage: z.number().finite().positive().max(1e6) }).strict().optional()
-  }).strict()).max(4).default([])
+    package: packageSchema.optional()
+  }).strict()).max(4).default([]),
+  cases: z.array(caseSchema).max(6).optional()
 }).strict();
 const wasteSchema = z.object({
   base_percent: percent, per_cut_foot_percent: z.number().finite().min(0).max(10), steep_percent: percent,
@@ -75,7 +113,13 @@ export const measurementDefaultsSchema = z.object({
   equipment: equipmentSchema.default({ enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } })
 }).strict();
 export type MeasurementDefaults = z.infer<typeof measurementDefaultsSchema>;
-type Rule = z.infer<typeof ruleSchema>;
+export type MeasurementDefaultsRule = z.infer<typeof ruleSchema>;
+type Rule = MeasurementDefaultsRule;
+type Term = z.infer<typeof termSchema>;
+export type MeasurementDefaultsCondition = z.infer<typeof conditionSchema>;
+/** The pitch partition the bands cut, over `above` and up to `upTo` (x/12), as the dictionary derives them. */
+export const PITCH_BANDS: [string, number, number | null][] = [["roof.flat_squares", -1, 2], ["roof.squares_2_to_4", 2, 4], ["roof.squares_4_to_6", 4, 6], ["roof.squares_6_to_8", 6, 8], ["roof.squares_9_to_12", 8, 12], ["roof.squares_13_plus", 12, null]];
+const AT_PITCH = "roof.squares_at_pitch";
 
 const UNIT_WORDS: Record<string, string> = { roofing_square: "sq", ft: "lf", ft2: "sq ft" };
 const definitions = () => new Map(listMeasurementDefinitions().map((definition) => [definition.id, definition]));
@@ -84,23 +128,56 @@ const definitions = () => new Map(listMeasurementDefinitions().map((definition) 
  * written in another (pieces, or packages already) must not be copied onto the rule.
  */
 export function ruleLineUnit(rule: Pick<Rule, "terms">) { return UNIT_WORDS[definitions().get(rule.terms[0]?.measurement || "")?.unit || ""] || "ea"; }
+/** A rule as one case of it buys: the case's own parts over the rule's (GP-296). */
+export function ruleCase(rule: Rule, entry: NonNullable<Rule["cases"]>[number]): Rule {
+  return {
+    ...rule,
+    ...(entry.label ? { label: entry.label } : {}),
+    ...(entry.terms ? { terms: entry.terms, fixed: entry.fixed } : entry.fixed !== undefined ? { fixed: entry.fixed } : {}),
+    ...(entry.waste !== undefined ? { waste: entry.waste } : {}),
+    ...(entry.package ? { package: entry.package } : {}),
+    // A case naming its own product drops the rule's alternatives: they choose between the rule's own products.
+    // A case naming only a label buys that, by name: the rule's product is what the case replaces.
+    ...(entry.product_id !== undefined || entry.product_type !== undefined || entry.label ? { product_id: entry.product_id || "", product_type: entry.product_type || "", alternatives: [] } : {}),
+    cases: undefined
+  };
+}
 const roofingMeasurements = () => new Set(measurementSchema(SCHEMA_ID).measurements.map((entry) => entry.definition));
 const roofingWork = () => listWorkSchemas().find((schema) => schema.id === SCHEMA_ID)?.items || [];
 
 function check(settings: MeasurementDefaults) {
   const known = definitions(), allowed = roofingMeasurements(), keys = new Set<string>();
-  settings.materials.rules.forEach((rule, index) => {
-    const at = `materials.rules.${index}`;
-    if (keys.has(rule.key)) throw badRequest("measurement_defaults_invalid", `Two material rules use the key ${rule.key}.`, { path: `${at}.key` });
-    keys.add(rule.key);
+  const invalid = (message: string, path: string) => badRequest("measurement_defaults_invalid", message, { path });
+  const measurement = (rule: Rule, id: string, path: string) => {
+    const definition = known.get(id);
+    if (!definition || !allowed.has(id)) throw invalid(`${rule.label} reads ${id}, which is not a roofing measurement.`, path);
+    return definition;
+  };
+  const terms = (rule: Rule, list: Term[], at: string) => {
     const units = new Set<string>();
-    rule.terms.forEach((term, termIndex) => {
-      const definition = known.get(term.measurement);
-      if (!definition || !allowed.has(term.measurement)) throw badRequest("measurement_defaults_invalid", `${rule.label} reads ${term.measurement}, which is not a roofing measurement.`, { path: `${at}.terms.${termIndex}.measurement` });
-      units.add(definition.unit);
+    list.forEach((term, termIndex) => {
+      units.add(measurement(rule, term.measurement, `${at}.${termIndex}.measurement`).unit);
+      if (term.pitch && term.measurement !== AT_PITCH) throw invalid(`${rule.label}: only squares at each pitch (${AT_PITCH}) can be narrowed by pitch.`, `${at}.${termIndex}.pitch`);
+      if (term.pitch && term.pitch.above !== undefined && term.pitch.up_to !== undefined && term.pitch.above >= term.pitch.up_to) throw invalid(`${rule.label}: a pitch range must go up.`, `${at}.${termIndex}.pitch`);
     });
     // Feet and squares are never added together.
-    if (units.size > 1) throw badRequest("measurement_defaults_invalid", `${rule.label} adds measurements in different units.`, { path: `${at}.terms` });
+    if (units.size > 1) throw invalid(`${rule.label} adds measurements in different units.`, at);
+  };
+  settings.materials.rules.forEach((rule, index) => {
+    const at = `materials.rules.${index}`;
+    if (keys.has(rule.key)) throw invalid(`Two material rules use the key ${rule.key}.`, `${at}.key`);
+    keys.add(rule.key);
+    terms(rule, rule.terms, `${at}.terms`);
+    const counted = (list: Term[] | undefined, fixed: number | undefined) => (list?.length || 0) > 0 || Number(fixed) > 0;
+    if (!counted(rule.terms, rule.fixed) && !(rule.cases || []).some((entry) => entry.skip || counted(entry.terms, entry.fixed))) throw invalid(`${rule.label} needs measurements to add or a count bought on every roof.`, `${at}.terms`);
+    (rule.cases || []).forEach((entry, caseIndex) => {
+      const where = `${at}.cases.${caseIndex}`;
+      if (entry.terms) terms(rule, entry.terms, `${where}.terms`);
+      // A case that changes nothing about the line is a mistake, not a rule.
+      if (!entry.skip && !entry.terms && entry.fixed === undefined && entry.waste === undefined && !entry.package && entry.product_id === undefined && entry.product_type === undefined && !entry.label) throw invalid(`${rule.label}: case ${caseIndex + 1} changes nothing.`, where);
+      if (!entry.skip && !counted(entry.terms || rule.terms, entry.fixed ?? rule.fixed)) throw invalid(`${rule.label}: case ${caseIndex + 1} buys nothing; use skip to leave the line out.`, where);
+      entry.when.forEach((condition, conditionIndex) => { if ("measurement" in condition) measurement(rule, condition.measurement, `${where}.when.${conditionIndex}.measurement`); });
+    });
   });
   settings.materials.rules.forEach((rule, index) => rule.alternatives.forEach((alternative, at) => {
     if (!keys.has(alternative.when.rule) || alternative.when.rule === rule.key) throw badRequest("measurement_defaults_invalid", `${rule.label} depends on ${alternative.when.rule}, which is not another rule.`, { path: `materials.rules.${index}.alternatives.${at}.when.rule` });
@@ -123,8 +200,9 @@ const rule = (key: string, label: string, group: string, terms: Rule["terms"], w
 const eaves = [term("roof.eave_length")];
 const gutter = (key: string, label: string, waste: Rule["waste"], pack: Rule["package"]): Rule => ({ ...rule(key, label, "Gutters", eaves, waste, pack, ""), only_with: "gutters" });
 /**
- * Industry defaults for a shingle roof replacement. Every number is a starting point an organization changes in
- * Settings; the product ids are the roofing library's, and a price book without them falls back to the item type, or
+ * Industry defaults for a shingle roof replacement, in a roofer's categories: Shingles, Dry-in, Flashing, Ventilation,
+ * Fasteners, Accessories, Low slope and Gutters (GP-296). Every number is a starting point an organization changes in
+ * Settings or the calculations editor; the product ids are the roofing library's, and a price book without them falls back to the item type, or
  * to the rule's own name with no product.
  */
 export function industryMeasurementDefaults(): MeasurementDefaults {
@@ -135,13 +213,13 @@ export function industryMeasurementDefaults(): MeasurementDefaults {
       // 10% on a plain gable, more for every foot of hip and valley cut per square, more again for steep squares.
       waste: { base_percent: 10, per_cut_foot_percent: 0.8, steep_percent: 3, min_percent: 8, max_percent: 25 },
       rules: [
-        rule("shingles", "Architectural shingles", "Roof covering", shingled, "roof", { unit: "bundle", coverage: 1 / 3 }, "lib-shingle-gaf-hdz", "Shingles"),
-        rule("starter", "Starter strip", "Edges and ridges", [term("roof.eave_length"), term("roof.rake_length")], 5, { unit: "bundle", coverage: 120 }, "lib-starter-gaf-prostart", "Starter"),
-        rule("hip_ridge", "Hip and ridge cap", "Edges and ridges", [term("roof.hip_length"), term("roof.ridge_length")], 5, { unit: "bundle", coverage: 25 }, "lib-ridge-gaf-seal-a-ridge", "Hip & Ridge"),
-        rule("drip_edge", "Drip edge", "Edges and ridges", [term("roof.eave_length"), term("roof.rake_length")], 5, { unit: "pc", coverage: 10 }, "lib-drip-edge-alum-white"),
+        rule("shingles", "Architectural shingles", "Shingles", shingled, "roof", { unit: "bundle", coverage: 1 / 3 }, "lib-shingle-gaf-hdz", "Shingles"),
+        rule("starter", "Starter strip", "Shingles", [term("roof.eave_length"), term("roof.rake_length")], 5, { unit: "bundle", coverage: 120 }, "lib-starter-gaf-prostart", "Starter"),
+        rule("hip_ridge", "Hip and ridge cap", "Shingles", [term("roof.hip_length"), term("roof.ridge_length")], 5, { unit: "bundle", coverage: 25 }, "lib-ridge-gaf-seal-a-ridge", "Hip & Ridge"),
+        rule("drip_edge", "Drip edge", "Dry-in", [term("roof.eave_length"), term("roof.rake_length")], 5, { unit: "pc", coverage: 10 }, "lib-drip-edge-alum-white"),
         // One 36 in course along the eaves and one down each valley; colder climates double the eave course.
-        rule("ice_water", "Ice and water shield", "Underlayment", [term("roof.eave_length"), term("roof.valley_length")], 10, { unit: "roll", coverage: 66.7 }, "lib-iws-gaf-weatherwatch", "Ice & Water"),
-        rule("underlayment", "Synthetic underlayment", "Underlayment", shingled, 10, { unit: "roll", coverage: 10 }, "lib-underlay-gaf-feltbuster", "Underlayment"),
+        rule("ice_water", "Ice and water shield", "Dry-in", [term("roof.eave_length"), term("roof.valley_length")], 10, { unit: "roll", coverage: 66.7 }, "lib-iws-gaf-weatherwatch", "Ice & Water"),
+        rule("underlayment", "Synthetic underlayment", "Dry-in", shingled, 10, { unit: "roll", coverage: 10 }, "lib-underlay-gaf-feltbuster", "Underlayment"),
         rule("valley_metal", "Valley metal", "Flashing", [term("roof.valley_length")], 5, { unit: "pc", coverage: 10 }, "lib-valley-w-galv"),
         // A 5 x 7 in piece at every course: a bundle of 100 runs about 46 ft of wall.
         rule("step_flashing", "Step flashing", "Flashing", [term("roof.side_wall_length"), term("roof.chimney_step_length")], 10, { unit: "bundle", coverage: 46 }, "lib-step-flashing"),
@@ -154,6 +232,10 @@ export function industryMeasurementDefaults(): MeasurementDefaults {
         // does 10 to 20 squares. 20 assumes the lighter pattern, as the shingles hold it once they are on; a company that
         // fastens to the full pattern sets 10 in Settings.
         rule("cap_nails", "Plastic cap nails", "Fasteners", shingled, 0, { unit: "pail", coverage: 20 }, "lib-cap-nails-1"),
+        // Not measured by the report: a count for a usual house, which the job's list changes (GP-296).
+        { ...rule("pipe_boots", "Pipe boots", "Accessories", [], 0, undefined, "lib-pipe-boot-1.5-3", "Penetrations"), fixed: 3 },
+        rule("sealant", "Roof sealant", "Accessories", shingled, 0, { unit: "tube", coverage: 10 }, "lib-sealant-roof-cement-tube", "Sealants"),
+        { ...rule("paint", "Flashing and vent paint", "Accessories", [], 0, undefined, "lib-spray-paint-flashing"), fixed: 2 },
         rule("low_slope_base", "Low-slope base sheet", "Low slope", [term("roof.flat_squares")], 10, { unit: "roll", coverage: 2 }, "lib-modbit-base-sheet"),
         rule("low_slope_cap", "Low-slope cap sheet", "Low slope", [term("roof.flat_squares")], 10, { unit: "roll", coverage: 1 }, "lib-modbit-cap-sheet"),
         // Only for a report that measured gutters, in their own section so they come off in one go.
@@ -212,22 +294,66 @@ const cut = (amount('roof.hip_length') || 0) + (amount('roof.valley_length') || 
 const steep = (amount('roof.squares_9_to_12') || 0) + (amount('roof.squares_13_plus') || 0);
 let roofWaste = Number(w.base_percent || 0) + Number(w.per_cut_foot_percent || 0) * cut / squares + Number(w.steep_percent || 0) * steep / squares;
 roofWaste = Math.min(Number(w.max_percent ?? 100), Math.max(Number(w.min_percent ?? 0), Math.round(roofWaste * 2) / 2));
+// Squares at each exact pitch when the report has them; else only the bands, each over its low pitch and up to its high.
+const exact = Object.entries(v.pitches || {}).map(([p, x]) => [Number(p), Number(x)]).filter(([p, x]) => Number.isFinite(p) && x > 0);
+const bands = (v.bands || []).map((b) => [b[1], b[2] == null ? 99 : b[2], amount(b[0]) || 0]).filter((b) => b[2] > 0);
+// The roof's main or steepest pitch as a range: one exact pitch, or the band it falls in.
+const pitchRange = (which) => {
+  if (exact.length) { const p = which === 'steepest' ? Math.max(...exact.map((e) => e[0])) : exact.reduce((a, e) => e[1] > a[1] ? e : a)[0]; return [p, p, true]; }
+  if (!bands.length) return null;
+  const b = which === 'steepest' ? bands.reduce((a, e) => e[1] > a[1] ? e : a) : bands.reduce((a, e) => e[2] > a[2] ? e : a);
+  return [b[0], b[1], false];
+};
+const decide = (low, high, closed, op, value) => {
+  if (closed) return op === '<' ? low < value : op === '<=' ? low <= value : op === '>' ? low > value : op === '>=' ? low >= value : low === value;
+  // Every pitch over low and up to high.
+  if (op === '>') return low >= value ? true : high <= value ? false : null;
+  if (op === '>=') return low >= value ? true : high < value ? false : null;
+  if (op === '<') return high < value ? true : low >= value ? false : null;
+  if (op === '<=') return high <= value ? true : low >= value ? false : null;
+  return null;
+};
+const compare = (x, op, value) => op === '<' ? x < value : op === '<=' ? x <= value : op === '>' ? x > value : op === '>=' ? x >= value : Math.abs(x - value) < 1e-9;
+// true, false, or null when the report cannot tell (a pitch it has only in bands).
+const holds = (c) => {
+  if (c.pitch) { const r = pitchRange(c.pitch); return r ? decide(r[0], r[1], r[2], c.op, c.value) : null; }
+  return compare(amount(c.measurement) || 0, c.op, c.value);
+};
+const termAmount = (term, label) => {
+  if (!term.pitch) return amount(term.measurement);
+  const above = term.pitch.above ?? -1, upTo = term.pitch.up_to ?? 99;
+  if (exact.length) return exact.filter((e) => e[0] > above && e[0] <= upTo).reduce((t, e) => t + e[1], 0);
+  let total = 0, unsure = false;
+  for (const b of bands) { if (b[0] >= above && b[1] <= upTo) total += b[2]; else if (b[1] > above && b[0] < upTo) unsure = true; }
+  if (unsure) warnings.push(label + ': this report has pitch bands, not exact pitches, so only whole bands were counted.');
+  return total;
+};
 for (const rule of v.rules || []) {
   if (rule.enabled === false) continue;
   if (rule.only_with === 'gutters' && v.gutters !== true) continue;
+  let line = rule;
+  for (const c of rule.cases || []) {
+    const results = c.when.map(holds);
+    if (results.every((r) => r === true)) { line = c; break; }
+    if (results.some((r) => r === null) && !results.some((r) => r === false)) warnings.push(rule.label + ": the report has the roof's pitch only in bands, so a case that depends on it was not used.");
+  }
+  if (line.skip) continue;
   let total = 0; const parts = [];
-  for (const term of rule.terms) {
-    const x = amount(term.measurement);
+  for (const term of line.terms || []) {
+    const x = termAmount(term, line.label);
     if (x === null || x === 0) continue;
     total += term.factor * x;
-    parts.push((term.factor < 0 ? '- ' : parts.length ? '+ ' : '') + (Math.abs(term.factor) !== 1 ? fmt(Math.abs(term.factor)) + ' x ' : '') + (m[term.measurement].label || term.measurement) + ' ' + fmt(x));
+    const name = (m[term.measurement] && m[term.measurement].label) || term.measurement;
+    parts.push((term.factor < 0 ? '- ' : parts.length ? '+ ' : '') + (Math.abs(term.factor) !== 1 ? fmt(Math.abs(term.factor)) + ' x ' : '') + (term.pitch ? name.replace(/ at each pitch$/, '') + ' ' + (term.pitch.above != null && term.pitch.above >= 0 ? 'over ' + fmt(term.pitch.above) + '/12' : '') + (term.pitch.up_to != null ? (term.pitch.above != null && term.pitch.above >= 0 ? ' ' : '') + 'up to ' + fmt(term.pitch.up_to) + '/12' : '') : name) + ' ' + fmt(x));
   }
-  if (!(total > 0)) continue;
-  const pct = rule.waste === 'roof' ? roofWaste : Number(rule.waste || 0);
-  const quantity = Math.round(total * (1 + pct / 100) * 100) / 100;
-  lines.push({ key: rule.key, product_id: (rule.product && rule.product.id) || ('default:' + rule.key), name: (rule.product && rule.product.name) || rule.label, quantity, unit: rule.unit, group: rule.group || 'Materials',
-    explanation: parts.join(' ') + ' ' + rule.unit + (pct ? ' + ' + fmt(pct) + '% waste' + (rule.waste === 'roof' ? ' (roof waste from hips, valleys and pitch)' : '') : ''),
-    ...(rule.package ? { packaging: rule.package } : {}), ...(rule.product && typeof rule.product.unit_cost === 'number' ? { unit_cost: rule.product.unit_cost } : {}) });
+  const fixed = Number(line.fixed) > 0 ? Number(line.fixed) : 0;
+  if (!(total > 0) && !fixed) continue;
+  if (fixed) parts.push((parts.length ? '+ ' : '') + fmt(fixed) + ' on every roof');
+  const pct = line.waste === 'roof' ? roofWaste : Number(line.waste || 0);
+  const quantity = Math.round((Math.max(0, total) + fixed) * (1 + pct / 100) * 100) / 100;
+  lines.push({ key: rule.key, product_id: (line.product && line.product.id) || ('default:' + rule.key), name: (line.product && line.product.name) || line.label, quantity, unit: line.unit, group: rule.group || 'Materials',
+    explanation: parts.join(' ') + ' ' + line.unit + (pct ? ' + ' + fmt(pct) + '% waste' + (line.waste === 'roof' ? ' (roof waste from hips, valleys and pitch)' : '') : '') + (line !== rule && line.because ? ' (' + line.because + ')' : ''),
+    ...(line.package ? { packaging: line.package } : {}), ...(line.product && typeof line.product.unit_cost === 'number' ? { unit_cost: line.product.unit_cost } : {}) });
 }
 return { outputs: { lines, warnings, work: v.work || [] } };`;
 
@@ -252,21 +378,28 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
   // Each rule's own product first, so an alternative can read the attributes of the product another rule buys.
   const chosen = new Map(enabled.map((entry) => [entry.key, product(entry, items)]));
   const attributes = (ruleKey: string) => items.find((item) => item.id === chosen.get(ruleKey)?.id)?.attributes || {};
+  const resolve = (entry: Rule) => {
+    const found = product(entry, items);
+    if (!found && (entry.product_id || entry.product_type)) missing.push(entry.label);
+    return { label: entry.label, terms: entry.terms, ...(entry.fixed ? { fixed: entry.fixed } : {}), waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}) };
+  };
   const rules = enabled.map((rawEntry) => {
     const alternative = rawEntry.alternatives.find((entry) => String(attributes(entry.when.rule)[entry.when.attribute] ?? false) === String(entry.when.equals) && items.some((item) => item.id === entry.product_id));
     const entry = alternative ? { ...rawEntry, product_id: alternative.product_id, product_type: "", ...(alternative.package ? { package: alternative.package } : {}) } : rawEntry;
     const found = alternative ? product(entry, items) : chosen.get(entry.key) ?? null;
     if (!found && (entry.product_id || entry.product_type)) missing.push(entry.label);
-    return { key: entry.key, label: entry.label, group: entry.group, terms: entry.terms, waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.only_with ? { only_with: entry.only_with } : {}), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}) };
+    // Each case as the line it buys, its product looked up now like the rule's own; the calculation only picks one.
+    const cases = (rawEntry.cases || []).map((option) => ({ when: option.when, because: conditionsText(option.when), ...(option.skip ? { skip: true } : resolve(ruleCase(entry, option))) }));
+    return { key: entry.key, label: entry.label, group: entry.group, terms: entry.terms, ...(entry.fixed ? { fixed: entry.fixed } : {}), waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.only_with ? { only_with: entry.only_with } : {}), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}), ...(cases.length ? { cases } : {}) };
   });
   const notes = [
-    ...(rules.length ? ["Pipe boots, vents and other penetrations are not in the measurement report. Add them by hand."] : []),
-    ...(missing.length ? [`Not in the price book, so named from the defaults: ${missing.join(", ")}.`] : [])
+    ...(rules.length ? ["Pipe boots, vents and other penetrations are not in the measurement report: the defaults buy a usual count. Check them for this roof."] : []),
+    ...(missing.length ? [`Not in the price book, so named from the defaults: ${[...new Set(missing)].join(", ")}.`] : [])
   ];
   return {
     type: "materials_calculus" as const, key: MEASUREMENT_DEFAULTS_KEY, title: "Materials from measurements", source: SOURCE, bindings: {},
-    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" } }, required: ["rules", "waste"], additionalProperties: false },
-    defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [] }
+    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" }, pitches: { type: "object" }, bands: { type: "array" } }, required: ["rules", "waste"], additionalProperties: false },
+    defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [], pitches: {}, bands: PITCH_BANDS }
   };
 }
 
@@ -281,15 +414,36 @@ async function pricebookItems(orgId: string): Promise<PricebookItem[]> {
 }
 
 /** The measured amounts every rule, the waste and the work read, from the project's dataset or, with none selected, what the Project tab holds. */
-async function projectMeasures(orgId: string, projectId: string, rules: { terms: { measurement: string }[] }[], legacy: unknown) {
+type Measured = Record<string, unknown>;
+const record = (value: unknown): Measured => (value && typeof value === "object" && !Array.isArray(value) ? value as Measured : {});
+/** Squares at each exact pitch ("6" for 6/12), from the project's totals or else its structures; empty when the report has only bands. */
+export function exactPitchSquares(value: unknown) {
+  const read = (source: unknown) => {
+    const out: Record<string, number> = {};
+    for (const [name, entry] of Object.entries(record(source))) {
+      const match = name.match(/^pitch(\d+(?:\.\d+)?)Squares$/), amount = record(entry).value;
+      if (match && typeof amount === "number" && Number.isFinite(amount) && amount > 0 && record(entry).unit === "roofing_square") out[match[1]!] = (out[match[1]!] || 0) + amount;
+    }
+    return out;
+  };
+  const own = read(record(value).measurements);
+  if (Object.keys(own).length) return own;
+  const total: Record<string, number> = {};
+  for (const structure of Array.isArray(record(value).structures) ? record(value).structures as unknown[] : []) for (const [pitch, amount] of Object.entries(read(record(structure).measurements))) total[pitch] = (total[pitch] || 0) + amount;
+  return total;
+}
+type Measuring = { terms: { measurement: string }[]; cases?: { when: MeasurementDefaultsCondition[]; terms?: { measurement: string }[] }[] };
+/** The measured amounts every rule, its cases, the waste and the work read, from the project's dataset or, with none selected, what the Project tab holds. */
+async function projectMeasures(orgId: string, projectId: string, rules: Measuring[], legacy: unknown) {
   const { effectiveProjectMeasurements } = await import("../platform/publication/firstmeasure-datasets.js");
   const measured = await effectiveProjectMeasurements(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId);
   const value: unknown = measured.status === "ready" ? measured.value : { measurements: legacyMeasurements(legacy) };
   const source = measured.status === "ready" ? "dataset" : Object.keys(legacyMeasurements(legacy)).length ? "project" : "none";
   const known = definitions();
-  const ids = new Set(["roof.squares", "roof.hip_length", "roof.valley_length", "roof.squares_9_to_12", "roof.squares_13_plus", ...rules.flatMap((entry) => entry.terms.map((t) => t.measurement))]);
+  const read = (entry: Measuring) => [...entry.terms.map((t) => t.measurement), ...(entry.cases || []).flatMap((option) => [...(option.terms || []).map((t) => t.measurement), ...option.when.flatMap((condition) => ("measurement" in condition ? [condition.measurement] : []))])];
+  const ids = new Set(["roof.squares", "roof.hip_length", "roof.valley_length", ...PITCH_BANDS.map((band) => band[0]), ...rules.flatMap(read)]);
   const measures = Object.fromEntries([...ids].map((id) => [id, { amount: measurementAmounts(value, id).total, label: known.get(id)?.label || id, unit: known.get(id)?.unit || "" }]));
-  return { value, source, measures };
+  return { value, source, measures, pitches: exactPitchSquares(value) };
 }
 
 /**
@@ -319,9 +473,96 @@ export async function generateFromMeasurementDefaults(ctx: PublicationContext, p
   const published = await publishDefaultsMaterialArtifact(orgId, projectId, definition, { title: "Measurement defaults", branch_id: ctx.branchId || "default", ...(parsed.driver_document_id ? { driver_document_id: parsed.driver_document_id } : {}) });
   const command = async (revision: number, operation: string, payload: Record<string, unknown>) => materialsCommand(ctx, projectId, { key: `defaults_${operation}_${randomUUID()}`, expected_revision: revision, operation, input: payload });
   const current = await readMaterialsLedger(ctx, projectId);
-  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, work, measurement_source: measured.source, gutters: parsed.gutters === true } });
+  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, pitches: measured.pitches, work, measurement_source: measured.source, gutters: parsed.gutters === true } });
   const evaluationId = String((evaluated.result as { evaluation_id?: string }).evaluation_id);
   const applied = await command(evaluated.ledger.revision, "apply", { set_id: published.set_id, evaluation_id: evaluationId, reason: "Generate from measurement defaults" });
   const set = (applied.ledger.sets as unknown as { id: string; lines: unknown[]; work?: unknown[]; evaluations: { id: string; warnings: string[] }[] }[]).find((entry) => entry.id === published.set_id);
   return { status: "generated" as const, set_id: published.set_id, lines: set?.lines.length || 0, work: (set?.work || []).length, warnings: set?.evaluations.find((entry) => entry.id === evaluationId)?.warnings || [], measurement_source: measured.source, ledger: applied.ledger };
+}
+
+/*
+ * Plain English for a rule (GP-296): what the calculations editor shows on each line, with the exact formula under it as
+ * a small math snippet, and what the assistant reads back. It only describes the data; the calculation is SOURCE's.
+ */
+const OP_WORDS: Record<string, string> = { "<": "under", "<=": "at most", ">": "over", ">=": "at least", "=": "exactly" };
+const UNIT_NAMES: Record<string, [string, string]> = { sq: ["square", "squares"], lf: ["ft", "ft"], "sq ft": ["sq ft", "sq ft"], ea: ["each", "each"] };
+const number = (value: number) => String(Math.round(value * 100) / 100);
+const lowerFirst = (value: string) => value.replace(/^([A-Z])(?=[a-z])/, (letter) => letter.toLowerCase());
+const plural = (unit: string, count: number) => count === 1 || /s$/.test(unit) ? unit : /(ch|sh|x)$/.test(unit) ? `${unit}es` : `${unit}s`;
+function measurementName(id: string, pitch?: Term["pitch"]) {
+  const label = definitions().get(id)?.label || id;
+  if (!pitch) return label;
+  const above = pitch.above !== undefined && pitch.above >= 0 ? `over ${number(pitch.above)}/12` : "";
+  const upTo = pitch.up_to !== undefined ? `up to ${number(pitch.up_to)}/12` : "";
+  return `Squares ${[above, upTo].filter(Boolean).join(" ")}`.trim();
+}
+function conditionText(condition: MeasurementDefaultsCondition) {
+  if ("pitch" in condition) return `the ${condition.pitch === "main" ? "main" : "steepest"} pitch is ${OP_WORDS[condition.op]} ${number(condition.value)}/12`;
+  const definition = definitions().get(condition.measurement), name = lowerFirst(definition?.label || condition.measurement), unit = UNIT_WORDS[definition?.unit || ""] || definition?.unit || "";
+  if (condition.value === 0 && condition.op === ">") return `the roof has ${name}`;
+  if (condition.value === 0 && (condition.op === "=" || condition.op === "<=")) return `the roof has no ${name}`;
+  return `${name} ${OP_WORDS[condition.op]} ${number(condition.value)} ${UNIT_NAMES[unit]?.[1] || unit}`.trim();
+}
+/** Every condition of a case, in words: "the main pitch is under 10/12 and the roof has valleys". */
+export function conditionsText(when: MeasurementDefaultsCondition[]) { return when.map(conditionText).join(" and "); }
+function conditionMath(condition: MeasurementDefaultsCondition) {
+  const op = { "<": "<", "<=": "≤", ">": ">", ">=": "≥", "=": "=" }[condition.op];
+  if ("pitch" in condition) return `${condition.pitch === "main" ? "main pitch" : "steepest pitch"} ${op} ${number(condition.value)}/12`;
+  return `${definitions().get(condition.measurement)?.label || condition.measurement} ${op} ${number(condition.value)}`;
+}
+function quantityWords(rule: Rule) {
+  const parts = rule.terms.map((term, index) => {
+    const name = measurementName(term.measurement, term.pitch), scaled = Math.abs(term.factor) !== 1 ? `${number(Math.abs(term.factor))} × ${lowerFirst(name)}` : index ? lowerFirst(name) : name;
+    return index === 0 ? (term.factor < 0 ? `minus ${scaled}` : scaled) : `${term.factor < 0 ? "less" : "plus"} ${scaled}`;
+  });
+  if (rule.fixed) parts.push(parts.length ? `plus ${number(rule.fixed)}` : `${number(rule.fixed)} on every roof`);
+  const waste = rule.waste === "roof" ? "plus the roof's waste" : Number(rule.waste) > 0 ? `plus ${number(Number(rule.waste))}% waste` : "";
+  return [parts.join(" "), waste].filter(Boolean).join(", ");
+}
+function packageWords(rule: Rule) {
+  if (!rule.package) return "";
+  const unit = ruleLineUnit(rule), names = UNIT_NAMES[unit] || [unit, unit], coverage = rule.package.coverage, pack = rule.package.unit;
+  const per = 1 / coverage;
+  if (coverage < 1 && Math.abs(per - Math.round(per)) < 0.02) return `${Math.round(per)} ${plural(pack, Math.round(per))} a ${names[0]}`;
+  if (unit === "ea") return `in ${plural(pack, 2)} of ${number(coverage)}`;
+  return `a ${pack} covers ${number(coverage)} ${coverage === 1 ? names[0] : names[1]}`;
+}
+function formula(rule: Rule) {
+  const terms = rule.terms.map((term, index) => `${term.factor < 0 ? "− " : index ? "+ " : ""}${Math.abs(term.factor) !== 1 ? `${number(Math.abs(term.factor))} × ` : ""}${measurementName(term.measurement, term.pitch)}`);
+  if (rule.fixed) terms.push(`${terms.length ? "+ " : ""}${number(rule.fixed)}`);
+  let expression = terms.join(" ") || "0";
+  const waste = rule.waste === "roof" ? "(1 + roof waste)" : Number(rule.waste) > 0 ? number(1 + Number(rule.waste) / 100) : "";
+  if (waste) expression = `${terms.length > 1 ? `(${expression})` : expression} × ${waste}`;
+  const unit = ruleLineUnit(rule);
+  if (!rule.package) return `${expression} ${UNIT_NAMES[unit]?.[1] || unit}`;
+  const per = 1 / rule.package.coverage;
+  const scaled = rule.package.coverage < 1 && Math.abs(per - Math.round(per)) < 0.02 ? `${expression} × ${Math.round(per)}` : `${expression} ÷ ${number(rule.package.coverage)}`;
+  return `⌈ ${scaled} ⌉ ${plural(rule.package.unit, 2)}`;
+}
+type Described = { key: string; label: string; group: string; enabled: boolean; product: string; summary: string; formula: { when: string; expression: string }[]; cases: { when: string; summary: string; product: string }[] };
+/** One rule in plain English: a summary, how each case changes it, and the formula as math, one line per case. */
+export function describeMeasurementRule(rule: Rule, productName: (rule: Rule) => string = () => "") {
+  const line = (entry: Rule) => [quantityWords(entry), packageWords(entry)].filter(Boolean).join("; ");
+  const cases = (rule.cases || []).map((option) => {
+    const when = conditionsText(option.when);
+    if (option.skip) return { when, summary: "not bought", product: "" };
+    // Only what the case changes: its product, its amount, its package.
+    const entry = ruleCase(rule, option), own = option.product_id !== undefined || option.product_type !== undefined || option.label !== undefined;
+    const amount = option.terms || option.fixed !== undefined || option.waste !== undefined ? lowerFirst(quantityWords(entry)) : "";
+    return { when, summary: [own ? productName(entry) || entry.label : "", amount, option.package ? packageWords(entry) : ""].filter(Boolean).join(", "), product: productName(entry) };
+  });
+  const gate = rule.only_with === "gutters" ? " Only when the report measured gutters." : "";
+  const summary = `${line(rule)}.${cases.map((entry) => ` When ${entry.when}: ${entry.summary}.`).join("")}${cases.length ? " Otherwise as above." : ""}${gate}`.replace(/^\./, "Nothing.").replace(/^./, (letter) => letter.toUpperCase());
+  const math = [
+    ...(rule.cases || []).map((option) => ({ when: `if ${option.when.map(conditionMath).join(" and ")}`, expression: option.skip ? "nothing" : formula(ruleCase(rule, option)) })),
+    { when: rule.cases?.length ? "otherwise" : "", expression: formula(rule) }
+  ];
+  const described: Described = { key: rule.key, label: rule.label, group: rule.group, enabled: rule.enabled, product: productName(rule), summary, formula: math, cases };
+  return described;
+}
+/** Every rule described, with each one's product named from the organization's price book. */
+export async function describeMeasurementDefaults(orgId: string, settings: MeasurementDefaults) {
+  const items = await pricebookItems(orgId);
+  const name = (rule: Rule) => product(rule, items)?.name || "";
+  return settings.materials.rules.map((rule) => describeMeasurementRule(rule, name));
 }

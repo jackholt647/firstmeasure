@@ -5,7 +5,7 @@ import { readMaterialsLedger, materialsCommand } from "./calculus.js";
 import { ensureMaterialListScheduleEvent, retireUnscheduledWholeListEvent, scopeDeliveryParts } from './storage.js';
 import { z } from 'zod';
 import { conflict, notFound } from '../platform/errors.js';
-import { generateFromMeasurementDefaults, industryMeasurementDefaults, measurementDefaultsCatalog, readMeasurementDefaults, saveMeasurementDefaults } from './measurement-defaults.js';
+import { describeMeasurementDefaults, generateFromMeasurementDefaults, industryMeasurementDefaults, measurementDefaultsCatalog, readMeasurementDefaults, saveMeasurementDefaults } from './measurement-defaults.js';
 
 export function registerCalculusApi(app: FastifyInstance) {
   const route = "/organizations/:orgId/projects/:projectId/calculus";
@@ -23,12 +23,15 @@ export function registerCalculusApi(app: FastifyInstance) {
   app.get("/organizations/:orgId/measurement-defaults", async request => {
     const { orgId } = request.params as { orgId: string };
     await requirePlatformAuth(request, { orgId, permission: "manage_company_settings" });
-    return { ok: true, ...await readMeasurementDefaults(orgId), industry: industryMeasurementDefaults(), catalog: measurementDefaultsCatalog() };
+    // `described`: each line in plain English with its formula, for the calculations editor (GP-296).
+    const current = await readMeasurementDefaults(orgId);
+    return { ok: true, ...current, industry: industryMeasurementDefaults(), catalog: measurementDefaultsCatalog(), described: await describeMeasurementDefaults(orgId, current.settings) };
   });
   app.put("/organizations/:orgId/measurement-defaults", async request => {
     const { orgId } = request.params as { orgId: string };
     await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings" });
-    return { ok: true, ...await saveMeasurementDefaults(orgId, request.body) };
+    const saved = await saveMeasurementDefaults(orgId, request.body);
+    return { ok: true, ...saved, described: await describeMeasurementDefaults(orgId, saved.settings) };
   });
   app.post(`${route}/defaults`, async request => {
     const { orgId, projectId } = request.params as { orgId: string; projectId: string };

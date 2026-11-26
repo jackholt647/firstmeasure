@@ -16,6 +16,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { registerCalculusApi } from "./calculus-api.js";
 import { registerMaterialOrderingApi } from "./ordering-api.js";
 import { registerMaterialsSettingsAssistantApi } from "./settings-assistant.js";
+import { registerMaterialCalculationsAssistantApi } from "./calculations-assistant.js";
 import { ZodError } from "zod";
 
 import { requirePlatformAuth } from "../platform/auth.js";
@@ -56,6 +57,7 @@ export const registerMaterialsApi: FastifyPluginAsync = async (app) => {
   registerCalculusApi(app);
   registerMaterialOrderingApi(app);
   registerMaterialsSettingsAssistantApi(app);
+  registerMaterialCalculationsAssistantApi(app);
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
       reply.code(400);
