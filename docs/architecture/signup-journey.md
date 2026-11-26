@@ -106,6 +106,8 @@ by hand until the website sends it (a tracking token later).
     actions, landing in a set-up app.
   Flags set by a launch are recorded with the source
   `signup_suite:<preset id>`.
+  The Suite page opens the launched organization in a new tab and stays
+  on the new instance (GP-280); Open on an instance does the same.
 - **Instances** (`GET /v1/signup-suite/instances[/:id]`): each launched
   organization with its journey, its setups and its flags now;
   `POST /instances/:id/snapshot` saves what it went through as a preset at a

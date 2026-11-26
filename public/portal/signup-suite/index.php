@@ -50,6 +50,6 @@ if (!fm_signup_sandbox_available()) {
         <div class="sbx-modal" id="sbx-modal" role="dialog" aria-modal="true"></div>
     </div>
     <div class="sbx-toast" id="sbx-toast" hidden></div>
-    <script src="suite.js?v=1"></script>
+    <script src="suite.js?v=2"></script>
 </body>
 </html>

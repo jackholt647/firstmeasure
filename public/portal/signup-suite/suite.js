@@ -1003,6 +1003,33 @@
         host.appendChild(raw);
     }
 
+    // A launched or opened organization goes to a new tab, so the Suite stays where it was (GP-280). The tab is opened
+    // on the click itself, before the request, or the browser blocks it as a popup; if it is blocked anyway, this tab
+    // goes there as before.
+    function pendingTab(message) {
+        const tab = window.open('', '_blank');
+        if (!tab) return null;
+        try {
+            tab.document.title = message;
+            tab.document.body.style.cssText = 'font: 15px system-ui, sans-serif; color: #555; padding: 32px;';
+            tab.document.body.textContent = message;
+        } catch (error) { /* still usable */ }
+        return tab;
+    }
+
+    function sendTab(tab, url) {
+        if (tab && !tab.closed) {
+            tab.location.href = url;
+            tab.focus();
+        } else {
+            location.assign(url);
+        }
+    }
+
+    function closeTab(tab) {
+        if (tab && !tab.closed) tab.close();
+    }
+
     async function launchNow(layer, btn) {
         const body = launchBody(layer);
         const label = draft(layer).label.trim();
@@ -1010,11 +1037,20 @@
         btn.disabled = true;
         btn.classList.add('busy');
         btn.querySelector('span').textContent = 'Launching…';
+        const tab = pendingTab('Launching a test organization…');
         try {
             const payload = await api('/launch', { method: 'POST', body });
             const errors = (payload.setup_report || []).filter((entry) => entry && entry.error);
             if (errors.length) toast(`Launched; ${errors.length} setup item${errors.length === 1 ? '' : 's'} did not finish (see the instance).`);
-            location.assign(payload.redirect || '/portal/');
+            sendTab(tab, payload.redirect || '/portal/');
+            if (tab) {
+                state.views = {};
+                await refreshState();
+                if (payload.instance && payload.instance.id) go(routeHash('instances', payload.instance.id));
+            }
+        } catch (error) {
+            closeTab(tab);
+            throw error;
         } finally {
             btn.disabled = false;
             btn.classList.remove('busy');
@@ -1068,8 +1104,14 @@
     }
 
     async function openInstance(instance) {
-        const payload = await api(`/instances/${encodeURIComponent(instance.id)}/open`, { method: 'POST', body: {} });
-        location.assign(payload.redirect || '/portal/');
+        const tab = pendingTab(`Opening ${instance.org_name || 'the organization'}…`);
+        try {
+            const payload = await api(`/instances/${encodeURIComponent(instance.id)}/open`, { method: 'POST', body: {} });
+            sendTab(tab, payload.redirect || '/portal/');
+        } catch (error) {
+            closeTab(tab);
+            throw error;
+        }
     }
 
     function deleteModal(instance) {
