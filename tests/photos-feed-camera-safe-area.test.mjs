@@ -26,3 +26,15 @@ test('no feed camera rule pads with a raw env(safe-area-inset-bottom)', () => {
     assert.doesNotMatch(line.replace(/var\(--fm-window-safe-bottom,env\(safe-area-inset-bottom,0px\)\)/g, ''), /safe-area-inset-bottom/, line.trim());
   }
 });
+
+// GP-287: the Feed's camera is the project camera: full screen over the Feed's header (the camera library's cover,
+// not a shell pinned under the header) and every mode, with tags and markup saved through the orgId.
+test('the feed camera covers the screen and lists no modes of its own', () => {
+  const mount = feed.slice(feed.indexOf('state.camera = window.FirstMateCamera.mount(host, {'));
+  const options = mount.slice(0, mount.indexOf('});'));
+  assert.match(options, /cover: true/);
+  assert.match(options, /orgId: orgId\(\)/);
+  assert.doesNotMatch(options, /modes:/, 'the library offers every mode that can work');
+  assert.doesNotMatch(feed, /--pf-feed-camera-top/);
+  assert.equal(rule('.pf-feed-camera-host>.fmc-shell'), undefined);
+});

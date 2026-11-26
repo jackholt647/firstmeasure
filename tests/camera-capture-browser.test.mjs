@@ -323,3 +323,92 @@ test('the tile shows on the tap, markup covers the camera, a refused microphone 
   await page.click('[data-fmc-ask-close]');
   await page.waitForFunction(() => !document.querySelector('.fmc-ask'));
 });
+
+// GP-287: one camera everywhere. The Feed's camera covers the whole screen, above the page's own header, even when its
+// host sits inside a stacking context lower down the page, and a camera whose caller lists no modes offers every mode
+// that can work there.
+test('a covering camera fills the screen above the page header, with every mode by default', async (t) => {
+  const page = await phone(t);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('afterbegin', '<header id="hdr" style="position:fixed;top:0;left:0;right:0;height:120px;z-index:1000;background:#fff"></header>');
+    const host = document.getElementById('host');
+    host.style.cssText = 'position:relative;height:600px;margin-top:190px;z-index:1;transform:translateZ(0)';
+    window.__cam = FirstMateCamera.mount(host, { cover: true, upload: window.__upload });
+    window.__cam.open();
+  });
+  await liveCamera(page);
+  await page.waitForTimeout(450);
+  const seen = await page.evaluate(() => {
+    const shell = window.__cam.element, rect = shell.getBoundingClientRect();
+    return {
+      parent: shell.parentElement === document.body, bar: window.__cam.bar.parentElement.id,
+      rect: [rect.top, rect.left, rect.width, rect.height], size: [innerWidth, innerHeight],
+      onTop: !!document.elementFromPoint(innerWidth / 2, 60)?.closest('.fmc-shell'),
+      modes: [...shell.querySelectorAll('[data-fmc-mode]')].map((button) => button.dataset.fmcMode),
+      tags: !shell.querySelector('[data-fmc-tags]').hidden
+    };
+  });
+  assert.equal(seen.parent, true, 'the open camera is not inside the host');
+  assert.equal(seen.bar, 'host', 'the bar stays in the host');
+  assert.deepEqual(seen.rect, [0, 0, ...seen.size]);
+  assert.equal(seen.onTop, true, 'it is above the page header');
+  assert.deepEqual(seen.modes, ['photo', 'video', 'scan'], 'every mode but Walkthrough, which has nowhere to be saved');
+  assert.equal(seen.tags, false, 'no tags without an orgId or saveTags');
+  await page.evaluate(() => window.__cam.destroy());
+  assert.equal(await page.locator('.fmc-shell').count(), 0, 'destroy takes the camera out of the page');
+});
+
+// GP-287: with an orgId the camera writes walkthroughs down itself and saves them as a project note; the Feed names
+// the project only after Done (walkthroughProject). A session that only took a walkthrough still shows "what next".
+test('walkthrough saved as a project note to the project picked after Done', async (t) => {
+  const page = await phone(t);
+  await page.evaluate(() => {
+    window.__notes = [];
+    window.Portal.ProjectNotes = { GROUPS: ['office'], add: (project, text, groups, mentions, tags, options) => { window.__notes.push({ project, text, tags, options }); return { id: 'note_1' }; } };
+    window.FirstMateAudioNotes = { transcribe: async (orgId, file) => ({ text: `heard for ${orgId}` }) };
+    window.__steps = [];
+    window.__cam = FirstMateCamera.mount(document.getElementById('host'), {
+      cover: true, orgId: 'org_1', upload: window.__upload,
+      walkthroughProject: (walk) => new Promise((resolve) => { window.__choose = resolve; window.__walkSession = walk.session; }),
+      next: (entries, step) => { window.__steps.push({ photos: entries.length, walks: step.walkthroughs, session: step.session }); return 'picked'; }
+    });
+    window.__cam.open();
+  });
+  await liveCamera(page);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-fmc-mode]')].map((button) => button.dataset.fmcMode)), ['photo', 'video', 'scan', 'walkthrough']);
+  assert.equal(await page.evaluate(() => !document.querySelector('[data-fmc-tags]').hidden), true, 'tags are saved with the orgId');
+  await page.click('[data-fmc-mode="walkthrough"]');
+  await page.click('[data-fmc-shutter]');
+  await page.waitForFunction(() => document.querySelector('.fmc-shell').classList.contains('walking'));
+  await page.waitForTimeout(1600);
+  await page.click('[data-fmc-shutter]');
+  await page.waitForFunction(() => window.__uploads.length === 1);
+  await page.evaluate(() => window.__settle());
+  await page.waitForTimeout(1200);
+  await page.click('[data-fmc-done]');
+  await page.waitForFunction(() => window.__steps.length === 1);
+  const step = await page.evaluate(() => ({ ...window.__steps[0], same: window.__steps[0].session === window.__walkSession }));
+  assert.deepEqual([step.photos, step.walks, step.same], [1, 1, true]);
+  await page.evaluate(() => window.__choose({ id: 'project_1' }));
+  await page.waitForFunction(() => window.__notes.length === 1, null, { timeout: 10000 });
+  const note = await page.evaluate(() => { const n = window.__notes[0]; return { project: n.project.id, tags: n.tags, text: n.text, photos: n.options.metadata.walkthrough.photos, attachments: n.options.attachments, entry: window.__cam.entries()[0].id }; });
+  assert.equal(note.project, 'project_1');
+  assert.deepEqual(note.tags, ['walkthrough']);
+  assert.match(note.text, /heard for org_1/);
+  assert.match(note.text, /📷 Photo 1/);
+  assert.deepEqual([note.photos.length, note.photos[0].media_id, note.attachments.length], [1, 'media_' + note.entry, 0]);
+  assert.equal(await page.evaluate(() => window.__toasts.some((toast) => toast.title === 'Walkthrough saved' && toast.ok)), true);
+
+  // Only a walkthrough this time: no photos, and the step still asks.
+  await page.evaluate(() => window.__cam.open());
+  await liveCamera(page);
+  await page.click('[data-fmc-mode="walkthrough"]');
+  await page.click('[data-fmc-shutter]');
+  await page.waitForFunction(() => document.querySelector('.fmc-shell').classList.contains('walking'));
+  await page.waitForTimeout(1700);
+  assert.equal(await page.isVisible('[data-fmc-done]'), false, 'no Done while it runs with no photos');
+  await page.click('[data-fmc-end]');
+  await page.click('[data-fmc-done]');
+  await page.waitForFunction(() => window.__steps.length === 2);
+  assert.deepEqual(await page.evaluate(() => [window.__steps[1].photos, window.__steps[1].walks]), [0, 1]);
+});
