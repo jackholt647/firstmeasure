@@ -1610,6 +1610,78 @@ window.PlatformCommerce.onReady(function(){
   function reportShownFromDevice(){
     try { const state = window.PlatformOffline?.state?.(); return !!state && state.controlled === true && state.online === false; } catch (_) { return false; }
   }
+  // GP-300: a browser with no PDF viewer of its own (the Android app's WebView, Chrome on Android) does not show a
+  // PDF in a frame: it downloads it, and the app answers every download with Android's "Save or share" sheet, so
+  // each render of the report tabs opened that sheet by itself. There the report is drawn by FirstMate's PDF viewer
+  // (libraries/pdf-viewer, docs/architecture/pdf-viewer.md) and a report file never goes into a frame.
+  const PDF_VIEWER_SRC = '/libraries/pdf-viewer/firstmate-pdf-viewer.js?v=20261124-gp214';
+  function framesShowPdf(){
+    try {
+      if (window.FirstMeasureNative || window.webkit?.messageHandlers?.firstmeasure || document.documentElement.dataset.nativeApp) return false;
+      return navigator.pdfViewerEnabled !== false;
+    } catch (_) { return true; }
+  }
+  let pdfViewerLoad = null;
+  function loadPdfViewer(){
+    if (window.FirstMatePdf?.mount) return Promise.resolve(window.FirstMatePdf);
+    if (!pdfViewerLoad) {
+      pdfViewerLoad = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = PDF_VIEWER_SRC;
+        script.async = true;
+        script.onload = () => (window.FirstMatePdf?.mount ? resolve(window.FirstMatePdf) : reject(new Error('PDF viewer unavailable')));
+        script.onerror = () => { script.remove(); reject(new Error('PDF viewer unavailable')); };
+        document.head.appendChild(script);
+      }).catch((error) => { pdfViewerLoad = null; throw error; });
+    }
+    return pdfViewerLoad;
+  }
+  const reportPdfViewers = new Set();
+  function releaseDetachedReportPdfs(){
+    for (const entry of reportPdfViewers) {
+      if (entry.host.isConnected) continue;
+      reportPdfViewers.delete(entry);
+      try { entry.handle?.destroy?.(); } catch (_) {}
+    }
+  }
+  async function showReportPdf(marker, url, fromDevice){
+    releaseDetachedReportPdfs();
+    const host = document.querySelector(`[data-report-pdf="${marker}"]`);
+    if (!host) return;
+    const notShown = (title, body) => {
+      const note = document.createElement('div');
+      note.className = 'r-report-debug-disabled';
+      note.innerHTML = `<div class="r-report-debug-card"><i class="fas fa-file-pdf"></i><h3>${escapeHtml(title)}</h3>${body ? `<p>${escapeHtml(body)}</p>` : ''}</div>`;
+      (host.closest('.r-report-frame') || host).replaceWith(note);
+    };
+    let source = { url };
+    try {
+      if (fromDevice) {
+        const response = await fetch(url, { credentials: 'include' });
+        if (!response.ok) throw new Error('not on this device');
+        source = { data: new Uint8Array(await response.arrayBuffer()) };
+      }
+    } catch (_) {
+      if (host.isConnected) notShown((globalThis.PlatformLanguage?.text("measurements","offline_report_not_saved_title","Not saved on this device") ?? "Not saved on this device"), (globalThis.PlatformLanguage?.text("measurements","offline_report_not_saved_body","This report was not saved on this device. Connect to the internet to open it.") ?? "This report was not saved on this device. Connect to the internet to open it."));
+      return;
+    }
+    let lib = null;
+    try { lib = await loadPdfViewer(); } catch (_) { lib = null; }
+    if (!host.isConnected) return;
+    if (!lib) {
+      // Never the frame here: that is the download this replaces.
+      notShown((globalThis.PlatformLanguage?.text("measurements","m_7e9fab72578933","This media could not load.") ?? "This media could not load."));
+      return;
+    }
+    const fileName = (() => { try { return decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || 'report.pdf'); } catch (_) { return 'report.pdf'; } })();
+    try {
+      const handle = lib.mount(host, { ...source, fileName, title: fileName, zoom: 'fit-width', thumbnails: false });
+      reportPdfViewers.add({ host, handle });
+    } catch (error) {
+      console.warn('Report PDF viewer failed', error);
+    }
+  }
+
   async function showReportFileFromDevice(marker, url){
     const frame = document.querySelector(`iframe[data-report-from-device="${marker}"]`);
     if (!frame) return;
@@ -1678,6 +1750,16 @@ window.PlatformCommerce.onReady(function(){
             ${String(url ? `<a href="${safeUrl}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i>${(globalThis.PlatformLanguage?.htmlText("measurements","m_39f4f4e9015b56"," Open PDF") ?? " Open PDF")}</a>` : '')}
           </div>
         </div>`;
+    }
+    if (url && !framesShowPdf()) {
+      const marker = `rp${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      const fromDevice = reportShownFromDevice();
+      setTimeout(() => { showReportPdf(marker, url, fromDevice); }, 0);
+      return `
+      <div class="r-report-frame">
+        <div class="r-report-pdf" data-report-pdf="${marker}" style="flex:1;min-height:0;position:relative;background:#eef0f3"></div>
+      </div>
+    `;
     }
     if (url && reportShownFromDevice()) {
       const marker = `rf${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
