@@ -2216,21 +2216,22 @@
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-wrap .pf-toolbar-action{width:40px;height:40px;padding:0;justify-content:center;border-radius:12px;font-size:14px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-wrap .pf-toolbar-action span{display:none}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-create-post{min-height:40px;border-radius:12px;flex:0 0 auto}
-        /* Phones: a "Write a post" row at the top of List and Tiles opens the composer (the Posts view is not offered). */
-        .pf-wrap[data-pf-page="feed"] .pf-mobile-post{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0 0 14px;padding:7px 8px 7px 7px;box-sizing:border-box;border:1px solid #e4e7ec;border-radius:14px;background:#fff;color:#667085;font:inherit;font-size:15px;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.04);-webkit-tap-highlight-color:transparent}
+        /* Phones: a thin "Write a post" field fills the toolbar left of the view and shown buttons (the Posts view is not offered). */
+        .pf-wrap[data-pf-page="feed"] .pf-mobile-post{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;height:40px;margin:0 auto 0 0;padding:0 12px 0 5px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#667085;font:inherit;font-size:14px;text-align:left;cursor:text;-webkit-tap-highlight-color:transparent}
         .pf-wrap[data-pf-page="feed"] .pf-mobile-post:active{background:#f9fafb}
-        .pf-wrap[data-pf-page="feed"] .pf-mobile-post .pf-post-avatar{width:36px;height:36px;flex:0 0 36px;font-size:14px}
-        .pf-wrap[data-pf-page="feed"] .pf-mobile-post>span:not(.pf-post-avatar){flex:1;min-width:0}
-        .pf-wrap[data-pf-page="feed"] .pf-mobile-post>i{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:11px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
-        /* The post composer on a phone is a full-screen sheet. */
-        .pf-wrap[data-pf-page="feed"] .pf-overlay:has(>[data-feed-compose]){padding:0;place-items:stretch;background:#fff;animation:pfFeedSheetUp .24s cubic-bezier(.2,.8,.2,1)}
-        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose]{width:100%;height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;padding:0 14px calc(14px + env(safe-area-inset-bottom,0px));gap:12px;align-content:start;grid-template-rows:auto auto minmax(0,1fr)}
-        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] header{position:sticky;top:0;z-index:2;align-items:center;margin:0 -14px;padding:8px 8px 8px 16px;background:#fff}
-        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] header strong{font-size:17px}
+        .pf-wrap[data-pf-page="feed"] .pf-mobile-post .pf-post-avatar{width:28px;height:28px;flex:0 0 28px;font-size:12px}
+        .pf-wrap[data-pf-page="feed"] .pf-mobile-post>span:not(.pf-post-avatar){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        /* The post composer on a phone opens where the field is and grows downward over a dimmed feed. */
+        .pf-wrap[data-pf-page="feed"] .pf-overlay:has(>[data-feed-compose]){padding:var(--pf-compose-top,0px) 8px 0;place-items:start stretch;align-content:start}
+        .pf-wrap[data-pf-page="feed"] .pf-overlay.pf-compose-enter:has(>[data-feed-compose]){animation:pfFeedComposeDim .2s ease}
+        .pf-wrap[data-pf-page="feed"] .pf-overlay.pf-compose-enter>.pf-dialog[data-feed-compose]{animation:pfFeedComposeDown .26s cubic-bezier(.2,.8,.2,1)}
+        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose]{width:100%;max-height:calc(100dvh - var(--pf-compose-top,0px) - 8px);border:0;border-radius:14px;box-shadow:0 18px 50px rgba(16,24,40,.28);padding:0 12px 12px;gap:10px;align-content:start}
+        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] header{position:sticky;top:0;z-index:2;align-items:center;margin:0 -12px;padding:4px 4px 4px 14px;background:#fff}
+        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] header strong{font-size:16px}
         .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] header button{width:40px;height:40px;border-radius:999px;background:#f2f4f7;font-size:22px;color:#344054}
         .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] .pf-compose-message{display:flex;flex-direction:column;min-height:0}
-        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] [data-feed-compose-editor-mount]{flex:1 1 auto;min-height:30vh}
-        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] [data-feed-compose-editor-mount]>*{min-height:30vh;font-size:16px}
+        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] [data-feed-compose-editor-mount]{flex:1 1 auto;min-height:120px}
+        .pf-wrap[data-pf-page="feed"] .pf-dialog[data-feed-compose] [data-feed-compose-editor-mount]>*{min-height:120px;max-height:40dvh;font-size:16px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu.pf-sheet-enter{animation:pfFeedSheetUp .26s cubic-bezier(.2,.8,.2,1)}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:78vh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;z-index:2147483000;border:0;border-radius:20px 20px 0 0;padding:6px 10px calc(14px + env(safe-area-inset-bottom,0px));background:#fff;box-shadow:0 0 0 100vmax rgba(15,23,42,.34),0 -14px 40px rgba(16,24,40,.22)}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu::before{content:'';display:block;width:38px;height:4px;margin:4px auto 8px;border-radius:2px;background:#d0d5dd}
@@ -2238,7 +2239,7 @@
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-head{padding:4px 6px 8px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-head strong{font-size:17px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-head button{width:40px;height:40px;border-radius:999px}
-        /* Filters on a phone: a plain list (icon, name, a round check on the right), no tinted or bordered rows. */
+        /* What is shown, on a phone: a plain list (icon, name, a round check on the right), no tinted or bordered rows. */
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-options{grid-template-columns:1fr;gap:0;padding:0 2px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-options>button{position:relative;height:52px;grid-template-columns:22px minmax(0,1fr) 24px;gap:14px;font-size:15px;font-weight:600;color:#344054;border:0;border-radius:10px;background:transparent;padding:0 8px}
         .pf-wrap[data-pf-page="feed"][data-density] .pf-shown-options>button+button::before{content:'';position:absolute;top:0;left:44px;right:8px;height:1px;background:#f2f4f7}
@@ -2281,6 +2282,7 @@
       }
       .pf-actor-avatar.pf-actor-system{background:#eef2f6;color:#475467}
       @keyframes pfFeedSheetUp{from{opacity:0;transform:translateY(32px)}}
+      @keyframes pfFeedComposeDown{from{clip-path:inset(0 0 calc(100% - 40px) 0 round 12px)}to{clip-path:inset(0 0 0 0 round 14px)}}@keyframes pfFeedComposeDim{from{background:transparent}}
       @media(prefers-reduced-motion:reduce){.pf-wrap[data-pf-page="feed"][data-density] .pf-shown-menu{animation:none!important}}
     `);
   }
@@ -3566,19 +3568,18 @@
       </div>` : ''}
       <div class="pf-scroll" data-feed-scroll data-feed-view="${escapeHtml(feedScrollViewKey())}">
         ${state.loading && !state.loaded ? `<div class="pf-loading">${(globalThis.PlatformLanguage?.htmlText("photos","m_d9f4b62b1c74a0","Loading your feed...") ?? "Loading your feed...")}</div>` : ''}
-        ${feedMobilePostHtml()}
         ${unassignedGroupHtml()}
         ${!state.loading && state.loaded && !entries.length && !visibleUnassigned().length ? `<div class="pf-empty"><i class="fas fa-filter-circle-xmark"></i><strong>${(globalThis.PlatformLanguage?.htmlText("photos","m_1a6a017a3c3609","Nothing matches what is shown") ?? "Nothing matches what is shown")}</strong><div>${(globalThis.PlatformLanguage?.htmlText("photos","m_e66cd5073679a3","Adjust the Shown menu or search to bring more items into your feed.") ?? "Adjust the Shown menu or search to bring more items into your feed.")}</div></div>` : ''}
         ${dayGroups.map(([key, list]) => `<div class="pf-day"><h2 class="pf-day-title">${escapeHtml(dateLabel(key))}</h2><div class="pf-feed-grid">${state.density==='list' && state.listOrganize==='project' ? feedProjectGroupsHtml(list) : state.density === 'posts' ? list.map(feedPostHtml).join('') : state.density === 'list' ? list.map((entry) => feedListEntryHtml(entry)).join('') : feedTileEntriesHtml(list)}</div></div>`).join('')}
         ${entries.length > state.visible ? '<div class="pf-sentinel" data-feed-sentinel></div>' : state.loaded && !state.loading && !state.documentsLoading && entries.length ? '<div class="pf-feed-end" data-feed-end role="status">You’ve reached the end of the available activity.</div>' : ''}
       </div>`;
   }
-  // A phone has no Posts view (List and Tiles only), so List and Tiles start with a "Write a post" row that opens the
-  // composer full screen.
+  // A phone has no Posts view (List and Tiles only), so the toolbar starts with a thin "Write a post" field, left of the
+  // view and shown buttons (GP-288); the composer opens from it and grows downward.
   function feedMobilePostHtml(){
     if (!feedIsMobile() || state.density === 'posts' || !state.canPost || !state.views.includes('posts') || state.trashMode) return '';
     const me = state.users.find((user) => user.id === APP.userId) || {};
-    return `<button type="button" class="pf-mobile-post" data-feed-compose-open>${avatarHtml({ name:firstText(me.name,'You'), avatar:me.profile_photo_url })}<span>${escapeHtml(feedText('feed_post_prompt','Write a post…'))}</span><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>`;
+    return `<button type="button" class="pf-mobile-post" data-feed-compose-open>${avatarHtml({ name:firstText(me.name,'You'), avatar:me.profile_photo_url })}<span>${escapeHtml(feedText('feed_post_prompt','Write a post…'))}</span></button>`;
   }
   // One card per entry; the responsive grid keeps all mobile tiles in two columns.
   function feedTileEntriesHtml(list = []){
@@ -3794,7 +3795,7 @@
     state.shownMenuEntered = true;
     return `
       <div class="pf-shown-menu${enter ? ' pf-sheet-enter' : ''}" data-feed-shown-menu>
-        <div class="pf-shown-head"><div><strong>Filters</strong></div><button type="button" data-feed-shown-close aria-label="Close"><i class="fas fa-xmark"></i></button></div>
+        <div class="pf-shown-head"><div><strong>${escapeHtml(feedText('feed_shown_title','Shown in the feed'))}</strong><span>${escapeHtml(feedText('feed_shown_hint','Checked items show in your feed; unchecked ones are hidden.'))}</span></div><button type="button" data-feed-shown-close aria-label="Close"><i class="fas fa-xmark"></i></button></div>
         ${state.density==='list'&&feedIsMobile()?`<div class="pf-shown-sort"><div class="pf-list-segment" role="group" aria-label="Sort feed by"><button type="button" data-feed-list-organize="time" aria-pressed="${state.listOrganize==='time'}" class="${state.listOrganize==='time'?'active':''}"><i class="fas fa-clock" aria-hidden="true"></i>Time</button><button type="button" data-feed-list-organize="project" aria-pressed="${state.listOrganize==='project'}" class="${state.listOrganize==='project'?'active':''}"><i class="fas fa-folder" aria-hidden="true"></i>Project</button></div></div>`:''}
         <div class="pf-shown-options pf-activity-options">${ACTIVITY_FILTERS.map(item=>`<button type="button" class="${state.visibleActivity.has(item.id)?'active':''}" data-feed-filter-group="activity" data-feed-filter-id="${escapeHtml(item.id)}" aria-pressed="${state.visibleActivity.has(item.id)}"><span class="pf-shown-check"><i class="fas fa-check"></i></span><i class="fas ${escapeHtml(item.icon)}"></i><span>${escapeHtml(feedFilterLabel(item,'activity'))}</span></button>`).join('')}</div>
         ${feedAudienceHtml()}
@@ -3828,12 +3829,16 @@
     return '<div data-feed-format-mount></div>';
   }
   function feedComposerHtml(){
-    if(!state.composerOpen)return '';
+    if(!state.composerOpen){state.composerEntered=false;return '';}
     const previews=state.composerFiles.map((file,index)=>file.type.startsWith('image/')
       ? `<div class="pf-image-preview"><button type="button" data-feed-compose-preview="${index}" aria-label="Preview ${escapeHtml(file.name)}"><img src="${escapeHtml(state.composerPreviewUrls.get(file) || '')}" alt="${escapeHtml(file.name)}"></button><button type="button" data-feed-compose-remove="${index}" aria-label="Remove ${escapeHtml(file.name)}">×</button></div>`
       : `<div class="pf-file-preview"><i class="fas fa-paperclip"></i><span>${escapeHtml(file.name)}</span><button type="button" data-feed-compose-remove="${index}" aria-label="Remove ${escapeHtml(file.name)}">×</button></div>`).join('');
     const enlarged=state.composerFiles[state.composerPreviewIndex];
-    return `<div class="pf-overlay"><form class="pf-dialog" data-feed-compose role="dialog" aria-modal="true" aria-label="Create a post">
+    // On a phone it grows down from the "Write a post" field when it opens, not again on each re-render while open.
+    const top=feedIsMobile()&&Number.isFinite(state.composerTop)?` style="--pf-compose-top:${state.composerTop}px"`:'';
+    const enter=!state.composerEntered;
+    state.composerEntered=true;
+    return `<div class="pf-overlay${enter?' pf-compose-enter':''}"${top}><form class="pf-dialog" data-feed-compose role="dialog" aria-modal="true" aria-label="Create a post">
       <header><strong>Create a post</strong><button type="button" data-feed-compose-close aria-label="Close">×</button></header>
       <div class="pf-compose-author">${avatarHtml({name:firstText(state.users.find(user=>user.id===APP.userId)?.name,'You'),avatar:state.users.find(user=>user.id===APP.userId)?.profile_photo_url})}<div class="pf-compose-author-copy"><strong>${escapeHtml(firstText(state.users.find(user=>user.id===APP.userId)?.name,'You'))}</strong><label class="pf-compose-audience">Post to <span class="pf-compose-audience-picker"><span>${escapeHtml(state.composerDepartment ? `${state.departments.find(department=>department.id===state.composerDepartment)?.label || 'Department'} department` : 'everyone in the company')}</span><i class="fas fa-chevron-down" aria-hidden="true"></i><select data-feed-compose-scope aria-label="Post audience"><option value="" ${!state.composerDepartment?'selected':''}>everyone in the company</option>${state.postDepartments.map(department=>`<option value="${escapeHtml(department.id)}" ${state.composerDepartment===department.id?'selected':''}>${escapeHtml(department.label)} department</option>`).join('')}</select></span></label></div></div>
       <div class="pf-compose-message">${feedPostFormatBarHtml()}<div data-feed-compose-editor-mount></div><div class="pf-post-compose-bottom"><div class="pf-post-compose-tools">${feedComposerToolsHtml('feed-compose')}</div><button type="submit" class="pf-action primary" ${state.composerBusy?'disabled':''}>${state.composerBusy?'Posting…':'Post'}</button></div><div class="pf-mention-menu" data-feed-compose-mention-menu hidden></div></div><div data-feed-compose-dictation-mount></div><div data-feed-compose-audio-mount></div>
@@ -4467,6 +4472,7 @@
           <div class="pf-title"><i class="fas ${String(escapeHtml(state.icon || 'fa-layer-group'))}"></i><div><strong>${String(escapeHtml(state.title || (globalThis.PlatformLanguage?.text("photos","m_3eea4dfd8e947d","Feed") ?? "Feed")))}</strong><span>${String(escapeHtml(state.subtitle || `${visibleCount} item${visibleCount === 1 ? '' : 's'} shown`))}</span></div></div>
           <div class="pf-tools">
             ${state.density==='posts'&&state.canPost?'<button type="button" class="pf-action primary pf-create-post" data-feed-compose-open><i class="fas fa-pen-to-square"></i> Post</button>':''}
+            ${feedMobilePostHtml()}
             ${state.density==='list'&&!mobile?`<div class="pf-list-controls"><span>Sort by</span><div class="pf-list-segment" role="group" aria-label="Sort feed by"><button type="button" data-feed-list-organize="time" aria-pressed="${state.listOrganize==='time'}" class="${state.listOrganize==='time'?'active':''}">Time</button><button type="button" data-feed-list-organize="project" aria-pressed="${state.listOrganize==='project'}" class="${state.listOrganize==='project'?'active':''}">Project</button></div></div>`:''}
             <div class="pf-density">
               ${String([
@@ -4478,7 +4484,7 @@
               ].filter(mode=>feedDeviceViews().includes(mode.id)).map((mode)=>mobile&&mode.id==='large'?{...mode,label:'Tiles'}:mode).map((mode) => `<button type="button" class="${state.density === mode.id ? 'active' : ''}" data-density="${mode.id}" aria-label="${mode.label}" aria-pressed="${state.density === mode.id}" data-fm-tooltip="${mode.label}"><i class="fas fa-${mode.icon}"></i></button>`).join(''))}
             </div>
             <div class="pf-shown-wrap">
-              <button type="button" class="pf-toolbar-action${String(state.shownMenuOpen || feedFiltersNarrowed() ? ' active' : '')}" data-feed-shown aria-label="Filter" aria-expanded="${String(state.shownMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><span>Filter</span></button>
+              <button type="button" class="pf-toolbar-action${String(state.shownMenuOpen || feedFiltersNarrowed() ? ' active' : '')}" data-feed-shown aria-label="${escapeHtml(feedText('feed_shown_title','Shown in the feed'))}" aria-expanded="${String(state.shownMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><span>${escapeHtml(feedText('feed_shown_button','Shown'))}</span></button>
               ${String(shownMenuHtml())}
             </div>
             ${String(state.uploadLabel ? `<button type="button" class="pf-upload" data-photo-feed-upload aria-label="Upload photos"><i class="fas fa-arrow-up-from-bracket"></i> ${escapeHtml(state.uploadLabel)}</button>` : '')}
@@ -4803,7 +4809,7 @@
         openFeedViewerAt(index);
       });
     });
-    rootEl.querySelector('.pf-mobile-post')?.addEventListener('click',()=>{state.composerOpen=true;render();state.root?.querySelector('[data-feed-compose-text]')?.focus();});
+    rootEl.querySelector('.pf-mobile-post')?.addEventListener('click',event=>{state.composerTop=Math.max(0,Math.round(event.currentTarget.getBoundingClientRect().top));state.composerOpen=true;render();state.root?.querySelector('[data-feed-compose-text]')?.focus();});
     // Tapping a photo entry anywhere but its own controls opens the photo, not the project.
     rootEl.querySelectorAll('[data-feed-open-photo]').forEach((row) => row.addEventListener('click', (event) => {
       if (state.selectionMode || state.trashMode) return;
