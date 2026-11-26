@@ -11,24 +11,37 @@ import type { FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import { appendAgentMessage, createAgentThread, getAgentsDatabase } from "../agents/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
-import { asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
+import { asObject, cleanText, errorMessage, parseJsonArg, parseJsonValue, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import {
-  describeMeasurementDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, readMeasurementDefaults, saveMeasurementDefaults,
+  describeMeasurementDefaults, describeWorkOrderDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, readMeasurementDefaults, saveMeasurementDefaults,
   type MeasurementDefaults, type MeasurementDefaultsRule
 } from "./measurement-defaults.js";
 
 export const MATERIAL_CALCULATIONS_SUBJECT = "material-calculations";
+/** One conversation per list the editor starts on: its opening message and first context differ (GP-296). */
+export const CALCULATIONS_SUBJECTS = { materials: MATERIAL_CALCULATIONS_SUBJECT, labor: "labor-calculations", equipment: "equipment-calculations" } as const;
+type Focus = keyof typeof CALCULATIONS_SUBJECTS;
+const focusOf = (subject: string) => (Object.entries(CALCULATIONS_SUBJECTS).find(([, value]) => value === subject)?.[0] || "") as Focus | "";
 const PERMISSION = "manage_company_settings";
 
-/** The first message of the conversation: these are the defaults, which shingles, and a file can be turned into rules. */
+/** The first message of each conversation: these are the defaults, which shingles, and a file can be turned into rules. */
 export const MATERIAL_CALCULATIONS_OPENING = `These are your default material calculations: what every roof report's materials page and every new work order buys from its measurements, sorted into categories on the left.
 
 Right now the shingles are generic architectural shingles. Which brands do you use: Owens Corning, GAF, CertainTeed, something else? Tell me how you like to order (for example "GAF Timberline NS on roofs under 10/12, and 4 bundles a square above that") and I'll change the lines as we go.
 
 If you already have a material calculation sheet, attach it here (a spreadsheet, PDF or photo) and I'll turn it into rules, asking about anything that isn't clear.`;
+const OPENINGS: Record<Focus, string> = {
+  materials: MATERIAL_CALCULATIONS_OPENING,
+  labor: `This is the labor every new work order lists from its roof report: the work the job includes, each sized from the measurements, with no prices or crews yet (how you pay for it comes later).
+
+Which of these do your crews do, and is anything missing or done by someone else (gutters, decking, skylights)? Tell me and I'll switch the items on or off. If you have a piece-rate sheet you pay from, attach it and I'll match its lines to these, asking about anything that isn't clear.`,
+  equipment: `This is the equipment every new work order lists from its roof report: a dumpster for the tear-off, in the smallest size that holds the debris.
+
+Which container sizes does your hauler offer, and what do you call them (dumpster, roll-off, dump trailer)? Tell me and I'll set them.`
+};
 
 const GUIDE = `A line is a rule: { key, label, group (its category: Shingles, Dry-in, Flashing, Ventilation, Fasteners, Accessories, Low slope, Gutters, or a new one), enabled, terms, fixed, waste, package, product_id, product_type, only_with, alternatives, cases }.
 - terms: measurements added together, each times its factor: [{ measurement: "roof.squares", factor: 1 }, { measurement: "roof.flat_squares", factor: -1 }]. Use only measurement ids from the list, never feet and squares in one line. Squares over a pitch: { measurement: "roof.squares_at_pitch", factor: 1, pitch: { above: 10 } } (over 10/12), { ..., pitch: { up_to: 10 } } (up to 10/12), or both.
@@ -42,8 +55,8 @@ const GUIDE = `A line is a rule: { key, label, group (its category: Shingles, Dr
   Example, "4 bundles a square over 10/12" for just those squares: the shingles line's terms narrowed to { measurement: "roof.squares_at_pitch", factor: 1, pitch: { up_to: 10 } } and a second line with pitch { above: 10 } and package { unit: "bundle", coverage: 0.25 }.
 - Lines are bought in whole packages after waste.`;
 
-export const materialCalculationsInstructions = `## Material calculations
-The organization's default material calculations (Settings > Reports > Default materials and labor; the Ops tab's Materials list and every roof report's materials page) are rules worked out from a roof's measurements. material_calculations_read shows them in plain English with the format; material_calculations_save_line adds or changes one line, material_calculations_remove_line removes one, material_calculations_waste sets the roof waste, and material_calculations_products finds price book products. Describe lines in plain words, never as JSON or ids.`;
+export const materialCalculationsInstructions = `## Default work order calculations
+The organization's default work order (Settings > Reports > Default materials and labor; the Ops tab's lists and every roof report's materials page) is worked out from a roof's measurements: material rules, labor items and the dumpster. material_calculations_read shows all three in plain English with the material format; material_calculations_save_line adds or changes one material line, material_calculations_remove_line removes one, material_calculations_waste sets the roof waste, material_calculations_products finds price book products, calculations_labor_save switches labor items on or off and calculations_equipment_save sets the dumpster. Describe them in plain words, never as JSON or ids.`;
 
 function auth(run: AgentRun): PlatformAuthContext {
   if (!run.ctx) throw forbidden("material_calculations_user", "A signed-in user is required to change material calculations.");
@@ -57,14 +70,16 @@ async function described(orgId: string, settings: MeasurementDefaults) {
   return (rule: MeasurementDefaultsRule) => plain.get(rule.key)!;
 }
 /** Saves the defaults with one change, checked against the revision just read, and tells the editor which line changed. */
-async function change(run: AgentRun, edit: (settings: MeasurementDefaults) => { key: string; change: string }) {
+async function change(run: AgentRun, edit: (settings: MeasurementDefaults) => { key: string; change: string; list?: "labor" | "equipment" }) {
   const ctx = auth(run);
   const current = await readMeasurementDefaults(ctx.orgId);
   const next = structuredClone(current.settings) as MeasurementDefaults;
   const done = edit(next);
   const saved = await saveMeasurementDefaults(ctx.orgId, { settings: next, expected_revision: current.revision });
   run.changeLog.push(done.change);
-  run.renders.push({ type: "material_calculation", key: done.key, revision: saved.revision });
+  run.renders.push({ type: "material_calculation", list: done.list || "materials", key: done.key, revision: saved.revision });
+  if (done.list === "labor") return { ok: true, revision: saved.revision, labor_on: saved.settings.labor.enabled, labor: describeWorkOrderDefaults(saved.settings).labor.items.filter((entry) => entry.enabled).map((entry) => entry.label) };
+  if (done.list === "equipment") return { ok: true, revision: saved.revision, equipment: describeWorkOrderDefaults(saved.settings).equipment };
   const rule = saved.settings.materials.rules.find((entry) => entry.key === done.key);
   return { ok: true, revision: saved.revision, ...(rule ? { line: { key: rule.key, label: rule.label, category: rule.group, plain: (await described(ctx.orgId, saved.settings))(rule).summary } } : {}) };
 }
@@ -93,8 +108,11 @@ export const materialCalculationsTools: AgentTool[] = [
       if (!category) categories.push(category = { category: rule.group, lines: [] });
       category.lines.push({ plain: plain(rule).summary, ...(plain(rule).product ? { product: plain(rule).product } : {}), rule: rule as unknown as JsonObject });
     }
+    const work = describeWorkOrderDefaults(settings);
     return {
       revision, saved_by_organization: stored, materials_on: settings.materials.enabled, roof_waste: settings.materials.waste, categories,
+      labor: { on: work.labor.enabled, items: work.labor.items.map((entry) => ({ item: entry.item, label: entry.label, listed: entry.enabled, plain: entry.summary })) },
+      equipment: { on: settings.equipment.enabled, label: settings.equipment.dumpster.label, sizes_yd: settings.equipment.dumpster.sizes, plain: work.equipment.summary },
       measurements: measurementDefaultsCatalog().measurements, pitch_bands: PITCH_BANDS.map(([id, above, upTo]) => ({ id, over: above, up_to: upTo })),
       format: GUIDE
     };
@@ -132,6 +150,32 @@ export const materialCalculationsTools: AgentTool[] = [
     settings.materials.waste = { ...settings.materials.waste, ...Object.fromEntries(Object.entries(given).filter(([name]) => name in settings.materials.waste)) } as MeasurementDefaults["materials"]["waste"];
     return { key: "", change: "Changed the roof waste." };
   })),
+  tool("calculations_labor_save", "Switch the default work order's labor items on or off (the roofing work from material_calculations_read; each is sized from the measurements), or all labor with on.", {
+    items: { type: "string", description: "JSON array of { item, listed } for the items to change, e.g. [{\"item\":\"roofing.valleys\",\"listed\":false}]." },
+    on: { type: "boolean", description: "Optional: all default labor on or off." }
+  }, [], "write", async (run, args) => change(run, (settings) => {
+    const given = Array.isArray(parseJsonValue(args.items, "items")) ? parseJsonValue(args.items, "items") as { item?: unknown; listed?: unknown }[] : [];
+    const order = describeWorkOrderDefaults(settings).labor.items.map((entry) => entry.item);
+    for (const entry of given) {
+      const item = cleanText(entry.item);
+      if (!order.includes(item)) throw new Error(`${item} is not roofing work: use an item from material_calculations_read.`);
+      const found = settings.labor.items.find((row) => row.item === item);
+      if (found) found.enabled = entry.listed !== false;
+      else settings.labor.items.push({ item, enabled: entry.listed !== false });
+    }
+    settings.labor.items.sort((a, b) => order.indexOf(a.item) - order.indexOf(b.item));
+    if (typeof args.on === "boolean") settings.labor.enabled = args.on;
+    return { key: cleanText(given[0]?.item), list: "labor", change: "Changed the default labor." };
+  })),
+  tool("calculations_equipment_save", "Set the default work order's dumpster: what it is called, the container sizes the hauler offers (cubic yards) and whether it is listed at all.", {
+    equipment: { type: "string", description: "JSON object with any of label (e.g. \"Roll-off\"), sizes (cubic yards, e.g. [10, 20, 30]) and on (boolean)." }
+  }, ["equipment"], "write", async (run, args) => change(run, (settings) => {
+    const given = parseJsonArg(args.equipment, "equipment");
+    if (typeof given.on === "boolean") settings.equipment.enabled = given.on;
+    if (cleanText(given.label)) settings.equipment.dumpster.label = cleanText(given.label);
+    if (Array.isArray(given.sizes)) settings.equipment.dumpster.sizes = [...new Set(given.sizes.map(Number).filter((size) => size > 0))].sort((a, b) => a - b);
+    return { key: "dumpster", list: "equipment", change: "Changed the default equipment." };
+  })),
   tool("material_calculations_products", "Find products in the organization's price book to name on a material line: id, name, item type, unit and cost.", {
     search: { type: "string", description: "Words in the product's name or type, e.g. \"timberline ns\" or \"pipe boot\". Empty lists the first products." },
     limit: { type: "integer", description: "At most 40. Default 20." }
@@ -147,32 +191,35 @@ export const materialCalculationsTools: AgentTool[] = [
   })
 ];
 
-/** The person's private calculations conversation, opened with what the editor is for. */
-export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthContext) {
+/** The person's private calculations conversation for the list the editor starts on, opened with what it is for. */
+export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthContext, focus: Focus = "materials") {
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
   await requireCapability(ctx, "apps.assistant");
+  const subject = CALCULATIONS_SUBJECTS[focus] || MATERIAL_CALCULATIONS_SUBJECT;
   let created = false;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
     const existing = await database
       .prepare("SELECT * FROM agent_threads WHERE agent_id=? AND organization_id=? AND created_by_user_id=? AND subject_id=? ORDER BY created_at LIMIT 1")
-      .get("assistant", ctx.orgId, ctx.userId, MATERIAL_CALCULATIONS_SUBJECT);
+      .get("assistant", ctx.orgId, ctx.userId, subject);
     if (existing) return existing;
     created = true;
-    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: MATERIAL_CALCULATIONS_SUBJECT, title: "Material calculations", created_by_user_id: ctx.userId });
-  }, `material-calculations-thread:${ctx.orgId}:${ctx.userId}`));
-  if (created) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: MATERIAL_CALCULATIONS_OPENING, data: { source: "material_calculations_opening" } });
+    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subject, title: { materials: "Material calculations", labor: "Labor calculations", equipment: "Equipment calculations" }[focus] || "Material calculations", created_by_user_id: ctx.userId });
+  }, `${subject}-thread:${ctx.orgId}:${ctx.userId}`));
+  if (created) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: OPENINGS[focus] || MATERIAL_CALCULATIONS_OPENING, data: { source: "calculations_opening", focus } });
   return thread;
 }
 
 export async function materialCalculationsConversationContext(ctx: PlatformAuthContext | null, subject: string) {
-  if (subject !== MATERIAL_CALCULATIONS_SUBJECT) return "";
+  const focus = focusOf(subject);
+  if (!focus) return "";
   if (!ctx) throw forbidden("material_calculations_user", "Sign in to work on material calculations.");
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
-  return `## Material calculations editor
-You are the right side of the material calculations editor, in the user's private conversation about it. The left side shows the organization's default material calculations by category, each line in plain English; it is the default work order's material order, which every roof report and new work order buys from (different orders per kind of job come later). The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
+  return `## Calculations editor
+You are the right side of the calculations editor, in the user's private conversation about its ${focus === "materials" ? "materials" : focus}. The left side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
 - Conditions ("on roofs under 10/12", "when there are valleys") are cases on the line; "3 bundles a square over 10/12" may also mean counting only the squares over 10/12 (terms with a pitch range). If you cannot tell which, ask.
+- Labor: switch items on or off with calculations_labor_save; how each is sized comes from the roofing work schema and is not changed here, and pay is set elsewhere later. Equipment: calculations_equipment_save.
 - A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.`;
 }
 
@@ -180,6 +227,7 @@ export function registerMaterialCalculationsAssistantApi(app: FastifyInstance) {
   app.post("/organizations/:orgId/calculations/conversation", async (request) => {
     const { orgId } = request.params as { orgId: string };
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true });
-    return { ok: true, thread: await ensureMaterialCalculationsConversation(ctx) };
+    const focus = cleanText(asObject(request.body).focus) as Focus;
+    return { ok: true, thread: await ensureMaterialCalculationsConversation(ctx, focus in CALCULATIONS_SUBJECTS ? focus : "materials") };
   });
 }

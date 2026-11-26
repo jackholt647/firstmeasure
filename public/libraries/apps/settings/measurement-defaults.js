@@ -401,7 +401,7 @@
         return;
       }
       if (target.closest('[data-md-reset]')) { state.settings = clone(state.industry); state.open.clear(); changed(); }
-      if (target.closest('[data-md-calculations]')) openCalculationsEditor({ orgId:orgId(), onClose:() => { if (!destroyed) load(); } });
+      if (target.closest('[data-md-calculations]')) openCalculationsEditor({ orgId:orgId(), lists:['materials', 'labor', 'equipment'], focus:'materials', onClose:() => { if (!destroyed) load(); } });
     });
 
     async function save(){
@@ -432,7 +432,7 @@
   }
 
   // The full-screen calculations editor (materials/calculations-editor.js, GP-296), loaded the first time it is opened.
-  const calculationsEditorUrl = (() => { try { return new URL('../materials/calculations-editor.js?v=20261126-gp296b', document.currentScript?.src || location.href).href; } catch (_) { return ''; } })();
+  const calculationsEditorUrl = (() => { try { return new URL('../materials/calculations-editor.js?v=20261126-gp296c', document.currentScript?.src || location.href).href; } catch (_) { return ''; } })();
   function openCalculationsEditor(options){
     const editor = root.FirstMateCalculationsEditor;
     if (editor) return editor.openAnywhere(options);
