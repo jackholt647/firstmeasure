@@ -309,6 +309,10 @@ test("a roof report's materials page is the organization's measurement defaults 
   assert.deepEqual([untouched!.applies, untouched!.stored, untouched!.lines.length], [false, false, 0]);
 
   await d.saveMeasurementDefaults(REPORT_ORG, { settings: d.industryMeasurementDefaults() });
+  // Its own formula, but the flag is off (the default, and production's): still the report's own page.
+  const unflagged = (await r.reportMaterials(manifest(false), { report }))!;
+  assert.deepEqual([unflagged.applies, unflagged.stored, unflagged.lines.length], [false, true, 0], "firstmeasure.report_org_materials is off");
+  await enableExpandedPlatformFixture(REPORT_ORG, { "platform.materials": true, "platform.pricebook": true, "firstmeasure.report_org_materials": true });
   const page = (await r.reportMaterials(manifest(false), { report }))!;
   assert.deepEqual([page.applies, page.stored, page.low_slope], [true, true, true]);
   const line = (key: string) => page.lines.find((entry) => entry.key === key)!;
