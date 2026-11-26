@@ -97,6 +97,7 @@ const entries: Record<string, RouteAccess> = {
   "GET /projects/:id/editor/feedback": any,
   "GET /projects/:id/editor/pdf-state": any,
   "POST /projects/:id/editor/save": any,
+  "POST /projects/:id/report-materials": any,
   "POST /projects/:id/editor/qa-thread-drafts": any,
   "POST /projects/:id/editor/presence": any,
   "GET /projects/:id/google-3d/manifest.json": any,

@@ -403,7 +403,7 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
   };
 }
 
-async function pricebookItems(orgId: string): Promise<PricebookItem[]> {
+export async function pricebookItems(orgId: string): Promise<PricebookItem[]> {
   try {
     return (await readOrganizationPricebook(orgId)).catalog.items.map((raw) => {
       const item = raw as Record<string, unknown>, cost = Number(item.internal_cost ?? item.base_cost);
@@ -413,7 +413,6 @@ async function pricebookItems(orgId: string): Promise<PricebookItem[]> {
   } catch { return []; } // An organization without a price book still gets its lines, by the defaults' own names.
 }
 
-/** The measured amounts every rule, the waste and the work read, from the project's dataset or, with none selected, what the Project tab holds. */
 type Measured = Record<string, unknown>;
 const record = (value: unknown): Measured => (value && typeof value === "object" && !Array.isArray(value) ? value as Measured : {});
 /** Squares at each exact pitch ("6" for 6/12), from the project's totals or else its structures; empty when the report has only bands. */
@@ -433,17 +432,21 @@ export function exactPitchSquares(value: unknown) {
   return total;
 }
 type Measuring = { terms: { measurement: string }[]; cases?: { when: MeasurementDefaultsCondition[]; terms?: { measurement: string }[] }[] };
+/** The measured amounts every rule, its cases and the waste read, from a measurement dataset's value (a project's, or a report's own). */
+export function measuresFromValue(value: unknown, rules: Measuring[]) {
+  const known = definitions();
+  const read = (entry: Measuring) => [...entry.terms.map((t) => t.measurement), ...(entry.cases || []).flatMap((option) => [...(option.terms || []).map((t) => t.measurement), ...option.when.flatMap((condition) => ("measurement" in condition ? [condition.measurement] : []))])];
+  const ids = new Set(["roof.squares", "roof.hip_length", "roof.valley_length", ...PITCH_BANDS.map((band) => band[0]), ...rules.flatMap(read)]);
+  const measures = Object.fromEntries([...ids].map((id) => [id, { amount: measurementAmounts(value, id).total, label: known.get(id)?.label || id, unit: known.get(id)?.unit || "" }]));
+  return { measures, pitches: exactPitchSquares(value) };
+}
 /** The measured amounts every rule, its cases, the waste and the work read, from the project's dataset or, with none selected, what the Project tab holds. */
 async function projectMeasures(orgId: string, projectId: string, rules: Measuring[], legacy: unknown) {
   const { effectiveProjectMeasurements } = await import("../platform/publication/firstmeasure-datasets.js");
   const measured = await effectiveProjectMeasurements(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId);
   const value: unknown = measured.status === "ready" ? measured.value : { measurements: legacyMeasurements(legacy) };
   const source = measured.status === "ready" ? "dataset" : Object.keys(legacyMeasurements(legacy)).length ? "project" : "none";
-  const known = definitions();
-  const read = (entry: Measuring) => [...entry.terms.map((t) => t.measurement), ...(entry.cases || []).flatMap((option) => [...(option.terms || []).map((t) => t.measurement), ...option.when.flatMap((condition) => ("measurement" in condition ? [condition.measurement] : []))])];
-  const ids = new Set(["roof.squares", "roof.hip_length", "roof.valley_length", ...PITCH_BANDS.map((band) => band[0]), ...rules.flatMap(read)]);
-  const measures = Object.fromEntries([...ids].map((id) => [id, { amount: measurementAmounts(value, id).total, label: known.get(id)?.label || id, unit: known.get(id)?.unit || "" }]));
-  return { value, source, measures, pitches: exactPitchSquares(value) };
+  return { value, source, ...measuresFromValue(value, rules) };
 }
 
 /**
