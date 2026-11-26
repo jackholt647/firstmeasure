@@ -29,7 +29,7 @@ async function pageFor(browser, device) {
 }
 
 /** The Docs tab with the document engine, the files and the folder routes stubbed in memory. */
-async function mountDocsTab(page, { flag = true } = {}) {
+async function mountDocsTab(page, { flag = true, newProject = false } = {}) {
   await page.evaluate((flagOn) => {
     const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     window.__APP = { userOrgId: 'org', userId: 'sam' };
@@ -75,9 +75,14 @@ async function mountDocsTab(page, { flag = true } = {}) {
   }, flag);
   await page.addScriptTag({ url: '/libraries/apps/photos/feed.js' });
   await page.addScriptTag({ url: '/libraries/apps/docs/project.js' });
-  await page.evaluate(() => window.Portal.ProjectDocsTab.mount({ panelRoot: document.querySelector('#tab'), active: true, host: { getProject: () => ({ id: 'p1', name: '6440 El Cajon Blvd' }), projectOrgId: () => 'org' } }));
+  // A new project has no id until something needs one (ensureProject, as the project window does).
+  await page.evaluate((isNew) => {
+    window.projectRecord = isNew ? { name: 'New Project' } : { id: 'p1', name: '6440 El Cajon Blvd' };
+    const host = { getProject: () => window.projectRecord, projectOrgId: () => 'org', ensureProject: async () => { window.projectRecord = { id: 'p1', name: 'New Project' }; } };
+    window.Portal.ProjectDocsTab.mount({ panelRoot: document.querySelector('#tab'), active: true, host });
+  }, newProject);
   await page.waitForSelector('[data-gallery-toolbar-action="new_document"]');
-  await page.waitForFunction(() => document.querySelectorAll('.fm-docs-gallery [data-photo-feed-id]').length > 0);
+  if (!newProject) await page.waitForFunction(() => document.querySelectorAll('.fm-docs-gallery [data-photo-feed-id]').length > 0);
 }
 
 const shown = (page) => page.evaluate(() => ({
@@ -134,6 +139,21 @@ test('on a phone: folders above the documents, open one, Back, Folder in the New
     view = await shown(page);
     assert.deepEqual(view.folders, ['Permits']);
     assert.ok(!view.tiles.includes('engine:d2') && !view.tiles.includes('up_new'), 'what is in the folder stays in it');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('a new project (no id until New is pressed) still gets Folder in the New sheet the first time (GP-291)', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await pageFor(browser, PHONE);
+    await mountDocsTab(page, { newProject: true });
+    assert.deepEqual(await page.evaluate(() => window.store.calls), [], 'no folders to read before the project is saved');
+    await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
+    await page.waitForFunction(() => window.created.length === 1);
+    assert.equal(await page.evaluate(() => window.projectRecord.id), 'p1', 'New saved the project');
+    assert.equal(await page.evaluate(() => typeof window.created[0].opts.onCreateFolder), 'function', 'the sheet offers Folder');
+    await page.waitForFunction(() => document.querySelector('.fm-doc-folder strong')?.textContent === 'Permits');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
