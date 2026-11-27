@@ -748,7 +748,9 @@
     tooltip.className = 'fma-tooltip';
     tooltip.hidden = true;
     document.body.appendChild(tooltip);
-    const q = (name) => drawer.querySelector(`[data-fma="${name}"]`);
+    // The composer may be drawn in the host's place (surface.composerHost): its parts are found there too.
+    const composerElement = drawer.querySelector('[data-fma="composer"]');
+    const q = (name) => drawer.querySelector(`[data-fma="${name}"]`) || composerElement.querySelector(`[data-fma="${name}"]`);
     els = {
       drawer, tooltip, voice:q('voice'), voiceIndicator:q('voiceIndicator'), voiceLog:q('voiceLog'), voicePlay:q('voicePlay'), voiceEnd:q('voiceEnd'), voiceStatus:q('voiceStatus'), voiceAudio:q('voiceAudio'), voiceMute:q('voiceMute'), mic:q('mic'),
       sidebar: q('sidebar'),
