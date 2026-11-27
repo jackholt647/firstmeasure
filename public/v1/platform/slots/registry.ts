@@ -7,7 +7,7 @@ import { slotSource } from "./handlers.js";
  * them. Its items are data in the config library (`slot_defaults/<id>`); a slot never draws without a declaration.
  * Keep this file additive: one entry per slot, in the order apps migrate.
  */
-export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
+export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<SlotDeclaration[]>[
   {
     // My Projects' header, right side: the Map / Stages / Tiles / List view switch and the separate Manage view
     // button with its panel. Migrated 2026-11-27 with today's markup kept exactly (`legacy`); the viewer's own compact

@@ -103,8 +103,8 @@ test("flows and published actions are checked through the caller's lookups", () 
 });
 
 test("styles: every open and locked style has a look, variants refine it, and declarations name real variants", async () => {
-  const { SLOT_STYLES, slotLook } = await import("../platform/slots/styles.ts");
-  const { OPEN_SLOT_STYLE_IDS, LOCKED_SLOT_STYLE_IDS } = await import("../platform/slots/contracts.ts");
+  const { SLOT_STYLES, slotLook } = await import("../platform/slots/styles.js");
+  const { OPEN_SLOT_STYLE_IDS, LOCKED_SLOT_STYLE_IDS } = await import("../platform/slots/contracts.js");
   for (const id of [...OPEN_SLOT_STYLE_IDS, ...LOCKED_SLOT_STYLE_IDS]) {
     const style = SLOT_STYLES[id];
     assert.ok(style?.look.height > 0 && style.look.fills.primary, `${id} has a look`);
@@ -117,7 +117,7 @@ test("styles: every open and locked style has a look, variants refine it, and de
 });
 
 test("the new item kinds: options for filters and selects, a handler for panels and values, no organization status or control", async () => {
-  const { validateSlotDefaults, validateSlotOverlay } = await import("../platform/slots/validate.ts");
+  const { validateSlotDefaults, validateSlotOverlay } = await import("../platform/slots/validate.js");
   const kinds = [
     { id: "f", kind: "filter", label: "Status", action: { type: "handler", id: "projects.set_view" }, options: [{ id: "open", label: "Open" }] },
     { id: "s", kind: "select", label: "Sort", action: { type: "handler", id: "projects.set_view" }, options: [{ id: "name", label: "Name" }] },
@@ -135,7 +135,7 @@ test("the new item kinds: options for filters and selects, a handler for panels 
 });
 
 test("a locked item, and every built-in item of a locked slot, can only be restyled", async () => {
-  const { validateSlotOverlay } = await import("../platform/slots/validate.ts");
+  const { validateSlotOverlay } = await import("../platform/slots/validate.js");
   const locked = validateSlotOverlay("projects.header.end", { changes: { manage_view: { hidden: true, label: "View" } } }, { locked: (id) => id === "manage_view" });
   assert.ok(!locked.ok && locked.problems.some((p) => /slot_item_locked/.test(p) && /hidden/.test(p)));
   assert.equal(validateSlotOverlay("projects.header.end", { changes: { manage_view: { label: "View", icon: "fa-eye", emphasis: "danger" } } }, { locked: () => true }).ok, true);

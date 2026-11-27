@@ -12,11 +12,11 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SLOT_DECLARATIONS } from "../platform/slots/registry.ts";
-import { validateSlotDefaults } from "../platform/slots/validate.ts";
-import { resolveSlot } from "../platform/slots/resolve.ts";
-import { declarationsForClient } from "../platform/slots/registry.ts";
-import type { SlotDefaults } from "../platform/slots/contracts.ts";
+import { SLOT_DECLARATIONS } from "../platform/slots/registry.js";
+import { validateSlotDefaults } from "../platform/slots/validate.js";
+import { resolveSlot } from "../platform/slots/resolve.js";
+import { declarationsForClient } from "../platform/slots/registry.js";
+import type { SlotDefaults } from "../platform/slots/contracts.js";
 
 const v1 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtures = path.join(v1, "tests/fixtures/slots");
@@ -70,7 +70,7 @@ test("the exported snapshot, when it has slot defaults, is valid and keeps every
     const entry = readJson(path.join(snapshot, file));
     const data = (entry.data || entry) as SlotDefaults;
     assert.deepEqual(validateSlotDefaults(data.slot, data.items), [], file);
-    for (const item of data.items) if (SHIPPED[data.slot]?.[item.id]) assert.equal(item.kind, SHIPPED[data.slot][item.id], `${data.slot}/${item.id}`);
+    for (const item of data.items) if (SHIPPED[data.slot]?.[item.id]) assert.equal(item.kind, SHIPPED[data.slot]![item.id], `${data.slot}/${item.id}`);
   }
 });
 
@@ -86,7 +86,7 @@ test("every language key a slot names is in the catalog source", () => {
   };
   walk(SLOT_DECLARATIONS);
   for (const slot of SLOT_DECLARATIONS) walk(fixture(slot.id));
-  const missing = [...keys].filter((key) => { const [namespace, ...rest] = key.split("."); return catalog[namespace]?.[rest.join(".")] === undefined && !/^[a-z-]+\.m_[0-9a-f]{14}$/.test(key); });
+  const missing = [...keys].filter((key) => { const [namespace = "", ...rest] = key.split("."); return catalog[namespace]?.[rest.join(".")] === undefined && !/^[a-z-]+\.m_[0-9a-f]{14}$/.test(key); });
   assert.deepEqual(missing, [], "add them with `npx tsx scripts/slot-language-keys.ts --write`, then npm run localization:build");
 });
 

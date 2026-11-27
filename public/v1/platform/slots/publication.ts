@@ -25,7 +25,12 @@ import { saveSlotOverlay, slotOverlayWithStale, SLOT_DEFAULTS_KIND, SLOT_OVERLAY
  */
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
 const SLOT_ID = /^[a-z0-9_]+(\.[a-z0-9_]+)+$/;
-const slotArgs = z.object({ slotId: z.string().regex(SLOT_ID), device: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/).optional() }).strict();
+const slotArgs = z.object({
+  slotId: z.string().regex(SLOT_ID),
+  device: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/).optional(),
+  /** Values of the slot's declared context fields (`{ "project.labor_line_count": 3 }`); nothing else is read. */
+  context: z.record(z.union([z.string().max(400), z.number(), z.boolean(), z.array(z.string().max(200)).max(50)])).optional()
+}).strict();
 const overlayArgs = z.object({ slotId: z.string().regex(SLOT_ID) }).strict();
 const saveInput = z.object({
   slotId: z.string().regex(SLOT_ID),
@@ -75,7 +80,20 @@ function hasApp(ctx: PublicationContext, app: string) {
   return !entry || (entry.enabled !== false && entry.visible !== false);
 }
 
-export async function publishedSlot(ctx: PublicationContext, slotId: string, device = "desktop") {
+/** The caller's values for the slot's declared context fields, as the nested object `when` reads. */
+function declaredContext(fields: Record<string, unknown> | undefined, values: Record<string, unknown> = {}) {
+  const out: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(values)) {
+    if (!fields?.[field]) continue;
+    const parts = field.split(".");
+    let at = out;
+    for (const part of parts.slice(0, -1)) at = (at[part] ||= {}) as Record<string, unknown>;
+    at[parts.at(-1)!] = value;
+  }
+  return out;
+}
+
+export async function publishedSlot(ctx: PublicationContext, slotId: string, device = "desktop", values: Record<string, unknown> = {}) {
   const slot = slotDeclaration(slotId);
   if (!slot) throw notFound("slot_not_found", `${slotId} is not a declared slot.`);
   const client = declarationsForClient().find((entry) => entry.id === slotId)!;
@@ -86,7 +104,8 @@ export async function publishedSlot(ctx: PublicationContext, slotId: string, dev
     slot: client, defaults, sources: [],
     library: library ? { added: library.added, changes: library.changes } : null,
     overlay: overlay ? { added: overlay.added, changes: overlay.changes } : null,
-    context: personContext(ctx, device, slot.app), device
+    // The person, device, switches and app options come from the session and win over anything the caller sends.
+    context: { ...declaredContext(slot.context_fields, values), ...personContext(ctx, device, slot.app) }, device
   }).items : [];
   return { slot: slotId, style: slot.style, app: slot.app, device, items, unresolved_sources: [...(slot.sources || [])] };
 }
@@ -97,13 +116,13 @@ export function registerSlotsPublication() {
   registered = true;
   registerDataProvider({ id: "slots", version: "1", apps: ["settings"], exports: {
     slot: {
-      description: "The buttons a slot (an app header, a toolbar, a menu, a tab row; ids in the slot registry) shows for the person asking on a device (desktop by default): defaults, the library's and the organization's overlay, conditions on roles, groups, departments and device. Items computed by browser code (sources) are listed in unresolved_sources, not resolved.",
+      description: "The buttons a slot (an app header, a toolbar, a menu, a tab row; ids in the slot registry) shows for the person asking on a device (desktop by default): defaults, the library's and the organization's overlay, conditions on roles, groups, departments and device. Pass the slot's declared context fields in `context` (for example { \"project.labor_line_count\": 3 }); a field not given is unknown and its conditions are false. Items computed by browser code (sources) are listed in unresolved_sources, not resolved.",
       schema: json(slotAnswer), schemaVersion: "1", argsSchema: json(slotArgs),
       access: { scopes: ["organization"], permissions: [] },
       read: async (ctx, ref) => {
         const args = slotArgs.safeParse(ref.args || {});
         if (!args.success) throw badRequest("slot_args_invalid", "Pass { slotId, device? }.");
-        return { value: await publishedSlot(ctx, args.data.slotId, args.data.device) };
+        return { value: await publishedSlot(ctx, args.data.slotId, args.data.device, args.data.context) };
       }
     },
     overlay: {
@@ -127,6 +146,8 @@ export function registerSlotsPublication() {
     execute: async (ctx, _target, value) => {
       if (!ctx.auth) throw forbidden("slot_overlay_person", "A slot is changed by a person.");
       const input = saveInput.parse(value);
-      return saveSlotOverlay({ orgId: ctx.organizationId, slotId: input.slotId, overlay: input.overlay, expectedRevision: input.expected_revision, userId: ctx.auth.userId });
+      const saved = await saveSlotOverlay({ orgId: ctx.organizationId, slotId: input.slotId, overlay: input.overlay, expectedRevision: input.expected_revision, userId: ctx.auth.userId });
+      // Results are plain JSON (an added item's empty fields are dropped).
+      return JSON.parse(JSON.stringify(saved));
     } });
 }
