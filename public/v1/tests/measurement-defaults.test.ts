@@ -550,4 +550,5 @@ test("the starter line buys the shingle maker's coloured starter for a designer 
   // In plain words for the assistant, products by their price book names.
   assert.equal(d.alternativesText(starter, industry.materials.rules, items), "When the architectural shingles show their starter course: GAF StarterMatch or CertainTeed Presidential Starter instead, whichever matches their maker.");
   assert.equal(d.alternativesText(industry.materials.rules.find((rule) => rule.key === "hip_ridge")!, industry.materials.rules, items), "");
+  assert.equal(d.alternativesText(starter, industry.materials.rules, []), "", "no coloured starter in the price book: nothing to say (GP-305)");
 });
