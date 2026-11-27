@@ -85,13 +85,14 @@ const ruleSchema = z.object({
   only_with: z.enum(["gutters"]).optional(),
   /**
    * Another product when another rule's product has an attribute (price book item `attributes`): the starter rule
-   * buys a coloured starter when the shingle it goes with has `reveals_starter`. The first that holds wins.
+   * buys a coloured starter when the shingle it goes with has `reveals_starter`. Only one the price book has holds; of
+   * those, one from the same maker as the product the other rule buys wins, else the first (GP-307).
    */
   alternatives: z.array(z.object({
     when: z.object({ rule: key, attribute: z.string().trim().regex(/^[a-z][a-z0-9_]{0,59}$/), equals: z.union([z.boolean(), z.string().max(120), z.number()]).default(true) }).strict(),
     product_id: z.string().trim().min(1).max(120),
     package: packageSchema.optional()
-  }).strict()).max(4).default([]),
+  }).strict()).max(8).default([]),
   cases: z.array(caseSchema).max(6).optional()
 }).strict();
 const wasteSchema = z.object({
@@ -269,6 +270,15 @@ const shingled = [term("roof.squares"), term("roof.flat_squares", -1)];
 const rule = (key: string, label: string, group: string, terms: Rule["terms"], waste: Rule["waste"], pack: Rule["package"], product_id: string, product_type = ""): Rule => ({ key, enabled: true, label, group, terms, waste, package: pack, product_id, product_type, alternatives: [] });
 /** Gutters run along the eaves, as the report's gutter page measures them; a downspout about every 35 ft (report.js). */
 const eaves = [term("roof.eave_length")];
+/**
+ * The coloured starters a designer shingle needs (its starter course shows, so it is bought in the shingle's colour), one
+ * a maker, by the roofing catalog's ids: CertainTeed Presidential Shake takes Presidential Starter, never black (GP-307).
+ */
+const COLOURED_STARTERS: [string, number][] = [
+  ["lib-starter-gaf-startermatch", 60], ["lib-starter-ct-presidential", 36.67], ["lib-starter-oc-woodstart", 53.3],
+  ["lib-starter-malarkey-windsor", 70], ["lib-starter-pabco-paramount-starter", 73.3]
+];
+const colouredStarter = (): Rule["alternatives"] => COLOURED_STARTERS.map(([product_id, coverage]) => ({ when: { rule: "shingles", attribute: "reveals_starter", equals: true }, product_id, package: { unit: "bundle", coverage } }));
 const gutter = (key: string, label: string, waste: Rule["waste"], pack: Rule["package"]): Rule => ({ ...rule(key, label, "Gutters", eaves, waste, pack, ""), only_with: "gutters" });
 /**
  * Industry defaults for a shingle roof replacement, in a roofer's categories: Shingles, Dry-in, Flashing, Ventilation,
@@ -285,7 +295,8 @@ export function industryMeasurementDefaults(): MeasurementDefaults {
       waste: { base_percent: 10, per_cut_foot_percent: 0.8, steep_percent: 3, min_percent: 8, max_percent: 25 },
       rules: [
         rule("shingles", "Architectural shingles", "Shingles", shingled, "roof", { unit: "bundle", coverage: 1 / 3 }, "lib-shingle-gaf-hdz", "Shingles"),
-        rule("starter", "Starter strip", "Shingles", [term("roof.eave_length"), term("roof.rake_length")], 5, { unit: "bundle", coverage: 120 }, "lib-starter-gaf-prostart", "Starter"),
+        // Black starter, or the coloured starter of the shingle's maker when the shingle's starter course shows (GP-307).
+        { ...rule("starter", "Starter strip", "Shingles", [term("roof.eave_length"), term("roof.rake_length")], 5, { unit: "bundle", coverage: 120 }, "lib-starter-gaf-prostart", "Starter"), alternatives: colouredStarter() },
         rule("hip_ridge", "Hip and ridge cap", "Shingles", [term("roof.hip_length"), term("roof.ridge_length")], 5, { unit: "bundle", coverage: 25 }, "lib-ridge-gaf-seal-a-ridge", "Hip & Ridge"),
         rule("drip_edge", "Drip edge", "Dry-in", [term("roof.eave_length"), term("roof.rake_length")], 5, { unit: "pc", coverage: 10 }, "lib-drip-edge-alum-white"),
         // One 36 in course along the eaves and one down each valley; colder climates double the eave course.
@@ -479,7 +490,7 @@ for (const item of v.items || []) {
 }
 return { outputs: { lines, warnings } };`;
 
-type PricebookItem = { id: string; name: string; type: string; unit: string; cost: number; attributes?: Record<string, unknown> };
+type PricebookItem = { id: string; name: string; type: string; unit: string; cost: number; manufacturer?: string; attributes?: Record<string, unknown> };
 const lower = (value: unknown) => String(value ?? "").trim().toLowerCase();
 /**
  * The price book product a rule names, its cost per unit of the line where its own unit is the package's. Kept to six
@@ -493,20 +504,45 @@ function product(rule: Rule, items: PricebookItem[]) {
   const perPackage = rule.package && lower(found.unit) === lower(rule.package.unit) && found.cost > 0 ? found.cost / rule.package.coverage : null;
   return { id: found.id, name: found.name, ...(perPackage !== null ? { unit_cost: Math.round(perPackage * 1e6) / 1e6 } : {}) };
 }
+const ATTRIBUTE_WORDS: Record<string, string> = { reveals_starter: "shows its starter course", colored_starter: "is a coloured starter" };
+/**
+ * A rule's alternatives in plain English, with the products named from the price book (GP-307): "When the Architectural
+ * shingles product shows its starter course: GAF StarterMatch or CertainTeed Presidential Starter instead, by the
+ * shingle's maker." Empty for a rule without any.
+ */
+export function alternativesText(rule: Rule, rules: Rule[], items: PricebookItem[]) {
+  const groups = new Map<string, Rule["alternatives"]>();
+  for (const entry of rule.alternatives) { const at = JSON.stringify(entry.when); groups.set(at, [...(groups.get(at) || []), entry]); }
+  return [...groups.values()].map((entries) => {
+    const when = entries[0]!.when, other = rules.find((entry) => entry.key === when.rule)?.label || when.rule;
+    const condition = when.equals === true ? ATTRIBUTE_WORDS[when.attribute] || `has ${when.attribute.replace(/_/g, " ")}` : `has ${when.attribute.replace(/_/g, " ")} ${String(when.equals)}`;
+    const names = entries.map((entry) => items.find((item) => item.id === entry.product_id)?.name).filter((name): name is string => !!name);
+    const buys = names.length ? `${names.join(" or ")} instead${names.length > 1 ? `, by the ${lowerFirst(other)}' maker` : ""}` : "a product not in the price book yet, so the line stays as it is";
+    return `When the ${lowerFirst(other)} product ${condition}: ${buys}.`;
+  }).join(" ");
+}
 /** The artifact's definition for these settings, with each rule's product looked up in the price book now. */
 export function measurementDefaultsCalculus(settings: MeasurementDefaults, items: PricebookItem[]) {
   const missing: string[] = [];
   const enabled = (settings.materials.enabled ? settings.materials.rules : []).filter((entry) => entry.enabled);
   // Each rule's own product first, so an alternative can read the attributes of the product another rule buys.
   const chosen = new Map(enabled.map((entry) => [entry.key, product(entry, items)]));
-  const attributes = (ruleKey: string) => items.find((item) => item.id === chosen.get(ruleKey)?.id)?.attributes || {};
+  const bought = (ruleKey: string) => items.find((item) => item.id === chosen.get(ruleKey)?.id);
+  const attributes = (ruleKey: string) => bought(ruleKey)?.attributes || {};
+  // The alternatives that hold, the one from the same maker as the other rule's product first: a CertainTeed shingle
+  // gets CertainTeed's coloured starter even when the price book also has GAF's (GP-307).
+  const alternativeFor = (rule: Rule) => {
+    const held = rule.alternatives.filter((entry) => String(attributes(entry.when.rule)[entry.when.attribute] ?? false) === String(entry.when.equals) && items.some((item) => item.id === entry.product_id));
+    const maker = (id: string | undefined) => lower(items.find((item) => item.id === id)?.manufacturer);
+    return held.find((entry) => !!maker(entry.product_id) && maker(entry.product_id) === maker(bought(entry.when.rule)?.id)) || held[0];
+  };
   const resolve = (entry: Rule) => {
     const found = product(entry, items);
     if (!found && (entry.product_id || entry.product_type)) missing.push(entry.label);
     return { label: entry.label, terms: entry.terms, ...(entry.fixed ? { fixed: entry.fixed } : {}), waste: entry.waste, unit: ruleLineUnit(entry), ...(entry.package ? { package: entry.package } : {}), ...(found ? { product: found } : {}) };
   };
   const rules = enabled.map((rawEntry) => {
-    const alternative = rawEntry.alternatives.find((entry) => String(attributes(entry.when.rule)[entry.when.attribute] ?? false) === String(entry.when.equals) && items.some((item) => item.id === entry.product_id));
+    const alternative = alternativeFor(rawEntry);
     const entry = alternative ? { ...rawEntry, product_id: alternative.product_id, product_type: "", ...(alternative.package ? { package: alternative.package } : {}) } : rawEntry;
     const found = alternative ? product(entry, items) : chosen.get(entry.key) ?? null;
     if (!found && (entry.product_id || entry.product_type)) missing.push(entry.label);
@@ -560,10 +596,14 @@ export async function evaluateEquipmentFormulas(settings: MeasurementDefaults, v
 
 export async function pricebookItems(orgId: string): Promise<PricebookItem[]> {
   try {
+    // A product the roofing catalog marks (a designer shingle, a coloured starter) carries that mark in any price book.
+    const { roofingProductAttributes } = await import("../pricebook/setups/roofing.js");
+    const known = roofingProductAttributes();
     return (await readOrganizationPricebook(orgId)).catalog.items.map((raw) => {
       const item = raw as Record<string, unknown>, cost = Number(item.internal_cost ?? item.base_cost);
-      const attributes = item.attributes && typeof item.attributes === "object" && !Array.isArray(item.attributes) ? item.attributes as Record<string, unknown> : {};
-      return { id: String(item.id || ""), name: String(item.name || item.id || ""), type: String(item.type || item.category || ""), unit: String(item.unit || ""), cost: Number.isFinite(cost) && cost > 0 ? cost : Number(item.unit_price) || 0, attributes };
+      const own = item.attributes && typeof item.attributes === "object" && !Array.isArray(item.attributes) ? item.attributes as Record<string, unknown> : {};
+      const attributes = { ...known.get(String(item.id || "")), ...own };
+      return { id: String(item.id || ""), name: String(item.name || item.id || ""), type: String(item.type || item.category || ""), unit: String(item.unit || ""), cost: Number.isFinite(cost) && cost > 0 ? cost : Number(item.unit_price) || 0, manufacturer: String(item.manufacturer || ""), attributes };
     });
   } catch { return []; } // An organization without a price book still gets its lines, by the defaults' own names.
 }

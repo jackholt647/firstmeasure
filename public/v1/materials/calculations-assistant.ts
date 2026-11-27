@@ -17,7 +17,7 @@ import { forbidden } from "../platform/errors.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { listWorkItems } from "../platform/publication/work-items.js";
 import {
-  describeMeasurementDefaults, describeWorkOrderDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, readMeasurementDefaults, saveMeasurementDefaults,
+  alternativesText, describeMeasurementDefaults, describeWorkOrderDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, pricebookItems, readMeasurementDefaults, saveMeasurementDefaults,
   type MeasurementDefaults, type MeasurementDefaultsRule
 } from "./measurement-defaults.js";
 import { calculationsLaunchContext, ensureLaunchedCalculationsConversation, isCalculationsSubject, parseCalculationsLaunch } from "./scope-variants-assistant.js";
@@ -59,6 +59,7 @@ const GUIDE = `A line is a rule: { key, label, group (its category: Shingles, Dr
 - package: how it is bought: { unit: "bundle", coverage: 0.3333 } is 3 bundles a square; { unit: "roll", coverage: 10 } is a roll per 10 squares; coverage is in the line's unit (squares or feet; each for a count). Omit to buy the line's own unit.
 - product_id: a price book product id from material_calculations_products; product_type: its item type, used when the id is missing. The label names the line when there is no product.
 - only_with: "gutters" buys the line only when the report measured gutters.
+- alternatives: another product when the product another line buys has an attribute; only one in the price book counts, and of those the one by the same maker as that other line's product wins. The starter line buys black starter, or the shingle maker's coloured starter when the shingles line's product shows its starter course (designer shingles such as CertainTeed Presidential Shake, GAF Grand Sequoia, Owens Corning Woodcrest need a starter in their colour): alternatives: [{ when: { rule: "shingles", attribute: "reveals_starter", equals: true }, product_id: "<the coloured starter's id>", package: { unit: "bundle", coverage: 36.67 } }], up to 8. Keep them when changing the starter's or the shingles' product; to always buy one starter, save alternatives: [].
 - cases: up to 6 cases, the first whose every condition holds replaces the line's parts it names (label, terms, fixed, waste, package, product_id, product_type) or leaves the line out with skip: true. Conditions: { pitch: "main" | "steepest", op: "<" | "<=" | ">" | ">=" | "=", value: 10 } (x/12; the main pitch has the most squares) or { measurement: "roof.valley_length", op: ">", value: 0 }.
   Example, "GAF Timberline NS on roofs under 10/12": on the shingles line, cases: [{ when: [{ pitch: "main", op: "<", value: 10 }], product_id: "<the NS product id>", label: "GAF Timberline NS" }].
   Example, "4 bundles a square over 10/12" for just those squares: the shingles line's terms narrowed to { measurement: "roof.squares_at_pitch", factor: 1, pitch: { up_to: 10 } } and a second line with pitch { above: 10 } and package { unit: "bundle", coverage: 0.25 }.
@@ -79,7 +80,12 @@ function auth(run: AgentRun): PlatformAuthContext {
 const issues = (error: unknown) => error instanceof ZodError ? error.issues.map((issue) => `${issue.path.join(".") || "line"}: ${issue.message}`) : [errorMessage(error)];
 
 async function described(orgId: string, settings: MeasurementDefaults) {
-  const plain = new Map((await describeMeasurementDefaults(orgId, settings)).map((entry) => [entry.key, entry]));
+  const items = await pricebookItems(orgId), rules = settings.materials.rules;
+  // With the products it buys instead (a coloured starter for a designer shingle, GP-307) after the line's own summary.
+  const plain = new Map((await describeMeasurementDefaults(orgId, settings)).map((entry, at) => {
+    const instead = alternativesText(rules[at]!, rules, items);
+    return [entry.key, instead ? { ...entry, summary: `${entry.summary} ${instead}` } : entry];
+  }));
   return (rule: MeasurementDefaultsRule) => plain.get(rule.key)!;
 }
 /** Saves the defaults with one change, checked against the revision just read, and tells the editor which line changed. */
