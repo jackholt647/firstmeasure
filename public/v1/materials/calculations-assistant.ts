@@ -29,26 +29,22 @@ type Focus = keyof typeof CALCULATIONS_SUBJECTS;
 const focusOf = (subject: string) => (Object.entries(CALCULATIONS_SUBJECTS).find(([, value]) => value === subject)?.[0] || "") as Focus | "";
 const PERMISSION = "manage_company_settings";
 
-/** A conversation's first lines (GP-304): what the list is, how to talk to the assistant, and a first question with
- * suggested replies (`suggested_replies`, drawn under the last message; a tap sends it as the person's own message). The
- * editor plays them in one by one until the person writes. */
+/** A conversation's first lines (GP-304, two since GP-305): what the list is and how to talk to the assistant, then a
+ * first question with suggested replies (`suggested_replies`, drawn just above the composer under the last message; a tap
+ * sends it as the person's own message). The editor plays them in one by one until the person writes. */
 type OpeningLine = { content: string; suggested_replies?: string[]; upload?: JsonObject };
-const HOW_TO_TALK = "Talk to me like a coworker: tell me how you work and I'll change the lists as we go. Click any line to see its math.";
 const OPENINGS: Record<Focus, OpeningLine[]> = {
   materials: [
-    { content: "Hi! These are the materials every roof report and new work order buys from its measurements." },
-    { content: HOW_TO_TALK },
-    { content: "First question: which shingles do you use? Tap an answer or type your own.", suggested_replies: ["GAF Timberline HDZ", "Owens Corning Duration", "CertainTeed Landmark"], upload: { label: "Attach my material sheet", accept: ".pdf,.csv,.xls,.xlsx,image/*", message: "Here is my material calculation sheet. Turn it into lines, and ask me about anything unclear." } }
+    { content: "Hi! These are the materials every new work order buys, sized from its roof report. Tell me how you work and I'll update them." },
+    { content: "First up: which shingles do you use?", suggested_replies: ["GAF Timberline HDZ", "Owens Corning Duration", "CertainTeed Landmark"], upload: { label: "Attach my material sheet", accept: ".pdf,.csv,.xls,.xlsx,image/*", message: "Here is my material calculation sheet. Turn it into lines, and ask me about anything unclear." } }
   ],
   labor: [
-    { content: "Hi! This is the labor every new work order lists from its roof report, sized from the measurements." },
-    { content: HOW_TO_TALK },
-    { content: "First question: does your crew do all the work listed here? Tap an answer or type your own.", suggested_replies: ["Yes, all of it", "We don't do gutters", "Steep roofs take us longer"] }
+    { content: "Hi! This is the labor on every new work order, sized from its roof report. Tell me how your crew works and I'll update it." },
+    { content: "First up: does your crew do all of this work?", suggested_replies: ["Yes, all of it", "We don't do gutters", "Steep roofs take us longer"] }
   ],
   equipment: [
-    { content: "Hi! This is the equipment every new work order lists, starting with a dumpster sized for the tear-off." },
-    { content: HOW_TO_TALK },
-    { content: "First question: which container sizes does your hauler offer? Tap an answer or type your own.", suggested_replies: ["15, 20 and 30 yard roll-offs", "We use a dump trailer", "Add roof jacks on steep roofs"] }
+    { content: "Hi! This is the equipment on every new work order, starting with a dumpster sized for the tear-off. Tell me what you use." },
+    { content: "First up: which container sizes does your hauler offer?", suggested_replies: ["15, 20 and 30 yard roll-offs", "We use a dump trailer", "Add roof jacks on steep roofs"] }
   ]
 };
 /** The opening of a launched conversation without its own (scope-variants-assistant.ts): the materials' first line. */

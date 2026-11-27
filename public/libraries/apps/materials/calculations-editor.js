@@ -10,10 +10,10 @@
  * one save; while a turn runs this reads the calculations again, and every line that changed is scrolled into a
  * comfortable view and typed out. The server writes the plain English; this file only shows it.
  *
- * Layout (GP-304): titled "Ops configuration" whichever list it starts on. The lists and the conversation are two
- * halves told apart by room, not lines; the assistant shows only this conversation (no conversations list) and its
- * composer sits centred under both halves. Categories slide open and closed; the opening plays in (typing, then each
- * line pops in with a soft sound) and ends on a question with suggested replies.
+ * Layout (GP-304, GP-305): titled "Ops configuration" whichever list it starts on. The conversation (left) and the lists
+ * (right, full height) are two halves told apart by room, not lines; the assistant shows only this conversation (no
+ * conversations list) with its composer under it. Categories slide open and closed; the opening plays in (typing, then
+ * each line pops in with a soft sound) and ends on a question whose suggested replies sit just above the composer.
  *
  *   FirstMateCalculationsEditor.open({ orgId, lists, focus })   opens it over the whole page
  *     lists: which of 'materials', 'labor', 'equipment' are shown side by side (any combination; the header switches
@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp305';
+  const VERSION = '20261127-gp305b';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -82,9 +82,10 @@
       .mce-tab{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
       .mce-tab:hover{background:rgba(15,23,42,.05)}
       .mce-tab[aria-selected="true"]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
-      /* The assistant on the left, the lists on the right (GP-305). */
-      .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(360px,32%) minmax(0,1fr);column-gap:32px}
-      .mce-artifact{min-height:0;overflow:auto;padding:20px 40px 48px 12px;scroll-behavior:auto}
+      /* The assistant on the left with its composer under it, the lists on the right at full height (GP-305). */
+      .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(360px,32%) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:32px}
+      .mce-agent{grid-column:1;grid-row:1}
+      .mce-artifact{grid-column:2;grid-row:1 / span 2;min-height:0;overflow:auto;padding:20px 40px 48px 12px;scroll-behavior:auto}
       .mce-state{padding:60px 20px;text-align:center;color:#667085}
       .mce-cols{columns:340px 3;column-gap:24px}
       .mce-cat{break-inside:avoid;margin:0 0 20px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
@@ -142,13 +143,15 @@
       .mce-agent{min-height:0;display:flex;flex-direction:column;background:#fff;padding:6px 0 0 32px}
       .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
       .mce-agent-off{padding:24px;color:#667085}
-      /* The assistant's composer, for the whole editor: centred under both halves, no line above it (GP-304). */
-      .mce-compose{flex:none;display:flex;justify-content:center;padding:10px 32px 22px}
+      /* The assistant's composer, under the conversation, no line above it (GP-304, GP-305). */
+      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:8px 0 22px 32px;min-width:0}
       .mce-compose:empty{display:none}
-      .mce-compose > .fma-composer{width:min(780px,100%)}
+      .mce-compose > .fma-composer{width:100%}
+      /* Suggested replies (and the upload offer) sit at the bottom of the conversation, just above the composer (GP-305). */
+      .mce-agent .fma-msgs > .fma-upload,.mce-agent .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
       @media(prefers-reduced-motion:reduce){.mce-lines,.mce-list.is-leaving{transition:none}.mce-list.is-entering{animation:none}}
       @media(max-width:1300px){.mce-lists[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body{column-gap:0}.mce-artifact{padding:12px 16px 32px}.mce-agent{padding:0 8px}.mce-head{padding:14px 14px 6px 18px}.mce-tabs{padding:4px 14px 0 18px}.mce-compose{padding:8px 12px 14px}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}}
+      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body{column-gap:0}.mce-agent,.mce-artifact,.mce-compose{grid-column:1}.mce-artifact{grid-row:1}.mce-artifact{padding:12px 16px 32px}.mce-agent{padding:0 8px}.mce-head{padding:14px 14px 6px 18px}.mce-tabs{padding:4px 14px 0 18px}.mce-compose{padding:8px 12px 14px}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}}
       @media(min-width:901px){.mce-agent-toggle{display:none}}
     `;
     document.head.appendChild(style);
@@ -193,8 +196,8 @@
         <div class="mce-body">
           <aside class="mce-agent" aria-label="${esc(t('calc_editor_agent', 'Agent'))}"><div class="mce-agent-host" data-mce-agent></div></aside>
           <main class="mce-artifact" data-mce-artifact><div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div></main>
+          <footer class="mce-compose" data-mce-compose></footer>
         </div>
-        <footer class="mce-compose" data-mce-compose></footer>
       </section>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add('is-open'));
@@ -489,7 +492,7 @@
       try {
         state.assistant = root.PlatformAssistant.mountSurface(host, {
           orgId,
-          // Just this conversation (no conversations list), its composer centred under the whole editor, and the opening
+          // Just this conversation (no conversations list), its composer under the conversation (GP-305), and the opening
           // played in: typing, a pop and its suggested replies (GP-304).
           conversations:false,
           composerHost:overlay.querySelector('[data-mce-compose]'),
