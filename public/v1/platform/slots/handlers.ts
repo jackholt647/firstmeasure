@@ -10,12 +10,24 @@ export type SlotCodeDeclaration = { id: string; app: string; description: string
 
 export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "projects.set_view", app: "portal.viewer", description: "Show My Projects in the chosen view (the segmented Map / Stages / Tiles / List); its state is the view shown and the options' order.", bundle: "libraries/apps/projects/viewer.js" },
-  { id: "projects.manage_view", app: "portal.viewer", description: "Open or close My Projects' Manage view panel (columns, order, stage filter, sharing).", bundle: "libraries/apps/projects/viewer.js" }
+  { id: "projects.manage_view", app: "portal.viewer", description: "Open or close My Projects' Manage view panel (columns, order, stage filter, sharing).", bundle: "libraries/apps/projects/viewer.js" },
+  // project.operations.header.end (libraries/apps/materials/project.js): each draws today's button and does what its click did.
+  { id: "materials.new_category", app: "project.materials", description: "Add a resource category column to Operations.", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.work_order", app: "project.materials", description: "The project's work order document: generate, open, download or update it (which one is the item, from materials.work_order_actions).", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.reserve_equipment", app: "project.materials", description: "Reserve the project's equipment.", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.order_materials", app: "project.materials", description: "Order every material list, each from its own supplier.", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.schedule_job", app: "project.materials", description: "Schedule the job: place its work, equipment and deliveries on the calendar; done once everything is placed.", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.closeout", app: "project.materials", description: "Open the project closeout (checks, then finalize every work order to be paid). Replaced by the closeout flow once it exists.", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.settings", app: "project.materials", description: "Open Operations settings (shown when the person may open at least one of its sections).", bundle: "libraries/apps/materials/project.js" }
 ]);
 
-export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([]);
+export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([
+  { id: "materials.icon_toggles", app: "project.materials", description: "Operations' units (measured or order) and Regenerate toggles, drawn and bound by the app.", bundle: "libraries/apps/materials/project.js" }
+]);
 
-export const SLOT_SOURCES: readonly SlotCodeDeclaration[] = Object.freeze([]);
+export const SLOT_SOURCES: readonly SlotCodeDeclaration[] = Object.freeze([
+  { id: "materials.work_order_actions", app: "project.materials", description: "The project work order document's actions as items: Generate, or Open, Download and Update.", bundle: "libraries/apps/materials/project.js" }
+]);
 
 const byId = (list: readonly SlotCodeDeclaration[]) => new Map(list.map((entry) => [entry.id, entry]));
 const handlers = byId(SLOT_HANDLERS), controls = byId(SLOT_CONTROLS), sources = byId(SLOT_SOURCES);

@@ -171,7 +171,7 @@ async function openApp(browser, who, viewport, adjust = ''){
     } };
     if (adjust) new Function('data', adjust)(data);
   }, { who:people[who], data:fixtures(), adjust });
-  for (const script of ['app-runtime/firstmate-embeddable-apps.js', 'app-runtime/app-chrome.js', 'apps/people/people-kit.js', 'apps/people/entity-modal.js', 'payroll-api/payroll-api.js', 'apps/settings/payroll.js', 'apps/payroll/my-pay.js', 'apps/payroll/app.js']) await page.addScriptTag({ url:`https://payroll.test/libraries/${script}` });
+  for (const script of ['app-runtime/firstmate-embeddable-apps.js', 'app-runtime/app-chrome.js', 'app-runtime/app-slots.js', 'apps/people/people-kit.js', 'apps/people/entity-modal.js', 'payroll-api/payroll-api.js', 'apps/settings/payroll.js', 'apps/payroll/my-pay.js', 'apps/payroll/app.js']) await page.addScriptTag({ url:`https://payroll.test/libraries/${script}` });
   await page.evaluate(async (who) => { window.handle = await window.FirstMateEmbeddableApps.mount(document.querySelector('main'), 'portal.payroll', { surface:'portal_tab', orgId:'org', permissions:who.permissions }); }, people[who]);
   return { page, errors };
 }

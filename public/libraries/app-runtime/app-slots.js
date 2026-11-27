@@ -5,7 +5,8 @@
    Who sees an item is App experience (roles, groups, departments, device) through `when`, never a permission. */
 (function(root){
   'use strict';
-  if (root.AppSlots) return;
+  // Loaded again (a page that replaced its document): put the library's stylesheets back, keep everything else.
+  if (root.AppSlots) { root.AppSlots.restyle?.(); return; }
   const doc = root.document;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -970,10 +971,14 @@
     `;
     doc.head.appendChild(style);
   }
+  function restyle(){
+    if (style && !style.isConnected) doc.head.appendChild(style);
+    if (lookStyle && !lookStyle.isConnected) doc.head.appendChild(lookStyle);
+  }
 
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
-  root.AppSlots = { handler, control, source, invalidate, mount, header, items, has, load, receive, ready, text, registered,
+  root.AppSlots = { handler, control, source, invalidate, restyle, mount, header, items, has, load, receive, ready, text, registered,
     chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();

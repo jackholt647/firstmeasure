@@ -35,6 +35,27 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
       label_class: "btn-label",
       keep_hidden_options: true
     }
+  },
+  {
+    // The project window's Operations header, its actions row (point P25 of the shell inventory): Category, the units
+    // and Regenerate toggles (one control), the work order document's actions (a source), Reserve Equipment, Order
+    // Materials, Schedule, Closeout and the gear. Each built-in item's handler draws today's markup, so the header's own
+    // compact rules (fitWorkspaceHeader) stay (`overflow: "none"`). Closeout shows with work order lines; the closeout
+    // flow replaces its handler action once it exists (slots.md, "The closeout button").
+    id: "project.operations.header.end",
+    style: "section_toolbar",
+    side: "end",
+    app: "project.materials",
+    label: { key: "materials.slot_operations_header", fallback: "Operations actions" },
+    context: ["project"],
+    context_fields: {
+      "project.id": { type: "string", label: { key: "materials.slot_ctx_project", fallback: "The project" } },
+      "project.labor_line_count": { type: "number", label: { key: "materials.slot_ctx_labor_lines", fallback: "Work order lines" } }
+    },
+    sources: ["materials.work_order_actions"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "mt-workspace-actions" }
   }
 ]);
 
