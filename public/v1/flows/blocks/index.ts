@@ -8,4 +8,5 @@ import "./records.js";
 import "./actions.js";
 import "./widget.js";
 import "./check.js";
+import "./module.js";
 export { blockKind, blockUnion, describeBlockKinds, listBlockKinds, registerBlockKind, AUDIENCES, type Audience, type AnyBlock, type BlockKind } from "./registry.js";

@@ -10,6 +10,10 @@
 //           invited. Each one ticked says what of the company's work they do, all of it to start with. The team setup
 //           also lists the crews and outside companies, ticked when they can do the type's work.
 //   done    who is set up, after the apply action wrote it (and the new ones were invited); Done finishes the setup.
+// Lifted into flow steps (docs/architecture/flows.md, "Setups are flows"; flows phase 2): played as the widgets
+// `sales-team-people` and `sales-team-done` (`team-people`, `team-done`), each page is a step of its own and its Back
+// and Save move into the setup sheet's footer: the people page's Save is the step's Continue (`commit()`), Done is the
+// setup's last Continue. The older widgets `sales-team-setup` and `team-setup` still draw both pages in one step.
 // Everything it shows is read through the publication layer (sales-team-setup.status, team-setup.status); the writes
 // are published actions run as the person: someone new is added with workforce.users.add and invited with
 // workforce.users.invite.
@@ -18,6 +22,10 @@ const object = (value) => value && typeof value === 'object' && !Array.isArray(v
 const clean = (value) => String(value ?? '').trim();
 const PENDING = 'new-person:';
 const isPending = (id) => String(id || '').startsWith(PENDING);
+/** The page each lifted widget id draws, and whether it is the team setup. */
+const LIFTED = { 'sales-team-people': { page: 'people', team: false }, 'sales-team-done': { page: 'done', team: false }, 'team-people': { page: 'people', team: true }, 'team-done': { page: 'done', team: true } };
+/** The invites the last save sent, for the done step after it (by setup and organization; one setup plays at a time). */
+const sent = new Map();
 const initials = (name) => clean(name).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
 
 const css = `
@@ -125,7 +133,8 @@ function installStyle(){
   const style = document.createElement('style'); style.id = 'gxp-css'; style.textContent = css; document.head.append(style);
 }
 
-export function mount(el, ctx){
+export function mountWidget(id, el, ctx){ return mount(el, ctx, LIFTED[id] || null); }
+export function mount(el, ctx, lifted = null){
   installStyle();
   const { esc } = ctx;
   const L = (key, fallback, values) => { let text = ctx.L(key, fallback); for (const [name, value] of Object.entries(values || {})) text = text.split(`{${name}}`).join(String(value)); return text; };
@@ -134,11 +143,11 @@ export function mount(el, ctx){
   const target = { scope: 'organization', organizationId: orgId };
   // The team setup's department and type, from the play (booking.js staffSetup); the salesperson setup has none.
   const need = object(ctx.selections?.team_need);
-  const team = ctx.step?.widget === 'team-setup' || !!clean(need.department_id);
+  const team = (lifted ? lifted.team : ctx.step?.widget === 'team-setup') || !!clean(need.department_id);
   const setupId = team ? 'team.setup' : 'sales.team.setup';
   const invoke = async (action, input, key) => { const response = await window.PlatformAPI.publication.invoke(orgId, action, target, input, { idempotencyKey: `${setupId}:${key}:${orgId}:${crypto.randomUUID()}` }); return object(response?.value ?? response?.result ?? response); };
   // page: 'people' or 'done'. adding: the new-person form is open. rows: the people ticked. able: the crews and companies ticked.
-  let alive = true, busy = false, page = 'people', status = {}, services = [], people = [], rows = [], teams = [], able = [], adding = false, invited = null;
+  let alive = true, busy = false, page = lifted?.page || 'people', status = {}, services = [], people = [], rows = [], teams = [], able = [], adding = false, invited = null;
   ctx.place?.keep?.(() => ({ page, rows, able, adding, invited }));
 
   const errorLine = '<p class="gxp-error" role="alert" data-gxp-error></p>';
@@ -200,11 +209,11 @@ export function mount(el, ctx){
       ${adding ? newForm() : status.can?.add_people ? `<button type="button" class="gxp-add" data-gxp-new><i class="fas fa-user-plus" aria-hidden="true"></i>${esc(L('gx_sales_add_new', 'Add someone new'))}</button>` : ''}
       ${team && teams.length ? `<div class="gxp-section"><b>${esc(L('gx_team_teams', '{crews} and {subs} that can do these', { crews: term('workforce.resource_group_plural', 'Crews'), subs: term('workforce.organization_connection_plural', 'subcontractors').toLowerCase() }))}</b><div class="gxp-list">${teams.map(teamItem).join('')}</div></div>` : ''}
       ${errorLine}
-      <div class="gxp-actions">
+      ${lifted ? '' : `<div class="gxp-actions">
         ${ctx.canBack?.() === true ? `<button type="button" class="gxp-btn" data-gxp-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>` : ''}
         <span class="gxp-spacer"></span>
         <button type="button" class="gxp-btn primary" data-gxp-save>${esc(team ? L('gx_ui_save', 'Save') : L('gx_sales_save', 'Save salespeople'))}</button>
-      </div>
+      </div>`}
     </div>`;
     el.querySelectorAll('[data-gxp-item]').forEach((node) => {
       const id = node.dataset.gxpItem, person = personOf(id); if (!person) return;
@@ -243,15 +252,17 @@ export function mount(el, ctx){
       adding = false; report(); drawPeople('[data-gxp-new]');
     });
     el.querySelector('[data-gxp-back]')?.addEventListener('click', () => ctx.back?.());
-    el.querySelector('[data-gxp-save]').addEventListener('click', (event) => save(event.currentTarget));
+    el.querySelector('[data-gxp-save]')?.addEventListener('click', (event) => save(event.currentTarget));
     if (focus) el.querySelector(focus)?.focus({ preventScroll: false });
   }
 
+  /** Saves who goes; true when it saved. Lifted, the footer's Save is the step's Continue and waits for it. */
   async function save(button){
-    if (busy) return;
-    if (!rows.length && !able.length) { fail({ message: team ? L('gx_team_none', 'Check at least one person.') : L('gx_sales_none', 'Add at least one salesperson.') }); return; }
-    if (services.length && rows.some((row) => !row.service_ids.length)) { fail({ message: team ? L('gx_team_does_none', 'Pick at least one kind of work {name} does.', { name: rows.find((row) => !row.service_ids.length).name }) : L('gx_sales_sells_none', 'Pick at least one kind of work {name} sells.', { name: rows.find((row) => !row.service_ids.length).name }) }); return; }
-    busy = true; button.disabled = true;
+    if (busy) return false;
+    if (!rows.length && !able.length) { fail({ message: team ? L('gx_team_none', 'Check at least one person.') : L('gx_sales_none', 'Add at least one salesperson.') }); return false; }
+    if (services.length && rows.some((row) => !row.service_ids.length)) { fail({ message: team ? L('gx_team_does_none', 'Pick at least one kind of work {name} does.', { name: rows.find((row) => !row.service_ids.length).name }) : L('gx_sales_sells_none', 'Pick at least one kind of work {name} sells.', { name: rows.find((row) => !row.service_ids.length).name }) }); return false; }
+    busy = true; if (button) button.disabled = true;
+    const shown = el.querySelector('[data-gxp-error]'); if (shown) shown.textContent = '';
     try {
       // Someone new is made a user of the organization first, so the save names them by id.
       const asked = [];
@@ -281,10 +292,12 @@ export function mount(el, ctx){
       // Scheduling and the New appointment dialog read who can go again.
       const windows = new Set([window]); try { if (window.top.location.origin === location.origin) windows.add(window.top); } catch (_) {}
       windows.forEach((win) => win.dispatchEvent(new win.CustomEvent('fm:workforce:updated', { detail: { source: setupId } })));
-      if (!alive) return;
+      sent.set(`${setupId}:${orgId}`, invited);
+      if (!alive || lifted) return true;
       page = 'done'; draw(); ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 });
-    } catch (error) { if (alive) fail(error); }
-    finally { busy = false; if (button.isConnected) button.disabled = false; }
+      return true;
+    } catch (error) { if (alive) fail(error); return false; }
+    finally { busy = false; if (button?.isConnected) button.disabled = false; }
   }
 
   // ── Set up ─────────────────────────────────────────────────────────────
@@ -298,8 +311,9 @@ export function mount(el, ctx){
       ${invited?.failed?.length ? `<p class="gxp-error" role="alert">${esc(L('gx_sales_done_invite_failed', 'These invites didn’t go out: {names}. Send them from People.', { names: invited.failed.join(', ') }))}</p>` : ''}
       <div class="gxp-rows">${rows.map((row) => `<div class="gxp-row" data-gxp-done="${esc(row.user_id)}"><span class="gxp-avatar" aria-hidden="true">${esc(initials(row.name))}</span><div><strong>${esc(row.name)}</strong>${does(row) ? `<small>${esc(does(row))}</small>` : ''}</div></div>`).join('')}${marked.map((entry) => `<div class="gxp-row" data-gxp-done="${esc(entry.key)}"><span class="gxp-team-mark" aria-hidden="true"><i class="fas ${entry.type === 'resource_group' ? 'fa-users' : 'fa-building'}"></i></span><div><strong>${esc(entry.name)}</strong></div></div>`).join('')}</div>
       ${errorLine}
-      <div class="gxp-actions"><button type="button" class="gxp-btn" data-gxp-edit><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button><span class="gxp-spacer"></span><button type="button" class="gxp-btn primary" data-gxp-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
+      ${lifted ? '' : `<div class="gxp-actions"><button type="button" class="gxp-btn" data-gxp-edit><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button><span class="gxp-spacer"></span><button type="button" class="gxp-btn primary" data-gxp-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>`}
     </div>`;
+    if (lifted) return;
     el.querySelector('[data-gxp-edit]').addEventListener('click', () => { page = 'people'; draw(); ctx.syncBack?.(); });
     el.querySelector('[data-gxp-finish]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
@@ -337,8 +351,11 @@ export function mount(el, ctx){
     });
     // Redrawn after a live edit (guided-setup.js ctx.place): the page it was on and the ticks as they were.
     const was = object(ctx.place?.restored);
-    if (['people', 'done'].includes(was.page)) {
-      ({ page, invited } = { page: was.page, invited: was.invited ?? null });
+    // The done step after a save in this session: the invites that save sent.
+    if (lifted?.page === 'done') invited = sent.get(`${setupId}:${orgId}`) ?? null;
+    // A lifted step draws only its own page.
+    if (lifted ? was.page === lifted.page : ['people', 'done'].includes(was.page)) {
+      ({ page, invited } = { page: was.page, invited: was.invited ?? invited ?? null });
       rows = array(was.rows); able = array(was.able); adding = was.adding === true;
       for (const row of rows) if (!personOf(row.user_id)) people.push({ id: row.user_id, name: row.name, email: row.email, status: 'invited' });
     }
@@ -348,9 +365,13 @@ export function mount(el, ctx){
     valid: () => true,
     // Escape closes the new-person form first.
     escape: () => { if (busy) return true; if (adding && page === 'people') { adding = false; drawPeople('[data-gxp-new]'); return true; } return false; },
-    // The phone's back leaves the done page for the people page; from there it is the setup's own Back.
-    backDepth: () => page === 'done' ? 1 : 0,
-    back(){ if (busy) return true; if (page === 'done') { page = 'people'; draw(); return true; } return false; },
+    // The phone's back leaves the done page for the people page; from there it is the setup's own Back. Lifted, each
+    // page is a step and the setup's Back walks them.
+    backDepth: () => !lifted && page === 'done' ? 1 : 0,
+    back(){ if (busy) return true; if (!lifted && page === 'done') { page = 'people'; draw(); return true; } return false; },
+    // Lifted: the footer's primary on the people step is Save (the step's Continue saves first and stays on a failure).
+    nav: () => lifted?.page === 'people' ? { next: team ? { key: 'gx_ui_save', text: 'Save' } : { key: 'gx_sales_save', text: 'Save salespeople' } } : null,
+    commit: () => lifted?.page === 'people' ? save(null) : true,
     destroy(){ alive = false; }
   };
 }

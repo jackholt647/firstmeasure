@@ -28,6 +28,8 @@ export const actionBlock = z.object({ ...envelope, kind: z.literal("action"),
   /** `via: action`: a published action, optionally a pinned version, and what it acts on. */
   action: actionId.optional(), version: z.string().trim().max(20).optional(), target: z.enum(["project", "organization"]).default("project"),
   input: z.record(z.unknown()).default({}),
+  /** `via: action`: the input is this answer (a setup step's save: the answer its `module` block collected under `key`). */
+  input_from: z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
   when: conditions.optional(),
   /** `via: action`: a published action with fixed input that reverses it, run by a rollback. */
   undo: z.object({ action: actionId, version: z.string().trim().max(20).optional(), input: z.record(z.unknown()).default({}) }).strict().optional(),
@@ -62,7 +64,7 @@ registerBlockServer("action", { async onLeave(ctx: LeaveContext) {
   }
   const context = ctx.context();
   if (block.when !== undefined && !evaluateConditions(block.when, context)) return;
-  const input = object(fillAll(block.input, context));
+  const input = block.input_from ? object(object((context as JsonObject).answers)[block.input_from]) : object(fillAll(block.input, context));
   const key = ctx.key({ action: block.action, version: block.version || "", input });
   if (ctx.ran(key)) return;
   const { userPublicationContext } = await import("../../platform/publication/context.js");

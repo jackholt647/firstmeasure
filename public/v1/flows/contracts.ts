@@ -19,7 +19,7 @@ export { ASK_INPUTS, BUTTONS, SAVES_TO };
 export const FLOW_KINDS = ["call", "workflow"] as const;
 export const FLOW_AUDIENCES = AUDIENCES;
 /** Where a player is hosted. A surface picks a style unless the flow or the instance says otherwise. */
-export const FLOW_SURFACES = ["modal", "panel", "call", "preview", "page"] as const;
+export const FLOW_SURFACES = ["modal", "panel", "call", "preview", "page", "setup"] as const;
 export type FlowSurface = (typeof FLOW_SURFACES)[number];
 
 export type FlowBlock = SayBlock | NoteBlock | AskBlock | ChoiceBlock | ButtonsBlock | OutcomeBlock | GroupBlock | ContactBlock | ProjectBlock | ActionBlock | WidgetBlock | CheckBlock;
