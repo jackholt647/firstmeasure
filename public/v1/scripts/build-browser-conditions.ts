@@ -59,7 +59,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const [relative, content] of Object.entries(generatedBrowserFiles())) {
     const target = path.join(publicDir, relative);
     let current = "";
-    try { current = readFileSync(target, "utf8"); } catch { current = ""; }
+    try { current = readFileSync(target, "utf8").replace(/\r\n/g, "\n"); } catch { current = ""; }
     if (current === content) continue;
     if (check) { stale += 1; console.error(`${relative} is out of date: run npx tsx scripts/build-browser-conditions.ts`); continue; }
     mkdirSync(path.dirname(target), { recursive: true });

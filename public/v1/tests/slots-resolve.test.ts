@@ -76,7 +76,7 @@ test("edit mode sees hidden items, marked; options follow their own conditions; 
 test("the browser copies are generated from the server modules and decide the same", () => {
   const generated = generatedBrowserFiles();
   for (const [relative, content] of Object.entries(generated)) {
-    assert.equal(readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8"), content, `${relative} is out of date: run npx tsx scripts/build-browser-conditions.ts`);
+    assert.equal(readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8").replace(/\r\n/g, "\n"), content, `${relative} is out of date: run npx tsx scripts/build-browser-conditions.ts`);
   }
   const context = vm.createContext({});
   vm.runInContext(generated["libraries/conditions/conditions.js"]!, context);
