@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp306';
+  const VERSION = '20261127-gp306b';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -434,7 +434,7 @@
       // The agent changed the questions: show them as it works (GP-298).
       const questionsBefore = JSON.stringify(state.data?.settings?.workflow || null);
       accept(data);
-      const changed = state.entries.filter((entry) => { const was = old.get(entry.id); return !was || was.sign !== entry.sign || was.summary !== entry.summary; });
+      const changed = state.entries.filter((entry) => { const was = old.get(entry.id); return !was || was.sign !== entry.sign || PARTS.some((part) => was[part] !== entry[part]); });
       const gone = [...old.keys()].filter((id) => !entryOf(id));
       // What each changed line shows is kept from now, before anything redraws, until it has been typed out (GP-306).
       for (const entry of changed) if (!state.waiting.has(entry.id)) { const was = old.get(entry.id); state.waiting.set(entry.id, was ? { label:was.label, product:was.product, summary:was.summary } : null); }
