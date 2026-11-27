@@ -519,9 +519,10 @@ export function alternativesText(rule: Rule, rules: Rule[], items: PricebookItem
     // CertainTeed Presidential Starter instead, whichever matches their maker."
     const condition = when.equals === true ? ATTRIBUTE_WORDS[when.attribute] || `have ${when.attribute.replace(/_/g, " ")}` : `have ${when.attribute.replace(/_/g, " ")} ${String(when.equals)}`;
     const names = entries.map((entry) => items.find((item) => item.id === entry.product_id)?.name).filter((name): name is string => !!name);
-    const buys = names.length ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names[0]} instead${names.length > 1 ? ", whichever matches their maker" : ""}` : "a product not in the price book yet, so the line stays as it is";
-    return `When the ${lowerFirst(other)} ${condition}: ${buys}.`;
-  }).join(" ");
+    // None of them in the price book: the line always buys its own product, so there is nothing to say.
+    if (!names.length) return "";
+    return `When the ${lowerFirst(other)} ${condition}: ${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names[0]} instead${names.length > 1 ? ", whichever matches their maker" : ""}.`;
+  }).filter(Boolean).join(" ");
 }
 /** The artifact's definition for these settings, with each rule's product looked up in the price book now. */
 export function measurementDefaultsCalculus(settings: MeasurementDefaults, items: PricebookItem[]) {
