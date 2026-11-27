@@ -358,6 +358,18 @@ recipe in the doc). Run `tests/slots-contracts.test.ts`,
 `tests/slots-resolve.test.ts`, `tests/slots-api.test.ts` and
 `tests/slots-browser.test.mjs` for changes here.
 
+## Edit mode
+
+Read [edit mode](docs/architecture/edit-mode.md) before changing how slots or flows
+announce themselves to the visual editor, edit-mode drafts, publishing or its routes.
+`public/libraries/edit-mode/registry.js` is the contract the slot library and the flow
+player implement; edit mode stores no slot data: a library registers a target adapter
+(`edit-mode/targets.ts`) that reads, checks and writes its own values. A draft is the
+editor's alone until Publish, which is one changeset; nothing in history is edited.
+Development and platform administrators only (`editModeAccess`). Run
+`tests/edit-mode-ops.test.ts` and `tests/edit-mode-overlays.test.ts` in `public/v1`, and
+`tests/edit-mode-registry.test.mjs` and `tests/edit-mode-browser.test.mjs`, for changes here.
+
 ## Payments
 
 Read [payments](docs/architecture/payments.md) before changing how customers

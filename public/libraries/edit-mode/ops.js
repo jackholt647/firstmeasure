@@ -54,7 +54,7 @@ function unsetIn(value, path) {
     const child2 = rest.length ? unsetIn(list[index], rest) : void 0;
     if (child2 === void 0 || isObject(child2) && Object.keys(child2).every((key) => key === "id")) list.splice(index, 1);
     else list[index] = child2;
-    return list;
+    return list.length ? list : void 0;
   }
   if (!isObject(value) || !Object.prototype.hasOwnProperty.call(value, head)) return clone(value);
   const object = clone(value);

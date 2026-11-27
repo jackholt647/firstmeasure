@@ -77,7 +77,7 @@ export function unsetIn(value: Json | undefined, path: string[]): Json | undefin
     const child = rest.length ? unsetIn(list[index], rest) : undefined;
     if (child === undefined || (isObject(child) && Object.keys(child).every((key) => key === "id"))) list.splice(index, 1);
     else list[index] = child as JsonObject;
-    return list;
+    return list.length ? list : undefined; // a list left empty is pruned like an object
   }
   if (!isObject(value) || !Object.prototype.hasOwnProperty.call(value, head)) return clone(value);
   const object = clone(value);

@@ -1,8 +1,9 @@
 # Edit mode: changing slots and flows visually
 
-Status: designed 2026-11-27 (Jack's direction, same day). Not built. Development
-(dev.1m8.ai) only at first; designed so that companies can later be given it by a
-switch and a permission, not a rebuild.
+Status: designed 2026-11-27 (Jack's direction, same day); the host is built (branch
+`claude/edit-mode-build-bcf316`, see "As built" at the end). Development (dev.1m8.ai)
+only at first; designed so that companies can later be given it by a switch and a
+permission, not a rebuild.
 
 Clickable mockup: [docs/research/flows-slots-20261127/edit-mode/index.html](../research/flows-slots-20261127/edit-mode/index.html)
 (open the file in a browser; nothing loads from the network). It shows: switching edit mode
@@ -532,4 +533,72 @@ There is no hover. Edit mode on a phone (or any coarse pointer):
 ## Decisions
 
 The open questions were answered on 2026-11-27; see [decisions](flows-slots-decisions.md).
+
+## As built (2026-11-27)
+
+The host side is built against the contract with test editables; the slot library
+(`slots-core`) and the flow player (`flows-phase0`) plug in by registering editables in
+the browser and a target adapter on the server. Where the build settles what the design
+left open, or differs from it:
+
+**Files.** Browser: `public/libraries/edit-mode/registry.js` (the contract; the one file the
+libraries share), `edit-mode.js` (the editor, loaded only after `/access` allows it),
+`edit-mode.css`, `ops.js` (draft operations, generated from the server's `ops.ts`).
+`platform-api.js` defines a stub `FirstMateEditables` that queues early registrations
+and loads the registry. Server: `public/v1/edit-mode/` (`access.ts`, `targets.ts`,
+`ops.ts`, `store.ts`, `service.ts`, `api.ts`); `/v1/edit-mode` is a covered prefix.
+
+**Target adapters (server).** Edit mode stores no slot data. Each library registers
+`registerEditTarget({ prefix, label?, exists, read, check, write, library? })` in
+`edit-mode/targets.ts`: `read` returns the organization's value and revision, `check`
+runs the publish checks as the publisher (slot accepts, actions real and runnable,
+labels text, presentation values declared), `write` writes with an expected revision,
+`library` (optional) reads and writes the library default through the config library
+writer. The slot adapter writes `platform_slot_overlays` (slots.md); flow presentation
+has no store of its own, so `uiOverlayTarget(...)` keeps it in edit mode's `ui_overlays`
+table and `readUiOverlays(orgId, 'flow')` reads it for the flow player. A target whose
+prefix nobody registered is listed as `unavailable` by `GET /targets` and is read-only.
+
+**Storage.** SQL store `edit-mode` (schemaVersion 1): `edit_mode_drafts` (one per person
+per organization: operations, destination, and each target's base revision and value),
+`edit_mode_changesets` plus `edit_mode_changeset_targets` (append-only; before and after
+per target), `ui_overlays` (not a document collection as first written).
+
+**Draft operations.** A draft is a list of `{ id, target, op: 'set' | 'unset', path, value }`.
+A path walks objects by key and lists of `{ id }` by `@<id>`: a slot overlay's added
+button is `["added", "@org_x", "label"]`, a built-in button's change is
+`["changes", "close", "label"]`, a presentation value is `["presentation", "style"]`.
+Containers a path empties are pruned. The overlay shape is slots.md's (`added[]`,
+`changes{}`, order by `priority`, the group via `group`); a move writes `priority` (the
+midpoint, renumbering the group when there is no room) and, across groups, `group`.
+Moving to another slot hides a built-in button in its slot and adds a copy in the other
+(an added button just moves); there is no `moved_in`.
+
+**Publish.** `POST /publish { draft_revision, note? }` publishes the caller's saved draft
+(the body carries no values). For each target the operations are applied to the value as
+it is now; a conflict is a path someone changed since the draft's base that one of the
+operations also touches with a different result (409 `edit_mode_conflict` with
+`{ conflicts: [{ target, path, base, theirs, mine }], current }`). Keep mine moves the
+draft's base to `current`; Keep theirs drops the operations on that path. Targets live in
+different stores, so a write that fails part way writes the already-written targets back.
+Revert is the operations from a changeset's after to its before, published with the
+after as base. `ui_overlays.changed` carries `{ changeset_id, destination, by, targets:
+[{ target, label, revision }] }`.
+
+**Contract additions** (registry.js): `FirstMateEditables.previewing` (Preview: draw as
+published with the draft, hidden items left out); slot `describe().items[]` carry
+`priority` and `group`, `accepts.groups?`, and `locked` for an `overlay: "none"` slot;
+an optional `try(itemId)` on a slot runs one button with the draft; a flow's
+`describe()` may give `inherited` (its presentation without its own override, used by
+↺) and `hot_edit_id`. The editor calls a flow's `preview(presentation)` with
+inherited ⊕ `flows:<kind>` ⊕ `flow:<id>` (draft over published).
+
+**Not built yet.** The company gate (decision 17, deferred); Show as modal/panel/page/phone;
+the portal ⋯ sheet's Edit mode entry (the dev tray has the Edit button); live-layer
+outline tracking beyond measuring on scroll, resize, `ResizeObserver` and `changed()`.
+
+Tests: `public/v1/tests/edit-mode-ops.test.ts`, `public/v1/tests/edit-mode-overlays.test.ts`,
+`tests/edit-mode-registry.test.mjs`, `tests/edit-mode-browser.test.mjs` (the last two
+drive Chrome against `tests/helpers/edit-mode-fixture.mjs`, which also serves the page by
+hand: `node tests/helpers/edit-mode-fixture.mjs 8790`).
 

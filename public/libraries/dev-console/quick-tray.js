@@ -9,7 +9,7 @@
 const NS = 'dev-console';
 const T = (key, fallback) => window.PlatformLanguage?.text?.(NS, key, fallback) ?? fallback;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-import { trackerClient, composeIssue, groupIssues, DEFAULT_WORKSPACE, TRACKER } from './tracker-client.js?v=20261125-content';
+import { trackerClient, composeIssue, groupIssues, DEFAULT_WORKSPACE, TRACKER } from './tracker-client.js?v=20261127-edit';
 import { watchShake, requestMotionPermission } from './shake.js?v=20261112-tray3';
 
 const VERSION = '20261123-places';
@@ -38,6 +38,7 @@ export function mountQuickTray(options = {}) {
       <span class="fm-qt-name"><i class="fas fa-bug" aria-hidden="true"></i>${esc(T('dc_tray_title', 'Dev tray'))}</span>
       <span class="fm-qt-who"></span>
       <button type="button" class="fm-qt-icon fm-qt-close" aria-label="${esc(T('dc_tray_close', 'Close the dev tray'))}" title="${esc(T('dc_tray_close', 'Close the dev tray'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+      <button type="button" class="fm-qt-icon fm-qt-edit" aria-label="${esc(T('dc_tray_edit_mode', 'Edit mode'))}" title="${esc(T('dc_tray_edit_mode', 'Edit mode'))}"><i class="fas fa-pen-ruler" aria-hidden="true"></i></button>
       <button type="button" class="fm-qt-icon fm-qt-menu" aria-label="${esc(T('dc_tray_full_menu', 'Open the full dev menu'))}" title="${esc(T('dc_tray_full_menu', 'Open the full dev menu'))}"><i class="fas fa-sliders" aria-hidden="true"></i></button>
     </header>
     <form class="fm-qt-compose" novalidate>
@@ -72,6 +73,8 @@ export function mountQuickTray(options = {}) {
   $('.fm-qt-compose').addEventListener('submit', (event) => { event.preventDefault(); submit(); });
   $('.fm-qt-close').onclick = () => close();
   $('.fm-qt-menu').onclick = () => { close(); ctx.openConsole?.(); };
+  // Edit mode (docs/architecture/edit-mode.md): the phone's way in, beside the console button.
+  $('.fm-qt-edit').onclick = () => { close(); window.FirstMateEditables?.toggle?.(); };
   $('.fm-qt-shot').onclick = () => takeShot();
   $('.fm-qt-unshot').onclick = () => setShot(null);
   $('.fm-qt-target select').onchange = (event) => { state.workspace = state.workspaces.find((w) => w.id === event.target.value) || state.workspace; state.issues = []; render(); refresh(); };
@@ -152,6 +155,7 @@ async function submit() {
       page: location.pathname + location.search + location.hash,
       viewport: `${window.innerWidth}×${window.innerHeight}`,
       setup: openSetup(),
+      editMode: (() => { try { return window.FirstMateEditMode?.where?.() || null; } catch (_) { return null; } })(),
       app: info ? `FirstMate ${info.platform} ${info.version}` : navigator.userAgent.slice(0, 160)
     }));
     text.value = ''; draft.set(''); setShot(null, { quiet: true });

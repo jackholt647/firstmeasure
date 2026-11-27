@@ -23,6 +23,22 @@
     replay.dataset.fmSessionReplay = 'true';
     document.head.appendChild(replay);
   }
+  // Edit mode's registry (docs/architecture/edit-mode.md): slots and flows register with it on every page. Until the
+  // small registry file loads, a stub keeps their handles and the registry adopts them.
+  if (typeof document !== 'undefined' && document.head && document.createElement && !root.FirstMateEditables) {
+    const pending = [], listeners = [];
+    root.FirstMateEditables = {
+      pending, listeners, active: false,
+      register(el, def){ const early = { el, def, changed(){}, unregister(){ early.gone = true; } }; pending.push(early); return early; },
+      list(){ return []; }, on(type, fn){ listeners.push([type, fn]); return () => {}; }, draftFor(){ return null; },
+      enter(){ return Promise.resolve(false); }, exit(){}, toggle(){}
+    };
+    const editables = document.createElement('script');
+    const source = document.currentScript?.src || new URL('/libraries/platform-api/platform-api.js', location.href).href;
+    editables.src = new URL('../edit-mode/registry.js?v=20261127-1', source).href;
+    editables.async = true;
+    document.head.appendChild(editables);
+  }
   const APP = root.__APP || {};
 
   const state = {

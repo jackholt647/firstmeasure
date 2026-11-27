@@ -70,7 +70,9 @@ function parseBases(value: unknown, targets: string[]): Record<string, DraftBase
 }
 
 export async function getAccess(ctx: PlatformAuthContext) {
-  return { ok: true, ...(await editModeAccess(ctx)) };
+  const access = await editModeAccess(ctx);
+  const organization = access.allowed ? { id: ctx.orgId, name: text((ctx.organization as JsonObject | undefined)?.name) } : undefined;
+  return { ok: true, ...access, ...(organization ? { organization } : {}) };
 }
 
 /** The caller's own draft, and the published value of each target it touches (so a page can preview at once). */
@@ -101,17 +103,24 @@ export async function putDraft(ctx: PlatformAuthContext, body: unknown) {
   return { ok: true, draft };
 }
 
-/** Published values (organization or library) for a list of targets. */
+/**
+ * Published values (organization or library) for a list of targets. A target whose kind nothing registered, or that
+ * has no library defaults, is listed in `unavailable` (the page may show editables before their library's adapter is
+ * on the server); the editor shows those read-only.
+ */
 export async function readTargets(ctx: PlatformAuthContext, targets: string[], destination: EditModeDestination = "organization") {
   if (targets.length > 100) throw badRequest("edit_mode_too_many_targets", "Ask for at most 100 targets at once.");
   await requireEditMode(ctx, destination);
   const out: Record<string, TargetRead & { label: string }> = {};
+  const unavailable: string[] = [];
   for (const target of targets) {
-    const { adapter, id } = requireTarget(target);
-    const read = await readFor(adapter, ctx.orgId, id, destination);
-    out[target] = { ...read, label: adapter.label?.(id) || id };
+    if (!TARGET_PATTERN.test(target)) throw badRequest("edit_mode_target_invalid", `"${target}" is not an edit target.`);
+    const found = editTarget(target);
+    if (!found || (destination === "library" && !found.adapter.library)) { unavailable.push(target); continue; }
+    const read = await readFor(found.adapter, ctx.orgId, found.id, destination);
+    out[target] = { ...read, label: found.adapter.label?.(found.id) || found.id };
   }
-  return { ok: true, destination, targets: out };
+  return { ok: true, destination, targets: out, unavailable };
 }
 
 type Prepared = { target: string; adapter: EditTargetAdapter; id: string; label: string; current: TargetRead; value: JsonObject | null; conflicts: Conflict[]; errors: string[] };

@@ -32,7 +32,7 @@ export async function registerEditModeApi(app: FastifyInstance) {
     if (error instanceof PlatformError) { reply.code(error.statusCode); return reply.send({ ok: false, error: error.code, message: error.message, details: error.details ?? null }); }
     const status = typeof (error as { statusCode?: unknown }).statusCode === "number" ? Number((error as { statusCode: number }).statusCode) : 500;
     reply.code(status);
-    return reply.send({ ok: false, error: status === 500 ? "internal_error" : "request_error", message: status === 500 ? "Something went wrong." : String(error.message || "") });
+    return reply.send({ ok: false, error: status === 500 ? "internal_error" : "request_error", message: status === 500 ? "Something went wrong." : String((error as Error).message || "") });
   });
 
   app.get("/organizations/:orgId/access", async (request) => {
