@@ -282,8 +282,8 @@ order or picker is in progress.
 Work that needs the window's width runs as a **flow**: the tray steps aside while it runs and comes back when it ends
 (GP-100). A flow starts with `holdDetailsTray(owner)` (in `project-request/app.js`; tab apps call their host's
 `holdDetailsTray`) and ends with the release it returns. The tray steps aside on a desktop when the flow starts,
-unless the form is the work (a report order in progress, or a new project on its own: a running flow or a tab that
-takes the tray outranks a new project's form, GP-293); when the last running flow ends it opens again
+whatever the window is doing: no window mode (a new project, a report order in progress or placed) holds a flow back,
+because the person went there (GP-293); when the last running flow ends it opens again
 only if a flow closed it. Opening or closing it by hand while flows run is what stays: that cancels the giving back,
 and each running flow then leaves the tray alone for the rest of its run. Anything else opening it (a measurements
 request) also cancels the giving back. Another project drops every run. The automatic close is announced as not the
@@ -302,8 +302,10 @@ There are two ways to make something a flow (GP-195):
   opens (the tray's own tour, a setup, the tab's tour) keeps the tray until the last one ends; the tab then closes
   it. Nothing asks whether a setup was finished: Operations used to wait for `operations.setup` to be completed or
   skipped (FM-611, GP-163), but most organizations leave it half done or never see it, so the tray never stepped
-  aside for them. GP-195 removed that, but its checks, like the two before, used a saved project opened from a link;
-  a project started with New project still counted as "the form is the work" and kept the tray (GP-293).
+  aside for them. GP-195 removed that, but its checks, like the two before, used a saved project opened from a link.
+  The window's modes are sticky: New project's stays after the project saves and an order's stays after it is placed,
+  and each counted as "the form is the work" and kept the tray for the rest of that window (GP-293, found one at a
+  time). The form is the work only when nothing takes the tray's place (`detailsTrayWorkflow`).
   `tests/project-details-tray-browser.test.mjs` covers both kinds of project; run it for any change to the tray.
   Operations (`project.materials`) is the tab that declares it today, because it shows the measurements itself.
 - **Part of a tab** calls the host's `holdDetailsTray('<name>')` at its start and the release at its end:
