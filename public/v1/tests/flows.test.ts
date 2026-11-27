@@ -148,6 +148,15 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   // The registry: every v1 kind plus widget and check; audiences and cross-checks name where they are.
   assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "note", "outcome", "project", "say", "widget"]);
   assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["ask", "choice", "group", "say"], "the public gets no data or action blocks");
+  // Each kind carries its own fields as JSON Schema, for the editor's generated settings form; the envelope's identity,
+  // `when`, `each` and `fills` are the editor's own, and a group's blocks are a plain list (not the whole registry).
+  const fieldsOf = (kind: string) => describeBlockKinds().find((entry) => entry.kind === kind)!.fields as { properties: Record<string, Record<string, unknown>>; required?: string[] };
+  assert.deepEqual(Object.keys(fieldsOf("widget").properties), ["label", "description", "widget", "version", "config", "key", "required", "partial"]);
+  assert.deepEqual(fieldsOf("check").required, ["check"]);
+  assert.equal(fieldsOf("check").properties.read!.default, "project-closeout.checks");
+  assert.deepEqual(fieldsOf("ask").properties.input!.enum, ["text", "paragraph", "number", "money", "select", "multi", "yes_no", "date", "phone", "email", "address"]);
+  assert.deepEqual(fieldsOf("group").properties.blocks, { type: "array", items: { type: "object", additionalProperties: {} }, default: [] });
+  for (const kind of describeBlockKinds()) for (const key of ["id", "kind", "when", "each", "fills"]) assert.ok(!(key in (kind.fields as { properties: object }).properties), `${kind.kind} leaves ${key} to the editor`);
   const flow2 = (steps: unknown[], extra: Record<string, unknown> = {}) => ({ schema_version: 2, name: "T", start: "a", steps, ...extra });
   assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "c", kind: "contact" }, { id: "n", kind: "note", text: "x" }] }], { audience: "public" })),
     [["steps.0.blocks.0.kind", '"Contact" cannot be shown to the public.'], ["steps.0.blocks.1.kind", '"Note" cannot be shown to the public.']]);

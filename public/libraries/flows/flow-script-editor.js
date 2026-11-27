@@ -30,21 +30,25 @@
   const uid = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
   const slug = (value) => clean(value).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 
-  // What a person reads and types in place of templates: [first name] stands for {{contact.first_name}}.
-  const TOKENS = [['{{project.contacts.0.email}}', "lead's email"], ['{{project.contacts.0.phone}}', "lead's phone"], ['{{contact.first_name}}', 'first name'], ['{{contact.name}}', 'name'], ['{{contact.phone}}', 'phone'], ['{{contact.email}}', 'email'], ['{{user.first_name}}', 'your name'], ['{{organization.name}}', 'company name']];
-  const friendly = (value) => TOKENS.reduce((out, [template, word]) => out.split(template).join(`[${word}]`), String(value ?? '')).replace(/\{\{\s*answers\.([a-z0-9_]+)\s*\}\}/g, '[$1]');
-  const templated = (value, keys) => {
-    let out = TOKENS.reduce((text, [template, word]) => text.split(`[${word}]`).join(template), String(value ?? ''));
-    for (const key of keys) out = out.split(`[${key}]`).join(`{{answers.${key}}}`);
-    return out;
-  };
-  const TOKEN_WORDS = new Map(TOKENS.map(([template, word]) => [template, word]));
+  // What both editors share (templates as [first name] words and pills, the block palette and settings forms from the
+  // registry, style fit, the style picker): flow-editor-kit.js, beside this file, loaded before the editor first draws.
+  const here = (() => { try { return new URL(document.currentScript.src); } catch { return null; } })();
+  let K = root.FirstMateFlowEditorKit || null, kitLoading = null;
+  function ensureKit(){
+    if (root.FirstMateFlowEditorKit) return Promise.resolve(K = root.FirstMateFlowEditorKit);
+    if (root.FirstMateFlowEditor?.ensureKit) return root.FirstMateFlowEditor.ensureKit().then((kit) => (K = kit));
+    return kitLoading ||= new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = here ? new URL(`flow-editor-kit.js${here.search}`, here).href : '/libraries/flows/flow-editor-kit.js';
+      tag.onload = () => resolve(K = root.FirstMateFlowEditorKit); tag.onerror = () => { kitLoading = null; reject(new Error(L('load_failed', 'This flow could not be loaded.'))); };
+      document.head.appendChild(tag);
+    });
+  }
+  // What a person reads and types in place of templates: [first name] stands for {{contact.first_name}} (the kit's words).
+  const friendly = (value) => K ? K.friendly(value) : String(value ?? '');
+  const templated = (value, keys = []) => K ? K.templated(value, keys) : String(value ?? '');
   /** A line as HTML: its text, with every template as a pill that cannot be typed into. */
-  const pills = (value) => esc(value).replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, (match, path) => {
-    const template = `{{${path}}}`, answer = path.startsWith('answers.');
-    const word = TOKEN_WORDS.get(template) || (answer ? path.slice(8).replace(/_/g, ' ') : path);
-    return `<span class="fse-tok${answer ? ' ans' : ''}" contenteditable="false" data-tpl="${esc(template)}">${esc(word)}</span>`;
-  });
+  const pills = (value) => K ? K.pills(value, 'fse-tok') : esc(value);
   /** An edited line back to text: pills become their templates, line breaks stay, typed [first name] becomes one. */
   function readLine(node, keys){
     let out = '';
@@ -200,6 +204,21 @@
 .fse-modal{position:fixed;inset:0;z-index:2147483300;background:rgba(16,24,40,.45);display:flex;padding:12px}
 .fse-modal-shell{flex:1;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(16,24,40,.3);display:flex;flex-direction:column}
 .fse-modal-shell>.fse{flex:1}
+.fse-generic{display:grid;grid-template-columns:auto 1fr;gap:3px 9px;padding:9px 11px;border:1px solid #e4e7ec;border-radius:11px;background:#fcfcfd;cursor:pointer}
+.fse-generic[data-selected="true"]{box-shadow:inset 0 0 0 1px #6172f3}
+.fse-generic i{color:#475467;margin-top:2px}
+.fse-generic strong{font-size:12.5px}
+.fse-generic span{grid-column:2;font-size:12.5px;color:#667085;font-weight:650}
+.fse-fits{display:flex;flex-direction:column;gap:3px;margin-top:-8px}
+.fse-badge{min-width:17px;height:17px;border-radius:999px;background:#fef0c7;color:#b54708;font-size:10.5px;font-weight:850;display:inline-grid;place-items:center;padding:0 5px}
+.fse[data-mode][data-style-open] .fse-track{padding-right:min(490px,52%)}
+.fse-stylebox{position:absolute;right:12px;top:12px;bottom:12px;width:min(380px,calc(100% - 24px));background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 10px 30px rgba(16,24,40,.14);padding:12px;display:flex;flex-direction:column;gap:9px;z-index:6;overflow:auto;font-size:12.5px}
+.fse-stylebox h5{margin:0;font-size:11px;font-weight:900;color:#98a2b3;text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;align-items:center}
+.fse-stylebox h5 button{border:0;background:transparent;color:#98a2b3;cursor:pointer;font-size:13px}
+.fse-stylebox select,.fse-stylebox input{font:inherit;font-size:12.5px;border:1px solid #d0d5dd;border-radius:8px;padding:6px 8px;font-weight:600;color:#101828;min-width:0}
+.fse-stylebox .fmk-preview{min-height:200px;max-height:none;flex:1}
+.fse-box textarea.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.fse-box .fmk-more[open]{gap:7px}
 @container (max-width:1100px){.fse{--fse-chat:0px}.fse .fse-chat{display:none}}
 @container (max-width:760px){
   .fse{grid-template-columns:minmax(0,1fr)}
@@ -208,6 +227,8 @@
   .fse-num{position:static;width:auto;height:auto;border:0;background:none!important;color:#98a2b3!important;font-size:12px;display:inline}
   .fse-card{padding:16px}
   .fse-box{position:absolute;left:8px!important;right:8px;bottom:8px;top:auto!important;width:auto}
+  .fse-stylebox{left:8px;right:8px;top:auto;width:auto;max-height:70%}
+  .fse[data-mode][data-style-open] .fse-track{padding-right:12px}
   .fse-top{flex-wrap:wrap}
   .fse-name{max-width:none}
 }
@@ -261,6 +282,12 @@
     const choices = new Map();           // step id -> the button last chosen there (kept when going back)
     let index = 0, selected = null, lit = null, answers = {}, assistant = null, wheelLock = 0, wasPending = false, within = 0;
     const org = orgOf(options);
+    // The registries: block kinds (each with its fields as JSON Schema) and styles; the widget catalog; the style picker.
+    let kinds = [], styles = [], widgets = null, styleOpen = false, stylePreview = null, previewTimer = 0;
+    /** The kinds this editor writes as lines, inputs, actions and buttons; everything else is added from "+ More" and set in the box. */
+    const OWN = new Set(['say', 'note', 'ask', 'action', 'choice', 'outcome', 'buttons']);
+    const kindInfo = (kind) => kinds.find((entry) => entry.kind === kind) || null;
+    const fits = () => K && styles.length ? K.fit(def, styles, kinds) : [];
     const api = (path, init) => root.FirstMateFlows?.api ? root.FirstMateFlows.api(path, init) : Promise.reject(new Error(L('unavailable', 'Flows are not available here.')));
 
     el.innerHTML = '<div class="fse-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
@@ -282,7 +309,8 @@
     // The tutorial ends with the editor: going Back in a setup, or closing the window, never leaves it on screen.
     const tour = new AbortController();
     let actions = null;
-    const loadActions = () => actions ? Promise.resolve(actions) : api('/flows').then((result) => (actions = Array.isArray(result?.actions) ? result.actions : [])).catch(() => (actions = []));
+    const loadActions = () => actions ? Promise.resolve(actions) : api('/flows').then((result) => { registries(result); return (actions = Array.isArray(result?.actions) ? result.actions : []); }).catch(() => (actions = []));
+    const registries = (result) => { if (Array.isArray(result?.block_kinds)) kinds = result.block_kinds; if (Array.isArray(result?.styles)) styles = result.styles; };
     // The ones people reach for first, then the rest of the catalog by name.
     const COMMON = ['communications.sendSms.v1', 'communications.sendEmail.v1', 'work.createTodo.v1', 'scopes.activateTemplate.v1', 'notification.create.v1'];
     const ACTION_ICON = { 'communications.sendSms.v1': 'fa-comment-sms', 'communications.sendEmail.v1': 'fa-envelope', 'work.createTodo.v1': 'fa-list-check', 'scopes.activateTemplate.v1': 'fa-table-columns', 'notification.create.v1': 'fa-bell', 'sales.markLost.v1': 'fa-circle-xmark' };
@@ -324,6 +352,8 @@
       if (!full && top.firstElementChild) {
         const node = top.querySelector('.fse-state'); if (node) { node.textContent = state; node.classList.toggle('err', !!error); }
         const button = top.querySelector('[data-save]'); if (button) button.disabled = !dirty || saving;
+        const styleButton = top.querySelector('[data-style-open]'), count = fits().length;
+        if (styleButton) { let badge = styleButton.querySelector('[data-fit-count]'); if (!count) badge?.remove(); else { if (!badge) { badge = document.createElement('span'); badge.className = 'fse-badge'; badge.dataset.fitCount = ''; styleButton.appendChild(badge); } badge.textContent = String(count); } }
         return;
       }
       top.innerHTML = `${options.toolbarHost ? '' : `<input class="fse-name" data-name value="${esc(def.name)}" aria-label="${esc(L('name', 'Name'))}" ${mode === 'view' ? 'readonly' : ''}>`}
@@ -333,7 +363,8 @@
         <span class="fse-spacer"></span>
         ${options.onSwitchToMap ? `<button type="button" class="fse-tb" data-map title="${esc(L('map_tip', 'The flowchart editor'))}"><i class="fas fa-diagram-project"></i>${esc(L('map', 'Map view'))}</button>` : ''}
         ${flowId && root.PlatformAssistant?.mountSurface ? `<button type="button" class="fse-tb" data-chat-toggle title="${esc(L('chat_tip', 'Edit by asking the assistant'))}"><i class="fas fa-wand-magic-sparkles"></i></button>` : ''}
-        ${!options.embedded ? `<button type="button" class="fse-tb primary" data-save ${!dirty || saving ? 'disabled' : ''}><i class="fas fa-floppy-disk"></i>${esc(L('save', 'Save'))}</button>` : ''}
+        ${styles.length ? `<button type="button" class="fse-tb" data-style-open aria-pressed="${styleOpen}" title="${esc(L('style_tip', 'How the flow looks when it plays'))}"><i class="fas fa-palette"></i>${esc(L('style', 'Style'))}${fits().length ? `<span class="fse-badge" data-fit-count>${fits().length}</span>` : ''}</button>` : ''}
+        ${!options.embedded && !options.readOnly ? `<button type="button" class="fse-tb primary" data-save ${!dirty || saving ? 'disabled' : ''}><i class="fas fa-floppy-disk"></i>${esc(L('save', 'Save'))}</button>` : ''}
         ${options.onClose ? `<button type="button" class="fse-tb" data-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button>` : ''}`;
     }
 
@@ -379,7 +410,11 @@
         }
         case 'contact': return `<span class="fse-chip" data-block="${esc(block.id)}"><i class="fas fa-address-book"></i>${esc(L('finds_contact', 'Finds or makes the contact'))}</span>`;
         case 'project': return `<span class="fse-chip" data-block="${esc(block.id)}"><i class="fas fa-folder-plus"></i>${esc(block.mode === 'create_project' ? L('makes_project', 'Makes the project') : L('makes_lead', 'Makes the lead'))}</span>`;
-        default: return '';
+        default: {
+          // Any other registered kind (a widget, a check, a group, a module...): its name and what it shows; set in the box.
+          const info = kindInfo(block.kind), what = block.kind === 'widget' ? (widgets?.find((entry) => entry.id === block.widget)?.title || block.widget) : block.kind === 'check' ? block.check : block.title || '';
+          return `<div class="fse-generic" data-block="${esc(block.id)}" data-generic-kind="${esc(block.kind)}" data-selected="${sel()}"><i class="fas ${K?.icon(block.kind) || 'fa-square'}" aria-hidden="true"></i><strong>${esc(block.label || info?.title || block.kind)}</strong>${what || info?.description ? `<span>${esc(what || info.description)}</span>` : ''}</div>`;
+        }
       }
     }
     function inputHtml(block){
@@ -409,13 +444,20 @@
       if (list.length) return `<div class="fse-buttons"><button type="button" class="fse-btn" data-next-step="${esc(step.id)}">${esc(L('next', 'Next'))} <i class="fas fa-arrow-down" aria-hidden="true"></i></button>${plus}</div>`;
       return `<div class="fse-buttons">${end ? `<span class="fse-end" style="background:${esc(end.color || '#667085')}"><i class="fas fa-flag-checkered"></i>${esc(end.label)}</span>` : `<span class="fse-chip"><i class="fas fa-flag-checkered"></i>${esc(L('ends', 'The flow ends here'))}</span>`}${plus}</div>`;
     }
+    /** The style-fit warnings for one block, under it. */
+    function fitLine(s, b){
+      const list = fits().filter((issue) => issue.path === `steps.${s}.blocks.${b}.kind`);
+      return list.length ? `<div class="fse-fits">${K.fitHtml(list)}</div>` : '';
+    }
+    /** "+ More": the registry's kinds this step's audience allows, other than the ones with their own + button. */
+    const morePalette = (step) => K && kinds.length ? K.palette(kinds, def, step, { skip: OWN }).filter((group) => group.kinds.length) : [];
     function cardHtml(id, dist){
       const step = stepOf(def, id), edit = mode === 'edit';
       const number = array(def.steps).indexOf(step) + 1;
       return `<section class="fse-card" data-card="${esc(id)}" data-dist="${dist === 0 ? '0' : Math.abs(dist) === 1 ? '1' : 'far'}">
         <span class="fse-num" aria-hidden="true">${number}</span><div class="fse-card-head"><div class="fse-title" data-title ${edit ? 'contenteditable="plaintext-only"' : ''}>${esc(step.title)}</div></div>
-        ${array(step.blocks).filter((block) => !['choice', 'outcome', 'buttons'].includes(block.kind)).map((block) => blockHtml(step, block)).join('')}
-        ${edit ? `<div class="fse-add"><button type="button" data-add="say">${esc(L('add_say', '+ Line'))}</button><button type="button" data-add="note">${esc(L('add_note', '+ Note'))}</button><button type="button" data-add="ask">${esc(L('add_input', '+ Input'))}</button><button type="button" data-add="action" title="${esc(L('add_action_tip', 'Something that happens when they continue: send a text, send an email, add a to-do, start a board…'))}">${esc(L('add_action', '+ Action'))}</button></div>` : ''}
+        ${array(step.blocks).map((block, b) => ['choice', 'outcome', 'buttons'].includes(block.kind) ? '' : `${blockHtml(step, block)}${fitLine(number - 1, b)}`).join('')}
+        ${edit ? `<div class="fse-add"><button type="button" data-add="say">${esc(L('add_say', '+ Line'))}</button><button type="button" data-add="note">${esc(L('add_note', '+ Note'))}</button><button type="button" data-add="ask">${esc(L('add_input', '+ Input'))}</button><button type="button" data-add="action" title="${esc(L('add_action_tip', 'Something that happens when they continue: send a text, send an email, add a to-do, start a board…'))}">${esc(L('add_action', '+ Action'))}</button>${morePalette(step).length ? `<button type="button" data-add="more" title="${esc(L('add_more_tip', 'Every other kind of block: records, widgets, checks…'))}">${esc(L('add_more', '+ More'))}</button>` : ''}</div>` : ''}
         ${buttonsHtml(step)}
       </section>`;
     }
@@ -429,6 +471,7 @@
       el.querySelector('.fse').dataset.kind = def.kind || 'workflow';
       track.innerHTML = p.map((id, i) => `${i ? `<div class="fse-gap"><button type="button" data-insert="${esc(p[i - 1])}" title="${esc(L('insert', 'Add a step here'))}"><i class="fas fa-plus"></i></button></div>` : ''}${cardHtml(id, i - index)}`).join('');
       drawTop(true); drawTree(); place(); hint(); drawBox();
+      if (styleOpen) drawStyle();
     }
     /** Moves the track so the current step sits a little below the top: the step before peeks above it. */
     function place(){
@@ -453,6 +496,7 @@
       el.querySelectorAll('[data-card]').forEach((card, i) => { const d = i - index; card.dataset.dist = d === 0 ? '0' : Math.abs(d) === 1 ? '1' : 'far'; });
       place(); drawTree(); hint();
       selected = null; drawBox();
+      if (styleOpen) drawStyle();
     }
     /** Jump to any step: the shortest way there, its buttons chosen along it. */
     function jump(id){
@@ -466,7 +510,7 @@
     // ── The floating box ────────────────────────────────────────────────
     function drawBox(){
       el.querySelector('.fse-box')?.remove();
-      if (!selected || mode !== 'edit') return;
+      if (!selected || mode !== 'edit' || styleOpen) return;
       const step = stepOf(def, selected.step); if (!step) return;
       const block = array(step.blocks).find((entry) => entry.id === selected.block);
       const option = selected.option ? array(choiceOf(step)?.options).find((entry) => entry.id === selected.option) : null;
@@ -490,7 +534,7 @@
       } else if (block?.kind === 'say' || block?.kind === 'note') {
         box.innerHTML = `${head(block.kind === 'say' ? L('line', 'A line to say') : L('note', 'A note for you'))}
           <div class="fse-seg"><button type="button" data-f="kind" data-v="say" aria-pressed="${block.kind === 'say'}">${esc(L('said', 'Said'))}</button><button type="button" data-f="kind" data-v="note" aria-pressed="${block.kind === 'note'}">${esc(L('not_said', 'Not said'))}</button></div>
-          <label>${esc(L('insert_word', 'Insert'))}<span class="fse-tokens">${[...TOKENS.map(([, word]) => word), ...keys()].map((word) => `<button type="button" data-token="${esc(word)}">[${esc(word)}]</button>`).join('')}</span></label>${del(L('delete_line', 'Remove this line'))}`;
+          <label>${esc(L('insert_word', 'Insert'))}<span class="fse-tokens">${(K ? K.words(keys()) : keys()).map((word) => `<button type="button" data-token="${esc(word)}">[${esc(word)}]</button>`).join('')}</span></label>${del(L('delete_line', 'Remove this line'))}`;
       } else if (selected.part === 'pick') {
         const list = actions === null ? null : [...COMMON.map((id) => actions.find((entry) => entry.id === id)).filter(Boolean), ...actions.filter((entry) => !COMMON.includes(entry.id)).sort((a, b) => clean(a.title).localeCompare(clean(b.title)))];
         box.innerHTML = `${head(L('pick_action', 'When they continue…'))}${list === null ? `<span class="fse-chip"><i class="fas fa-circle-notch fa-spin"></i>${esc(L('loading', 'Loading'))}</span>`
@@ -501,12 +545,20 @@
         const field = ([key, prop]) => `<label>${esc(object(prop).title || key)}<input data-input-key="${esc(key)}" value="${esc(friendly(object(block.input)[key] ?? ''))}" placeholder="${esc(object(prop).description || '')}"></label>`;
         box.innerHTML = `${head(meta?.title || L('action', 'Happens when they continue'))}<label>${esc(L('label', 'Label'))}<input data-f="label" value="${esc(block.label)}"></label>${props.slice(0, 6).map(field).join('')}${object(block.input).text !== undefined ? `<span class="fse-chip">${esc(L('words_in_card', 'Change the words in the step.'))}</span>` : ''}${del(L('delete_action', 'Remove this'))}`;
         if (!actions) loadActions().then(() => { if (selected?.block === block.id) drawBox(); });
+      } else if (selected.part === 'palette' && K) {
+        box.innerHTML = `${head(L('add_more_head', 'Add to this step'))}<div class="fse-picks" data-palette>${morePalette(step).map((group) => `<h5 style="margin-top:4px">${esc(group.title)}</h5>${group.kinds.map((info) => `<button type="button" class="fse-pick" data-add-kind="${esc(info.kind)}" title="${esc(info.description || '')}"><i class="fas ${K.icon(info.kind)}"></i>${esc(info.title || info.kind)}</button>`).join('')}`).join('')}</div>`;
+      } else if (block && !OWN.has(block.kind) && K) {
+        // A registered kind's settings, generated from its registry fields (a JSON box for a kind with none), then
+        // "Only when" and "For each row".
+        const info = kindInfo(block.kind), props = info?.fields?.properties || {};
+        const form = block.kind === 'widget' ? widgetForm(block, info) : Object.keys(props).length ? K.formHtml(info.fields, block, 'b', { skip: new Set(['description']) }) : K.jsonPanelHtml(block, 'b');
+        box.innerHTML = `${head(info?.title || block.kind)}${info?.description ? `<p class="fmk-hint">${esc(info.description)}</p>` : ''}${form}${K.moreHtml(block, 'b')}${del(L('delete_block', 'Remove this'))}`;
       } else if (selected.part === 'title') {
         const list = edges(step), value = choiceOf(step) ? 'choice' : list[0]?.to ? `step:${list[0].to}` : outcomeBlock(step) ? `out:${outcomeBlock(step).outcome}` : 'end';
         box.innerHTML = `${head(L('step', 'Step'))}${choiceOf(step) ? `<span class="fse-chip">${esc(L('by_buttons', 'Its buttons decide what comes next.'))}</span>` : `<label>${esc(L('after', 'After this step'))}<select data-f="after">${stepsOptions(value)}</select></label>`}${def.start === step.id ? '' : del(L('delete_step', 'Remove this step'))}`;
       } else return;
       const main = $('[data-main]'), card = el.querySelector(`[data-card="${CSS.escape(step.id)}"]`);
-      const target = option ? card?.querySelector(`[data-option="${CSS.escape(option.id)}"]`) : selected.part === 'title' ? card?.querySelector('[data-title]') : selected.part === 'pick' ? card?.querySelector('[data-add="action"]') : card?.querySelector(`[data-block="${CSS.escape(selected.block)}"]`);
+      const target = option ? card?.querySelector(`[data-option="${CSS.escape(option.id)}"]`) : selected.part === 'title' ? card?.querySelector('[data-title]') : selected.part === 'pick' ? card?.querySelector('[data-add="action"]') : selected.part === 'palette' ? card?.querySelector('[data-add="more"]') : card?.querySelector(`[data-block="${CSS.escape(selected.block)}"]`);
       main.appendChild(box);
       if (target && card) {
         const mainRect = main.getBoundingClientRect(), cardRect = card.getBoundingClientRect(), rect = target.getBoundingClientRect();
@@ -518,9 +570,44 @@
       box.addEventListener('change', onBoxChange);
       box.addEventListener('click', onBoxClick);
     }
+    /** A widget block: which widget (the platform catalog), its own settings from its config schema, then its answer fields. */
+    function widgetForm(block, info){
+      if (!widgets) { widgets = []; K.widgetCatalog().then((list) => { widgets = list; if (alive) draw(); }); }
+      const list = widgets || [], chosen = list.find((entry) => entry.id === block.widget);
+      const picker = `<label>${esc(K.fieldLabel('widget'))}<select data-path="b.widget" data-widget-pick>${!block.widget ? `<option value="">${esc(L('pick_widget', 'Pick a widget'))}</option>` : ''}${block.widget && !chosen ? `<option selected>${esc(block.widget)}</option>` : ''}${list.map((entry) => `<option value="${esc(entry.id)}" ${entry.id === block.widget ? 'selected' : ''}>${esc(entry.title)}</option>`).join('')}</select></label>`;
+      const config = chosen && Object.keys(chosen.configSchema?.properties || {}).length ? K.formHtml(chosen.configSchema, block.config, 'b.config') : '';
+      return `${picker}${config}${K.formHtml(info?.fields || {}, block, 'b', { skip: new Set(['description', 'widget', 'version', 'config']) })}`;
+    }
+    /** One field of a generated form in the box (`data-path="b.<field>"`): the value it holds, or a Symbol when it does not parse. */
+    function boxValue(field){
+      const type = field.dataset.type;
+      if (type === 'bool') return field.checked;
+      if (type === 'num') return field.value === '' ? undefined : Number(field.value);
+      if (type === 'json' || type === 'json-block') { const raw = clean(field.value); if (!raw) return undefined; try { return JSON.parse(raw); } catch { return Symbol.for('invalid'); } }
+      if (field.value === '') return undefined;
+      return field.hasAttribute('data-words') ? templated(field.value, keys()) : field.value;
+    }
+    function boxField(field, block, step, isChange){
+      const value = boxValue(field);
+      if (value === Symbol.for('invalid')) { field.setCustomValidity?.(L('bad_json', 'This is not valid JSON.')); return; }
+      field.setCustomValidity?.('');
+      const path = field.dataset.path;
+      if (path === 'b') { for (const key of Object.keys(block)) if (key !== 'id' && key !== 'kind') delete block[key]; Object.assign(block, object(value)); }
+      else {
+        const parts = path.split('.').slice(1);
+        let at = block;
+        for (const part of parts.slice(0, -1)) { if (!at[part] || typeof at[part] !== 'object') at[part] = {}; at = at[part]; }
+        if (value === undefined) delete at[parts.at(-1)]; else at[parts.at(-1)] = value;
+        if (parts[0] === 'each') K.tidyEach(block);
+        if (field.hasAttribute('data-widget-pick')) { block.config = {}; block.version = widgets?.find((entry) => entry.id === value)?.version || '1'; }
+      }
+      change(); refreshCard(step.id);
+      if (isChange && (field.matches('select') || field.type === 'checkbox')) drawBox();
+    }
     const current = () => { const step = stepOf(def, selected?.step); return { step, block: array(step?.blocks).find((entry) => entry.id === selected?.block), option: selected?.option ? array(choiceOf(step)?.options).find((entry) => entry.id === selected.option) : null }; };
     function onBoxInput(event){
       const { step, block, option } = current(), f = event.target.dataset.f;
+      if (block && event.target.dataset.path?.startsWith('b')) { if (!event.target.matches('select') && event.target.type !== 'checkbox') boxField(event.target, block, step, false); return; }
       if (option && f === 'label') { option.label = event.target.value; refreshCard(step.id); }
       else if (block && f === 'label') { block.label = event.target.value; refreshCard(step.id); }
       else if (block && f === 'key') { const next = slug(event.target.value); if (next && !keys().filter((key) => key !== block.key).includes(next)) block.key = next; }
@@ -532,6 +619,7 @@
     }
     function onBoxChange(event){
       const { step, block, option } = current(), f = event.target.dataset.f;
+      if (block && event.target.dataset.path?.startsWith('b')) { if (event.target.matches('select') || event.target.type === 'checkbox') boxField(event.target, block, step, true); return; }
       if (option && f === 'goes') { linkOption(step, option, event.target.value); }
       else if (block && f === 'input') { block.input = event.target.value; if (!['select', 'multi'].includes(block.input)) block.options = []; if (!['number', 'money'].includes(block.input)) { delete block.min; delete block.max; } }
       else if (block && f === 'saves_to') { if (event.target.value) block.saves_to = event.target.value; else delete block.saves_to; }
@@ -544,6 +632,7 @@
     function onBoxClick(event){
       const { step, block, option } = current(), button = event.target.closest('button'); if (!button) return;
       if (button.dataset.pick) return addAction(step, button.dataset.pick);
+      if (button.dataset.addKind) return addKind(step, button.dataset.addKind);
       if (button.dataset.box === 'close') { selected = null; drawBox(); draw(); return; }
       if (button.dataset.box === 'delete') {
         if (option) { const choice = choiceOf(step); choice.options = choice.options.filter((entry) => entry !== option); if (!choice.options.length) step.blocks = step.blocks.filter((entry) => entry !== choice); choices.delete(step.id); }
@@ -561,6 +650,35 @@
       const dist = card.dataset.dist;
       const holder = document.createElement('div'); holder.innerHTML = cardHtml(id, 0); const fresh = holder.firstElementChild; fresh.dataset.dist = dist;
       card.replaceWith(fresh);
+    }
+
+    // ── The style picker ───────────────────────────────────────────────
+    /** The flow's default style and its parameters, its warnings, and the step you are on played in it (a preview). */
+    function drawStyle(){
+      el.querySelector('.fse-stylebox')?.remove();
+      clearTimeout(previewTimer); stylePreview?.destroy?.(); stylePreview = null;
+      const main = $('[data-main]');
+      el.querySelector('.fse')?.toggleAttribute('data-style-open', !!styleOpen);
+      if (!styleOpen || !K || !main) return;
+      const step = stepOf(def, path()[index]);
+      const box = document.createElement('div');
+      box.className = 'fse-stylebox';
+      box.innerHTML = `<h5>${esc(L('style', 'Style'))}<button type="button" data-style-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button></h5>
+        <div class="fmk-f" data-style-form style="gap:9px">${K.styleFormHtml(def, styles, kinds, { readOnly: !!options.readOnly })}</div>
+        <span class="fmk-f"><span>${esc(L('style_preview', 'Preview: ') + (step?.title || ''))}</span></span><div class="fmk-preview" data-style-preview></div>`;
+      main.appendChild(box);
+      box.addEventListener('change', (event) => { if (options.readOnly || !K.applyStyleField(def, styles, event.target)) return; change(); drawTop(true); drawStyle(); });
+      box.addEventListener('input', (event) => { if (options.readOnly || !event.target.matches('[data-style-param][data-type="num"]')) return; K.applyStyleField(def, styles, event.target); change(); showPreview(); });
+      box.addEventListener('click', (event) => { if (event.target.closest('[data-style-close]')) { styleOpen = false; drawTop(true); drawStyle(); } });
+      showPreview();
+    }
+    function showPreview(){
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => {
+        const host = el.querySelector('[data-style-preview]');
+        stylePreview?.destroy?.();
+        stylePreview = host && K && alive ? K.stylePreview(host, def, styles, path()[index]) : null;
+      }, 150);
     }
 
     // ── Changing the shape ──────────────────────────────────────────────
@@ -633,8 +751,17 @@
       selected = { step: step.id, block: block.id };
       change(); draw();
     }
+    /** A block of any registered kind, from its registry entry, above the step's buttons; its box opens. */
+    function addKind(step, kind){
+      const block = K.newBlock(kindInfo(kind) || { kind, fields: {} }, step, def);
+      const at = step.blocks.findIndex((entry) => ['choice', 'outcome', 'buttons'].includes(entry.kind));
+      if (at < 0) step.blocks.push(block); else step.blocks.splice(at, 0, block);
+      selected = { step: step.id, block: block.id };
+      change(); draw();
+    }
     function addBlock(step, kind){
       if (kind === 'action') return pickAction(step);
+      if (kind === 'more') { selected = { step: step.id, part: 'palette' }; drawBox(); return; }
       let block;
       if (kind === 'say' || kind === 'note') block = { id: uid(kind), kind, label: '', text: '' };
       else if (kind === 'ask') block = { id: uid('ask'), kind: 'ask', key: uniqueKey('field'), label: '', input: 'text', options: [], required: false, placeholder: '' };
@@ -715,6 +842,7 @@
       if (button.dataset.kind) { def.kind = button.dataset.kind; change(); draw(); return; }
       if (button.dataset.mode) { mode = button.dataset.mode; selected = null; draw(); return; }
       if (button.matches('[data-map]')) return options.onSwitchToMap?.(clone(def), { flowId, dirty });
+      if (button.matches('[data-style-open]')) { styleOpen = !styleOpen; selected = null; drawBox(); drawTop(true); drawStyle(); return; }
       if (button.matches('[data-chat-toggle]')) { const host = el.querySelector('.fse'); host.dataset.chat = host.dataset.chat === 'on' ? 'off' : 'on'; if (host.dataset.chat === 'on' && !assistant) mountChat(); return; }
       if (button.matches('[data-save]')) return save();
       if (button.matches('[data-close]')) return options.onClose?.({ dirty });
@@ -796,7 +924,10 @@
 
     (async () => {
       try {
+        const registry = api(options.readOnly ? '/flows/library' : '/flows').then((result) => { registries(result); if (!options.readOnly && Array.isArray(result?.actions)) actions = result.actions; }).catch(() => {});
+        await ensureKit().catch(() => null);
         if (!def && flowId) { const result = await api(`/flows/${encodeURIComponent(flowId)}?latest=1`); def = clone(result.flow.definition); version = result.flow.version; }
+        await registry;
         if (!def) throw new Error(L('no_flow', 'There is no flow to edit.'));
         def.steps = array(def.steps); def.outcomes = array(def.outcomes);
         if (!alive) return;
@@ -810,7 +941,7 @@
       get definition(){ return def ? clone(def) : null; },
       get dirty(){ return dirty; },
       save,
-      destroy(){ alive = false; tour.abort(); clearTimeout(draftTimer); if (options.toolbarHost) { options.toolbarHost.innerHTML = ''; options.toolbarHost.onclick = null; options.toolbarHost.oninput = null; } document.removeEventListener('keydown', onDocKey); assistant?.destroy?.(); el.innerHTML = ''; }
+      destroy(){ alive = false; tour.abort(); clearTimeout(draftTimer); clearTimeout(previewTimer); stylePreview?.destroy?.(); if (options.toolbarHost) { options.toolbarHost.innerHTML = ''; options.toolbarHost.onclick = null; options.toolbarHost.oninput = null; } document.removeEventListener('keydown', onDocKey); assistant?.destroy?.(); el.innerHTML = ''; }
     };
   }
 

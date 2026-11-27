@@ -339,8 +339,9 @@
       try {
         if (options.definition) {
           const definition = options.definition;
-          preview = { definition, flow: definition, kind: definition.kind, path: [], answers: {}, step: null };
-          await previewTo(null);
+          preview = { definition, flow: definition, kind: definition.kind, path: [], answers: { ...(options.answers || {}) }, step: null };
+          // The editor's style preview opens on the step being edited (`stepId`); a missing step falls back to the start.
+          await previewTo(options.stepId && (definition.steps || []).some((entry) => entry.id === options.stepId) ? options.stepId : null);
         } else if (options.runId) {
           view = await api(`/runs/${encodeURIComponent(options.runId)}`);
         } else {
@@ -395,6 +396,8 @@
 
     /** Edit mode: announce this flow, and redraw it in a draft presentation at the same step with the same answers. */
     function mark(){
+      // An editor's own preview (the style picker) is not a flow on the page: edit mode leaves it alone.
+      if (options.editable === false) return;
       const surfaceEl = frame?.surfaceEl || options.window?.shell || el;
       surfaceEl.setAttribute('data-fm-flow-surface', '');
       surfaceEl.setAttribute('data-fm-editable', target());
@@ -434,13 +437,32 @@
     const onEditables = () => { if (alive) restyle(draft, false); };
     root.FirstMateEditables?.on?.('change', onEditables);
 
-    const player = { restyle: () => restyle(draft, false) };
+    /**
+     * The flow was saved in an editor (edit mode's "Edit flow"): a run on screen is moved to the new published version
+     * (`POST flows/:id/push`, refused by the server to anyone who may not edit flows, and never for a run on a step the
+     * new version lacks) and redrawn at its step with what was typed. A preview is redrawn from `definition` if given.
+     */
+    async function reload(definition){
+      if (!alive) return;
+      const keep = collect();
+      if (preview && definition) { preview.definition = definition; preview.flow = definition; await previewTo(preview.step?.id || null).catch(() => {}); }
+      else if (view?.run?.id && view.run.status === 'open') {
+        try {
+          await api(`/flows/${encodeURIComponent(view.run.flow_id)}/push`, { method: 'POST', body: { run_ids: [view.run.id] } });
+          view = await api(`/runs/${encodeURIComponent(view.run.id)}`);
+        } catch (failure) { console.warn('[flows] the saved flow could not be pushed to this run', failure); return; }
+      } else return;
+      frameKey = '';
+      await draw({ keep, direction: 'jump' });
+    }
+    const player = { restyle: () => restyle(draft, false), flowId, reload };
     players.add(player);
     start();
     return {
       get view(){ return view; },
       get presentation(){ return frameKey ? JSON.parse(frameKey)[0] : null; },
       restyle: (value) => restyle(presentationOf(value), true),
+      reload,
       destroy(){
         alive = false; destroyBlocks(); frame?.destroy?.(); players.delete(player);
         root.FirstMateEditables?.off?.('change', onEditables); editable?.unregister?.();
@@ -480,8 +502,13 @@
   }
   const cachedMenu = () => menuCache.org === orgId() ? menuCache.flows : [];
   root.addEventListener('fm:flows:changed', () => { menuCache.at = 0; library = null; });
+  /** Redraws every flow on screen that plays `flowId` from its newly saved version (see each player's `reload`). */
+  function reloadFlow(flowId, definition){
+    const id = clean(flowId);
+    return Promise.all([...players].filter((player) => id && player.flowId() === id).map((player) => player.reload(definition || null)));
+  }
 
-  root.FirstMateFlows = { mount, open, preview, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
+  root.FirstMateFlows = { mount, open, preview, reloadFlow, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
     /** A kind's renderer (`{ mount }`), or null; for the editor's previews and tests. */
     blockRenderer: (kind) => blocks.get(kind) || null,
     get blockKinds(){ return [...blocks.keys()]; }, get styleIds(){ return [...styles.keys()]; } };

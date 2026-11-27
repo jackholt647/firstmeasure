@@ -489,6 +489,59 @@ tabs over the same editor (above). Document flows are edited in Doc Studio's wor
 same editor; setups and closeout are platform data edited through the config library and
 hot-edit.
 
+### What both editors share (2026-11-27)
+
+`public/libraries/flows/flow-editor-kit.js` (`FirstMateFlowEditorKit`), loaded on demand beside the
+editors, holds everything the map and the script editor have in common. None of it is a fixed list
+of kinds or styles: it draws whatever the registries hold.
+
+- **The registry as data.** `GET .../flows` (for editors) and `GET .../flows/library` return
+  `block_kinds`, each with `fields`: the kind's own fields as JSON Schema
+  (`blocks/registry.ts` `kindFields`, from its zod schema; the envelope's `id`, `kind`, `when`,
+  `each` and `fills` are left to the editor, and a `group`'s `blocks` is a plain list). A kind added
+  in another session appears in both palettes with a generated form and no editor change.
+- **Palette.** Grouped by family, filtered by the step's audience (its own, else the flow's): a
+  public flow is offered no data or action blocks. The map editor shows it under each open step;
+  the script editor keeps its own + Line, + Note, + Input, + Action and lists every other kind
+  under **+ More**.
+- **Settings forms** are generated from `fields`: an enum is a select, a long string a textarea
+  (templates typed as words), booleans, numbers, and objects or arrays as a JSON box. A kind with no
+  fields gets the whole block as JSON (id and kind kept). Every generated block has
+  **Only when** (`when`) and **For each row of** (`each`: read, row key, rows at, arguments); an
+  `each` left empty is removed rather than saved half-typed. The kinds the editors always had keep
+  their own hand-made fields.
+- **`widget`** picks from the platform widget catalog (`libraries/platform-widgets/catalog.json`),
+  and the widget's own settings form comes from its `configSchema`; another widget starts from
+  empty settings and its own version. **`check`** names a published checks read (default
+  `project-closeout.checks`) and the check in it.
+- **Templates** are one vocabulary in both editors: `{{contact.first_name}}` is read and typed as
+  `[first name]` (also `[name]`, `[phone]`, `[your name]`, `[company name]`...), an answer as
+  `[<key>]`, any other path as `[a.b]`; saved as the template. The map's text boxes show the words
+  and its chips insert them; closed cards and the script's lines show them as pills.
+- **Style picker.** The flow's default style (`flow.style`, `{ id, params }`) and the style's
+  parameters, from the styles the server returns (frames with their `flow_style` entries); a new
+  style starts from its own defaults. Beside it, the step being edited plays in the chosen style
+  (`FirstMateFlows.preview` with `stepId` and `editable: false`, in a sheet as wide as the style
+  draws), redrawn as the style or the flow changes. Map: **Style** in the header opens a row under
+  it (stacked under 760px of editor width). Script: **Style** in the top bar opens a panel over the
+  right of the path (a sheet at the bottom when narrow).
+- **Fit warnings** (`fit` mirrors `fit.ts`: the flow's own style and the default style of every
+  surface it may play on, the call's only for a call script) are drawn under the block they name,
+  as a mark on a closed step card, as a count on the Style button, and under the picker for the
+  chosen style. After a save the map uses the server's `fit` until the next change. They never stop
+  a save.
+- **Edit mode.** `FirstMateFlowEditor.edit(flowId, { readOnly, onSave })` opens the right editor:
+  the script editor when every block is one it writes as lines (say, note, ask, choice, action,
+  contact, project, outcome, buttons) and no step branches by condition, otherwise the map. Edit
+  mode's **Edit flow ↗** calls it. Saving there calls `FirstMateFlows.reloadFlow(flowId)`: a run on
+  the page is pushed to the saved version (`POST flows/:id/push`, for people who may edit flows;
+  never a run on a step the new version lacks) and redrawn at its step with what was typed.
+
+Tests: `tests/flows.test.ts` (each kind's `fields`), `tests/flow-editor-browser.test.mjs` (the
+palette by family and by audience, the widget and check forms and `each` as saved, the JSON
+fallback, the style picker and its preview in both editors, fit warnings beside the block, the map
+in a 760px panel, "Edit flow" choosing the editor and the run redrawn after a save).
+
 ## The phases
 
 Order and open questions settled on 2026-11-27: see [decisions](flows-slots-decisions.md).
@@ -591,9 +644,8 @@ kept as `tests/fixtures/flow-player-v1.js`, and the new one on the call, panel a
 1280×800 and 390×844: same steps, text, writes and pixels; edit-mode registration and drafts; the
 `check` and `widget` renderers).
 
-**Not yet** (left for the editor work): the flow editor's block palette from `listBlockKinds`, its
-style picker with live preview and fit warnings beside the field; `each` is checked but not played
-(phase 1 plays it for closeout's work orders).
+**Not yet:** `each` is checked and edited (see "What both editors share") but not played (phase 1
+plays it for closeout's work orders).
 
 ## What is built (v1, live on dev since 2026-11-23)
 
