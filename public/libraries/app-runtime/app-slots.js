@@ -1007,7 +1007,7 @@
       :where(app-slot select.fm-slot-item,app-slot .fm-slot-date){font:inherit;font-size:var(--fm-slot-fs,12px);min-height:var(--fm-slot-h,34px);padding:0 10px;border:1px solid var(--border,#d0d5dd);border-radius:var(--fm-slot-r,8px);background:var(--panel,#fff);color:#344054}
       :where(app-slot .fm-slot-date_range){display:inline-flex;align-items:center;gap:6px;cursor:default;padding:0;border:0;background:transparent}
       :where(app-slot .fm-slot-status){display:inline-flex;align-items:center;gap:6px;color:#667085;font-size:var(--fm-slot-fs,12px);font-weight:var(--fm-slot-fw,600);white-space:nowrap;cursor:default;border:0;background:transparent;padding:0}
-      :where(app-slot[data-fit=icons] .fm-slot-label,app-slot [data-slot-show=icon] .fm-slot-label){display:none}
+      :where(app-slot[data-fit=icons] :has(> i) > .fm-slot-label,app-slot [data-slot-show=icon] :has(> i) > .fm-slot-label,app-slot [data-slot-show=icon]:has(> i) > .fm-slot-label){display:none}
       :where(app-slot :is(button,input,select):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
       :where(app-slot .fm-slot-menu-wrap){position:relative}
       :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
