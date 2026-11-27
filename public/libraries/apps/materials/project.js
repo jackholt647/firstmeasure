@@ -11,7 +11,7 @@
   const scopeWorkspaceUrl = new URL('./scope-of-work.js?v=20261126-gp295-plain-lists', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const calculusAdapterUrl = new URL('./calculus-native.js?v=20261026-package-cost', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const closeoutUrl = new URL('./closeout.js?v=20261019-closeout-partial', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
-  const calculationsEditorUrl = new URL('./calculations-editor.js?v=20261127-gp305', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
+  const calculationsEditorUrl = new URL('./calculations-editor.js?v=20261127-gp306b', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const runtime = window.FirstMateEmbeddableApps;
   const Portal = window.Portal;
   const util = Portal?.util || {};
@@ -6468,6 +6468,15 @@
     if(window.FirstMateCalculationsEditor)return open();
     const script=document.createElement('script');script.src=calculationsEditorUrl;script.onload=open;document.head.appendChild(script);
   }
+  // GP-305: a refresh while Ops configuration is open opens it again (the editor keeps opsConfig in the address).
+  let opsRestoring=false;
+  rootWindow.Portal?.navigation?.registerHandler?.('ops-configuration-restore',{priority:650,immediate:true,apply:(route)=>{
+    if(!route?.opsConfig||opsRestoring||rootWindow.FirstMateCalculationsEditor?.isOpen?.())return;
+    const run=()=>{opsRestoring=false;window.FirstMateCalculationsEditor?.fromRoute?.(route,{orgId});};
+    if(window.FirstMateCalculationsEditor)return run();
+    opsRestoring=true;
+    const script=document.createElement('script');script.src=calculationsEditorUrl;script.onload=run;script.onerror=()=>{opsRestoring=false;};document.head.appendChild(script);
+  }});
   function canManageSuppliers(){
     const permissions = window.Portal?.currentUser?.permissions || {};
     return permissions.manage_company_settings === true || (permissions['*'] === true && permissions.manage_company_settings !== false);

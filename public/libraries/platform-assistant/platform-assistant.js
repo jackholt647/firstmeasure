@@ -2364,6 +2364,9 @@
         attachments:attachments.map((attachment) => attachment.media_id),
         branch_id:branchId()
       }, { signal:AbortSignal.timeout(AGENT_TIMEOUT_MS) });
+      // A host that plays the turn's effects first (the Ops configuration editor types out what changed) holds the reply
+      // until they have played; "Working" stays meanwhile. Nothing else passes it.
+      if (surface.holdReply) { try { await surface.holdReply(result); } catch (error) { console.warn('[assistant] hold hook failed', error); } }
       const assistantMessage = object(result.assistant_message);
       for(const action of array(result.actions))if(action.kind==='project_tray')runNavigationAction(action);
       const updatedThread = object(result.thread);
@@ -2607,7 +2610,7 @@
     try {await window.AssistantAPI.transferProject(orgId(),state.threadId);} catch(error){transferring=false;releaseTransfer();throw error;}
     promoted=true; projectId=''; embedded=false;
     surface.getContext=()=>({surface:'global',transferredFromProject:previousProjectId,projectOpen:false});
-    surface.onState=null; surface.onPin=null; surface.onClose=null; surface.openTray=null; surface.onTurn=null;
+    surface.onState=null; surface.onPin=null; surface.onClose=null; surface.openTray=null; surface.onTurn=null; surface.holdReply=null;
     document=window.document; injectCss();
     els.drawer.classList.remove('fma-embedded','fma-pinned');
     els.drawer.querySelector('[data-fma="closeSurface"]')?.remove();

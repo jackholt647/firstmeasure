@@ -190,7 +190,7 @@ test("a line can depend on the roof (GP-296): cases on its pitch or measurements
   await d.saveMeasurementDefaults(ORG, { settings });
 
   const described = d.describeMeasurementRule(d.parseMeasurementDefaults(settings).materials.rules[0]!, (entry) => entry.product_id === "our-ns" ? "GAF Timberline NS" : "");
-  assert.equal(described.summary, "Squares over 2/12 up to 10/12, plus the roof's waste; 3 bundles a square. When the main pitch is under 10/12: GAF Timberline NS. Otherwise as above.");
+  assert.equal(described.summary, "Squares over 2/12 up to 10/12 with the roof's waste. 3 bundles a square. When the main pitch is under 10/12: GAF Timberline NS. Otherwise as above.");
   assert.deepEqual(described.formula.map((entry) => entry.when), ["if main pitch < 10/12", "otherwise"]);
   assert.equal(described.formula[1]!.expression, "⌈ Squares over 2/12 up to 10/12 × (1 + roof waste) × 3 ⌉ bundles");
   assert.match(d.describeMeasurementRule(rule("valley_metal")).summary, /When the roof has no valleys: not bought\./);
@@ -239,7 +239,7 @@ test("the assistant edits the calculations one line at a time with its material_
   assert.deepEqual(JSON.parse(JSON.stringify(fresh)), fresh, "a tool result is finite JSON");
   const read: any = await tool("material_calculations_read").execute(run(), {}, "k1");
   assert.deepEqual(read.categories.map((entry: any) => entry.category).slice(0, 3), ["Shingles", "Dry-in", "Flashing"]);
-  assert.match(read.categories[0].lines[0].plain, /Roof squares minus flat roof squares|Roof squares less flat roof squares/);
+  assert.match(read.categories[0].lines[0].plain, /^Roof squares with the roof's waste, not counting flat roof squares\. 3 bundles a square\./);
   const shingles = structuredClone(read.categories[0].lines[0].rule);
   shingles.cases = [{ when: [{ pitch: "main", op: "<", value: 10 }], label: "GAF Timberline NS" }];
   const turn = run();
@@ -270,10 +270,10 @@ test("the same editor covers the default work order's labor and equipment (GP-29
   await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
   const described = d.describeWorkOrderDefaults(d.industryMeasurementDefaults());
   const labor = (item: string) => described.labor.items.find((entry) => entry.item === item)!;
-  assert.equal(labor("roofing.edge_metal").summary, "Eaves plus rakes, in ft. Only where the roof has some.");
-  assert.equal(labor("disposal.debris").summary, "0.4 cubic yards for every roof square: roof squares × the layers being torn off (1 if not known). Part of tear off old roofing.");
+  assert.equal(labor("roofing.edge_metal").summary, "Eaves and rakes, in ft. Only on roofs that have them.");
+  assert.equal(labor("disposal.debris").summary, "0.4 cubic yards per roof square, for each layer torn off (1 if not known). Part of tear off old roofing.");
   assert.equal(labor("roofing.cleanup").summary, "Once a job.");
-  assert.match(described.equipment.summary, /smallest dumpster that holds it: 10, 15, 20, 30 or 40 yd/);
+  assert.match(described.equipment.summary, /smallest dumpster that holds the tear-off debris \(10, 15, 20, 30 or 40 yd\)/);
   const tool = (name: string) => materialCalculationsTools.find((entry) => entry.name === name)!;
   const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "labor-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
   const read: any = await tool("material_calculations_read").execute(run(), {}, "l0");
@@ -491,18 +491,64 @@ test("the editor's conversation opens short, ends on a question with suggested r
   assert.equal(thread.id, old!.id, "the same conversation");
   assert.equal(thread.title, "Ops configuration");
   const lines = await storage.listAgentMessages("assistant", ORG, thread.id);
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 2, "two lines (GP-305)");
   assert.ok(lines.every((line: any) => line.role === "assistant" && line.data.source === "calculations_opening" && String(line.content).length <= 140), "short lines");
   assert.match(String((lines[0] as any).content), /^Hi!/);
-  assert.ok((lines[2] as any).data.suggested_replies.length >= 2, "the last line offers suggested replies");
+  assert.ok((lines[1] as any).data.suggested_replies.length >= 2, "the last line offers suggested replies");
   // Opening again changes nothing; once the person has written, the conversation is theirs and is kept.
   await ensureMaterialCalculationsConversation(person, "labor");
   assert.deepEqual((await storage.listAgentMessages("assistant", ORG, thread.id)).map((line: any) => line.id), lines.map((line: any) => line.id));
   await storage.appendAgentMessage("assistant", ORG, thread.id, { role: "user", content: "We don't do gutters" });
   await ensureMaterialCalculationsConversation(person, "labor");
-  assert.equal((await storage.listAgentMessages("assistant", ORG, thread.id)).length, 4);
+  assert.equal((await storage.listAgentMessages("assistant", ORG, thread.id)).length, 3);
   const materials: any = await ensureMaterialCalculationsConversation(person, "materials");
   const first = await storage.listAgentMessages("assistant", ORG, materials.id);
   assert.equal(materials.title, "Ops configuration");
   assert.equal((first.at(-1)!.data as any).upload.label, "Attach my material sheet");
+});
+
+test("the starter line buys the shingle maker's coloured starter for a designer shingle, black starter otherwise (GP-307)", async () => {
+  const d = await import("../materials/measurement-defaults.js"), roofing = await import("../pricebook/setups/roofing.js"), { materialLibrary } = await import("../materials/material-library.js");
+  const s = await import("../platform/storage.js"), pricebook = await import("../pricebook/storage.js");
+  const industry = d.industryMeasurementDefaults(), starter = industry.materials.rules.find((rule) => rule.key === "starter")!;
+  assert.equal(starter.product_id, "lib-starter-gaf-prostart");
+  // Every coloured starter the default names is one in the roofing catalog; Presidential Shake shows its starter course.
+  const marks = roofing.roofingProductAttributes();
+  assert.ok(starter.alternatives.length >= 2 && starter.alternatives.every((entry) => entry.when.rule === "shingles" && entry.when.attribute === "reveals_starter" && marks.get(entry.product_id)?.colored_starter), "coloured starters from the catalog");
+  assert.ok(starter.alternatives.some((entry) => entry.product_id === "lib-starter-ct-presidential"), "CertainTeed's Presidential Starter");
+  assert.equal(marks.get("lib-shingle-ct-presidential-shake")?.reveals_starter, true);
+  assert.equal(marks.get("lib-shingle-gaf-hdz"), undefined, "an ordinary architectural shingle shows no starter");
+  const library = new Set(materialLibrary("roofing").items.map((item) => item.id));
+  for (const id of ["lib-shingle-ct-presidential-shake", "lib-starter-ct-presidential", "lib-starter-gaf-startermatch"]) assert.ok(library.has(id), `${id} is in the material library`);
+
+  // A price book as the material library seeds it: library ids, makers, and no attributes of its own.
+  const ORG2 = "org_gp307_starter";
+  await s.createOrganization({ id: ORG2, name: "Starter" });
+  const book = await pricebook.getOrganizationPricebook(ORG2);
+  const item = (id: string, name: string, type: string, manufacturer: string, cost: number) => ({ id, kind: "atomic", name, type, manufacturer, category: "shingle_roofs", unit: "bundle", unit_price: cost, internal_cost: cost });
+  await pricebook.saveOrganizationCatalog(ORG2, { ...book.catalog, items: [
+    item("lib-shingle-gaf-hdz", "GAF Timberline HDZ", "Shingles", "GAF", 41), item("lib-shingle-ct-presidential-shake", "CertainTeed Presidential Shake", "Shingles", "CertainTeed", 62),
+    item("lib-shingle-gaf-grand-sequoia", "GAF Grand Sequoia", "Shingles", "GAF", 60),
+    item("lib-starter-gaf-prostart", "GAF Pro-Start", "Starter", "GAF", 54.97), item("lib-starter-gaf-startermatch", "GAF StarterMatch", "Starter", "GAF", 110),
+    item("lib-starter-ct-presidential", "CertainTeed Presidential Starter", "Starter", "CertainTeed", 70)
+  ] }, Number(book.manifest.revision));
+  const items = await d.pricebookItems(ORG2);
+  assert.deepEqual(items.find((entry) => entry.id === "lib-shingle-ct-presidential-shake")!.attributes, { reveals_starter: true }, "marked from the catalog");
+  const line = (shingle: string) => {
+    const copy = structuredClone(industry); copy.materials.rules.find((rule) => rule.key === "shingles")!.product_id = shingle;
+    return d.measurementDefaultsCalculus(copy, items).defaults.rules.find((rule: any) => rule.key === "starter")! as any;
+  };
+  // Presidential takes CertainTeed's own coloured starter, though GAF's is listed first; in its own bundle.
+  assert.equal(line("lib-shingle-ct-presidential-shake").product.id, "lib-starter-ct-presidential");
+  assert.deepEqual(line("lib-shingle-ct-presidential-shake").package, { unit: "bundle", coverage: 36.67 });
+  assert.equal(line("lib-shingle-gaf-grand-sequoia").product.id, "lib-starter-gaf-startermatch");
+  assert.equal(line("lib-shingle-gaf-hdz").product.id, "lib-starter-gaf-prostart", "HDZ keeps black Pro-Start");
+  assert.deepEqual(line("lib-shingle-gaf-hdz").package, { unit: "bundle", coverage: 120 });
+  // Without a coloured starter in the price book the line stays black.
+  assert.equal(d.measurementDefaultsCalculus(structuredClone(industry), items.filter((entry) => !entry.id.startsWith("lib-starter-") || entry.id === "lib-starter-gaf-prostart")).defaults.rules.find((rule: any) => rule.key === "starter")!.product!.id, "lib-starter-gaf-prostart");
+
+  // In plain words for the assistant, products by their price book names.
+  assert.equal(d.alternativesText(starter, industry.materials.rules, items), "When the architectural shingles show their starter course: GAF StarterMatch or CertainTeed Presidential Starter instead, whichever matches their maker.");
+  assert.equal(d.alternativesText(industry.materials.rules.find((rule) => rule.key === "hip_ridge")!, industry.materials.rules, items), "");
+  assert.equal(d.alternativesText(starter, industry.materials.rules, []), "", "no coloured starter in the price book: nothing to say (GP-305)");
 });

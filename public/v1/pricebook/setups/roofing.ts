@@ -179,6 +179,20 @@ export function roofingCatalog(): RoofingCatalog {
   if (!catalog) throw badRequest("pricebook_setup_missing", "The roofing research catalog (config library pricebook_setup/roofing.catalog) is missing.");
   return catalog;
 }
+/**
+ * The attributes measurement-default `alternatives` read, by catalog product id: a shingle line whose starter course
+ * shows, a coloured starter. A price book seeded from the material library (same ids) has none of its own (GP-307).
+ */
+export function roofingProductAttributes() {
+  const out = new Map<string, Record<string, boolean>>();
+  let catalog: RoofingCatalog | null = null;
+  try { catalog = readResearchCatalog(); } catch { return out; }
+  for (const brand of catalog?.brands || []) {
+    for (const line of brand.lines) if (line.reveals_starter) out.set(line.id, { reveals_starter: true });
+    for (const entry of brand.accessories) if (entry.colored_starter) out.set(entry.id, { colored_starter: true });
+  }
+  return out;
+}
 
 /** A component's price book item id: rtc-<system>-<key>. */
 export const componentItemId = (system: string, key: string) => `rtc-${system}-${key}`.replace(/_/g, "-").slice(0, 120);
@@ -566,7 +580,8 @@ function applyShingleDefaults(settings: MeasurementDefaults, selections: Roofing
   // Starter and hip and ridge follow the default shingle's manufacturer, as a system warranty does; another picked brand fills a gap.
   const primary = brands.find((brand) => brand.id === shingle.brand) || brands[0]!;
   const accessory = (role: string) => primary.accessories.find((entry) => entry.role === role && plain(entry)) || brands.flatMap((brand) => brand.accessories).find((entry) => entry.role === role && plain(entry)) || null;
-  const coloredStarter = primary.accessories.find((entry) => entry.colored_starter) || brands.flatMap((brand) => brand.accessories).find((entry) => entry.colored_starter) || null;
+  // Every picked brand's coloured starter, the default shingle's maker first: the job buys its own shingle's maker's (GP-307).
+  const coloredStarters = [primary, ...brands.filter((brand) => brand !== primary)].map((brand) => brand.accessories.find((entry) => entry.colored_starter)).filter((entry): entry is Product => !!entry).slice(0, 8);
   const generic = new Map<string, Product>();
   for (const entry of catalog.generic) if (!generic.has(entry.rule) || entry.setup_default) generic.set(entry.rule, entry);
   const products: Record<string, Product | null> = {
@@ -605,7 +620,7 @@ function applyShingleDefaults(settings: MeasurementDefaults, selections: Roofing
     if (own?.waste !== undefined) rule.waste = own.waste;
     if (own?.coverage && rule.package) rule.package = { ...rule.package, coverage: own.coverage };
     // The starter buys the coloured starter when the job's shingle shows its starter course.
-    if (rule.key === "starter") rule.alternatives = coloredStarter ? [{ when: { rule: "shingles", attribute: "reveals_starter", equals: true }, product_id: coloredStarter.id, ...(coloredStarter.coverage > 0 ? { package: { unit: coloredStarter.unit, coverage: coloredStarter.coverage } } : {}) }] : [];
+    if (rule.key === "starter") rule.alternatives = coloredStarters.map((entry) => ({ when: { rule: "shingles", attribute: "reveals_starter", equals: true }, product_id: entry.id, ...(entry.coverage > 0 ? { package: { unit: entry.unit, coverage: entry.coverage } } : {}) }));
   }
 }
 

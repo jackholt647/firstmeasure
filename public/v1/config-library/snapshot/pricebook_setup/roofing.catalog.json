@@ -1,11 +1,11 @@
 {
   "kind": "pricebook_setup",
   "id": "roofing.catalog",
-  "revision": 1,
-  "sha256": "f424947959ecf3ca8e13787df0f894d903a8665301843c71f6bae747182d7ac9",
+  "revision": 2,
+  "sha256": "1edbdc56f9b708fbcefdf926a5172bd87338912db60ba7a67d4f92e57c7c5fca",
   "title": "Roofing research catalog",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-11-27T22:01:15.398Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "trade": "roofing",
     "part": "catalog",
@@ -2084,6 +2084,30 @@
               "sources": [
                 "certainteed-high-performance-starter-page",
                 "superarbor-ct-high-performance-starter"
+              ]
+            },
+            {
+              "id": "lib-starter-ct-presidential",
+              "name": "Presidential Starter (designer colors)",
+              "default_price": 70,
+              "unit": "bundle",
+              "role": "starter",
+              "colored_starter": true,
+              "template_item_id": null,
+              "coverage": {
+                "lf": 36.67
+              },
+              "typical_price_range": {
+                "low": 60,
+                "high": 85,
+                "unit": "bundle"
+              },
+              "price_confidence": "estimate",
+              "price_note": "22 pieces, 13-1/4 x 40 in, about 36.67 lf of double-layer starter per bundle (retail listings; 48WS says 36 lf). No public price seen; estimated per foot near GAF StarterMatch. CertainTeed requires it with Presidential Shake and Presidential Shake TL, in the shingle's colour; Presidential IR takes Presidential IR Starter.",
+              "sources": [
+                "ct-presidential-starter",
+                "ct-presidential-starter-install",
+                "superarbor-ct-presidential-starter"
               ]
             },
             {
@@ -7169,6 +7193,27 @@
           "url": "https://pabcoroofing.com/wp-content/uploads/2022/12/Pabco-logo.svg",
           "accessed": "2026-10-24",
           "kind": "manufacturer"
+        },
+        {
+          "id": "ct-presidential-starter",
+          "title": "CertainTeed Presidential Starter product page (required with Presidential Shake and Presidential Shake TL)",
+          "url": "https://certainteed.com/residential-roofing/products/presidential-starter",
+          "accessed": "2026-11-27",
+          "kind": "manufacturer"
+        },
+        {
+          "id": "ct-presidential-starter-install",
+          "title": "CertainTeed Presidential Starter installation instructions (two layers; coloured granules matching the shingle blend at the eave)",
+          "url": "https://www.buildsite.com/pdf/certainteed/Presidential-Starter-Shingle-Installation-Instructions-2953660.pdf",
+          "accessed": "2026-11-27",
+          "kind": "manufacturer"
+        },
+        {
+          "id": "superarbor-ct-presidential-starter",
+          "title": "superarbor.io CertainTeed Presidential Starter, 22 pieces 13-1/4 x 40 in, about 36.67 lf per bundle",
+          "url": "https://superarbor.io/products/certainteed-roofing-presidential-starter-shingles-yosemite-40-in-x-13-1-4-in-22-pcs-bundle",
+          "accessed": "2026-11-27",
+          "kind": "retail_listing"
         }
       ],
       "roof_types_note": "The roof types the price book setup asks about (Jack, 2026-10-25). PVC is its own membrane, not TPO. Each names the component systems in roof-type-components-2026.json; low_slope names the components a shingle roof’s low-slope default uses."
