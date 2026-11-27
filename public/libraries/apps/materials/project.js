@@ -4316,9 +4316,10 @@
     const options = orderEmailOptions(group), api = orderingAPI();
     let purchaseOrder = null;
     if (options.attach) {
-      const prepared = await preparePurchaseOrder(group);
-      purchaseOrder = prepared.input;
-      options.poNumber = cleanText(prepared.input.po_number || prepared.po_number);
+      // Sending it saves it and gives it its number first, so the email names the number it carries (GP-303).
+      const saved = await savePurchaseOrder(group);
+      purchaseOrder = saved.input;
+      options.poNumber = cleanText(saved.po_number);
     }
     const email = { to: group.choice.email, subject: orderRequestSubject(group.lists), text: orderRequestText(group.lists, options), html: orderRequestHtml(group.lists, options), idempotency_key: uid('material_order_email') };
     if (api?.sendSupplierEmail) {
@@ -4428,7 +4429,8 @@
     for (const { group, lists } of targets) {
       const name = orderGroupName(group);
       try {
-        const purchaseOrder = send ? await sendSupplierOrder(group) : (() => { const draft = state.orderPurchaseOrders[orderGroupKey(group)]; return cleanText(draft?.po_number) && cleanText(draft?.document_id) ? { po_number: draft.po_number, document_id: draft.document_id } : null; })();
+        // Marked ordered, a purchase order that was drawn up in the window is saved with it (GP-303); none is made otherwise.
+        const purchaseOrder = send ? await sendSupplierOrder(group) : await (async () => { const draft = state.orderPurchaseOrders[orderGroupKey(group)]; if (!draft || !(draft.preview || draft.saved)) return null; const saved = await savePurchaseOrder(group); return { po_number: saved.po_number, document_id: saved.document_id }; })();
         try {
           await recordSupplierOrder(group, lists, { method: send ? 'email' : 'marked', purchaseOrder });
           recorded += lists.length;
@@ -6037,7 +6039,8 @@
   }
   function purchaseOrderDraft(group){
     const key = orderGroupKey(group);
-    return state.orderPurchaseOrders[key] || (state.orderPurchaseOrders[key] = { po_number: '', intro: '', notes: '', terms: null, preview: null, fingerprint: '', document_id: '', error: '', loading: false });
+    // po_number is one typed or saved; suggested_po_number is the one the sequence would give next, shown until it is saved.
+    return state.orderPurchaseOrders[key] || (state.orderPurchaseOrders[key] = { po_number: '', suggested_po_number: '', saved: false, intro: '', notes: '', terms: null, preview: null, fingerprint: '', document_id: '', error: '', loading: false });
   }
   // What the server writes into the purchase order: everything the lists say, and what was typed in the Purchase order tab.
   function purchaseOrderInput(group){
@@ -6047,7 +6050,8 @@
     const deliveryCents = choice.target && pricesOn() ? deliveries.reduce((sum, delivery) => sum + supplierQuote(choice.target, orderDeliveryLists(delivery.lists[0]), choice.delivery).delivery, 0) : 0;
     return {
       key: orderGroupKey(group),
-      po_number: cleanText(draft.po_number).slice(0, 60),
+      // The suggested number is never sent as typed: two suppliers' drafts can show the same next number (GP-303).
+      po_number: (cleanText(draft.po_number) === cleanText(draft.suggested_po_number) ? '' : cleanText(draft.po_number)).slice(0, 60),
       order_date: orderDateIso(),
       delivery_label: deliveryLabel.slice(0, 300),
       supplier: { name: orderGroupName(group).slice(0, 300), details: supplierDetails(choice).slice(0, 2000), email: cleanText(choice.email).slice(0, 320) },
@@ -6061,17 +6065,39 @@
       list_ids: group.lists.map((list) => cleanText(list.id))
     };
   }
-  // Writes the supplier's purchase order on the server; the first time also gives it the next PO number.
+  // The supplier's purchase order as it will print, unsaved (GP-303): looking at it puts nothing in Docs and takes no number.
   async function preparePurchaseOrder(group){
     const api = orderingAPI();
     if (!api?.previewPurchaseOrder || !apiReady()) throw new Error('Purchase orders need a saved project.');
     const draft = purchaseOrderDraft(group), input = purchaseOrderInput(group);
     if (!input.lines.length) throw new Error('These lists have no items to order.');
     const result = await api.previewPurchaseOrder(orgId(), projectId(), input);
-    Object.assign(draft, { po_number: draft.po_number || cleanText(result.po_number), document_id: cleanText(result.document_id), preview: result.preview, error: '' });
+    const number = cleanText(result.po_number);
+    Object.assign(draft, { document_id: cleanText(result.document_id), saved: result.saved === true, preview: result.preview, error: '' });
+    if (result.po_number_saved) draft.po_number = draft.po_number || number;
+    else draft.suggested_po_number = number;
     if (draft.terms == null) draft.terms = cleanText(result.params?.terms ?? result.default_terms);
     draft.fingerprint = JSON.stringify(purchaseOrderInput(group));
     return { ...result, input: purchaseOrderInput(group) };
+  }
+  // Saves the supplier's purchase order as a document, numbered from the sequence the first time: when it is downloaded,
+  // emailed or its order is marked ordered (GP-303).
+  async function savePurchaseOrder(group){
+    const api = orderingAPI();
+    if (!api?.savePurchaseOrder || !apiReady()) throw new Error('Purchase orders need a saved project.');
+    const input = purchaseOrderInput(group);
+    if (!input.lines.length) throw new Error('These lists have no items to order.');
+    const result = await api.savePurchaseOrder(orgId(), projectId(), input);
+    purchaseOrderSaved(group, cleanText(result.po_number), cleanText(result.document_id));
+    return { ...result, input: purchaseOrderInput(group) };
+  }
+  function purchaseOrderSaved(group, number, documentId){
+    const draft = purchaseOrderDraft(group);
+    Object.assign(draft, { po_number: number || draft.po_number, suggested_po_number: '', saved: true, document_id: documentId || draft.document_id });
+    draft.fingerprint = JSON.stringify(purchaseOrderInput(group));
+    // That number is taken now: another supplier's unsaved draft shows the next one when it is looked at again.
+    Object.values(state.orderPurchaseOrders).forEach((other) => { if (other !== draft && !other.saved && other.suggested_po_number) other.fingerprint = ''; });
+    try { rootWindow.dispatchEvent(new CustomEvent('fm:documents:refresh', { detail: { project_id: projectId(), document_id: draft.document_id } })); } catch (_) {}
   }
   let orderRendererReady = null;
   async function orderDocRenderer(){
@@ -6123,7 +6149,7 @@
         await preparePurchaseOrder(group);
         if (draft.request !== request) return;
         const number = dialog?.querySelector?.('[data-mt-po-field="po_number"]');
-        if (number && !number.value && document.activeElement !== number) number.value = draft.po_number;
+        if (number && !number.value && document.activeElement !== number) number.value = draft.po_number || draft.suggested_po_number;
         const terms = dialog?.querySelector?.('[data-mt-po-field="terms"]');
         if (terms && !terms.value && document.activeElement !== terms) terms.value = draft.terms || '';
         await paintPurchaseOrderPreview(stage(), draft.preview);
@@ -6227,7 +6253,7 @@
         audience: 'internal',
         contract: definition.contract || {},
         // list_ids: made from the lists on the left, so the workflow leaves out its supplier fields.
-        state: { params: { po_number: draft.po_number, intro: draft.intro, notes: draft.notes, terms: draft.terms ?? '', list_ids: purchaseOrderInput(current).list_ids } },
+        state: { params: { po_number: draft.po_number || draft.suggested_po_number, intro: draft.intro, notes: draft.notes, terms: draft.terms ?? '', list_ids: purchaseOrderInput(current).list_ids } },
         scope: { project: state.project || {} },
         document: { id: cleanText(draft.document_id), type: 'purchase_order' },
         showWorkflowTitle: false,
@@ -6278,8 +6304,8 @@
     await busyButton(button, 'Preparing PDF…', async () => {
       try {
         const file = await api.purchaseOrderPdf(orgId(), projectId(), purchaseOrderInput(group));
-        const draft = purchaseOrderDraft(group);
-        draft.po_number = draft.po_number || cleanText(file.headers?.get?.('X-Purchase-Order-Number'));
+        // Downloading it saved it (GP-303).
+        purchaseOrderSaved(group, cleanText(file.headers?.get?.('X-Purchase-Order-Number')), cleanText(file.headers?.get?.('X-Document-Id')));
         saveBlob(file.blob, file.fileName);
       } catch (error) { showToast('Could not download the purchase order', error?.message || 'Please try again.', false); }
     });
@@ -6503,7 +6529,7 @@
     // The purchase order's document workflow (GP-231), unless the organization has none: then the tab's own fields.
     if (purchaseOrderWorkflow.orgId !== orgId() || purchaseOrderWorkflow.definition !== null) return `<div class="mt-po-panel">${picker}<div class="mt-po-flow" data-mt-po-flow="${escapeHtml(key)}"><p class="mt-po-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing the purchase order…</p></div></div>`;
     const field = (name, label, control) => `<label class="mt-po-field"><span>${label}</span>${control}</label>`;
-    const fields = `<div class="mt-po-fields">${field('po_number', `PO number <i class="fas fa-circle-info mt-po-hint" title="The supplier, delivery dates, lines and prices come from the lists on the left. To change how every purchase order is laid out, edit the Purchase Order template in Documents." aria-label="Where this comes from"></i>`, `<input data-mt-po-field="po_number" value="${escapeHtml(draft.po_number)}" placeholder="Next number" maxlength="60" autocomplete="off">`)}${field('intro', 'Message to the supplier', `<textarea rows="3" data-mt-po-field="intro" placeholder="Shown above the lines" maxlength="4000">${escapeHtml(draft.intro)}</textarea>`)}${field('notes', 'Notes', `<textarea rows="3" data-mt-po-field="notes" placeholder="Gate code, where to drop it, who to call" maxlength="4000">${escapeHtml(draft.notes)}</textarea>`)}${field('terms', 'Terms', `<textarea rows="8" data-mt-po-field="terms" maxlength="6000">${escapeHtml(draft.terms ?? '')}</textarea>`)}</div>`;
+    const fields = `<div class="mt-po-fields">${field('po_number', `PO number <i class="fas fa-circle-info mt-po-hint" title="The supplier, delivery dates, lines and prices come from the lists on the left. To change how every purchase order is laid out, edit the Purchase Order template in Documents." aria-label="Where this comes from"></i>`, `<input data-mt-po-field="po_number" value="${escapeHtml(draft.po_number || draft.suggested_po_number)}" placeholder="Next number" maxlength="60" autocomplete="off">`)}${field('intro', 'Message to the supplier', `<textarea rows="3" data-mt-po-field="intro" placeholder="Shown above the lines" maxlength="4000">${escapeHtml(draft.intro)}</textarea>`)}${field('notes', 'Notes', `<textarea rows="3" data-mt-po-field="notes" placeholder="Gate code, where to drop it, who to call" maxlength="4000">${escapeHtml(draft.notes)}</textarea>`)}${field('terms', 'Terms', `<textarea rows="8" data-mt-po-field="terms" maxlength="6000">${escapeHtml(draft.terms ?? '')}</textarea>`)}</div>`;
     const preview = `<div class="mt-po-preview" data-mt-po-preview="${escapeHtml(key)}">${draft.error ? `<p class="mt-po-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(draft.error)}</p>` : '<p class="mt-po-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing the purchase order…</p>'}</div>`;
     return `<div class="mt-po-panel">${picker}<div class="mt-po-layout">${fields}${preview}</div></div>`;
   }

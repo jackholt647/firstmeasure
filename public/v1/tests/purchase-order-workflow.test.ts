@@ -112,7 +112,7 @@ test("the order window's purchase order runs the template's workflow and goes on
   assert.equal(read.workflow.id, "wfl_purchase_order");
   assert.equal(read.workflow.definition.steps[0].id, "purchase_order");
 
-  const prepared = await client.request("POST", `/v1/materials/organizations/${orgId}/projects/${projectId}/purchase-orders/preview`, {
+  const prepared = await client.request("POST", `/v1/materials/organizations/${orgId}/projects/${projectId}/purchase-orders`, {
     key: "supplier_abc:list_a", order_date: "2026-11-25",
     supplier: { name: "ABC Supply", details: "", email: "orders@abc.example.test" }, ship_to: { name: "Whitfield roof", details: "68 Northfield Rd" },
     lines: [{ name: "Architectural shingles", quantity: 32, unit: "bundle", unit_price_cents: 3995 }], list_ids: ["list_a"]

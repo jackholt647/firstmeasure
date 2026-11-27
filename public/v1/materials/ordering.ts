@@ -27,7 +27,8 @@ const SHOPPING_LIST_DEFAULT_NOTES = () => templateDefault("tpl_shopping_list_def
  * (createMaterialOrder, or the calculus ledger's `order` command):
  *
  * - A purchase order is a `purchase_order` document, one per supplier on an order, written from
- *   `tpl_purchase_order_default`. Its number comes from the organization's sequence the first time it is made.
+ *   `tpl_purchase_order_default`. The order window previews it unsaved; it is saved, and takes its number from the
+ *   organization's sequence, when it is downloaded, emailed or the order is marked ordered (GP-303).
  * - The supplier email goes through the project's email, with that purchase order attached when asked.
  * - A shopping list is a project checklist (crew_storage) whose items are the materials to pick up, grouped by
  *   supplier. People it is assigned to check it off in the app; anyone else gets a public link that can view it or
@@ -79,13 +80,19 @@ export function purchaseOrderDocumentId(orgId: string, projectId: string, key: s
   return `doc_po_${hash([orgId, projectId, key])}`;
 }
 
+/** The sequence's prefix and next number, as it stands. */
+async function purchaseOrderSequence(orgId: string) {
+  const current = await readDocument(orgId, PO_SEQUENCE_COLLECTION, "default").catch((error) => { if ((error as { statusCode?: number }).statusCode === 404) return null; throw error; });
+  const data = asObject(current?.data);
+  const next = Math.max(1, Math.floor(Number(data.next) || 1001));
+  const prefix = Object.prototype.hasOwnProperty.call(data, "prefix") ? text(data.prefix) : "PO-";
+  return { current, data, next, prefix, number: `${prefix}${next}` };
+}
+
 /** The organization's next purchase order number. Numbers are never reused, even when a purchase order is never sent. */
 export async function allocatePurchaseOrderNumber(orgId: string) {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const current = await readDocument(orgId, PO_SEQUENCE_COLLECTION, "default").catch((error) => { if ((error as { statusCode?: number }).statusCode === 404) return null; throw error; });
-    const data = asObject(current?.data);
-    const next = Math.max(1, Math.floor(Number(data.next) || 1001));
-    const prefix = Object.prototype.hasOwnProperty.call(data, "prefix") ? text(data.prefix) : "PO-";
+    const { current, data, next, prefix } = await purchaseOrderSequence(orgId);
     try {
       await upsertDocument(orgId, PO_SEQUENCE_COLLECTION, { id: "default", data: { ...data, prefix, next: next + 1 }, ...(current ? { expected_revision: current.revision } : {}) }, { replace: true, createOnly: !current });
       return `${prefix}${next}`;
@@ -124,15 +131,28 @@ export function purchaseOrderParams(input: PurchaseOrderInput, poNumber: string,
   };
 }
 
-/** The purchase order's document, made the first time and rewritten from the order window after that. */
-async function writePurchaseOrder(orgId: string, projectId: string, input: PurchaseOrderInput, ctx: PlatformAuthContext) {
-  const id = purchaseOrderDocumentId(orgId, projectId, input.key);
+const purchaseOrderPrices = (orgId: string) => isCapabilityEnabled(orgId, "materials.prices").catch(() => false);
+const purchaseOrderTitle = (poNumber: string, input: PurchaseOrderInput) => `Purchase Order ${poNumber}${input.supplier.name ? ` - ${input.supplier.name}` : ""}`;
+
+async function savedPurchaseOrder(orgId: string, projectId: string, key: string) {
+  const id = purchaseOrderDocumentId(orgId, projectId, key);
   const existing = await readDocumentInstance(orgId, id).catch(() => null);
   if (existing && text(existing.project_id) !== projectId) throw forbidden("purchase_order_project", "This purchase order belongs to another project.");
-  const poNumber = input.po_number || text(asObject(existing?.params).po_number) || await allocatePurchaseOrderNumber(orgId);
-  const prices = await isCapabilityEnabled(orgId, "materials.prices").catch(() => false);
-  const params = purchaseOrderParams(input, poNumber, prices);
-  const title = `Purchase Order ${poNumber}${input.supplier.name ? ` - ${input.supplier.name}` : ""}`;
+  return { id, existing };
+}
+
+/**
+ * Saves the purchase order's document: made the first time it is downloaded, emailed or marked ordered (GP-303), and
+ * rewritten from the order window after that. Its number is taken from the sequence then; a number typed by hand that
+ * happens to be the next one takes it too, so the sequence never hands it out again.
+ */
+async function writePurchaseOrder(orgId: string, projectId: string, input: PurchaseOrderInput, ctx: PlatformAuthContext) {
+  const { id, existing } = await savedPurchaseOrder(orgId, projectId, input.key);
+  let poNumber = input.po_number || text(asObject(existing?.params).po_number);
+  if (!poNumber) poNumber = await allocatePurchaseOrderNumber(orgId);
+  else if (!existing && poNumber === (await purchaseOrderSequence(orgId)).number) await allocatePurchaseOrderNumber(orgId).catch(() => null);
+  const params = purchaseOrderParams(input, poNumber, await purchaseOrderPrices(orgId));
+  const title = purchaseOrderTitle(poNumber, input);
   const metadata = { source_system: "materials", purchase_order_key: input.key, material_list_ids: input.list_ids };
   const document = existing
     ? await patchDocumentInstance(orgId, id, { title, params, metadata }, ctx)
@@ -141,15 +161,35 @@ async function writePurchaseOrder(orgId: string, projectId: string, input: Purch
   return { id, document, params, title, poNumber };
 }
 
-/** Writes the purchase order and returns what the order window needs to show it as it will print. */
-export async function preparePurchaseOrder(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
+/** Saves the purchase order (materials.purchase_order.write, and the order window when it is used). */
+export async function savePurchaseOrder(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
+  const written = await writePurchaseOrder(orgId, projectId, purchaseOrderInputSchema.parse(raw), ctx);
+  return { document_id: written.id, po_number: written.poNumber, title: written.title, params: written.params, saved: true };
+}
+
+/**
+ * What the order window shows of a purchase order as it will print, without saving anything (GP-303): opening the
+ * Purchase order tab puts nothing in Docs and takes no number. Until it is saved, the number shown is the one the
+ * sequence would give next (`po_number_saved` false), and `document_id` is empty.
+ */
+export async function previewPurchaseOrder(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
   const input = purchaseOrderInputSchema.parse(raw);
-  const written = await writePurchaseOrder(orgId, projectId, input, ctx);
-  const resolved = await resolveDocumentInstance(orgId, written.document);
+  const { id, existing } = await savedPurchaseOrder(orgId, projectId, input.key);
+  const savedNumber = text(asObject(existing?.params).po_number);
+  const poNumber = input.po_number || savedNumber || (await purchaseOrderSequence(orgId)).number;
+  const params = purchaseOrderParams(input, poNumber, await purchaseOrderPrices(orgId));
+  await ensureDefaultDocumentAssets(orgId).catch(() => null);
+  const project = asObject((await readDocument(orgId, "projects", projectId).catch(() => null))?.data);
+  const unsaved: JsonObject = existing || {
+    id: `preview_${id}`, organization_id: orgId, project_id: projectId, branch_id: text(project.branch_id || ctx.branchId || "default") || "default",
+    document_type: "purchase_order", template_ref: { template_id: PO_TEMPLATE }, status: "draft", params, outputs: {}, overrides: []
+  };
+  const resolved = await resolveDocumentInstance(orgId, unsaved, { params });
   return {
-    document_id: written.id, po_number: written.poNumber, title: written.title, params: written.params,
+    document_id: existing ? id : "", saved: Boolean(existing), po_number: poNumber, po_number_saved: Boolean(input.po_number || savedNumber),
+    title: purchaseOrderTitle(poNumber, input), params,
     default_terms: PURCHASE_ORDER_DEFAULT_TERMS(),
-    preview: { resolved_definition: resolved.resolved_definition, widget_data: resolved.widget_data, theme: resolved.theme, theme_vars: resolved.theme_vars, params: asObject(resolved.scope).params || written.params }
+    preview: { resolved_definition: resolved.resolved_definition, widget_data: resolved.widget_data, theme: resolved.theme, theme_vars: resolved.theme_vars, params: asObject(resolved.scope).params || params }
   };
 }
 
