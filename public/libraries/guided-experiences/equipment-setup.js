@@ -8,6 +8,11 @@
 //              kind of company: dump trucks, trailers, its own or rented dumpsters, porta potties… and its own.
 //   units      how many of each it has at each location (a rented kind has none to count).
 //   done       "We've set up your equipment", after equipment.setup.apply has written them; Done finishes the setup.
+// Lifted into flow steps (docs/architecture/flows.md, "Setups are flows"; flows phase 2): played as the widgets
+// `equipment-locations`, `equipment-kinds`, `equipment-units` and `equipment-done`, each page is a step of its own and
+// its Back and Continue move into the setup sheet's footer (the units step's Continue applies, `commit()`). What was
+// chosen on one page carries to the next in the module (`drafts`) and in ctx.place. The older widget
+// `equipment-setup` still draws all four pages in one step.
 // Everything it shows is read through the publication layer (company-profile.profile, equipment-setup.status). The
 // write is the published action, run as the person with a key of its own each time.
 const array = (value) => Array.isArray(value) ? value : [];
@@ -118,13 +123,19 @@ function installStyle(){
 }
 
 /** The kinds the step's options offer this company: those for its industry (or for everyone) first, in their order. */
+/** The page each lifted widget id draws. */
+const LIFTED = { 'equipment-locations': 'locations', 'equipment-kinds': 'equipment', 'equipment-units': 'units', 'equipment-done': 'done' };
+/** What was chosen so far, per organization, carried from one lifted step to the next while the setup plays. */
+const drafts = new Map();
+export function mountWidget(id, el, ctx){ return mount(el, ctx, LIFTED[id] || ''); }
+
 export function offeredKinds(options, profile){
   const industry = clean(object(profile).industry), type = clean(object(profile).company_type);
   const fits = (entry) => { const industries = array(entry.industries), types = array(entry.company_types); return (!industries.length && !types.length) || !industry || industries.includes(industry) || types.includes(type); };
   return array(object(options).equipment).filter((entry) => clean(entry.id) && fits(entry));
 }
 
-export function mount(el, ctx){
+export function mount(el, ctx, lifted = ''){
   installStyle();
   const { esc } = ctx;
   const L = (key, fallback, values) => { let text = ctx.L(key, fallback); for (const [name, value] of Object.entries(values || {})) text = text.split(`{${name}}`).join(String(value)); return text; };
@@ -158,7 +169,11 @@ export function mount(el, ctx){
       }))
     };
   }
-  function report(){ ctx.change?.(selections(), chosen().map((kind) => kind.label).join(', ')); }
+  const draftKey = `equipment.setup:${orgId}`;
+  function report(){
+    if (lifted) drafts.set(draftKey, { locations, own, picked: [...picked], counts, result });
+    ctx.change?.(selections(), chosen().map((kind) => kind.label).join(', '));
+  }
   function go(to){ page = Math.max(0, Math.min(to, pages.length - 1)); editing = ''; draw(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
   // Back from the first page is the step before this one (the setup steps it asked first), so every page has a Back (GP-258).
   const canLeaveBack = () => ctx.canBack?.() === true;
@@ -174,7 +189,7 @@ export function mount(el, ctx){
       ${locations.length < MAX_LOCATIONS ? `<button type="button" class="gxe-link" data-gxe-loc-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('gx_eqs_location_add', 'Add a location'))}</button>` : ''}
       <p class="gxe-note">${esc(L('gx_eqs_locations_note', 'You can add each one’s address in Equipment › Facilities.'))}</p>
       ${errorLine}
-      <div class="gxe-actions">${canLeaveBack() ? backButton() : ''}<span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-next>${esc(L('gx_ui_continue', 'Continue'))}</button></div>
+      ${lifted ? '' : `<div class="gxe-actions">${canLeaveBack() ? backButton() : ''}<span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-next>${esc(L('gx_ui_continue', 'Continue'))}</button></div>`}
     </div>`;
     el.querySelector('[data-gxe-back]')?.addEventListener('click', () => ctx.back?.());
     el.querySelectorAll('[data-gxe-loc-name]').forEach((input) => input.addEventListener('input', () => {
@@ -187,11 +202,18 @@ export function mount(el, ctx){
       locations.push(newLocation(locations.length)); report(); draw();
       const inputs = el.querySelectorAll('[data-gxe-loc-name]'); inputs[inputs.length - 1]?.focus();
     });
-    el.querySelector('[data-gxe-next]').addEventListener('click', () => {
-      const empty = locations.findIndex((row) => !clean(row.name));
-      if (empty >= 0) { fail({ message: L('gx_eqs_location_name_required', 'Give each location a name.') }); el.querySelectorAll('[data-gxe-loc-name]')[empty]?.focus(); return; }
-      go(page + 1);
-    });
+    el.querySelector('[data-gxe-next]')?.addEventListener('click', () => { if (locationsDone()) go(page + 1); });
+  }
+  /** Every location has a name; otherwise says so and stays. */
+  function locationsDone(){
+    const empty = locations.findIndex((row) => !clean(row.name));
+    if (empty >= 0) { fail({ message: L('gx_eqs_location_name_required', 'Give each location a name.') }); el.querySelectorAll('[data-gxe-loc-name]')[empty]?.focus(); return false; }
+    return true;
+  }
+  /** At least one kind is checked; otherwise says so and stays. */
+  function equipmentDone(){
+    if (!picked.size) { fail({ message: L('gx_eqs_equipment_required', 'Check at least one kind of equipment, or close the setup for now.') }); return false; }
+    return true;
   }
   function newLocation(at){
     const used = new Set(locations.map((row) => row.key));
@@ -233,7 +255,7 @@ export function mount(el, ctx){
       ${sections.filter((section) => section.kinds.length).map((section) => `<div class="gxe-group">${section.label ? `<h3>${esc(section.label)}</h3>` : ''}<div class="gxe-grid">${section.kinds.map(tile).join('')}</div></div>`).join('')}
       <form class="gxe-own" data-gxe-own><input class="gxe-input" name="own" maxlength="80" autocomplete="off" placeholder="${esc(L('gx_eqs_own_placeholder', 'Something else? Type it here'))}" aria-label="${esc(L('gx_eqs_own', 'Other equipment'))}"><button type="submit" class="gxe-btn"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('gx_eqs_own_add', 'Add'))}</button></form>
       ${errorLine}
-      <div class="gxe-actions">${backButton()}<span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-next>${esc(L('gx_ui_continue', 'Continue'))}</button></div>
+      ${lifted ? '' : `<div class="gxe-actions">${backButton()}<span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-next>${esc(L('gx_ui_continue', 'Continue'))}</button></div>`}
     </div>`;
     // A press changes its own tile in place; nothing it landed on is drawn again.
     el.querySelectorAll('[data-gxe-kind]').forEach((button) => button.addEventListener('click', () => {
@@ -278,11 +300,8 @@ export function mount(el, ctx){
       report(); draw();
       el.querySelector('[data-gxe-own] input')?.focus();
     });
-    el.querySelector('[data-gxe-back]').addEventListener('click', () => go(page - 1));
-    el.querySelector('[data-gxe-next]').addEventListener('click', () => {
-      if (!picked.size) { fail({ message: L('gx_eqs_equipment_required', 'Check at least one kind of equipment, or close the setup for now.') }); return; }
-      go(page + 1);
-    });
+    el.querySelector('[data-gxe-back]')?.addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxe-next]')?.addEventListener('click', () => { if (equipmentDone()) go(page + 1); });
   }
 
   // ── How many do you have? ──────────────────────────────────────────────
@@ -297,7 +316,7 @@ export function mount(el, ctx){
         ${chosen().map((kind) => `<div class="gxe-trow" data-gxe-unit-row="${esc(kind.id)}"><span class="gxe-name">${icon(kind.icon)}<span><strong>${esc(kind.label)}</strong>${kind.existing ? `<small>${esc(L('gx_eqs_units_have', '{n} in your fleet now', { n: kind.existing }))}</small>` : ''}</span></span>${counted(kind) ? locations.map((row) => stepper(kind, row)).join('') : `<span class="gxe-rented">${esc(copy(kind.note, L('gx_eqs_units_rented', 'Rented when you need one: nothing to count.')))}</span>`}</div>`).join('')}
       </div>
       ${errorLine}
-      <div class="gxe-actions">${backButton()}<span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-apply>${esc(L('gx_eqs_apply', 'Set up my equipment'))}</button></div>
+      ${lifted ? '' : `<div class="gxe-actions">${backButton()}<span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-apply>${esc(L('gx_eqs_apply', 'Set up my equipment'))}</button></div>`}
     </div>`;
     const set = (holder, value) => {
       const kind = all().find((entry) => entry.id === holder.dataset.gxeCount); if (!kind) return;
@@ -312,16 +331,17 @@ export function mount(el, ctx){
       holder.querySelector('[data-gxe-plus]').addEventListener('click', () => set(holder, Number(input.value) + 1));
       input.addEventListener('change', () => set(holder, input.value));
     });
-    el.querySelector('[data-gxe-back]').addEventListener('click', () => go(page - 1));
-    el.querySelector('[data-gxe-apply]').addEventListener('click', (event) => apply(event.currentTarget));
+    el.querySelector('[data-gxe-back]')?.addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxe-apply]')?.addEventListener('click', (event) => apply(event.currentTarget));
   }
+  /** Writes the equipment; true when it was written. Lifted, the units step's Continue waits for it. */
   async function apply(button){
-    if (busy) return; busy = true; button.disabled = true;
+    if (busy) return false; busy = true; if (button) button.disabled = true;
+    const shown = el.querySelector('[data-gxe-error]'); if (shown) shown.textContent = '';
     report();
     try {
       const target = { scope: 'organization', organizationId: orgId };
       const response = await window.PlatformAPI.publication.invoke(orgId, 'equipment.setup.apply', target, selections(), { idempotencyKey: `equipment.setup:${orgId}:${crypto.randomUUID()}` });
-      if (!alive) return;
       result = object(response?.value ?? response?.result ?? response);
       // What was just written is no longer new: a Back and a second Set up only add what is still short.
       const ids = new Map(array(result.facilities).map((row) => [clean(row.name), clean(row.id)]));
@@ -329,9 +349,12 @@ export function mount(el, ctx){
       // The Equipment tab under the sheet (here, or in the top page under a project window) reads its fleet again.
       const windows = new Set([window]); try { if (window.top.location.origin === location.origin) windows.add(window.top); } catch (_) {}
       windows.forEach((win) => win.dispatchEvent(new win.CustomEvent('fm:equipment:changed', { detail: { source: 'equipment.setup' } })));
-      go(pages.indexOf('done'));
-    } catch (error) { fail(error); }
-    finally { busy = false; if (button.isConnected) button.disabled = false; }
+      report();
+      if (!alive) return true;
+      if (!lifted) go(pages.indexOf('done'));
+      return true;
+    } catch (error) { if (alive) fail(error); return false; }
+    finally { busy = false; if (button?.isConnected) button.disabled = false; }
   }
 
   // ── We've set up your equipment ────────────────────────────────────────
@@ -348,9 +371,9 @@ export function mount(el, ctx){
         ${chosen().map((kind) => `<div class="gxe-row" data-gxe-done="${esc(kind.id)}">${icon(kind.icon)}<div><strong>${esc(kind.label)}</strong><small>${esc(counted(kind) ? `${L('gx_eqs_done_units', '{n} in your fleet', { n: total(kind) })}${where(kind) ? ` · ${where(kind)}` : ''}` : copy(kind.note, L('gx_eqs_units_rented', 'Rented when you need one: nothing to count.')))}</small></div></div>`).join('')}
       </div>
       ${errorLine}
-      <div class="gxe-actions"><span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
+      ${lifted ? '' : `<div class="gxe-actions"><span class="gxe-spacer"></span><button type="button" class="gxe-btn primary" data-gxe-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>`}
     </div>`;
-    el.querySelector('[data-gxe-finish]').addEventListener('click', (event) => finish(event.currentTarget));
+    el.querySelector('[data-gxe-finish]')?.addEventListener('click', (event) => finish(event.currentTarget));
   }
   async function finish(button){
     if (busy) return; busy = true; button.disabled = true;
@@ -392,12 +415,19 @@ export function mount(el, ctx){
     for (const kind of kinds) if (!counts[kind.id]) counts[kind.id] = Object.fromEntries(locations.map((loc, at) => [loc.key, at === 0 ? 1 : 0]));
     const answer = object(ctx.answer);
     if (array(answer.equipment).length) picked = new Set(array(answer.equipment).map((row) => clean(row.key)).filter((id) => all().some((kind) => kind.id === id)));
+    // Lifted: what the steps before this one chose (the draft), else what a reload handed back (ctx.place).
+    const draft = lifted ? drafts.get(draftKey) : null;
+    if (draft) {
+      if (array(draft.locations).length) locations = draft.locations;
+      own = array(draft.own); picked = new Set(array(draft.picked)); counts = { ...counts, ...object(draft.counts) }; result = draft.result ?? null;
+    }
+    if (lifted) page = pages.indexOf(lifted);
     // Redrawn after a live edit (guided-setup.js ctx.place): the page it was on and what was chosen there.
     const was = object(ctx.place?.restored);
-    if (pages.includes(was.page)) {
+    if (pages.includes(was.page) && (!lifted || !draft)) {
       if (array(was.locations).length) locations = was.locations;
       own = array(was.own); picked = new Set(array(was.picked)); counts = { ...counts, ...object(was.counts) }; result = was.result ?? null;
-      page = pages.indexOf(was.page);
+      page = lifted ? pages.indexOf(lifted) : pages.indexOf(was.page);
     }
     report(); draw();
   }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxe">${errorLine}</div>`; fail(error); } });
@@ -405,9 +435,14 @@ export function mount(el, ctx){
     valid: () => true,
     // Escape closes the editor of a kind of one's own first.
     escape: () => { if (busy) return true; if (editing) { closeEditor(); return true; } return false; },
-    // The phone's back walks these pages first; once the equipment is written there is nothing to go back to.
-    backDepth: () => pages[page] === 'done' ? 0 : page,
-    back(){ if (pages[page] === 'done' || page === 0) return false; go(page - 1); return true; },
+    // The phone's back walks these pages first; once the equipment is written there is nothing to go back to. Lifted,
+    // each page is a step and the setup's Back walks them.
+    backDepth: () => lifted || pages[page] === 'done' ? 0 : page,
+    back(){ if (lifted || pages[page] === 'done' || page === 0) return false; go(page - 1); return true; },
+    // Lifted: each step's Continue checks its page first and stays with the reason; the units step's applies. The done
+    // step has no Back: the equipment is written.
+    commit: () => !lifted ? true : lifted === 'locations' ? locationsDone() : lifted === 'equipment' ? equipmentDone() : lifted === 'units' ? apply(null) : true,
+    nav: () => lifted === 'done' ? { back: false } : null,
     destroy(){ alive = false; }
   };
 }

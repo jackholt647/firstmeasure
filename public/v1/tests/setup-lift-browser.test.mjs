@@ -109,3 +109,80 @@ test('the salespeople setup on a phone: the footer is the bottom sheet\'s own, t
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// The equipment setup (equipment-setup.js) lifted: locations, kinds, units and done are four steps; Continue checks
+// each page and stays with the reason; the units step's primary applies (a failure stays); the done step has no Back
+// and Done finishes. What was chosen carries from step to step.
+const equipmentLibrary = JSON.parse(await readFile(new URL('./fixtures/equipment-setup-library.json', import.meta.url), 'utf8'));
+const equipmentEntry = equipmentLibrary.guided_experience.find((experience) => experience.id === 'equipment.setup');
+const equipmentResolved = { ...equipmentEntry, triggers: [], replayable: true, variant: { id: 'default', bucket: 0.1, unit: 'organization:o' },
+  steps: equipmentEntry.steps.map((step) => ({ ...step, next: null })), completion: { action: null, screen: 'none', say: [], then: [] }, progress: null };
+const EQUIPMENT_PAGE = PAGE.replace("FirstMateGuides.play('sales.team.setup'", "FirstMateGuides.play('equipment.setup'")
+  .replace('window.PlatformAPI={publication:{', `window.failApply=false;window.PlatformAPI={publication:{
+      read:async(org,source)=>source.provider==='company-profile'?{status:'ready',value:{industry:'roofing',company_type:'roofing_contractor',locations:2}}:{status:'ready',value:{facilities:[],equipment:[]}},
+      invoke:async(org,action,target,input)=>{window.calls.push({action,input:structuredClone(input)});if(window.failApply)throw new Error('Equipment could not be saved.');
+        const yards=input.facilities.map((row,at)=>({id:'yard_'+(at+1),name:row.name}));
+        return {value:{facilities:yards,equipment:input.equipment.map(row=>({key:row.key,name:row.name,units:Object.fromEntries(Object.entries(row.units).map(([key,n])=>[yards[input.facilities.findIndex(f=>f.key===key)].id,n]))}))}};}},
+      _unused:{`);
+
+test('the equipment setup: four steps, the footer checks each page, applies on the units step and finishes on the done step', async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }), errors = [], events = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('https://fm.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+      if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: EQUIPMENT_PAGE });
+      if (url.pathname.endsWith('/experiences')) return json({ experiences: [equipmentResolved], reveals: [], faqs: null });
+      if (url.pathname.endsWith('/events')) { events.push(JSON.parse(route.request().postData() || '{}')); return json({ recorded: true }); }
+      if (url.pathname.endsWith('/complete')) { events.push({ type: 'complete' }); return json({ result: {}, progress: { status: 'completed' } }); }
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('https://fm.test/portal/');
+    const on = (name) => page.waitForSelector(`.gxs-step:not(.gxs-above):not(.gxs-below) [data-gxe-page=${name}]`);
+    const settled = () => page.waitForFunction(() => document.querySelectorAll('.gxs-step').length === 1);
+    await on('locations'); await settled();
+    assert.equal(await page.locator('.gxs-step .gxe-actions').count(), 0, 'no button row of its own');
+    assert.deepEqual(await footer(page), { hidden: false, back: false, skip: false, next: 'Continue', disabled: false });
+    await page.locator('[data-gxe-loc-name]').nth(1).fill('');
+    await page.click('[data-gxs=next]');
+    await page.waitForFunction(() => /name/.test(document.querySelector('[data-gxe-error]')?.textContent || ''));
+    assert.equal(await page.locator('[data-gxe-page=locations]').count(), 1, 'a location with no name stays');
+    await page.locator('[data-gxe-loc-name]').nth(1).fill('North yard');
+    await page.click('[data-gxs=next]');
+    await on('equipment'); await settled();
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Continue', disabled: false });
+    await page.click('[data-gxs=next]');
+    await page.waitForFunction(() => /at least one/.test(document.querySelector('[data-gxe-error]')?.textContent || ''));
+    await page.click('[data-gxe-kind=dump_truck]');
+    // Back and on again keeps what was chosen on both pages.
+    await page.click('[data-gxs=back]');
+    await on('locations'); await settled();
+    assert.deepEqual(await page.locator('[data-gxe-loc-name]').evaluateAll((nodes) => nodes.map((node) => node.value)), ['Main shop', 'North yard']);
+    await page.click('[data-gxs=next]');
+    await on('equipment'); await settled();
+    assert.equal(await page.getAttribute('[data-gxe-kind=dump_truck]', 'aria-pressed'), 'true');
+    await page.click('[data-gxs=next]');
+    await on('units'); await settled();
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Set up my equipment', disabled: false });
+    await page.locator('[data-gxe-unit-row=dump_truck] [data-gxe-count]').nth(0).locator('[data-gxe-plus]').click();
+    await page.evaluate(() => { window.failApply = true; });
+    await page.click('[data-gxs=next]');
+    await page.waitForFunction(() => /could not be saved/.test(document.querySelector('[data-gxe-error]')?.textContent || ''));
+    assert.equal(await page.locator('[data-gxe-page=units]').count(), 1, 'a failed apply stays on the page with the reason');
+    await page.evaluate(() => { window.failApply = false; });
+    await page.click('[data-gxs=next]');
+    await on('done'); await settled();
+    const sent = (await page.evaluate(() => window.calls)).filter((call) => call.action === 'equipment.setup.apply').at(-1);
+    assert.deepEqual(sent.input.facilities, [{ key: 'loc1', name: 'Main shop' }, { key: 'loc2', name: 'North yard' }]);
+    assert.deepEqual(sent.input.equipment.map((row) => [row.key, row.units]), [['dump_truck', { loc1: 2, loc2: 0 }]]);
+    assert.match(await page.textContent('[data-gxe-done=dump_truck]'), /2 in your fleet/);
+    assert.deepEqual(await footer(page), { hidden: false, back: false, skip: false, next: 'Done', disabled: false }, 'nothing to go back to once it is written');
+    await page.click('[data-gxs=next]');
+    await page.waitForFunction(() => window.outcome);
+    assert.equal((await page.evaluate(() => window.outcome)).status, 'completed');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

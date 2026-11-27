@@ -17,6 +17,7 @@ export const FLOW_MODULE_IDS = [
   "operations-path", "operations-proposal-setup", "operations-document", "operations-ready",
   "comms-setup", "appointments-setup", "equipment-setup", "workforce-setup", "sales-team-setup", "team-setup",
   "sales-team-people", "sales-team-done", "team-people", "team-done",
+  "equipment-locations", "equipment-kinds", "equipment-units", "equipment-done",
   "roof-types", "brand-cards", "material-defaults", "default-material", "supplier-columns", "labor-assignees",
   "supplier-pick", "supplier-products", "supplier-ordering"
 ] as const;

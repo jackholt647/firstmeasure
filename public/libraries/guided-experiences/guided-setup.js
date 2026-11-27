@@ -352,7 +352,8 @@
       const own = object(mounted?.nav?.());
       frame.nav({
         hidden: !!stepInfo(index).pages || mounted?.handlesNavigation?.() === true,
-        canBack: !(!visited.length && index <= first && !continues),
+        // A lifted page may say there is nothing to go back to (the equipment is written): `nav().back === false`.
+        canBack: own.back !== false && !(!visited.length && index <= first && !continues),
         // An optional last page (labor prices) can be skipped too; skipping it finishes without its part.
         canSkip: !(step.required !== false || (last && !Object.keys(object(step.options?.skip_sets)).length && !step.setup_step?.skip_answer)),
         skipHtml: step.skip_label ? H(step.skip_label) : H('gx_ui_skip_step', 'Skip step'),

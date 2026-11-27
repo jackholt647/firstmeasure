@@ -54,7 +54,12 @@
     'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
     'comms-setup': { path: './comms-setup.js?v=20261125-gp253' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp203' },
-    'equipment-setup': { path: './equipment-setup.js?v=20261125-gp258' },
+    'equipment-setup': { path: './equipment-setup.js?v=20261127-lift' },
+    // Lifted into flow steps (flows phase 2): each page a step, its Back and Continue in the sheet's footer.
+    'equipment-locations': { path: './equipment-setup.js?v=20261127-lift', pages: false },
+    'equipment-kinds': { path: './equipment-setup.js?v=20261127-lift', pages: false },
+    'equipment-units': { path: './equipment-setup.js?v=20261127-lift', pages: false },
+    'equipment-done': { path: './equipment-setup.js?v=20261127-lift', pages: false },
     'workforce-setup': { path: './workforce-setup.js?v=20261124-gp179' },
     'sales-team-setup': { path: './sales-team-setup.js?v=20261127-lift' },
     'team-setup': { path: './sales-team-setup.js?v=20261127-lift' },
