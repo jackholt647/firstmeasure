@@ -1,5 +1,5 @@
 import { canAccessDepartmentResource, hasResourcePermission } from "../workforce/department-access.js";
-import { readDocumentDeliveryDefaults, documentCustomerComplete } from "./settings.js";
+import { readDefaultDocumentThemeId, readDocumentDeliveryDefaults, documentCustomerComplete } from "./settings.js";
 import { documentTags } from "./tags.js";
 import { companyDocumentLanguage } from "../platform/localization/documents.js";
 import { serverLanguage } from "../platform/localization/server.js";
@@ -69,7 +69,7 @@ import { buildRenderHarnessHtml } from "./render.js";
 import { renderDocumentFallbackPdf, renderDocumentPdf } from "./pdf.js";
 import { applyInvoiceOnSend, deriveAccountParams, documentPaymentTarget, persistAccountParams } from "./account.js";
 import { applyDocumentInput, classifyTracedBindings, touchedParamKeys, tracedBindings } from "./inputs.js";
-import { ensureDefaultDocumentAssets, ensureLibraryTemplate } from "./library-copies.js";
+import { ensureDefaultDocumentAssets, ensureLibraryTemplate, templateFollowsLibrary } from "./library-copies.js";
 import { documentRequirementsStatus, documentSignatureRequirement, normalizeCustomerDocumentPresentation } from "./presentation.js";
 import {
   DOCUMENT_CAPABILITIES,
@@ -663,6 +663,26 @@ function repeatedDocumentCreate(existing: JsonObject, fingerprint: string, ctx: 
 }
 
 /**
+ * A new document's style (GP-301): the one asked for (a copy of a document asks for its style); else its template's,
+ * when the organization made or edited that template; else the organization's style (settings.ts
+ * readDefaultDocumentThemeId: what the document setup chose, or the platform's default before it has). A style that is
+ * not the template's own has the page refitted to its margins, as choosing it in the editor does.
+ */
+async function newDocumentStyle(orgId: string, input: JsonObject, typeDef: DocumentTypeDefinition, template: JsonObject | null, definition: JsonObject): Promise<{ theme_ref: JsonObject | null; overrides: JsonObject[] }> {
+  const asked = Object.keys(asObject(input.theme_ref)).length ? asObject(input.theme_ref) : null;
+  const own = cleanText(asObject(definition.theme_ref).theme_id) ? asObject(definition.theme_ref) : null;
+  const kept = own || (typeDef.default_theme_id ? { theme_id: typeDef.default_theme_id } : null);
+  if (!asked && template && !templateFollowsLibrary(template)) return { theme_ref: kept, overrides: [] };
+  const organizationThemeId = asked ? "" : cleanText(await readDefaultDocumentThemeId(orgId, typeDef.id).catch(() => null));
+  const themeRef = asked || (organizationThemeId ? { theme_id: organizationThemeId } : kept);
+  const themeId = cleanText(asObject(themeRef).theme_id);
+  if (!template || !themeId || themeId === cleanText(own?.theme_id)) return { theme_ref: themeRef, overrides: [] };
+  const theme = asObject(asObject(await readDocumentThemeVersion(orgId, themeId, Number(asObject(themeRef).version || 0) || undefined).catch(() => null)).definition);
+  if (!Object.keys(theme).length) return { theme_ref: asked || kept, overrides: [] };
+  return { theme_ref: themeRef, overrides: FMDocModel.pageSetupOverrides(definition, theme) };
+}
+
+/**
  * options.repeatSafe (the two create routes): a create that names an id that exists is answered as above
  * instead of replacing the document. Callers inside the server that name an id keep their own rule
  * (createOnly, or replace).
@@ -708,6 +728,7 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
     },
     typeDef.id
   );
+  const style = await newDocumentStyle(orgId, input, typeDef, template, definition);
   const data: JsonObject = {
     schema_version: DOCUMENT_SCHEMA_VERSION,
     id,
@@ -720,9 +741,7 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
     tags: documentTags([...asArray(asObject(template).tags), ...asArray(asObject(workflow).tags), ...asArray(input.tags)]),
     title: cleanText(input.title || asObject(template).name || projectData.title || typeDef.label) || typeDef.label,
     template_ref: template ? { template_id: cleanText(template.id), version } : null,
-    theme_ref: Object.keys(asObject(input.theme_ref)).length
-      ? asObject(input.theme_ref)
-      : (cleanText(asObject(definition.theme_ref).theme_id) ? asObject(definition.theme_ref) : (typeDef.default_theme_id ? { theme_id: typeDef.default_theme_id } : null)),
+    theme_ref: style.theme_ref,
     theme_overrides: asObject(input.theme_overrides),
     contact_ids: asArray(input.contact_ids).map(cleanText).filter(Boolean),
     params,
@@ -730,7 +749,7 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
     output_defs: outputDefs,
     workflow_ref: workflow.workflow_ref,
     workflow_state: workflow.workflow_state,
-    overrides: [],
+    overrides: style.overrides,
     outputs: {},
     status: "draft" as DocumentStatus,
     delivery: {},

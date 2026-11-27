@@ -77,6 +77,16 @@ export function copyState(entry: Pick<LibraryEntry, "sha256">, copy: JsonObject 
   return stamp.sha256 === entry.sha256 && Number(copy.current_version || 0) > 0 ? "library" : "behind";
 }
 
+/**
+ * Whether a template is the organization's untouched copy of a library template, current or not: its style is the
+ * library's suggestion, which the organization's own style replaces on a new document (GP-301). A template the
+ * organization made or edited (the document setup's own included) keeps the style it was given.
+ */
+export function templateFollowsLibrary(template: JsonObject | null) {
+  const entry = template ? libraryEntry(DOCUMENT_TEMPLATE_KIND, text(template.id)) : null;
+  return !!entry && copyState(entry, template) !== "changed";
+}
+
 let pricebook: { orgId: string; at: number; prices: Map<string, number> } | null = null;
 async function pricebookPrices(orgId: string) {
   if (pricebook?.orgId === orgId && Date.now() - pricebook.at < 5_000) return pricebook.prices;
