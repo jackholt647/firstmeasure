@@ -469,11 +469,13 @@ hot-edit.
 
 ## The phases
 
+Order and open questions settled on 2026-11-27: see [decisions](flows-slots-decisions.md).
+
 | Phase | What | Risk |
 |---|---|---|
 | 0. Foundations | Schema 2, the block registry (server and browser) holding today's v1 blocks, the `flow@1` decoder, runs v2 (forward, rollback, events, the idempotency key), the style contract with `modal`, `panel`, `call_script` styles extracted from the v1 player. | **Low.** Dev only; v1 flows behave the same. Watch the call surface (wrap-up from outcome). |
-| 1. Setups | `guided_steps@1` decoder, `module`/`choice tiles` blocks, the `setup_sheet` and `setup_agentic` styles, injection into the resolved definition; then lift every `handlesNavigation` module's pages into steps, one setup at a time; rewrite the library entries as schema 2. | **Medium.** Our own data, dev first, but the most polished UI and the largest browser suites; agentic choreography and phone back are easy to regress. |
-| 2. Closeout | `check`, `widget` (with `each`), `action via: action` with `undo`, the `closeout_rail` style, the `closeout` template. | **Low–medium.** Small surface, but it finalizes pay; the server rules are unchanged and keep it safe. |
+| 1. Closeout | `check`, `widget` (with `each`), `action via: action` with `undo`, the `closeout_rail` style, the `closeout` template. | **Low–medium.** Small surface, but it finalizes pay; the server rules are unchanged and keep it safe. |
+| 2. Setups | `guided_steps@1` decoder, `module`/`choice tiles` blocks, the `setup_sheet` and `setup_agentic` styles, injection into the resolved definition; then lift every `handlesNavigation` module's pages into steps, one setup at a time; rewrite the library entries as schema 2. | **Medium.** Our own data, dev first, but the most polished UI and the largest browser suites; agentic choreography and phone back are easy to regress. |
 | 3. Forms | `form@1` decoder, the declared-effect blocks (`contact_details`, `consent`, `appointment`, `property_measurement`), `public_page` style, the replay-at-submit path; the forms editor over the flow editor. | **Medium–high.** Public and on production; rate limits, booking and pricing must be identical. Keep routes and keys; ship behind a flag per organization. |
 | 4. Document workflows | `document_workflow@1` decoder with golden tests over every library entry and sampled production versions, the document kinds' renderers moved from `firstmate-doc-workflow.js` into `libraries/flows/blocks/` unchanged, the `document_stepper` style, `produces`; `FMDocWorkflow.mount` becomes a shim over the player. | **High.** Immutable production data, signatures and payments, the customer portal. Last, flagged, and soaked on dev before production. |
 | 5. Retire | Remove the shim, the `documents/workflows/kinds.ts` registry (it delegates to the block registry from phase 4), the forms renderer, the setup players' step code, and v1 storage paths no run uses. | **Low**, once nothing reads them; the decoders stay forever. |

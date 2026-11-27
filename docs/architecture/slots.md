@@ -619,22 +619,7 @@ Added to `AGENTS.md` in the same commit as this document (see there).
 Then the shell (top bar, left column, project tabs) once the inventory session's list is
 final, and the remaining app headers in the order the apps inventory gives.
 
-## Open questions for Jack
+## Decisions
 
-1. **Who may change slots outside dev.** The routes check `manage_company_settings`.
-   Should organizations get an editor now (beyond the dev-only edit mode), and is that
-   the right permission, or a new one (`manage_app_layout`)?
-2. **Permission-shaped visibility.** The New menu hides itself for people who only see
-   assigned projects, and Order Report needs `order_reports`; both read permissions today.
-   Keep them as handler state (disabled with a reason, or hidden) for built-in items, or
-   move them to role-based `when` conditions?
-3. **Closeout as a flow.** Closeout today is a widget-heavy panel (`work.completion`,
-   checks read through the data layer). Making it a flow needs flow block kinds for a
-   platform widget and for the closeout checks. Do that (flows-arch), or keep Closeout a
-   handler and let organizations add flows beside it?
-4. **Restyling.** This design allows label, icon, tooltip and emphasis only. Do you want
-   colours per item (from the organization's palette only)?
-5. **App Studio apps.** Should a custom app's manifest declare slots the host draws outside
-   its frame (consistent headers for custom apps), or do custom apps draw their own?
-6. **Toolbar keyboard model.** Keep plain Tab order (today), or move every slot to arrow-key
-   `role="toolbar"` navigation together?
+The open questions were answered on 2026-11-27; see [decisions](flows-slots-decisions.md).
+

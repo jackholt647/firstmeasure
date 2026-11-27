@@ -1,0 +1,44 @@
+# Flows, slots and edit mode: decisions
+
+Jack's answers (2026-11-27) to the open questions in [flows](flows.md),
+[slots](slots.md) and [edit mode](edit-mode.md). These are settled; build to them.
+
+## Flows
+
+1. **Closeout is a real flow.** It needs two block kinds: a platform widget block
+   (`work.completion` and other catalog widgets) and a closeout checks block (the checks
+   read through the published data layer, warn and never block). Closeout is our
+   `flow_template`; an organization gets its own copy the first time it edits it.
+2. **Migration order:** closeout first (the proof, with its injected Ops button), then
+   modal/agentic setups, then forms. Document workflows go last because they have
+   production data.
+3. **Styles:** organizations set parameters on our styles; there are no
+   organization-made styles yet.
+4. **Going back** keeps effects that already ran and lists them, unless the block
+   declares an `undo`. No effect blocks going back.
+5. **Pushing an edited flow to open runs** is for people who may edit flows. It never
+   reaches document runs that were sent or signed.
+6. **Public runs** are stored only when the form is submitted.
+7. **Document `when` expressions** exist only in decoded old definitions (`when_expr`).
+   New flows use the one condition contract (`work/conditions.ts`).
+8. **Signup** reuses its look as a style only; its page sequence does not become a flow yet.
+9. **The assistant:** any staff flow whose style has room for an agent may open it.
+
+## Slots
+
+10. **Who sees an injected item** is roles, groups and departments (a `when` in the one
+    condition contract) and per-device hiding like App experience, never a permission.
+11. **Restyling** covers label, icon, tooltip and emphasis only. No colours.
+12. **The New menu becomes a slot.** Its items are slot overlay data only;
+    `entry.new_menu` on flows is retired.
+13. **Migrations change no visible behaviour.** Items that hide by permission today
+    (the New menu for assigned-only users, Order Report) keep that as handler state for
+    now and are listed as exceptions to revisit. Keyboard order stays plain Tab order.
+14. **Not yet:** an organization-facing slot editor outside dev edit mode, and App
+    Studio manifests declaring host-drawn slots.
+
+## Edit mode
+
+15. **Draft, then Publish.** Changes stay private to the editor until Publish.
+16. **Presentation** is per flow, and a surface may override it.
+17. **The company-facing gate** is deferred (dev and platform administrators only for now).

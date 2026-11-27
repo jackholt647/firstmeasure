@@ -529,21 +529,7 @@ There is no hover. Edit mode on a phone (or any coarse pointer):
 - Each slot library and the flow player run the registry contract tests for their own
   editables (`describe` shape, `preview` keeps run state).
 
-## Open questions for Jack
+## Decisions
 
-1. **Draft and Publish, or save as you go?** Designed as draft-then-publish (private until
-   Publish). On dev alone, saving every change at once (as copy editing does) would be one
-   click faster. Keep Publish?
-2. **Presentation per flow, or per flow and surface?** The same flow can open as a modal
-   on a desktop and a panel in the CRM. Designed as one presentation per flow; per-surface
-   overrides would let a flow be "Cards, large" in a modal and "List" in a panel.
-3. **Phone-only button changes?** Designed so a phone shows the same slot with the same
-   overlay, fitting by the slot's own overflow. Should an organization be able to hide a
-   button on phones only (like App experience's per-device visibility)?
-4. **Who sees an added button?** Designed as everyone who has the slot (and may run its
-   action). Should a button also be limited to roles or groups (one condition, the one
-   condition contract)?
-5. **The New menu.** Flows carry `entry.new_menu`; if the New menu becomes a slot, its
-   items should be slot overlay data only, and `entry.new_menu` retired. Agree?
-6. **Company gate.** When it is offered, is it a permission on top of the
-   `platform.visual_customization` switch (designed), or settings managers only?
+The open questions were answered on 2026-11-27; see [decisions](flows-slots-decisions.md).
+

@@ -73,7 +73,29 @@ the same `flow:<id>` items; the hub draws the same boxes and wires; the CRM work
 lead's open run. New: Back then Next no longer runs an action twice (a fix, called out in the
 release note).
 
-## Phase 1: setups (dev only; library data)
+## Phase 1: closeout
+
+**Create:** `v1/flows/blocks/check.ts` + `libraries/flows/blocks/check.js`;
+`v1/flows/blocks/widget.ts` + `libraries/flows/blocks/widget.js` (mounts `FirstMateWidgets`,
+authorizes against the widget's source export, `each` over a published read); `action` `undo` for
+`labor.list.finalize` = person-chosen `labor.list.reopen` only; `libraries/flows/styles/closeout-rail.js`;
+config library `flow_template` `closeout` and `flow_style` `closeout_rail`;
+`libraries/apps/materials/closeout.js` keeps its exports and host object and plays the flow when
+`platform.flows_closeout` is on.
+
+**Guards:** `tests/labor-completion.test.ts`, `tests/closeout-completion-browser.test.mjs`,
+`tests/labor-work-order-documents.test.ts`, `tests/project-tab-labor-scheduling-off-browser.test.mjs`
+(Pay out beside it must not change), plus a new golden closeout test (old dialog vs flow).
+
+**Unchanged behaviour (closeout):** the same seven steps in the same order with the same
+letters, icons, statuses and "not published" reasons; checks warn and never block; step f
+finalizes each confirmed work order on its own with `labor.list.finalize` and the same idempotency
+per work order, supports partial payout and **Cancel the rest…**; the checks are read again after
+f; g closes with `project-closeout.close` and is refused while a work order is open, pointing back
+to f; the `labor_completions` and `project_closeouts` records and events are identical; Back in the
+flow never reopens anything.
+
+## Phase 2: setups (dev only; library data)
 
 **Create:** `v1/flows/decode/guided-steps-v1.ts`; `v1/flows/blocks/module.ts` (allow list =
 today's `FLOW_MODULES` and setup-step module paths, checked in schema and in the browser);
@@ -113,28 +135,6 @@ selections (and never a setup step's answer); agentic lines land in the same con
 real assistant answers only when typed, and `flyToTray` hands over the same thread; hot edit swaps
 a module in place with the spinner beside the X; `guided_progress` and `guided_events` rows are
 the same.
-
-## Phase 2: closeout
-
-**Create:** `v1/flows/blocks/check.ts` + `libraries/flows/blocks/check.js`;
-`v1/flows/blocks/widget.ts` + `libraries/flows/blocks/widget.js` (mounts `FirstMateWidgets`,
-authorizes against the widget's source export, `each` over a published read); `action` `undo` for
-`labor.list.finalize` = person-chosen `labor.list.reopen` only; `libraries/flows/styles/closeout-rail.js`;
-config library `flow_template` `closeout` and `flow_style` `closeout_rail`;
-`libraries/apps/materials/closeout.js` keeps its exports and host object and plays the flow when
-`platform.flows_closeout` is on.
-
-**Guards:** `tests/labor-completion.test.ts`, `tests/closeout-completion-browser.test.mjs`,
-`tests/labor-work-order-documents.test.ts`, `tests/project-tab-labor-scheduling-off-browser.test.mjs`
-(Pay out beside it must not change), plus a new golden closeout test (old dialog vs flow).
-
-**Unchanged behaviour (closeout):** the same seven steps in the same order with the same
-letters, icons, statuses and "not published" reasons; checks warn and never block; step f
-finalizes each confirmed work order on its own with `labor.list.finalize` and the same idempotency
-per work order, supports partial payout and **Cancel the rest…**; the checks are read again after
-f; g closes with `project-closeout.close` and is refused while a work order is open, pointing back
-to f; the `labor_completions` and `project_closeouts` records and events are identical; Back in the
-flow never reopens anything.
 
 ## Phase 3: forms (production, flagged)
 
@@ -199,25 +199,7 @@ Remove the shims, `documents/workflows/kinds.ts`' own registry, the forms embed'
 setup players' step code and v1 storage paths no run reads. Decoders stay. Guards: everything
 above, plus `npm run check` and a search that nothing imports the removed files.
 
-## Open decisions for Jack
+## Decisions
 
-None blocks phase 0.
+Answered on 2026-11-27; see [decisions](flows-slots-decisions.md). Closeout comes before setups (it is the first proof, with its injected Ops button).
 
-1. Styles: the final list and which are organization-selectable (`TODO(style-inventory)`).
-2. Should organizations author their own styles, or only pick ours and set parameters?
-3. Document `when` expressions: keep `when_expr` for decoded definitions only (proposed), or
-   also let new document flows write expressions?
-4. Rollback: is "effects are kept and listed unless the block declares `undo`" right, or should
-   some effects (texts, to-dos) block going back past them?
-5. Push to open runs: who may push (flow editors, proposed) and should a customer-facing document
-   run ever be pushed?
-6. Public runs are stored only at submission (proposed, keeps forms' privacy rule); abandoned
-   public runs stay anonymous counts.
-7. Closeout as an organization-editable template (proposed: platform data, not copied) or editable
-   per organization like other flow templates?
-8. Signup pages: is the signup journey's page sequence in scope as a flow (style `signup_panel`), or
-   only its look as a style for other flows?
-9. Agentic room for every staff flow: may any flow in a style with agent room open the assistant
-   (proposed: yes, in a `flow:<id>` conversation), or setups only?
-10. Order: setups before forms and documents (proposed, lowest production risk first) versus
-    documents first for the deliverable work.

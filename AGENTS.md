@@ -333,6 +333,9 @@ changes here.
 
 ## Slots: buttons are data
 
+Settled decisions for flows, slots and edit mode are in
+[docs/architecture/flows-slots-decisions.md](docs/architecture/flows-slots-decisions.md).
+
 Read [slots](docs/architecture/slots.md) before adding or changing an app
 header, a section toolbar, the top bar, the left column, a tab strip or a menu.
 Every row of buttons is a **slot** declared once in
