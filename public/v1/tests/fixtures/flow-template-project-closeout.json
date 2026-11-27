@@ -1,0 +1,707 @@
+{
+  "name": "Close out project",
+  "description": "Checks a project before it is closed out (warnings, never blockers), finalizes each work order to be paid, then closes out the project and its finances.",
+  "category": "Workflows",
+  "sort_order": 900,
+  "plays": true,
+  "definition": {
+    "schema_version": 2,
+    "name": "Close out project",
+    "description": "Checks a project before it is closed out, finalizes its work orders, then closes it out.",
+    "icon": "fa-flag-checkered",
+    "color": "#079455",
+    "kind": "workflow",
+    "audience": "staff",
+    "style": {
+      "id": "rail",
+      "params": {
+        "preset": "closeout"
+      }
+    },
+    "reads": {
+      "state": {
+        "read": "project-closeout.state"
+      },
+      "settings": {
+        "read": "labor-completion.settings"
+      }
+    },
+    "start": "change_orders",
+    "start_branches": [
+      {
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "reads.state.closed",
+              "operator": "equals",
+              "value": true
+            }
+          ]
+        },
+        "to": "expenses"
+      }
+    ],
+    "resume": false,
+    "steps": [
+      {
+        "id": "change_orders",
+        "title": "Change orders",
+        "icon": "fa-file-signature",
+        "status": {
+          "text": "{{outline.warning}} of {{outline.total}} checks have something to look at",
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "reads.state.closed",
+                "operator": "not_equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        "blocks": [
+          {
+            "id": "check",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "change_orders",
+            "display": "banner",
+            "advice": "This is a check, not a requirement: you can go on and close out anyway."
+          }
+        ],
+        "next": "signatures"
+      },
+      {
+        "id": "signatures",
+        "title": "Signatures",
+        "icon": "fa-pen-nib",
+        "status": {
+          "text": "{{outline.warning}} of {{outline.total}} checks have something to look at",
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "reads.state.closed",
+                "operator": "not_equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        "blocks": [
+          {
+            "id": "check",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "signatures",
+            "display": "banner",
+            "advice": "This is a check, not a requirement: you can go on and close out anyway."
+          }
+        ],
+        "next": "payments"
+      },
+      {
+        "id": "payments",
+        "title": "Payments received",
+        "icon": "fa-money-bill-wave",
+        "status": {
+          "text": "{{outline.warning}} of {{outline.total}} checks have something to look at",
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "reads.state.closed",
+                "operator": "not_equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        "blocks": [
+          {
+            "id": "check",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "payments",
+            "display": "banner",
+            "advice": "This is a check, not a requirement: you can go on and close out anyway."
+          }
+        ],
+        "next": "requirements"
+      },
+      {
+        "id": "requirements",
+        "title": "Scope accounted for",
+        "icon": "fa-list-check",
+        "status": {
+          "text": "{{outline.warning}} of {{outline.total}} checks have something to look at",
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "reads.state.closed",
+                "operator": "not_equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        "blocks": [
+          {
+            "id": "check",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "requirements",
+            "display": "banner",
+            "advice": "This is a check, not a requirement: you can go on and close out anyway."
+          }
+        ],
+        "next": "receipts"
+      },
+      {
+        "id": "receipts",
+        "title": "Receipts",
+        "icon": "fa-receipt",
+        "status": {
+          "text": "{{outline.warning}} of {{outline.total}} checks have something to look at",
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "reads.state.closed",
+                "operator": "not_equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        "blocks": [
+          {
+            "id": "check",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "receipts",
+            "display": "banner",
+            "advice": "This is a check, not a requirement: you can go on and close out anyway."
+          }
+        ],
+        "next": "work_orders"
+      },
+      {
+        "id": "work_orders",
+        "title": "Finalize work orders",
+        "icon": "fa-flag-checkered",
+        "status": {
+          "text": "{{outline.warning}} of {{outline.total}} checks have something to look at",
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "reads.state.closed",
+                "operator": "not_equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        "next": "expenses",
+        "blocks": [
+          {
+            "id": "check",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "work_orders",
+            "display": "banner",
+            "parts": [
+              "banner",
+              "rows",
+              "missing"
+            ],
+            "when": {
+              "match": "any",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_missing"
+                },
+                {
+                  "field": "reads.state.closed",
+                  "operator": "equals",
+                  "value": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "check_open",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "work_orders",
+            "display": "banner",
+            "parts": [
+              "banner"
+            ],
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_present"
+                },
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "how",
+            "kind": "say",
+            "text": "Confirm each work order as done, then finalize it. Finalizing marks it completed and to be paid and locks it; its cost then counts as actual in the final expenses. Lines that are not done yet can be paid out later; to finish this step, pay out the rest of each work order or cancel it.",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_present"
+                },
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "cancel_rest",
+            "kind": "action",
+            "via": "action",
+            "action": "labor.list.cancel-remaining",
+            "run": "button",
+            "each": {
+              "read": "project-closeout.state",
+              "path": "open_work_orders",
+              "row_key": "list_id"
+            },
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "row.state",
+                  "operator": "equals",
+                  "value": "part"
+                }
+              ]
+            },
+            "label": "{{row.paid_label}}. Pay out the rest below, or cancel it if it will not be done.",
+            "button": {
+              "label": "Cancel the rest…",
+              "icon": "fa-ban",
+              "tone": "secondary",
+              "reason": {
+                "title": "Cancel the rest of this work order?",
+                "body": "The lines of {{row.name}}'s work order that are not paid out are taken off it and will not be paid. What was paid out stays paid, and the work order is then finalized. This is recorded with your reason.",
+                "confirm": "Cancel the rest",
+                "placeholder": "Why is this being reopened?",
+                "error": "Say why, so the reopening is recorded with a reason."
+              },
+              "note_icon": "fa-circle-half-stroke"
+            },
+            "input": {
+              "list_id": "{{row.list_id}}",
+              "reason": "{{button.reason}}"
+            },
+            "after": {
+              "to": "expenses",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "reads.state.open_work_orders",
+                    "operator": "is_missing"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "completion",
+            "kind": "widget",
+            "widget": "work.completion",
+            "key": "completion",
+            "partial": true,
+            "each": {
+              "read": "project-closeout.state",
+              "path": "open_work_orders",
+              "row_key": "list_id"
+            },
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_present"
+                },
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            },
+            "config": {
+              "list_id": "{{row.list_id}}",
+              "method": "{{reads.settings.method}}",
+              "partial": true,
+              "prompt": "Confirm {{row.name}}'s work is done"
+            }
+          },
+          {
+            "id": "photos",
+            "kind": "widget",
+            "widget": "project.photos.review",
+            "key": "photos",
+            "place": "aside",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_present"
+                },
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            },
+            "config": {
+              "prompt": "Photos of the work",
+              "limit": 60
+            }
+          },
+          {
+            "id": "finalize",
+            "kind": "action",
+            "via": "action",
+            "action": "labor.list.finalize",
+            "run": "button",
+            "place": "footer",
+            "rows_from": "completion",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_present"
+                },
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            },
+            "button": {
+              "label": "Finalize confirmed",
+              "label_some": "Finalize {n} work order{s}",
+              "label_partial": "Pay out {n} work order{s}",
+              "icon": "fa-lock",
+              "tone": "primary"
+            },
+            "input": {
+              "list_id": "{{row.list_id}}",
+              "method": "{{row_answer.method}}",
+              "confirmed_item_ids": {
+                "$when": {
+                  "match": "all",
+                  "rules": [
+                    {
+                      "field": "row_answer.method",
+                      "operator": "not_equals",
+                      "value": "approve"
+                    }
+                  ]
+                },
+                "$value": "{{row_answer.confirmed_item_ids}}"
+              },
+              "partial": {
+                "$when": {
+                  "match": "all",
+                  "rules": [
+                    {
+                      "field": "row_answer.complete",
+                      "operator": "not_equals",
+                      "value": true
+                    }
+                  ]
+                },
+                "$value": true
+              },
+              "evidence_media_ids": {
+                "$when": {
+                  "match": "all",
+                  "rules": [
+                    {
+                      "field": "answers.photos.media_ids",
+                      "operator": "is_present"
+                    }
+                  ]
+                },
+                "$value": "{{answers.photos.media_ids}}"
+              }
+            },
+            "after": {
+              "to": "expenses",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "field": "reads.state.open_work_orders",
+                    "operator": "is_missing"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "expenses",
+        "title": "Final expenses",
+        "icon": "fa-scale-balanced",
+        "hide_next": true,
+        "next": null,
+        "blocks": [
+          {
+            "id": "closed",
+            "kind": "check",
+            "read": "project-closeout.state",
+            "check": "closed",
+            "display": "banner",
+            "parts": [
+              "banner",
+              "rows"
+            ],
+            "icon": "fa-lock",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.closed",
+                  "operator": "equals",
+                  "value": true
+                }
+              ]
+            },
+            "marks_step": false
+          },
+          {
+            "id": "check",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "expenses",
+            "display": "banner",
+            "parts": [
+              "banner",
+              "rows"
+            ],
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "open_work_orders",
+            "kind": "check",
+            "read": "project-closeout.state",
+            "check": "open_work_orders",
+            "display": "banner",
+            "parts": [
+              "banner"
+            ],
+            "icon": "fa-lock",
+            "goto": {
+              "step": "work_orders",
+              "label": "Go to step {letter}"
+            },
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_present"
+                },
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            },
+            "marks_step": false
+          },
+          {
+            "id": "ready",
+            "kind": "say",
+            "text": "Every work order is finalized. Closing out records the project and its finances as finished.",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                },
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_missing"
+                }
+              ]
+            }
+          },
+          {
+            "id": "missing",
+            "kind": "check",
+            "read": "project-closeout.checks",
+            "check": "expenses",
+            "display": "banner",
+            "parts": [
+              "missing"
+            ]
+          },
+          {
+            "id": "note",
+            "kind": "ask",
+            "key": "note",
+            "input": "text",
+            "label": "Note",
+            "placeholder": "Note for the record (optional)",
+            "place": "footer",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "close",
+            "kind": "action",
+            "via": "action",
+            "action": "project-closeout.close",
+            "run": "button",
+            "place": "footer",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.closed",
+                  "operator": "not_equals",
+                  "value": true
+                }
+              ]
+            },
+            "enabled_when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.open_work_orders",
+                  "operator": "is_missing"
+                }
+              ]
+            },
+            "button": {
+              "label": "Close out project",
+              "icon": "fa-flag-checkered",
+              "tone": "primary"
+            },
+            "input": {
+              "finalize": [],
+              "note": {
+                "$when": {
+                  "match": "all",
+                  "rules": [
+                    {
+                      "field": "answers.note",
+                      "operator": "is_present"
+                    }
+                  ]
+                },
+                "$value": "{{answers.note}}"
+              }
+            },
+            "after": {
+              "close": true,
+              "toast": {
+                "title": "Project closed out",
+                "body": "The project and its finances are marked finished."
+              }
+            }
+          },
+          {
+            "id": "reopen",
+            "kind": "action",
+            "via": "action",
+            "action": "project-closeout.reopen",
+            "run": "button",
+            "place": "footer",
+            "when": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "reads.state.closed",
+                  "operator": "equals",
+                  "value": true
+                }
+              ]
+            },
+            "button": {
+              "label": "Reopen closeout…",
+              "icon": "fa-unlock",
+              "tone": "danger",
+              "reason": {
+                "title": "Reopen the closeout?",
+                "body": "The project's finances will no longer be marked finished. The work orders stay finalized; reopen each one separately if it has to change. This is recorded with your reason.",
+                "confirm": "Reopen closeout",
+                "placeholder": "Why is this being reopened?",
+                "error": "Say why, so the reopening is recorded with a reason."
+              }
+            },
+            "input": {
+              "reason": "{{button.reason}}"
+            },
+            "after": {
+              "close": true,
+              "toast": {
+                "title": "Closeout reopened",
+                "body": "The finances are open again."
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "outcomes": [],
+    "metadata": {
+      "template_id": "project_closeout",
+      "doc": "docs/architecture/closeout.md"
+    }
+  }
+}

@@ -462,22 +462,56 @@ progress, the agentic assistant, completion `then`). What it *plays* is a flow:
 
 ## Closeout is a flow
 
-The closeout dialog becomes a platform flow template `closeout` (config library `flow_template`,
-played in the `closeout_rail` style) over the same published reads and actions. Closeout's rules
-do not move: checks warn and never block; only `labor.list.finalize` finalizes; the only thing
-that stops a close is an unfinalized work order (`closeout_work_orders_open`).
+Built 2026-11-27 (phase 1). The closeout dialog is the platform flow template `project_closeout`
+(config library `flow_template`, `plays: true`; the entry's data is
+`public/v1/tests/fixtures/flow-template-project-closeout.json`), played in the `rail` style with its
+`closeout` preset, over the same published reads and actions. Closeout's rules do not move: checks
+warn and never block; only `labor.list.finalize` finalizes; the only thing that stops a close is an
+unfinalized work order (`closeout_work_orders_open`). It is opened with
+`FirstMateFlows.open('project_closeout', { style: 'rail', projectId })` (`closeout.js`
+`openCloseoutFlow(host)`); the Operations header's Closeout item plays it when its action is
+`flow:project_closeout`. Until then today's dialog runs; `window.__fmCloseoutFlow = true` (tests only)
+makes the Closeout button play the flow.
+
+The flow reads `reads.state` (`project-closeout.state`: closed or not, each open work order with what
+of it is paid out) and `reads.settings` (`labor-completion.settings`) as the person on every request,
+so conditions, templates and `each` see the project as it stands after each payout.
 
 | Step | Blocks |
 |---|---|
-| a–e | one `check` block each (`project-closeout.checks`, the step's id), with a `say` for what to do |
-| f. Finalize work orders | `widget` `work.completion` with `each: { read: "labor-completion.items", row_key: "list_id" }`, `method` from `labor-completion.settings`, `partial: true`, beside `widget` `project.photos.review`; `action via: action` `labor.list.finalize` per confirmed row (its key carries the row); **Cancel the rest…** is `action` `labor.list.cancel-remaining` with a reason. The step's `next` waits until every work order is paid out or its rest cancelled. |
-| g. Final expenses | `check` (expenses), then `action via: action` `project-closeout.close` (refused while a work order is open; the step stays with the reason and points back to f) |
+| a–e | one `check` (`project-closeout.checks`, the step's id, `display: banner`) with its advice ("This is a check, not a requirement…"); the step's `status` is "N of 7 checks have something to look at" |
+| f. Finalize work orders | the check (banner and rows when nothing is open; banner only otherwise); a `say`; per open work order (`each` over `project-closeout.state` `open_work_orders`, `row_key: list_id`) a **Cancel the rest…** `action` (`labor.list.cancel-remaining`, `run: button`, asks a reason, only on a row paid out in part) and a `widget` `work.completion` (`method` from `reads.settings`, `partial: true`); `widget` `project.photos.review` placed `aside`; the footer's **Finalize N work orders** is `action` `labor.list.finalize`, `run: button`, `rows_from: completion`: once per confirmed work order, each keyed by its input |
+| g. Final expenses | `hide_next`; the check (expenses) or, once closed, the `closed` check from `project-closeout.state`; "Finalize the work orders first: …" (`open_work_orders` check) with **Go to step F** (`goto`); the note (`ask` placed `footer`); **Close out project** (`project-closeout.close`, enabled only when nothing is open, closes the window with a toast); **Reopen closeout…** (`project-closeout.reopen`, with a reason, once closed) |
 
-The checks are read again on entering each step, so g counts what f finalized. Reopening a
-closeout or a work order stays its own action with a reason (`reopen_finalized_work`), never a
-flow rollback: `labor.list.finalize` declares `undo` only as an explicit person-chosen
-reopen, not an automatic one. Pay out (one work order) stays the Project tab's More menu with the
-same widget; it may be a one-step flow later.
+What closeout added to the library, all of it general:
+
+- **`reads`** on a flow (published reads in the run context as `reads.<name>`), **`start_branches`**
+  (a closed-out project opens on the last step) and **`resume: false`** (a run left before it ends is
+  abandoned; closeout starts from its checks each time).
+- **`each`** is played: the server sends a block once per row (`instances`, each filled from its
+  `row` and its `when` checked per row); its answer is keyed by row. Consecutive blocks with `each`
+  draw one box per row; a block placed `aside` goes beside them; a block placed `footer` goes into a
+  style's footer note area.
+- **`action` `run: button`** (`POST runs/:id/steps/:step/blocks/:block { answers, reason?, row? }`):
+  pressed, not run on Next; the step stays and is read again. `rows_from` runs it once for each ready
+  row of another answer (a row that fails is named, the others still run); `enabled_when`, `after`
+  (`to` a step when a condition holds, `close`, `toast`), `button` (labels with `{n}`, tone, a
+  `reason` asked first). An input field `{ "$when": conditions, "$value": x }` is sent only while it
+  holds.
+- **Free navigation** (`POST runs/:id/jump { step_id }`): straight to a step the run knows; back is
+  always allowed, ahead never past a step that does something when left. `runView` returns `outline`
+  (the steps the run knows, each with its first check's status) for a style's step list.
+- **Step `icon`, `status` and `hide_next`**; check `display: banner`, `parts`, `advice`, `goto`, `icon`.
+- **Templates that play**: `readFlow` falls back to a `flow_template` entry with `plays: true` when
+  the organization has no flow of that id; its own copy wins once saved. A run of a template pins it
+  by its hash (`flow_version: 0`) and refuses to go on if the entry changed since.
+
+The checks are read again on every step, and after every button action, so g counts what f
+finalized. Reopening a closeout or a work order stays its own action with a reason
+(`reopen_finalized_work`), never a flow rollback: no closeout action declares `undo`, so a rollback
+keeps them and lists them. Pay out (one work order) stays the Project tab's More menu with the same
+widget; it may be a one-step flow later. Proof: `tests/closeout-flow-browser.test.mjs` (end to end on
+the real server, and before/after screenshots at 1440, a docked 760 window and 375).
 
 ## Editing
 
@@ -489,6 +523,59 @@ tabs over the same editor (above). Document flows are edited in Doc Studio's wor
 same editor; setups and closeout are platform data edited through the config library and
 hot-edit.
 
+### What both editors share (2026-11-27)
+
+`public/libraries/flows/flow-editor-kit.js` (`FirstMateFlowEditorKit`), loaded on demand beside the
+editors, holds everything the map and the script editor have in common. None of it is a fixed list
+of kinds or styles: it draws whatever the registries hold.
+
+- **The registry as data.** `GET .../flows` (for editors) and `GET .../flows/library` return
+  `block_kinds`, each with `fields`: the kind's own fields as JSON Schema
+  (`blocks/registry.ts` `kindFields`, from its zod schema; the envelope's `id`, `kind`, `when`,
+  `each` and `fills` are left to the editor, and a `group`'s `blocks` is a plain list). A kind added
+  in another session appears in both palettes with a generated form and no editor change.
+- **Palette.** Grouped by family, filtered by the step's audience (its own, else the flow's): a
+  public flow is offered no data or action blocks. The map editor shows it under each open step;
+  the script editor keeps its own + Line, + Note, + Input, + Action and lists every other kind
+  under **+ More**.
+- **Settings forms** are generated from `fields`: an enum is a select, a long string a textarea
+  (templates typed as words), booleans, numbers, and objects or arrays as a JSON box. A kind with no
+  fields gets the whole block as JSON (id and kind kept). Every generated block has
+  **Only when** (`when`) and **For each row of** (`each`: read, row key, rows at, arguments); an
+  `each` left empty is removed rather than saved half-typed. The kinds the editors always had keep
+  their own hand-made fields.
+- **`widget`** picks from the platform widget catalog (`libraries/platform-widgets/catalog.json`),
+  and the widget's own settings form comes from its `configSchema`; another widget starts from
+  empty settings and its own version. **`check`** names a published checks read (default
+  `project-closeout.checks`) and the check in it.
+- **Templates** are one vocabulary in both editors: `{{contact.first_name}}` is read and typed as
+  `[first name]` (also `[name]`, `[phone]`, `[your name]`, `[company name]`...), an answer as
+  `[<key>]`, any other path as `[a.b]`; saved as the template. The map's text boxes show the words
+  and its chips insert them; closed cards and the script's lines show them as pills.
+- **Style picker.** The flow's default style (`flow.style`, `{ id, params }`) and the style's
+  parameters, from the styles the server returns (frames with their `flow_style` entries); a new
+  style starts from its own defaults. Beside it, the step being edited plays in the chosen style
+  (`FirstMateFlows.preview` with `stepId` and `editable: false`, in a sheet as wide as the style
+  draws), redrawn as the style or the flow changes. Map: **Style** in the header opens a row under
+  it (stacked under 760px of editor width). Script: **Style** in the top bar opens a panel over the
+  right of the path (a sheet at the bottom when narrow).
+- **Fit warnings** (`fit` mirrors `fit.ts`: the flow's own style and the default style of every
+  surface it may play on, the call's only for a call script) are drawn under the block they name,
+  as a mark on a closed step card, as a count on the Style button, and under the picker for the
+  chosen style. After a save the map uses the server's `fit` until the next change. They never stop
+  a save.
+- **Edit mode.** `FirstMateFlowEditor.edit(flowId, { readOnly, onSave })` opens the right editor:
+  the script editor when every block is one it writes as lines (say, note, ask, choice, action,
+  contact, project, outcome, buttons) and no step branches by condition, otherwise the map. Edit
+  mode's **Edit flow ↗** calls it. Saving there calls `FirstMateFlows.reloadFlow(flowId)`: a run on
+  the page is pushed to the saved version (`POST flows/:id/push`, for people who may edit flows;
+  never a run on a step the new version lacks) and redrawn at its step with what was typed.
+
+Tests: `tests/flows.test.ts` (each kind's `fields`), `tests/flow-editor-browser.test.mjs` (the
+palette by family and by audience, the widget and check forms and `each` as saved, the JSON
+fallback, the style picker and its preview in both editors, fit warnings beside the block, the map
+in a 760px panel, "Edit flow" choosing the editor and the run redrawn after a save).
+
 ## The phases
 
 Order and open questions settled on 2026-11-27: see [decisions](flows-slots-decisions.md).
@@ -496,7 +583,7 @@ Order and open questions settled on 2026-11-27: see [decisions](flows-slots-deci
 | Phase | What | Risk |
 |---|---|---|
 | 0. Foundations | Schema 2, the block registry (server and browser) holding today's v1 blocks, the `flow@1` decoder, runs v2 (forward, rollback, events, the idempotency key), the style contract with `modal`, `panel`, `call_script` styles extracted from the v1 player. | **Low.** Dev only; v1 flows behave the same. Watch the call surface (wrap-up from outcome). |
-| 1. Closeout | `check`, `widget` (with `each`), `action via: action` with `undo`, the `closeout_rail` style, the `closeout` template. | **Low–medium.** Small surface, but it finalizes pay; the server rules are unchanged and keep it safe. |
+| 1. Closeout (built 2026-11-27) | `check`, `widget` (with `each`), button actions, free navigation, the `rail` style (`closeout` preset), the `project_closeout` template. | **Low–medium.** Small surface, but it finalizes pay; the server rules are unchanged and keep it safe. |
 | 2. Setups | `guided_steps@1` decoder, `module`/`choice tiles` blocks, the `setup_sheet` and `setup_agentic` styles, injection into the resolved definition; then lift every `handlesNavigation` module's pages into steps, one setup at a time; rewrite the library entries as schema 2. | **Medium.** Our own data, dev first, but the most polished UI and the largest browser suites; agentic choreography and phone back are easy to regress. |
 | 3. Forms | `form@1` decoder, the declared-effect blocks (`contact_details`, `consent`, `appointment`, `property_measurement`), `public_page` style, the replay-at-submit path; the forms editor over the flow editor. | **Medium–high.** Public and on production; rate limits, booking and pricing must be identical. Keep routes and keys; ship behind a flag per organization. |
 | 4. Document workflows | `document_workflow@1` decoder with golden tests over every library entry and sampled production versions, the document kinds' renderers moved from `firstmate-doc-workflow.js` into `libraries/flows/blocks/` unchanged, the `document_stepper` style, `produces`; `FMDocWorkflow.mount` becomes a shim over the player. | **High.** Immutable production data, signatures and payments, the customer portal. Last, flagged, and soaked on dev before production. |
@@ -506,6 +593,68 @@ Each phase's tests and its meaning of "unchanged behaviour" are in the
 [build plan](flows-build-plan.md).
 
 ---
+
+## What phase 2 built (2026-11-27, setups)
+
+Modal and agentic guided setups play through the flow player in the setup styles; guided experiences keep resolve,
+the chooser, triggers, eligibility, `requires`, answered-once setup steps, variants, events, progress and the
+assistant. Nothing a person sees changes except the lifted pages below.
+
+**Server.**
+- `decode/guided-steps-v1.ts`: `guided_steps@1` (`DECODERS["guided_steps@1"]`). A resolved setup (variant steps in
+  order, options filled, unanswered setup steps injected) as a schema-2 flow in `setup_sheet` or `setup_agentic`: one
+  `module` block per step (`src` for a step's `module`, `legacy_widget` for a FLOW_MODULES id; `options`, `selects`,
+  `required`, `skip_label`, `setup_step`); an injected setup step's block collects its answer under the setup step's
+  id and an `action via: action` with `input_from` is its save; `say` → `agent.say`; `next`/`branches`/`$finish` kept,
+  "next in order" written out, a target the variant left out goes on in order. The completion stays the experience's
+  (`metadata.completion`). Pure; `flowHash` is sha256 of the canonical JSON. `service.ts` `resolve()` adds
+  `flow: { decoder: "guided_steps@1", hash }` to every modal and agentic experience it sends.
+- `blocks/module.ts`: the `module` kind (staff only, `effects: authored`); `src` must be one of the setups' own files
+  (`/libraries/guided-experiences/` or `/libraries/setup-steps/`, `?v=` allowed), `legacy_widget` one of
+  `FLOW_MODULE_IDS` (the browser's FLOW_MODULES, checked equal by `tests/setup-modules-contract.test.mjs`).
+- `blocks/core.ts`: `choice` `display: "buttons" | "tiles"`; options gain `icon` and `description`.
+  `blocks/actions.ts`: `input_from` (the input is that answer).
+- `styles.ts`: frames `setup_sheet` and `setup_agentic`, surface `setup` (default `setup_sheet`); the library entries
+  are in `tests/fixtures/flow-styles-library.json`.
+- `guided-experiences/contracts.ts`: a step may carry `next_label` (the primary when it is not Continue).
+
+**Browser.**
+- `flow-player.js`: `FirstMateFlows.host({ flow, style, surface, frame, draw })`: a run its host keeps. It loads the
+  style and every block family the flow uses (and the style's `blocks`), mounts the style's frame and mounts a step's
+  blocks with `mountStep(step, body, context)`.
+- `styles/setup-sheet.js`: the A1/A2 sheet moved from `guided-setup.js` unchanged (CSS, markup, `--gxs-fit`,
+  `holdPage`, vertical rise and lift with one owner per step change, the X that asks before skipping, the phone's
+  bottom sheet and back through `Portal.navigation.steps()`, the agent's column and handle, `flyToTray`).
+- `blocks/module.js`: the module loader, `ctx.place`, `ctx.mountStep`, `FLOW_MODULES` and the live module swap
+  (`__fmHotHandlers`; players register in `FirstMateFlows.moduleHosts`). A handle may add `commit()` and `nav()`.
+- `blocks/core.js`: `choice` tiles; the shared choice row CSS (`choiceCss`, GP-46) lives here.
+- `guided-setup.js`: decodes (`FirstMateGuidedSetup.decode`, the server decoder's copy) and plays through `host`; it
+  keeps the run (visited, decided branches, `entryOf`, setup-step saves through the step's `action` block, events,
+  place, welcome, the price-book finish, the agent's scripted lines and uploads, `runGuide`, embedded containers). It
+  loads `flow-player.js` beside itself where a page has not (the portal loads it first).
+
+**Lifted pages** (the one visible change: each page's own Back/Continue row is now the sheet's footer, right aligned
+with the Back ghost button and the primary; before, the module drew a split row inside the page):
+
+| Setup | Steps now | Library entry to write |
+|---|---|---|
+| `sales.team.setup` | `salespeople` (`sales-team-people`, primary "Save salespeople"), `salespeople_done` (`sales-team-done`, primary Done) | `tests/fixtures/sales-team-setup-library.json` |
+| `team.setup` | `members` (`team-people`, primary Save), `members_done` (`team-done`) | same file |
+| `equipment.setup` | `equipment` (`equipment-locations`), `equipment_kinds`, `equipment_units` (primary "Set up my equipment", applies), `equipment_done` (no Back) | `tests/fixtures/equipment-setup-library.json` |
+
+The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`) still draw every page themselves, so the
+entries on dev play as before until the new ones are written. Not lifted yet: `appointments-setup`, `comms-setup`,
+`workforce-setup`, `operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
+`documents.setup`'s first-proposal page (FM-614).
+
+**Not yet:** setups do not start a server flow run (`/v1/flows` runs with `subject.experience_id`, and
+`guided_progress.run_id`); the run is the browser's over guided progress, pinned to the decoded definition it
+started with (a live edit's definition reload is the explicit push). `guided_experience` entries do not accept an
+inline schema-2 `flow` yet; they are still `steps`, read through `guided_steps@1`.
+
+**Tests:** `tests/guided-steps-decoder.test.ts` (decoder validity, parity with the browser, purity and hash, the
+module kind's allow list, tiles and the setup styles), `tests/setup-lift-browser.test.mjs` (the lifted salespeople
+and equipment setups through the real player and style), every setup suite in the build plan.
 
 ## What phase 0 built (2026-11-27)
 
@@ -591,9 +740,8 @@ kept as `tests/fixtures/flow-player-v1.js`, and the new one on the call, panel a
 1280×800 and 390×844: same steps, text, writes and pixels; edit-mode registration and drafts; the
 `check` and `widget` renderers).
 
-**Not yet** (left for the editor work): the flow editor's block palette from `listBlockKinds`, its
-style picker with live preview and fit warnings beside the field; `each` is checked but not played
-(phase 1 plays it for closeout's work orders).
+**Not yet:** `each` is checked and edited (see "What both editors share") but not played (phase 1
+plays it for closeout's work orders).
 
 ## What is built (v1, live on dev since 2026-11-23)
 

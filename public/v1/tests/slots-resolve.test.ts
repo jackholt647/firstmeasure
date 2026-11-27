@@ -86,3 +86,20 @@ test("the browser copies are generated from the server modules and decide the sa
     assert.deepEqual(JSON.parse(JSON.stringify(browser)), JSON.parse(JSON.stringify(resolveSlot(fixture))), name);
   }
 });
+
+test("pinned items lead or close the slot, Settings still last; locked items and locked styles are restyle-only; max_items caps", () => {
+  const items = [
+    { id: "settings", kind: "button", group: "settings", priority: 1000, label: "Settings" },
+    { id: "close", kind: "button", group: "actions", priority: 10, label: "Close", pinned: "last" },
+    { id: "gear", kind: "button", group: "actions", priority: 500, label: "Gear", pinned: "first" },
+    { id: "a", kind: "button", group: "actions", priority: 100, label: "A", locked: true },
+    { id: "b", kind: "button", group: "actions", priority: 200, label: "B" }
+  ];
+  const overlay = { added: [{ id: "org:x", kind: "button", label: "X", pinned: "first" }], changes: { a: { hidden: true, label: "Renamed", priority: 900 }, b: { hidden: true } } };
+  const out = resolveSlot({ slot, defaults: items, overlay, context: {} }).items;
+  assert.deepEqual(out.map((item) => item.id), ["gear", "a", "org:x", "close", "settings"], "an overlay cannot pin; a locked item is not hidden or moved");
+  assert.equal(out.find((item) => item.id === "a")!.label, "Renamed", "but it can be relabelled");
+  const locked = resolveSlot({ slot: { ...slot, locked: true }, defaults: items, overlay: { added: [], changes: { b: { hidden: true, icon: "fa-star" } } }, context: {} }).items;
+  assert.ok(locked.some((item) => item.id === "b" && item.icon === "fa-star"), "a locked style's built-in items keep showing; restyle applies");
+  assert.deepEqual(resolveSlot({ slot: { ...slot, max_items: 1 }, defaults: items, context: {} }).items.map((item) => item.id), ["gear"]);
+});

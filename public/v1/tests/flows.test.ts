@@ -146,8 +146,17 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual((await flows.runEvents(rep, legacy.run.id))[0]!.data.decoded_from, { key: "flow", version: 1, decoder: 1 }, "the run records the decoder it played through");
 
   // The registry: every v1 kind plus widget and check; audiences and cross-checks name where they are.
-  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "note", "outcome", "project", "say", "widget"]);
+  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "module", "note", "outcome", "project", "say", "widget"]);
   assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["ask", "choice", "group", "say"], "the public gets no data or action blocks");
+  // Each kind carries its own fields as JSON Schema, for the editor's generated settings form; the envelope's identity,
+  // `when`, `each` and `fills` are the editor's own, and a group's blocks are a plain list (not the whole registry).
+  const fieldsOf = (kind: string) => describeBlockKinds().find((entry) => entry.kind === kind)!.fields as { properties: Record<string, Record<string, unknown>>; required?: string[] };
+  assert.deepEqual(Object.keys(fieldsOf("widget").properties), ["label", "description", "place", "widget", "version", "config", "key", "required", "partial"]);
+  assert.deepEqual(fieldsOf("check").required, ["check"]);
+  assert.equal(fieldsOf("check").properties.read!.default, "project-closeout.checks");
+  assert.deepEqual(fieldsOf("ask").properties.input!.enum, ["text", "paragraph", "number", "money", "select", "multi", "yes_no", "date", "phone", "email", "address"]);
+  assert.deepEqual(fieldsOf("group").properties.blocks, { type: "array", items: { type: "object", additionalProperties: {} }, default: [] });
+  for (const kind of describeBlockKinds()) for (const key of ["id", "kind", "when", "each", "fills"]) assert.ok(!(key in (kind.fields as { properties: object }).properties), `${kind.kind} leaves ${key} to the editor`);
   const flow2 = (steps: unknown[], extra: Record<string, unknown> = {}) => ({ schema_version: 2, name: "T", start: "a", steps, ...extra });
   assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "c", kind: "contact" }, { id: "n", kind: "note", text: "x" }] }], { audience: "public" })),
     [["steps.0.blocks.0.kind", '"Contact" cannot be shown to the public.'], ["steps.0.blocks.1.kind", '"Note" cannot be shown to the public.']]);
@@ -173,7 +182,11 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
 
   // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
   const styles = flowStyles();
-  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel"]);
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
+  assert.equal(resolvePresentation("modal", [{ id: "rail", params: { preset: "closeout" } }]).style, "rail", "the rail plays in its own window");
+  assert.equal(resolvePresentation("panel", [{ id: "rail" }]).style, "panel", "the rail does not play inline");
+  assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", status: "preset", head: "preset", eyebrow: "preset", footer_rule: "preset", size: "preset", navigation: "preset" },
+    "every rail part follows its preset unless set; the wizard preset is expressible");
   assert.deepEqual(resolvePresentation("call", [{ id: "call_script" }]), { style: "call_script", from: "presentation", params: { header: "title", say_label: true } });
   assert.equal(resolvePresentation("panel", [{ id: "call_script" }]).style, "panel", "a call script in the CRM panel plays in the panel, as v1");
   assert.deepEqual(resolvePresentation("modal", [null, { id: "modal", params: { size: "l" }, surfaces: { modal: { params: { header: "none" } } } }]).params, { size: "l", header: "none" });
@@ -290,4 +303,76 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   const refused = await flows.pushRuns(owner, "pushme", { open: true });
   assert.deepEqual([refused.moved.length, refused.stayed.length], [0, 2], "a run whose step is gone stays and is listed");
   assert.ok((await flows.runEvents(owner, moves.run.id)).some((event) => event.type === "push"), "every push is a run event");
+
+  // Phase 1 (closeout): reads in the run context, `each`, the step outline, free navigation, button actions, start
+  // branches, and a platform template that plays until the organization copies it.
+  const rowsState = { closed: false, rows: [{ id: "r1", name: "Summit", skip: false }, { id: "r2", name: "Crew A", skip: false }, { id: "r3", name: "Hidden", skip: true }] };
+  registerDataProvider({ id: "flowtest-rows", version: "1", apps: [], exports: { state: { description: "test", schemaVersion: "1", schema: { type: "object" }, access: { scopes: ["project"], permissions: ["view_projects"] },
+    read: async () => ({ value: { closed: rowsState.closed, rows: rowsState.rows, steps: [{ id: "s", title: "State", status: rowsState.closed ? "closed" : "warning", summary: rowsState.closed ? "Closed." : "Open.", rows: [], missing: [] }] } }) } } });
+  const marked: string[] = [];
+  registerAction({ id: "flowtest.row", version: "1", domain: "flows", implementation: "test", description: "test", inputSchema: { type: "object", properties: { who: { type: "string" }, qty: { type: "string" }, why: { type: "string" } } }, outputSchema: {}, effect: "write", executionKinds: ["api"], idempotency: "required", policy,
+    execute: async (_ctx, _target, input) => { if (input.who === "Crew A" && input.qty === "boom") throw new Error("Crew A is locked."); marked.push(`${String(input.who)}:${String(input.qty ?? "")}${input.why ? `:${String(input.why)}` : ""}`); return { ok: true }; } });
+  const rowsFlow = flow2([
+    { id: "a", title: "Look", icon: "fa-receipt", status: { text: "{{outline.warning}} of {{outline.total}} to look at" }, blocks: [{ id: "c", kind: "check", read: "flowtest-rows.state", check: "s", display: "banner", advice: "Only a check." }], next: "b" },
+    { id: "b", title: "Rows", blocks: [
+      { id: "qty", kind: "ask", key: "qty", label: "How many for {{row.name}}", each: { read: "flowtest-rows.state", path: "rows", row_key: "id" }, when: { match: "all", rules: [{ field: "row.skip", operator: "not_equals", value: true }] } },
+      { id: "go", kind: "action", via: "action", action: "flowtest.row", target: "organization", run: "button", place: "footer", rows_from: "qty", button: { label: "Do none", label_some: "Do {n} row{s}" },
+        input: { who: "{{row.name}}", qty: "{{row_answer}}" }, after: { to: "c", when: { match: "all", rules: [{ field: "answers.qty.r2", operator: "equals", value: "2" }] } } },
+      { id: "why", kind: "action", via: "action", action: "flowtest.row", target: "organization", run: "button", each: { read: "flowtest-rows.state", path: "rows", row_key: "id" }, label: "{{row.name}}",
+        button: { label: "Why", reason: { title: "Why?", body: "Say", confirm: "Go", placeholder: "", error: "Say why." } }, input: { who: "{{row.name}}", why: "{{button.reason}}" } },
+      { id: "lead", kind: "contact", mode: "find", from: {} }], next: "c" },
+    { id: "c", title: "End", hide_next: true, blocks: [{ id: "bye", kind: "say", text: "Done" }], next: null }],
+    { reads: { state: { read: "flowtest-rows.state" } }, start_branches: [{ when: { match: "all", rules: [{ field: "reads.state.closed", operator: "equals", value: true }] }, to: "c" }], resume: false });
+  await flows.saveFlow(owner, { id: "rows", definition: rowsFlow });
+  let rows = await flows.startRun(rep, { flow_id: "rows", source: { project_id: lead.id } });
+  assert.deepEqual(rows.outline.map((entry) => [entry.id, entry.status || ""]), [["a", "warning"], ["b", ""], ["c", ""]], "the steps the run knows, each with its first check's status");
+  assert.equal((rows.step as unknown as { status: string }).status, "1 of 3 to look at", "a step's footer note is filled from the run");
+  assert.equal(rows.flow.resume, false);
+  rows = await flows.jumpRun(rep, rows.run.id, { step_id: "b" });
+  assert.deepEqual([rows.step.id, rows.run.path], ["b", ["a"]], "free navigation: straight to a step, the steps before it behind it");
+  const each = rows.step.blocks.find((block) => block.id === "qty") as unknown as { instances: Array<{ key: string; block: { label: string } }> };
+  assert.deepEqual(each.instances.map((instance) => [instance.key, instance.block.label]), [["r1", "How many for Summit"], ["r2", "How many for Crew A"]], "each: one per row, filled from its row, `when` per row");
+  const why = rows.step.blocks.find((block) => block.id === "why") as unknown as { instances: Array<{ key: string; block: { label: string; button: { label: string } } }> };
+  assert.equal(why.instances.length, 3);
+  await assert.rejects(() => flows.jumpRun(rep, rows.run.id, { step_id: "c" }), /leaving one of them does something|Continue through/, "a jump never skips a step that does something when left");
+  // A button action: the step's answers go with it, it runs once per ready row, keyed by its input, and the step stays.
+  let pressed = await flows.runButtonAction(rep, rows.run.id, { step_id: "b", block_id: "go", answers: { qty: { r1: "1", r2: "boom" } } });
+  assert.deepEqual([pressed.step.id, pressed.ran.count, pressed.ran.failed], ["b", 2, ["Crew A: Crew A is locked."]], "a row that fails is named and the others still run");
+  assert.deepEqual(marked, ["Summit:1"]);
+  pressed = await flows.runButtonAction(rep, rows.run.id, { step_id: "b", block_id: "go", answers: { qty: { r1: "1", r2: "2" } } });
+  assert.deepEqual(marked, ["Summit:1", "Crew A:2"], "pressing again runs only what is new");
+  assert.equal(pressed.step.id, "c", "after.to moves the run when its condition holds");
+  assert.deepEqual(pressed.run.answers.qty, { r1: "1", r2: "2" }, "an answer of a block with each is keyed by row");
+  rows = await flows.jumpRun(rep, rows.run.id, { step_id: "b" });
+  assert.equal(rows.step.id, "b", "jumping back is always allowed");
+  await assert.rejects(() => flows.runButtonAction(rep, rows.run.id, { step_id: "b", block_id: "why", row: "r1", answers: {} }), /Say why/, "a button that asks for a reason refuses without one");
+  await flows.runButtonAction(rep, rows.run.id, { step_id: "b", block_id: "why", row: "r1", reason: "Wet roof", answers: {} });
+  assert.equal(marked.at(-1), "Summit::Wet roof", "a repeated button acts on its own row, with the reason");
+  // A start branch: a closed state starts on the last step.
+  rowsState.closed = true;
+  const late = await flows.startRun(rep, { flow_id: "rows", source: { project_id: lead.id } });
+  assert.deepEqual([late.step.id, late.run.path], ["c", ["a", "b"]]);
+  rowsState.closed = false;
+
+  // A platform template that plays (decision 1): the organization's own copy wins once it saves one; a run pins it.
+  const { applyLibraryChange } = await import("../config-library/library.js");
+  const entry = (id: string, plays: boolean, name: string) => ({ kind: "flow_template", id, revision: 1, sha256: `${id}-${name}`, title: name, updated_at: "", updated_by: "test",
+    data: { name, plays, definition: flow2([{ id: "a", title: name, blocks: [{ id: "s", kind: "say", text: "Hi" }], next: null }], { name }) } }) as unknown as Parameters<typeof applyLibraryChange>[0];
+  applyLibraryChange(entry("plays_tmpl", true, "Ours"));
+  applyLibraryChange(entry("copy_only", false, "Copy"));
+  await assert.rejects(() => flows.startRun(rep, { flow_id: "copy_only" }), /does not exist/, "a template that only starts flows does not play");
+  const templated = await flows.startRun(rep, { flow_id: "plays_tmpl" });
+  assert.deepEqual([templated.run.flow_version, templated.step.title], [0, "Ours"]);
+  applyLibraryChange({ ...entry("plays_tmpl", true, "Ours, edited"), revision: 2 } as Parameters<typeof applyLibraryChange>[0]);
+  await assert.rejects(() => flows.readRunView(rep, templated.run.id), /was updated since it was opened/, "a run is pinned to the definition it started on");
+  await flows.saveFlow(owner, { id: "plays_tmpl", definition: flow2([{ id: "a", title: "Theirs", blocks: [], next: null }]) });
+  assert.equal((await flows.startRun(rep, { flow_id: "plays_tmpl" })).step.title, "Theirs", "the organization's own copy wins");
+
+  // The project_closeout template the dev rollout writes (tests/fixtures/flow-template-project-closeout.json) is valid.
+  const { flowTemplateKind } = await import("../config-library/kinds/flow_template.js");
+  const closeout = JSON.parse(await readFile(new URL("./fixtures/flow-template-project-closeout.json", import.meta.url), "utf8"));
+  const parsedCloseout = flowTemplateKind.schema.parse(closeout);
+  assert.deepEqual(flowTemplateKind.validate!(parsedCloseout, { id: "project_closeout", previous: null, registries: {} as never }), []);
+  assert.deepEqual(parsedCloseout.definition.steps.map((step) => step.id), ["change_orders", "signatures", "payments", "requirements", "receipts", "work_orders", "expenses"]);
+  assert.equal(parsedCloseout.plays, true);
 });

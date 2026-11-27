@@ -169,3 +169,35 @@ test("the config library refuses defaults for an undeclared slot and ids reused 
   delete defaults.items[1].action;
   await assert.rejects(saveEntry({ kind: "slot_defaults", id: "projects.header.end", data: defaults }, TEST_LIBRARY_AUTHOR), /never reused/);
 });
+
+test("published: slots.slot is what the person sees, slots.overlay and slots.saveOverlay need manage_company_settings", async () => {
+  const owner = client();
+  const orgId = await registerOwner(owner);
+  const target = { scope: "organization", organizationId: orgId };
+  const read = (call: (method: string, url: string, payload?: unknown) => Promise<{ statusCode: number; data?: any; body?: string }>, exportName: string, args: Record<string, unknown>) =>
+    call("POST", `/v1/publication/organizations/${orgId}/data/read`, { provider: "slots", export: exportName, args, target });
+  const slot = await owner.request("POST", `/v1/publication/organizations/${orgId}/data/read`, { provider: "slots", export: "slot", args: { slotId: "projects.header.end", context: { "projects.boards": true, "projects.view": "list", "not.a.field": "x" } }, target });
+  assert.equal(slot.status, "ready", JSON.stringify(slot));
+  assert.deepEqual(slot.value.items.map((item: { id: string }) => item.id), ["views", "manage_view"]);
+  assert.deepEqual(slot.value.unresolved_sources, []);
+  const overlay = await owner.request("POST", `/v1/publication/organizations/${orgId}/data/read`, { provider: "slots", export: "overlay", args: { slotId: "projects.header.end" }, target });
+  assert.equal(overlay.value.overlay.revision, 0);
+  const saved = await owner.request("POST", `/v1/publication/organizations/${orgId}/actions/invoke`, { action: "slots.saveOverlay", version: "1", target, idempotencyKey: "slots-save-1",
+    input: { slotId: "projects.header.end", overlay: { added: [{ id: "help", kind: "button", label: "Help", action: { type: "route", route: { url: "https://example.com/help" } } }], changes: { manage_view: { label: "View options" } } }, expected_revision: 0 } });
+  assert.equal(saved.value?.revision ?? saved.result?.revision ?? saved.revision, 1, JSON.stringify(saved));
+  const after = await owner.request("POST", `/v1/publication/organizations/${orgId}/data/read`, { provider: "slots", export: "slot", args: { slotId: "projects.header.end", context: { "projects.boards": true, "projects.view": "list", "not.a.field": "x" } }, target });
+  assert.deepEqual(after.value.items.map((item: { id: string }) => item.id), ["views", "manage_view", "org:help"], "the added item, before nothing: there is no Settings here");
+  assert.equal(after.value.items.find((item: { id: string }) => item.id === "manage_view").label, "View options");
+  const stale = await owner.raw("POST", `/v1/publication/organizations/${orgId}/actions/invoke`, { action: "slots.saveOverlay", version: "1", target, idempotencyKey: "slots-save-2",
+    input: { slotId: "projects.header.end", overlay: { changes: {} }, expected_revision: 0 } });
+  assert.equal(stale.statusCode, 409, "a lost update is refused");
+  const member = await memberClient(orgId);
+  const asMember = async (method: string, url: string, payload?: unknown) => { const response = await member(method, url, payload); return { statusCode: response.statusCode, data: response.body ? JSON.parse(response.body) : null }; };
+  const seen = await read(asMember, "slot", { slotId: "projects.header.end" });
+  assert.equal(seen.data?.status, "ready", "anyone draws a slot: who sees an item is never a permission");
+  const hidden = await read(asMember, "overlay", { slotId: "projects.header.end" });
+  assert.notEqual(hidden.data?.status, "ready", "the overlay is a company setting");
+  const refused = await member("POST", `/v1/publication/organizations/${orgId}/actions/invoke`, { action: "slots.saveOverlay", version: "1", target, idempotencyKey: "slots-member",
+    input: { slotId: "projects.header.end", overlay: null, expected_revision: 1 } });
+  assert.equal(refused.statusCode, 403);
+});

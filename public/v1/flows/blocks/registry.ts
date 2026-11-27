@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
 import { validateConditions } from "../../work/conditions.js";
 
 /**
@@ -63,7 +64,29 @@ export function listBlockKinds(filter: { audience?: Audience } = {}) {
 /** The registry as data, for the editor's palette and the assistant's guide. */
 export function describeBlockKinds(filter: { audience?: Audience } = {}) {
   return listBlockKinds(filter).map((definition) => ({ kind: definition.kind, family: definition.family, title: definition.title, description: definition.description,
-    audiences: [...definition.audiences], effects: definition.effects, needs: definition.needs, collects: definition.collects, ...(definition.capability ? { capability: definition.capability } : {}) }));
+    audiences: [...definition.audiences], effects: definition.effects, needs: definition.needs, collects: definition.collects, ...(definition.capability ? { capability: definition.capability } : {}),
+    fields: kindFields(definition) }));
+}
+
+/** Envelope fields every editor draws itself (the block's identity, `when`, `each`, `fills`), so a kind's form leaves them out. */
+const ENVELOPE_ONLY = new Set(["id", "kind", "when", "fills", "each"]);
+const fieldsCache = new WeakMap<BlockKind, JsonSchema>();
+/**
+ * A kind's own fields as JSON Schema (`{ type: "object", properties, required }`), from its registered schema: the
+ * editor generates the kind's settings form from it. Blocks a kind holds (`group`) are a plain array here; the editor
+ * edits them as JSON rather than expanding the whole registry into every form.
+ */
+export function kindFields(definition: BlockKind): JsonSchema {
+  const cached = fieldsCache.get(definition);
+  if (cached) return cached;
+  const shape = definition.schema.shape as Record<string, z.ZodTypeAny>;
+  const own = Object.fromEntries(Object.entries(shape).filter(([key]) => !ENVELOPE_ONLY.has(key))
+    .map(([key, field]) => [key, key === "blocks" ? z.array(z.record(z.unknown())).default([]) : field]));
+  const schema = zodToJsonSchema(z.object(own), { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
+  delete schema.$schema;
+  delete schema.additionalProperties;
+  fieldsCache.set(definition, schema);
+  return schema;
 }
 
 // ── The shared envelope ───────────────────────────────────────────────────
@@ -95,7 +118,9 @@ export const envelope = {
   description: z.string().trim().max(1000).optional(),
   when: conditions.optional(),
   fills: z.string().trim().regex(/^(params|outputs)\.[A-Za-z0-9_.-]+$/, "fills names params.<x> or outputs.<y>.").optional(),
-  each: eachSchema.optional()
+  each: eachSchema.optional(),
+  /** `footer`: a style with a footer note area (the rail) draws the block there, beside its buttons; others inline. */
+  place: z.enum(["footer", "aside"]).optional()
 };
 
 let union: z.ZodTypeAny | null = null;

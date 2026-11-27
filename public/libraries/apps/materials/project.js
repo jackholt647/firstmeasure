@@ -4621,6 +4621,7 @@
     timingMark('render:innerHTML', { items: listItems().length, pricebookOpen: state.pricebookOpen, loading: state.loading }, htmlStart);
     const bindStart = performance.now();
     bindMain(root);
+    mountOperationsSlot(root);
     bindLeft(root);
     bindResourceActions(root);
     bindRequirements(root);
@@ -4717,9 +4718,9 @@
 
   function bindResourceActions(root){
     if(!root)return;
-    root.querySelectorAll('[data-mt-new-category]').forEach(button=>button.onclick=()=>addResourceCategory());
-    root.querySelectorAll('[data-mt-materials-settings]').forEach(button=>button.onclick=()=>openMaterialsSettings(button));
-    root.querySelectorAll('[data-mt-schedule-job]').forEach(button=>button.onclick=()=>scheduleJob());
+    root.querySelectorAll('[data-mt-new-category]:not(app-slot *)').forEach(button=>button.onclick=()=>addResourceCategory());
+    root.querySelectorAll('[data-mt-materials-settings]:not(app-slot *)').forEach(button=>button.onclick=()=>openMaterialsSettings(button));
+    root.querySelectorAll('[data-mt-schedule-job]:not(app-slot *)').forEach(button=>button.onclick=()=>scheduleJob());
     root.querySelectorAll('[data-mt-units-toggle]').forEach(button=>button.onclick=()=>{state.unitsMode=state.unitsMode==='order'?'measured':'order';render({preserveScroll:true});});
     root.querySelectorAll('[data-mt-minimize-type],[data-mt-restore-type]').forEach(button=>button.onclick=()=>{const minimizing=!!button.dataset.mtMinimizeType,type=button.dataset.mtMinimizeType||button.dataset.mtRestoreType,source=minimizing?button.closest('.mt-resource-column'):button,from=source.getBoundingClientRect(),clone=minimizing?source.cloneNode(true):null;if(minimizing)state.minimizedTypes.add(type);else state.minimizedTypes.delete(type);syncMaterialsGrid();animateMinimize(type,from,minimizing,clone);});
     root.querySelectorAll('[data-mt-open-setup]').forEach(button=>button.onclick=()=>openResourceSetup(button.dataset.mtOpenSetup));
@@ -4891,7 +4892,7 @@
   }
   function syncResourceHeader(){
     const header=materialRoot()?.querySelector('.mt-workspace-header');
-    if(!header)return;const holder=document.createElement('div');holder.innerHTML=renderResourceHeader();const next=holder.firstElementChild;header.replaceWith(next);bindLeft(next);bindResourceActions(next);
+    if(!header)return;const holder=document.createElement('div');holder.innerHTML=renderResourceHeader();const next=holder.firstElementChild;header.replaceWith(next);mountOperationsSlot(next);bindLeft(next);bindResourceActions(next);
   }
   function columnWeights(){
     if(!state.columnWeights){state.columnWeights={};try{Object.assign(state.columnWeights,JSON.parse(rootWindow.localStorage?.getItem?.('fm_scope_column_weights')||'{}'));}catch(_){}}
@@ -7473,9 +7474,9 @@
     ].filter(Boolean);
   }
   function bindWorkOrderControls(root){
-    root?.querySelectorAll?.('[data-mt-work-order-generate]')?.forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); generateWorkOrder(button.dataset.mtWorkOrderGenerate); }));
-    root?.querySelectorAll?.('[data-mt-work-order-open]')?.forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openWorkOrder(button.dataset.mtWorkOrderOpen); }));
-    root?.querySelectorAll?.('[data-mt-work-order-download]')?.forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); downloadWorkOrder(button.dataset.mtWorkOrderDownload); }));
+    root?.querySelectorAll?.('[data-mt-work-order-generate]:not(app-slot *)')?.forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); generateWorkOrder(button.dataset.mtWorkOrderGenerate); }));
+    root?.querySelectorAll?.('[data-mt-work-order-open]:not(app-slot *)')?.forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openWorkOrder(button.dataset.mtWorkOrderOpen); }));
+    root?.querySelectorAll?.('[data-mt-work-order-download]:not(app-slot *)')?.forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); downloadWorkOrder(button.dataset.mtWorkOrderDownload); }));
   }
   /*
    * A list header's actions, most used first. A work order: schedule, generate from the pay sheet, pay out, its work
@@ -8352,6 +8353,133 @@
     if (!state.lists.some((list) => resourceType(list) === 'labor' && listItems(list).length)) return '';
     return `<button type="button" class="mt-closeout" data-mt-closeout data-fm-tooltip="Close out this project: check change orders, signatures, payments, requirements, receipts and expenses, then finalize every work order to be paid" aria-label="Close out project"><i class="fas fa-flag-checkered" aria-hidden="true"></i><span>Closeout</span></button>`;
   }
+  // ---- The Operations header's actions as a slot (docs/architecture/slots.md; point P25 of the shell inventory) -------
+  // `project.operations.header.end` draws the actions row from its defaults (config library `slot_defaults`) plus the
+  // organization's overlay. Each built-in item's handler gives back the markup renderResourceHeader made for it this
+  // render (classes, data attributes, tooltips, the entering/leaving and done states), so the row, its compact rules,
+  // tests and tours are unchanged; an organization may hide, move, relabel or re-icon them and add its own items before
+  // the gear. The units and Regenerate toggles are one registered control. The click is the slot's: the app's own
+  // binders skip buttons inside it. Who sees a built-in item is unchanged: the same code decides (handler state
+  // `hidden`); the gear still hides without settings sections the person may open (a permission, listed in slots.md).
+  const OPERATIONS_SLOT = 'project.operations.header.end';
+  const WORK_ORDER_VERBS = { 'data-mt-work-order-generate': 'generate', 'data-mt-work-order-open': 'open', 'data-mt-work-order-download': 'download' };
+  function operationsPartId(element){
+    if (element.matches('[data-mt-new-category]')) return 'new_category';
+    if (element.matches('.mt-icon-toggles')) return 'icon_toggles';
+    if (element.matches('.mt-work-order-action')) return operationsWorkOrderId(element.outerHTML);
+    if (element.matches('[data-mt-reserve-equipment]')) return 'reserve_equipment';
+    if (element.matches('[data-mt-order-all]')) return 'order_materials';
+    if (element.matches('[data-mt-schedule-job]')) return 'schedule_job';
+    if (element.matches('[data-mt-closeout]')) return 'closeout';
+    if (element.matches('[data-mt-materials-settings]')) return 'settings';
+    return '';
+  }
+  function operationsWorkOrderId(html){
+    const tag = String(html).slice(0, String(html).indexOf('>'));
+    const verb = Object.entries(WORK_ORDER_VERBS).find(([attribute]) => tag.includes(`${attribute}=`))?.[1] || 'open';
+    // Generate and Update both regenerate; they differ by label.
+    return `work_order_${verb === 'generate' && /Update work order|Updating the work order/.test(html) ? 'update' : verb}`;
+  }
+  const partTemplate = document.createElement('template');
+  /** A part's markup as the slot needs it: its button's attributes and inner HTML. */
+  function operationsPart(id){
+    const html = cleanText(state.operationsParts?.[id]);
+    if (!html) return null;
+    partTemplate.innerHTML = html;
+    const element = partTemplate.content.firstElementChild;
+    if (!element) return null;
+    const attributes = { class: element.getAttribute('class') || false };
+    for (const attribute of element.attributes) attributes[attribute.name] = attribute.value === '' ? true : attribute.value;
+    return { attributes, content: element.innerHTML, element };
+  }
+  /** Handler hooks that draw a built-in part exactly as today; an organization's label or icon replaces today's. */
+  function partHooks(id){
+    return {
+      state: () => (operationsPart(id) ? {} : { hidden: true }),
+      attributes: (ctx, item) => {
+        const part = operationsPart(id);
+        if (!part) return {};
+        const attributes = { ...part.attributes };
+        if (item.changed?.includes('label')) attributes['aria-label'] = AppSlotsText(item.label);
+        return attributes;
+      },
+      content: (ctx, item) => {
+        const part = operationsPart(id);
+        if (!part) return '';
+        const node = part.element;
+        if (item.changed?.includes('label')) { const label = [...node.querySelectorAll('span')].pop(); if (label) label.textContent = AppSlotsText(item.label); }
+        if (item.changed?.includes('icon') && item.icon) { const icon = node.querySelector('i'); if (icon) icon.className = icon.className.replace(/\bfa-(?!spin\b)[a-z0-9-]+/, item.icon); }
+        return node.innerHTML;
+      }
+    };
+  }
+  const AppSlotsText = (value) => window.AppSlots?.text?.(value) ?? String(value?.fallback ?? value ?? '');
+  async function reserveEquipment(){
+    showToast('Equipment reservations are not built yet', 'Reserving this project\'s equipment is the next piece of this workflow.', false);
+  }
+  async function orderAllMaterials(){
+    const lists = state.lists.filter((list) => resourceType(list) === 'material' && listItems(list).length);
+    const pending = lists.filter((list) => !materialListOrdered(list));
+    const chosen = pending.length ? pending : lists;
+    if (!chosen.length) return;
+    await selectMaterialList(chosen[0].id);
+    initializeOrderComposer(chosen[0].id);
+    // Every material list that still needs ordering starts selected; the tiles can still leave one out.
+    state.orderSelectedListIds = new Set(chosen.map((list) => cleanText(list.id)));
+    if (chosen.length > 1) state.orderDraft.title = (globalThis.PlatformLanguage?.text("materials","m_8b217b055a433f","Combined material order") ?? "Combined material order");
+    syncOrderDialog(true);
+  }
+  async function openCloseoutFromSlot(){
+    try { const module = await closeoutModule(); await module.openCloseout(closeoutHost()); }
+    catch (error) { showToast('Could not open this', error?.message || 'Please try again.', false); }
+  }
+  function registerOperationsSlot(){
+    const slots = window.AppSlots;
+    if (!slots || registerOperationsSlot.done) return;
+    registerOperationsSlot.done = true;
+    slots.handler('materials.new_category', { ...partHooks('new_category'), run: () => addResourceCategory() });
+    slots.handler('materials.reserve_equipment', { ...partHooks('reserve_equipment'), run: () => reserveEquipment() });
+    slots.handler('materials.order_materials', { ...partHooks('order_materials'), run: () => orderAllMaterials() });
+    slots.handler('materials.schedule_job', { ...partHooks('schedule_job'), run: () => scheduleJob() });
+    slots.handler('materials.closeout', { ...partHooks('closeout'), run: () => openCloseoutFromSlot() });
+    slots.handler('materials.settings', { ...partHooks('settings'), run: (ctx, item, event) => openMaterialsSettings(event?.target?.closest?.('button')) });
+    // One handler for the work order document's actions; which one is the item (from the source below).
+    slots.handler('materials.work_order', {
+      state: (ctx, item) => (operationsPart(item.id) ? {} : { hidden: true }),
+      attributes: (ctx, item) => partHooks(item.id).attributes(ctx, item),
+      content: (ctx, item) => partHooks(item.id).content(ctx, item),
+      run: (ctx, item) => {
+        if (item.id === 'work_order_open') return openWorkOrder('project');
+        if (item.id === 'work_order_download') return downloadWorkOrder('project');
+        if (!operationsPart(item.id)?.element?.hasAttribute('disabled')) return generateWorkOrder('project');
+      }
+    });
+    // The work order document's actions for the whole project (Generate, or Open, Download and Update), as items.
+    slots.source('materials.work_order_actions', () => Object.keys(state.operationsParts || {}).filter((id) => id.startsWith('work_order_')).map((id, index) => ({
+      id, kind: 'button', group: 'actions', priority: 300 + index,
+      label: { key: `materials.slot_${id}`, fallback: operationsPart(id)?.attributes['aria-label'] || id },
+      action: { type: 'handler', id: 'materials.work_order' }
+    })));
+    // The units and Regenerate toggles: one code-drawn group, bound by the app as before.
+    slots.control('materials.icon_toggles', {
+      render: () => { partTemplate.innerHTML = cleanText(state.operationsParts?.icon_toggles); return partTemplate.content.firstElementChild || document.createElement('span'); },
+      update: () => {}
+    });
+  }
+  /** Puts the slot over the actions row the template drew (before the binders run), when the slot's data is here. */
+  function mountOperationsSlot(root){
+    const slots = window.AppSlots;
+    const row = root?.matches?.('.mt-workspace-header') ? root.querySelector('.mt-workspace-actions') : root?.querySelector?.('.mt-workspace-header > .mt-workspace-actions');
+    if (!row || !slots?.has?.(OPERATIONS_SLOT)) return;
+    registerOperationsSlot();
+    // The row renderResourceHeader drew, part by part (each child is one item; unchanged markup is what the slot draws).
+    state.operationsParts = Object.fromEntries([...row.children].map((element) => [operationsPartId(element), element.outerHTML]).filter(([id]) => id));
+    const host = document.createElement('app-slot');
+    row.replaceWith(host);
+    const laborLines = state.lists.filter((list) => resourceType(list) === 'labor').reduce((sum, list) => sum + listItems(list).length, 0);
+    slots.mount(host, OPERATIONS_SLOT, { context: { project: { id: projectId(), labor_line_count: laborLines } } });
+  }
+
   // ---- Operations settings (materials/settings.js, GP-15): the gear at the top right opens the organization's materials
   // settings (price book, suppliers, report defaults, resource categories). It shows when at least one is allowed.
   function materialsSettingsOptions(){
@@ -8387,7 +8515,8 @@
     if (!host || host.__mtCompletionBound) return;
     host.__mtCompletionBound = true;
     host.addEventListener('click', async (event) => {
-      const more = event.target.closest?.('[data-mt-labor-more]'), closeout = event.target.closest?.('[data-mt-closeout]');
+      // The Closeout button in the slot is the slot's (materials.closeout); this one is the fallback's.
+      const more = event.target.closest?.('[data-mt-labor-more]'), closeout = event.target.closest?.('[data-mt-closeout]:not(app-slot *)');
       if (!more && !closeout) return;
       event.preventDefault(); event.stopPropagation();
       try { const module = await closeoutModule(); if (more) module.openListMenu(closeoutHost(), more.dataset.mtLaborMore, more); else await module.openCloseout(closeoutHost()); }
@@ -8715,21 +8844,8 @@
     fitWorkspaceHeader(root);
     watchListActionFit();
     bindWorkOrderControls(root);
-    root.querySelectorAll('[data-mt-reserve-equipment]').forEach((button) => button.addEventListener('click', () => showToast('Equipment reservations are not built yet', 'Reserving this project\'s equipment is the next piece of this workflow.', false)));
-    root.querySelectorAll('[data-mt-order-all]').forEach((button) => {
-      button.addEventListener('click', async () => {
-        const lists = state.lists.filter((list) => resourceType(list) === 'material' && listItems(list).length);
-        const pending = lists.filter((list) => !materialListOrdered(list));
-        const chosen = pending.length ? pending : lists;
-        if (!chosen.length) return;
-        await selectMaterialList(chosen[0].id);
-        initializeOrderComposer(chosen[0].id);
-        // Every material list that still needs ordering starts selected; the tiles can still leave one out.
-        state.orderSelectedListIds = new Set(chosen.map((list) => cleanText(list.id)));
-        if (chosen.length > 1) state.orderDraft.title = (globalThis.PlatformLanguage?.text("materials","m_8b217b055a433f","Combined material order") ?? "Combined material order");
-        syncOrderDialog(true);
-      });
-    });
+    root.querySelectorAll('[data-mt-reserve-equipment]:not(app-slot *)').forEach((button) => button.addEventListener('click', reserveEquipment));
+    root.querySelectorAll('[data-mt-order-all]:not(app-slot *)').forEach((button) => button.addEventListener('click', orderAllMaterials));
     root.querySelectorAll('[data-mt-list-order]').forEach((button) => {
       button.addEventListener('click', async (event) => {
         event.stopPropagation();

@@ -231,9 +231,31 @@ function stepRows(step) {
 }
 const STATE_LABEL = { ok: 'fa-check', warning: 'fa-triangle-exclamation', unavailable: 'fa-minus' };
 
+/** The flow player, loaded on demand beside this file. */
+let flowsReady = null;
+function ensureFlows() {
+  return flowsReady ||= (window.FirstMateFlows ? Promise.resolve(window.FirstMateFlows) : loadScript(new URL('../../flows/flow-player.js?v=20261127-closeout-flow', base).href).then(() => window.FirstMateFlows))
+    .catch((error) => { flowsReady = null; throw error; });
+}
+/**
+ * Closeout as a flow (docs/architecture/closeout.md): the platform flow template `project_closeout` in the `rail` style,
+ * over the same published reads and actions as the dialog below. The Operations header's Closeout item plays it when
+ * its action is `flow:project_closeout`; until then the dialog below is what runs.
+ */
+export async function openCloseoutFlow(host) {
+  const flows = await ensureFlows();
+  const holder = flows.open('project_closeout', { style: 'rail', projectId: host.projectId, label: 'Close out project', subtitle: host.projectTitle || '', icon: 'fa-flag-checkered',
+    onChange: () => host.refresh(), toast: (title, body, ok) => host.toast(title, body, ok) });
+  await holder.ready;
+  return holder;
+}
+/** Test only: `window.__fmCloseoutFlow = true` makes the Closeout button play the flow, to compare the two. */
+const flowSwitch = () => window.__fmCloseoutFlow === true;
+
 /** Close out the project: the checks one step at a time; the work orders are finalized in their step, and the last
  * step, the final expenses, closes out the project and its finances. */
 export async function openCloseout(host) {
+  if (flowSwitch()) return openCloseoutFlow(host);
   const view = dialog(host, { title: 'Close out project', subtitle: host.projectTitle || '', icon: 'fa-flag-checkered', body: '<div class="fmco-note" style="padding:20px">Checking the project…</div>', foot: '' });
   view.body.style.padding = '0';
   let checks;

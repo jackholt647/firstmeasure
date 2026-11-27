@@ -41,7 +41,7 @@
       "steps": [
         {
           "id": "salespeople",
-          "widget": "sales-team-setup",
+          "widget": "sales-team-people",
           "requires": [],
           "title": {
             "key": "gx_sales_step_title_users",
@@ -56,6 +56,23 @@
           "selects": [
             "salespeople"
           ],
+          "required": true,
+          "next_label": {
+            "key": "gx_sales_save",
+            "text": "Save salespeople"
+          }
+        },
+        {
+          "id": "salespeople_done",
+          "widget": "sales-team-done",
+          "requires": [],
+          "title": {
+            "key": "gx_sales_done_title",
+            "text": "Your salespeople are set up"
+          },
+          "say": [],
+          "options": {},
+          "selects": [],
           "required": true
         }
       ],
@@ -108,7 +125,7 @@
       "steps": [
         {
           "id": "members",
-          "widget": "team-setup",
+          "widget": "team-people",
           "requires": [],
           "title": {
             "key": "gx_team_step_title",
@@ -123,6 +140,23 @@
           "selects": [
             "members"
           ],
+          "required": true,
+          "next_label": {
+            "key": "gx_ui_save",
+            "text": "Save"
+          }
+        },
+        {
+          "id": "members_done",
+          "widget": "team-done",
+          "requires": [],
+          "title": {
+            "key": "gx_team_done_step_title",
+            "text": "They are set up"
+          },
+          "say": [],
+          "options": {},
+          "selects": [],
           "required": true
         }
       ],

@@ -248,6 +248,14 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     assert.equal(after.published[SLOT].value.changes.share.hidden, true, 'their other change stays');
     assert.equal(after.published['flows:workflow'].value.params.steps, 'rail', 'my other changes published');
 
+    // A flow opening closes the selected button's popup instead of leaving it over the flow.
+    await select(page, SLOT, 'archive'); await frames(page);
+    await page.waitForFunction(() => !document.querySelector('.fm-em-popup').hidden);
+    await page.evaluate(() => { const el = document.body.appendChild(document.createElement('div')); el.id = 'second-flow'; window.FirstMateEditables.register(el, { kind: 'flow', target: 'flow:flow_second', label: ['x', 'Second'], describe: () => ({ kind: 'flow', flow_id: 'flow_second', flow_kind: 'workflow', presentation: {}, parameters: [] }), preview: () => {} }); });
+    await frames(page);
+    assert.equal(await page.evaluate(() => [window.FirstMateEditMode.state().selected, document.querySelector('.fm-em-popup').hidden].join('|')), '|true');
+    await page.evaluate(() => document.getElementById('second-flow').remove());
+
     // Discard drops the whole draft.
     await select(page, SLOT, 'archive'); await frames(page);
     await page.click('.fm-em-popup [data-em-hide]');

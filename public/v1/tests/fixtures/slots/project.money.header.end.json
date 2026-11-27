@@ -1,0 +1,27 @@
+{
+  "slot": "project.money.header.end",
+  "items": [
+    { "id": "take_payment", "kind": "button", "group": "actions", "priority": 100, "emphasis": "primary",
+      "label": { "key": "money.slot_take_payment", "fallback": "Take a payment" }, "icon": "fa-credit-card",
+      "action": { "type": "handler", "id": "money.take_payment" } },
+    { "id": "upload_receipts", "kind": "button", "group": "actions", "priority": 200,
+      "label": { "key": "money.slot_upload_receipts", "fallback": "Upload receipts" }, "icon": "fa-file-arrow-up",
+      "action": { "type": "handler", "id": "money.upload_receipts" } },
+    { "id": "receipt_input", "kind": "control", "group": "actions", "priority": 210,
+      "label": { "key": "money.slot_receipt_input", "fallback": "Receipt files" }, "control": "platform.adopted" },
+    { "id": "invoice", "kind": "button", "group": "actions", "priority": 300,
+      "label": { "key": "money.slot_generate_invoice", "fallback": "Generate invoice" }, "icon": "fa-file-invoice-dollar",
+      "action": { "type": "handler", "id": "money.invoice" } },
+    { "id": "separator", "kind": "control", "group": "actions", "priority": 400,
+      "label": { "key": "money.slot_separator", "fallback": "Separator" }, "control": "platform.adopted" },
+    { "id": "reports", "kind": "button", "group": "actions", "priority": 500,
+      "label": { "key": "money.slot_reports", "fallback": "Reports" }, "icon": "fa-chart-column",
+      "action": { "type": "handler", "id": "money.reports" } },
+    { "id": "add_menu", "kind": "button", "group": "actions", "priority": 600, "emphasis": "primary",
+      "label": { "key": "money.slot_add_menu", "fallback": "New" }, "icon": "fa-plus",
+      "action": { "type": "handler", "id": "money.add_menu" } },
+    { "id": "settings", "kind": "button", "group": "settings", "priority": 1000,
+      "label": { "key": "money.slot_settings", "fallback": "Settings" }, "icon": "fa-gear",
+      "action": { "type": "handler", "id": "money.settings" } }
+  ]
+}

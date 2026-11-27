@@ -23,6 +23,19 @@
   const toast = (message, kind = 'success') => root.Portal?.ui?.showToast?.(message, kind);
   /** `/v1/flows`, beside the platform API's base (`/v1/platform`), absolute so PlatformAPI does not prefix it. */
   const flowsBase = () => new URL((clean(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
+  // What both editors share (palette, settings forms, fit, the style picker, template words): flow-editor-kit.js, beside this file.
+  const here = (() => { try { return new URL(document.currentScript.src); } catch { return null; } })();
+  let kitLoading = null;
+  function ensureKit(){
+    if (root.FirstMateFlowEditorKit) return Promise.resolve(root.FirstMateFlowEditorKit);
+    return kitLoading ||= new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = here ? new URL(`flow-editor-kit.js${here.search}`, here).href : '/libraries/flows/flow-editor-kit.js';
+      tag.async = true;
+      tag.onload = () => resolve(root.FirstMateFlowEditorKit); tag.onerror = () => { kitLoading = null; reject(new Error(L('load_failed', 'This flow could not be loaded.'))); };
+      document.head.appendChild(tag);
+    });
+  }
   const api = (path, options = {}) => {
     if (!root.PlatformAPI?.request) return Promise.reject(new Error(L('unavailable', 'Flows are not available here.')));
     return root.PlatformAPI.request(`${flowsBase()}/organizations/${encodeURIComponent(orgId())}${path}`, options);
@@ -36,12 +49,11 @@
   const BLOCK_ICONS = { say: 'fa-comment', note: 'fa-circle-info', ask: 'fa-circle-question', choice: 'fa-code-branch', contact: 'fa-address-book', project: 'fa-folder-plus', action: 'fa-bolt', outcome: 'fa-flag-checkered', buttons: 'fa-hand-pointer' };
   const ACTION_ICONS = { 'communications.sendSms.v1': 'fa-comment-sms', 'communications.sendEmail.v1': 'fa-envelope', 'work.createTodo.v1': 'fa-list-check', 'scopes.activateTemplate.v1': 'fa-table-columns', 'sales.markLost.v1': 'fa-circle-xmark' };
   const OUTCOME_COLORS = ['#16a34a', '#2563eb', '#f59e0b', '#667085', '#dc2626', '#7a271a', '#7c3aed'];
-  const TEMPLATE_FIELDS = ['contact.first_name', 'contact.name', 'contact.phone', 'user.first_name', 'organization.name'];
   const blockName = (kind, flowKind) => ({
     say: flowKind === 'call' ? L('block_say', 'Say') : L('block_show', 'Show'), note: L('block_note', 'Note'), ask: L('block_ask', 'Question'),
     choice: L('block_choice', 'Choice'), contact: L('block_contact', 'Contact'), project: L('block_project', 'Lead or project'), action: L('block_action', 'Action'),
     outcome: L('block_outcome', 'End with an outcome'), buttons: L('block_buttons', 'End buttons')
-  }[kind] || kind);
+  }[kind]);
   const inputName = (input) => ({ text: L('in_text', 'Short answer'), paragraph: L('in_paragraph', 'Paragraph'), number: L('in_number', 'Number'), money: L('in_money', 'Money'), select: L('in_select', 'Pick one'),
     multi: L('in_multi', 'Pick any'), yes_no: L('in_yes_no', 'Yes or no'), date: L('in_date', 'Date'), phone: L('in_phone', 'Phone'), email: L('in_email', 'Email'), address: L('in_address', 'Address') }[input] || input);
   const buttonName = (kind) => ({ open_project: L('btn_open_project', 'Open the project'), open_contact: L('btn_open_contact', 'Open the contact'), go_to: L('btn_go_to', 'Go to a page'),
@@ -93,7 +105,7 @@
 .fme-sum{list-style:none;margin:0;padding:0 12px 8px;display:flex;flex-direction:column;gap:4px}
 .fme-sum li{display:flex;gap:7px;align-items:baseline;color:#475467;line-height:1.35;min-width:0}
 .fme-sum li i{color:#98a2b3;width:13px;text-align:center;flex:none;font-size:11px}
-.fme-sum li span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fme-sum li>span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .fme-exits{border-top:1px solid #f2f4f7;padding:6px 0 6px;display:flex;flex-direction:column}
 .fme-exit{display:flex;align-items:center;gap:6px;padding:3px 12px;font-size:12px;font-weight:700;color:#344054;min-width:0}
 .fme-exit .fme-exit-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#667085}
@@ -138,7 +150,15 @@
 .fm-flow-editor-modal{position:fixed;inset:0;z-index:2147483300;display:grid;place-items:center;background:rgba(16,24,40,.45);padding:16px}
 .fm-flow-editor-shell{width:min(1280px,100%);height:min(860px,calc(100dvh - 32px));display:flex;flex-direction:column;background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(16,24,40,.3);overflow:hidden}
 .fm-flow-editor-shell>.fme-mount{flex:1;min-height:0}
+.fme-style{background:#fff;border-bottom:1px solid #eaecf0;padding:12px;display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px;align-items:start}
+.fme-style[hidden]{display:none}
+.fme-style-form{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fme-style-side{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fme-badge{min-width:18px;height:18px;border-radius:999px;background:#fef0c7;color:#b54708;font-size:11px;font-weight:850;display:inline-grid;place-items:center;padding:0 5px}
+.fme-fit-dot{color:#dc6803;flex:none}
+.fme-generic{display:contents}
 @container (max-width:760px){
+  .fme-style{grid-template-columns:minmax(0,1fr)}
   .fme-cols{flex-direction:column;min-width:0;gap:14px;padding:12px}
   .fme-col,.fme-col.wide{width:100%}
   .fme-wires{display:none}
@@ -185,7 +205,7 @@
   const uniqueId = (base, taken) => { let n = 1; while (taken.has(`${base}_${n}`)) n += 1; return `${base}_${n}`; };
   const slug = (value, fallback) => clean(value).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || fallback;
   function allBlockIds(step){ return new Set(step.blocks.map((block) => block.id)); }
-  function allKeys(flow){ return new Set(flow.steps.flatMap((step) => step.blocks.filter((block) => block.kind === 'ask' || block.kind === 'choice').map((block) => block.key))); }
+  function allKeys(flow){ return new Set(flow.steps.flatMap((step) => step.blocks.flatMap((block) => [block, ...(Array.isArray(block.blocks) ? block.blocks : [])])).map((block) => block.key).filter(Boolean)); }
 
   function newBlock(kind, step, flow){
     const id = uniqueId(kind, allBlockIds(step));
@@ -199,7 +219,8 @@
       case 'action': return { id, kind, label: L('text_them', 'Text them'), automation: 'communications.sendSms.v1', input: { to: '{{project.contacts.0.phone}}', text: '' }, preview: '', explainer: '' };
       case 'outcome': return { id, kind, label: '', outcome: flow.outcomes[0]?.id || '' };
       case 'buttons': return { id, kind, label: '', buttons: [{ kind: 'close', label: L('btn_close', 'Close'), target: '' }] };
-      default: return { id, kind, label: '', text: '' };
+      // Any other registered kind is made from its registry entry (its required fields and defaults), in the editor.
+      default: return null;
     }
   }
 
@@ -267,10 +288,22 @@
     let flowId = clean(options.flowId), version = 0, flow = null, saved = '', selected = '', settingsOpen = false;
     let issues = [], banner = '', busy = false, alive = true, actions = [], flows = [], conflict = false;
     let resizeObserver = null, frame = 0;
+    // The registries (block kinds with their fields, styles with their parameters), the shared kit, the widget catalog.
+    let K = null, kinds = [], styles = [], widgets = null, styleOpen = false, stylePreview = null, previewTimer = 0, serverFit = null;
+    const kindInfo = (kind) => kinds.find((entry) => entry.kind === kind) || null;
+    const nameOf = (kind) => blockName(kind, flow?.kind) || kindInfo(kind)?.title || kind;
+    const iconOf = (block) => block.kind === 'action' ? ACTION_ICONS[block.automation] || BLOCK_ICONS.action : BLOCK_ICONS[block.kind] || K?.icon(block.kind) || 'fa-square';
+    /** Style-fit warnings: the server's from the last save while nothing changed since, otherwise worked out here the same way. */
+    const fitList = () => !K || !styles.length ? [] : serverFit && !dirty() ? serverFit : K.fit(flow, styles, kinds);
+    const fitAt = (path) => fitList().filter((issue) => issue.path === path);
+    const fitUnder = (prefix) => fitList().filter((issue) => issue.path.startsWith(`${prefix}.`));
     el.innerHTML = '<div class="fme-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
 
     const dirty = () => !!flow && JSON.stringify(flow) !== saved;
-    const changed = () => { options.onChange?.(flow); updateStatus(); };
+    const changed = () => { serverFit = null; options.onChange?.(flow); updateStatus(); if (styleOpen) refreshStyleSoon(); };
+    let styleTimer = 0;
+    /** While the picker is open, an edit anywhere redraws its warnings and preview once typing pauses. */
+    const refreshStyleSoon = () => { clearTimeout(styleTimer); styleTimer = setTimeout(() => { if (alive && styleOpen && K) refreshStyle(); }, 350); };
     const stepIndex = (id) => flow.steps.findIndex((step) => step.id === id);
     const outcomeOf = (id) => flow.outcomes.find((outcome) => outcome.id === id);
     const stepOf = (id) => flow.steps.find((step) => step.id === id);
@@ -282,7 +315,10 @@
 
     async function load(){
       try {
-        if (!readOnly) library().then((data) => { actions = Array.isArray(data?.actions) ? data.actions : []; flows = Array.isArray(data?.flows) ? data.flows : []; if (flow && alive) render(); }).catch(() => {});
+        K = await ensureKit().catch(() => null);
+        const registries = (data) => { kinds = Array.isArray(data?.block_kinds) ? data.block_kinds : kinds; styles = Array.isArray(data?.styles) ? data.styles : styles; };
+        if (!readOnly) library().then((data) => { actions = Array.isArray(data?.actions) ? data.actions : []; flows = Array.isArray(data?.flows) ? data.flows : []; registries(data); if (flow && alive) render(); }).catch(() => {});
+        else api('/flows/library').then((data) => { registries(data); if (flow && alive) render(); }).catch(() => {});
         if (flowId) {
           let result;
           try { result = await api(`/flows/${encodeURIComponent(flowId)}${readOnly ? '' : '?latest=1'}`); }
@@ -311,6 +347,7 @@
             ${[['call', 'fa-phone', L('kind_call', 'Call script')], ['workflow', 'fa-list-check', L('kind_workflow', 'Workflow')]].map(([kind, icon, label]) => `<button type="button" data-kind-set="${kind}" aria-pressed="${flow.kind === kind}" ${dis}><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</button>`).join('')}
           </div>
           <button type="button" class="fme-btn" data-settings aria-expanded="${settingsOpen}"><i class="fas fa-sliders" aria-hidden="true"></i>${esc(L('flow_settings', 'Settings'))}</button>
+          ${styles.length ? `<button type="button" class="fme-btn" data-style-open aria-expanded="${styleOpen}"><i class="fas fa-palette" aria-hidden="true"></i>${esc(L('style', 'Style'))}${fitList().length ? `<span class="fme-badge" title="${esc(L('fit_count', 'Blocks that do not fit a style this flow plays in'))}">${fitList().length}</span>` : ''}</button>` : ''}
           <button type="button" class="fme-btn" data-play><i class="fas fa-play" aria-hidden="true"></i>${esc(L('play', 'Play'))}</button>
           ${readOnly ? '' : `<span class="fme-status" data-status></span><button type="button" class="fme-btn primary" data-save ${busy ? 'disabled' : ''}><i class="fas fa-floppy-disk" aria-hidden="true"></i>${esc(busy ? L('saving', 'Saving…') : L('save', 'Save'))}</button>`}
           ${options.onClose ? `<button type="button" class="fme-btn ghost icon" data-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}
@@ -318,6 +355,7 @@
         <div data-banner></div>
         <div class="fme-body">
           <div class="fme-settings" ${settingsOpen ? '' : 'hidden'}>${settingsHtml()}</div>
+          ${styles.length ? `<div class="fme-style" data-style-panel ${styleOpen ? '' : 'hidden'}>${styleOpen ? styleHtml() : ''}</div>` : ''}
           <div class="fme-map">
             <svg class="fme-wires" aria-hidden="true"></svg>
             <div class="fme-cols">
@@ -335,6 +373,7 @@
       placeIssues();
       updateStatus();
       wires();
+      if (styleOpen) showStylePreview();
       resizeObserver?.disconnect();
       if (root.ResizeObserver) { resizeObserver = new ResizeObserver(() => wires()); resizeObserver.observe(el.querySelector('.fme-cols')); }
     }
@@ -391,8 +430,31 @@
         <label class="fme-f"><span>${esc(L('starts_at', 'Starts at'))}</span><select data-path="start" ${dis}>${flow.steps.map((step) => `<option value="${esc(step.id)}" ${step.id === flow.start ? 'selected' : ''}>${esc(step.title || step.id)}</option>`).join('')}</select>${issueHtml('start')}</label>`;
     }
 
+    /** The style picker: the flow's default style and its parameters, the warnings for it, and the step being edited in it. */
+    function styleHtml(){
+      const step = stepOf(selected) || stepOf(flow.start);
+      return `<div class="fme-style-form" data-style-form>${K.styleFormHtml(flow, styles, kinds, { readOnly })}</div>
+        <div class="fme-style-side"><span class="fme-sub">${esc(L('style_preview', 'Preview: {name}', { name: step?.title || step?.id || '' }))}</span><div class="fmk-preview" data-style-preview></div></div>`;
+    }
+    /** Mounts the preview of the step being edited in the chosen style (the player's preview: nothing is saved). */
+    function showStylePreview(){
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => {
+        const host = el.querySelector('[data-style-preview]');
+        stylePreview?.destroy?.(); stylePreview = null;
+        if (!host || !K || !alive) return;
+        stylePreview = K.stylePreview(host, flow, styles, (stepOf(selected) || stepOf(flow.start))?.id);
+      }, 120);
+    }
+    /** Redraws only the picker's warnings and the preview, keeping the field being typed in. */
+    function refreshStyle(){
+      const fits = el.querySelector('[data-style-fit]');
+      if (fits) { const holder = document.createElement('div'); holder.innerHTML = K.styleFormHtml(flow, styles, kinds, { readOnly }); fits.replaceWith(holder.querySelector('[data-style-fit]')); }
+      showStylePreview();
+    }
+
     function summaryLine(block){
-      const icon = block.kind === 'action' ? ACTION_ICONS[block.automation] || BLOCK_ICONS.action : BLOCK_ICONS[block.kind];
+      const icon = iconOf(block);
       const text = block.kind === 'say' || block.kind === 'note' ? block.text
         : block.kind === 'ask' ? `${block.label || block.key}${block.required ? ' *' : ''}`
         : block.kind === 'choice' ? block.label || block.key
@@ -400,8 +462,12 @@
         : block.kind === 'contact' ? L('sum_contact', 'Finds or makes the contact')
         : block.kind === 'project' ? (block.mode === 'create_project' ? L('sum_project', 'Makes the project') : block.mode === 'find' ? L('sum_find_project', 'Finds the project') : L('sum_lead', 'Makes the lead'))
         : block.kind === 'outcome' ? L('sum_outcome', 'Ends: {name}', { name: outcomeOf(block.outcome)?.label || block.outcome })
-        : block.kind === 'buttons' ? L('sum_buttons', 'Buttons at the end') : '';
-      return `<li><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(text || '…')}</span></li>`;
+        : block.kind === 'buttons' ? L('sum_buttons', 'Buttons at the end')
+        : block.kind === 'widget' ? `${nameOf('widget')}: ${block.label || widgets?.find((entry) => entry.id === block.widget)?.title || block.widget || '…'}`
+        : block.kind === 'check' ? `${nameOf('check')}: ${block.label || block.check || '…'}`
+        : `${nameOf(block.kind)}${block.label || block.title ? `: ${block.label || block.title}` : ''}`;
+      // Templates read as pills ([first name]) here as in the script editor.
+      return `<li><i class="fas ${icon}" aria-hidden="true"></i><span>${text ? (K ? K.pills(text) : esc(text)) : '…'}</span></li>`;
     }
 
     function exitHtml(step, exit){
@@ -422,17 +488,29 @@
           ${open && !readOnly ? `<input type="text" data-path="steps.${index}.title" value="${esc(step.title)}" placeholder="${esc(L('step_title', 'Step title'))}" aria-label="${esc(L('step_title', 'Step title'))}">` : `<strong>${esc(step.title || step.id)}</strong>`}
           ${flow.start === step.id ? `<span class="fme-start">${esc(L('start', 'Start'))}</span>` : ''}
           ${errors.length && !open ? `<i class="fas fa-circle-exclamation fme-err-dot" title="${esc(errors[0].message)}" aria-label="${esc(errors[0].message)}"></i>` : ''}
+          ${!errors.length && !open && fitUnder(`steps.${index}`).length ? `<i class="fas fa-triangle-exclamation fme-fit-dot" data-fit-dot title="${esc(fitUnder(`steps.${index}`)[0].message)}" aria-label="${esc(fitUnder(`steps.${index}`)[0].message)}"></i>` : ''}
           ${open && !readOnly ? `<button type="button" class="fme-btn ghost icon" data-step-move="-1" title="${esc(L('move_up', 'Move up'))}" aria-label="${esc(L('move_up', 'Move up'))}" ${index === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="fme-btn ghost icon" data-step-move="1" title="${esc(L('move_down', 'Move down'))}" aria-label="${esc(L('move_down', 'Move down'))}" ${index === flow.steps.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button><button type="button" class="fme-btn ghost icon" data-step-remove title="${esc(L('remove_step', 'Remove step'))}" aria-label="${esc(L('remove_step', 'Remove step'))}" ${flow.steps.length < 2 ? 'disabled' : ''}><i class="fas fa-trash-can"></i></button><button type="button" class="fme-btn ghost icon" data-deselect title="${esc(L('collapse', 'Collapse'))}" aria-label="${esc(L('collapse', 'Collapse'))}"><i class="fas fa-compress"></i></button>` : ''}
         </div>
         ${issueHtml(`steps.${index}.id`)}${issueHtml(`steps.${index}.title`)}
         ${open ? `<div class="fme-detail">${step.blocks.map((block, b) => blockEditor(step, index, block, b)).join('')}
-            <div class="fme-add" data-edit-only><span class="fme-sub" style="width:100%">${esc(L('add_block', 'Add'))}</span>${BLOCK_KINDS.map((kind) => `<button type="button" class="fme-btn small" data-add-block="${kind}"><i class="fas ${BLOCK_ICONS[kind]}" aria-hidden="true"></i>${esc(blockName(kind, flow.kind))}</button>`).join('')}</div>
+            ${paletteHtml(step)}
             ${nextEditor(step, index)}
             ${flow.start !== step.id ? `<button type="button" class="fme-btn small ghost" data-make-start data-edit-only style="align-self:flex-start"><i class="fas fa-flag" aria-hidden="true"></i>${esc(L('make_start', 'Start the flow here'))}</button>` : ''}
           </div>`
           : `<ul class="fme-sum">${step.blocks.map(summaryLine).join('') || `<li><i class="fas fa-ellipsis"></i><span>${esc(L('empty_step', 'Nothing on this step yet'))}</span></li>`}</ul>`}
         <div class="fme-exits">${exitsOf(step).map((exit) => exitHtml(step, exit)).join('')}</div>
       </section>`;
+    }
+
+    /**
+     * Add: every block kind the registry holds that this step's audience allows, grouped by family (a public flow is
+     * offered no data or action blocks). Before the registry has loaded, the kinds this editor has always offered.
+     */
+    function paletteHtml(step){
+      const button = (kind, info) => `<button type="button" class="fme-btn small" data-add-block="${esc(kind)}" ${info?.description ? `title="${esc(info.description)}"` : ''}><i class="fas ${BLOCK_ICONS[kind] || K?.icon(kind) || 'fa-square'}" aria-hidden="true"></i>${esc(nameOf(kind))}</button>`;
+      if (!K || !kinds.length) return `<div class="fme-add" data-edit-only><span class="fme-sub" style="width:100%">${esc(L('add_block', 'Add'))}</span>${BLOCK_KINDS.map((kind) => button(kind)).join('')}</div>`;
+      return `<div class="fme-add fmk-palette" data-edit-only data-palette><span class="fme-sub" style="width:100%">${esc(L('add_block', 'Add'))}</span>
+        ${K.palette(kinds, flow, step).map((group) => `<div class="fmk-family" data-family="${esc(group.family)}"><span>${esc(group.title)}</span>${group.kinds.map((info) => button(info.kind, info)).join('')}</div>`).join('')}</div>`;
     }
 
     /** "Goes to" choices: a step, an outcome, or (for options) whatever comes after the step. */
@@ -455,11 +533,13 @@
         <button type="button" class="fme-btn small ghost" data-branches-on data-edit-only title="${esc(L('branches_hint', 'Go to different steps depending on the answers'))}"><i class="fas fa-code-branch"></i>${esc(L('branches', 'Branches'))}</button></div>`;
     }
 
+    /** Words to insert, as in the script editor: [first name], [company name], the flow's answers ([roof_age]). Saved as {{templates}}. */
     function templateChips(path){
       if (readOnly) return '';
-      const keys = [...allKeys(flow)].map((key) => `answers.${key}`);
-      return `<div class="fme-chips" data-edit-only>${[...keys, ...TEMPLATE_FIELDS].map((field) => `<button type="button" class="fme-chip" data-insert="{{${esc(field)}}}" data-into="${esc(path)}">${esc(field)}</button>`).join('')}</div>`;
+      const words = K ? K.words([...allKeys(flow)]) : [...allKeys(flow)];
+      return `<div class="fme-chips" data-edit-only>${words.map((word) => `<button type="button" class="fme-chip" data-insert="[${esc(word)}]" data-into="${esc(path)}">[${esc(word)}]</button>`).join('')}</div>`;
     }
+    const words = (value) => K ? K.friendly(value) : String(value ?? '');
 
     const actionTitle = (id) => actions.find((action) => action.id === id)?.title || id;
     function actionSelect(path, current){
@@ -482,7 +562,7 @@
         if (structured) return `<label class="fme-f"><span>${esc(title)}</span><textarea class="code" rows="2" data-path="${at}" data-type="json" ${dis}>${esc(value === undefined ? '' : JSON.stringify(value))}</textarea>${issueHtml(at)}</label>`;
         if (Array.isArray(prop.enum)) return `<label class="fme-f"><span>${esc(title)}</span><select data-path="${at}" ${dis}><option value=""></option>${prop.enum.map((option) => `<option ${option === value ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select></label>`;
         const long = prop['x-control'] === 'template_long_text' || name === 'text' || name === 'message' || name === 'body';
-        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy ${dis}>${esc(value ?? '')}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" value="${esc(value ?? '')}" ${dis}>`}${issueHtml(at)}</label>`;
+        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy data-words ${dis}>${esc(words(value ?? ''))}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" value="${esc(value ?? '')}" ${dis}>`}${issueHtml(at)}</label>`;
       }).join('');
     }
 
@@ -503,12 +583,12 @@
     function blockEditor(step, index, block, b){
       const at = `steps.${index}.blocks.${b}`;
       const errors = issuesUnder(at);
-      const head = `<div class="fme-block-head"><i class="fas ${block.kind === 'action' ? ACTION_ICONS[block.automation] || BLOCK_ICONS.action : BLOCK_ICONS[block.kind]} k" aria-hidden="true"></i><strong>${esc(blockName(block.kind, flow.kind))}</strong>
-        <span data-edit-only style="display:contents"><button type="button" class="fme-btn ghost icon" data-block-move="-1" aria-label="${esc(L('move_up', 'Move up'))}" ${b === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="fme-btn ghost icon" data-block-move="1" aria-label="${esc(L('move_down', 'Move down'))}" ${b === step.blocks.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button><button type="button" class="fme-btn ghost icon" data-block-remove aria-label="${esc(L('remove_block', 'Remove'))}"><i class="fas fa-trash-can"></i></button></span></div>${issueHtml(`${at}.id`)}`;
+      const head = `<div class="fme-block-head"><i class="fas ${iconOf(block)} k" aria-hidden="true"></i><strong>${esc(nameOf(block.kind))}</strong>
+        <span data-edit-only style="display:contents"><button type="button" class="fme-btn ghost icon" data-block-move="-1" aria-label="${esc(L('move_up', 'Move up'))}" ${b === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="fme-btn ghost icon" data-block-move="1" aria-label="${esc(L('move_down', 'Move down'))}" ${b === step.blocks.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button><button type="button" class="fme-btn ghost icon" data-block-remove aria-label="${esc(L('remove_block', 'Remove'))}"><i class="fas fa-trash-can"></i></button></span></div>${issueHtml(`${at}.id`)}${K ? K.fitHtml(fitAt(`${at}.kind`)) : ''}${issueHtml(`${at}.kind`)}`;
       let body = '';
       switch (block.kind) {
         case 'say': case 'note':
-          body = `<textarea rows="3" data-path="${at}.text" aria-label="${esc(blockName(block.kind, flow.kind))}" placeholder="${esc(block.kind === 'say' ? (flow.kind === 'call' ? L('say_hint', 'What to say, e.g. Hi {{contact.first_name}}…') : L('show_hint', 'What to show')) : L('note_hint', 'A tip for whoever plays it; never said to the customer'))}" ${dis}>${esc(block.text)}</textarea>${templateChips(`${at}.text`)}${issueHtml(`${at}.text`)}`;
+          body = `<textarea rows="3" data-path="${at}.text" data-words aria-label="${esc(blockName(block.kind, flow.kind))}" placeholder="${esc(block.kind === 'say' ? (flow.kind === 'call' ? L('say_hint_words', 'What to say, e.g. Hi [first name]…') : L('show_hint', 'What to show')) : L('note_hint', 'A tip for whoever plays it; never said to the customer'))}" ${dis}>${esc(words(block.text))}</textarea>${templateChips(`${at}.text`)}${issueHtml(`${at}.text`)}`;
           break;
         case 'ask': {
           const custom = block.saves_to && !SAVES_TO.includes(block.saves_to);
@@ -537,7 +617,7 @@
         case 'action':
           body = `<div class="fme-row"><label class="fme-f"><span>${esc(L('does', 'Does'))}</span>${actionSelect(`${at}.automation`, block.automation)}${issueHtml(`${at}.automation`)}</label><label class="fme-f"><span>${esc(L('action_label', 'Shown as'))}</span><input type="text" data-path="${at}.label" value="${esc(block.label)}" ${dis}></label></div>
             ${inputFields(`${at}.input`, block.automation, block.input || {})}
-            <label class="fme-f"><span>${esc(L('preview_copy', 'What the person sees before it runs'))}</span><textarea rows="2" data-path="${at}.preview" ${dis}>${esc(block.preview)}</textarea></label>
+            <label class="fme-f"><span>${esc(L('preview_copy', 'What the person sees before it runs'))}</span><textarea rows="2" data-path="${at}.preview" data-words ${dis}>${esc(words(block.preview))}</textarea></label>
             <label class="fme-f"><span>${esc(L('explainer', 'Small print'))}</span><input type="text" data-path="${at}.explainer" value="${esc(block.explainer)}" ${dis}></label>
             <details><summary class="fme-sub" style="cursor:pointer">${esc(L('only_when', 'Only when (conditions)'))}</summary><textarea class="code" rows="2" data-path="${at}.when" data-type="json" ${dis}>${esc(block.when ? JSON.stringify(block.when) : '')}</textarea>${issueHtml(`${at}.when`)}</details>`;
           break;
@@ -553,9 +633,36 @@
             <div class="fme-row"><button type="button" class="fme-btn small" data-button-add data-edit-only ${block.buttons.length >= 6 ? 'disabled' : ''}><i class="fas fa-plus"></i>${esc(L('add_button', 'Add a button'))}</button>
               <label class="fme-f"><span>${esc(L('auto', 'Do without asking'))}</span><select data-path="${at}.auto" ${dis}><option value="">${esc(L('auto_none', 'Nothing; wait for a click'))}</option>${block.buttons.map((button) => `<option value="${button.kind}" ${block.auto === button.kind ? 'selected' : ''}>${esc(button.label || buttonName(button.kind))}</option>`).join('')}</select></label></div>${issueHtml(`${at}.buttons`)}`;
           break;
-        default: body = '';
+        default: body = genericBody(block, at);
       }
       return `<div class="fme-block ${errors.length ? 'has-error' : ''}" data-block-index="${b}" data-block-kind="${esc(block.kind)}">${head}${body}</div>`;
+    }
+
+    /**
+     * Any other kind (widget, check, group, module, and whatever the registry gains): its settings form generated from
+     * its registry fields, a JSON box for a kind with none, and "Only when" / "For each row".
+     */
+    function genericBody(block, at){
+      if (!K) return '';
+      const info = kindInfo(block.kind), opts = { readOnly, issueHtml, chips: templateChips };
+      const props = info?.fields?.properties || {};
+      let html;
+      if (block.kind === 'widget') html = widgetBody(block, at, info, opts);
+      else if (Object.keys(props).length) html = K.formHtml(info.fields, block, at, { ...opts, skip: new Set(['description']) });
+      else html = K.jsonPanelHtml(block, at, opts);
+      const more = !readOnly || block.when || block.each ? K.moreHtml(block, at, opts) : '';
+      return `<div class="fme-generic" data-generic>${info?.description ? `<p class="fmk-hint">${esc(info.description)}</p>` : ''}${html}${more}</div>`;
+    }
+    /** A platform widget: which one (the widget catalog), its own settings from its config schema, then the block's answer fields. */
+    function widgetBody(block, at, info, opts){
+      if (!widgets) { widgets = []; K.widgetCatalog().then((list) => { widgets = list; if (alive) render(); }); }
+      const list = widgets || [], chosen = list.find((entry) => entry.id === block.widget);
+      const apps = {}; for (const entry of list) (apps[entry.app || 'other'] ||= []).push(entry);
+      const picker = `<label class="fme-f"><span>${esc(K.fieldLabel('widget'))}</span><select data-path="${at}.widget" data-widget-pick ${dis}>${!block.widget ? `<option value="">${esc(L('pick_widget', 'Pick a widget'))}</option>` : ''}${block.widget && !chosen ? `<option value="${esc(block.widget)}" selected>${esc(block.widget)}</option>` : ''}
+        ${Object.entries(apps).map(([app, entries]) => `<optgroup label="${esc(app)}">${entries.map((entry) => `<option value="${esc(entry.id)}" ${entry.id === block.widget ? 'selected' : ''}>${esc(entry.title)}</option>`).join('')}</optgroup>`).join('')}</select>${issueHtml(`${at}.widget`)}</label>`;
+      const config = chosen && Object.keys(chosen.configSchema?.properties || {}).length ? `<span class="fme-sub">${esc(K.fieldLabel('config'))}</span>${K.formHtml(chosen.configSchema, block.config, `${at}.config`, opts)}`
+        : chosen ? '' : `<label class="fme-f"><span>${esc(K.fieldLabel('config'))}</span><textarea class="code" rows="2" data-path="${at}.config" data-type="json" ${dis}>${esc(JSON.stringify(block.config || {}))}</textarea>${issueHtml(`${at}.config`)}</label>`;
+      return `${picker}${config}${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'widget', 'version', 'config']) })}`;
     }
 
     function outcomeCard(outcome, o){
@@ -615,9 +722,22 @@
       const type = field.dataset.type;
       if (type === 'bool') return field.checked;
       if (type === 'int') return Math.round(Number(field.value || 0));
-      if (type === 'json') { const raw = clean(field.value); if (!raw) return undefined; try { return JSON.parse(raw); } catch { return Symbol.for('invalid'); } }
+      if (type === 'num') return field.value === '' ? undefined : Number(field.value);
+      if (type === 'json' || type === 'json-block') { const raw = clean(field.value); if (!raw) return undefined; try { return JSON.parse(raw); } catch { return Symbol.for('invalid'); } }
       if (field.tagName === 'SELECT' && field.value === '' && /\.(auto|template_id|saves_to)$/.test(field.dataset.path)) return undefined;
+      // A generated form leaves an emptied optional field out rather than saving "".
+      if (field.value === '' && field.closest('[data-generic]')) return undefined;
+      // [first name] words are saved as their templates ({{contact.first_name}}).
+      if (field.hasAttribute('data-words')) return K ? K.templated(field.value, [...allKeys(flow)]) : field.value;
       return field.value;
+    }
+    /** Writes one field: a whole-block JSON box keeps the block's id and kind; an `each` with nothing in it is removed. */
+    function writeField(path, value){
+      const field = el.querySelector(`[data-path="${CSS.escape(path)}"]`);
+      if (field?.dataset.type === 'json-block') { const block = getPath(path); for (const key of Object.keys(block)) if (key !== 'id' && key !== 'kind') delete block[key]; Object.assign(block, value && typeof value === 'object' ? value : {}); return; }
+      setPath(path, value);
+      const each = path.match(/^(steps\.\d+\.blocks\.\d+)\.each\./);
+      if (each) K?.tidyEach(getPath(each[1]));
     }
 
     function addStep(after){
@@ -662,15 +782,16 @@
     function clearIssues(path){ if (!issues.length) return; const before = issues.length; issues = issues.filter((issue) => !(issue.path === path || issue.path.startsWith(`${path}.`))); if (before !== issues.length) el.querySelectorAll(`[data-issue="${CSS.escape(path)}"]`).forEach((node) => node.remove()); }
 
     function onInput(event){
+      if (!readOnly && event.target.matches?.('[data-style-param][data-type="num"]') && K) { K.applyStyleField(flow, styles, event.target); refreshStyle(); return changed(); }
       const field = event.target.closest('[data-path]');
       if (!field || readOnly || field.matches('select') || field.type === 'checkbox') return;
       const path = field.dataset.path, value = readField(field);
       if (value === Symbol.for('invalid')) { field.setCustomValidity(L('bad_json', 'This is not valid JSON.')); return; }
       field.setCustomValidity?.('');
       const before = getPath(path);
-      setPath(path, value);
+      writeField(path, value);
       // A text's or email's copy is also what the person sees, until the preview is written separately.
-      if (field.hasAttribute('data-copy')) { const blockPath = path.replace(/\.input\.[^.]+$/, ''); const block = getPath(blockPath); if (block?.kind === 'action' && (!block.preview || block.preview === before)) { block.preview = value; const preview = el.querySelector(`[data-path="${CSS.escape(`${blockPath}.preview`)}"]`); if (preview) preview.value = value; } }
+      if (field.hasAttribute('data-copy')) { const blockPath = path.replace(/\.input\.[^.]+$/, ''); const block = getPath(blockPath); if (block?.kind === 'action' && (!block.preview || block.preview === before)) { block.preview = value; const preview = el.querySelector(`[data-path="${CSS.escape(`${blockPath}.preview`)}"]`); if (preview) preview.value = words(value); } }
       clearIssues(path);
       if (path === 'name' || path === 'color' || path === 'icon') { const icon = el.querySelector('.fme-icon'); if (icon) { icon.style.background = flow.color; icon.className = `fas ${flow.icon || 'fa-diagram-project'} fme-icon`; } }
       if (/^outcomes\.\d+\.(label|color)$/.test(path) || /\.options\.\d+\.label$/.test(path)) { clearTimeout(onInput.timer); onInput.timer = setTimeout(() => { const card = el.querySelector('[aria-current="true"]'); if (card) refreshExits(); }, 250); }
@@ -686,6 +807,10 @@
     function onChange(event){
       const field = event.target;
       if (readOnly) return;
+      if (K && field.closest?.('[data-style-form]')) {
+        if (field.matches('[data-style-param][data-type="num"]')) return;
+        if (K.applyStyleField(flow, styles, field)) { render(); return changed(); }
+      }
       if (field.dataset.target) {
         const picked = pickTarget(field.value, field.dataset.target.split('.')[1] && flow.steps[Number(field.dataset.target.split('.')[1])]?.id);
         setPath(field.dataset.target, picked.step || null);
@@ -708,7 +833,12 @@
       if (!path) return;
       if (field.matches('select') || field.type === 'checkbox' || field.type === 'color') {
         const value = readField(field);
-        setPath(path, value === '' && /\.(auto)$/.test(path) ? undefined : value);
+        writeField(path, value === '' && /\.(auto)$/.test(path) ? undefined : value);
+        if (field.hasAttribute('data-widget-pick')) {
+          // Another widget starts from its own settings and version.
+          const owner = getPath(path.replace(/\.widget$/, ''));
+          owner.config = {}; owner.version = widgets?.find((entry) => entry.id === value)?.version || '1';
+        }
         if (field.hasAttribute('data-action-pick')) {
           // A different action keeps only the input it understands; a text or an email starts with its usual recipient.
           const owner = getPath(path.replace(/\.automation$/, ''));
@@ -741,6 +871,7 @@
       if (jump) { selected = jump.dataset.jump; render(); scrollToCard(`step:${selected}`); return; }
       if (target.closest('[data-kind-set]')) { if (readOnly) return; flow.kind = target.closest('[data-kind-set]').dataset.kindSet; if (flow.kind === 'call' && flow.icon === 'fa-diagram-project') flow.icon = 'fa-phone-volume'; render(); return changed(); }
       if (target.closest('[data-settings]')) { settingsOpen = !settingsOpen; render(); return; }
+      if (target.closest('[data-style-open]')) { styleOpen = !styleOpen; if (!styleOpen) { stylePreview?.destroy?.(); stylePreview = null; } render(); return; }
       if (target.closest('[data-play]')) return play();
       if (target.closest('[data-save]')) return save();
       if (target.closest('[data-reload]')) { conflict = false; banner = ''; issues = []; el.innerHTML = '<div class="fme-loading"><i class="fas fa-circle-notch fa-spin"></i></div>'; return load(); }
@@ -762,7 +893,7 @@
       }
       const step = stepOf(card.dataset.step); if (!step) return;
       const blockEl = button.closest('[data-block-index]'), b = blockEl ? Number(blockEl.dataset.blockIndex) : -1, block = step.blocks[b];
-      if (button.dataset.addBlock) { const added = newBlock(button.dataset.addBlock, step, flow); if (added.kind === 'outcome' && !added.outcome) added.outcome = addOutcome().id; step.blocks.push(added); }
+      if (button.dataset.addBlock) { const kind = button.dataset.addBlock; const added = newBlock(kind, step, flow) || K?.newBlock(kindInfo(kind) || { kind, fields: {} }, step, flow) || { id: `${kind}_${step.blocks.length + 1}`, kind, label: '' }; if (added.kind === 'outcome' && !added.outcome) added.outcome = addOutcome().id; step.blocks.push(added); }
       else if (button.dataset.stepMove) move(flow.steps, stepIndex(step.id), Number(button.dataset.stepMove));
       else if (button.hasAttribute('data-step-remove')) { if (!root.confirm || root.confirm(L('remove_step_confirm', 'Remove the step "{name}"?', { name: step.title || step.id }))) { removeStep(step.id); selected = ''; } else return; }
       else if (button.hasAttribute('data-make-start')) flow.start = step.id;
@@ -808,6 +939,7 @@
         result = response.flow;
         flowId = result.id; version = Number(result.latest_version || result.version || version + 1);
         flow = normalize(result.definition); saved = JSON.stringify(flow);
+        serverFit = Array.isArray(result.fit) ? result.fit : null;
         shared.at = 0;
         root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId } }));
         toast(L('saved', 'Saved'));
@@ -841,7 +973,7 @@
       dirty,
       save,
       destroy(){
-        alive = false; resizeObserver?.disconnect(); cancelAnimationFrame(frame);
+        alive = false; resizeObserver?.disconnect(); cancelAnimationFrame(frame); clearTimeout(previewTimer); stylePreview?.destroy?.();
         el.removeEventListener('input', onInput); el.removeEventListener('change', onChange); el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey);
       }
     };
@@ -866,5 +998,21 @@
     return { close, modal, get editor(){ return editor; } };
   }
 
-  root.FirstMateFlowEditor = { mount, open, blankFlow, library };
+  /** The kinds the script editor edits in its own lines; a flow with any other kind, or a branch by condition, opens in the map. */
+  const SCRIPT_KINDS = new Set(['say', 'note', 'ask', 'choice', 'action', 'contact', 'project', 'outcome', 'buttons']);
+  const scriptFits = (definition) => (definition?.steps || []).every((step) => !(step.next && typeof step.next === 'object') && (step.blocks || []).every((block) => SCRIPT_KINDS.has(block.kind)));
+  /**
+   * Opens the right editor on a flow (edit mode's "Edit flow"): the script editor when it can show every block, otherwise
+   * the map. Saving there redraws the flow wherever it is on the page (`FirstMateFlows.reloadFlow`), at its step.
+   */
+  async function edit(flowId, options = {}){
+    let definition = null;
+    try { definition = (await api(`/flows/${encodeURIComponent(flowId)}${options.readOnly ? '' : '?latest=1'}`)).flow?.definition || null; } catch { definition = null; }
+    const onSave = (saved) => { options.onSave?.(saved); root.FirstMateFlows?.reloadFlow?.(flowId); };
+    const script = root.FirstMateFlowScriptEditor;
+    if (script?.open && definition && scriptFits(definition)) return Object.assign(script.open(flowId, { ...options, onSave }), { which: 'script' });
+    return Object.assign(open(flowId, { ...options, onSave }), { which: 'map' });
+  }
+
+  root.FirstMateFlowEditor = { mount, open, edit, scriptFits, blankFlow, library, ensureKit };
 })();

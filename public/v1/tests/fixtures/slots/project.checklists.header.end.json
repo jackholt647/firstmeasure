@@ -1,0 +1,62 @@
+{
+  "slot": "project.checklists.header.end",
+  "items": [
+    {
+      "id": "settings",
+      "kind": "button",
+      "group": "actions",
+      "priority": 100,
+      "pinned": "first",
+      "label": {
+        "key": "checklists.m_5d1f0c6c509647",
+        "fallback": "Checklist settings"
+      },
+      "icon": "fa-gear",
+      "action": {
+        "type": "handler",
+        "id": "checklists.settings"
+      }
+    },
+    {
+      "id": "department",
+      "kind": "control",
+      "group": "actions",
+      "priority": 200,
+      "label": {
+        "key": "checklists.slot_department",
+        "fallback": "Department"
+      },
+      "control": "platform.adopted"
+    },
+    {
+      "id": "new_checklist",
+      "kind": "button",
+      "group": "actions",
+      "priority": 300,
+      "emphasis": "primary",
+      "label": {
+        "key": "checklists.slot_new_checklist",
+        "fallback": "New checklist"
+      },
+      "icon": "fa-plus",
+      "action": {
+        "type": "handler",
+        "id": "checklists.new"
+      }
+    },
+    {
+      "id": "new_audio",
+      "kind": "button",
+      "group": "actions",
+      "priority": 400,
+      "label": {
+        "key": "checklists.m_cf14f596affe83",
+        "fallback": "New from Audio"
+      },
+      "action": {
+        "type": "handler",
+        "id": "checklists.new_audio"
+      }
+    }
+  ]
+}

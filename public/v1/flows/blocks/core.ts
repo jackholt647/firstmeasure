@@ -11,7 +11,9 @@ const text = (value: unknown) => String(value ?? "").trim();
 /** Input kinds match the form item kinds so website forms rebuild onto them (phase 3). */
 export const ASK_INPUTS = ["text", "paragraph", "number", "money", "select", "multi", "yes_no", "date", "phone", "email", "address"] as const;
 export const BUTTONS = ["open_project", "open_contact", "go_to", "restart", "start_flow", "close"] as const;
-export const optionSchema = z.object({ id, label: label(120), to: id.optional(), outcome: id.optional() }).strict();
+export const optionSchema = z.object({ id, label: label(120), to: id.optional(), outcome: id.optional(),
+  /** Drawn by `choice` `display: tiles` (the setups' choice row): an icon and a line under the label. */
+  icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(), description: label(300).optional() }).strict();
 
 export const sayBlock = z.object({ ...envelope, kind: z.literal("say"), text: z.string().trim().max(4000),
   /** Optional, from form `content` (phase 3): a heading above the words and an image. */
@@ -22,7 +24,9 @@ export const askBlock = z.object({ ...envelope, kind: z.literal("ask"), key: id,
   /** number and money: the smallest and largest answer accepted. */
   min: z.number().finite().optional(), max: z.number().finite().optional() }).strict();
 export const choiceBlock = z.object({ ...envelope, kind: z.literal("choice"), key: id, options: z.array(optionSchema).min(1).max(20), required: z.boolean().default(true),
-  saves_to: savesTo.optional() }).strict();
+  saves_to: savesTo.optional(),
+  /** `tiles`: the setups' shared choice row (GP-46, `.gxs-choices`): tall tiles side by side, stacked on a phone. */
+  display: z.enum(["buttons", "tiles"]).optional() }).strict();
 export const buttonsBlock = z.object({ ...envelope, kind: z.literal("buttons"),
   buttons: z.array(z.object({ kind: z.enum(BUTTONS), label: label(80), target: z.string().trim().max(500).default("") }).strict()).min(1).max(6),
   auto: z.enum(BUTTONS).optional() }).strict();

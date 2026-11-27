@@ -573,6 +573,30 @@
     `;
   }
 
+  function openCommsSettings(){
+    const ui=Portal.CommunicationsUI;if(!ui)return;
+    state.settingsDrawer=ui.dialog('Project communication settings','<div data-project-comms-settings></div>',null);
+    renderLeft({force:true});
+  }
+
+  // ---- The Comms header as a slot (docs/architecture/slots.md; point P42 of the shell inventory) ---------------------
+  // `project.comms.header` is the whole head row, because its styles address its children directly (.fmco-head>…):
+  // the icon, the channel tabs (filled by renderTabs), the spacer, the Send menu, the search and the gear, adopted from
+  // panelHtml() as they are. The tabs, Send and the search stay the app's (adopted controls it keeps filling and
+  // binding); the gear is a slot button; an organization's items go before it. Same markup and pixels as before.
+  const COMMS_SLOT = 'project.comms.header';
+  const COMMS_PARTS = [['.fmco-head-icon', 'icon'], ['[data-co-tabs]', 'channels'], ['.fmco-head-spacer', 'spacer'], ['[data-co-send]', 'send'], ['.fmco-search', 'search'], ['[data-co-settings]', 'settings']];
+  function mountCommsSlot(){
+    const slots = window.AppSlots;
+    const head = state.panelRoot?.querySelector?.('[data-comms-root] > .fmco-head');
+    if (!head || head.tagName === 'APP-SLOT' || !slots?.has?.(COMMS_SLOT)) return;
+    if (!mountCommsSlot.registered) {
+      mountCommsSlot.registered = true;
+      slots.handler('comms.settings', { ...slots.legacy(COMMS_SLOT, 'settings'), run: () => openCommsSettings() });
+    }
+    slots.adopt(head, COMMS_SLOT, { part: (element) => COMMS_PARTS.find(([selector]) => element.matches(selector))?.[1] || '', context: { project: { id: mountedProjectId() || '' } } });
+  }
+
   function visibleTabs(){
     return CHANNEL_TABS.filter((tab) => !tab.capability || can(tab.capability));
   }
@@ -2818,17 +2842,15 @@
       state.panelRoot.innerHTML = panelHtml();
     }
     state.panelRoot?.querySelector('[data-comms-root]')?.removeAttribute('data-co-pending');
+    mountCommsSlot();
     bindPendingActions(contentRoot());
     // The host may pre-render panelHtml() into the panel before mount runs,
     // so header bindings happen here — idempotently via a marker attribute.
     bindSearch();
     bindSend();
-    const settingsButton=state.panelRoot?.querySelector('[data-co-settings]');
-    if(settingsButton&&!settingsButton.dataset.bound){settingsButton.dataset.bound='1';settingsButton.onclick=()=>{
-      const ui=Portal.CommunicationsUI;if(!ui)return;
-      state.settingsDrawer=ui.dialog('Project communication settings','<div data-project-comms-settings></div>',null);
-      renderLeft({force:true});
-    };}
+    // In the slot, the gear is the slot's (comms.settings); this binds the fallback.
+    const settingsButton=state.panelRoot?.querySelector('[data-co-settings]:not(app-slot *)');
+    if(settingsButton&&!settingsButton.dataset.bound){settingsButton.dataset.bound='1';settingsButton.onclick=()=>openCommsSettings();}
     state.sidebarRoot?.querySelector?.('#coSidebarList .fmco-left')?.remove();
     state.sidebarRoot?.classList?.remove('visible','mode-edit','mode-list','mode-send');
     const route = Portal.navigation?.read?.() || {};

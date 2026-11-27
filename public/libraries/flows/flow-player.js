@@ -15,7 +15,14 @@
  * surface's default (modal → modal, panel/preview → panel, call → call_script). A style that does not offer the
  * surface is passed over.
  *
- *   FirstMateFlows.open(flowId, { label, source })            // a flow in its own window (New menu, CRM, project)
+ *   FirstMateFlows.open(flowId, { label, source, style, projectId, subtitle, onChange, toast })
+ *                                                             // a flow in its own window (New menu, CRM, project); a
+ *                                                             // style with a window of its own (rail) draws it
+ *
+ * Blocks with `each` come from the server once per row (`instances`); consecutive ones are drawn together, one box per
+ * row (closeout: a work order's Cancel the rest and its completion widget). A block placed `aside` goes beside them, one
+ * placed `footer` into the style's footer note area. An `action` with `run: button` is pressed, not run on Next: it
+ * shows in the style's footer (or in its row) and runs on the server while the step stays.
  *   FirstMateFlows.mount(el, { flowId | runId, surface, source, style, onDone })
  *   FirstMateFlows.preview(el, definition)                    // play a definition without saving anything
  *   FirstMateFlows.newMenu()                                  // [{ id, label, icon }] the New menu offers
@@ -40,15 +47,15 @@
 
   // ── Modules on demand ────────────────────────────────────────────────────
   // Blocks and styles sit beside this file; they load with this file's own version so a release refreshes them together.
-  const ASSET_REV = '20261127-flows-phase0';
+  const ASSET_REV = '20261127-flows-round2';
   const here = (() => { try { const src = document.currentScript?.src; return src ? new URL(src) : null; } catch { return null; } })();
   const moduleBase = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
   const moduleVersion = `${here?.searchParams.get('v') || ''}${here?.searchParams.get('v') ? '-' : ''}${ASSET_REV}`;
   /** Which family file renders a kind. A kind not listed here renders nothing (an older player meeting a newer kind). */
-  const FAMILIES = { say: 'core', note: 'core', ask: 'core', choice: 'core', buttons: 'core', outcome: 'core', group: 'core', contact: 'records', project: 'records', action: 'actions', widget: 'widget', check: 'check' };
-  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script' };
+  const FAMILIES = { say: 'core', note: 'core', ask: 'core', choice: 'core', buttons: 'core', outcome: 'core', group: 'core', contact: 'records', project: 'records', action: 'actions', widget: 'widget', check: 'check', module: 'module' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet' };
   /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
-  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel' };
+  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet' };
   const loading = new Map();
   function loadScript(path){
     const url = `${moduleBase}${path}?v=${encodeURIComponent(moduleVersion)}`;
@@ -238,10 +245,11 @@
   function mount(el, options = {}){
     ensureStyles();
     loadOverrides();
-    let alive = true, view = null, busy = false, error = '', preview = null, frame = null, frameKey = '', mounted = [], generation = 0, draft = null, editable = null;
+    let alive = true, view = null, busy = false, error = '', preview = null, frame = null, frameKey = '', mounted = [], generation = 0, draft = null, editable = null, footerActions = [];
     const surface = options.surface || 'panel';
     const handlers = { close: options.onClose, restart: () => start() };
-    el.innerHTML = '<div class="fmf-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
+    // A style's own window may show its own words while the run loads (the rail: "Checking the project…").
+    if (!options.window?.ownLoading) el.innerHTML = '<div class="fmf-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
 
     const flowOf = () => preview ? preview.flow : view?.flow || {};
     const flowId = () => clean(preview ? preview.definition.id || options.flowId : view?.run?.flow_id || options.flowId);
@@ -260,33 +268,53 @@
     function collect(){
       const answers = {};
       for (const entry of mounted) {
-        const key = entry.block.key;
+        const key = entry.key || entry.block.key;
         if (!key || !COLLECTS.has(entry.block.kind)) continue;
         const value = entry.handle?.value?.();
-        if (value !== undefined) answers[key] = value;
+        if (value === undefined) continue;
+        // A block repeated by `each` answers per row.
+        if (entry.row !== undefined) answers[key] = { ...(answers[key] || {}), [entry.row]: value };
+        else answers[key] = value;
       }
       return answers;
     }
-    function destroyBlocks(){ for (const entry of mounted) { try { entry.handle?.destroy?.(); } catch {} } mounted = []; }
+    function destroyBlocks(){ for (const entry of mounted) { try { entry.handle?.destroy?.(); } catch {} } mounted = []; footerActions = []; }
 
     /** Mounts one block into its own box (`display: contents`, so the step's spacing is v1's). */
-    function mountBlock(block, parent, step, values, collecting){
+    function mountBlock(block, parent, step, values, collecting, each = null){
       const renderer = blocks.get(block.kind);
       const box = document.createElement('div');
       box.className = 'fmf-b'; box.dataset.kind = block.kind;
+      if (each) box.dataset.row = each.row;
       parent.appendChild(box);
       if (!renderer) return;
+      const key = each ? each.key : block.key;
       const ctx = {
-        block, value: values[block.key], answers: values, preview: !!preview, kind: flowOf().kind, surface, audience: 'staff',
+        block, value: each ? (values[key] || {})[each.row] : values[block.key], answers: values, preview: !!preview, kind: flowOf().kind, surface, audience: 'staff',
+        row: each ? each.row : undefined,
         context: { contact: view?.contact || null, project: view?.project || null, run: view?.run || null, flow: flowOf() },
         orgId: orgId(), L, esc,
         /** This choice is the only thing on the step to answer: picking it moves on at once (v1). */
         soleChoice: block.kind === 'choice' && collecting.length === 1 && collecting[0] === block,
-        change(){ /* values are read on Next; a block may call this so a style can enable Next later */ },
+        /** Values are read on Next; a change redraws the footer (a button that counts what is confirmed). */
+        change(){ nav(); },
         advance: () => advance(),
-        mount: (child, container) => mountBlock(child, container, step, values, collecting)
+        mount: (child, container) => mountBlock(child, container, step, values, collecting),
+        /** What every block on the step holds now, by key (per row for `each`). */
+        live: () => collect(),
+        /** A button action of this step, in the style's footer: `{ id, label(), icon, tone, enabled(), press() }`. */
+        footerAction: (action) => { footerActions.push(action); },
+        /** Runs a `run: button` action on the server and stays on the step (`reason`, `row` for a repeated one). */
+        run: (target, extra) => runAction(target, extra),
+        /** Asks for a reason in the style's own dialog. */
+        prompt: (spec) => frame?.prompt ? frame.prompt(spec) : Promise.resolve(clean(root.prompt?.(`${spec.title}\n\n${spec.body}`) || '')),
+        /** Goes straight to a step the run knows (free navigation styles). */
+        jump: (stepId) => jump(stepId),
+        /** How the style marks a step ("F" in closeout's rail). */
+        marker: (stepId) => clean(frame?.marker?.(stepId)) || String(Math.max(0, (view?.outline || []).findIndex((entry) => entry.id === stepId)) + 1),
+        busy: () => busy
       };
-      const entry = { block, handle: null };
+      const entry = { block, handle: null, key, row: each ? each.row : undefined };
       mounted.push(entry);
       try { entry.handle = renderer.mount(box, ctx) || null; } catch (failure) { console.warn('[flows] block failed to draw', block.kind, failure); }
     }
@@ -303,7 +331,8 @@
       const buttons = (step?.blocks || []).find((block) => block.kind === 'buttons');
       // The last step (its buttons) is the end: there is nothing to go back and change once the run has saved it.
       const canBack = !buttons && !finished && (preview ? preview.path.length > 0 : view?.can_back);
-      frame.nav({ canBack, error, busy, end: buttons || finished ? (buttons?.buttons || []) : null,
+      frame.nav({ canBack, canNext: !buttons && !finished && !step?.hide_next, error, busy, end: buttons || finished ? (buttons?.buttons || []) : null, status: step?.status || '',
+        actions: footerActions.map((action) => ({ id: action.id, label: action.label(), icon: action.icon, tone: action.tone, enabled: action.enabled(), press: action.press })),
         nextLabel: busy ? L('saving', 'Saving…') : preview ? L('next', 'Next') : L('continue', 'Continue') });
     }
 
@@ -323,7 +352,7 @@
       if (!frame || key !== frameKey) {
         frame?.destroy?.();
         frame = style ? style.mount(el, { surface, kind, style: chosen.style, params: chosen.params, preview: !!preview, flow, window: options.window || null,
-          handlers: { next: () => advance(), back: () => back(), restart: () => { preview = null; start(); }, button: (k, t) => view ? runButton(k, t, view, handlers) : handlers.close?.() } }) : null;
+          handlers: { next: () => advance(), back: () => back(), jump: (id) => jump(id), restart: () => { preview = null; start(); }, button: (k, t) => view ? runButton(k, t, view, handlers) : handlers.close?.() } }) : null;
         frameKey = key;
         mark();
       }
@@ -341,8 +370,8 @@
       }
       const stepEl = document.createElement('div');
       const collecting = flat(step.blocks).filter((block) => COLLECTS.has(block.kind) && block.key);
-      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump' });
-      for (const block of step.blocks || []) mountBlock(block, stepEl, step, values, collecting);
+      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [] });
+      layout(step, stepEl, values, collecting);
       nav();
       editable?.changed?.();
       if (buttons && view?.run?.status === 'open' && !preview) {
@@ -350,7 +379,87 @@
         advance(true);
       }
       if (buttons?.auto && !preview && finished) runButton(buttons.auto, '', view, handlers);
-      el.querySelector('input,textarea')?.focus?.({ preventScroll: true });
+      if (frame.autofocus !== false) el.querySelector('input,textarea')?.focus?.({ preventScroll: true });
+    }
+
+    /**
+     * Puts a step's blocks on screen: in order; consecutive blocks with `each` one box per row (`.fmf-row`); blocks
+     * placed `aside` in a column beside those rows (`.fmf-split`); blocks placed `footer` in the style's footer note
+     * area when it has one.
+     */
+    function layout(step, stepEl, values, collecting){
+      const list = step.blocks || [];
+      const footer = frame.footerSlot?.() || null;
+      const asides = list.some((block) => block.place === 'aside');
+      let split = null;
+      const columns = () => {
+        if (split) return split;
+        const box = document.createElement('div'); box.className = 'fmf-split';
+        const main = document.createElement('div'), aside = document.createElement('div');
+        box.append(main, aside); stepEl.appendChild(box);
+        return (split = { main, aside });
+      };
+      for (let index = 0; index < list.length;) {
+        const block = list[index];
+        if (block.place === 'footer' && footer) { mountBlock(block, footer, step, values, collecting); index += 1; continue; }
+        if (block.place === 'aside') { const row = document.createElement('div'); row.className = 'fmf-row'; columns().aside.appendChild(row); mountBlock(block, row, step, values, collecting); index += 1; continue; }
+        if (Array.isArray(block.instances)) {
+          const run = [];
+          while (index < list.length && Array.isArray(list[index].instances) && list[index].place !== 'footer') run.push(list[index++]);
+          const keys = [];
+          // Rows in the read's order (a member may skip a row by its `when`), then any the server sent without it.
+          for (const member of run) for (const key of [...(member.each?.rows || []), ...member.instances.map((instance) => instance.key)]) if (!keys.includes(key) && run.some((entry) => entry.instances.some((instance) => instance.key === key))) keys.push(key);
+          if (!keys.length) continue;
+          const parent = asides ? columns().main : stepEl;
+          for (const key of keys) {
+            const row = document.createElement('div'); row.className = 'fmf-row'; row.dataset.row = key;
+            parent.appendChild(row);
+            for (const member of run) {
+              const instance = member.instances.find((entry) => entry.key === key);
+              if (instance) mountBlock({ ...instance.block, id: member.id }, row, step, values, collecting, { row: key, key: member.key });
+            }
+          }
+          continue;
+        }
+        mountBlock(block, stepEl, step, values, collecting);
+        index += 1;
+      }
+    }
+
+    /** Presses a button action: the step's answers go with it, the run stays on the step (or `after` moves it). */
+    async function runAction(block, extra = {}){
+      if (busy || preview || !view) return;
+      const step = view.step;
+      busy = true; error = ''; nav();
+      try {
+        const result = await api(`/runs/${encodeURIComponent(view.run.id)}/steps/${encodeURIComponent(step.id)}/blocks/${encodeURIComponent(block.id)}`, { method: 'POST',
+          body: { answers: collect(), revision: view.run.revision, ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.row !== undefined ? { row: String(extra.row) } : {}) } });
+        view = result;
+        busy = false;
+        const failed = Array.isArray(result.ran?.failed) ? result.ran.failed : [];
+        if (!failed.length && block.after?.close) {
+          handlers.close?.();
+          if (block.after.toast) options.toast?.(block.after.toast.title, block.after.toast.body, true);
+          options.onChange?.(view);
+          return;
+        }
+        options.onChange?.(view);
+        error = failed.join(' ');
+        await draw({ direction: 'jump' });
+      } catch (failure) {
+        busy = false;
+        error = clean(failure?.message) || L('failed', 'That didn’t save. Try again.');
+        nav();
+      }
+    }
+    /** Free navigation: straight to a step the run knows (never past a step that does something on leaving). */
+    async function jump(stepId){
+      if (busy || preview || !view || stepId === view.step?.id) return;
+      busy = true; error = '';
+      try { view = await api(`/runs/${encodeURIComponent(view.run.id)}/jump`, { method: 'POST', body: { step_id: stepId, revision: view.run.revision } }); }
+      catch (failure) { error = clean(failure?.message); }
+      busy = false;
+      if (error) nav(); else await draw({ direction: 'jump' });
     }
 
     async function start(){
@@ -358,12 +467,13 @@
       try {
         if (options.definition) {
           const definition = options.definition;
-          preview = { definition, flow: definition, kind: definition.kind, path: [], answers: {}, step: null };
-          await previewTo(null);
+          preview = { definition, flow: definition, kind: definition.kind, path: [], answers: { ...(options.answers || {}) }, step: null };
+          // The editor's style preview opens on the step being edited (`stepId`); a missing step falls back to the start.
+          await previewTo(options.stepId && (definition.steps || []).some((entry) => entry.id === options.stepId) ? options.stepId : null);
         } else if (options.runId) {
           view = await api(`/runs/${encodeURIComponent(options.runId)}`);
         } else {
-          view = await api('/runs', { method: 'POST', body: { flow_id: options.flowId, source: options.source || { kind: surface === 'modal' ? 'new_menu' : 'manual' } } });
+          view = await api('/runs', { method: 'POST', body: { flow_id: options.flowId, source: options.source || (options.projectId ? { kind: 'project', project_id: options.projectId } : { kind: surface === 'modal' ? 'new_menu' : 'manual' }) } });
         }
         await draw();
       } catch (failure) {
@@ -414,6 +524,8 @@
 
     /** Edit mode: announce this flow, and redraw it in a draft presentation at the same step with the same answers. */
     function mark(){
+      // An editor's own preview (the style picker) is not a flow on the page: edit mode leaves it alone.
+      if (options.editable === false) return;
       const surfaceEl = frame?.surfaceEl || options.window?.shell || el;
       surfaceEl.setAttribute('data-fm-flow-surface', '');
       surfaceEl.setAttribute('data-fm-editable', target());
@@ -454,30 +566,58 @@
     const onEditables = () => { if (alive) restyle(draft, false); };
     root.FirstMateEditables?.on?.('change', onEditables);
 
-    const player = { restyle: () => restyle(draft, false) };
+    /**
+     * The flow was saved in an editor (edit mode's "Edit flow"): a run on screen is moved to the new published version
+     * (`POST flows/:id/push`, refused by the server to anyone who may not edit flows, and never for a run on a step the
+     * new version lacks) and redrawn at its step with what was typed. A preview is redrawn from `definition` if given.
+     */
+    async function reload(definition){
+      if (!alive) return;
+      const keep = collect();
+      if (preview && definition) { preview.definition = definition; preview.flow = definition; await previewTo(preview.step?.id || null).catch(() => {}); }
+      else if (view?.run?.id && view.run.status === 'open') {
+        try {
+          await api(`/flows/${encodeURIComponent(view.run.flow_id)}/push`, { method: 'POST', body: { run_ids: [view.run.id] } });
+          view = await api(`/runs/${encodeURIComponent(view.run.id)}`);
+        } catch (failure) { console.warn('[flows] the saved flow could not be pushed to this run', failure); return; }
+      } else return;
+      frameKey = '';
+      await draw({ keep, direction: 'jump' });
+    }
+    const player = { restyle: () => restyle(draft, false), flowId, reload };
     players.add(player);
     start();
     return {
       get view(){ return view; },
       get presentation(){ return frameKey ? JSON.parse(frameKey)[0] : null; },
       restyle: (value) => restyle(presentationOf(value), true),
+      reload,
       destroy(){
         alive = false; destroyBlocks(); frame?.destroy?.(); players.delete(player);
         root.FirstMateEditables?.off?.('change', onEditables); editable?.unregister?.();
-        // A run closed before it ended is left open to resume from its project; nothing is lost.
+        // A run closed before it ended is left open to resume from its project; nothing is lost. A flow that does not
+        // resume (closeout starts from its checks each time) is abandoned instead.
+        if (view?.run?.status === 'open' && view.flow?.resume === false) api(`/runs/${encodeURIComponent(view.run.id)}/abandon`, { method: 'POST', body: {} }).catch(() => {});
       }
     };
   }
 
-  /** A flow in its own window: the modal style's window, with the player inside it. */
+  /**
+   * A flow in its own window: the modal style's window, or the window of the style named in `options.style` when it
+   * has one (the rail), with the player inside it. `projectId` starts the run on that project; `onChange(view)` is
+   * called after a button action ran (the host refreshes what it shows); `toast(title, body, ok)` shows an action's toast.
+   */
   function open(flowId, options = {}){
     ensureStyles();
-    const holder = { close: () => {}, modal: null };
-    const ready = ensureStyle('modal').then((style) => {
-      const win = style.window({ flowId, label: options.label || L('flow', 'Flow'), L, esc, onClose: () => player?.destroy?.() });
+    const holder = { close: () => {}, modal: null, player: null };
+    const ready = ensureStyle(options.style || 'modal').catch(() => null).then(async (chosen) => {
+      const style = chosen?.window ? chosen : await ensureStyle('modal');
       let player = null;
+      const win = style.window({ flowId, label: options.label || L('flow', 'Flow'), subtitle: options.subtitle || '', icon: options.icon || '', params: options.styleParams || {}, L, esc, onClose: () => player?.destroy?.() });
       holder.close = win.close; holder.modal = win.modal;
-      player = mount(win.body, { flowId, surface: 'modal', source: options.source, onClose: win.close, onDone: options.onDone, window: win });
+      player = mount(win.body, { flowId, surface: 'modal', source: options.source, projectId: options.projectId, style: chosen?.window ? options.style : undefined, styleParams: options.styleParams,
+        onClose: win.close, onDone: options.onDone, onChange: options.onChange, toast: options.toast, window: { ...win, ownLoading: chosen?.window ? true : false } });
+      holder.player = player;
       return holder;
     });
     holder.ready = ready;
@@ -485,6 +625,47 @@
   }
 
   function preview(el, definition, options = {}){ return mount(el, { ...options, definition, surface: 'preview' }); }
+
+  /**
+   * A run its host keeps (guided setups, docs/architecture/flows.md "Setups are flows"): guided experiences decide
+   * whether, when and for whom a setup plays and keep its progress and events, so the host moves the run; the player
+   * loads the style and every block family the flow uses (and the ones the style names in `blocks`), mounts the style's
+   * frame and mounts each step's blocks into the box the frame gives it.
+   *
+   *   const played = await FirstMateFlows.host({ flow, style, params, surface, frame: { ...what the style's mount takes } });
+   *   played.frame                                   // the style's frame
+   *   played.mountStep(step, body, (block) => ctx)   // mounts the step's blocks; returns the handle (one block) or a list
+   *
+   * `draw(block)` (optional) says which blocks are drawn: a setup step's save (`action via: action`) is the host's and
+   * draws nothing. Each block's ctx is `{ block, value, esc, L, ...context(block) }`.
+   */
+  async function host(options = {}){
+    const flow = options.flow || {}, surface = options.surface || 'setup';
+    const styleId = options.style || flow.style?.id || SURFACE_STYLE[surface] || 'panel';
+    const style = await ensureStyle(styleId);
+    if (!style) throw new Error(L('load_failed', 'This flow could not be loaded.'));
+    const families = [...new Set([...(style.blocks || []), ...(flow.steps || []).flatMap((step) => kindsOf(step.blocks).map((kind) => FAMILIES[kind]))].filter(Boolean))];
+    await Promise.all(families.map((family) => loadScript(`blocks/${family}.js`)));
+    const params = { ...(flow.style?.id === styleId ? flow.style.params || {} : {}), ...(options.params || {}) };
+    const frame = style.mount(options.container || null, { ...(options.frame || {}), surface, style: styleId, params, flow, L, esc });
+    const draws = typeof options.draw === 'function' ? options.draw : () => true;
+    return {
+      frame, style: styleId, params,
+      /** The renderer of a kind, for a host that needs to know a block's needs before mounting it (a module that fills). */
+      renderer: (kind) => blocks.get(kind) || null,
+      mountStep(step, body, context){
+        const handles = [];
+        for (const block of step?.blocks || []) {
+          if (!draws(block)) continue;
+          const renderer = blocks.get(block.kind);
+          if (!renderer) continue;
+          const ctx = { esc, L, block, value: undefined, ...(typeof context === 'function' ? context(block) : {}) };
+          try { handles.push(renderer.mount(body, ctx) || {}); } catch (failure) { console.warn('[flows] block failed to draw', block.kind, failure); handles.push({}); }
+        }
+        return handles.length === 1 ? handles[0] : handles;
+      }
+    };
+  }
 
   let menuCache = { org: '', at: 0, flows: [], pending: null };
   /** The flows the New menu offers this person (entry.new_menu), briefly cached. */
@@ -500,8 +681,15 @@
   }
   const cachedMenu = () => menuCache.org === orgId() ? menuCache.flows : [];
   root.addEventListener('fm:flows:changed', () => { menuCache.at = 0; library = null; });
+  /** Redraws every flow on screen that plays `flowId` from its newly saved version (see each player's `reload`). */
+  function reloadFlow(flowId, definition){
+    const id = clean(flowId);
+    return Promise.all([...players].filter((player) => id && player.flowId() === id).map((player) => player.reload(definition || null)));
+  }
 
-  root.FirstMateFlows = { mount, open, preview, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
+  root.FirstMateFlows = { mount, open, preview, reloadFlow, host, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
+    /** Shared helpers for block and style modules. */
+    util: { esc, L, clean },
     /** A kind's renderer (`{ mount }`), or null; for the editor's previews and tests. */
     blockRenderer: (kind) => blocks.get(kind) || null,
     get blockKinds(){ return [...blocks.keys()]; }, get styleIds(){ return [...styles.keys()]; } };

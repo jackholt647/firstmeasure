@@ -20,6 +20,27 @@
       "description": "Inside a call: lines to read out marked Say, a larger title.",
       "params": { "header": "title", "say_label": true },
       "offers": { "width": [280, 520], "fill": false, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["call"] }
+    },
+    {
+      "id": "rail",
+      "label": "Steps in a rail",
+      "description": "A large window with the steps in a rail on the left, a strip on a narrow window. Closeout plays in its closeout preset.",
+      "params": { "preset": "closeout" },
+      "offers": { "width": [320, 830], "fill": false, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["modal"] }
+    },
+    {
+      "id": "setup_sheet",
+      "label": "Setup sheet",
+      "description": "A guided setup: a sheet as tall as its step, a bottom sheet on a phone, steps that move up, an X that asks before skipping.",
+      "params": {},
+      "offers": { "width": [320, 960], "fill": true, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["setup"] }
+    },
+    {
+      "id": "setup_agentic",
+      "label": "Setup with the agent",
+      "description": "A guided setup with the agent beside it; on a phone the agent folds behind a handle. It hands the conversation to the project's agent tray when it finishes.",
+      "params": {},
+      "offers": { "width": [320, 760], "fill": true, "agent": true, "preview": false, "audiences": ["staff"], "surfaces": ["setup"] }
     }
   ]
 }

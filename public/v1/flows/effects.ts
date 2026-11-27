@@ -18,7 +18,11 @@ export type EffectRecord = {
   /** Set when a rollback reversed it with the block's `undo`. */
   undone_at?: string;
 };
-export type Loaded = { run: FlowRun; definition: FlowDefinition; contact: JsonObject; project: JsonObject };
+export type Loaded = { run: FlowRun; definition: FlowDefinition; contact: JsonObject; project: JsonObject;
+  /** The flow's `reads`, as the person, read again for each request (runs.ts `refreshReads`). */
+  reads?: JsonObject;
+  /** Published reads as the person, once per request for the same read, arguments and target. */
+  read?: (read: string, args: JsonObject, target?: "project" | "organization") => Promise<{ status: string; value?: unknown; message?: string }> };
 
 /** Canonical JSON: object keys sorted, so the same input always hashes the same. */
 export function stableJson(value: unknown): string {
@@ -61,7 +65,11 @@ export function registerBlockUndo(kind: string, undo: (ctx: UndoContext) => Prom
 export function blockUndo(kind: string) { return undoers.get(kind) || null; }
 
 /** What the player gets for a block beyond its definition (a check's status, a widget's reference), read as the person. */
-export type ViewContext = { auth: PlatformAuthContext; project: JsonObject; contact: JsonObject; answers: JsonObject };
+export type ViewContext = { auth: PlatformAuthContext; project: JsonObject; contact: JsonObject; answers: JsonObject;
+  /** A published read as the person, once per request for the same read, arguments and target (runs.ts). */
+  read?: (read: string, args: JsonObject, target?: "project" | "organization") => Promise<{ status: string; value?: unknown; message?: string }>;
+  /** The run context (answers, reads, project...) and, for a block repeated by `each`, its `row`. */
+  context?: JsonObject };
 const views = new Map<string, (block: AnyBlock, ctx: ViewContext) => Promise<JsonObject>>();
 export function registerBlockView(kind: string, view: (block: AnyBlock, ctx: ViewContext) => Promise<JsonObject>) { views.set(kind, view); }
 export function blockView(kind: string) { return views.get(kind) || null; }

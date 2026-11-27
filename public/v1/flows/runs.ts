@@ -8,7 +8,7 @@ import { blockKind, type AnyBlock } from "./blocks/index.js";
 import { contactRecord, projectRecord } from "./blocks/records.js";
 import { collectingBlocks, runSourceSchema, stepBlocks, type FlowBlock, type FlowDefinition, type FlowStep } from "./contracts.js";
 import { storedFlowVersion } from "./decode/index.js";
-import { blockServer, blockUndo, blockView, effectKey, fill, fillOwn, sha256, stableJson, type EffectRecord, type LeaveContext, type Loaded } from "./effects.js";
+import { blockServer, blockUndo, blockView, effectKey, fill, fillAll, fillOwn, pathValue, sha256, stableJson, type EffectRecord, type LeaveContext, type Loaded } from "./effects.js";
 import { appendRunEvents, insertRun, listRunEvents, listRuns, readRun, readVersion, updateRun, type FlowRun, type FlowRunEvent, type FlowRunEventType } from "./storage.js";
 
 /**
@@ -47,16 +47,63 @@ async function load(auth: PlatformAuthContext, runId: string): Promise<Loaded> {
   const waiting = ["automation", "call_list_entry"].includes(text(object(run.source).kind));
   if (run.started_by !== auth.userId && !canEditFlows(auth) && !(waiting && canPlayFlows(auth)) && !(run.call_id && await (await import("../comms/calls/flow-runs.js")).ownsCallRun(auth, run)))
     throw forbidden("flow_run_denied", "This run belongs to someone else.");
-  const version = await readVersion(auth.orgId, run.flow_id, run.flow_version);
-  if (!version) throw notFound("flow_version_not_found", "The version of the flow this run started on is gone.");
-  return { run, definition: parseFlow(version.definition), contact: await contactRecord(auth.orgId, run.contact_id), project: await projectRecord(auth.orgId, run.project_id) };
+  const definition = run.flow_version === 0 ? await pinnedTemplate(run) : await (async () => {
+    const version = await readVersion(auth.orgId, run.flow_id, run.flow_version);
+    if (!version) throw notFound("flow_version_not_found", "The version of the flow this run started on is gone.");
+    return parseFlow(version.definition);
+  })();
+  const loaded: Loaded = { run, definition, contact: await contactRecord(auth.orgId, run.contact_id), project: await projectRecord(auth.orgId, run.project_id) };
+  await refreshReads(auth, loaded);
+  return loaded;
+}
+
+/**
+ * A run of a platform flow template the organization has not copied (version 0) plays the library entry it started on.
+ * The run pins that definition by its hash: when the library entry changed since, the run is not played on the new one.
+ */
+async function pinnedTemplate(run: FlowRun) {
+  const { templateFlow } = await service();
+  const template = templateFlow(run.flow_id);
+  if (!template || definitionHash(template.definition) !== run.definition_hash) throw conflict("flow_template_changed", "This flow was updated since it was opened. Close it and open it again.");
+  return template.definition;
+}
+
+type ReadResult = { status: string; value?: unknown; message?: string };
+/**
+ * The flow's `reads` (published reads as the person, `reads.<name>` in the run context), read again for each request,
+ * and one reader shared by everything in this request (checks, `each`, the step list) so a read is made once.
+ */
+async function refreshReads(auth: PlatformAuthContext, loaded: Loaded) {
+  const cache = new Map<string, Promise<ReadResult>>();
+  loaded.read = (read, args, target = "project") => {
+    const key = stableJson([read, args, target, text(loaded.project.id)]);
+    if (!cache.has(key)) cache.set(key, (async (): Promise<ReadResult> => {
+      const [provider, name] = text(read).split(".");
+      const projectId = text(loaded.project.id);
+      if (target === "project" && !projectId) return { status: "unavailable", message: "This needs the run's project." };
+      const { userPublicationContext } = await import("../platform/publication/context.js");
+      const { readPublishedData } = await import("../platform/publication/providers.js");
+      try {
+        return await readPublishedData(userPublicationContext(auth, target === "project" ? { projectId } : {}), { provider: provider!, export: name!,
+          target: target === "project" ? { scope: "project", organizationId: auth.orgId, projectId } : { scope: "organization", organizationId: auth.orgId },
+          ...(Object.keys(args).length ? { args } : {}) }) as ReadResult;
+      } catch (error) { return { status: "error", message: text((error as Error)?.message) }; }
+    })());
+    return cache.get(key)!;
+  };
+  const reads: JsonObject = {};
+  for (const [name, source] of Object.entries(loaded.definition.reads || {})) {
+    const result = await loaded.read(source.read, object(source.args), source.target);
+    reads[name] = (result.status === "ready" ? result.value : null) as never;
+  }
+  loaded.reads = reads;
 }
 
 /** What templates and conditions read: answers, the run's records, the run and the person. */
 function contextOf(auth: PlatformAuthContext, loaded: Loaded): JsonObject {
   const user = object(auth.user), organization = object(auth.organization);
   return {
-    answers: loaded.run.answers, contact: loaded.contact, project: loaded.project,
+    answers: loaded.run.answers, contact: loaded.contact, project: loaded.project, reads: loaded.reads || {},
     run: { id: loaded.run.id, kind: loaded.definition.kind, call_id: loaded.run.call_id, source: loaded.run.source, started_by: loaded.run.started_by },
     user: { id: auth.userId, name: text(user.name || user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" ")), first_name: text(user.first_name) },
     organization: { id: auth.orgId, name: text(organization.name || organization.company_name) }
@@ -68,8 +115,11 @@ function stepOf(definition: FlowDefinition, id: string) {
   if (!step) throw badRequest("flow_step_missing", `This flow has no step "${id}".`);
   return step;
 }
-/** A block's `when` hides it (and skips its effect). An action's `when` is whether it runs, checked where it runs. */
-const shown = (block: FlowBlock, context: JsonObject) => block.kind === "action" || block.when === undefined || evaluateConditions(block.when, context);
+/**
+ * A block's `when` hides it (and skips its effect). An action's `when` is whether it runs, checked where it runs; a button
+ * action's hides its button. A block with `each` checks its `when` per row, with the row (`withViews`).
+ */
+const shown = (block: FlowBlock, context: JsonObject) => (block.kind === "action" && block.run !== "button") || block.when === undefined || Boolean(block.each) || evaluateConditions(block.when, context);
 const skipped = (step: FlowStep, context: JsonObject) => step.when !== undefined && !evaluateConditions(step.when, context);
 
 type Next = { to: string | null; outcome: string | null };
@@ -105,34 +155,112 @@ function stepView(step: FlowStep, context: JsonObject): { id: string; title: str
   const view = (block: FlowBlock): FlowBlockView => {
     if (block.kind === "say") return { ...block, text: fill(block.text, context), ...(block.heading ? { heading: fill(block.heading, context) } : {}) };
     if (block.kind === "note") return { ...block, text: fill(block.text, context) };
-    if (block.kind === "action") return { id: block.id, kind: block.kind, label: fill(block.label, context), preview: fill(block.preview, context), explainer: block.explainer,
-      ...(block.via === "action" ? { via: "action" } : {}) };
     if (block.kind === "group") return { ...block, blocks: (block.blocks as FlowBlock[]).filter((inner) => shown(inner, context)).map(view) };
-    return block as unknown as FlowBlockView;
+    return filled(block, context);
   };
-  return { id: step.id, title: fill(step.title, context), ...(step.subtitle ? { subtitle: fill(step.subtitle, context) } : {}),
+  const status = step.status && (step.status.when === undefined || evaluateConditions(step.status.when, context)) ? fill(step.status.text, context) : "";
+  return { id: step.id, title: fill(step.title, context), ...(step.subtitle ? { subtitle: fill(step.subtitle, context) } : {}), ...(step.icon ? { icon: step.icon } : {}),
+    ...(status ? { status } : {}), ...(step.hide_next ? { hide_next: true } : {}),
     blocks: step.blocks.filter((block) => shown(block, context)).map(view), ...(step.agent ? { agent: { say: step.agent.say.map((line) => fill(line, context)) } } : {}) };
 }
+/**
+ * What the player gets of a block: an action's input and automation never; a button action's button, whether it is
+ * enabled now and what the player does after it ran; a widget's settings, a check's arguments and words filled from the
+ * run context (and the `row` of `each`).
+ */
+function filled(block: FlowBlock, context: JsonObject): FlowBlockView {
+  const raw = block as unknown as JsonObject;
+  if (block.kind === "action") {
+    return { id: block.id, kind: block.kind, label: fill(block.label, context), preview: fill(block.preview, context), explainer: block.explainer,
+      ...(block.via === "action" ? { via: "action" } : {}), ...(raw.place ? { place: raw.place } : {}),
+      ...(block.run === "button" ? { run: "button", button: fillAll(block.button || {}, context), ...(block.rows_from ? { rows_from: block.rows_from } : {}),
+        enabled: block.enabled_when === undefined || evaluateConditions(block.enabled_when, context),
+        after: { ...(block.after?.close ? { close: true } : {}), ...(block.after?.toast ? { toast: block.after.toast } : {}) } } : {}) } as unknown as FlowBlockView;
+  }
+  return { ...raw, ...(typeof raw.label === "string" ? { label: fill(raw.label, context) } : {}), ...(typeof raw.text === "string" ? { text: fill(raw.text, context) } : {}),
+    ...(typeof raw.placeholder === "string" ? { placeholder: fill(raw.placeholder, context) } : {}),
+    ...(raw.config ? { config: fillAll(raw.config, context) } : {}), ...(raw.args ? { args: fillAll(raw.args, context) } : {}) } as unknown as FlowBlockView;
+}
 /** Adds what kinds read as the person (a check's status, a widget's reference) to a step view. */
-async function withViews(auth: PlatformAuthContext, loaded: Loaded, view: ReturnType<typeof stepView>) {
-  const extra = async (block: FlowBlockView): Promise<FlowBlockView> => {
+async function withViews(auth: PlatformAuthContext, loaded: Loaded, view: ReturnType<typeof stepView>, step: FlowStep, context: JsonObject) {
+  const definitions = new Map(stepBlocks(step).map(({ block }) => [block.id, block]));
+  const extra = async (block: FlowBlockView, rowContext = context): Promise<FlowBlockView> => {
     const reader = blockView(text(block.kind));
-    const inner = Array.isArray(block.blocks) ? { blocks: await Promise.all((block.blocks as FlowBlockView[]).map(extra)) } : {};
-    return { ...block, ...inner, ...(reader ? await reader(block as AnyBlock, { auth, project: loaded.project, contact: loaded.contact, answers: loaded.run.answers }) : {}) };
+    return { ...block, ...(reader ? await reader(block as AnyBlock, { auth, project: loaded.project, contact: loaded.contact, answers: loaded.run.answers, read: loaded.read, context: rowContext }) : {}) };
   };
-  return { ...view, blocks: await Promise.all(view.blocks.map(extra)) };
+  // A block with `each` is drawn once per row of its read: each instance filled from its `row`, its `when` checked per row.
+  const expand = async (block: FlowBlockView): Promise<FlowBlockView> => {
+    const definition = definitions.get(block.id);
+    if (Array.isArray(block.blocks)) return { ...block, blocks: await Promise.all((block.blocks as FlowBlockView[]).map(expand)) };
+    if (!definition?.each) return extra(block);
+    const instances = [], rows = await eachRows(loaded, definition.each);
+    for (const { key, row } of rows) {
+      const rowContext = { ...context, row, row_answer: rowAnswer(loaded.run.answers, definition, key) };
+      if (definition.when !== undefined && !evaluateConditions(definition.when, rowContext)) continue;
+      instances.push({ key, block: await extra(filled(definition, rowContext), rowContext) });
+    }
+    return { id: block.id, kind: block.kind, ...((block as JsonObject).key ? { key: (block as JsonObject).key } : {}), ...((block as JsonObject).place ? { place: (block as JsonObject).place } : {}),
+      each: { row_key: definition.each.row_key, rows: rows.map((entry) => entry.key) }, instances } as unknown as FlowBlockView;
+  };
+  return { ...view, blocks: await Promise.all(view.blocks.map(expand)) };
+}
+
+/** The rows `each` repeats over: its read (as the person), at `path`, keyed by `row_key`. */
+async function eachRows(loaded: Loaded, each: NonNullable<FlowBlock["each"]>) {
+  const result = await loaded.read!(each.read, object(each.args));
+  if (result.status !== "ready") return [];
+  const list = each.path ? pathValue(object(result.value), each.path) : result.value;
+  return (Array.isArray(list) ? list : []).map(object).map((row) => ({ key: text(row[each.row_key]), row })).filter((entry) => entry.key).slice(0, 50);
+}
+/** This row's answer of a block with `each` (its answer is keyed by row). */
+function rowAnswer(answers: JsonObject, block: FlowBlock, key: string): unknown {
+  const own = (block as { key?: string }).key;
+  return own ? object(answers[own])[key] : undefined;
+}
+
+/**
+ * The steps the run knows it goes through, in order: the way taken, the step it is on, and onwards as long as there is
+ * one way on. A style with a step list (the rail) draws these; each says the status of its first shown check that marks it.
+ */
+async function outlineOf(auth: PlatformAuthContext, loaded: Loaded) {
+  const { run, definition } = loaded;
+  const context = contextOf(auth, loaded);
+  const ids = knownSteps(definition, run.path, run.step_id, context);
+  const checker = blockView("check");
+  return Promise.all(ids.map(async (id) => {
+    const step = stepOf(definition, id);
+    // The step's status is its first shown check that marks the step (a banner that only explains does not).
+    const check = stepBlocks(step).map((entry) => entry.block).find((block) => block.kind === "check" && block.marks_step !== false && shown(block, context));
+    const result = check && checker ? object((await checker(check as unknown as AnyBlock, { auth, project: loaded.project, contact: loaded.contact, answers: run.answers, read: loaded.read, context })).result) : {};
+    return { id, title: fill(step.title, context), ...(step.icon ? { icon: step.icon } : {}), ...(result.status ? { status: text(result.status) } : {}) };
+  }));
+}
+function knownSteps(definition: FlowDefinition, path: string[], from: string, context: JsonObject) {
+  const ids = [...path, from];
+  let at = from;
+  for (let guard = 0; guard < 80; guard++) {
+    const next = land(definition, resolveNext(stepOf(definition, at), context), context);
+    if (!next.to || ids.includes(next.to)) break;
+    ids.push(next.to); at = next.to;
+  }
+  return ids;
 }
 
 export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
-  const context = contextOf(auth, loaded);
+  const outline = await outlineOf(auth, loaded);
+  const count = (status: string) => outline.filter((entry) => entry.status === status).length;
+  const context = { ...contextOf(auth, loaded), outline: { total: outline.length, ok: count("ok"), warning: count("warning"), unavailable: count("unavailable") } };
   const { run, definition } = loaded;
+  const current = stepOf(definition, run.step_id);
   const outcome = definition.outcomes.find((entry) => entry.id === run.outcome_id);
   return {
     run: { id: run.id, flow_id: run.flow_id, flow_version: run.flow_version, status: run.status, step_id: run.step_id, path: run.path, answers: run.answers,
       contact_id: run.contact_id, project_id: run.project_id, call_id: run.call_id, outcome_id: run.outcome_id, revision: run.revision, started_at: run.started_at, finished_at: run.finished_at,
       forward: run.forward, schema_version: run.schema_version },
-    flow: { id: run.flow_id, name: definition.name, kind: definition.kind, icon: definition.icon, color: definition.color, audience: definition.audience, style: definition.style || null },
-    step: await withViews(auth, loaded, stepView(stepOf(definition, run.step_id), context)),
+    flow: { id: run.flow_id, name: definition.name, kind: definition.kind, icon: definition.icon, color: definition.color, audience: definition.audience, style: definition.style || null,
+      ...(definition.resume === false ? { resume: false } : {}) },
+    step: await withViews(auth, loaded, stepView(current, context), current, context),
+    outline,
     can_back: run.status === "open" && run.path.length > 0,
     can_forward: run.status === "open" && run.forward.length > 0,
     contact: loaded.contact.id ? { id: loaded.contact.id, name: text(loaded.contact.name) } : null,
@@ -164,10 +292,14 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
     schema_version: flow.stored_schema, definition_hash: definitionHash(flow.definition), forward: [], style: {}, audience: flow.definition.audience, deliverable: {},
     subject: Object.fromEntries(Object.entries({ project_id: source.project_id, contact_id: source.contact_id, call_id: source.call_id, experience_id: source.experience_id }).filter(([, value]) => value)),
     effects: [] };
+  if ("template_revision" in flow) run.subject = { ...run.subject, template_revision: flow.template_revision };
   const loaded: Loaded = { run, definition: flow.definition, contact: await contactRecord(auth.orgId, run.contact_id), project: await projectRecord(auth.orgId, run.project_id) };
-  // The first step plays unless its `when` says otherwise.
+  await refreshReads(auth, loaded);
+  // The first step plays unless its `when` says otherwise; a start branch that holds starts it further on.
   const first = land(flow.definition, { to: flow.definition.start, outcome: null }, contextOf(auth, loaded));
   if (first.to) run.step_id = first.to;
+  const branch = (flow.definition.start_branches || []).find((entry) => evaluateConditions(entry.when, contextOf(auth, loaded)));
+  if (branch) placeOn(auth, loaded, branch.to);
   await insertRun(auth.orgId, run);
   await log(auth, run, [{ type: "started", data: { flow_version: flow.version, definition_hash: run.definition_hash, schema_version: run.schema_version, ...(flow.decoded_from ? { decoded_from: flow.decoded_from } : {}), source } }, { type: "entered", step_id: run.step_id }]);
   if (calls) await calls.linkCallRun(auth.orgId, run.call_id, { id: run.id, flow_id: flow.id, flow_version: flow.version, name: flow.definition.name });
@@ -262,12 +394,7 @@ export async function advanceRun(auth: PlatformAuthContext, runId: string, input
   if (input.revision !== undefined && Number(input.revision) !== revision) throw conflict("flow_run_moved", "This run changed in another window. Reload it.");
   const step = stepOf(definition, run.step_id);
   const given = object(input.answers), before = { ...run.answers };
-  const visible = contextOf(auth, loaded);
-  for (const block of collectingBlocks(step)) {
-    if (!shown(block, visible)) continue;
-    const value = blockKind(block.kind)?.answer?.(block as unknown as AnyBlock, given[block.key]);
-    if (value === undefined) delete run.answers[block.key]; else run.answers[block.key] = value as never;
-  }
+  takeAnswers(auth, loaded, step, given);
   const changed = Object.keys({ ...before, ...run.answers }).filter((key) => stableJson(before[key]) !== stableJson(run.answers[key]));
   const fresh: EffectRecord[] = [], automations: Array<{ key: string; block_id: string; automation: string }> = [];
   const leave = effectsFor(auth, loaded, step, fresh, automations);
@@ -320,6 +447,139 @@ export async function advanceRun(auth: PlatformAuthContext, runId: string, input
     else if (text(object(run.source).entry_id)) await (await import("../comms/calls/flow-runs.js")).entryRunFinished(auth.orgId, run);
   }
   return runView(auth, loaded);
+}
+
+/**
+ * Records a step's answers on the run, coerced by each kind. A block with `each` answers per row: its answer is an object
+ * keyed by row, and each row's value is coerced on its own.
+ */
+function takeAnswers(auth: PlatformAuthContext, loaded: Loaded, step: FlowStep, given: JsonObject) {
+  const visible = contextOf(auth, loaded);
+  for (const block of collectingBlocks(step)) {
+    if (!shown(block, visible)) continue;
+    const kind = blockKind(block.kind);
+    let value: unknown;
+    if (block.each) {
+      const rows = Object.entries(object(given[block.key])).slice(0, 50).flatMap(([row, raw]) => { const coerced = kind?.answer?.(block as unknown as AnyBlock, raw); return coerced === undefined ? [] : [[row, coerced] as const]; });
+      value = rows.length ? Object.fromEntries(rows) : undefined;
+    } else value = kind?.answer?.(block as unknown as AnyBlock, given[block.key]);
+    if (value === undefined) delete loaded.run.answers[block.key]; else loaded.run.answers[block.key] = value as never;
+  }
+}
+
+/** Puts a run on a step of the steps it knows, with the steps before it behind it (a jump, a start branch, an action's `after`). */
+function placeOn(auth: PlatformAuthContext, loaded: Loaded, to: string) {
+  const known = knownSteps(loaded.definition, loaded.run.path, loaded.run.step_id, contextOf(auth, loaded));
+  const from = known.length ? knownSteps(loaded.definition, [], known[0]!, contextOf(auth, loaded)) : known;
+  const index = from.indexOf(to);
+  if (index < 0) throw badRequest("flow_step_unknown", "That step is not on this run's way.");
+  loaded.run.path = from.slice(0, index); loaded.run.step_id = to; loaded.run.forward = [];
+}
+/** Steps whose leaving does something: passing over them by a jump would skip it, so a jump does not. */
+function leaveEffects(step: FlowStep) {
+  return stepBlocks(step).some(({ block }) => (block.kind === "action" && block.run !== "button") || block.kind === "contact" || block.kind === "project" || block.kind === "outcome" || (block as { saves_to?: string }).saves_to);
+}
+
+/**
+ * Goes straight to a step of the steps the run knows (a style with free navigation: the rail's step list, a "Go to
+ * step F"). Back over the way taken is always allowed; ahead only over steps that do nothing when left, so a jump never
+ * skips an effect. Answers are kept; nothing runs.
+ */
+export async function jumpRun(auth: PlatformAuthContext, runId: string, input: { step_id: string; revision?: number }) {
+  requirePlayer(auth);
+  const loaded = await load(auth, runId);
+  const { run, definition } = loaded;
+  if (run.status !== "open") throw conflict("flow_run_finished", "This run has already finished.");
+  if (input.revision !== undefined && Number(input.revision) !== run.revision) throw conflict("flow_run_moved", "This run changed in another window. Reload it.");
+  const to = text(input.step_id), from = run.step_id, revision = run.revision;
+  if (to === from) return runView(auth, loaded);
+  const known = knownSteps(definition, run.path, run.step_id, contextOf(auth, loaded));
+  const at = known.indexOf(to), here = known.indexOf(from);
+  if (at < 0) throw badRequest("flow_step_unknown", "That step is not on this run's way.");
+  if (at > here && known.slice(here, at).some((id) => leaveEffects(stepOf(definition, id)))) throw conflict("flow_jump_refused", "Continue through the steps in between: leaving one of them does something.");
+  run.path = known.slice(0, at); run.step_id = to; run.forward = [];
+  await save(auth, run, revision);
+  await log(auth, run, [{ type: "jump", step_id: to, data: { from } }]);
+  return runView(auth, loaded);
+}
+
+/** A row's answer is ready for a `rows_from` action when given and, if it says, complete or partial (a confirmation). */
+const ready = (answer: unknown) => {
+  if (answer === undefined || answer === null || answer === "" || (Array.isArray(answer) && !answer.length)) return false;
+  if (typeof answer !== "object" || Array.isArray(answer)) return true;
+  const value = object(answer);
+  if (!Object.keys(value).length) return false;
+  return !("complete" in value || "partial" in value) || value.complete === true || value.partial === true;
+};
+
+/**
+ * Presses a `run: button` action: records the step's answers, runs the published action as the person (once per ready
+ * row of `rows_from`, each keyed by its input, so pressing again does nothing new), stays on the step and reads it
+ * again. A row that fails is reported with its name and the others still run (closeout finalizes each work order on its
+ * own). `after.to` then moves the run when its `when` holds.
+ */
+export async function runButtonAction(auth: PlatformAuthContext, runId: string, input: { step_id: string; block_id: string; answers?: unknown; reason?: string; row?: string; revision?: number }) {
+  requirePlayer(auth);
+  const loaded = await load(auth, runId);
+  const { run, definition } = loaded;
+  if (run.status !== "open") throw conflict("flow_run_finished", "This run has already finished.");
+  if (text(input.step_id) !== run.step_id) throw conflict("flow_run_moved", "This run is on another step. Reload it.");
+  const revision = run.revision;
+  if (input.revision !== undefined && Number(input.revision) !== revision) throw conflict("flow_run_moved", "This run changed in another window. Reload it.");
+  const step = stepOf(definition, run.step_id);
+  const block = stepBlocks(step).map((entry) => entry.block).find((entry) => entry.id === text(input.block_id));
+  if (!block || block.kind !== "action" || block.run !== "button") throw badRequest("flow_action_missing", "This step has no such button.");
+  takeAnswers(auth, loaded, step, object(input.answers));
+  const reason = text(input.reason);
+  if (block.button?.reason && reason.length < 3) throw badRequest("flow_reason_required", block.button.reason.error || "Say why, so it is recorded with a reason.");
+  const base = { ...contextOf(auth, loaded), button: { reason } };
+  if (!block.each && block.when !== undefined && !evaluateConditions(block.when, base)) throw conflict("flow_action_unavailable", "This is not available now.");
+  if (block.enabled_when !== undefined && !evaluateConditions(block.enabled_when, base)) throw conflict("flow_action_unavailable", "This is not available now.");
+  const fresh: EffectRecord[] = [], automations: Array<{ key: string; block_id: string; automation: string }> = [];
+  const leave = effectsFor(auth, loaded, step, fresh, automations)(block as unknown as AnyBlock);
+  const { runPublishedAction } = await import("./blocks/actions.js");
+  const failed: string[] = [];
+  let count = 0;
+  if (block.rows_from) {
+    const source = collectingBlocks(step).find((entry) => entry.key === block.rows_from);
+    const rows = source?.each ? await eachRows(loaded, source.each) : [];
+    const answers = object(run.answers[block.rows_from]);
+    for (const { key, row } of rows) {
+      if (!ready(answers[key])) continue;
+      count += 1;
+      try { await runPublishedAction(leave, block as never, { ...base, row, row_answer: answers[key] as never }); }
+      catch (error) { failed.push(`${text(row.name || row.title || row.label) || key}: ${text((error as Error)?.message) || "it could not be done"}`); }
+    }
+    if (!count) throw badRequest("flow_action_nothing", "Nothing is ready for this yet.");
+  } else if (block.each) {
+    // A button repeated by `each` acts on its own row (closeout's Cancel the rest on one work order).
+    const found = (await eachRows(loaded, block.each)).find((entry) => entry.key === text(input.row));
+    if (!found) throw badRequest("flow_action_row_missing", "This is no longer here. Reload it.");
+    const rowContext = { ...base, row: found.row, row_answer: rowAnswer(run.answers, block, found.key) };
+    if (block.when !== undefined && !evaluateConditions(block.when, rowContext)) throw conflict("flow_action_unavailable", "This is not available now.");
+    count = 1;
+    try { await runPublishedAction(leave, block as never, rowContext); }
+    catch (error) {
+      if (fresh.length) { run.effects = [...run.effects, ...fresh]; if (await updateRun(auth.orgId, { ...run, updated_at: now() }, revision)) run.revision = revision + 1; }
+      throw error;
+    }
+  } else {
+    count = 1;
+    try { await runPublishedAction(leave, block as never, base); }
+    catch (error) {
+      if (fresh.length) { run.effects = [...run.effects, ...fresh]; if (await updateRun(auth.orgId, { ...run, updated_at: now() }, revision)) run.revision = revision + 1; }
+      throw error;
+    }
+  }
+  run.effects = [...run.effects, ...fresh];
+  // Read again: what ran changed what the checks and rows say (closeout counts finalized work as actual).
+  await refreshReads(auth, loaded);
+  const after = block.after;
+  if (after?.to && (after.when === undefined || evaluateConditions(after.when, contextOf(auth, loaded)))) placeOn(auth, loaded, after.to);
+  await save(auth, run, run.revision);
+  await log(auth, run, [...fresh.map((effect) => ({ type: "effect" as const, step_id: effect.step_id, block_id: effect.block_id, data: { key: effect.key, kind: effect.kind, result: effect.result } })),
+    { type: "ran", step_id: step.id, block_id: block.id, data: { count, failed: failed.length, ...(run.step_id !== step.id ? { to: run.step_id } : {}) } }]);
+  return { ...(await runView(auth, loaded)), ran: { count, failed } };
 }
 
 /** Back one step along the way taken; answers are kept so going forward again shows them. */

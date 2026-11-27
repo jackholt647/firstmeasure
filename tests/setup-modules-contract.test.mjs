@@ -1,6 +1,7 @@
 // Every setup is drawn the same way (docs/architecture/guided-experiences.md, "Editing a setup live"): one ES module
-// per setup, loaded through the player's one loader (FLOW_MODULES, or a step's `module` path), saying where it is
-// through ctx.place. No setup is drawn by inline code in the player, its own loader or a per-setup import line.
+// per setup, loaded through the one loader (the flow `module` block, libraries/flows/blocks/module.js: FLOW_MODULES, or
+// a step's `module` path), saying where it is through ctx.place. No setup is drawn by inline code in the player, its own
+// loader or a per-setup import line.
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,18 +9,26 @@ import assert from 'node:assert/strict';
 const dir = new URL('../public/libraries/guided-experiences/', import.meta.url);
 const stepsDir = new URL('../public/libraries/setup-steps/', import.meta.url);
 const player = readFileSync(new URL('guided-setup.js', dir), 'utf8');
+// The setups' one loader and list: the flow `module` block (flows phase 2), and its server half's allow list.
+const loader = readFileSync(new URL('../public/libraries/flows/blocks/module.js', import.meta.url), 'utf8');
+const serverKind = readFileSync(new URL('../public/v1/flows/blocks/module.ts', import.meta.url), 'utf8');
 // Libraries a setup module uses, not setups themselves.
 const HELPERS = new Set(['guided-experiences.js', 'guided-setup.js', 'guided-announcement.js', 'texting-setup.js', 'supplier-columns.js', 'proposal-setup.js']);
 const flowModules = () => {
-  const block = player.slice(player.indexOf('const FLOW_MODULES = {'), player.indexOf('};', player.indexOf('const FLOW_MODULES = {')));
+  const block = loader.slice(loader.indexOf('const FLOW_MODULES = {'), loader.indexOf('};', loader.indexOf('const FLOW_MODULES = {')));
   return [...block.matchAll(/'([a-z-]+)': \{ path: '\.\/([a-z-]+\.js)\?v=[^']+'([^}]*)\}/g)].map(([, id, file, rest]) => ({ id, file, pages: !/pages: false/.test(rest) }));
 };
 
 test('the player draws no setup itself: one loader, one list', () => {
   const widgets = [...player.matchAll(/registerWidget\('([a-z-]+)'/g)].map((match) => match[1]);
-  assert.deepEqual(widgets, ['module'], 'only the generic module widget is registered by name; every other setup is a FLOW_MODULES entry');
-  assert.doesNotMatch(player, /import\(new URL\('\.\/[a-z-]+-setup\.js/, 'no per-setup import line');
+  assert.deepEqual(widgets, [], 'the player registers no widget by name; every setup is a FLOW_MODULES entry or a step module');
+  assert.doesNotMatch(player, /import\(/, 'the player imports no step code: the module block does');
+  assert.match(player, /played\.mountStep\(/, 'steps are drawn by the flow player (the module block)');
+  assert.doesNotMatch(loader, /import\(new URL\('\.\/[a-z-]+-setup\.js/, 'no per-setup import line');
   assert.ok(flowModules().length >= 14, 'FLOW_MODULES lists the setups');
+  // The server's allow list for `legacy_widget` is the same list.
+  const ids = [...serverKind.slice(serverKind.indexOf('FLOW_MODULE_IDS = ['), serverKind.indexOf('] as const')).matchAll(/"([a-z-]+)"/g)].map((match) => match[1]);
+  assert.deepEqual([...ids].sort(), flowModules().map((entry) => entry.id).sort(), 'v1/flows/blocks/module.ts FLOW_MODULE_IDS matches FLOW_MODULES');
 });
 
 test('every setup module says where it is through ctx.place', () => {

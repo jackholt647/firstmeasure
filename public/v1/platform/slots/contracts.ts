@@ -19,9 +19,18 @@ export const ADDED_ITEM_PRIORITY = 900;
 export const LABEL_MAX = 60;
 export const TOOLTIP_MAX = 200;
 
-export const ITEM_KINDS = ["button", "segmented", "menu", "search", "control"] as const;
+/**
+ * Item kinds (slots.md, "Item kinds"): a button, a segmented group (view switches, segmented tabs), a menu, a search,
+ * a popover (a button whose panel the app provides: Manage view, Shown, Display), filter chips with counts, a select,
+ * a date range, a toggle, a status (text or badge, never clickable) and a control (a registered renderer).
+ */
+export const ITEM_KINDS = ["button", "segmented", "menu", "search", "popover", "filter", "select", "date_range", "toggle", "status", "control"] as const;
 export type ItemKind = typeof ITEM_KINDS[number];
-export const EMPHASES = ["default", "primary", "quiet"] as const;
+/** Kinds whose element is code an organization cannot add: a control is a registered renderer. */
+export const CODE_ONLY_KINDS: readonly ItemKind[] = ["control"];
+/** Kinds that need options (each a SegmentOption). */
+export const OPTION_KINDS: readonly ItemKind[] = ["segmented", "filter", "select"];
+export const EMPHASES = ["default", "primary", "quiet", "danger"] as const;
 export type Emphasis = typeof EMPHASES[number];
 
 /** `{ key: "<catalog>.<key>", fallback }`: defaults name a language key; an organization types plain text. */
@@ -61,11 +70,21 @@ export const segmentOptionSchema = z.object({
 }).strict();
 export type SegmentOption = z.infer<typeof segmentOptionSchema>;
 
+/** How an item shows below a width of its slot (the slot's own width, never the screen). */
+export const PRESENTATIONS = ["label", "icon", "overflow", "hidden"] as const;
+export const presentationSchema = z.array(z.object({
+  below: z.number().int().min(120).max(4000),
+  show: z.enum(PRESENTATIONS)
+}).strict()).min(1).max(4);
+export const BADGES = ["count", "dot", "pill"] as const;
+
 type SlotItemShape = {
   id: string; kind: ItemKind; label: LanguageRef | string; short?: LanguageRef | string; icon?: string;
   tooltip?: LanguageRef | string; group?: string; emphasis?: Emphasis; priority?: number; when?: Record<string, unknown>;
   devices?: string[]; action?: SlotAction; options?: SegmentOption[]; items?: SlotItemShape[]; control?: string;
-  handler_state?: string; subview?: string;
+  handler_state?: string; subview?: string; pinned?: "first" | "last"; overflow_priority?: number;
+  presentation?: { below: number; show: typeof PRESENTATIONS[number] }[]; badge?: typeof BADGES[number];
+  busy?: boolean; locked?: boolean; autosave_exempt?: boolean;
 };
 const itemFields = {
   id: z.string().regex(ITEM_ID),
@@ -83,8 +102,25 @@ const itemFields = {
   options: z.array(segmentOptionSchema).min(1).max(12).optional(),
   control: z.string().regex(HANDLER_ID).optional(),
   handler_state: z.string().regex(HANDLER_ID).optional(),
-  subview: z.string().regex(/^[a-z][a-z0-9_.-]*:[a-z0-9_-]+$/).optional()
+  subview: z.string().regex(/^[a-z][a-z0-9_.-]*:[a-z0-9_-]+$/).optional(),
+  /** Kept first or last in the slot whatever the priorities (a window's close, a primary far right); Settings stays
+   *  after a `last` item. Code and defaults only: an overlay cannot pin. */
+  pinned: z.enum(["first", "last"]).optional(),
+  /** Which items move into More first when the slot runs out of room: lower goes first (default 500). */
+  overflow_priority: z.number().int().min(0).max(999).optional(),
+  /** Per width of the slot: `[{ below: 640, show: "icon" }]` shows the item icon-only while the slot is under 640 px. */
+  presentation: presentationSchema.optional(),
+  /** The badge's look; its value comes from the handler's state. */
+  badge: z.enum(BADGES).optional(),
+  /** Shows busy (`aria-busy`, spinner) while its action runs. */
+  busy: z.boolean().optional(),
+  /** A built-in item an overlay may only restyle (label, icon, tooltip, emphasis): never hide, move or re-condition. */
+  locked: z.boolean().optional(),
+  /** Settings autosave leaves this item alone (it used to hide buttons by their label). */
+  autosave_exempt: z.boolean().optional()
 };
+/** Item changes an overlay may make to a `locked` item (and to every built-in item of a locked style). */
+export const LOCKED_CHANGE_FIELDS = ["label", "short", "icon", "tooltip", "emphasis"] as const;
 const menuEntrySchema = z.object(itemFields).strict();
 export const slotItemSchema: z.ZodType<SlotItemShape> = z.object({
   ...itemFields,
@@ -147,6 +183,8 @@ export type SlotDeclaration = {
   sources?: string[];
   accepts?: ItemKind[];
   overlay?: "organization" | "none";
+  /** A variant of the style (`styles.ts`): `money`, `compact`, `icon_row`, `segmented`... */
+  variant?: string;
   /** How the slot gives way; overrides the style's (a migrated slot keeps the app's own compact rules: "none"). */
   overflow?: SlotStyle["overflow"];
   /** Migration only (slots.md, "Keeping today's exact look"): the app's classes and wrappers, so its CSS and tests apply. */
@@ -165,10 +203,41 @@ export type SlotDeclaration = {
   };
 };
 
-export const SLOT_STYLE_IDS = ["app_header", "section_toolbar", "top_bar", "left_column", "tab_strip", "menu"] as const;
+/** Open styles (organizations add, hide, reorder, restyle) then locked ones (slots.md, "Slot style"). */
+export const OPEN_SLOT_STYLE_IDS = ["app_header", "section_toolbar", "filter_bar", "top_bar", "left_column", "tab_strip", "menu", "selection_dock", "detail_actions", "footer_bar", "cta"] as const;
+export const LOCKED_SLOT_STYLE_IDS = ["editor_toolbar", "window_header", "dialog_footer"] as const;
+export const SLOT_STYLE_IDS = [...OPEN_SLOT_STYLE_IDS, ...LOCKED_SLOT_STYLE_IDS] as const;
 export type SlotStyleId = typeof SLOT_STYLE_IDS[number];
+
+/** One emphasis's fill: background, text and border colours (platform tokens; never organization data). */
+export type SlotFill = { bg: string; fg: string; border: string };
+/**
+ * A style's look, as parameters (slots.md, "Slot style"): what the browser draws for every item that has no legacy
+ * class. Lengths are px. Colours are platform tokens with fallbacks; an organization never sets one.
+ */
+export type SlotLook = {
+  height: number; radius: number; font_size: number; font_weight: number; padding_x: number;
+  /** The item's border width (0: none). */
+  border_width: number;
+  fills: Record<"default" | "primary" | "quiet" | "danger" | "active" | "done", SlotFill>;
+  label: "full" | "icon" | "both" | "stacked";
+  icon_size: number; gap: number;
+  /** A 1px line between items (tab strips, icon rows). */
+  divider: boolean;
+  badge: typeof BADGES[number];
+  /** The slot's own width under which it gives way (labels to icons, then More), when it gives way by threshold
+   *  rather than by measuring. */
+  overflow_below?: number;
+  /** What the slot becomes on a phone: the same row, a sideways scroll, a sheet, a bottom footer, or a "+" menu. */
+  phone: "same" | "scroll" | "sheet" | "footer" | "plus_menu";
+};
 export type SlotStyle = {
   id: SlotStyleId;
+  /** Locked: built-in items are restyle-only, and organizations add items only to groups with `overlay_add`. */
+  locked?: boolean;
+  look: SlotLook;
+  /** Named sets of look parameters inside the style (`money`, `compact`, `segmented`, `icon_row`...). */
+  variants?: Record<string, Partial<SlotLook>>;
   groups: SlotGroup[];
   /** Groups per side, for styles that have sides (app header, section toolbar). */
   side_groups?: Partial<Record<"start" | "end", SlotGroup[]>>;

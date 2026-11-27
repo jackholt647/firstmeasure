@@ -21,13 +21,15 @@ export function librarySlotChecks(entry: (kind: string, id: string) => unknown, 
 }
 
 /** Checks for an organization's overlay: its flows are read once, up front, so the checks stay synchronous. */
-export async function organizationSlotChecks(orgId: string): Promise<SlotChecks> {
+export async function organizationSlotChecks(orgId: string, slotId?: string): Promise<SlotChecks> {
   initializePublication();
   const flows = new Set((await listHeads(orgId).catch(() => [])).map((head: { id?: unknown }) => String(head.id || "")));
+  const locked = new Set(slotId ? (libraryData<SlotDefaults>(SLOT_DEFAULTS_KIND, slotId)?.items || []).filter((item) => item.locked).map((item) => item.id) : []);
   return {
     action: (id) => !!describeAction(id),
     app: (id) => !!appDefinition(id),
-    flow: (id) => flows.has(id) || !!libraryData("flow_template", id)
+    flow: (id) => flows.has(id) || !!libraryData("flow_template", id),
+    locked: (id) => locked.has(id)
   };
 }
 
@@ -68,7 +70,7 @@ export async function saveSlotOverlay(input: { orgId: string; slotId: string; ov
   requireOverlaySlot(input.slotId);
   let overlay = null;
   if (input.overlay !== null) {
-    const checked = validateSlotOverlay(input.slotId, input.overlay, await organizationSlotChecks(input.orgId));
+    const checked = validateSlotOverlay(input.slotId, input.overlay, await organizationSlotChecks(input.orgId, input.slotId));
     if (!checked.ok) throw badRequest("slot_overlay_invalid", checked.problems.join(" "), { problems: checked.problems });
     overlay = checked.overlay;
   }

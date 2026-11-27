@@ -24,6 +24,10 @@ export type StyleParam = { key: string; label: [string, string]; type: StylePara
 export type StyleOffers = { width: [number, number]; fill: boolean; agent: boolean; preview: boolean; audiences: Audience[]; surfaces: FlowSurface[] };
 export type StyleFrame = { id: string; label: [string, string]; params: StyleParam[]; offers: StyleOffers };
 
+const opt = (value: string, key: string, english: string) => ({ value, label: [key, english] as [string, string] });
+/** A rail parameter that follows the preset unless set (`preset`), so a preset is one value and each part can differ from it. */
+const railChoice = (key: string, english: string, options: Array<[string, string]>): StyleParam => ({ key, label: [`flows_param_${key}`, english], type: "choice", default: "preset",
+  options: [opt("preset", "flows_param_from_preset", "As the preset"), ...options.map(([value, label]) => opt(value, `flows_param_${key}_${value}`, label))] });
 const header: StyleParam = { key: "header", label: ["flows_param_header", "Header"], type: "choice", default: "title",
   options: [{ value: "title", label: ["flows_param_header_title", "Icon and title"] }, { value: "none", label: ["flows_param_header_none", "None"] }] };
 /** The frames phase 0 extracted from the v1 player; each looks and behaves exactly as v1 with its defaults. */
@@ -36,10 +40,31 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     offers: { width: [280, 720], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["panel", "preview", "page"] } },
   call_script: { id: "call_script", label: ["flows_style_call_script", "Call script"], params: [header,
     { key: "say_label", label: ["flows_param_say_label", "Mark lines to say"], type: "boolean", default: true }],
-    offers: { width: [280, 520], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["call"] } }
+    offers: { width: [280, 520], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["call"] } },
+  /**
+   * A large window with the steps in a rail on the left (a strip on a narrow window). Presets: `closeout` (B2: lettered
+   * markers with status icons, icon and title header with a divider, "Step x of y", tinted footer, 1080 wide, free
+   * navigation) and `wizard` (B1: numbered markers, a pill header with no title line, 1180 wide; not played yet).
+   */
+  rail: { id: "rail", label: ["flows_style_rail", "Steps in a rail"], params: [
+    { key: "preset", label: ["flows_param_preset", "Preset"], type: "choice", default: "closeout", options: [opt("closeout", "flows_param_preset_closeout", "Closeout"), opt("wizard", "flows_param_preset_wizard", "Setup wizard")] },
+    railChoice("markers", "Step markers", [["letters", "Letters"], ["numbers", "Numbers"]]),
+    railChoice("status", "Step status", [["icon", "Icon"], ["line", "A line under the name"], ["none", "None"]]),
+    railChoice("head", "Header", [["title", "Icon, title and divider"], ["pill", "The step's name only"]]),
+    railChoice("eyebrow", "Step x of y", [["on", "Shown"], ["off", "Hidden"]]),
+    railChoice("footer_rule", "Footer", [["tint", "Tinted"], ["border", "A line above"]]),
+    railChoice("size", "Size", [["wide_1080", "1080 wide"], ["wide_1180", "1180 wide"]]),
+    railChoice("navigation", "Moving between steps", [["free", "Any step, any time"], ["history", "Back and Next"]])],
+    offers: { width: [320, 830], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
+  /** Guided setups (phase 2, style inventory A1): the sheet as tall as its step, a bottom sheet on a phone, vertical steps, the X that asks first. */
+  setup_sheet: { id: "setup_sheet", label: ["flows_style_setup_sheet", "Setup sheet"], params: [],
+    offers: { width: [320, 960], fill: true, agent: false, preview: false, audiences: ["staff"], surfaces: ["setup"] } },
+  /** Agentic setups (A2): the setup sheet with the agent's column beside it, full screen on a phone with the agent behind a handle. */
+  setup_agentic: { id: "setup_agentic", label: ["flows_style_setup_agentic", "Setup with the agent"], params: [],
+    offers: { width: [320, 760], fill: true, agent: true, preview: false, audiences: ["staff"], surfaces: ["setup"] } }
 };
 /** What each surface plays when nothing else says (v1: the surface chose the wrapper). */
-export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel" };
+export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel", setup: "setup_sheet" };
 
 /** A style as the player and editor see it: the frame, with the library entry's label, defaults and offers over it. */
 export type FlowStyle = StyleFrame & { description: string };

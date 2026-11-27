@@ -252,7 +252,7 @@ test("Operations uses the shared document workflow and optional setup hub before
  assert.deepEqual(setup.triggers.map(trigger=>trigger.kind),['tab_opened']);
  assert.deepEqual(setup.steps.map(step=>(step as any).widget),['operations-path','operations-document','operations-ready']);
  // The ready page is as tall as its cards: a filling step stretched it to the sheet's height and left a gap above its button (GP-247).
- const player=(await import('node:fs')).readFileSync(new URL('../../libraries/guided-experiences/guided-setup.js',import.meta.url),'utf8');
+ const player=(await import('node:fs')).readFileSync(new URL('../../libraries/flows/blocks/module.js',import.meta.url),'utf8');
  assert.match(player,/'operations-ready': \{ path: '[^']+', fill: false \}/);
  assert.equal(setup.completion.action?.id,'operations.setup.complete');
  assert.deepEqual(setup.completion.then,[{resume:true},{play:'materials.tab_tutorial'}],'generate materials before the tutorial looks for its targets');

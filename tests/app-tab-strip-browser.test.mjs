@@ -11,6 +11,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const SOURCE = readFileSync(new URL('../public/libraries/app-runtime/app-chrome.js', import.meta.url), 'utf8');
+// AppChrome's strip is the slot library's tab_strip renderer.
+const SLOTS = readFileSync(new URL('../public/libraries/app-runtime/app-slots.js', import.meta.url), 'utf8');
 
 const STUB = `
   const apps = new Map();
@@ -36,6 +38,7 @@ async function open(browser, width = 1200) {
   await page.setContent('<!doctype html><html><head></head><body style="margin:0;font-family:Arial"><div id="host"></div></body></html>');
   await page.addScriptTag({ content: STUB });
   await page.addScriptTag({ content: SOURCE });
+  await page.addScriptTag({ content: SLOTS });
   return { page, errors };
 }
 

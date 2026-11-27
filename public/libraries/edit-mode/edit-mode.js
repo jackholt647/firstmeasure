@@ -762,9 +762,12 @@ function onBarKey(event) {
   select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 function openFlowEditor(d) {
-  const editor = window.FirstMateFlowScriptEditor?.open || window.FirstMateFlowEditor?.open;
+  // FirstMateFlowEditor.edit picks the editor that can show this flow and redraws the flow on the page when it is saved.
+  const editor = window.FirstMateFlowEditor?.edit || window.FirstMateFlowScriptEditor?.open || window.FirstMateFlowEditor?.open;
   if (!editor) { notice(T('em_no_flow_editor', 'The flow editor is not on this page.'), 'warn'); return; }
-  try { editor(d.flow_id, { readOnly: d.editable?.flow === false }); } catch (error) { notice(error.message, 'error'); }
+  if (!d.flow_id || d.flow_id === 'preview') { notice(T('em_flow_unsaved', 'This flow is a preview and has not been saved yet.'), 'warn'); return; }
+  const onSave = () => { if (!window.FirstMateFlowEditor?.edit) window.FirstMateFlows?.reloadFlow?.(d.flow_id); };
+  try { Promise.resolve(editor(d.flow_id, { readOnly: d.editable?.flow === false, onSave })).catch((error) => notice(error.message, 'error')); } catch (error) { notice(error.message, 'error'); }
 }
 
 // ── Item popup (desktop) and bottom sheet (phone) ────────────────────────────────────────────────────────────────
@@ -1197,6 +1200,7 @@ function render() {
   if (panel === 'errors') panelHtml = `<div class="fm-em-panel" role="alert"><strong>${esc(T('em_not_published', 'Not published'))}</strong><ul>${S.errors.map((e) => { const flow = [...S.newFlows].find((id) => String(e.message).includes(id)); return `<li>${esc(e.message)}${flow && /not published/i.test(e.message) ? ` <button type="button" class="fm-em-pbtn" data-em-publish-flow="${esc(flow)}">${esc(T('em_publish_flow_too', 'Publish the flow too'))}</button>` : ''}</li>`; }).join('')}</ul></div>`;
   if (panel === 'history') panelHtml = `<div class="fm-em-panel"><strong>${esc(T('em_history', 'History'))}</strong>${S.history ? `<ul class="fm-em-hist">${S.history.map((c) => `<li><span><strong>${esc(c.note || c.targets.map((t) => t.label || t.target).join(', '))}</strong><small>${esc(c.author_name)} · ${esc(new Date(c.created_at).toLocaleString())}${c.destination === 'library' ? ' · ' + esc(T('em_library_defaults', 'Library defaults')) : ''}${c.reverts ? ' · ' + esc(T('em_a_revert', 'revert')) : ''}</small></span><button type="button" class="fm-em-pbtn" data-em-revert="${esc(c.id)}">${esc(T('em_revert', 'Revert'))}</button></li>`).join('') || `<li>${esc(T('em_no_history', 'No changes published yet.'))}</li>`}</ul>` : `<p>${esc(T('em_loading', 'Loading…'))}</p>`}</div>`;
   if (panel === 'menu') panelHtml = `<div class="fm-em-panel fm-em-menu">${destHtml}<button type="button" class="fm-em-pbtn" data-em-history-open>${esc(T('em_history', 'History'))}</button><button type="button" class="fm-em-pbtn" data-em-redo${S.redo.length ? '' : ' disabled'}>${esc(T('em_redo', 'Redo'))}</button><button type="button" class="fm-em-pbtn" data-em-discard${count ? '' : ' disabled'}>${esc(T('em_discard', 'Discard draft'))}</button></div>`;
+  const focusedNote = document.activeElement?.matches?.('.fm-em-bar [data-em-note]');
   S.bar.innerHTML = `${noticeHtml}${panelHtml}<div class="fm-em-barrow">
     ${phone ? '' : `<span class="fm-em-title"><i class="fas fa-pen-ruler" aria-hidden="true"></i> ${esc(T('em_editing', 'Editing'))} · ${esc(where)}</span>`}
     <span class="fm-em-count" aria-live="off">${esc(count === 1 ? T('em_one_change', '1 change') : F('em_n_changes', '{n} changes', { n: count }))}${S.saveError ? ' · ' + esc(T('em_not_saved', 'not saved')) : ''}</span>
@@ -1206,6 +1210,7 @@ function render() {
     <button type="button" class="fm-em-bbtn" data-em-menu aria-expanded="${panel === 'menu'}" aria-label="${esc(T('em_more', 'More'))}">⋯</button>
     <button type="button" class="fm-em-bbtn" data-em-exit aria-label="${esc(T('em_exit', 'Leave edit mode'))}" title="${esc(T('em_exit', 'Leave edit mode'))}">✕</button>
   </div>`;
+  if (focusedNote) { const note = S.bar.querySelector('[data-em-note]'); if (note) { note.focus(); try { note.setSelectionRange(note.value.length, note.value.length); } catch (_) {} } }
   S.bar.setAttribute('aria-label', T('em_bar', 'Edit mode'));
   scheduleLayout();
   S.sectionRender?.();
@@ -1265,8 +1270,11 @@ function editableTargets() {
 }
 function onRegistry(detail) {
   if (!S) return;
+  editablesCache = null; // something registered or redrew: read the page again
   if (detail.type === 'registered') {
     const entry = findEntry(detail.target);
+    // A flow opening (a modal over the page) takes the stage: the selected button's popup closes rather than sit over it.
+    if (entry?.kind === 'flow' && (S.selected || S.hover)) { S.selected = null; S.hover = null; S.pinned = false; render(); }
     if (entry) {
       const kind = entry.kind === 'flow' ? flowInfo(entry).flow_kind : '';
       const targets = kind ? [entry.target, `flows:${kind}`] : [entry.target];
@@ -1297,6 +1305,8 @@ export async function start({ registry, access, orgId }) {
   buildLayer();
   S.bar.addEventListener('click', onBarClick);
   S.bar.addEventListener('change', (event) => { if (event.target.matches?.('[data-em-dest]')) setDestination(event.target.value); });
+  // The note is kept as it is typed: a save landing meanwhile redraws the bar without losing it.
+  S.bar.addEventListener('input', (event) => { if (event.target.matches?.('[data-em-note]')) S.pendingNote = event.target.value; });
   S.bars.addEventListener('click', onBarEvent);
   S.bars.addEventListener('change', onBarEvent);
   S.bars.addEventListener('input', (event) => { if (event.target.matches?.('input[type="color"],input[type="number"]')) onBarEvent(event); });

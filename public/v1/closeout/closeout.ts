@@ -185,6 +185,34 @@ export async function closeoutChecks(ctx: PublicationContext, projectId: string)
   return { project_id: projectId, steps, closeout: record, open_work_orders: workRows.filter((row) => row.status !== "ok").map((row) => row.id) };
 }
 
+/**
+ * Where a closeout stands, for what plays it (the `project_closeout` flow): whether it is closed, and each work order
+ * still to finalize with what of it is already paid out (`each` rows). The words are the closeout dialog's own. Reads
+ * only; the same data as `closeoutChecks`, without the checks.
+ */
+export async function closeoutState(ctx: PublicationContext, projectId: string) {
+  const lists = (await listProjectMaterialLists(ctx.organizationId, projectId)).filter((list) => text(list.status) !== "archived");
+  const completions = (await listCompletions(ctx.organizationId, { project_id: projectId })).filter((entry) => entry.state === "finalized");
+  const record = await readCloseout(ctx.organizationId, projectId);
+  const closed = record?.state === "closed";
+  const open = [];
+  for (const list of lists.filter((entry) => text(entry.resource_type) === "labor" && (Array.isArray(entry.current_items) ? entry.current_items : []).length)) {
+    const pay = await listPayState(ctx.organizationId, list, completions);
+    if (pay.state === "paid") continue;
+    const lines = pay.state === "part" ? pay.paid.size : 0;
+    open.push({ list_id: text(list.id), name: text(obj(obj(list.assignment).work_resource_ref).name) || text(list.title) || "Work order", state: pay.state, paid_lines: lines, paid_cents: pay.state === "part" ? pay.paid_cents : 0,
+      paid_label: pay.state === "part" ? `${plural(lines, "line")} paid out · ${money(pay.paid_cents)}` : "" });
+  }
+  const date = (iso: string) => { const value = new Date(iso); return Number.isFinite(value.getTime()) ? value.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""; };
+  const total = (record?.lists || []).reduce((sum, entry) => sum + entry.total_cents, 0);
+  const steps = [
+    { id: "closed", title: "Closed out", status: closed ? "closed" : "unavailable", summary: closed ? `Closed out ${date(record!.closed_at)}. ${plural(record!.lists.length, "work order")} finalized to be paid, ${money(total)} in all. Only a manager can reopen it.` : "This project is not closed out.",
+      rows: closed ? record!.lists.map((entry) => ({ id: entry.list_id, label: entry.title, detail: `Finalized · ${money(entry.total_cents)}`, status: "ok" as const })) : [], sources: ["project-closeout.record"], missing: [] as string[] },
+    { id: "open_work_orders", title: "Work orders to finalize", status: open.length ? "warning" : "ok", summary: open.length ? `Finalize the work orders first: ${open.map((entry) => entry.name).join(", ")}.` : "Every work order is finalized.", rows: [], sources: ["labor-completion.project"], missing: [] as string[] }
+  ];
+  return { project_id: projectId, closed, open_work_orders: open, steps };
+}
+
 export const closeInputSchema = z.object({
   /** The remaining work orders, each confirmed in the completion widget. */
   finalize: z.array(z.object({ list_id: z.string().trim().min(1).max(200), method: z.enum(COMPLETION_METHODS).default("select_all"), confirmed_item_ids: z.array(z.string().trim().min(1).max(240)).max(500).optional(), evidence_media_ids: z.array(z.string().trim().min(1).max(240)).max(50).optional(), note: z.string().trim().max(2000).optional() }).strict()).max(50).default([]),

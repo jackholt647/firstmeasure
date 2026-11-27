@@ -1140,6 +1140,7 @@
           ${String(visibleLists.length ? `<div class="fmcl-grid ${selectedChecklist ? 'detail' : ''}"><div class="fmcl-masonry-source">${selectedChecklist ? checklistHtml(selectedChecklist, true, 0) : visibleLists.map((checklist, index) => checklistHtml(checklist, false, index, deletedView)).join('')}</div></div>` : stateHtml('empty', deletedView ? 'No deleted checklists.' : 'No checklists yet. Create the first one.'))}
         </div>
       </div></div>`;
+      mountChecklistsSlot();
       layoutChecklistGrid();
       bind();
       newItemDrafts.forEach((draft) => {
@@ -1246,10 +1247,29 @@
       }
     };
 
+    // ---- The Checklists head as a slot (docs/architecture/slots.md; point P44 of the shell inventory) -----------------
+    // `project.checklists.header.end` holds the head's actions, adopted from the template as they are: the settings
+    // gear (shown to those who manage checklist defaults, as before: a permission, listed in slots.md), the department
+    // picker (the app's control), New checklist and New from Audio. The gear is first today, so it stays first
+    // (`pinned: first`, an exception to Settings-last until its look is converged). The buttons' clicks are the slot's.
+    const CHECKLISTS_SLOT = 'project.checklists.header.end';
+    const CHECKLISTS_PARTS = [['[data-fmcl-settings-open]', 'settings'], ['[data-fmcl-department]', 'department'], ['[data-fmcl-new-toggle]', 'new_checklist'], ['[data-fmcl-new-audio]', 'new_audio']];
+    const mountChecklistsSlot = () => {
+      const slots = window.AppSlots;
+      const row = root.querySelector('.fmcl-head > .fmcl-head-actions');
+      if (!row || !slots?.has?.(CHECKLISTS_SLOT)) return;
+      const legacy = (id) => slots.legacy(CHECKLISTS_SLOT, id);
+      const button = (event) => event?.target?.closest?.('button');
+      slots.handler('checklists.settings', { ...legacy('settings'), run: () => openSettings() });
+      slots.handler('checklists.new', { ...legacy('new_checklist'), run: (ctx, item, event) => void createBlankChecklist(false, button(event)) });
+      slots.handler('checklists.new_audio', { ...legacy('new_audio'), run: (ctx, item, event) => void createBlankChecklist(true, button(event)) });
+      slots.adopt(row, CHECKLISTS_SLOT, { part: (element) => CHECKLISTS_PARTS.find(([selector]) => element.matches(selector))?.[1] || '' });
+    };
+
     const bind = () => {
-      root.querySelector('[data-fmcl-settings-open]')?.addEventListener('click', openSettings);
-      root.querySelector('[data-fmcl-new-toggle]')?.addEventListener('click', (event) => void createBlankChecklist(false, event.currentTarget));
-      root.querySelector('[data-fmcl-new-audio]')?.addEventListener('click', (event) => void createBlankChecklist(true, event.currentTarget));
+      root.querySelector('[data-fmcl-settings-open]:not(app-slot *)')?.addEventListener('click', openSettings);
+      root.querySelector('[data-fmcl-new-toggle]:not(app-slot *)')?.addEventListener('click', (event) => void createBlankChecklist(false, event.currentTarget));
+      root.querySelector('[data-fmcl-new-audio]:not(app-slot *)')?.addEventListener('click', (event) => void createBlankChecklist(true, event.currentTarget));
       root.querySelector('[data-fmcl-department]')?.addEventListener('change', event => { departmentId = event.target.value; activeView = 'all'; render(); });
       root.querySelectorAll('[data-fmcl-view]').forEach((button) => button.addEventListener('click', () => {
         const next = clean(button.dataset.fmclView) || 'all';

@@ -23,6 +23,7 @@ test('shared chrome preserves existing app header spacing and icon contrast',asy
       const before=await snapshot();
       await page.evaluate(()=>{delete window.AppChrome;window.FirstMateEmbeddableApps={escapeHtml:value=>String(value)};});
       await page.addScriptTag({content:await readFile(process.env.APP_CHROME_SOURCE || new URL('app-runtime/app-chrome.js',libraries),'utf8')});
+      await page.addScriptTag({content:await readFile(new URL('app-runtime/app-slots.js',libraries),'utf8')});
       assert.deepEqual(await snapshot(),before,`existing header unchanged at ${width}px`);
       assert.notEqual(before.iconColor,before.iconBackground);
       await page.evaluate(()=>document.querySelector('main').innerHTML=AppChrome.header({title:'Communications',icon:'fa-inbox'}));

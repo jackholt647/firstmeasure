@@ -109,6 +109,8 @@ const setupStep = z.object({
   required: z.boolean().default(true),
   /** An optional step's skip button, when "Skip step" is not what it means (the price step: "Skip for now", FM-610). */
   skip_label: copySchema.optional(),
+  /** The primary's label on this step when Continue is not what it does: a module page lifted into the sheet's footer that saves (Save salespeople; flows phase 2). */
+  next_label: copySchema.optional(),
   /** What the real assistant is told about this step when the person types or uploads during it. */
   agent_note: copySchema.optional(),
   /** An upload offered inside one of the step's agent lines (`line` names its copy key); the file goes to the real assistant. */

@@ -101,3 +101,42 @@ test("flows and published actions are checked through the caller's lookups", () 
   assert.equal(validateSlotOverlay("projects.header.end", { added: [{ id: "f", kind: "button", label: "F", action: { type: "flow", flow_id: "nope" } }] }, checks).ok, false);
   assert.equal(validateSlotOverlay("projects.header.end", { added: [{ id: "a", kind: "button", label: "A", action: { type: "action", action_id: "nope.do" } }] }, checks).ok, false);
 });
+
+test("styles: every open and locked style has a look, variants refine it, and declarations name real variants", async () => {
+  const { SLOT_STYLES, slotLook } = await import("../platform/slots/styles.js");
+  const { OPEN_SLOT_STYLE_IDS, LOCKED_SLOT_STYLE_IDS } = await import("../platform/slots/contracts.js");
+  for (const id of [...OPEN_SLOT_STYLE_IDS, ...LOCKED_SLOT_STYLE_IDS]) {
+    const style = SLOT_STYLES[id];
+    assert.ok(style?.look.height > 0 && style.look.fills.primary, `${id} has a look`);
+    assert.equal(!!style.locked, (LOCKED_SLOT_STYLE_IDS as readonly string[]).includes(id), `${id} locked`);
+    for (const variant of Object.keys(style.variants || {})) assert.ok(slotLook(id, variant).height > 0, `${id}/${variant}`);
+  }
+  assert.equal(slotLook("app_header", "money").height, 38);
+  assert.equal(slotLook("cta").label, "full");
+  assert.equal(SLOT_STYLES.cta.max_items, 1);
+});
+
+test("the new item kinds: options for filters and selects, a handler for panels and values, no organization status or control", async () => {
+  const { validateSlotDefaults, validateSlotOverlay } = await import("../platform/slots/validate.js");
+  const kinds = [
+    { id: "f", kind: "filter", label: "Status", action: { type: "handler", id: "projects.set_view" }, options: [{ id: "open", label: "Open" }] },
+    { id: "s", kind: "select", label: "Sort", action: { type: "handler", id: "projects.set_view" }, options: [{ id: "name", label: "Name" }] },
+    { id: "p", kind: "popover", label: "Display", action: { type: "handler", id: "projects.manage_view" } },
+    { id: "d", kind: "date_range", label: "Dates", action: { type: "handler", id: "projects.set_view" } },
+    { id: "t", kind: "toggle", label: "Live", action: { type: "handler", id: "projects.set_view" } },
+    { id: "st", kind: "status", label: "Saved" }
+  ];
+  assert.deepEqual(validateSlotDefaults("projects.header.end", kinds as never), []);
+  const bad = validateSlotDefaults("projects.header.end", [{ id: "f", kind: "filter", label: "Status", action: { type: "handler", id: "projects.set_view" } }, { id: "p", kind: "popover", label: "Display", action: { type: "route", route: { url: "/x" } } }, { id: "st", kind: "status", label: "Saved", action: { type: "handler", id: "projects.set_view" } }] as never);
+  assert.ok(bad.some((p) => /filter item needs options/.test(p)) && bad.some((p) => /popover item names a handler/.test(p)) && bad.some((p) => /status is not clickable/.test(p)), bad.join("\n"));
+  const overlay = validateSlotOverlay("projects.header.end", { added: [{ id: "x", kind: "status", label: "Hi" }, { id: "y", kind: "button", label: "Y", pinned: "first", action: { type: "route", route: { url: "/y" } } }] });
+  assert.equal(overlay.ok, false);
+  assert.ok(!overlay.ok && overlay.problems.some((p) => /cannot add a status/.test(p)) && overlay.problems.some((p) => /pinned or locked/.test(p)));
+});
+
+test("a locked item, and every built-in item of a locked slot, can only be restyled", async () => {
+  const { validateSlotOverlay } = await import("../platform/slots/validate.js");
+  const locked = validateSlotOverlay("projects.header.end", { changes: { manage_view: { hidden: true, label: "View" } } }, { locked: (id) => id === "manage_view" });
+  assert.ok(!locked.ok && locked.problems.some((p) => /slot_item_locked/.test(p) && /hidden/.test(p)));
+  assert.equal(validateSlotOverlay("projects.header.end", { changes: { manage_view: { label: "View", icon: "fa-eye", emphasis: "danger" } } }, { locked: () => true }).ok, true);
+});

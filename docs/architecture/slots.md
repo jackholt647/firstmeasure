@@ -1,7 +1,8 @@
 # Slots: every row of buttons is data
 
-Status: designed 2026-11-27 (Jack's decision of the same day); the core is built (below, "What is built")
-and one slot is migrated, My Projects' header (`projects.header.end`). Sibling designs: [flows](flows.md)
+Status: designed 2026-11-27 (Jack's decision of the same day); the library is built (below, "What is built"),
+the AppChrome apps draw their headers through it, and seven slots are migrated (below, "Migrated slots").
+Sibling designs: [flows](flows.md)
 (what an item can start), the slot inventories (which slots exist today) and the edit mode design
 (how a person changes a slot on the page).
 
@@ -16,13 +17,57 @@ and one slot is migrated, My Projects' header (`projects.header.end`). Sibling d
 | Routes (all `config.access: "customer_or_staff"`) | `slots/api.ts`, registered under `/v1/platform` in `src/app.ts` |
 | Config library kinds `slot_defaults` and `slot_overlay` (the edit mode's library destination) | `config-library/kinds/slot_defaults.ts`, `slot_overlay.ts` |
 | `AppSlots`: mount, `header`, `items`, handlers/controls/sources, dispatch, menus by keyboard, fitting (labels → icons → More), realtime redraw, edit mode registration | `libraries/app-runtime/app-slots.js`, loaded by `portal/index.php` and the app manifest before app bundles |
+| Every open and locked style with its measured look and variants (`look`: height, radius, type, border, fills per emphasis, label mode, icon size, gap, divider, badge, threshold, phone form; `slotLook(style, variant)`) | `slots/styles.ts`; the browser gets each slot's look in `declarationsForClient()` and writes it as custom properties (`--fm-slot-h`, `--fm-slot-primary-bg`...) read by zero-specificity rules, so legacy classes still win |
+| Item kinds `segmented`, `popover`, `filter`, `select`, `date_range`, `toggle`, `status`, `control` beside `button`, `menu`, `search`; fields `pinned`, `overflow_priority`, `presentation` (per slot width: label, icon, overflow, hidden), `badge`, `busy`, `locked`, `autosave_exempt`; emphasis `danger` | `contracts.ts`, checked in `validate.ts` (a popover, filter, select, date range or toggle names a handler; an organization adds no status or control and pins or locks nothing; a locked item, and every built-in item of a locked style, is restyle-only: `slot_item_locked`), ordered in `resolve.ts` (`pinned`, `max_items`) |
+| Runtime item sources: `AppSlots.source(id, fn | { items(ctx), subscribe(notify) })`, `AppSlots.invalidate(id)`; a source's items are data under the same overlay | `app-slots.js` |
+| `AppSlots.adopt(row, slotId, { part, context })` and `AppSlots.legacy(slotId, itemId)`: mount a slot over a row an app's template drew, each child one item's markup, exactly as drawn; parts that are not buttons are `control` items naming `platform.adopted` | `app-slots.js` (below, "Migrating a template-drawn row") |
+| `AppChrome.header`, `.tabStrip`, `.fitStrip` forward to the `app_header` and `tab_strip` renderers (`AppSlots.chrome`), with their CSS and the `app-tab-strip` element; `header({ end, context })` draws a declared slot in the tools with the app's `actions` as its fallback | `app-slots.js`; `app-chrome.js` keeps groups, sub-tabs and the layout dialog. Pages and harnesses that load `app-chrome.js` load `app-slots.js` too |
+| Published data `slots.slot` (what a person sees on a device, given the slot's declared context fields; sources listed as unresolved) and `slots.overlay`, action `slots.saveOverlay` (`manage_company_settings`, idempotent, the same writer as the route) | `slots/publication.ts`, registered in `publication/bootstrap.ts`; Settings' entry in `publication/coverage.ts`; bundles in `permission-bundles.ts` |
+| Language keys for every key a slot names | `npx tsx scripts/slot-language-keys.ts --write` adds the missing ones to `platform/localization/catalog-source.json`, then `npm run localization:build` |
 | Before/after pixel diff | `tools/slots/compare-screenshots.mjs` |
-| Tests | `tests/slots-contracts.test.ts`, `slots-resolve.test.ts`, `slots-api.test.ts`, `slots-browser.test.mjs`, `slots-migrations-browser.test.mjs` (in `public/v1`) |
+| Tests | `tests/slots-contracts.test.ts`, `slots-resolve.test.ts`, `slots-defaults.test.ts`, `slots-api.test.ts` (routes and the publication), `slots-browser.test.mjs`, `slots-migrations-browser.test.mjs` (in `public/v1`) |
 
-Not built yet: the `slots` provider and `slots.saveOverlay` action (publication), `AppChrome.header` and
-`.tabStrip` as wrappers over `AppSlots` (with the first migration of a header drawn by `AppChrome`),
-`tests/slots-defaults.test.ts` (needs the snapshot export), and every style's own look but `app_header`'s
-(`TODO(slot-inventory)` in `styles.ts`). Flow actions call `FirstMateFlows.open(flow_id, { source })`.
+Flow actions call `FirstMateFlows.open(flow_id, { source })`. Converging each migrated slot's legacy classes into its
+style's look is a later, visible change per slot.
+
+### Migrated slots
+
+Each proven in `tests/slots-migrations-browser.test.mjs` at 1440, a 760 px panel and 375, in each state its
+conditions produce: the same markup and 0 px of difference (`SLOTS_SCREENSHOTS=1` writes
+`output/slots/<slot id>/before-*.png`, `after-*.png`, `diff-*.png`). Defaults are `tests/fixtures/slots/<slot id>.json`,
+written to the config library with the CLI.
+
+| Slot | Point | App file | Items (built-in; `control` = adopted, the app keeps drawing and binding it) |
+|---|---|---|---|
+| `projects.header.end` | My Projects | `apps/projects/viewer.js` | views (segmented), manage_view |
+| (AppChrome apps) | wave 0 | `app-runtime/app-chrome.js` | Partners, Financials, Payroll, Communications, call scripts, channels: header and strip markup unchanged |
+| `project.operations.header.end` | P25 | `apps/materials/project.js` | new_category, icon_toggles (control `materials.icon_toggles`), work_order_* (source `materials.work_order_actions`), reserve_equipment, order_materials, schedule_job, closeout (`when` work order lines > 0; handler `materials.closeout` until the closeout flow), settings |
+| `project.money.header.end` | P37 | `apps/money/project.js` | take_payment, upload_receipts, receipt_input (control), invoice, separator (control), reports, add_menu, settings |
+| `project.comms.header` | P42 | `apps/comms/project.js` | the whole head row: icon, channels, spacer, send, search (controls), settings |
+| `project.customer_portal.header.end` | P43 | `apps/customer-portal/project.js` | sync, preview (controls: the preview is a link the app keeps current) |
+| `project.checklists.header.end` | P44 | `apps/checklists/app.js` | settings (`pinned: first`, as today), department (control), new_checklist, new_audio |
+| `contacts.header.end` | My Contacts | `apps/contacts/app.js` | count, views, type_filter, manage_view (controls), import, new_contact |
+
+**Exceptions to revisit (decision 13: hidden by a permission today, kept as the app's own decision):** Money's Take a
+payment, Upload receipts, Generate invoice, separator and Settings (`canManageMoney()`); Operations' gear (shown only
+with an Operations settings section the person may open); Checklists' gear (`canManageDefaults()`). The template
+still decides; the slot hides an item the template did not draw. Also **Settings not last:** Checklists' gear is first
+today and stays first (`pinned: first`) until its head's look is converged.
+
+### Migrating a template-drawn row
+
+Most apps redraw a panel from one template string and bind its buttons afterwards. The migration keeps the template
+and adopts the row it drew, so the markup is the template's by construction:
+
+1. Right after the template's `innerHTML` (before the app binds), `AppSlots.adopt(row, slotId, { part, context })`
+   when `AppSlots.has(slotId)`; `part(element)` names each child's item id. Without the slot's data the app's own
+   row stays (the fallback).
+2. Each built-in button's handler is `{ ...AppSlots.legacy(slotId, itemId), run }`; `run` calls what the click did.
+   Parts that are not buttons (separators, file inputs, groups of toggles, links, a select) are `control` items naming
+   `platform.adopted` and stay the app's.
+3. The app's own binders skip `app-slot` descendants (`'[data-x]:not(app-slot *)'`): the slot owns the click.
+4. A test block in `slots-migrations-browser.test.mjs` (`provePixels`, `proveBehaviour`) copies the real template
+   functions from the app file and compares both ways.
 
 Additions the first migration needed, all part of the contracts now:
 
@@ -178,13 +223,13 @@ action arrays), banners, status lines, tile launchers, the dev tray, call and pa
 ```ts
 SlotItem = {
   id: string,                     // [a-z0-9_.:-]+, unique in the slot; built-in ids are stable forever
-  kind: "button" | "segmented" | "menu" | "search" | "control",
+  kind: "button" | "segmented" | "menu" | "search" | "popover" | "filter" | "select" | "date_range" | "toggle" | "status" | "control",
   label: LanguageRef | string,    // defaults use a language key; an organization types plain text
   short?: LanguageRef | string,   // the tab strip's short label
   icon?: string,                  // a Font Awesome name, `fa-[a-z0-9-]+` only
   tooltip?: LanguageRef | string,
   group?: string,                 // default: the style's first group that allows it; injected items: `actions`
-  emphasis?: "default" | "primary" | "quiet",
+  emphasis?: "default" | "primary" | "quiet" | "danger",
   priority?: number,              // 0..999; see Order
   when?: Conditions,              // the one condition contract (work/conditions.ts)
   devices?: DeviceTypeId[],       // app-experience device types; default: every device the slot's app exists on
@@ -248,7 +293,7 @@ SlotOverlay = {
     hidden?: boolean,
     priority?: number, group?: string,
     label?: string, short?: string, icon?: string, tooltip?: string,
-    emphasis?: "default" | "primary" | "quiet",
+    emphasis?: "default" | "primary" | "quiet" | "danger",
     when?: Conditions                       // replaces the default's condition
   }>,
   updated_by, updated_at
