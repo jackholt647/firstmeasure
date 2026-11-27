@@ -20,6 +20,12 @@
 //   see     having said yes: what the crews' members see in the app (the step's `crew_apps`, library data), saved as
 //           each crew's App experience settings. The last page before done writes everything.
 //   done    what was set up, after operations.workforce.setup.apply wrote it; Done finishes the setup, Back changes it.
+// Lifted into flow steps (docs/architecture/flows.md, "Setups are flows"; flows phase 2): played as the widgets
+// workforce-who, -count, -work, -pay, -invite, -see and -done, each page is a step of its own and its Back and Continue
+// are the setup sheet's footer (the invite page's "Not now" is the footer's Skip, `skip()`). A page with nothing to ask
+// says so (`applies`: who once answered, count for "just me", pay without Operations, invite and see when nobody is to be
+// invited) and the run passes it. What was chosen carries between the steps in the module (`drafts`, by the run's
+// selections) and in ctx.place. The older widget `workforce-setup` still draws every page in one step.
 // The cards sit side by side on a large sheet (ctx.setWide), sharing its width evenly (GP-172); more than three scroll as a carousel that shows part of
 // the cards on either side. What a
 // group or company is called comes from the terminology system ("crew" is not a platform word). Everything it shows is
@@ -455,7 +461,33 @@ export function matchService(entry, label, query){
   return q.split(' ').every((token) => words.some((word) => word.startsWith(token))) ? 40 : 0;
 }
 
-export function mount(el, ctx){
+/** The page each lifted widget id draws. */
+const LIFTED = { 'workforce-who': 'who', 'workforce-count': 'count', 'workforce-work': 'work', 'workforce-pay': 'pay', 'workforce-invite': 'invite', 'workforce-see': 'see', 'workforce-done': 'done' };
+/** What was chosen so far, by the run (its selections object): carried from one lifted step to the next. */
+const drafts = new WeakMap();
+/** The status read to decide whether the first step applies, kept for that step's own mount. */
+const prefetched = new WeakMap();
+const runOf = (ctx) => ctx?.selections && typeof ctx.selections === 'object' ? ctx.selections : null;
+export function mountWidget(id, el, ctx){ return mount(el, ctx, LIFTED[id] || ''); }
+/**
+ * Whether a lifted page applies now (flows phase 2), going on (1) or back (-1). "Who does the work" is asked going on
+ * only while unanswered, and always reached going back; the others follow the setup's own rules (`skip`), as the draft
+ * says them. Nothing known yet: it applies.
+ */
+export async function applies(id, ctx, direction = 1){
+  const name = LIFTED[id], run = runOf(ctx);
+  if (!name || name === 'done') return true;
+  const draft = run ? drafts.get(run) : null;
+  if (name === 'who') {
+    if (direction < 0) return true;
+    if (draft) return !clean(draft.savedWorkforce);
+    try { const value = object(await ctx.read('workforce-setup', 'status')); if (run) prefetched.set(run, value); return !clean(object(value.profile).workforce); }
+    catch (_) { return true; }
+  }
+  return !draft?.skips?.[name];
+}
+
+export function mount(el, ctx, lifted = ''){
   installStyle();
   const { esc } = ctx;
   const L = (key, fallback, values) => { let text = ctx.L(key, fallback); for (const [name, value] of Object.entries(values || {})) text = text.split(`{${name}}`).join(String(value)); return text; };
@@ -467,6 +499,10 @@ export function mount(el, ctx){
   const orgId = String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ctx.orgId || '');
   const me = { id: clean(window.Portal?.currentUser?.id || window.__APP?.userId), name: clean(window.Portal?.currentUser?.name || window.__APP?.userName) };
   const options = object(ctx.options);
+  // Lifted: what this step's footer does (`commit()`, `skip()`), what it is called (`nav()`), and a page whose data did
+  // not load (it cannot go on).
+  let pageCommit = null, pageSkip = null, pageNav = null, loadFailed = '';
+  const run = lifted ? runOf(ctx) : null;
   let alive = true, busy = false, page = 0, status = {}, profile = {}, workforce = '', savedWorkforce = '', rows = [], counts = {}, result = null;
   // Someone added here who is not in the organization yet (added when the setup is saved), services found under Other,
   // kinds typed on any card (offered on the others), and the answers to the invite pages.
@@ -515,7 +551,11 @@ export function mount(el, ctx){
     || ((name === 'invite' || name === 'see') && (!can().invite || !invitees().length))
     || (name === 'see' && (invite !== 'yes' || !crewChoices().length));
   const nextPage = (from) => { let at = from + 1; while (at < pages.length - 1 && skip(pages[at])) at += 1; return pages[at]; };
-  function report(){ ctx.change?.({ workforce, ...applyInput(shown(), { pay: payable(), apps: invite === 'yes' && seen ? appsFor(crewChoices(), seen) : null }) }, shown().map((row) => clean(row.name)).join(', ')); }
+  function report(){
+    if (run) drafts.set(run, { status, profile, catalog, workforce, savedWorkforce, rows, counts, result, newPeople, extraServices, typedTags, invite, seen, invited, kindsOpen: [...kindsOpen],
+      skips: Object.fromEntries(pages.map((name) => [name, skip(name)])) });
+    ctx.change?.({ workforce, ...applyInput(shown(), { pay: payable(), apps: invite === 'yes' && seen ? appsFor(crewChoices(), seen) : null }) }, shown().map((row) => clean(row.name)).join(', '));
+  }
   function go(to){
     const step = to < page ? -1 : 1;
     let next = Math.max(0, Math.min(to, pages.length - 1));
@@ -536,7 +576,7 @@ export function mount(el, ctx){
     title(L('gx_step_company_workforce_title_v2', 'Who does the hands-on work on your jobs?'));
     el.innerHTML = `<div class="gxw" data-gxw-page="who">
       <div data-gxw-who></div>
-      <div class="gxw-actions">${errorLine}<span class="gxw-spacer"></span>${nextButton()}</div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}<span class="gxw-spacer"></span>${nextButton()}</div>`}
     </div>`;
     const holder = el.querySelector('[data-gxw-who]');
     // The step's own context: its answer and changes are this page's, and the place stays this setup's.
@@ -546,28 +586,29 @@ export function mount(el, ctx){
         if (!next || next === workforce) return;
         workforce = next; el.querySelector('[data-gxw-error]').textContent = ''; fitRows(); report();
       },
-      advance: () => el.querySelector('[data-gxw-next]')?.click() };
+      advance: () => lifted ? ctx.advance?.() : el.querySelector('[data-gxw-next]')?.click() };
     // Through the player's loader (ctx.mountStep), so a live edit to the step redraws this page too.
     if (ctx.mountStep) whoStep = ctx.mountStep(holder, STEP, stepCtx);
     else import(STEP).then((module) => {
       if (!alive || !holder.isConnected) return;
       whoStep = module.mount(holder, stepCtx);
     }).catch(fail);
-    el.querySelector('[data-gxw-next]').addEventListener('click', async (event) => {
-      const button = event.currentTarget;
-      if (!workforce) { fail({ message: L('gx_wfs_who_required', 'Choose who does the work to continue.') }); return; }
-      if (busy) return;
+    pageCommit = async (button) => {
+      if (!workforce) { fail({ message: L('gx_wfs_who_required', 'Choose who does the work to continue.') }); return false; }
+      if (busy) return false;
       // The answer is the company profile's, kept once for every setup that needs it.
       if (workforce !== savedWorkforce) {
-        busy = true; button.disabled = true;
+        busy = true; if (button) button.disabled = true;
         try {
           await window.PlatformAPI.publication.invoke(orgId, 'company-profile.save', { scope: 'organization', organizationId: orgId }, { workforce }, { idempotencyKey: `operations.workforce.setup:who:${orgId}:${crypto.randomUUID()}` });
           savedWorkforce = workforce;
-        } catch (error) { fail(error); return; } finally { busy = false; if (button.isConnected) button.disabled = false; }
+        } catch (error) { fail(error); return false; } finally { busy = false; if (button?.isConnected) button.disabled = false; }
       }
-      if (!alive) return;
-      go(page + 1);
-    });
+      if (!alive) return false;
+      if (lifted) { report(); return true; }
+      go(page + 1); return true;
+    };
+    el.querySelector('[data-gxw-next]')?.addEventListener('click', (event) => pageCommit(event.currentTarget));
   }
 
   // ── How many do you have? ──────────────────────────────────────────────
@@ -627,7 +668,7 @@ export function mount(el, ctx){
         ${wanted().groups ? line(GROUP, crews, L('gx_wfs_count_crews_hint', 'Teams of your own people')) : ''}
         ${wanted().companies ? line(COMPANY, subs, L('gx_wfs_count_subs_hint', 'Outside companies that do the work for you')) : ''}
       </div>
-      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${nextButton()}</div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${nextButton()}</div>`}
     </div>`;
     wireCount();
   }
@@ -642,7 +683,7 @@ export function mount(el, ctx){
         <span class="gxw-step"><button type="button" data-gxw-minus aria-label="${esc(L('gx_wfs_fewer', 'One fewer'))}" ${value <= min ? 'disabled' : ''}>−</button><input type="number" inputmode="numeric" min="${min}" max="${MAX_EACH}" value="${value}" aria-label="${esc(plural)}"><button type="button" data-gxw-plus aria-label="${esc(L('gx_wfs_more', 'One more'))}" ${value >= MAX_EACH ? 'disabled' : ''}>+</button></span>
         <small>${esc(hint)}</small>
       </div>
-      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${nextButton()}</div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${nextButton()}</div>`}
     </div>`;
     wireCount();
   }
@@ -662,12 +703,14 @@ export function mount(el, ctx){
       holder.querySelector('[data-gxw-plus]').addEventListener('click', () => set(Number(input.value) + 1));
       input.addEventListener('change', () => set(input.value));
     });
-    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
-    el.querySelector('[data-gxw-next]').addEventListener('click', () => {
+    el.querySelector('[data-gxw-back]')?.addEventListener('click', goBack);
+    pageCommit = () => {
       // A kind can be 0 (subcontractors the company uses, none yet), but something has to be set up.
-      if (!shown().length) { fail({ message: L('gx_wfs_count_required', 'Count at least one to continue.') }); return; }
-      go(page + 1);
-    });
+      if (!shown().length) { fail({ message: L('gx_wfs_count_required', 'Count at least one to continue.') }); return false; }
+      if (!lifted) go(page + 1);
+      return true;
+    };
+    el.querySelector('[data-gxw-next]')?.addEventListener('click', () => pageCommit());
   }
 
   // ── The cards, side by side or as a carousel ───────────────────────────
@@ -806,8 +849,10 @@ export function mount(el, ctx){
     // No lead under the title (GP-172): the cards say it, and the specialties tour explains the rest.
     el.innerHTML = `<div class="gxw" data-gxw-page="work">
       ${deck(list.map(workCard), true)}
-      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${last ? saveButton().replace('data-gxw-apply', 'data-gxw-next') : nextButton()}</div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${last ? saveButton().replace('data-gxw-apply', 'data-gxw-next') : nextButton()}</div>`}
     </div>`;
+    // The last page saves: its primary says so.
+    pageNav = () => nextPage(page) === 'done' ? { next: { key: 'gx_wfs_apply', text: 'Save' } } : null;
     const track = el.querySelector('.gxw-track'); if (track && focus !== undefined) track.scrollLeft = left;
     offerTour();
     const rowOf = (node) => rows.find((row) => row.key === node.closest('[data-gxw-card]')?.dataset.gxwCard);
@@ -919,16 +964,19 @@ export function mount(el, ctx){
       if (isPending(id) && !rows.some((other) => other.member_user_ids.includes(id))) newPeople = newPeople.filter((person) => person.id !== id);
       report(); redraw(row, '[data-gxw-pick]');
     }));
-    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
-    el.querySelector('[data-gxw-next]').addEventListener('click', (event) => {
+    el.querySelector('[data-gxw-back]')?.addEventListener('click', goBack);
+    pageCommit = async (button) => {
       const unnamed = list.findIndex((row) => !clean(row.name));
-      if (unnamed >= 0) { fail({ message: list.length === 1 ? L('gx_wfs_name_required_one', 'Give it a name.') : L('gx_wfs_name_required', 'Give each one a name.') }); el.querySelectorAll('[data-gxw-name]')[unnamed]?.focus(); return; }
+      if (unnamed >= 0) { fail({ message: list.length === 1 ? L('gx_wfs_name_required_one', 'Give it a name.') : L('gx_wfs_name_required', 'Give each one a name.') }); el.querySelectorAll('[data-gxw-name]')[unnamed]?.focus(); return false; }
       const names = list.map((row) => `${row.kind}:${clean(row.name).toLowerCase()}`);
-      if (new Set(names).size !== names.length) { fail({ message: L('gx_wfs_name_unique', 'Give each one its own name.') }); return; }
+      if (new Set(names).size !== names.length) { fail({ message: L('gx_wfs_name_unique', 'Give each one its own name.') }); return false; }
       const idle = list.find((row) => services().length && !row.service_ids.length);
-      if (idle) { fail({ message: L('gx_wfs_does_required', 'Pick at least one kind of work for {name}.', { name: clean(idle.name) }) }); return; }
-      if (last) apply(event.currentTarget); else go(page + 1);
-    });
+      if (idle) { fail({ message: L('gx_wfs_does_required', 'Pick at least one kind of work for {name}.', { name: clean(idle.name) }) }); return false; }
+      if (nextPage(page) === 'done') return apply(button);
+      if (!lifted) go(page + 1);
+      return true;
+    };
+    el.querySelector('[data-gxw-next]')?.addEventListener('click', (event) => pageCommit(event.currentTarget));
     wireDeck();
     if (focus) {
       const target = el.querySelector(focus);
@@ -1031,8 +1079,9 @@ export function mount(el, ctx){
     el.innerHTML = `<div class="gxw" data-gxw-page="pay">
       <p>${esc(L('gx_wfs_pay_lead', 'Set each one’s rate, or say they’re paid the same as another. Leave a rate empty to set it later in People.'))}</p>
       ${deck(list.map((row) => payCard(row, list)))}
-      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${last ? saveButton() : nextButton()}</div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span>${last ? saveButton() : nextButton()}</div>`}
     </div>`;
+    pageNav = () => nextPage(page) === 'done' ? { next: { key: 'gx_wfs_apply', text: 'Save' } } : null;
     const rowOf = (node) => rows.find((row) => row.key === node.closest('[data-gxw-card]')?.dataset.gxwCard);
     const redraw = (focus, opened) => { const left = el.querySelector('.gxw-track')?.scrollLeft || 0; drawPay(); const track = el.querySelector('.gxw-track'); if (track) track.scrollLeft = left; if (focus) el.querySelector(focus)?.focus({ preventScroll: true }); reveal(opened); };
     el.querySelectorAll('[data-gxw-method]').forEach((button) => button.addEventListener('click', () => {
@@ -1102,7 +1151,7 @@ export function mount(el, ctx){
     }));
     el.querySelectorAll('[data-gxw-same]').forEach((select) => select.addEventListener('change', () => { const row = rowOf(select); if (!row) return; row.same = select.value; report(); redraw(`[data-gxw-card="${CSS.escape(row.key)}"] [data-gxw-same]`); }));
     el.querySelectorAll('[data-gxw-sheet]').forEach((button) => button.addEventListener('click', () => uploadSheet(rowOf(button), button)));
-    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
+    el.querySelector('[data-gxw-back]')?.addEventListener('click', goBack);
     // Pitch ranges are all paid or none yet: a range left empty beside the others would pay its squares nothing.
     const finished = () => {
       const open = list.filter((row) => !row.locked && !row.sheet && !row.same && row.pay?.method === 'per_measurement' && rangesUnfinished(row.pay));
@@ -1113,8 +1162,14 @@ export function mount(el, ctx){
       if (input) { input.focus({ preventScroll: true }); bringIn(el.querySelector('.gxw-track'), input.closest('.gxw-card')); ctx.bringIntoView?.(input.closest('.gxw-pr') || input); }
       return false;
     };
-    el.querySelector('[data-gxw-apply]')?.addEventListener('click', (event) => { if (finished()) apply(event.currentTarget); });
-    el.querySelector('[data-gxw-next]')?.addEventListener('click', () => { if (finished()) go(page + 1); });
+    pageCommit = async (button) => {
+      if (!finished()) return false;
+      if (nextPage(page) === 'done') return apply(button);
+      if (!lifted) go(page + 1);
+      return true;
+    };
+    el.querySelector('[data-gxw-apply]')?.addEventListener('click', (event) => pageCommit(event.currentTarget));
+    el.querySelector('[data-gxw-next]')?.addEventListener('click', (event) => pageCommit(event.currentTarget));
     wireDeck();
   }
 
@@ -1126,11 +1181,21 @@ export function mount(el, ctx){
     el.innerHTML = `<div class="gxw" data-gxw-page="invite">
       <p>${esc(L('gx_wfs_invite_lead', 'Each one gets an email to set up their sign-in, then sees their work, schedule and more on their phone. You can invite them later from People instead.'))}</p>
       <div class="gxw-rows">${list.map((person) => `<div class="gxw-row" data-gxw-invitee="${esc(person.id)}"><span class="gxw-avatar">${esc(initials(person.name))}</span><div><strong>${esc(person.name)}</strong><small>${esc(person.email)}</small></div><em>${esc(crewsOf(person.id))}</em></div>`).join('')}</div>
-      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn" data-gxw-skip>${esc(L('gx_wfs_invite_skip', 'Not now'))}</button><button type="button" class="gxw-btn primary" data-gxw-yes>${esc(L('gx_wfs_invite_yes', 'Yes, invite them'))}</button></div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn" data-gxw-skip>${esc(L('gx_wfs_invite_skip', 'Not now'))}</button><button type="button" class="gxw-btn primary" data-gxw-yes>${esc(L('gx_wfs_invite_yes', 'Yes, invite them'))}</button></div>`}
     </div>`;
-    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
-    el.querySelector('[data-gxw-skip]').addEventListener('click', (event) => { invite = 'no'; report(); if (nextPage(page) === 'done') apply(event.currentTarget); else go(page + 1); });
-    el.querySelector('[data-gxw-yes]').addEventListener('click', (event) => { invite = 'yes'; report(); if (nextPage(page) === 'done') apply(event.currentTarget); else go(page + 1); });
+    el.querySelector('[data-gxw-back]')?.addEventListener('click', goBack);
+    // Lifted: "Yes, invite them" is the footer's primary and "Not now" its Skip.
+    const choose = async (value, button) => {
+      invite = value; report();
+      if (nextPage(page) === 'done') return apply(button);
+      if (!lifted) go(page + 1);
+      return true;
+    };
+    pageCommit = (button) => choose('yes', button);
+    pageSkip = (button) => choose('no', button);
+    pageNav = () => ({ next: { key: 'gx_wfs_invite_yes', text: 'Yes, invite them' }, skip: { key: 'gx_wfs_invite_skip', text: 'Not now' } });
+    el.querySelector('[data-gxw-skip]')?.addEventListener('click', (event) => choose('no', event.currentTarget));
+    el.querySelector('[data-gxw-yes]')?.addEventListener('click', (event) => choose('yes', event.currentTarget));
   }
 
   // ── What should they see? ──────────────────────────────────────────────
@@ -1153,14 +1218,16 @@ export function mount(el, ctx){
     el.innerHTML = `<div class="gxw" data-gxw-page="see">
       <p>${esc(L('gx_wfs_see_lead', 'Choose what their app shows them. What they can do is still set by their roles, and you can change any of this later in People › App experience.'))}</p>
       <div class="gxw-sees" role="group">${crewChoices().map((choice) => `<button type="button" class="gxw-see" role="switch" data-gxw-see="${esc(choice.id)}" aria-checked="${seen[choice.id] === true}">${icon(clean(choice.icon) || 'fa-mobile-screen')}<span><strong>${esc(copy(choice.label || choice.id))}</strong>${choice.hint ? `<small>${esc(copy(choice.hint))}</small>` : ''}</span><span class="gxw-switch" aria-hidden="true"></span></button>`).join('')}</div>
-      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-apply>${esc(L('gx_wfs_see_send', 'Save and send invites'))}</button></div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-apply>${esc(L('gx_wfs_see_send', 'Save and send invites'))}</button></div>`}
     </div>`;
+    pageCommit = (button) => apply(button);
+    pageNav = () => ({ next: { key: 'gx_wfs_see_send', text: 'Save and send invites' } });
     el.querySelectorAll('[data-gxw-see]').forEach((button) => button.addEventListener('click', () => {
       const id = button.dataset.gxwSee; seen = { ...seen, [id]: !(seen[id] === true) };
       button.setAttribute('aria-checked', String(seen[id])); report();
     }));
-    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
-    el.querySelector('[data-gxw-apply]').addEventListener('click', (event) => apply(event.currentTarget));
+    el.querySelector('[data-gxw-back]')?.addEventListener('click', goBack);
+    el.querySelector('[data-gxw-apply]')?.addEventListener('click', (event) => apply(event.currentTarget));
   }
 
   /**
@@ -1201,15 +1268,16 @@ export function mount(el, ctx){
     const response = await window.PlatformAPI.publication.invoke(orgId, 'operations.workforce.setup.apply', target, applyInput(list, { pay: payable(), apps: invite === 'yes' && seen ? appsFor(crewChoices(), seen) : null }), { idempotencyKey: `operations.workforce.setup:${orgId}:${crypto.randomUUID()}` });
     return object(response?.value ?? response?.result ?? response);
   }
+  /** Saves everything; true when it was saved. Lifted, the step's Continue waits for it and the run goes to done. */
   async function apply(button){
-    if (busy) return; busy = true; button.disabled = true;
+    if (busy) return false; busy = true; if (button) button.disabled = true;
     try {
       const list = shown();
       await addNewPeople(list);
       const asked = invite === 'yes' ? invitees().map((person) => person.id) : [];
       report();
       result = await save(list);
-      if (!alive) return;
+      if (!alive) return true;
       // What was just written is no longer new: a Back and a second Save change them rather than add them again.
       for (const entry of array(result.assignees)) {
         const row = shown().find((item) => item.kind === entry.kind && clean(item.name).toLowerCase() === clean(entry.name).toLowerCase());
@@ -1228,9 +1296,11 @@ export function mount(el, ctx){
       // The Operations tab and People under the sheet read their workforce again.
       const windows = new Set([window]); try { if (window.top.location.origin === location.origin) windows.add(window.top); } catch (_) {}
       windows.forEach((win) => win.dispatchEvent(new win.CustomEvent('fm:workforce:changed', { detail: { source: 'operations.workforce.setup' } })));
+      if (lifted) { report(); return true; }
       go(pages.indexOf('done'));
-    } catch (error) { fail(error); }
-    finally { busy = false; if (button.isConnected) button.disabled = false; }
+      return true;
+    } catch (error) { fail(error); return false; }
+    finally { busy = false; if (button?.isConnected) button.disabled = false; }
   }
 
   // ── Your crews and subcontractors are set up ───────────────────────────
@@ -1258,11 +1328,11 @@ export function mount(el, ctx){
       <div class="gxw-done" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i><p>${esc(payable() ? L('gx_wfs_done_body', 'Work orders use their pay, and you can change any of it in Operations settings or People.') : L('gx_wfs_done_body_people', 'You can assign them to work now, and change any of it in People.'))}${invited?.sent ? ` ${esc(invited.sent === 1 ? L('gx_wfs_done_invited_one', 'We emailed 1 invite to the app.') : L('gx_wfs_done_invited', 'We emailed {n} invites to the app.', { n: invited.sent }))}` : ''}</p></div>
       ${invited?.failed?.length ? `<p class="gxw-error" role="alert">${esc(L('gx_wfs_done_invite_failed', 'These invites didn’t go out: {names}. Send them from People.', { names: invited.failed.join(', ') }))}</p>` : ''}
       <div class="gxw-tiles" style="--cols:${tileColumns(list.length)}">${list.map((row) => doneTile(row, list)).join('')}</div>
-      <div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>
+      ${lifted ? errorLine : `<div class="gxw-actions">${errorLine}${backButton()}<span class="gxw-spacer"></span><button type="button" class="gxw-btn primary" data-gxw-finish>${esc(L('gx_ui_done', 'Done'))}</button></div>`}
     </div>`;
     // Back from here changes what was just saved (GP-172): the cards are the saved ones now, so a second Save updates them.
-    el.querySelector('[data-gxw-back]').addEventListener('click', goBack);
-    el.querySelector('[data-gxw-finish]').addEventListener('click', async (event) => {
+    el.querySelector('[data-gxw-back]')?.addEventListener('click', goBack);
+    el.querySelector('[data-gxw-finish]')?.addEventListener('click', async (event) => {
       const button = event.currentTarget;
       if (busy) return; busy = true; button.disabled = true;
       try { await ctx.complete?.(); } catch (error) { fail(error); } finally { busy = false; if (button.isConnected) button.disabled = false; }
@@ -1281,6 +1351,7 @@ export function mount(el, ctx){
   function draw(){
     if (!alive) return;
     whoStep?.destroy?.(); whoStep = null;
+    pageCommit = null; pageSkip = null; pageNav = null;
     const name = pages[page];
     // The cards need room: their pages take the large sheet (about the project window's size), the others its usual size.
     ctx.setWide?.(name === 'work' || name === 'pay' || (name === 'done' && tileColumns(shown().length) > 3));
@@ -1299,9 +1370,30 @@ export function mount(el, ctx){
   };
   el.addEventListener('click', outside);
 
+  /** Where a reload or a live redraw left this page (ctx.place), when it is this page's. */
+  function restorePlace(){
+    const was = object(ctx.place?.restored);
+    if (lifted ? was.page !== lifted : !pages.includes(was.page)) return;
+    workforce = clean(was.workforce); rows = array(was.rows); counts = object(was.counts); result = was.result ?? null;
+    newPeople = array(was.newPeople); extraServices = array(was.extraServices); typedTags = object(was.typedTags);
+    invite = clean(was.invite); seen = was.seen ?? null; invited = was.invited ?? null;
+    kindsOpen.clear(); for (const id of array(was.kindsOpen)) kindsOpen.add(id);
+    page = pages.indexOf(was.page);
+  }
+  // Lifted, a step after the first carries on from what the steps before it chose: drawn at once, nothing read again.
+  const carried = run ? drafts.get(run) : null;
+  if (carried) {
+    ({ status, profile, catalog, workforce, savedWorkforce, rows, counts, result, newPeople, extraServices, typedTags, invite, seen, invited } = carried);
+    for (const id of array(carried.kindsOpen)) kindsOpen.add(id);
+    page = pages.indexOf(lifted); entry = page;
+    restorePlace();
+    report(); draw();
+  } else {
   el.innerHTML = '<div class="gxw"><div class="gxw-busy"><span class="gxs-spin" aria-hidden="true"></span></div></div>';
   // Read when the step shows, not when the setup opened: the setup steps before it may have just answered the profile.
-  Promise.all([ctx.read('workforce-setup', 'status'), (async () => ctx.read('company-profile', 'catalog'))().catch(() => null)]).then(([value, read]) => {
+  const early = run ? prefetched.get(run) : null;
+  if (run) prefetched.delete(run);
+  Promise.all([early ? Promise.resolve(early) : ctx.read('workforce-setup', 'status'), (async () => ctx.read('company-profile', 'catalog'))().catch(() => null)]).then(([value, read]) => {
     if (!alive) return;
     status = object(value); profile = object(status.profile); catalog = read ? object(read) : null;
     workforce = savedWorkforce = clean(profile.workforce);
@@ -1324,25 +1416,27 @@ export function mount(el, ctx){
     // Who does the work was answered (the setup step before this one, or another setup): start after it; Back still
     // reaches it to change the answer.
     if (workforce) page = pages.indexOf(workforce === 'just_me' ? 'work' : 'count');
+    // Lifted, this step draws its own page whatever was answered: the run decided it applies.
+    if (lifted) page = pages.indexOf(lifted);
     entry = page;
     // Redrawn after a live edit (guided-setup.js ctx.place): the page it was on and everything entered so far.
-    const was = object(ctx.place?.restored);
-    if (pages.includes(was.page)) {
-      workforce = clean(was.workforce); rows = array(was.rows); counts = object(was.counts); result = was.result ?? null;
-      newPeople = array(was.newPeople); extraServices = array(was.extraServices); typedTags = object(was.typedTags);
-      invite = clean(was.invite); seen = was.seen ?? null; invited = was.invited ?? null;
-      kindsOpen.clear(); for (const id of array(was.kindsOpen)) kindsOpen.add(id);
-      page = pages.indexOf(was.page);
-    }
+    restorePlace();
     report(); draw(); ctx.syncBack?.();
-  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxw">${errorLine}</div>`; fail(error); } });
+  // Lifted, a page whose data did not load cannot go on: the footer's primary is off and says why.
+  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxw">${errorLine}</div>`; fail(error); loadFailed = clean(error?.message) || L('gx_wfs_error', 'That didn’t work. Try again.'); ctx.change?.({}); } });
+  }
   return {
-    valid: () => true,
+    valid: () => !(lifted && loadFailed),
+    hint: () => lifted ? loadFailed : '',
+    // Lifted: the footer's Continue, Skip and labels are this page's.
+    commit: () => lifted && pageCommit ? pageCommit(null) : true,
+    skip: () => lifted && pageSkip ? pageSkip(null) : true,
+    nav: () => lifted && pageNav ? pageNav() : null,
     // Escape closes an open dropdown first.
     escape: () => { if (busy) return true; if (menu && pages[page] === 'work') { menu = null; drawWork(''); return true; } return false; },
     // The phone's back walks these pages first, from the last one too: Back there changes what was saved (GP-172).
-    backDepth: () => pages.slice(ctx.canBack?.() ? entry : 0, page).filter((name) => !skip(name)).length,
-    back(){ if (page === 0 || leavesBack()) return false; go(page - 1); return true; },
+    backDepth: () => lifted ? 0 : pages.slice(ctx.canBack?.() ? entry : 0, page).filter((name) => !skip(name)).length,
+    back(){ if (lifted || page === 0 || leavesBack()) return false; go(page - 1); return true; },
     destroy(){ alive = false; tour?.abort(); deckSize?.disconnect(); whoStep?.destroy?.(); el.removeEventListener('click', outside); ctx.setWide?.(false); }
   };
 }

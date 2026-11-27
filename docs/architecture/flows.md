@@ -633,6 +633,20 @@ assistant. Nothing a person sees changes except the lifted pages below.
   place, welcome, the price-book finish, the agent's scripted lines and uploads, `runGuide`, embedded containers). It
   loads `flow-player.js` beside itself where a page has not (the portal loads it first).
 
+**Steps that do not apply, and a step's own Skip** (player features, any setup step's code may use them):
+- *A step that does not apply* is passed in the direction of travel: never drawn, never recorded (no `step_view`). The
+  `module` block asks the step's code before showing it: an ES module may export `applies(widgetId, ctx, direction)`
+  (or a registered widget `applies(ctx, direction)`), with `ctx` `{ step, options, selections, read, orgId, where, L }`
+  and `direction` 1 going on, -1 going back; anything that says nothing applies. Going on, the run passes to the step
+  after it (`next`); going back, to the step before it along the way taken. The first step that applies is where the
+  setup opens; Back still reaches the steps before it that apply going back. Nothing left to show finishes
+  (`satisfied`). A step's code that plays several steps keeps what was chosen by the run (its `selections` object), so
+  it can answer at once.
+- *A step's own Skip*: a module handle's `nav()` may return `skip: <copy>`; the footer then shows that Skip, and
+  pressing it runs the handle's `skip()` (its answer instead of Continue's; `false` or a throw stays with the reason)
+  and moves on as Continue does, recording `step_skip`. `nav().next` names the primary, `nav().back: false` hides Back,
+  `commit()` is what Continue does first.
+
 **Lifted pages** (the one visible change: each page's own Back/Continue row is now the sheet's footer, right aligned
 with the Back ghost button and the primary; before, the module drew a split row inside the page):
 
@@ -641,10 +655,12 @@ with the Back ghost button and the primary; before, the module drew a split row 
 | `sales.team.setup` | `salespeople` (`sales-team-people`, primary "Save salespeople"), `salespeople_done` (`sales-team-done`, primary Done) | `tests/fixtures/sales-team-setup-library.json` |
 | `team.setup` | `members` (`team-people`, primary Save), `members_done` (`team-done`) | same file |
 | `equipment.setup` | `equipment` (`equipment-locations`), `equipment_kinds`, `equipment_units` (primary "Set up my equipment", applies), `equipment_done` (no Back) | `tests/fixtures/equipment-setup-library.json` |
+| `operations.workforce.setup` | `workforce` (`workforce-who`: passed going on once answered, reached going back), `workforce_count` (passed for "just me"), `workforce_work`, `workforce_pay` (passed without Operations), `workforce_invite` (primary "Yes, invite them", Skip "Not now"; passed when nobody can be invited), `workforce_see` (primary "Save and send invites"; passed unless Yes), `workforce_done`. The last page that applies before done saves (its primary says Save). | `tests/fixtures/workforce-setup-library.json` |
 
-The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`) still draw every page themselves, so the
-entries on dev play as before until the new ones are written. Not lifted yet: `appointments-setup`, `comms-setup`,
-`workforce-setup`, `operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
+The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`, `workforce-setup`) still draw every page themselves, so the
+entries on dev play as before until the new ones are written. Not lifted yet: `appointments-setup` (one step per chosen kind),
+`comms-setup` (its carrier registration is the inline wizard, whose own navigation is a design call first),
+`operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
 `documents.setup`'s first-proposal page (FM-614).
 
 **Not yet:** setups do not start a server flow run (`/v1/flows` runs with `subject.experience_id`, and

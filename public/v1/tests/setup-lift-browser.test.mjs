@@ -214,3 +214,94 @@ test('a lifted page that could not load keeps its footer primary off, with the r
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// The workforce setup (workforce-setup.js) lifted: who, count, work, pay, invite, see and done are steps. "Who does the
+// work" answered is passed going on and reached going back; the invite page's "Not now" is the footer's Skip, which
+// saves and passes "what they see"; Back from done changes what was saved; Yes, then what they see, saves and invites.
+const workforceLibrary = JSON.parse(await readFile(new URL('./fixtures/workforce-setup-library.json', import.meta.url), 'utf8'));
+const workforceEntry = workforceLibrary.guided_experience.find((experience) => experience.id === 'operations.workforce.setup');
+const workforceResolved = { ...workforceEntry, triggers: [], replayable: true, variant: { id: 'default', bucket: 0.1, unit: 'organization:o' },
+  steps: workforceEntry.steps.map((step) => ({ ...step, next: null })), completion: { action: null, screen: 'none', say: [], then: [] }, progress: null };
+const WORKFORCE_STUBS = `window.PlatformAPI={publication:{
+      read:async(org,source)=>{const copy=(id,text)=>({id,label:{key:'gx_workforce_'+id,text},hint:{key:'gx_workforce_'+id+'_hint',text}});
+        const workforces=[copy('just_me','Just me'),copy('crews','Our own crews'),copy('subcontractors','Subcontractors'),copy('crews_and_subs','Crews and subcontractors')];
+        const people=[{id:'me',name:'Mia Owner',email:'mia@example.com',status:'active'},{id:'ben',name:'Ben Hart',email:'ben@example.com',status:'invited'}];
+        const profile={workforce:'crews',services:[{id:'roof_replacement',label:'Roof replacement'}],work_kinds:['roofing']};
+        const value=source.provider==='workforce-setup'?{profile,workforces,assignees:[],people,can:{add_people:true,invite:true}}:source.export==='catalog'?{workforces,services:[{id:'roof_replacement',label:{key:'gx_s',text:'Roof replacement'}}]}:{workforce:'crews',answered:{workforce:true}};
+        return {status:'ready',value};},
+      invoke:async(org,action,target,input)=>{window.calls.push({action,input:structuredClone(input)});
+        if(action==='operations.workforce.setup.apply')return {value:{assignees:input.labor.assignees.map((row,at)=>({kind:row.kind,name:row.name,ref:row.ref||{type:row.kind,id:'saved_'+at}}))}};
+        if(action==='workforce.users.invite')return {value:{sent:input.user_ids.length,invites:input.user_ids.map(user_id=>({user_id,ok:true}))}};
+        return {value:{}};}},
+      _unused:{`;
+const WORKFORCE_PAGE = PAGE.replace("FirstMateGuides.play('sales.team.setup'", "FirstMateGuides.play('operations.workforce.setup'")
+  .replace("window.__APP={userOrgId:'o',", "window.__APP={userOrgId:'o',userId:'me',userName:'Mia Owner',")
+  .replace('window.PlatformAPI={publication:{', WORKFORCE_STUBS);
+
+async function workforcePage(browser, viewport){
+  const page = await browser.newPage({ viewport }), errors = [], events = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('https://fm.test/**', async (route) => {
+    const url = new URL(route.request().url());
+    const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+    if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+    if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: WORKFORCE_PAGE });
+    if (url.pathname.endsWith('/experiences')) return json({ experiences: [workforceResolved], reveals: [], faqs: null });
+    if (url.pathname.endsWith('/events')) { events.push(JSON.parse(route.request().postData() || '{}')); return json({ recorded: true }); }
+    if (url.pathname.endsWith('/complete')) { events.push({ type: 'complete' }); return json({ result: {}, progress: { status: 'completed' } }); }
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.goto('https://fm.test/portal/');
+  const on = async (name) => { await page.waitForSelector(`.gxs-step:not(.gxs-above):not(.gxs-below) [data-gxw-page=${name}]`); await page.waitForFunction(() => document.querySelectorAll('.gxs-step').length === 1); };
+  return { page, errors, events, on };
+}
+
+test('the workforce setup: pages are steps, a page with nothing to ask is passed, Not now is the footer Skip', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors, events, on } = await workforcePage(browser, { width: 1280, height: 800 });
+    // Answered: the setup opens on how many; the question is passed, never viewed.
+    await on('count');
+    assert.equal(await page.locator('.gxs-step .gxw-actions').count(), 0, 'no button row of its own');
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Continue', disabled: false });
+    assert.deepEqual(events.filter((event) => event.type === 'step_view').map((event) => event.step_id), ['workforce_count']);
+    // Back reaches the question, to change the answer.
+    await page.click('[data-gxs=back]');
+    await on('who');
+    assert.deepEqual(await footer(page), { hidden: false, back: false, skip: false, next: 'Continue', disabled: false });
+    await page.click('[data-gxs=next]');
+    await on('count');
+    await page.click('[data-gxs=next]');
+    await on('work');
+    await page.locator('.gxw-card').first().locator('[data-gxw-pick]').click();
+    await page.locator('.gxw-card').first().locator('[data-gxw-member="ben"]').click();
+    await page.click('[data-gxs=next]');
+    await on('pay');
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Continue', disabled: false });
+    await page.click('[data-gxs=next]');
+    await on('invite');
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: true, next: 'Yes, invite them', disabled: false });
+    assert.equal((await page.textContent('.gxs-foot [data-gxs=skip]')).trim(), 'Not now');
+    // Not now: saved, nobody invited, what they see is passed, the summary shows.
+    await page.click('[data-gxs=skip]');
+    await on('done');
+    assert.deepEqual((await page.evaluate(() => window.calls)).map((call) => call.action), ['operations.workforce.setup.apply']);
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Done', disabled: false });
+    // Back from done changes what was saved: the invite again (what they see is passed going back too).
+    await page.click('[data-gxs=back]');
+    await on('invite');
+    await page.click('[data-gxs=next]');
+    await on('see');
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Save and send invites', disabled: false });
+    await page.click('[data-gxs=next]');
+    await on('done');
+    assert.deepEqual((await page.evaluate(() => window.calls)).map((call) => call.action), ['operations.workforce.setup.apply', 'operations.workforce.setup.apply', 'workforce.users.invite']);
+    assert.match(await page.textContent('.gxw-done'), /1 invite/);
+    await page.click('[data-gxs=next]');
+    await page.waitForFunction(() => window.outcome);
+    assert.equal((await page.evaluate(() => window.outcome)).status, 'completed');
+    const viewed = events.filter((event) => event.type === 'step_view').map((event) => event.step_id);
+    assert.equal(viewed.filter((id) => id === 'workforce_see').length, 1, 'what they see is viewed once, after Yes');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
