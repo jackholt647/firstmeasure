@@ -288,7 +288,7 @@ test('Both editors: registry palette, generated forms, widget/check/each, style 
     await page.locator('.fme-card[data-step="greet"]').click();
     const greet = page.locator('.fme-card[data-step="greet"][aria-current="true"]');
     await greet.locator('[data-palette] [data-family="check"] [data-add-block="check"]').waitFor();
-    assert.deepEqual(await greet.locator('[data-palette] .fmk-family').evaluateAll((nodes) => nodes.map((node) => node.dataset.family)), ['core', 'records', 'actions', 'widget', 'check', 'later'], 'the palette is the registry, by family');
+    assert.deepEqual(await greet.locator('[data-palette] .fmk-family').evaluateAll((nodes) => nodes.map((node) => node.dataset.family)), ['core', 'records', 'actions', 'widget', 'check', 'module', 'later'], 'the palette is the registry, by family');
     assert.equal(await greet.locator('[data-add-block="say"]').innerText(), 'Say', 'a call script still says Say');
     // A widget: picked from the catalog, its own settings from its config schema; it needs 320px, so the (narrowed)
     // call-script style warns beside it, and the Style button counts it.
@@ -337,7 +337,7 @@ test('Both editors: registry palette, generated forms, widget/check/each, style 
     assert.deepEqual(saved.style, { id: 'panel', params: { header: 'none' } });
     const blocks = saved.steps.find((step) => step.id === 'greet').blocks;
     assert.deepEqual(blocks.find((block) => block.kind === 'widget'), { id: 'widget_1', kind: 'widget', label: '', widget: 'work.completion', version: '1', config: { method: 'select_all' }, required: false });
-    assert.deepEqual(blocks.find((block) => block.kind === 'check'), { id: 'check_1', kind: 'check', label: '', read: 'project-closeout.checks', args: {}, check: 'photos', each: { read: 'work-orders.open', args: {}, row_key: 'id' } });
+    assert.deepEqual(blocks.find((block) => block.kind === 'check'), { id: 'check_1', kind: 'check', label: '', read: 'project-closeout.checks', args: {}, check: 'photos', display: 'card', each: { read: 'work-orders.open', args: {}, row_key: 'id' } });
     await page.evaluate(() => window.__map.destroy());
 
     // A public flow is offered no data or action blocks.
@@ -363,7 +363,7 @@ test('Both editors: registry palette, generated forms, widget/check/each, style 
     assert.equal(await page.locator('.fse-box input[data-path="b.check"]').inputValue(), 'photos', 'a check is set in the box, from its registry fields');
     await page.locator('.fse-box input[data-path="b.check"]').fill('warranty');
     await page.locator('.fse-card[data-dist="0"] [data-add="more"]').click();
-    assert.deepEqual(await page.locator('.fse-box [data-palette] [data-add-kind]').evaluateAll((nodes) => nodes.map((node) => node.dataset.addKind)), ['group', 'contact', 'project', 'widget', 'check', 'mystery'], '+ More: every other kind the registry holds');
+    assert.deepEqual(await page.locator('.fse-box [data-palette] [data-add-kind]').evaluateAll((nodes) => nodes.map((node) => node.dataset.addKind)), ['group', 'contact', 'project', 'widget', 'check', 'module', 'mystery'], '+ More: every other kind the registry holds');
     await page.locator('.fse-box [data-add-kind="widget"]').click();
     await page.locator('.fse-box select[data-widget-pick] option[value="project.photos.review"]').waitFor({ state: 'attached' });
     await page.locator('.fse-box select[data-widget-pick]').selectOption('project.photos.review');
