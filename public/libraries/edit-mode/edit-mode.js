@@ -356,7 +356,11 @@ function setHidden(entry, id, hidden) {
   return setItem(target, id, 'hidden', orgHid || draftHid ? undefined : false);
 }
 
-/** Reorders by priority: the midpoint between the new neighbours, renumbering the group when there is no room. */
+/**
+ * Reorders by priority within a group: the midpoint between the new neighbours, renumbering the group when there is no
+ * room. `toIndex` counts the slot's other items in order; the button joins the group of the item it lands before (or,
+ * at the end, after), since groups are drawn in the style's order and priority only orders inside one.
+ */
 function moveItem(entry, id, toIndex) {
   const info = slotInfo(entry);
   const items = (info.items || []).filter((item) => item.group !== 'settings');
@@ -364,25 +368,28 @@ function moveItem(entry, id, toIndex) {
   if (!moving) return;
   const rest = items.filter((item) => item.id !== id);
   const index = Math.max(0, Math.min(rest.length, toIndex));
-  const prev = rest[index - 1], next = rest[index];
+  const anchor = rest[index] || rest[index - 1] || moving;
+  const group = anchor.group || moving.group;
+  const inGroup = rest.filter((item) => item.group === group);
+  const at = rest[index]?.group === group ? inGroup.indexOf(rest[index]) : inGroup.length;
   const pri = (item, i) => Number.isFinite(item?.priority) ? item.priority : (i + 1) * 100;
-  const group = (prev || next)?.group;
-  const list = [];
+  const prev = inGroup[at - 1], next = inGroup[at];
+  const p = prev ? pri(prev, at - 1) : null, n = next ? pri(next, at) : null;
   let priority = null;
-  const p = prev ? pri(prev, index - 1) : null, n = next ? pri(next, index) : null;
   if (p === null && n === null) priority = 500;
   else if (p === null) priority = n >= 2 ? Math.floor(n / 2) : null;
   else if (n === null) priority = p <= 898 ? Math.min(999, p + 100) : (p < 999 ? p + 1 : null);
   else if (n - p >= 2) priority = Math.floor((p + n) / 2);
+  const list = [];
   if (priority === null) {
-    const order = [...rest.slice(0, index), moving, ...rest.slice(index)];
+    const order = [...inGroup.slice(0, at), moving, ...inGroup.slice(at)];
     order.forEach((item, i) => list.push([entry.target, itemPath(entry.target, item.id, 'priority'), Math.min(999, (i + 1) * Math.floor(900 / (order.length + 1)))]));
   } else list.push([entry.target, itemPath(entry.target, id, 'priority'), priority]);
   if (group && moving.group !== group) list.push([entry.target, itemPath(entry.target, id, 'group'), group]);
   changeMany(list);
-  announce(F('em_moved', '{label} moved to position {pos} of {count}', { label: labelOf(moving.label, id), pos: index + 1, count: items.length }));
+  const position = rest.indexOf(rest[index]) >= 0 ? index + 1 : rest.length + 1;
+  announce(F('em_moved', '{label} moved to position {pos} of {count}', { label: labelOf(moving.label, id), pos: position, count: items.length }));
 }
-
 function addItem(entry, copyOf = null) {
   const id = 'org:' + rid('b').slice(2); // the slot library keeps an organization's buttons as org:<id>
   const info = slotInfo(entry);
@@ -672,10 +679,15 @@ function layoutBars(list) {
     }
     bar._entry = entry;
     const top = r.top - 34 >= 0 ? r.top - 34 : (r.bottom + 34 <= window.innerHeight ? r.bottom + 2 : Math.max(0, r.top));
-    bar.style.left = `${Math.max(0, r.left)}px`; bar.style.top = `${top}px`; bar.style.width = `${Math.max(narrow ? 0 : 280, Math.min(r.width, window.innerWidth - Math.max(0, r.left)))}px`;
+    // At least as wide as the surface, wider when its controls need it, never past the window's right edge.
+    const left = Math.max(0, r.left);
+    bar.style.top = `${top}px`; bar.style.width = 'auto'; bar.style.maxWidth = `${window.innerWidth - 8}px`;
+    bar.style.minWidth = narrow ? '' : `${Math.min(r.width, window.innerWidth - left - 4)}px`;
+    bar.style.left = `${Math.max(4, Math.min(left, window.innerWidth - bar.offsetWidth - 4))}px`;
     bar.classList.toggle('fm-em-narrow', narrow);
   }
   for (const bar of [...S.bars.children]) if (!seen.has(bar.getAttribute('data-em-flow'))) bar.remove();
+  S.layer.classList.toggle('fm-em-flowsheet-open', !!S.openSheet && seen.has(S.openSheet));
 }
 
 function paramControl(param, value, disabled) {
@@ -1017,7 +1029,10 @@ function beginPress(event, entry, el, fromHandle) {
   const touch = event.pointerType === 'touch';
   S.drag = { entry, id, el, start, lifted: false, index: -1, dropTargets: [], toTarget: '', vertical: info.layout === 'menu', touch };
   const doc = fromHandle ? document : el.ownerDocument;
+  const win = doc.defaultView || window;
   const offset = fromHandle ? { x: 0, y: 0 } : entry.offset;
+  // The pointer stays with the button until it is let go, whatever the page draws over it meanwhile.
+  try { if (!fromHandle && event.pointerId !== undefined) el.setPointerCapture(event.pointerId); } catch (_) {}
   let timer = 0;
   if (touch) timer = setTimeout(() => { if (S?.drag && !S.drag.lifted) { lift(); try { navigator.vibrate?.(10); window.PhoneFeatures?.haptic?.('light'); } catch (_) {} } }, LONG_PRESS_MS);
   const move = (e) => {
@@ -1034,10 +1049,10 @@ function beginPress(event, entry, el, fromHandle) {
   const up = () => { clearTimeout(timer); cleanup(); if (S?.drag?.lifted) { S.suppressClick = true; drop(); } else if (S) S.drag = null; };
   const key = (e) => { if (e.key === 'Escape' && S?.drag) { e.preventDefault(); e.stopPropagation(); cancel(); } };
   function cancel() { clearTimeout(timer); cleanup(); if (S?.drag?.lifted) announce(T('em_drag_cancelled', 'Move cancelled')); if (S) { S.drag = null; S.dragEl.hidden = true; scheduleLayout(); } }
-  function cleanup() { doc.removeEventListener('pointermove', move, true); doc.removeEventListener('pointerup', up, true); doc.removeEventListener('pointercancel', cancel, true); document.removeEventListener('keydown', key, true); }
-  doc.addEventListener('pointermove', move, true);
-  doc.addEventListener('pointerup', up, true);
-  doc.addEventListener('pointercancel', cancel, true);
+  function cleanup() { win.removeEventListener('pointermove', move, true); win.removeEventListener('pointerup', up, true); win.removeEventListener('pointercancel', cancel, true); document.removeEventListener('keydown', key, true); try { el.releasePointerCapture?.(event.pointerId); } catch (_) {} }
+  win.addEventListener('pointermove', move, true);
+  win.addEventListener('pointerup', up, true);
+  win.addEventListener('pointercancel', cancel, true);
   document.addEventListener('keydown', key, true);
 }
 function lift() {
