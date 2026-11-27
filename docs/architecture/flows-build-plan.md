@@ -74,11 +74,13 @@ release note).
 
 **Create:** `v1/flows/blocks/check.ts` + `libraries/flows/blocks/check.js`;
 `v1/flows/blocks/widget.ts` + `libraries/flows/blocks/widget.js` (mounts `FirstMateWidgets`,
-authorizes against the widget's source export, `each` over a published read); `action` `undo` for
-`labor.list.finalize` = person-chosen `labor.list.reopen` only; `libraries/flows/styles/closeout-rail.js`;
-config library `flow_template` `closeout` and `flow_style` `closeout_rail`;
-`libraries/apps/materials/closeout.js` keeps its exports and host object and plays the flow when
-`platform.flows_closeout` is on.
+authorizes against the widget's source export, `each` over a published read); no `undo` on the
+closeout actions (reopening stays `labor.list.reopen`/`project-closeout.reopen` with a reason); `libraries/flows/styles/rail.js`;
+config library `flow_template` `project_closeout` and `flow_style` `rail` (preset `closeout`; built
+2026-11-27, see flows.md "Closeout is a flow");
+`libraries/apps/materials/closeout.js` keeps its exports and host object and adds `openCloseoutFlow(host)`; the
+Operations header's Closeout slot item plays the flow when its action is `flow:project_closeout` (switched in
+config, not a feature flag).
 
 **Guards:** `tests/labor-completion.test.ts`, `tests/closeout-completion-browser.test.mjs`,
 `tests/labor-work-order-documents.test.ts`, `tests/project-tab-labor-scheduling-off-browser.test.mjs`

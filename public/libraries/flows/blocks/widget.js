@@ -2,11 +2,37 @@
  * Renderer for `widget` (server: v1/flows/blocks/widget.ts): a platform catalog widget (`work.completion`,
  * `project.photos.review`, ...) mounted with `FirstMateWidgets.mount` on the run's project, exactly as widgets are
  * mounted anywhere else (the widget runtime authorizes its sources as the person). What the person selects in it is
- * the block's answer. Without the widget runtime, or without a project, it says so instead.
+ * the block's answer. The widget runtime, the catalog entry and the completion widgets load on demand, as the closeout
+ * dialog loads them. Repeated by `each`, each row's instance is mounted with that row's settings and answers on its own.
  */
 (function(){
   const F = window.FirstMateFlows;
   if (!F?.registerBlock) return;
+  const here = (() => { try { return new URL('./', document.currentScript?.src || `${location.origin}/libraries/flows/blocks/`); } catch { return new URL('/libraries/flows/blocks/', location.href); } })();
+  const VERSION = '20261019-partial-payouts';
+  /** Widgets whose renderers live in their own file (not in the runtime). */
+  const RENDERERS = { 'work.completion': 'completion-widgets.js', 'project.photos.review': 'completion-widgets.js' };
+  const loaded = new Map();
+  const loadScript = (url) => {
+    if (!loaded.has(url)) loaded.set(url, new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = url; tag.onload = resolve; tag.onerror = () => { loaded.delete(url); reject(Error('A widget could not load.')); }; document.head.append(tag); }));
+    return loaded.get(url);
+  };
+  const url = (file) => new URL(`../../platform-widgets/${file}?v=${VERSION}`, here).href;
+  let catalog = null;
+  /** The runtime, the widget's definition (from a fresh catalog when the page cached an older one) and its renderer. */
+  async function ensureWidget(id, version){
+    if (!window.FirstMateWidgets) await loadScript(url('runtime.js'));
+    const W = window.FirstMateWidgets;
+    await W.ready;
+    if (!(await W.describe(id, version))) {
+      catalog ||= fetch(url('catalog.json'), { credentials: 'same-origin' }).then((response) => response.json()).catch(() => []);
+      const def = (await catalog).find((row) => row.id === id && String(row.version) === String(version));
+      if (def && !(await W.describe(def.id, def.version))) W.register(def);
+    }
+    if (RENDERERS[id] && !window.FirstMateCompletionWidgets) await loadScript(url(RENDERERS[id]));
+    return W;
+  }
+
   F.registerBlock('widget', {
     css: `.fmf-widget{display:flex;flex-direction:column;gap:6px;min-width:0}
 .fmf-widget>.fmf-label{font-weight:800;font-size:13px;color:#344054}
@@ -16,23 +42,30 @@
       const { block, esc, L } = ctx;
       const ref = block.widget_ref || { id: block.widget, version: block.version || '1', config: block.config || {} };
       const project = ctx.context?.project?.id || '';
-      el.innerHTML = `<div class="fmf-widget" data-block="${esc(block.id)}" data-widget="${esc(ref.id)}">${block.label ? `<span class="fmf-label">${esc(block.label)}</span>` : ''}<div class="fmf-widget-host"></div></div>`;
+      el.innerHTML = `<div class="fmf-widget" data-block="${esc(block.id)}" data-widget="${esc(ref.id)}"${ctx.row !== undefined ? ` data-row="${esc(ctx.row)}"` : ''}>${block.label ? `<span class="fmf-label">${esc(block.label)}</span>` : ''}<div class="fmf-widget-host"></div></div>`;
       const host = el.querySelector('.fmf-widget-host');
-      let selection = ctx.value ?? undefined, handle = null;
+      // A widget draws itself fresh (it cannot be handed a selection back), so its answer starts empty on every draw.
+      let selection, handle = null, alive = true;
       const missing = (text) => { host.innerHTML = `<p class="fmf-widget-missing">${esc(text)}</p>`; };
       if (ctx.preview) missing(L('widget_preview', `${block.title || ref.id} shows here for the run's project.`));
       else if (!project) missing(L('widget_no_project', 'This needs the run\'s project.'));
-      else if (!window.FirstMateWidgets?.mount) missing(L('widget_unavailable', 'This widget is not available here.'));
       else {
-        try {
-          handle = window.FirstMateWidgets.mount(host, { ...ref, target: { scope: 'project', organizationId: ctx.orgId, projectId: project } },
-            { surface: 'project', onSelect: (value) => { selection = value ?? undefined; ctx.change(); } });
-        } catch { missing(L('widget_unavailable', 'This widget is not available here.')); }
+        const draw = (W) => {
+          if (!alive) return;
+          const target = { scope: 'project', organizationId: ctx.orgId, projectId: project };
+          handle = W.mount(host, { id: ref.id, version: ref.version || '1', target, config: ref.config || {} },
+            { surface: 'project', target, onSelect: (value) => { selection = value ?? undefined; ctx.change(); } });
+        };
+        const W = window.FirstMateWidgets;
+        // Mounted at once when everything it needs is on the page (or the host supplied its own runtime); else loaded first.
+        if (W?.mount && (typeof W.describe !== 'function' || !RENDERERS[ref.id] || window.FirstMateCompletionWidgets)) {
+          try { draw(W); } catch { missing(L('widget_unavailable', 'This widget is not available here.')); }
+        } else ensureWidget(ref.id, ref.version || '1').then(draw).catch(() => { if (alive) missing(L('widget_unavailable', 'This widget is not available here.')); });
       }
       return {
         valid: () => !block.required || selection !== undefined, hint: () => '', summary: () => '',
-        value: () => block.key ? selection : undefined,
-        destroy(){ try { handle?.destroy?.(); } catch {} }
+        value: () => block.key || ctx.row !== undefined ? selection : undefined,
+        destroy(){ alive = false; try { handle?.destroy?.(); } catch {} }
       };
     }
   });

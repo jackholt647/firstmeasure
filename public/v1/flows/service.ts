@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
-import { libraryEntries } from "../config-library/library.js";
+import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { automationCatalog } from "../work/catalog.js";
 import { describeBlockKinds } from "./blocks/index.js";
 import { flowDefinitionSchema, type FlowDefinition, type FlowSurface } from "./contracts.js";
@@ -12,7 +12,7 @@ import { previewStep as previewRunStep } from "./runs.js";
 import { flowStyles, SURFACE_DEFAULT_STYLE } from "./styles.js";
 import { archiveHead, listHeads, readHead, readVersion, writeVersion, type FlowVersion } from "./storage.js";
 
-export { abandonRun, advanceRun, backRun, canPlayFlows, flowAutomationsForEvent, forwardRun, pushRuns, readRunView, rollbackRun, runEvents, runsFor, runSummary, runView, startRun } from "./runs.js";
+export { abandonRun, advanceRun, backRun, canPlayFlows, flowAutomationsForEvent, forwardRun, jumpRun, pushRuns, readRunView, rollbackRun, runButtonAction, runEvents, runsFor, runSummary, runView, startRun } from "./runs.js";
 
 /**
  * Flows: definitions (docs/architecture/flows.md). Every save is a new version; a stored definition of any schema is
@@ -47,9 +47,23 @@ export async function listFlows(auth: PlatformAuthContext, options: { includeArc
   return heads.map((head, index) => summary(head, versions[index] || null));
 }
 
+/**
+ * A platform flow template that plays as it is until the organization copies it (decision 1: closeout is our
+ * `flow_template`; an organization gets its own copy the first time it edits it). Only entries that say `plays`.
+ */
+export function templateFlow(id: string) {
+  const entry = libraryEntry<JsonObject>(FLOW_TEMPLATE_KIND, id);
+  if (!entry || entry.data.plays !== true) return null;
+  const definition = parseFlow(entry.data.definition);
+  return { id, name: definition.name, kind: definition.kind, icon: definition.icon, color: definition.color, description: definition.description, latest_version: 0, published_version: 0, archived: false,
+    updated_at: "", entry: definition.entry as unknown as JsonObject, version: 0, status: "published", definition, stored_schema: 2, decoded_from: null, template_revision: entry.revision };
+}
+
 /** The flow as it plays (its published version) or, for an editor, its newest version. */
 export async function readFlow(org: string, id: string, options: { version?: number; latest?: boolean } = {}) {
   const head = await readHead(org, id);
+  // The organization's own copy wins; without one, a platform template that plays as it is.
+  if (!head && !options.version) { const template = templateFlow(id); if (template) return template; }
   if (!head) throw notFound("flow_not_found", "This flow does not exist.");
   const version = options.version || (options.latest ? head.latest_version : head.published_version);
   if (!version) throw notFound("flow_not_published", "This flow has not been published yet.");

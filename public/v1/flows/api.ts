@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError } from "../platform/errors.js";
-import { abandonRun, advanceRun, archiveFlow, backRun, canEditFlows, flowActions, flowLibrary, flowTemplates, forwardRun, listFlows, newMenuFlows, previewStep, pushRuns, readFlow, readRunView, rollbackRun, runEvents, runsFor, saveFlow, startRun } from "./service.js";
+import { abandonRun, advanceRun, archiveFlow, backRun, canEditFlows, flowActions, flowLibrary, flowTemplates, forwardRun, jumpRun, listFlows, newMenuFlows, previewStep, pushRuns, readFlow, readRunView, rollbackRun, runButtonAction, runEvents, runsFor, saveFlow, startRun } from "./service.js";
 
 /**
  * Flow routes (docs/architecture/flows.md). Every route needs a signed-in person of the organization; what they may do
@@ -76,7 +76,17 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const input = z.object({ answers: z.record(z.unknown()).default({}), revision: z.number().int().positive().optional() }).strict().parse(request.body ?? {});
     return { ok: true, ...(await advanceRun(await auth(request), param(request, "runId"), { step_id: param(request, "stepId"), ...input })) };
   });
+  // A button action on the current step (closeout's Finalize, Cancel the rest, Close out): runs it and stays.
+  app.post("/organizations/:orgId/runs/:runId/steps/:stepId/blocks/:blockId", async (request) => {
+    const input = z.object({ answers: z.record(z.unknown()).default({}), reason: z.string().max(1000).optional(), row: z.string().max(200).optional(), revision: z.number().int().positive().optional() }).strict().parse(request.body ?? {});
+    return { ok: true, ...(await runButtonAction(await auth(request), param(request, "runId"), { step_id: param(request, "stepId"), block_id: param(request, "blockId"), ...input })) };
+  });
   app.post("/organizations/:orgId/runs/:runId/back", async (request) => ({ ok: true, ...(await backRun(await auth(request), param(request, "runId"))) }));
+  // Free navigation (the rail's step list): straight to a step the run knows, never past a step that does something.
+  app.post("/organizations/:orgId/runs/:runId/jump", async (request) => {
+    const input = z.object({ step_id: z.string().min(1).max(80), revision: z.number().int().positive().optional() }).strict().parse(request.body ?? {});
+    return { ok: true, ...(await jumpRun(await auth(request), param(request, "runId"), input)) };
+  });
   app.post("/organizations/:orgId/runs/:runId/forward", async (request) => {
     const input = z.object({ revision: z.number().int().positive().optional() }).strict().parse(request.body ?? {});
     return { ok: true, ...(await forwardRun(await auth(request), param(request, "runId"), input)) };
