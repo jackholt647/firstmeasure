@@ -1,0 +1,29 @@
+{
+  "slot": "project.operations.header.end",
+  "items": [
+    { "id": "new_category", "kind": "button", "group": "actions", "priority": 100,
+      "label": { "key": "materials.slot_new_category", "fallback": "New category" }, "icon": "fa-plus",
+      "action": { "type": "handler", "id": "materials.new_category" } },
+    { "id": "icon_toggles", "kind": "control", "group": "actions", "priority": 200,
+      "label": { "key": "materials.slot_icon_toggles", "fallback": "Units and Regenerate" },
+      "control": "materials.icon_toggles" },
+    { "id": "reserve_equipment", "kind": "button", "group": "actions", "priority": 400,
+      "label": { "key": "materials.slot_reserve_equipment", "fallback": "Reserve Equipment" }, "icon": "fa-truck-pickup",
+      "action": { "type": "handler", "id": "materials.reserve_equipment" } },
+    { "id": "order_materials", "kind": "button", "group": "actions", "priority": 500,
+      "label": { "key": "materials.slot_order_materials", "fallback": "Order Materials" }, "icon": "fa-cart-shopping",
+      "action": { "type": "handler", "id": "materials.order_materials" } },
+    { "id": "schedule_job", "kind": "button", "group": "actions", "priority": 600,
+      "label": { "key": "materials.slot_schedule_job", "fallback": "Schedule this job" }, "icon": "fa-calendar-days",
+      "action": { "type": "handler", "id": "materials.schedule_job" } },
+    { "id": "closeout", "kind": "button", "group": "actions", "priority": 900,
+      "label": { "key": "materials.closeout_button", "fallback": "Closeout" },
+      "tooltip": { "key": "materials.closeout_tooltip", "fallback": "Close out this project: check change orders, signatures, payments, requirements, receipts and expenses, then finalize every work order to be paid" },
+      "icon": "fa-flag-checkered",
+      "when": { "match": "all", "rules": [ { "field": "project.labor_line_count", "operator": "greater_than", "value": 0 } ] },
+      "action": { "type": "handler", "id": "materials.closeout" } },
+    { "id": "settings", "kind": "button", "group": "settings", "priority": 1000,
+      "label": { "key": "materials.materials_settings_button_operations", "fallback": "Operations settings" }, "icon": "fa-gear",
+      "action": { "type": "handler", "id": "materials.settings" } }
+  ]
+}

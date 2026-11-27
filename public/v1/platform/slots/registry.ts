@@ -1,5 +1,5 @@
 import type { SlotDeclaration, SlotGroup, ItemKind } from "./contracts.js";
-import { SLOT_STYLES } from "./styles.js";
+import { SLOT_STYLES, slotLook } from "./styles.js";
 import { slotSource } from "./handlers.js";
 
 /**
@@ -7,7 +7,7 @@ import { slotSource } from "./handlers.js";
  * them. Its items are data in the config library (`slot_defaults/<id>`); a slot never draws without a declaration.
  * Keep this file additive: one entry per slot, in the order apps migrate.
  */
-export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
+export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<SlotDeclaration[]>[
   {
     // My Projects' header, right side: the Map / Stages / Tiles / List view switch and the separate Manage view
     // button with its panel. Migrated 2026-11-27 with today's markup kept exactly (`legacy`); the viewer's own compact
@@ -35,6 +35,99 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
       label_class: "btn-label",
       keep_hidden_options: true
     }
+  },
+  {
+    // The project window's Operations header, its actions row (point P25 of the shell inventory): Category, the units
+    // and Regenerate toggles (one control), the work order document's actions (a source), Reserve Equipment, Order
+    // Materials, Schedule, Closeout and the gear. Each built-in item's handler draws today's markup, so the header's own
+    // compact rules (fitWorkspaceHeader) stay (`overflow: "none"`). Closeout shows with work order lines; the closeout
+    // flow replaces its handler action once it exists (slots.md, "The closeout button").
+    id: "project.operations.header.end",
+    style: "section_toolbar",
+    side: "end",
+    app: "project.materials",
+    label: { key: "materials.slot_operations_header", fallback: "Operations actions" },
+    context: ["project"],
+    context_fields: {
+      "project.id": { type: "string", label: { key: "materials.slot_ctx_project", fallback: "The project" } },
+      "project.labor_line_count": { type: "number", label: { key: "materials.slot_ctx_labor_lines", fallback: "Work order lines" } }
+    },
+    sources: ["materials.work_order_actions"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "mt-workspace-actions" }
+  },
+  {
+    // The project window's Money header tools (P37): Take a payment, Upload receipts (with its hidden file input),
+    // Generate invoice, a separator, Reports, the phone "+" menu and the gear. The template's container queries keep
+    // giving way as before (labels at 1100 px, the "+" menu at 640 px), so `overflow: "none"`.
+    id: "project.money.header.end",
+    style: "app_header",
+    variant: "money",
+    side: "end",
+    app: "project.money",
+    label: { key: "money.slot_header_end", fallback: "Financials actions" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "money.slot_ctx_project", fallback: "The project" } } },
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "mn-tools" }
+  },
+  {
+    // The project window's Comms head row (P42), the whole row because its styles address its children directly: the
+    // icon, the channel tabs, the spacer, the Send menu, the search (the app's, adopted) and the gear.
+    id: "project.comms.header",
+    style: "app_header",
+    variant: "tab_header",
+    app: "project.comms",
+    label: { key: "comms.slot_header", fallback: "Comms header" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "comms.slot_ctx_project", fallback: "The project" } } },
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "fmco-head" }
+  },
+  {
+    // The project window's Customer Portal head tools (P43): the sync status and the Preview link (the app's, adopted).
+    id: "project.customer_portal.header.end",
+    style: "app_header",
+    variant: "tab_header",
+    side: "end",
+    app: "project.customer_portal",
+    label: { key: "customer-portal.slot_header_end", fallback: "Customer Portal actions" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "customer-portal.slot_ctx_project", fallback: "The project" } } },
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "cpo-head-tools" }
+  },
+  {
+    // The project window's Checklists head actions (P44): the gear (first today, so `pinned: first`), the department
+    // picker (the app's, adopted), New checklist and New from Audio.
+    id: "project.checklists.header.end",
+    style: "app_header",
+    variant: "tab_header",
+    side: "end",
+    app: "project.checklists",
+    label: { key: "checklists.slot_header_end", fallback: "Checklists actions" },
+    context: ["project"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "fmcl-head-actions" }
+  },
+  {
+    // My Contacts' list header tools (apps inventory contacts.list.header): the phone's count, Tiles / List, the
+    // contact type filter, Import, Manage view and New contact. The first of the Projects / Contacts / Feed family
+    // after My Projects.
+    id: "contacts.header.end",
+    style: "app_header",
+    side: "end",
+    app: "portal.contacts",
+    label: { key: "contacts.slot_header_end", fallback: "My Contacts views and actions" },
+    context: ["app"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "ct-tools" }
   }
 ]);
 
@@ -54,6 +147,10 @@ export function slotGroups(slot: SlotDeclaration): SlotGroup[] {
 export function slotAccepts(slot: SlotDeclaration): ItemKind[] {
   return slot.accepts || SLOT_STYLES[slot.style].accepts;
 }
+/** A locked style's built-in items are restyle-only (slots.md, "Locked styles"). */
+export function slotLocked(slot: SlotDeclaration) {
+  return !!SLOT_STYLES[slot.style].locked;
+}
 export function slotOverflow(slot: SlotDeclaration) {
   return slot.overflow || SLOT_STYLES[slot.style].overflow;
 }
@@ -66,7 +163,8 @@ export function declarationProblems(): string[] {
     if (seen.has(slot.id)) problems.push(`${slot.id}: declared twice.`);
     seen.add(slot.id);
     if (!/^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(slot.id)) problems.push(`${slot.id}: not a slot id.`);
-    if (!SLOT_STYLES[slot.style]) problems.push(`${slot.id}: unknown style ${slot.style}.`);
+    if (!SLOT_STYLES[slot.style]) { problems.push(`${slot.id}: unknown style ${slot.style}.`); continue; }
+    if (slot.variant && !SLOT_STYLES[slot.style].variants?.[slot.variant]) problems.push(`${slot.id}: ${slot.style} has no variant ${slot.variant}.`);
     for (const source of slot.sources || []) if (!slotSource(source)) problems.push(`${slot.id}: source ${source} is not declared in slots/handlers.ts.`);
     const groups = slotGroups(slot);
     const settings = groups.findIndex((entry) => entry.id === "settings");
@@ -85,6 +183,9 @@ export function declarationsForClient() {
     groups: slotGroups(slot),
     accepts: slotAccepts(slot),
     overflow: slotOverflow(slot),
-    fills_row: !!SLOT_STYLES[slot.style].fills_row
+    fills_row: !!SLOT_STYLES[slot.style].fills_row,
+    locked: !!SLOT_STYLES[slot.style].locked,
+    max_items: SLOT_STYLES[slot.style].max_items,
+    look: slotLook(slot.style, slot.variant)
   }));
 }

@@ -175,3 +175,73 @@ test('every declared handler, control and source is registered by the bundle tha
     assert.ok(source.includes(`'${entry.id}'`) || source.includes(`"${entry.id}"`), `${entry.bundle} registers ${entry.id}`);
   }
 });
+
+test('the new kinds draw and dispatch (filter chips with counts, select, date range, toggle, status, popover); sources join and redraw; presentation follows the slot width; the style look reaches the CSS', async () => {
+  const { browser, tab, errors } = await page();
+  try {
+    const fill = (bg, fg, border) => ({ bg, fg, border });
+    const kindsDeclaration = { ...declaration, id: 'demo.kinds.end', accepts: ['button', 'filter', 'select', 'date_range', 'toggle', 'status', 'popover', 'control'], sources: ['demo.extra'],
+      look: { height: 30, radius: 6, font_size: 11, font_weight: 800, padding_x: 9, border_width: 1, gap: 5, icon_size: 12, label: 'both', divider: false, badge: 'count', phone: 'scroll',
+        fills: { default: fill('#fff', '#333', '#ccc'), primary: fill('#d93025', '#fff', '#d93025'), quiet: fill('transparent', '#666', 'transparent'), danger: fill('#fff', '#b42318', '#fda29b'), active: fill('#fee', '#d93025', '#ccc'), done: fill('#ecfdf3', '#079455', '#abefc6') } } };
+    const value = { type: 'handler', id: 'demo.value' };
+    const items = [
+      { id: 'status', kind: 'filter', group: 'actions', priority: 100, label: 'Status', action: value, options: [{ id: 'open', label: 'Open' }, { id: 'won', label: 'Won' }] },
+      { id: 'sort', kind: 'select', group: 'actions', priority: 200, label: 'Sort', action: value, options: [{ id: 'name', label: 'Name' }, { id: 'recent', label: 'Recent' }] },
+      { id: 'dates', kind: 'date_range', group: 'actions', priority: 300, label: 'Dates', action: value },
+      { id: 'live', kind: 'toggle', group: 'actions', priority: 400, label: 'Live', icon: 'fa-bolt', action: value },
+      { id: 'saved', kind: 'status', group: 'actions', priority: 500, label: 'Saved', handler_state: 'demo.value' },
+      { id: 'display', kind: 'popover', group: 'actions', priority: 600, label: 'Display', icon: 'fa-sliders', action: { type: 'handler', id: 'demo.panel' }, presentation: [{ below: 700, show: 'icon' }] },
+      { id: 'settings', kind: 'button', group: 'settings', priority: 1000, label: 'Settings', action: { type: 'handler', id: 'demo.settings' } }
+    ];
+    await tab.evaluate(({ declaration, defaults }) => { window.slotAnswers.push({ declarations: [declaration], defaults: { [declaration.id]: defaults }, library: {}, overlays: {}, version: '1' }); }, { declaration: kindsDeclaration, defaults: items });
+    for (const content of libraries) await tab.addScriptTag({ content });
+    await tab.evaluate(async () => {
+      await window.AppSlots.ready;
+      window.values = [];
+      window.extra = [{ id: 'extra_one', kind: 'button', priority: 700, label: 'Extra one', action: { type: 'handler', id: 'demo.settings' } }];
+      let notify = null;
+      window.AppSlots.source('demo.extra', { items: () => window.extra, subscribe: (fn) => { notify = fn; return () => {}; } });
+      window.pushExtra = () => { window.extra = [...window.extra, { id: 'extra_two', kind: 'button', priority: 710, label: 'Extra two', action: { type: 'handler', id: 'demo.settings' } }]; notify(); };
+      const stateOf = { status: ['won'], sort: 'recent', saved: 'Saved 2 min ago' };
+      window.AppSlots.handler('demo.value', { run: (ctx, item, event, chosen) => window.values.push([item.id, chosen?.id ?? chosen]), state: (ctx, item) => ({ value: stateOf[item.id], counts: { open: 4, won: 2 }, pressed: item.id === 'live' }) });
+      window.AppSlots.handler('demo.panel', { run: () => window.values.push(['display:run']), popover: (panel) => { panel.innerHTML = '<label>Columns <input id="cols"></label>'; window.values.push(['display:open']); return () => window.values.push(['display:closed']); } });
+      window.AppSlots.handler('demo.settings', { run: (ctx, item) => window.values.push([item.id]) });
+      window.slot = window.AppSlots.mount(document.getElementById('host'), 'demo.kinds.end', { context: {} });
+    });
+    const ids = () => tab.evaluate(() => [...document.querySelector('app-slot').children].map((el) => el.dataset.fmSlotItem));
+    assert.deepEqual(await ids(), ['status', 'sort', 'dates', 'live', 'saved', 'display', 'extra_one', 'settings'], 'source items join after the defaults, before Settings');
+    assert.equal(await tab.getAttribute('[data-slot-option="won"]', 'aria-pressed'), 'true');
+    assert.equal(await tab.locator('[data-slot-option="open"] .fm-slot-count').innerText(), '4');
+    assert.equal(await tab.inputValue('select[data-slot-item="sort"]'), 'recent');
+    assert.equal(await tab.getAttribute('[data-slot-item="live"]', 'aria-pressed'), 'true');
+    assert.equal(await tab.locator('[data-slot-item="saved"]').innerText(), 'Saved 2 min ago');
+    assert.equal(await tab.getAttribute('[data-slot-item="saved"]', 'role'), 'status');
+    await tab.click('[data-slot-option="open"]');
+    await tab.selectOption('select[data-slot-item="sort"]', 'name');
+    await tab.fill('[data-slot-item="dates"] input[data-slot-edge="from"]', '2026-11-01');
+    await tab.click('[data-slot-item="live"]');
+    await tab.click('[data-slot-item="saved"]');
+    const values = await tab.evaluate(() => window.values);
+    assert.deepEqual(values.map(([id]) => id), ['status', 'sort', 'dates', 'live'], 'a status is not clickable');
+    assert.deepEqual([values[0][1], values[1][1]], ['open', 'name']);
+    assert.equal(await tab.evaluate(() => JSON.stringify(window.values[2][1])), JSON.stringify({ from: '2026-11-01', to: '' }));
+    // The popover: the handler fills the panel; Escape closes it, back to its button.
+    await tab.click('[data-slot-item="display"]');
+    assert.equal(await tab.getAttribute('[data-slot-item="display"]', 'aria-expanded'), 'true');
+    assert.equal(await tab.locator('.fm-slot-popover-panel[role=dialog] #cols').count(), 1);
+    await tab.keyboard.press('Escape');
+    assert.equal(await tab.locator('.fm-slot-popover-panel').count(), 0);
+    assert.equal(await tab.evaluate(() => document.activeElement?.dataset.slotItem), 'display');
+    assert.deepEqual((await tab.evaluate(() => window.values)).slice(-2), [['display:open'], ['display:closed']]);
+    // The source says it changed: its new item joins in place.
+    await tab.evaluate(() => window.pushExtra());
+    assert.deepEqual((await ids()).slice(-3), ['extra_one', 'extra_two', 'settings']);
+    // Presentation by the slot's own width: under 700 px the popover's button is icon-only.
+    await tab.evaluate(() => { document.getElementById('host').style.width = '640px'; });
+    await tab.waitForFunction(() => document.querySelector('[data-fm-slot-item="display"]')?.dataset.slotShow === 'icon');
+    assert.equal(await tab.locator('[data-slot-item="display"] .fm-slot-label').isVisible(), false);
+    // The style's look is custom properties on the slot, read by the library's rules.
+    assert.equal(await tab.evaluate(() => getComputedStyle(document.querySelector('[data-slot-item="settings"]')).minHeight), '30px');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

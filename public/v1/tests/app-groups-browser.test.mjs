@@ -15,7 +15,7 @@ test('app groups preserve access, defaults, standalone mounting, saved layouts a
       window.saved={};
       window.PlatformAPI={request:async(path,options)=>{if(options?.method==='PUT'){window.saved[path.split('/').at(-1)]=options.body;return {ok:true};}return {groups:window.saved};}};
     });
-    for(const file of ['app-runtime/firstmate-embeddable-apps.js','app-runtime/app-chrome.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
+    for(const file of ['app-runtime/firstmate-embeddable-apps.js','app-runtime/app-chrome.js','app-runtime/app-slots.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
     await page.evaluate(async()=>{
       const runtime=window.FirstMateEmbeddableApps;
       runtime.registerApp({id:'portal.test',title:'Communications',surfaces:['portal_tab'],access:{permissionsAny:['manage_company_settings']},visible:true});
@@ -71,7 +71,7 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
       window.FirstMatePayrollSettings={mount:root=>{root.innerHTML='<p>Payroll settings content</p>';return {destroy(){}};}};
     });
     const script=async file=>page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
-    await script('app-runtime/firstmate-embeddable-apps.js');await script('app-runtime/app-chrome.js');
+    await script('app-runtime/firstmate-embeddable-apps.js');await script('app-runtime/app-chrome.js');await script('app-runtime/app-slots.js');
     await page.evaluate(()=>{window.Portal.apps={registerPortalApp:def=>window.FirstMateEmbeddableApps.registerApp({...def,surfaces:['portal_tab'],mount:context=>def.mount(context.root,context)})};});
     for(const file of ['apps/comms/communications-ui.js','apps/comms/workspace.js','apps/chat/app.js','apps/financials/app.js','apps/payroll/app.js'])await script(file);
     await page.waitForFunction(()=>window.FirstMateEmbeddableApps.getApp('portal.chat.center'));

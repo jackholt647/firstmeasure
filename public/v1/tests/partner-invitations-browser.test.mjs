@@ -24,7 +24,7 @@ test('named invitations are discoverable, required, recoverable and responsive',
  throw Error(path);
  }};
  });
- for(const file of ['app-runtime/app-chrome.js','doc-widgets/firstmate-doc-widgets.js','apps/partners/app.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
+ for(const file of ['app-runtime/app-chrome.js','app-runtime/app-slots.js','doc-widgets/firstmate-doc-widgets.js','apps/partners/app.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
  await page.evaluate(()=>window.app.mount(document.querySelector('#app')));
  await page.getByRole('button',{name:'Invitations',exact:true}).click();
  await page.getByRole('button',{name:'Add subcontractor',exact:true}).first().click();

@@ -480,7 +480,10 @@
     "m_0d10302ea8e7d7": {
       "message": "{v0} of {v1} done",
       "format": "icu"
-    }
+    },
+    "slot_header_end": "Checklists actions",
+    "slot_department": "Department",
+    "slot_new_checklist": "New checklist"
   },
   "comms": {
     "m_3ec5c7fbb09941": "Call from this device",
@@ -1406,7 +1409,13 @@
     "contacts_type_no_texts": "No texts with the contacts shown.",
     "contacts_type_filter_email": "Show emails with",
     "contacts_type_filter_texts": "Show texts with",
-    "contacts_type_filter_calls": "Show calls with"
+    "contacts_type_filter_calls": "Show calls with",
+    "slot_header": "Comms header",
+    "slot_ctx_project": "The project",
+    "slot_icon": "Comms",
+    "slot_channels": "Channels",
+    "slot_spacer": "Space",
+    "slot_search": "Search all communications"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -1587,7 +1596,11 @@
       "format": "icu"
     },
     "contacts_type_filter_none_yet": "No contacts yet.",
-    "m_9ed0a85dcdfd8e": "New contact"
+    "m_9ed0a85dcdfd8e": "New contact",
+    "slot_header_end": "My Contacts views and actions",
+    "contacts_mobile_count": "Contacts",
+    "slot_import": "Import contacts",
+    "slot_manage_view": "Manage view"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -2292,7 +2305,14 @@
     "m_0507e4faf980f0": "This link isn’t available",
     "m_56c2e2e0da4227": "Ask the company that sent it for a new link.",
     "m_9c5bf89f7a4f2a": "We couldn’t load this portal",
-    "m_78b7d14a2f3024": "Something went wrong on our side. Please try again in a moment."
+    "m_78b7d14a2f3024": "Something went wrong on our side. Please try again in a moment.",
+    "m_e80b165d42ff94": "Awaiting signature",
+    "m_bebe034263a532": "Signed and paid",
+    "m_956173c8527121": "Paid",
+    "m_f5d82c21df6331": "Past",
+    "slot_header_end": "Customer Portal actions",
+    "slot_ctx_project": "The project",
+    "slot_preview": "Preview customer portal"
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",
@@ -5359,7 +5379,42 @@
       "message": "Drives: {lists}",
       "format": "icu"
     },
-    "m_5d26943d40867f": "The Operations lists are built from this work order."
+    "m_5d26943d40867f": "The Operations lists are built from this work order.",
+    "slot_operations_header": "Operations actions",
+    "slot_ctx_project": "The project",
+    "slot_ctx_labor_lines": "Work order lines",
+    "slot_new_category": "New category",
+    "slot_icon_toggles": "Units and Regenerate",
+    "slot_reserve_equipment": "Reserve Equipment",
+    "slot_order_materials": "Order Materials",
+    "slot_schedule_job": "Schedule this job",
+    "closeout_button": "Closeout",
+    "closeout_tooltip": "Close out this project: check change orders, signatures, payments, requirements, receipts and expenses, then finalize every work order to be paid",
+    "materials_settings_button_operations": "Operations settings",
+    "slot_work_order_generate": "Generate work order",
+    "slot_work_order_open": "Open work order",
+    "slot_work_order_download": "Download work order PDF",
+    "slot_work_order_update": "Update work order",
+    "m_38f67bacecc60c": "Regenerate lists from the measurements",
+    "m_7371d206f0a6c6": {
+      "message": "{v25} for {v26}",
+      "format": "icu"
+    },
+    "m_8cf46094e882c6": " Manage suppliers",
+    "m_75cb5874d6d46d": "Ask someone who manages company settings to add it under Settings, Price Book, Suppliers.",
+    "m_5bab3e72de1ebf": "Save",
+    "m_32924ec8ae4306": "Add their order email",
+    "m_165a805056e463": {
+      "message": "Order email for {v1}",
+      "format": "icu"
+    },
+    "m_99135f64a6d038": "Order email saved",
+    "m_5485332ec00b49": {
+      "message": "{v0} orders now go to {v1}.",
+      "format": "icu"
+    },
+    "m_cce7e16face3ef": "Could not save the order email",
+    "m_671afa3f35ed71": "Edit the purchase order"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -6284,7 +6339,17 @@
     "m_5f33627052a81a": "Starting the invoice…",
     "m_23a9ed6b914f78": "The invoice workflow is not loaded. Refresh the portal and try again.",
     "m_d7e505333f5522": "The invoice could not be started.",
-    "m_2799b0873b6af7": "Choose what to bill, or add a charge."
+    "m_2799b0873b6af7": "Choose what to bill, or add a charge.",
+    "slot_header_end": "Financials actions",
+    "slot_ctx_project": "The project",
+    "slot_take_payment": "Take a payment",
+    "slot_upload_receipts": "Upload receipts",
+    "slot_receipt_input": "Receipt files",
+    "slot_generate_invoice": "Generate invoice",
+    "slot_separator": "Separator",
+    "slot_reports": "Reports",
+    "slot_add_menu": "New",
+    "slot_settings": "Settings"
   },
   "onboarding": {
     "m_a0d673c98d109b": "Order Reports",
@@ -7040,7 +7105,17 @@
     "feed_audience_mine": "Only my departments",
     "feed_audience_title": "Activity from",
     "pf_change_failed": "Not saved",
-    "pf_change_failed_body": "The change could not be saved. Your media is back where it was."
+    "pf_change_failed_body": "The change could not be saved. Your media is back where it was.",
+    "m_ed49e1866cfda0": {
+      "message": "Open {v1} {v2}",
+      "format": "icu"
+    },
+    "m_8d7a2339336b97": " Post",
+    "m_efe6c67880e96c": "Sort by",
+    "m_727840a47c2e4c": "Time",
+    "m_aaebd7ccba0b30": "Project",
+    "m_35a0dd88c06682": "Sort feed by",
+    "m_3221d12ca792a6": "Tiles"
   },
   "project-map": {
     "m_85092cc71d4661": "Shrink",
@@ -8222,7 +8297,12 @@
     "m_637e00d5e1780c": "None of these projects has a location yet.",
     "report_kind_roof": "Roof",
     "report_kind_roof_and_gutters": "Roof & Gutters",
-    "report_kind_full_exterior": "Full Exterior"
+    "report_kind_full_exterior": "Full Exterior",
+    "slot_header_end": "My Projects views and actions",
+    "slot_ctx_stages_view": "Stages view is on",
+    "slot_ctx_map_view": "Map view is on",
+    "slot_ctx_boards": "Project boards are on",
+    "slot_ctx_view": "The view shown"
   },
   "promo-inject": {
     "m_9f35fbe4f31045": {
@@ -15436,7 +15516,10 @@
     "m_b06faf127e1505": "Setup",
     "m_0baabd1bb6cfd1": "Hide from your left column",
     "m_1194a6e6b708e7": "Show in your left column",
-    "m_09433ffb5eaccb": "This is taking longer than usual. Still trying…"
+    "m_09433ffb5eaccb": "This is taking longer than usual. Still trying…",
+    "slot_more": "More",
+    "slot_date_from": "From",
+    "slot_date_to": "To"
   },
   "channels-ui": {
     "m_aa20efe27f3230": "Office",
@@ -21491,7 +21574,45 @@
     "app_commit_empty": "A save needs at least one file.",
     "app_head_moved": "The app changed since you read it. Read the files again and reapply your change.",
     "publication_app_grant_required": "A custom app request needs its app grant.",
-    "document_recipient_required": "Name who gets this document: it is never sent to the customer's portal."
+    "document_recipient_required": "Name who gets this document: it is never sent to the customer's portal.",
+    "edit_mode_denied": "Edit mode is for platform administrators and the development tools audience, in development.",
+    "edit_mode_library_denied": "Only platform administrators publish to library defaults.",
+    "edit_mode_target_missing": "Name at least one target.",
+    "edit_mode_ops_invalid": "ops must be a list.",
+    "edit_mode_too_many_targets": "Ask for at most 100 targets at once.",
+    "edit_mode_conflict": "Someone published at the same moment. Try again.",
+    "edit_mode_destination_mismatch": "The draft is for another destination.",
+    "edit_mode_note_invalid": "A note is plain text.",
+    "edit_mode_target_invalid": "Not an edit target.",
+    "edit_mode_changeset_missing": "No such changeset.",
+    "flow_action_no_project": "This step's action needs the run's project, and the run has none yet.",
+    "flow_run_cannot_forward": "There is no step to go forward to.",
+    "flow_rollback_finished": "This run has ended; its outcome is not rolled back.",
+    "flow_run_event_not_found": "This run has no such point to go back to.",
+    "flow_rollback_refused": "This run cannot go back past a signature or a payment; those have their own reversal.",
+    "flow_push_target": "Name the runs to push, or push every open run.",
+    "price_sheet_unreadable": "That spreadsheet could not be opened.",
+    "price_sheet_reader_not_configured": "Reading price sheets is not set up here.",
+    "price_sheet_too_large": "A price sheet must be 10 MB or smaller.",
+    "price_sheet_old_excel": "Save this spreadsheet as .xlsx or .csv and upload it again.",
+    "price_sheet_type": "Upload the price sheet as a PDF, spreadsheet (.xlsx or .csv) or photo.",
+    "price_sheet_read_invalid": "The price sheet could not be read. Try a clearer copy.",
+    "search_query_required": "Type at least two letters to search photos.",
+    "media_poster_invalid": "image must be a JPEG, PNG or WebP data URL of at most 2 MB.",
+    "media_poster_unreadable": "The poster image could not be read.",
+    "document_canceled": "A canceled document cannot be shared.",
+    "slot_id_invalid": "Not a slot id.",
+    "slot_overlay_invalid": "Send { overlay, expected_revision }.",
+    "slot_overlay_person": "A slot is changed by a person.",
+    "invalid_folder_name": "A folder needs a name.",
+    "invalid_item_key": "A document key is 1 to 200 characters of letters, digits, _ : . @ or -.",
+    "folder_name_taken": "A folder with that name is already here.",
+    "nothing_to_move": "Choose documents or folders to move.",
+    "folder_into_itself": "A folder cannot go into itself.",
+    "suite_instance_not_found": "That Signup Suite organization was not found.",
+    "suite_snapshot_id": "Preset ids are 3 to 80 lower case letters, digits, _ or -.",
+    "suite_snapshot_empty": "Nothing was recorded for this organization yet.",
+    "suite_snapshot_open": "Signup has not closed for this organization yet, so there is no signup result to save."
   },
   "notifications": {
     "document_greeting": {
@@ -23483,5 +23604,45 @@
     "m_63cc3ad1acca49": "Put the files back the way they were before this request? Later changes are undone too. Nothing is lost: you can restore any version from History.",
     "m_2cc9af4aad2773": "Undo these changes",
     "m_f8073aad713cf9": "The files are back the way they were."
+  },
+  "conditions": {
+    "m_918e35dac47366": "is",
+    "m_db8b8853acaf28": "The field equals the value (a list means any of them).",
+    "m_5bd25dcbb42b43": "is not",
+    "m_fa3562d1b11545": "The field equals none of the values.",
+    "m_091b32167f1bcf": "is any of",
+    "m_64a68ef7e61aef": "The field equals one of the listed values.",
+    "m_6c964f6cfe96bf": "is none of",
+    "m_698005fbe00054": "The field equals none of the listed values.",
+    "m_4a9c0e1329c050": "contains",
+    "m_7a48c35bfabe3c": "Text contains the value, or a list field includes it.",
+    "m_8a53200d1189e2": "does not contain",
+    "m_3b218815920ebd": "Text does not contain the value, and a list field does not include it.",
+    "m_0b2b4b8270e3a7": "starts with",
+    "m_358f4e560edcde": "Text starts with the value.",
+    "m_684a2f06b794e1": "ends with",
+    "m_fc337900fd4fec": "Text ends with the value.",
+    "m_b854a7302d3df8": "has a value",
+    "m_e1eadbb3b52fd0": "The field is set and not empty.",
+    "m_10a77fd4f86de2": "is empty",
+    "m_13cfebbfc99a5a": "The field is missing or empty.",
+    "m_582856297c70fc": "is greater than",
+    "m_689214a18a7398": "Numeric comparison.",
+    "m_a33f097ea3be4e": "is at least",
+    "m_c1cfca2b5dc47a": "is less than",
+    "m_22b14554d66db3": "is at most",
+    "m_16209d9c11f991": "is before",
+    "m_464747573a8018": "The field's date is earlier than the value: an ISO date, `now`, or a relative time such as `now-3d` or `now+2h`.",
+    "m_72cb15e8dc3959": "is after",
+    "m_e95d4c52ef1bc8": "The field's date is later than the value: an ISO date, `now`, or a relative time such as `now-3d` or `now+2h`."
+  },
+  "edit-mode": {
+    "m_74d3acdc2d95a6": "projects.archive",
+    "m_01e44c0ee9cd59": "project.materials",
+    "m_f8975c3235486d": "Ctrl+Z",
+    "m_d11c501fbc1bf0": "Ctrl+Shift+E"
+  },
+  "customer_portal": {
+    "cpo_syncing": "Syncing"
   }
 }

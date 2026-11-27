@@ -13,6 +13,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const read = (path) => readFileSync(new URL(`../public/libraries/${path}`, import.meta.url), 'utf8');
 const RUNTIME = read('app-runtime/firstmate-embeddable-apps.js');
 const CHROME_LIB = read('app-runtime/app-chrome.js');
+const SLOTS_LIB = read('app-runtime/app-slots.js');
 const TAB_GUIDES = read('tab-guides/tab-guides.js');
 const CHAT = read('apps/chat/app.js');
 const WELCOME = read('app-runtime/app-welcome.js').replaceAll('export function', 'function');
@@ -55,6 +56,7 @@ async function open(browser, offered) {
   // As the apps manifest registers it: listed only once its bundle registers it, gated by its switch.
   await page.evaluate(() => window.FirstMateEmbeddableApps.registerApp({ id:'portal.chat', title:'Communications', kind:'portal_tab', portalTabId:'chat', surfaces:['portal_tab'], visible:false, access:{ capability:'apps.comms' } }));
   await page.addScriptTag({ content: CHROME_LIB });
+  await page.addScriptTag({ content: SLOTS_LIB });
   await page.addScriptTag({ content: TAB_GUIDES });
   await page.addScriptTag({ content: CHAT });
   await page.waitForFunction(() => window.registered.includes('portal.chat'), null, { timeout: 5000 }).catch(() => null);
