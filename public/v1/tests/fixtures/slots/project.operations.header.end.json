@@ -21,7 +21,8 @@
       "tooltip": { "key": "materials.closeout_tooltip", "fallback": "Close out this project: check change orders, signatures, payments, requirements, receipts and expenses, then finalize every work order to be paid" },
       "icon": "fa-flag-checkered",
       "when": { "match": "all", "rules": [ { "field": "project.labor_line_count", "operator": "greater_than", "value": 0 } ] },
-      "action": { "type": "handler", "id": "materials.closeout" } },
+      "handler_state": "materials.closeout",
+      "action": { "type": "flow", "flow_id": "project_closeout", "surface": "modal" } },
     { "id": "settings", "kind": "button", "group": "settings", "priority": 1000,
       "label": { "key": "materials.materials_settings_button_operations", "fallback": "Operations settings" }, "icon": "fa-gear",
       "action": { "type": "handler", "id": "materials.settings" } }

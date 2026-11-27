@@ -8429,8 +8429,8 @@
     if (chosen.length > 1) state.orderDraft.title = (globalThis.PlatformLanguage?.text("materials","m_8b217b055a433f","Combined material order") ?? "Combined material order");
     syncOrderDialog(true);
   }
-  async function openCloseoutFromSlot(){
-    try { const module = await closeoutModule(); await module.openCloseout(closeoutHost()); }
+  async function openCloseoutFromSlot(asFlow = false){
+    try { const module = await closeoutModule(); await (asFlow ? module.openCloseoutFlow(closeoutHost()) : module.openCloseout(closeoutHost())); }
     catch (error) { showToast('Could not open this', error?.message || 'Please try again.', false); }
   }
   function registerOperationsSlot(){
@@ -8441,7 +8441,9 @@
     slots.handler('materials.reserve_equipment', { ...partHooks('reserve_equipment'), run: () => reserveEquipment() });
     slots.handler('materials.order_materials', { ...partHooks('order_materials'), run: () => orderAllMaterials() });
     slots.handler('materials.schedule_job', { ...partHooks('schedule_job'), run: () => scheduleJob() });
-    slots.handler('materials.closeout', { ...partHooks('closeout'), run: () => openCloseoutFromSlot() });
+    // The Closeout item plays the `project_closeout` flow when its action names it (slot data), in the rail style over this project.
+    slots.handler('materials.closeout', { ...partHooks('closeout'), run: () => openCloseoutFromSlot(),
+      openFlow: (action) => (action.flow_id === 'project_closeout' ? openCloseoutFromSlot(true) : null) });
     slots.handler('materials.settings', { ...partHooks('settings'), run: (ctx, item, event) => openMaterialsSettings(event?.target?.closest?.('button')) });
     // One handler for the work order document's actions; which one is the item (from the source below).
     slots.handler('materials.work_order', {

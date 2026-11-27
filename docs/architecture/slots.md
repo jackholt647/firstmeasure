@@ -237,7 +237,7 @@ SlotItem = {
   options?: SegmentOption[],      // segmented
   items?: SlotItem[],             // menu: its entries (one level of submenu at most)
   control?: string,               // control: a registered control id
-  handler_state?: string,         // optional handler that supplies live state (pressed, disabled, badge, value)
+  handler_state?: string,         // optional handler that supplies live state (pressed, disabled, badge, value), the page hooks (kept ids, content) for an item whose action is not a handler, and `openFlow(action, context, item, source)` to open a flow item with page context (return null to use the generic open)
   subview?: string                // "<app id>:<subview id>": the item can be dragged to the left column as a pin
 }
 SegmentOption = { id, label, short?, icon?, when?, subview? }   // the selected one comes from handler_state

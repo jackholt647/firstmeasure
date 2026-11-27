@@ -389,7 +389,7 @@ async function mountOperations({ slots, width, state, overlays = {} }){
       FirstMateMaterialsSettings: { sections: () => [{ id: 'pricebook' }], open: () => order.push('settings') },
       addResourceCategory: () => order.push('new_category'), scheduleJob: () => order.push('schedule_job'), openMaterialsSettings: () => order.push('settings'),
       generateWorkOrder: () => order.push('work_order:generate'), openWorkOrder: () => order.push('work_order:open'), downloadWorkOrder: () => order.push('work_order:download'),
-      closeoutModule: async () => ({ openCloseout: () => order.push('closeout') }), closeoutHost: () => null,
+      closeoutModule: async () => ({ openCloseout: () => order.push('closeout'), openCloseoutFlow: () => order.push('closeout:flow') }), closeoutHost: () => null,
       selectMaterialList: async () => {}, initializeOrderComposer: () => {}, materialListOrdered: () => false, syncOrderDialog: () => order.push('order_materials')
     });
     (0, eval)(`${code}\nObject.assign(window,{renderResourceHeader,mountOperationsSlot,css});`);
@@ -446,7 +446,7 @@ test('Operations header (P25): items in each state, Closeout by its condition, o
     assert.equal(await page.getAttribute('[data-mt-closeout]', 'aria-label'), 'Wrap up');
     for (const selector of ['[data-mt-new-category]', '[data-mt-work-order-generate]', '[data-mt-schedule-job]', '[data-mt-closeout]', '[data-mt-materials-settings]']) await page.click(selector);
     await page.waitForTimeout(50);
-    assert.deepEqual(await page.evaluate(() => window.calls), ['new_category', 'work_order:generate', 'schedule_job', 'closeout', 'settings'], 'each click runs once, through the slot');
+    assert.deepEqual(await page.evaluate(() => window.calls), ['new_category', 'work_order:generate', 'schedule_job', 'closeout:flow', 'settings'], 'each click runs once, through the slot (Closeout plays its flow through the page)');
     const registered = await page.evaluate(() => window.AppSlots.registered());
     const bundle = 'libraries/apps/materials/project.js';
     assert.deepEqual(registeredBy(registered, bundle), declaredBy(bundle));
