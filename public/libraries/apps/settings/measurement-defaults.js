@@ -432,7 +432,7 @@
   }
 
   // The full-screen calculations editor (materials/calculations-editor.js, GP-296), loaded the first time it is opened.
-  const calculationsEditorUrl = (() => { try { return new URL('../materials/calculations-editor.js?v=20261127-gp304', document.currentScript?.src || location.href).href; } catch (_) { return ''; } })();
+  const calculationsEditorUrl = (() => { try { return new URL('../materials/calculations-editor.js?v=20261127-gp305d', document.currentScript?.src || location.href).href; } catch (_) { return ''; } })();
   function openCalculationsEditor(options){
     const editor = root.FirstMateCalculationsEditor;
     if (editor) return editor.openAnywhere(options);
@@ -441,6 +441,20 @@
     script.onload = () => root.FirstMateCalculationsEditor?.openAnywhere(options);
     document.head.appendChild(script);
   }
+
+  // GP-305: a refresh while the editor is open opens it again (it keeps opsConfig in the page's address).
+  let restoring = false;
+  root.Portal?.navigation?.registerHandler?.('ops-configuration-restore-settings', { priority:650, immediate:true, apply:(route) => {
+    if (!route?.opsConfig || restoring || root.FirstMateCalculationsEditor?.isOpen?.()) return;
+    const run = () => { restoring = false; root.FirstMateCalculationsEditor?.fromRoute?.(route, {}); };
+    if (root.FirstMateCalculationsEditor) return run();
+    restoring = true;
+    const script = document.createElement('script');
+    script.src = calculationsEditorUrl;
+    script.onload = run;
+    script.onerror = () => { restoring = false; };
+    document.head.appendChild(script);
+  } });
 
   root.FirstMateMeasurementDefaults = { mount, openCalculationsEditor };
 })(window);
