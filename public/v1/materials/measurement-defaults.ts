@@ -644,6 +644,8 @@ export async function generateFromMeasurementDefaults(ctx: PublicationContext, p
 /*
  * Plain English for a rule (GP-296): what the calculations editor shows on each line, with the exact formula under it as
  * a small math snippet, and what the assistant reads back. It only describes the data; the calculation is SOURCE's.
+ * One way of saying each thing (GP-305): what is counted joined with "and" ("Eaves and rakes"), waste as "with 5% waste",
+ * what is taken out as "not counting flat roof squares", the package as its own sentence. No operators in the words.
  */
 const OP_WORDS: Record<string, string> = { "<": "under", "<=": "at most", ">": "over", ">=": "at least", "=": "exactly" };
 const UNIT_NAMES: Record<string, [string, string]> = { sq: ["square", "squares"], lf: ["ft", "ft"], "sq ft": ["sq ft", "sq ft"], ea: ["each", "each"] };
@@ -673,51 +675,59 @@ function conditionMath(condition: MeasurementDefaultsCondition) {
   if ("pitch" in condition) return `${condition.pitch === "main" ? "main pitch" : "steepest pitch"} ${op} ${number(condition.value)}/12`;
   return `${definitions().get(condition.measurement)?.label || condition.measurement} ${op} ${number(condition.value)}`;
 }
+/** "eaves", "eaves and rakes", "eaves, rakes and valleys". */
+const andList = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] || "";
+const wasteWords = (rule: Pick<Rule, "waste">) => rule.waste === "roof" ? "with the roof's waste" : Number(rule.waste) > 0 ? `with ${number(Number(rule.waste))}% waste` : "";
+/** What a rule counts: "roof squares with the roof's waste, not counting flat roof squares", "eaves and rakes with 5% waste". */
 function quantityWords(rule: Rule) {
-  const parts = rule.terms.map((term, index) => {
-    const name = measurementName(term.measurement, term.pitch), scaled = Math.abs(term.factor) !== 1 ? `${number(Math.abs(term.factor))} × ${lowerFirst(name)}` : index ? lowerFirst(name) : name;
-    return index === 0 ? (term.factor < 0 ? `minus ${scaled}` : scaled) : `${term.factor < 0 ? "less" : "plus"} ${scaled}`;
-  });
+  const named = (term: Term) => { const name = lowerFirst(measurementName(term.measurement, term.pitch)); return Math.abs(term.factor) !== 1 ? `${number(Math.abs(term.factor))} × ${name}` : name; };
+  const counted = rule.terms.filter((term) => term.factor >= 0).map(named), left = rule.terms.filter((term) => term.factor < 0).map(named);
   // A count bought one by one names what it buys: "2 tubes on every roof".
   const each = !rule.terms.length && rule.package?.coverage === 1 ? ` ${plural(packageWord(rule.package.unit), rule.fixed || 0)}` : "";
-  if (rule.fixed) parts.push(parts.length ? `plus ${number(rule.fixed)}` : `${number(rule.fixed)}${each} on every roof`);
-  const waste = rule.waste === "roof" ? "plus the roof's waste" : Number(rule.waste) > 0 ? `plus ${number(Number(rule.waste))}% waste` : "";
-  return [parts.join(" "), waste].filter(Boolean).join(", ");
+  let amount = counted.length ? andList(counted) : left.length ? `minus ${andList(left)}` : "";
+  if (rule.fixed) amount = amount ? `${amount} plus ${number(rule.fixed)}` : `${number(rule.fixed)}${each} on every roof`;
+  const waste = wasteWords(rule);
+  return `${[amount, waste].filter(Boolean).join(rule.fixed && rule.terms.length ? ", " : " ")}${counted.length && left.length ? `, not counting ${andList(left)}` : ""}`;
 }
+const sentence = (value: string) => value ? `${value.replace(/^./, (letter) => letter.toUpperCase())}.` : "";
 function packageWords(rule: Rule) {
   if (!rule.package || (!rule.terms.length && rule.package.coverage === 1)) return "";
   const unit = ruleLineUnit(rule), names = UNIT_NAMES[unit] || [unit, unit], coverage = rule.package.coverage, pack = packageWord(rule.package.unit);
   const per = 1 / coverage;
   if (coverage < 1 && Math.abs(per - Math.round(per)) < 0.02) return `${Math.round(per)} ${plural(pack, Math.round(per))} a ${names[0]}`;
-  if (unit === "ea") return `in ${plural(pack, 2)} of ${number(coverage)}`;
+  if (unit === "ea") return `bought in ${plural(pack, 2)} of ${number(coverage)}`;
   return `a ${pack} covers ${number(coverage)} ${coverage === 1 ? names[0] : names[1]}`;
 }
 function formula(rule: Rule, unitWord?: string) {
   const terms = rule.terms.map((term, index) => `${term.factor < 0 ? "− " : index ? "+ " : ""}${Math.abs(term.factor) !== 1 ? `${number(Math.abs(term.factor))} × ` : ""}${measurementName(term.measurement, term.pitch)}`);
   if (rule.fixed) terms.push(`${terms.length ? "+ " : ""}${number(rule.fixed)}`);
   let expression = terms.join(" ") || "0";
+  // A sum is bracketed before it is multiplied or divided: "⌈ (Roof squares − Flat roof squares) ÷ 20 ⌉".
+  let sum = terms.length > 1;
   const waste = rule.waste === "roof" ? "(1 + roof waste)" : Number(rule.waste) > 0 ? number(1 + Number(rule.waste) / 100) : "";
-  if (waste) expression = `${terms.length > 1 ? `(${expression})` : expression} × ${waste}`;
+  if (waste) { expression = `${sum ? `(${expression})` : expression} × ${waste}`; sum = false; }
   const unit = ruleLineUnit(rule);
   if (!rule.package) return `${expression} ${unitWord ?? (UNIT_NAMES[unit]?.[1] || unit)}`;
   const per = 1 / rule.package.coverage;
-  const scaled = rule.package.coverage === 1 ? expression : rule.package.coverage < 1 && Math.abs(per - Math.round(per)) < 0.02 ? `${expression} × ${Math.round(per)}` : `${expression} ÷ ${number(rule.package.coverage)}`;
+  const grouped = sum ? `(${expression})` : expression;
+  const scaled = rule.package.coverage === 1 ? expression : rule.package.coverage < 1 && Math.abs(per - Math.round(per)) < 0.02 ? `${grouped} × ${Math.round(per)}` : `${grouped} ÷ ${number(rule.package.coverage)}`;
   return `⌈ ${scaled} ⌉ ${plural(packageWord(rule.package.unit), 2)}`;
 }
 type Described = { key: string; label: string; group: string; enabled: boolean; product: string; summary: string; formula: { when: string; expression: string }[]; cases: { when: string; summary: string; product: string }[] };
 /** One rule in plain English: a summary, how each case changes it, and the formula as math, one line per case. */
 export function describeMeasurementRule(rule: Rule, productName: (rule: Rule) => string = () => "") {
-  const line = (entry: Rule) => [quantityWords(entry), packageWords(entry)].filter(Boolean).join("; ");
+  const line = (entry: Rule) => [quantityWords(entry), packageWords(entry)].map(sentence).filter(Boolean).join(" ");
   const cases = (rule.cases || []).map((option) => {
     const when = conditionsText(option.when);
     if (option.skip) return { when, summary: "not bought", product: "" };
     // Only what the case changes: its product, its amount, its package.
     const entry = ruleCase(rule, option), own = option.product_id !== undefined || option.product_type !== undefined || option.label !== undefined;
-    const amount = option.terms || option.fixed !== undefined || option.waste !== undefined ? lowerFirst(quantityWords(entry)) : "";
+    // A case that changes only the waste says only that: "with 15% waste".
+    const amount = option.terms || option.fixed !== undefined ? quantityWords(entry) : option.waste !== undefined ? wasteWords(entry) || "no waste" : "";
     return { when, summary: [own ? productName(entry) || entry.label : "", amount, option.package ? packageWords(entry) : ""].filter(Boolean).join(", "), product: productName(entry) };
   });
   const gate = rule.only_with === "gutters" ? " Only when the report measured gutters." : "";
-  const summary = `${line(rule)}.${cases.map((entry) => ` When ${entry.when}: ${entry.summary}.`).join("")}${cases.length ? " Otherwise as above." : ""}${gate}`.replace(/^\./, "Nothing.").replace(/^./, (letter) => letter.toUpperCase());
+  const summary = `${line(rule) || "Nothing."}${cases.map((entry) => ` When ${entry.when}: ${entry.summary}.`).join("")}${cases.length ? " Otherwise as above." : ""}${gate}`;
   const math = [
     ...(rule.cases || []).map((option) => {
       const entry = ruleCase(rule, option), named = option.product_id !== undefined || option.product_type !== undefined || option.label !== undefined ? productName(entry) || entry.label : "";
@@ -741,6 +751,8 @@ export async function describeMeasurementDefaults(orgId: string, settings: Measu
  * library data); the organization switches each on or off. Equipment is the dumpster sized from the debris item.
  */
 const FIELD_WORDS: Record<string, string> = { existing_layers: "the layers being torn off" };
+/** A field a standard sizing multiplies by, one at a time: "for each layer torn off". */
+const FIELD_EACH: Record<string, string> = { existing_layers: "layer torn off" };
 const WORK_UNITS: Record<string, string> = { roofing_square: "squares", ft: "ft", yd3: "cubic yards", ea: "each", job: "once a job" };
 /** A labor or equipment formula as a rule, so it is described the way a material line is (no waste, product or package). */
 const formulaRule = (entry: Formula, label: string): Rule => ({ key: "formula", enabled: true, label, group: "", terms: entry.terms || [], ...(entry.fixed !== undefined ? { fixed: entry.fixed } : {}), waste: 0, product_id: "", product_type: "", alternatives: [] });
@@ -784,14 +796,16 @@ export function describeLaborItem(entry: { item: string; enabled: boolean } & Fo
   let summary = "";
   if (quantity && "fixed" in quantity && quantity.fixed !== undefined) summary = item?.unit === "job" && quantity.fixed === 1 ? "Once a job" : `${number(quantity.fixed)} ${unit} on every roof`;
   else if (quantity?.measurements?.length) {
-    const names = quantity.measurements.map((id, index) => index ? lowerFirst(measurementName(id)) : measurementName(id)).join(" plus ");
-    const factor = quantity.factor !== undefined && quantity.factor !== 1 ? `${number(quantity.factor)} ${unit} for every ${lowerFirst(definitions().get(quantity.measurements[0]!)?.label || "").replace(/s$/, "") || "one"}: ` : "";
-    const scale = (quantity.scale || []).map((entry) => ` × ${FIELD_WORDS[entry.field] || entry.field.replace(/_/g, " ")} (${number(entry.default)} if not known)`).join("");
-    summary = factor ? `${factor}${lowerFirst(names)}${scale}` : `${names}${names.toLowerCase().includes(unit) ? "" : `, in ${unit}`}${scale}`;
+    const names = andList(quantity.measurements.map((id) => lowerFirst(measurementName(id))));
+    // "0.4 cubic yards per roof square, for each layer torn off (1 if not known)".
+    const measured = UNIT_WORDS[definitions().get(quantity.measurements[0]!)?.unit || ""] || "";
+    const per = quantity.measurements.length === 1 ? names.replace(/s$/, "") : `${UNIT_NAMES[measured]?.[0] || "unit"} of ${names}`;
+    const scale = (quantity.scale || []).map((entry) => `, for each ${FIELD_EACH[entry.field] || (FIELD_WORDS[entry.field] || entry.field.replace(/_/g, " "))} (${number(entry.default)} if not known)`).join("");
+    summary = quantity.factor !== undefined && quantity.factor !== 1 ? `${number(quantity.factor)} ${unit} per ${per}${scale}` : `${names}${names.includes(unit) ? "" : `, in ${unit}`}${scale}`;
   } else summary = "Sized by hand";
   return {
     ...common, formula: [{ when: "", expression: schemaFormula(quantity, unit) }].filter((row) => row.expression),
-    summary: `${summary.replace(/^./, (letter) => letter.toUpperCase())}.${schema?.optional ? " Only where the roof has some." : ""}${parent ? ` Part of ${lowerFirst(parent)}.` : ""}`
+    summary: `${summary.replace(/^./, (letter) => letter.toUpperCase())}.${schema?.optional ? " Only on roofs that have them." : ""}${parent ? ` Part of ${lowerFirst(parent)}.` : ""}`
   };
 }
 /** The dumpster, and each piece of equipment the organization lists by its own formula. */
@@ -800,7 +814,7 @@ export function describeEquipment(equipment: MeasurementDefaults["equipment"]) {
   const list = sizes.length > 1 ? `${sizes.slice(0, -1).join(", ")} or ${sizes.at(-1)}` : sizes[0];
   return {
     key: "dumpster", label: equipment.dumpster.label, enabled: equipment.enabled, sizes: equipment.dumpster.sizes,
-    summary: `The tear-off debris in the smallest ${lowerFirst(equipment.dumpster.label)} that holds it: ${list} yd; more of the largest when none does.`,
+    summary: `The smallest ${lowerFirst(equipment.dumpster.label)} that holds the tear-off debris (${list} yd), or more than one of the largest when none is big enough.`,
     formula: [{ when: "", expression: `smallest size ≥ Debris disposal yd³ (${sizes.join(", ")} yd)` }],
     items: (equipment.items || []).map((entry) => ({ key: entry.key, label: entry.label, enabled: entry.enabled, unit: entry.unit, ...describeFormula(entry, entry.label, plural(packageWord(entry.unit), 2)) }))
   };

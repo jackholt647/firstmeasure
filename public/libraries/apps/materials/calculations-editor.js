@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp305b';
+  const VERSION = '20261127-gp305c';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -144,7 +144,7 @@
       .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
       .mce-agent-off{padding:24px;color:#667085}
       /* The assistant's composer, under the conversation, no line above it (GP-304, GP-305). */
-      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:8px 0 22px 32px;min-width:0}
+      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:8px 14px 22px 46px;min-width:0}
       .mce-compose:empty{display:none}
       .mce-compose > .fma-composer{width:100%}
       /* Suggested replies (and the upload offer) sit at the bottom of the conversation, just above the composer (GP-305). */
@@ -252,7 +252,8 @@
       const described = new Map((data.described || []).map((entry) => [entry.key, entry]));
       const work = data.described_work || { labor:{ enabled:true, items:[] }, equipment:null };
       return [
-        ...(data.settings?.materials?.rules || []).map((rule) => { const plain = described.get(rule.key) || {}; return { id:`m:${rule.key}`, list:'materials', key:rule.key, group:rule.group || 'Materials', label:rule.label, product:plain.product && plain.product !== rule.label ? plain.product : '', summary:plain.summary || '', formula:plain.formula || [], enabled:rule.enabled !== false, sign:JSON.stringify(rule) }; }),
+        // Roofs only for now (GP-305): gutter lines, bought only for a report that measured gutters, are not shown here.
+        ...(data.settings?.materials?.rules || []).filter((rule) => rule.only_with !== 'gutters').map((rule) => { const plain = described.get(rule.key) || {}; return { id:`m:${rule.key}`, list:'materials', key:rule.key, group:rule.group || 'Materials', label:rule.label, product:plain.product && plain.product !== rule.label ? plain.product : '', summary:plain.summary || '', formula:plain.formula || [], enabled:rule.enabled !== false, sign:JSON.stringify(rule) }; }),
         // Labor: the standard sizing every organization starts with, or the organization's own formula.
         ...(work.labor.items || []).map((item) => ({ id:`l:${item.item}`, list:'labor', key:item.item, group:item.in_schema === false ? t('calc_editor_group_other_work', 'Other work') : t('calc_editor_group_roofing_work', 'Roofing work'), label:item.label, product:item.standard === false ? t('calc_editor_own_formula', 'your formula · {unit}', { unit:item.unit || '' }) : item.unit || '', summary:item.summary, formula:item.formula || [], detail:item.description, enabled:item.enabled, sign:`${item.enabled}|${item.summary}|${JSON.stringify(item.formula || [])}` })),
         ...(work.equipment ? [{ id:'e:dumpster', list:'equipment', key:'dumpster', group:t('calc_editor_group_disposal', 'Disposal'), label:work.equipment.label, product:'', summary:work.equipment.summary, formula:work.equipment.formula || [], enabled:work.equipment.enabled, sign:`${work.equipment.enabled}|${work.equipment.label}|${work.equipment.summary}` }] : []),
