@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp305d';
+  const VERSION = '20261127-gp305e';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -494,41 +494,52 @@
     // ---- The assistant: the person's private material-calculations conversation.
     const host = overlay.querySelector('[data-mce-agent]');
     const agentOff = (message) => { host.innerHTML = `<p class="mce-agent-off">${esc(message || t('calc_editor_agent_unavailable', 'The agent is unavailable.'))}</p>`; };
-    const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
-    const assistantOn = !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
-    if (!assistantOn) agentOff(t('calc_editor_agent_off', 'The assistant is off for your company. Turn it on in Settings to change these by asking; switch lines on or off here meanwhile.'));
-    else if (typeof root.PlatformAssistant?.mountSurface === 'function') {
-      try {
-        state.assistant = root.PlatformAssistant.mountSurface(host, {
-          orgId,
-          // Just this conversation (no conversations list), its composer under the conversation (GP-305), and the opening
-          // played in: typing, a pop and its suggested replies (GP-304).
-          conversations:false,
-          composerHost:overlay.querySelector('[data-mce-compose]'),
-          intro:true,
-          welcome:{ materials:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'), labor:t('calc_editor_agent_welcome_labor', 'Tell me which work your crews do.'), equipment:t('calc_editor_agent_welcome_equipment', 'Tell me which container sizes your hauler offers.') }[focus],
-          suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'Count edge metal along the eaves only.'), t('calc_editor_ask_labor_2', 'Steep roofs count install 1.25 times.'), t('calc_editor_ask_labor_3', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.'), t('calc_editor_ask_equipment_2', 'Add a pair of roof jacks for every 2 steep squares.')] }[focus],
-          // The lists on screen and the line opened, as navigation metadata: "lists:m,l line:m:shingles".
-          getContext:() => ({ surface:'material_calculations', tab:`lists:${LISTS.filter((list) => state.shown.has(list)).map((list) => LIST_PREFIX[list]).join(',')}${state.openKey ? ` line:${state.openKey}` : ''}`.slice(0, 80) }),
-          // The agent's material_calculations_view renders: the tab it is working on and the categories it means.
-          onReply:(message) => {
-            for (const render of Array.isArray(message?.data?.renders) ? message.data.renders : []) {
-              if (render?.type !== 'material_calculations_view') continue;
-              if (render.groups?.length) bringUp(render.groups); else if (render.tab) setTab(render.tab);
-            }
-          },
-          loadContext:async () => {
-            const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ focus, ...(Object.keys(launch).length ? { launch } : {}) } });
-            return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
-          },
-          // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
-          // turn is sent and when it ends; onState only when the composer redraws.)
-          onTurn:(phase) => { if (phase === 'sent') { startPolling(); overlay.querySelector('.mce-body').classList.add('agent-shown'); } else { stopPolling(); void refresh(); } }
-        });
-        // A boot that fails (no assistant for this person) leaves the pane empty: say why.
-        Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
-      } catch (error) { agentOff(error?.message); }
-    } else agentOff();
+    // Opened again by a refresh (fromRoute), the editor can come before the page's assistant and its flags: wait for
+    // them a little before saying the agent is unavailable (GP-305).
+    const mountAgent = (tries = 0) => {
+      if (state.closed) return;
+      const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
+      const assistantOn = !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
+      // Not yet: the assistant library, the organization's flags, or the person's capabilities (the assistant builds
+      // nothing while Portal.can('apps.assistant') is false).
+      let unknown = typeof root.PlatformAssistant?.mountSurface !== 'function' || !flags?.current?.();
+      try { if (root.Portal?.can && root.Portal.capabilities?.can && root.Portal.can('apps.assistant') === false) unknown = true; } catch (_) {}
+      if (tries < 60 && assistantOn && unknown) { if (!tries) host.innerHTML = ''; setTimeout(() => mountAgent(tries + 1), 250); return; }
+      if (!assistantOn) agentOff(t('calc_editor_agent_off', 'The assistant is off for your company. Turn it on in Settings to change these by asking; switch lines on or off here meanwhile.'));
+      else if (typeof root.PlatformAssistant?.mountSurface === 'function') {
+        try {
+          state.assistant = root.PlatformAssistant.mountSurface(host, {
+            orgId,
+            // Just this conversation (no conversations list), its composer under the conversation (GP-305), and the opening
+            // played in: typing, a pop and its suggested replies (GP-304).
+            conversations:false,
+            composerHost:overlay.querySelector('[data-mce-compose]'),
+            intro:true,
+            welcome:{ materials:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'), labor:t('calc_editor_agent_welcome_labor', 'Tell me which work your crews do.'), equipment:t('calc_editor_agent_welcome_equipment', 'Tell me which container sizes your hauler offers.') }[focus],
+            suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'Count edge metal along the eaves only.'), t('calc_editor_ask_labor_2', 'Steep roofs count install 1.25 times.'), t('calc_editor_ask_labor_3', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.'), t('calc_editor_ask_equipment_2', 'Add a pair of roof jacks for every 2 steep squares.')] }[focus],
+            // The lists on screen and the line opened, as navigation metadata: "lists:m,l line:m:shingles".
+            getContext:() => ({ surface:'material_calculations', tab:`lists:${LISTS.filter((list) => state.shown.has(list)).map((list) => LIST_PREFIX[list]).join(',')}${state.openKey ? ` line:${state.openKey}` : ''}`.slice(0, 80) }),
+            // The agent's material_calculations_view renders: the tab it is working on and the categories it means.
+            onReply:(message) => {
+              for (const render of Array.isArray(message?.data?.renders) ? message.data.renders : []) {
+                if (render?.type !== 'material_calculations_view') continue;
+                if (render.groups?.length) bringUp(render.groups); else if (render.tab) setTab(render.tab);
+              }
+            },
+            loadContext:async () => {
+              const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ focus, ...(Object.keys(launch).length ? { launch } : {}) } });
+              return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
+            },
+            // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
+            // turn is sent and when it ends; onState only when the composer redraws.)
+            onTurn:(phase) => { if (phase === 'sent') { startPolling(); overlay.querySelector('.mce-body').classList.add('agent-shown'); } else { stopPolling(); void refresh(); } }
+          });
+          // A boot that fails (no assistant for this person) leaves the pane empty: say why.
+          Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
+        } catch (error) { agentOff(error?.message); }
+      } else agentOff();
+    };
+    mountAgent();
 
     load().then((data) => { if (data) { accept(data); draw(); if (launch.groups?.length) bringUp(launch.groups); } }).catch((error) => { artifact.innerHTML = `<div class="mce-state">${esc(error?.status === 403 ? t('calc_editor_forbidden', 'Changing material calculations needs permission to manage company settings.') : (error?.message || t('calc_editor_load_failed', 'Could not load your calculations.')))}</div>`; });
 
@@ -565,11 +576,14 @@
   /** Opens the editor again where the page's address says it was (keepPlace in open), unless it is open already. */
   function fromRoute(route = {}, options = {}){
     const focus = LISTS.includes(text(route.opsConfig)) ? text(route.opsConfig) : '';
-    if (!focus || current) return null;
+    if (!focus || isOpen()) return null;
     const lists = text(route.opsLists).split(',').filter((list) => LISTS.includes(list));
     try { return openAnywhere({ ...options, focus, lists:lists.length ? lists : [focus], tab:route.opsTab === 'workflow' ? 'workflow' : 'lists' }); } catch (error) { console.warn('[calculations-editor] could not reopen', error); return null; }
   }
 
-  const api = { version:VERSION, open, openAnywhere, fromRoute, isOpen:() => !!current, close(){ current?.close(); } };
+  // Open, or still being put on the page (its address is written while it opens).
+  function isOpen(){ return !!current || !!document.querySelector('.mce-overlay:not(.is-closing)'); }
+
+  const api = { version:VERSION, open, openAnywhere, fromRoute, isOpen, close(){ current?.close(); } };
   root.FirstMateCalculationsEditor = api;
 })(window);
