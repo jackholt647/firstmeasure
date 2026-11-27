@@ -40,7 +40,7 @@ const inputs = [...library, injected];
 
 test("guided_steps@1 decodes every setup into a valid schema-2 flow in the setup styles", () => {
   assert.ok(library.length >= 4, "the snapshot has modal and agentic setups");
-  assert.equal(DECODERS["guided_steps@1"].decoder, GUIDED_STEPS_V1_DECODER);
+  assert.equal(DECODERS["guided_steps@1"]?.decoder, GUIDED_STEPS_V1_DECODER);
   for (const resolved of inputs) {
     const flow = decodeGuidedSteps(resolved);
     const parsed = flowDefinitionSchema.safeParse(flow);

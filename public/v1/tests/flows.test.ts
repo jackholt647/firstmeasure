@@ -146,7 +146,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual((await flows.runEvents(rep, legacy.run.id))[0]!.data.decoded_from, { key: "flow", version: 1, decoder: 1 }, "the run records the decoder it played through");
 
   // The registry: every v1 kind plus widget and check; audiences and cross-checks name where they are.
-  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "note", "outcome", "project", "say", "widget"]);
+  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "module", "note", "outcome", "project", "say", "widget"]);
   assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["ask", "choice", "group", "say"], "the public gets no data or action blocks");
   const flow2 = (steps: unknown[], extra: Record<string, unknown> = {}) => ({ schema_version: 2, name: "T", start: "a", steps, ...extra });
   assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "c", kind: "contact" }, { id: "n", kind: "note", text: "x" }] }], { audience: "public" })),
@@ -173,7 +173,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
 
   // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
   const styles = flowStyles();
-  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel"]);
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel", "setup_agentic", "setup_sheet"]);
   assert.deepEqual(resolvePresentation("call", [{ id: "call_script" }]), { style: "call_script", from: "presentation", params: { header: "title", say_label: true } });
   assert.equal(resolvePresentation("panel", [{ id: "call_script" }]).style, "panel", "a call script in the CRM panel plays in the panel, as v1");
   assert.deepEqual(resolvePresentation("modal", [null, { id: "modal", params: { size: "l" }, surfaces: { modal: { params: { header: "none" } } } }]).params, { size: "l", header: "none" });
