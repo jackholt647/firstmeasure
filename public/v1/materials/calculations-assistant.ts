@@ -40,7 +40,7 @@ const OPENINGS: Record<Focus, OpeningLine[]> = {
   ],
   labor: [
     { content: "Hi! This is the labor on every new work order, sized from its roof report. Tell me how your crew works and I'll update it." },
-    { content: "First up: does your crew do all of this work?", suggested_replies: ["Yes, all of it", "We don't do gutters", "Steep roofs take us longer"] }
+    { content: "First up: does your crew do all of this work?", suggested_replies: ["Yes, all of it", "We subcontract the tear-off", "Steep roofs take us longer"] }
   ],
   equipment: [
     { content: "Hi! This is the equipment on every new work order, starting with a dumpster sized for the tear-off. Tell me what you use." },
@@ -278,6 +278,9 @@ export async function materialCalculationsConversationContext(ctx: PlatformAuthC
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
   return `## Calculations editor
 You are the left side of the calculations editor, in the user's private conversation about its ${focus === "materials" ? "materials" : focus}. The right side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
+- Talking about a line: use its plain text's wording ("roof squares with the roof's waste, not counting flat roof squares; 3 bundles a square"), never operators or formula notation (no "-", "+", "×") unless the user asks for the math.
+- Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up this list (for materials: shingles, then starter and ridge cap, underlayment, ice and water, ventilation, waste), one at a time, until the user says they are done.
+- Roofs only for now: the editor does not show gutter lines (only_with "gutters"). Do not bring up gutters or add gutter lines unless the user asks.
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
 - Conditions ("on roofs under 10/12", "when there are valleys") are cases on the line; "3 bundles a square over 10/12" may also mean counting only the squares over 10/12 (terms with a pitch range). If you cannot tell which, ask.

@@ -190,7 +190,7 @@ test("a line can depend on the roof (GP-296): cases on its pitch or measurements
   await d.saveMeasurementDefaults(ORG, { settings });
 
   const described = d.describeMeasurementRule(d.parseMeasurementDefaults(settings).materials.rules[0]!, (entry) => entry.product_id === "our-ns" ? "GAF Timberline NS" : "");
-  assert.equal(described.summary, "Squares over 2/12 up to 10/12, plus the roof's waste; 3 bundles a square. When the main pitch is under 10/12: GAF Timberline NS. Otherwise as above.");
+  assert.equal(described.summary, "Squares over 2/12 up to 10/12 with the roof's waste. 3 bundles a square. When the main pitch is under 10/12: GAF Timberline NS. Otherwise as above.");
   assert.deepEqual(described.formula.map((entry) => entry.when), ["if main pitch < 10/12", "otherwise"]);
   assert.equal(described.formula[1]!.expression, "⌈ Squares over 2/12 up to 10/12 × (1 + roof waste) × 3 ⌉ bundles");
   assert.match(d.describeMeasurementRule(rule("valley_metal")).summary, /When the roof has no valleys: not bought\./);
@@ -239,7 +239,7 @@ test("the assistant edits the calculations one line at a time with its material_
   assert.deepEqual(JSON.parse(JSON.stringify(fresh)), fresh, "a tool result is finite JSON");
   const read: any = await tool("material_calculations_read").execute(run(), {}, "k1");
   assert.deepEqual(read.categories.map((entry: any) => entry.category).slice(0, 3), ["Shingles", "Dry-in", "Flashing"]);
-  assert.match(read.categories[0].lines[0].plain, /Roof squares minus flat roof squares|Roof squares less flat roof squares/);
+  assert.match(read.categories[0].lines[0].plain, /^Roof squares with the roof's waste, not counting flat roof squares\. 3 bundles a square\./);
   const shingles = structuredClone(read.categories[0].lines[0].rule);
   shingles.cases = [{ when: [{ pitch: "main", op: "<", value: 10 }], label: "GAF Timberline NS" }];
   const turn = run();
@@ -270,10 +270,10 @@ test("the same editor covers the default work order's labor and equipment (GP-29
   await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
   const described = d.describeWorkOrderDefaults(d.industryMeasurementDefaults());
   const labor = (item: string) => described.labor.items.find((entry) => entry.item === item)!;
-  assert.equal(labor("roofing.edge_metal").summary, "Eaves plus rakes, in ft. Only where the roof has some.");
-  assert.equal(labor("disposal.debris").summary, "0.4 cubic yards for every roof square: roof squares × the layers being torn off (1 if not known). Part of tear off old roofing.");
+  assert.equal(labor("roofing.edge_metal").summary, "Eaves and rakes, in ft. Only on roofs that have them.");
+  assert.equal(labor("disposal.debris").summary, "0.4 cubic yards per roof square, for each layer torn off (1 if not known). Part of tear off old roofing.");
   assert.equal(labor("roofing.cleanup").summary, "Once a job.");
-  assert.match(described.equipment.summary, /smallest dumpster that holds it: 10, 15, 20, 30 or 40 yd/);
+  assert.match(described.equipment.summary, /smallest dumpster that holds the tear-off debris \(10, 15, 20, 30 or 40 yd\)/);
   const tool = (name: string) => materialCalculationsTools.find((entry) => entry.name === name)!;
   const run = (): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: "owner", ctx: owner, subjectId: "labor-calculations", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
   const read: any = await tool("material_calculations_read").execute(run(), {}, "l0");
