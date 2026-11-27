@@ -186,3 +186,31 @@ test('the equipment setup: four steps, the footer checks each page, applies on t
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// A lifted page whose data did not load cannot go on (verified on dev 2026-11-27: the team setup opened without the
+// appointment that names its department): the footer's primary is off and its wrapper says why.
+test('a lifted page that could not load keeps its footer primary off, with the reason', async () => {
+  const browser = await launch();
+  try {
+    const team = library.guided_experience.find((experience) => experience.id === 'team.setup');
+    const resolvedTeam = { ...team, triggers: [], replayable: true, variant: { id: 'default', bucket: 0.1, unit: 'organization:o' },
+      steps: team.steps.map((step) => ({ ...step, next: null })), completion: { action: null, screen: 'none', say: [], then: [] }, progress: null };
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }), errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('https://fm.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+      if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: PAGE.replace("FirstMateGuides.play('sales.team.setup'", "FirstMateGuides.play('team.setup'") });
+      if (url.pathname.endsWith('/experiences')) return json({ experiences: [resolvedTeam], reveals: [], faqs: null });
+      if (url.pathname.endsWith('/events')) return json({ recorded: true });
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('https://fm.test/portal/');
+    await page.waitForFunction(() => /Open this from an appointment/.test(document.querySelector('[data-gxp-error]')?.textContent || ''));
+    await page.waitForFunction(() => document.querySelector('[data-gxs=next]')?.disabled === true);
+    assert.deepEqual(await footer(page), { hidden: false, back: false, skip: false, next: 'Save', disabled: true });
+    assert.match(await page.getAttribute('.gxs-next-wrap', 'title'), /Open this from an appointment/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
