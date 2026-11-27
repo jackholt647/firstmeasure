@@ -146,7 +146,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual((await flows.runEvents(rep, legacy.run.id))[0]!.data.decoded_from, { key: "flow", version: 1, decoder: 1 }, "the run records the decoder it played through");
 
   // The registry: every v1 kind plus widget and check; audiences and cross-checks name where they are.
-  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "note", "outcome", "project", "say", "widget"]);
+  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "module", "note", "outcome", "project", "say", "widget"]);
   assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["ask", "choice", "group", "say"], "the public gets no data or action blocks");
   // Each kind carries its own fields as JSON Schema, for the editor's generated settings form; the envelope's identity,
   // `when`, `each` and `fills` are the editor's own, and a group's blocks are a plain list (not the whole registry).
@@ -182,7 +182,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
 
   // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
   const styles = flowStyles();
-  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel", "rail"]);
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
   assert.equal(resolvePresentation("modal", [{ id: "rail", params: { preset: "closeout" } }]).style, "rail", "the rail plays in its own window");
   assert.equal(resolvePresentation("panel", [{ id: "rail" }]).style, "panel", "the rail does not play inline");
   assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", status: "preset", head: "preset", eyebrow: "preset", footer_rule: "preset", size: "preset", navigation: "preset" },

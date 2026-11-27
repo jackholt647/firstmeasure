@@ -57,18 +57,22 @@ test("the library entry parses and its checks pass against the running code", as
     assert.equal(experienceSchema.safeParse(experience).success, true, experience.id);
     assert.deepEqual(guidedExperienceKind.validate!(experienceSchema.parse(experience), { id: experience.id, registries: registryChecks() } as any).filter((error: string) => !/which is not a setup step/.test(error)), [], experience.id);
   }
-  assert.deepEqual(library.guided_experience.map((experience: any) => [experience.id, experience.steps[0].widget]), [["sales.team.setup", "sales-team-setup"], ["team.setup", "team-setup"]]);
-  // The steps' own pages are registered in the browser runtime, both with the one module that draws them (GP-176).
-  const runtime = await readFile(new URL("../../libraries/guided-experiences/guided-setup.js", import.meta.url), "utf8");
-  for (const widget of ["sales-team-setup", "team-setup"]) assert.match(runtime, new RegExp(`'${widget}': \\{ path: '\\./sales-team-setup\\.js\\?v=`));
+  // Lifted into flow steps (flows phase 2): the people page and the done page are steps of their own, the people page's
+  // Save the sheet's primary.
+  assert.deepEqual(library.guided_experience.map((experience: any) => [experience.id, experience.steps.map((step: any) => step.widget)]),
+    [["sales.team.setup", ["sales-team-people", "sales-team-done"]], ["team.setup", ["team-people", "team-done"]]]);
+  assert.deepEqual(library.guided_experience.map((experience: any) => experience.steps[0].next_label?.key), ["gx_sales_save", "gx_ui_save"]);
+  // The steps' own pages are registered in the browser runtime (the flow `module` block's list), all with the one module that draws them (GP-176).
+  const runtime = await readFile(new URL("../../libraries/flows/blocks/module.js", import.meta.url), "utf8");
+  for (const widget of ["sales-team-setup", "team-setup", "sales-team-people", "sales-team-done", "team-people", "team-done"]) assert.match(runtime, new RegExp(`'${widget}': \\{ path: '\\./sales-team-setup\\.js\\?v=`));
 });
 
 test("it asks what work the company does first, only while that is unanswered", async () => {
   const service = await setup();
   const setupOf = async () => (await service.availableExperiences(owner, {})).experiences.find((entry: any) => entry.id === "sales.team.setup");
-  assert.deepEqual(ids(await setupOf()), ["company.type", "company.services", "salespeople"]);
+  assert.deepEqual(ids(await setupOf()), ["company.type", "company.services", "salespeople", "salespeople_done"]);
   await invoke(owner, "company-profile.save", { company_type: "roofing_contractor", services: ["roof_replacement", "roof_repair", "gutters"], sales_team: "small_team", workforce: "crews" }, "profile-1");
-  assert.deepEqual(ids(await setupOf()), ["salespeople"]);
+  assert.deepEqual(ids(await setupOf()), ["salespeople", "salespeople_done"]);
   const member = person("member", { role: "member", permissions: { view_projects: true } });
   assert.equal((await service.availableExperiences(member, {})).experiences.some((entry: any) => entry.id === "sales.team.setup"), false, "only someone who may change company settings runs it");
 });

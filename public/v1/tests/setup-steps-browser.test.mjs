@@ -28,6 +28,8 @@ async function load(browser,{width=1280,height=820}={}){
   await page.route('https://fm.test/**',async route=>{
     const url=new URL(route.request().url());
     if(url.pathname==='/libraries/setup-steps/company-profile.js')return route.fulfill({contentType:'text/javascript',body:await read('libraries/setup-steps/company-profile.js')});
+    // The flow player, the setup style and the module block load beside the setup player (flows phase 2).
+    if(url.pathname.startsWith('/libraries/flows/'))return route.fulfill({contentType:'text/javascript',body:await read(url.pathname.slice(1))});
     return route.fulfill({contentType:'text/html',body:'<html></html>'});
   });
   await page.goto('https://fm.test/portal/');

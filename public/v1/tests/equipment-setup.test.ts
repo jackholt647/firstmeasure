@@ -84,16 +84,16 @@ test("the library entries parse, and their checks pass against the running code"
 test("the setup asks the company type and how many locations only while unanswered", async () => {
   const service = await setup();
   const setupOf = async (auth = owner) => (await service.availableExperiences(auth, { tab: "portal.equipment" })).experiences.find((entry: any) => entry.id === "equipment.setup");
-  assert.deepEqual(ids(await setupOf()), ["company.type", "company.locations", "equipment"]);
+  assert.deepEqual(ids(await setupOf()), ["company.type", "company.locations", "equipment", "equipment_kinds", "equipment_units", "equipment_done"]);
   await invoke(owner, "company-profile.save", { company_type: "roofing_contractor" }, "profile-1");
-  assert.deepEqual(ids(await setupOf()), ["company.locations", "equipment"]);
+  assert.deepEqual(ids(await setupOf()), ["company.locations", "equipment", "equipment_kinds", "equipment_units", "equipment_done"]);
   await assert.rejects(() => invoke(owner, "company-profile.save", { locations: 0 }, "profile-bad"));
   await invoke(owner, "company-profile.save", { locations: 2 }, "profile-2");
   const profile = await value(owner, "company-profile", "profile");
   assert.equal(profile.locations, 2);
   assert.equal(profile.answered.locations, true);
   assert.equal(profile.company_type, "roofing_contractor", "a part not given is kept");
-  assert.deepEqual(ids(await setupOf()), ["equipment"]);
+  assert.deepEqual(ids(await setupOf()), ["equipment", "equipment_kinds", "equipment_units", "equipment_done"]);
   // Someone who may not manage equipment is never offered it.
   const member = person("member", { role: "member", permissions: { view_projects: true, "equipment.view": true } });
   assert.equal(await setupOf(member), undefined);

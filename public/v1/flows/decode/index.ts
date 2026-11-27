@@ -1,13 +1,16 @@
 import { decodeFlowV1, FLOW_V1_DECODER } from "./flow-v1.js";
+import { decodeGuidedSteps, GUIDED_STEPS_V1_DECODER } from "./guided-steps-v1.js";
 
 /**
  * Decoder dispatch (docs/architecture/flows.md, "The old-definition decoder"): a stored definition, keyed by what it is
  * and its schema version, read as a schema-2 flow. Decoders are pure; nothing they read is ever rewritten. Later phases
- * add `guided_steps@1`, `form@1` and `document_workflow@1` here.
+ * add `form@1` and `document_workflow@1` here (`guided_steps@1` is phase 2).
  */
 export type DecodedFrom = { key: string; version: number; decoder: number };
 export const DECODERS: Record<string, { version: number; decoder: number; decode: (stored: unknown) => Record<string, unknown> }> = {
-  "flow@1": { version: 1, decoder: FLOW_V1_DECODER, decode: decodeFlowV1 }
+  "flow@1": { version: 1, decoder: FLOW_V1_DECODER, decode: decodeFlowV1 },
+  /** A modal or agentic guided experience as resolved for one person (setups, phase 2): never a stored flow version. */
+  "guided_steps@1": { version: 1, decoder: GUIDED_STEPS_V1_DECODER, decode: decodeGuidedSteps }
 };
 
 /** The stored schema version of a flow definition: 2 when it says so, 1 for a v1 flow (which has none). */

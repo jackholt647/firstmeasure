@@ -9,7 +9,7 @@ import {chromium} from 'playwright-core';
 
 const lib = (name) => readFile(new URL('../../libraries/' + name, import.meta.url), 'utf8');
 // The choice row every setup shares (GP-46), from the setup player; the player injects it before a step mounts.
-const choiceCss = async () => (await lib('guided-experiences/guided-setup.js')).match(/const choiceCss = `([\s\S]*?)`;/)[1];
+const choiceCss = async () => (await lib('flows/blocks/core.js')).match(/const choiceCss = `([\s\S]*?)`;/)[1];
 
 test('the style carousel turns with a mouse drag, slides the wrapping card in and opens a style full screen', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -257,7 +257,8 @@ test('the wording step lists its parts, which can be added and deleted', async (
 // out of reach), and a pill says how many are left below the edge; tapping it scrolls to the next. The heading's (i)
 // tip is drawn above the style cards and their arrows.
 test('on a phone the wording scrolls above the document and says how much is left', async () => {
-  const guided = await lib('guided-experiences/guided-setup.js');
+  // The sheet's CSS is the setup style's (flows phase 2), moved from guided-setup.js.
+  const guided = await lib('flows/styles/setup-sheet.js');
   const tipLayer = Number(/\.gxs-info-tip\{[^}]*z-index:(\d+)/.exec(guided)?.[1]);
   const cardLayers = Math.max(10, ...[...(await lib('guided-experiences/documents-setup.js')).matchAll(/\.gxd-(?:arrow|card|expand)[^{]*\{[^}]*z-index:(\d+)/g)].map((m) => Number(m[1])));
   assert.ok(tipLayer > cardLayers, `the (i) tip (${tipLayer}) is above the style cards and arrows (${cardLayers})`);

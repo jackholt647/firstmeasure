@@ -86,11 +86,56 @@
     }
   });
 
+  /* The setups' shared choice row (`display: 'tiles'`), moved here from guided-setup.js: setup modules that draw their
+     own choices use the same classes, so the setup styles load this family with every step. */
+  const choiceCss = `
+    /* GP-46: one layout for a step whose answer is one of a few choices, in every setup. The row is .gxs-choices with
+       --gxs-n, how many there are; each choice is a .gxs-choice holding its .gxs-choice-icon, its .gxs-choice-text (a
+       title and a line) and its .gxs-choice-tick. A desktop shows tall, near-square tiles side by side, evenly spaced
+       (the room either side is the gap), narrower and shorter the more there are; a phone shows full-width rectangles,
+       one above the other, sharing the sheet's height evenly. The setup keeps its own border, colours and ticked look.
+       The row has as much room under it as over it (GP-220): above is the intro's 14px and the row's top, below the
+       row's bottom and the step's 24px, so the tiles never sit tight on the footer or the sheet's edge. */
+    .gxs-choices{--gxs-n:2;--gxs-gap:calc(10px + 24px / var(--gxs-n));display:grid;grid-template-columns:repeat(var(--gxs-n),minmax(0,calc(130px + 320px / var(--gxs-n))));justify-content:space-evenly;gap:var(--gxs-gap);padding:24px var(--gxs-gap) 16px}
+    .gxs-choices>.gxs-choice{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:16px;min-width:0;min-height:calc(170px + 160px / var(--gxs-n));padding:46px 22px 30px;text-align:center}
+    .gxs-choices>.gxs-choice>.gxs-choice-icon{flex:none;width:64px;height:64px;margin:0;border-radius:18px;display:grid;place-items:center;font-size:27px}
+    .gxs-choices>.gxs-choice>.gxs-choice-text{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+    .gxs-choices>.gxs-choice .gxs-choice-text strong{font-size:17px;line-height:1.25}
+    .gxs-choices>.gxs-choice .gxs-choice-text small{font-size:13px;line-height:1.45;max-width:220px}
+    .gxs-choices>.gxs-choice>.gxs-choice-tick{top:14px;right:14px;width:24px;height:24px}
+    /* A phone (GP-46): the choices stacked, each as wide as the step, and between them they take the height the sheet
+       has left (the step, and whatever holds the row inside it, grow to it); each is at least a comfortable tap and at
+       most 220px tall, and a short row sits in the middle of the room. */
+    @media(max-width:640px){
+      .gxs-step:has(.gxs-choices) .gxs-body,.gxs-body :has(.gxs-choices){display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+      .gxs-choices{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(104px,1fr);gap:12px;flex:1 1 auto;max-height:calc(var(--gxs-n) * 232px);margin-block:auto;padding:4px 0 8px}
+      .gxs-choices>.gxs-choice{flex-direction:row;align-items:center;gap:16px;min-height:0;padding:18px 52px 18px 18px;text-align:left}
+      .gxs-choices>.gxs-choice>.gxs-choice-icon{width:52px;height:52px;border-radius:15px;font-size:22px}
+      .gxs-choices>.gxs-choice>.gxs-choice-text{align-items:flex-start;gap:4px}
+      .gxs-choices>.gxs-choice .gxs-choice-text strong{font-size:16px}
+      .gxs-choices>.gxs-choice .gxs-choice-text small{max-width:none}
+      .gxs-choices>.gxs-choice>.gxs-choice-tick{top:calc(50% - 12px);right:16px}
+    }
+  `;
+  /** The tiles' own look (border, tick) for a `choice` block drawn as tiles; the row itself is choiceCss. */
+  const tilesCss = `.fmf-tiles .gxs-choice{position:relative;border:1.5px solid #e4e7ec;background:#fff;border-radius:16px;font:inherit;color:#101828;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.fmf-tiles .gxs-choice:hover{border-color:#d0d5dd}
+.fmf-tiles .gxs-choice[aria-pressed="true"]{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
+.fmf-tiles .gxs-choice-icon{background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025)}
+.fmf-tiles .gxs-choice-text small{color:#667085}
+.fmf-tiles .gxs-choice-tick{position:absolute;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;color:#fff;font-size:12px}
+.fmf-tiles .gxs-choice[aria-pressed="true"] .gxs-choice-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}`;
+  F.tilesCss = choiceCss;
+
   F.registerBlock('choice', {
-    css: fieldCss,
+    css: fieldCss + choiceCss + tilesCss,
     mount(el, ctx){
       const { block, esc } = ctx, value = ctx.value;
-      el.innerHTML = `<div class="fmf-field fmf-choice" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}</span>
+      // `display: 'tiles'` (the setups' choice row, GP-46): tall tiles side by side, stacked on a phone.
+      const tiles = block.display === 'tiles';
+      el.innerHTML = tiles
+        ? `<div class="fmf-tiles" data-block="${esc(block.id)}">${block.label ? `<span class="fmf-label">${esc(block.label)}</span>` : ''}<div class="gxs-choices" role="radiogroup" style="--gxs-n:${block.options.length}">${block.options.map((option) => `<button type="button" class="gxs-choice fmf-option" role="radio" data-key="${esc(block.key)}" data-value="${esc(option.id)}" aria-pressed="${value === option.id}" aria-checked="${value === option.id}">${option.icon ? `<span class="gxs-choice-icon"><i class="fas ${esc(option.icon)}" aria-hidden="true"></i></span>` : ''}<span class="gxs-choice-text"><strong>${esc(option.label)}</strong>${option.description ? `<small>${esc(option.description)}</small>` : ''}</span><span class="gxs-choice-tick" aria-hidden="true"><i class="fas fa-check"></i></span></button>`).join('')}</div></div>`
+        : `<div class="fmf-field fmf-choice" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}</span>
           <div class="fmf-options" role="radiogroup">${block.options.map((option) => `<button type="button" class="fmf-option" role="radio" data-key="${esc(block.key)}" data-value="${esc(option.id)}" aria-pressed="${value === option.id}" aria-checked="${value === option.id}">${esc(option.label)}</button>`).join('')}</div></div>`;
       const onClick = (event) => {
         const option = event.target.closest('.fmf-option');

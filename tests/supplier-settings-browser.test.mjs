@@ -21,7 +21,7 @@ test('the Suppliers tab mounts only the supplier editor, and the setup steps are
   assert.match(mount, /FirstMateSupplierSettings\.mount\(panel,/);
   assert.doesNotMatch(mount, /FirstMateSupplierTools|gxsc/, 'no carousel above the editor');
   assert.doesNotMatch(COLUMNS, /FirstMateSupplierTools/);
-  const player = read('guided-experiences/guided-setup.js');
+  const player = read('flows/blocks/module.js');
   for (const id of ['supplier-pick', 'supplier-products', 'supplier-ordering']) assert.match(player, new RegExp(`'${id}': \\{ path: '\\./supplier-setup\\.js\\?v=`));
   const setup = read('guided-experiences/supplier-setup.js');
   assert.match(setup, /layout: 'setup', supplierIds: ids, tabs,/, 'the setup shows Settings’ own editor');

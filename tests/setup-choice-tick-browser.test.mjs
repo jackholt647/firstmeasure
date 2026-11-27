@@ -11,7 +11,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const read = (file) => readFileSync(new URL(`../public/libraries/${file.includes('/') ? file : `guided-experiences/${file}`}`, import.meta.url), 'utf8');
-const SHARED = read('guided-setup.js').match(/\/\* GP-46:[\s\S]*?\*\/([\s\S]*?)`/)[1];
+// The shared choice row is the flow `choice` block's tiles (flows phase 2), moved from guided-setup.js.
+const SHARED = read('flows/blocks/core.js').match(/\/\* GP-46:[\s\S]*?\*\/([\s\S]*?)`/)[1];
 
 const SETUPS = [
   { file: 'setup-steps/company-profile.js', tile: 'gxc-choice', icon: 'gxc-icon', tick: 'gxc-tick', on: 'aria-checked' },

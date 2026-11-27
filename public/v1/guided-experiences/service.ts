@@ -16,6 +16,7 @@ import { readCompanyProfile } from "../company-profile/profile.js";
 import { industrySetsFor } from "../company-profile/catalog.js";
 import { SETUP_STEP_EXPERIENCE_PREFIX } from "./library-checks.js";
 import { introductionRequested } from "../platform/flag-introductions.js";
+import { decodeGuidedSteps, flowHash, GUIDED_STEPS_V1_DECODER } from "../flows/decode/guided-steps-v1.js";
 import { readGlobal } from "../platform/storage.js";
 
 /**
@@ -193,11 +194,18 @@ async function resolve(definition: ExperienceDefinition, ctx: PlatformAuthContex
     const when = (trigger as { when?: unknown }).when;
     return !when || evaluateConditions(when, chooser as unknown as Record<string, unknown>);
   });
+  const kind = variant.kind || definition.kind;
+  // A modal or agentic setup plays as a flow (docs/architecture/flows.md, "Setups are flows"): the browser decodes these
+  // steps with `guided_steps@1` and plays them in the setup styles; `flow` names the decoder and the hash of the
+  // definition it decodes to, which the run pins.
+  const flow = kind === "modal" || kind === "agentic"
+    ? { decoder: `guided_steps@${GUIDED_STEPS_V1_DECODER}`, hash: flowHash(decodeGuidedSteps({ id: definition.id, kind, title: definition.title, description: definition.description || null, steps: withRequired, completion: definition.completion })) }
+    : null;
   return {
-    id: definition.id, version: definition.version, kind: variant.kind || definition.kind, scope: definition.scope, title: definition.title, description: definition.description || null,
+    id: definition.id, version: definition.version, kind, scope: definition.scope, title: definition.title, description: definition.description || null,
     ...(definition.intro ? { intro: definition.intro } : {}), ...(definition.skip_note ? { skip_note: definition.skip_note } : {}),
     tab: definition.tab || "", replayable: definition.replayable, variant: { id: variant.id, bucket, unit },
-    triggers: armed, steps: withRequired,
+    triggers: armed, steps: withRequired, ...(flow ? { flow } : {}),
     completion: { action: definition.completion.action ? { id: definition.completion.action.id, target: definition.completion.action.target, input: definition.completion.action.input || {} } : null, screen: definition.completion.screen, say: definition.completion.say, then: definition.completion.then },
     progress: progress ? { status: progress.status, step_id: progress.step_id, data: progress.data, variant_id: progress.variant_id, finished_at: progress.finished_at, ...(progress.status === "started" && progress.place ? { place: progress.place } : {}) } : null
   };

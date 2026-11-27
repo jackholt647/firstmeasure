@@ -55,10 +55,16 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     railChoice("footer_rule", "Footer", [["tint", "Tinted"], ["border", "A line above"]]),
     railChoice("size", "Size", [["wide_1080", "1080 wide"], ["wide_1180", "1180 wide"]]),
     railChoice("navigation", "Moving between steps", [["free", "Any step, any time"], ["history", "Back and Next"]])],
-    offers: { width: [320, 830], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } }
+    offers: { width: [320, 830], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
+  /** Guided setups (phase 2, style inventory A1): the sheet as tall as its step, a bottom sheet on a phone, vertical steps, the X that asks first. */
+  setup_sheet: { id: "setup_sheet", label: ["flows_style_setup_sheet", "Setup sheet"], params: [],
+    offers: { width: [320, 960], fill: true, agent: false, preview: false, audiences: ["staff"], surfaces: ["setup"] } },
+  /** Agentic setups (A2): the setup sheet with the agent's column beside it, full screen on a phone with the agent behind a handle. */
+  setup_agentic: { id: "setup_agentic", label: ["flows_style_setup_agentic", "Setup with the agent"], params: [],
+    offers: { width: [320, 760], fill: true, agent: true, preview: false, audiences: ["staff"], surfaces: ["setup"] } }
 };
 /** What each surface plays when nothing else says (v1: the surface chose the wrapper). */
-export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel" };
+export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel", setup: "setup_sheet" };
 
 /** A style as the player and editor see it: the frame, with the library entry's label, defaults and offers over it. */
 export type FlowStyle = StyleFrame & { description: string };

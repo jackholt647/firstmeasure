@@ -47,15 +47,15 @@
 
   // ── Modules on demand ────────────────────────────────────────────────────
   // Blocks and styles sit beside this file; they load with this file's own version so a release refreshes them together.
-  const ASSET_REV = '20261127-closeout-flow';
+  const ASSET_REV = '20261127-flows-round2';
   const here = (() => { try { const src = document.currentScript?.src; return src ? new URL(src) : null; } catch { return null; } })();
   const moduleBase = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
   const moduleVersion = `${here?.searchParams.get('v') || ''}${here?.searchParams.get('v') ? '-' : ''}${ASSET_REV}`;
   /** Which family file renders a kind. A kind not listed here renders nothing (an older player meeting a newer kind). */
-  const FAMILIES = { say: 'core', note: 'core', ask: 'core', choice: 'core', buttons: 'core', outcome: 'core', group: 'core', contact: 'records', project: 'records', action: 'actions', widget: 'widget', check: 'check' };
-  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail' };
+  const FAMILIES = { say: 'core', note: 'core', ask: 'core', choice: 'core', buttons: 'core', outcome: 'core', group: 'core', contact: 'records', project: 'records', action: 'actions', widget: 'widget', check: 'check', module: 'module' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet' };
   /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
-  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel' };
+  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet' };
   const loading = new Map();
   function loadScript(path){
     const url = `${moduleBase}${path}?v=${encodeURIComponent(moduleVersion)}`;
@@ -626,6 +626,47 @@
 
   function preview(el, definition, options = {}){ return mount(el, { ...options, definition, surface: 'preview' }); }
 
+  /**
+   * A run its host keeps (guided setups, docs/architecture/flows.md "Setups are flows"): guided experiences decide
+   * whether, when and for whom a setup plays and keep its progress and events, so the host moves the run; the player
+   * loads the style and every block family the flow uses (and the ones the style names in `blocks`), mounts the style's
+   * frame and mounts each step's blocks into the box the frame gives it.
+   *
+   *   const played = await FirstMateFlows.host({ flow, style, params, surface, frame: { ...what the style's mount takes } });
+   *   played.frame                                   // the style's frame
+   *   played.mountStep(step, body, (block) => ctx)   // mounts the step's blocks; returns the handle (one block) or a list
+   *
+   * `draw(block)` (optional) says which blocks are drawn: a setup step's save (`action via: action`) is the host's and
+   * draws nothing. Each block's ctx is `{ block, value, esc, L, ...context(block) }`.
+   */
+  async function host(options = {}){
+    const flow = options.flow || {}, surface = options.surface || 'setup';
+    const styleId = options.style || flow.style?.id || SURFACE_STYLE[surface] || 'panel';
+    const style = await ensureStyle(styleId);
+    if (!style) throw new Error(L('load_failed', 'This flow could not be loaded.'));
+    const families = [...new Set([...(style.blocks || []), ...(flow.steps || []).flatMap((step) => kindsOf(step.blocks).map((kind) => FAMILIES[kind]))].filter(Boolean))];
+    await Promise.all(families.map((family) => loadScript(`blocks/${family}.js`)));
+    const params = { ...(flow.style?.id === styleId ? flow.style.params || {} : {}), ...(options.params || {}) };
+    const frame = style.mount(options.container || null, { ...(options.frame || {}), surface, style: styleId, params, flow, L, esc });
+    const draws = typeof options.draw === 'function' ? options.draw : () => true;
+    return {
+      frame, style: styleId, params,
+      /** The renderer of a kind, for a host that needs to know a block's needs before mounting it (a module that fills). */
+      renderer: (kind) => blocks.get(kind) || null,
+      mountStep(step, body, context){
+        const handles = [];
+        for (const block of step?.blocks || []) {
+          if (!draws(block)) continue;
+          const renderer = blocks.get(block.kind);
+          if (!renderer) continue;
+          const ctx = { esc, L, block, value: undefined, ...(typeof context === 'function' ? context(block) : {}) };
+          try { handles.push(renderer.mount(body, ctx) || {}); } catch (failure) { console.warn('[flows] block failed to draw', block.kind, failure); handles.push({}); }
+        }
+        return handles.length === 1 ? handles[0] : handles;
+      }
+    };
+  }
+
   let menuCache = { org: '', at: 0, flows: [], pending: null };
   /** The flows the New menu offers this person (entry.new_menu), briefly cached. */
   function newMenu(options = {}){
@@ -646,7 +687,7 @@
     return Promise.all([...players].filter((player) => id && player.flowId() === id).map((player) => player.reload(definition || null)));
   }
 
-  root.FirstMateFlows = { mount, open, preview, reloadFlow, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
+  root.FirstMateFlows = { mount, open, preview, reloadFlow, host, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
     /** Shared helpers for block and style modules. */
     util: { esc, L, clean },
     /** A kind's renderer (`{ mount }`), or null; for the editor's previews and tests. */
