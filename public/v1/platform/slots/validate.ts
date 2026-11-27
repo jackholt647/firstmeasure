@@ -1,9 +1,10 @@
 import { validateConditions, isConditionGroup } from "../../work/conditions.js";
 import {
-  SETTINGS_PRIORITY, ITEM_KINDS, slotItemSchema, slotOverlayPatchSchema,
+  SETTINGS_PRIORITY, ITEM_KINDS, OPTION_KINDS, CODE_ONLY_KINDS, LOCKED_CHANGE_FIELDS, slotItemSchema, slotOverlayPatchSchema,
   type SlotDeclaration, type SlotItem, type SlotOverlayPatch, type SlotAction
 } from "./contracts.js";
-import { slotAccepts, slotDeclaration, slotGroups } from "./registry.js";
+import { slotAccepts, slotDeclaration, slotGroups, slotLocked } from "./registry.js";
+import { SLOT_STYLES } from "./styles.js";
 import { slotControl, slotHandler } from "./handlers.js";
 
 /**
@@ -17,6 +18,8 @@ export type SlotChecks = {
   app?(id: string): boolean;
   /** A flow the organization has (overlay) or a flow template (defaults). */
   flow?(id: string): boolean;
+  /** A built-in item of this slot is `locked` (from its defaults): an overlay may only restyle it. */
+  locked?(itemId: string): boolean;
 };
 
 /** Context fields every slot's `when` may read. A slot adds its own with `context_fields`. */
@@ -82,9 +85,14 @@ function itemProblems(slot: SlotDeclaration, item: SlotItem, at: string, added: 
   } else if (item.group === "settings" && item.priority !== SETTINGS_PRIORITY) {
     problems.push(`${at}: the Settings item is at priority ${SETTINGS_PRIORITY}.`);
   }
-  if (item.kind === "segmented" && !item.options?.length) problems.push(`${at}: a segmented item needs options.`);
+  if (OPTION_KINDS.includes(item.kind) && !item.options?.length) problems.push(`${at}: a ${item.kind} item needs options.`);
   if (item.kind === "control" && (!item.control || !slotControl(item.control))) problems.push(`${at}: control ${item.control || "(none)"} is not declared in slots/handlers.ts.`);
-  if (item.kind === "control" && added) problems.push(`${at}: an organization cannot add a control.`);
+  if (CODE_ONLY_KINDS.includes(item.kind) && added) problems.push(`${at}: an organization cannot add a ${item.kind}.`);
+  // A popover's panel, a filter's, select's, date range's and toggle's value all belong to a handler.
+  if (["popover", "filter", "select", "date_range", "toggle"].includes(item.kind) && item.action?.type !== "handler") problems.push(`${at}: a ${item.kind} item names a handler (its panel or value is the app's).`);
+  if (item.kind === "status" && added) problems.push(`${at}: an organization cannot add a status (its text comes from the app).`);
+  if (item.kind === "status" && item.action) problems.push(`${at}: a status is not clickable.`);
+  if (added && (item.pinned || item.locked)) problems.push(`${at}: only built-in items are pinned or locked.`);
   if (item.kind === "menu" && !item.items?.length && item.action?.type !== "handler") problems.push(`${at}: a menu needs items.`);
   if ((item.kind === "button") && !item.action) problems.push(`${at}: a button needs an action.`);
   if (item.handler_state && !slotHandler(item.handler_state)) problems.push(`${at}: handler ${item.handler_state} is not declared in slots/handlers.ts.`);
@@ -107,6 +115,8 @@ export function validateSlotDefaults(slotId: string, items: SlotItem[], checks: 
   if (!slot) return [`${slotId} is not a declared slot (public/v1/platform/slots/registry.ts).`];
   const problems: string[] = [];
   const ids = new Set<string>();
+  const max = SLOT_STYLES[slot.style].max_items;
+  if (max && items.length > max) problems.push(`${slot.style} takes at most ${max} item${max === 1 ? "" : "s"}.`);
   items.forEach((item, index) => {
     if (ids.has(item.id)) problems.push(`items[${index}]: ${item.id} twice.`);
     if (item.id.startsWith("org:")) problems.push(`items[${index}]: org: ids belong to organizations.`);
@@ -148,6 +158,12 @@ export function validateSlotOverlay(slotId: string, value: unknown, checks: Slot
     if (change.group && !groups.some((group) => group.id === change.group)) problems.push(`${at}: ${slot.id} has no group ${change.group}.`);
     if (change.group && groups.find((group) => group.id === change.group)?.overlay_add === false) problems.push(`${at}: nothing moves into the ${change.group} group.`);
     problems.push(...whenProblems(slot, change.when, `${at}.when`));
+    // A locked item (or a built-in item of a locked style) is restyle-only: label, icon, tooltip, emphasis.
+    const builtIn = !id.startsWith("org:") && !overlay.added.some((item) => item.id === id);
+    if ((builtIn && slotLocked(slot)) || checks.locked?.(id)) {
+      const moved = Object.keys(change).filter((field) => !(LOCKED_CHANGE_FIELDS as readonly string[]).includes(field));
+      if (moved.length) problems.push(`${at}: slot_item_locked: ${id} can only be restyled (label, icon, tooltip, emphasis), not ${moved.join(", ")}.`);
+    }
   }
   return problems.length ? { ok: false, problems } : { ok: true, overlay };
 }

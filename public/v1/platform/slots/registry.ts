@@ -1,5 +1,5 @@
 import type { SlotDeclaration, SlotGroup, ItemKind } from "./contracts.js";
-import { SLOT_STYLES } from "./styles.js";
+import { SLOT_STYLES, slotLook } from "./styles.js";
 import { slotSource } from "./handlers.js";
 
 /**
@@ -54,6 +54,10 @@ export function slotGroups(slot: SlotDeclaration): SlotGroup[] {
 export function slotAccepts(slot: SlotDeclaration): ItemKind[] {
   return slot.accepts || SLOT_STYLES[slot.style].accepts;
 }
+/** A locked style's built-in items are restyle-only (slots.md, "Locked styles"). */
+export function slotLocked(slot: SlotDeclaration) {
+  return !!SLOT_STYLES[slot.style].locked;
+}
 export function slotOverflow(slot: SlotDeclaration) {
   return slot.overflow || SLOT_STYLES[slot.style].overflow;
 }
@@ -66,7 +70,8 @@ export function declarationProblems(): string[] {
     if (seen.has(slot.id)) problems.push(`${slot.id}: declared twice.`);
     seen.add(slot.id);
     if (!/^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(slot.id)) problems.push(`${slot.id}: not a slot id.`);
-    if (!SLOT_STYLES[slot.style]) problems.push(`${slot.id}: unknown style ${slot.style}.`);
+    if (!SLOT_STYLES[slot.style]) { problems.push(`${slot.id}: unknown style ${slot.style}.`); continue; }
+    if (slot.variant && !SLOT_STYLES[slot.style].variants?.[slot.variant]) problems.push(`${slot.id}: ${slot.style} has no variant ${slot.variant}.`);
     for (const source of slot.sources || []) if (!slotSource(source)) problems.push(`${slot.id}: source ${source} is not declared in slots/handlers.ts.`);
     const groups = slotGroups(slot);
     const settings = groups.findIndex((entry) => entry.id === "settings");
@@ -85,6 +90,9 @@ export function declarationsForClient() {
     groups: slotGroups(slot),
     accepts: slotAccepts(slot),
     overflow: slotOverflow(slot),
-    fills_row: !!SLOT_STYLES[slot.style].fills_row
+    fills_row: !!SLOT_STYLES[slot.style].fills_row,
+    locked: !!SLOT_STYLES[slot.style].locked,
+    max_items: SLOT_STYLES[slot.style].max_items,
+    look: slotLook(slot.style, slot.variant)
   }));
 }

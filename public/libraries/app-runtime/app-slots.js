@@ -84,6 +84,7 @@
     data.overlays = isObject(answer.overlays) ? answer.overlays : {};
     data.version = String(answer.version || '');
     data.loaded = true;
+    applyLooks();
     resolveReady();
     instances.forEach((instance) => instance.render());
     root.dispatchEvent?.(new CustomEvent('fm:slots:updated', { detail: { version: data.version } }));
@@ -106,6 +107,27 @@
     }).catch((error) => { devWarn('could not load slots', error?.message || error); loading = null; return false; });
     return loading;
   }
+  // ---- looks: each declared slot's style (and variant) as custom properties, read by the zero-specificity rules ------
+  /* styles.ts holds the measured parameters; a legacy class still wins over every one of these (slots.md, "Keeping
+     today's exact look"). */
+  let lookStyle = null;
+  const px = (value) => `${Number(value)}px`;
+  function lookVars(look){
+    const vars = { h: px(look.height), r: px(look.radius), fs: px(look.font_size), fw: String(look.font_weight), px: px(look.padding_x),
+      bw: px(look.border_width), gap: px(look.gap), icon: px(look.icon_size) };
+    const out = Object.entries(vars).map(([key, value]) => `--fm-slot-${key}:${value}`);
+    for (const [emphasis, fill] of Object.entries(look.fills || {})) {
+      out.push(`--fm-slot-${emphasis}-bg:${fill.bg}`, `--fm-slot-${emphasis}-fg:${fill.fg}`, `--fm-slot-${emphasis}-bd:${fill.border}`);
+    }
+    return out.join(';');
+  }
+  function applyLooks(){
+    if (!doc?.head) return;
+    if (!lookStyle) { lookStyle = doc.createElement('style'); lookStyle.dataset.appSlotLooks = ''; doc.head.appendChild(lookStyle); }
+    lookStyle.textContent = [...data.declarations.values()].filter((slot) => slot.look && /^[a-z0-9_.]+$/.test(slot.id))
+      .map((slot) => `:where(app-slot[data-slot="${slot.id}"]){${lookVars(slot.look)}}`).join(' ');
+  }
+
   /** True when the slot is declared and its defaults are here: an app may mount it now. */
   function has(slotId){ return data.loaded && data.declarations.has(slotId) && Array.isArray(data.defaults[slotId]); }
 
@@ -115,7 +137,14 @@
     const sourceItems = (declaration.sources || []).map((id) => {
       const source = sources.get(id);
       if (!source) { devWarn(`source ${id} is not registered`); return []; }
-      try { return Array.isArray(source(context)) ? source(context) : []; } catch (error) { devWarn(`source ${id} failed`, error); return []; }
+      let found = [];
+      try { found = source.items(context); } catch (error) { devWarn(`source ${id} failed`, error); return []; }
+      // A source's items are data like any other: an id the overlay can name and a kind; anything else is dropped.
+      return (Array.isArray(found) ? found : []).filter((item) => {
+        const ok = isObject(item) && /^[a-z0-9_.:-]{1,80}$/.test(String(item.id || '')) && typeof item.kind === 'string';
+        if (!ok) devWarn(`source ${id} gave an item without an id or kind`, item);
+        return ok;
+      });
     });
     return resolver.resolveSlot({
       slot: declaration,
@@ -136,7 +165,21 @@
       attributes(ctx, item, option?) → extra attributes (today's ids and test hooks), mounted(element, ctx, item). */
   function handler(id, definition){ handlers.set(String(id), definition || {}); instances.forEach((instance) => instance.render()); }
   function control(id, definition){ controls.set(String(id), definition || {}); instances.forEach((instance) => instance.render()); }
-  function source(id, fn){ sources.set(String(id), fn); instances.forEach((instance) => instance.render()); }
+  /** A runtime item source: `fn(ctx)` → SlotItem[], or `{ items(ctx), subscribe?(notify) → unsubscribe }`. Its items
+      join the slot after the defaults and obey the same overlay; `AppSlots.invalidate(id)` (or the source's own
+      `notify`) redraws every slot that lists it, by item id. */
+  function source(id, definition){
+    const key = String(id);
+    sources.get(key)?.unsubscribe?.();
+    const entry = typeof definition === 'function' ? { items: definition } : { ...(definition || {}) };
+    if (typeof entry.items !== 'function') throw new Error(`Source ${key} needs items(ctx).`);
+    try { entry.unsubscribe = entry.subscribe?.(() => invalidate(key)) || null; } catch (error) { devWarn(`source ${key} could not subscribe`, error); }
+    sources.set(key, entry);
+    invalidate(key);
+  }
+  function invalidate(sourceId){
+    instances.forEach((instance) => { if (!sourceId || (instance.declaration.sources || []).includes(sourceId)) instance.render(); });
+  }
 
   // ---- drawing --------------------------------------------------------------------------------------------------
   function setAttributes(el, attributes){
@@ -146,6 +189,12 @@
     }
   }
   function iconHtml(icon){ return icon ? `<i class="fas ${esc(icon)}" aria-hidden="true"></i>` : ''; }
+  /** The item's badge from its handler state: a count, a pill of text, or a dot (`badge` on the item picks the look). */
+  function badgeHtml(item, state){
+    if (state.badge == null || state.badge === '' || state.badge === false) return '';
+    const kind = item.badge || 'count';
+    return kind === 'dot' ? '<span class="fm-slot-badge" data-badge="dot" aria-hidden="true"></span>' : `<span class="fm-slot-badge" data-badge="${esc(kind)}">${esc(state.badge)}</span>`;
+  }
   function labelHtml(label, declaration){
     const legacy = declaration.legacy?.label_class;
     return `<span class="${esc(legacy || 'fm-slot-label')}">${esc(label)}</span>`;
@@ -280,6 +329,58 @@
         element.dataset.slotItem = item.id;
         if (state.value != null) element.value = String(state.value);
         setAttributes(element, attributes());
+      } else if (item.kind === 'filter') {
+        // Chips with counts: each option a toggle; the selected ids (a list or one id) and counts are the handler's state.
+        element = doc.createElement('div');
+        element.className = itemClass;
+        element.setAttribute('role', 'group');
+        element.setAttribute('aria-label', label);
+        element.dataset.slotItem = item.id;
+        const selected = new Set(Array.isArray(state.value) ? state.value.map(String) : state.value != null ? [String(state.value)] : []);
+        for (const option of item.options || []) {
+          const chip = doc.createElement('button');
+          chip.type = 'button';
+          chip.className = legacy.option_classes?.[item.id] || 'fm-slot-chip';
+          setAttributes(chip, attributes(option));
+          chip.dataset.slotOption = option.id;
+          chip.setAttribute('aria-pressed', selected.has(option.id) ? 'true' : 'false');
+          if (option.hidden) chip.hidden = true;
+          const count = state.counts?.[option.id];
+          chip.innerHTML = `${iconHtml(option.icon)}${labelHtml(text(option.label), declaration)}${count != null ? `<span class="fm-slot-count">${esc(count)}</span>` : ''}`;
+          element.appendChild(chip);
+        }
+      } else if (item.kind === 'select') {
+        element = doc.createElement('select');
+        element.className = itemClass;
+        element.setAttribute('aria-label', label);
+        element.dataset.slotItem = item.id;
+        for (const option of item.options || []) {
+          if (option.hidden) continue;
+          const entry = doc.createElement('option');
+          entry.value = option.id;
+          entry.textContent = text(option.label);
+          element.appendChild(entry);
+        }
+        if (state.value != null) element.value = String(state.value);
+        if (state.disabled) element.disabled = true;
+        setAttributes(element, attributes());
+      } else if (item.kind === 'date_range') {
+        element = doc.createElement('span');
+        element.className = itemClass;
+        element.setAttribute('role', 'group');
+        element.setAttribute('aria-label', label);
+        element.dataset.slotItem = item.id;
+        const value = isObject(state.value) ? state.value : {};
+        element.innerHTML = ['from', 'to'].map((edge) => `<input type="date" class="fm-slot-date" data-slot-edge="${edge}" aria-label="${esc(text({ key: `platform.slot_date_${edge}`, fallback: edge === 'from' ? 'From' : 'To' }))}" value="${esc(value[edge] || '')}">`).join('<span class="fm-slot-date-sep" aria-hidden="true">–</span>');
+        setAttributes(element, attributes());
+      } else if (item.kind === 'status') {
+        // Text or a badge the app keeps current; never clickable.
+        element = doc.createElement('span');
+        element.className = itemClass;
+        element.setAttribute('role', 'status');
+        element.dataset.slotItem = item.id;
+        element.innerHTML = `${iconHtml(item.icon)}${labelHtml(state.value != null ? String(state.value) : label, declaration)}${badgeHtml(item, state)}`;
+        setAttributes(element, attributes());
       } else {
         const button = doc.createElement('button');
         button.type = 'button';
@@ -292,11 +393,15 @@
         if (state.pressed != null) button.setAttribute('aria-pressed', state.pressed ? 'true' : 'false');
         if (state.disabled) button.setAttribute('aria-disabled', 'true');
         if (state.busy) button.setAttribute('aria-busy', 'true');
+        if (state.done) button.dataset.state = 'done';
+        if (item.kind === 'toggle' && !button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', state.pressed ? 'true' : 'false');
         if (item.kind === 'menu') { button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false'); }
-        button.innerHTML = `${iconHtml(item.icon)}${labelHtml(label, declaration)}${state.badge != null && state.badge !== '' ? `<span class="fm-slot-badge">${esc(state.badge)}</span>` : ''}`;
+        if (item.kind === 'popover') { button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', state.open ? 'true' : 'false'); }
+        const content = code?.content?.(context, item, { label, icon: item.icon || '', state });
+        button.innerHTML = content != null ? String(content) : `${iconHtml(item.icon)}${labelHtml(label, declaration)}${badgeHtml(item, state)}`;
         element = button;
         const wrapper = legacy.item_wrappers?.[item.id];
-        if (wrapper || item.kind === 'menu') {
+        if (wrapper || item.kind === 'menu' || item.kind === 'popover') {
           const wrap = doc.createElement('div');
           if (wrapper?.class) wrap.className = wrapper.class;
           else wrap.className = 'fm-slot-menu-wrap';
@@ -309,6 +414,9 @@
       element.dataset.fmSlotItem = item.id;
       if (item.hidden) element.dataset.slotHidden = '';
       if (item.origin) element.dataset.slotOrigin = item.origin;
+      // Behaviour that used to key on presentation (Settings autosave hid buttons by label) reads these flags instead.
+      if (item.locked || declaration.locked) element.dataset.slotLocked = '';
+      if (item.autosave_exempt) element.dataset.autosaveExempt = '';
       return element;
     }
     itemById(id){ return this.items.find((item) => item.id === id) || null; }
@@ -322,48 +430,75 @@
       if (this.el.parentElement) this.resize.observe(this.el.parentElement);
     }
     scheduleFit(){
-      if (this.declaration.overflow === 'none' || this.fitFrame) return;
+      if (this.fitFrame || (this.declaration.overflow === 'none' && !this.items.some((item) => item.presentation))) return;
       this.fitFrame = root.requestAnimationFrame(() => { this.fitFrame = 0; this.fit(); });
+    }
+    /** The room the slot has: its own width when it fills its row, else its parent's (a content-sized slot). */
+    room(){ return this.declaration.fills_row || !this.el.parentElement ? this.el.clientWidth : this.el.parentElement.clientWidth; }
+    /** An item's `presentation` for this width: the rule with the smallest `below` the room is under. */
+    presentationFor(item, room){
+      const rules = Array.isArray(item.presentation) ? item.presentation.filter((rule) => room < rule.below) : [];
+      return rules.sort((a, b) => a.below - b.below)[0]?.show || 'label';
     }
     fit(){
       const el = this.el;
       if (!el.isConnected) return;
       el.querySelector(':scope > .fm-slot-more')?.remove();
       for (const node of this.nodes.values()) {
+        if (node.dataset.slotShow != null) { if (node.dataset.slotShow !== 'icon') node.hidden = false; delete node.dataset.slotShow; }
         if (node.dataset.slotOverflowed == null) continue;
         node.hidden = false;
         delete node.dataset.slotOverflowed;
+      }
+      // Per-width presentation first (data on the item), then the style's own giving way.
+      const room = this.room();
+      const forced = [];
+      for (const item of this.items) {
+        const node = this.nodes.get(item.id);
+        const show = node ? this.presentationFor(item, room) : 'label';
+        if (show === 'label') continue;
+        node.dataset.slotShow = show;
+        if (show === 'hidden') node.hidden = true;
+        if (show === 'overflow') forced.push(item);
       }
       el.dataset.fit = 'full';
       const tooWide = () => el.scrollWidth > el.clientWidth + 1;
       const tooltips = (on) => el.querySelectorAll('[data-slot-item],[data-slot-option]').forEach((button) => {
         if (button.tagName !== 'BUTTON') return;
-        if (on) { if (!button.hasAttribute('data-fm-tooltip')) { button.setAttribute('data-fm-tooltip', button.getAttribute('aria-label') || ''); button.dataset.slotTip = ''; } }
+        const iconOnly = on || button.closest('[data-slot-show="icon"]');
+        if (iconOnly) { if (!button.hasAttribute('data-fm-tooltip')) { button.setAttribute('data-fm-tooltip', button.getAttribute('aria-label') || ''); button.dataset.slotTip = ''; } }
         else if (button.dataset.slotTip != null) { button.removeAttribute('data-fm-tooltip'); delete button.dataset.slotTip; }
       });
       tooltips(false);
-      if (!tooWide()) return;
-      el.dataset.fit = 'icons';
-      tooltips(true);
-      if (!tooWide() || this.declaration.overflow !== 'more_menu') return;
-      // Into a trailing More menu, from the end of the actions: never Settings, a primary item or a segmented group.
-      const movable = this.items.filter((item) => item.group !== 'settings' && item.emphasis !== 'primary' && item.kind !== 'segmented' && item.kind !== 'control' && this.nodes.get(item.id)).reverse();
+      const overflow = this.declaration.overflow;
+      if (overflow !== 'none' && tooWide()) { el.dataset.fit = 'icons'; tooltips(true); }
+      if (overflow !== 'more_menu' && !forced.length) { this.overflowed = []; return; }
+      if (!forced.length && !tooWide()) { this.overflowed = []; return; }
+      // Into a trailing More menu: first what `presentation` sends there, then by `overflow_priority` (lower first) and
+      // from the end of the actions; never Settings, a primary item, a segmented group, a control or a status.
+      const fixed = new Set(['segmented', 'control', 'status', 'select', 'date_range', 'filter', 'search']);
+      const movable = this.items.map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.group !== 'settings' && item.emphasis !== 'primary' && !fixed.has(item.kind) && this.nodes.get(item.id) && !forced.includes(item))
+        .sort((a, b) => ((a.item.overflow_priority ?? 500) - (b.item.overflow_priority ?? 500)) || (b.index - a.index))
+        .map(({ item }) => item);
       const moved = [];
       const more = doc.createElement('div');
       more.className = 'fm-slot-menu-wrap fm-slot-more';
       more.innerHTML = `<button type="button" class="fm-slot-item fm-slot-button" data-slot-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(text({ key:'platform.slot_more', fallback:'More' }))}" data-fm-tooltip="${esc(text({ key:'platform.slot_more', fallback:'More' }))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>`;
       const settings = [...this.nodes.entries()].find(([id]) => this.itemById(id)?.group === 'settings')?.[1] || null;
       el.insertBefore(more, settings);
-      for (const item of movable) {
-        if (!tooWide()) break;
+      const hide = (item) => {
         const node = this.nodes.get(item.id);
         const focused = node.contains(doc.activeElement);
         node.hidden = true; node.dataset.slotOverflowed = '';
-        moved.unshift(item);
+        moved.push(item);
         if (focused) more.querySelector('button').focus({ preventScroll: true });
-      }
+      };
+      forced.forEach(hide);
+      if (overflow === 'more_menu') for (const item of movable) { if (!tooWide()) break; hide(item); }
       if (!moved.length) more.remove();
-      this.overflowed = moved;
+      // The More menu lists them in the slot's order.
+      this.overflowed = this.items.filter((item) => moved.includes(item));
     }
 
     // -- edit mode (docs/architecture/edit-mode.md, "The registration contract") --
@@ -393,7 +528,8 @@
         items: resolveItems(this.declaration, context, { includeHidden: true }).map((item) => ({
           id: item.id, label: text(item.label), icon: item.icon || '', emphasis: item.emphasis || 'default', hidden: item.hidden === true,
           origin: item.origin, group: item.group, priority: item.priority, kind: item.kind, action: item.action || null,
-          locked: item.group === 'settings' || item.origin === 'code'
+          locked: item.group === 'settings' || item.origin === 'code' || item.locked === true || (!!this.declaration.locked && item.origin !== 'organization'),
+          restyle_only: item.locked === true || (!!this.declaration.locked && item.origin !== 'organization')
         })),
         accepts: {
           emphasis: ['default', 'primary', 'quiet'],
@@ -469,6 +605,51 @@
     }
   }
 
+  /** An item with `busy: true` shows aria-busy while its action's promise runs. */
+  async function busy(instance, item, pending){
+    if (!item.busy || !pending || typeof pending.then !== 'function') return pending;
+    const node = instance.element(item.id);
+    const button = node?.matches?.('button') ? node : node?.querySelector?.('button');
+    button?.setAttribute('aria-busy', 'true');
+    try { return await pending; } finally { button?.removeAttribute('aria-busy'); }
+  }
+
+  // ---- popovers: a button whose panel the app fills (Manage view, Shown, Display) ---------------------------------
+  /* The handler's `popover(panel, ctx, item)` fills the panel each time it opens (it may return a cleanup function).
+     Escape or a click outside closes it and returns focus to the button. A handler without `popover` keeps its own
+     panel and gets the click through `run` (My Projects' Manage view, which predates this kind). */
+  let openPopoverState = null;
+  function closePopover(focusButton){
+    if (!openPopoverState) return;
+    const { panel, button, cleanup } = openPopoverState;
+    openPopoverState = null;
+    try { cleanup?.(); } catch (error) { devWarn('popover cleanup failed', error); }
+    panel.remove();
+    button.setAttribute('aria-expanded', 'false');
+    if (focusButton) button.focus({ preventScroll: true });
+  }
+  function openPopover(instance, item, button){
+    if (!button) return;
+    if (openPopoverState?.button === button) { closePopover(true); return; }
+    closePopover(false); closeMenu(false);
+    const panel = doc.createElement('div');
+    panel.className = 'fm-slot-popover';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', button.getAttribute('aria-label') || text(item.label));
+    button.parentElement.appendChild(panel);
+    button.setAttribute('aria-expanded', 'true');
+    let cleanup = null;
+    try { cleanup = handlers.get(item.action.id).popover(panel, instance.fullContext(), item); } catch (error) { devWarn(`popover of ${item.action.id} failed`, error); }
+    openPopoverState = { panel, button, cleanup: typeof cleanup === 'function' ? cleanup : null };
+    panel.querySelector('button,select,input,textarea,[tabindex]')?.focus({ preventScroll: true });
+  }
+  doc?.addEventListener('pointerdown', (event) => {
+    if (openPopoverState && event.target instanceof Element && !openPopoverState.panel.contains(event.target) && !openPopoverState.button.contains(event.target)) closePopover(false);
+  }, true);
+  doc?.addEventListener('keydown', (event) => {
+    if (openPopoverState && event.key === 'Escape' && (openPopoverState.panel.contains(event.target) || openPopoverState.button === event.target)) { event.preventDefault(); closePopover(true); }
+  });
+
   // ---- menus: Enter, Space, ArrowDown open; arrows, Home, End, type-ahead move; Escape closes to the button --------
   let openMenuState = null;
   function closeMenu(focusButton){
@@ -521,15 +702,32 @@
     const item = instance.itemById(itemEl.dataset.slotItem);
     if (!item) return;
     if (item.kind === 'control') return;
+    if (['select', 'date_range', 'status'].includes(item.kind)) return;
     const optionEl = target.closest('[data-slot-option]');
-    if (item.kind === 'segmented') {
+    if (item.kind === 'segmented' || item.kind === 'filter') {
       if (!optionEl) return;
       const option = (item.options || []).find((entry) => entry.id === optionEl.dataset.slotOption);
-      if (option) void run(instance, item, event, option);
+      if (option) void busy(instance, item, run(instance, item, event, option));
       return;
     }
     if (item.kind === 'menu' && item.action?.type !== 'handler') { openMenu(instance, item, itemEl); return; }
-    void run(instance, item, event);
+    if (item.kind === 'popover' && handlers.get(item.action?.id)?.popover) { openPopover(instance, item, itemEl.matches('button') ? itemEl : itemEl.querySelector('button')); return; }
+    void busy(instance, item, run(instance, item, event));
+  });
+  // A select's option and a date range's edges are changes, not clicks.
+  doc?.addEventListener('change', (event) => {
+    const control = event.target instanceof Element ? event.target.closest('app-slot :is(select[data-slot-item],[data-slot-item] input.fm-slot-date)') : null;
+    const itemEl = control?.closest('[data-slot-item]');
+    const instance = itemEl?.closest('app-slot')?.__appSlot;
+    const item = instance?.itemById(itemEl.dataset.slotItem);
+    if (!item) return;
+    if (item.kind === 'select') {
+      const option = (item.options || []).find((entry) => entry.id === control.value);
+      if (option) void busy(instance, item, run(instance, item, event, option));
+    } else if (item.kind === 'date_range') {
+      const value = Object.fromEntries([...itemEl.querySelectorAll('input.fm-slot-date')].map((input) => [input.dataset.slotEdge, input.value]));
+      void busy(instance, item, run(instance, item, event, value));
+    }
   });
   doc?.addEventListener('input', (event) => {
     const input = event.target instanceof Element ? event.target.closest('app-slot input[data-slot-item]') : null;
@@ -559,8 +757,79 @@
     if (button && event.key === 'ArrowDown') { event.preventDefault(); button.click(); }
   });
 
+  // ---- the app_header and tab_strip styles' renderers (AppChrome.header / .tabStrip / .fitStrip forward here) -------
+  /* The markup every AppChrome app (Partners, Financials, Payroll, Communications, channels' wrapper) drew before
+     slots, unchanged: the header's identity on the start side, its tools on the end side (a declared slot when `end`
+     names one, with the app's `actions` HTML as the fallback until the slot's data is here), and the FM-550 strip. */
+  const escT = (value) => esc(String(value ?? '').trim());
+  const faIcon = (name) => { name = String(name || ''); return !name || name.startsWith('fa-') ? name : `fa-${name}`; };
+  const pendingContexts = new Map();
+  let contextSeq = 0;
+  function headerHtml({ title, icon = 'fa-layer-group', subtitle = '', tabs = '', actions = '', row = '', strip = '', end = '', context = null } = {}){
+    let tools = `<div class="app-header-tools">${tabs}${actions}</div>`;
+    if (end) {
+      const key = `c${++contextSeq}`;
+      pendingContexts.set(key, context || {});
+      tools = `<app-slot class="app-header-tools" data-slot-mount="${escT(end)}" data-slot-context="${key}">${tabs}${actions}</app-slot>`;
+    }
+    return `<header data-app-header="shared"><div class="app-heading"><i class="fas ${escT(icon)}" aria-hidden="true"></i><div><h1>${escT(title)}</h1>${subtitle ? `<p class="app-subtitle">${escT(subtitle)}</p>` : ''}</div></div>${strip ? `<div class="app-header-strip">${strip}</div>` : ''}${tools}</header>${row ? `<div data-app-tab-row>${row}</div>` : ''}`;
+  }
+  function tabStripHtml({ label = '', attribute = 'data-tab', selected = '', items = [] } = {}){
+    return `<app-tab-strip class="app-tabstrip" role="navigation" aria-label="${escT(label)}">${items.map((item) => {
+      const title = String(item.title || item.id), short = item.short && item.short !== title ? String(item.short) : '', icon = faIcon(item.icon);
+      return `<button type="button" ${item.attribute || attribute}="${escT(item.id)}" aria-current="${item.id === selected ? 'page' : 'false'}" aria-label="${escT(title)}">${icon ? `<i class="fas ${escT(icon)}" aria-hidden="true"></i>` : ''}<span class="app-tab-label"><span class="app-tab-long">${escT(title)}</span>${short ? `<span class="app-tab-short" aria-hidden="true">${escT(short)}</span>` : ''}</span></button>`;
+    }).join('')}</app-tab-strip>`;
+  }
+  // Full labels, then short labels, then icons only (as the project view, FM-371). On a phone, a strip under 600 px
+  // gives every tab an equal column with its label under the icon, and short labels once any full one is cut off;
+  // a desktop strip is a segmented control and never stacks (GP-63).
+  const STACK_BELOW = 600, phone = root.matchMedia?.('(max-width:800px)');
+  function fitStrip(strip){
+    const room = strip.clientWidth;
+    if (!strip.isConnected || !room) return;
+    const buttons = [...strip.children].filter((el) => el.matches('button'));
+    let fit = 'full';
+    if (room < STACK_BELOW && (!phone || phone.matches)) {
+      strip.dataset.stacked = ''; strip.dataset.fit = 'full';
+      const range = doc.createRange();
+      const cut = [...strip.querySelectorAll('.app-tab-label')].some((label) => { range.selectNodeContents(label); return range.getBoundingClientRect().width > label.getBoundingClientRect().width + 0.01; });
+      if (cut && strip.querySelector('.app-tab-short')) fit = 'short';
+    } else {
+      delete strip.dataset.stacked; strip.dataset.measure = ''; strip.dataset.fit = 'full';
+      if (strip.getBoundingClientRect().width > room + 1) { strip.dataset.fit = 'short'; fit = strip.getBoundingClientRect().width > room + 1 ? 'icons' : 'short'; }
+      delete strip.dataset.measure;
+    }
+    strip.dataset.fit = fit;
+    // Icons only: the platform tooltip names each tab.
+    for (const button of buttons) { if (fit === 'icons') button.setAttribute('data-fm-tooltip', button.getAttribute('aria-label') || ''); else button.removeAttribute('data-fm-tooltip'); }
+  }
+  const pendingFits = new Set(); let stripFrame = 0;
+  function scheduleStripFit(strip){ pendingFits.add(strip); if (!stripFrame) stripFrame = root.requestAnimationFrame(() => { stripFrame = 0; const strips = [...pendingFits]; pendingFits.clear(); strips.forEach(fitStrip); }); }
+  const stripResize = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => entries.forEach((entry) => scheduleStripFit(entry.target))) : null;
+  if (root.customElements && !customElements.get('app-tab-strip')) customElements.define('app-tab-strip', class extends HTMLElement {
+    connectedCallback(){ fitStrip(this); stripResize?.observe(this); }
+    disconnectedCallback(){ stripResize?.unobserve(this); }
+  });
+  doc?.fonts?.ready?.then(() => doc.querySelectorAll('app-tab-strip').forEach(scheduleStripFit));
+  phone?.addEventListener?.('change', () => doc.querySelectorAll('app-tab-strip').forEach(scheduleStripFit));
+  /** An <app-slot data-slot-mount> that a header string put on the page: mounted once its slot's data is here; until
+      then (and for good, without data) it keeps the app's fallback markup. */
+  function autoMount(element){
+    if (!element?.dataset?.slotMount || element.__appSlot || element.__slotWaiting) return;
+    const slotId = element.dataset.slotMount;
+    const go = () => {
+      element.__slotWaiting = false;
+      if (!element.isConnected || element.__appSlot || !has(slotId)) return;
+      const context = pendingContexts.get(element.dataset.slotContext || '') || {};
+      element.replaceChildren();
+      mount(element, slotId, { context });
+    };
+    if (has(slotId)) go(); else { element.__slotWaiting = true; ready.then(go); }
+  }
+
   // ---- mounting -------------------------------------------------------------------------------------------------
   if (root.customElements && !customElements.get('app-slot')) customElements.define('app-slot', class extends HTMLElement {
+    connectedCallback(){ autoMount(this); }
     disconnectedCallback(){ const instance = this.__appSlot; if (instance) queueMicrotask(() => { if (!this.isConnected) instance.destroy(); }); }
   });
   /** Fills `element` (an <app-slot>, or a host that gets one appended) with the slot's items. */
@@ -598,28 +867,105 @@
   // Zero specificity, so an app's legacy classes win while they exist (slots.md, "Keeping today's exact look").
   const style = doc?.createElement('style');
   if (style) {
+    // First the app_header and tab_strip markup AppChrome draws (moved here unchanged from app-chrome.js), then the
+    // slots' own rules.
     style.dataset.appSlots = '';
     style.textContent = `
-      :where(app-slot){display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:nowrap}
+    [data-app-header="shared"]{box-sizing:border-box;display:flex!important;align-items:center!important;justify-content:space-between;gap:16px!important;flex-wrap:wrap;flex:none;padding:18px 22px!important;background:var(--bg,#f0f2f5);border-bottom:0;min-height:80px}
+    [data-app-header="shared"]>.app-heading{display:flex;align-items:center;gap:12px;min-width:0}
+    [data-app-header="shared"] :is(h1,h2,strong){font-size:24px!important;font-weight:650!important;line-height:1.2;margin:0!important;color:var(--text,#202124)}
+    [data-app-header="shared"] .app-heading>i{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:var(--radius-md,10px);background:var(--primary,#d93025);color:var(--on-primary,#fff)!important;font-size:18px!important}
+    [data-app-header="shared"] .app-subtitle{font-size:12px;color:#667085;margin:4px 0 0}
+    :where([data-app-header="shared"]) button{min-height:34px;border-radius:8px;padding:8px 11px;font-family:inherit;font-size:12px;font-weight:600}
+    [data-app-header="shared"]>:first-child i{color:var(--primary-readable,var(--primary,#3b6ef6));font-size:24px;margin-right:10px}
+    [data-app-header="shared"] .app-heading>i{margin-right:0}
+    .app-header-tools{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;flex-wrap:wrap}
+    .app-tabs,[data-app-tab-row]{display:flex;align-items:center;gap:4px;max-width:100%;overflow-x:auto}.app-header-tools>.app-tabs{padding:3px;border:1px solid var(--border,#dadce0);border-radius:10px;background:var(--panel,#fff);gap:2px;scrollbar-width:thin}.app-header-tools>button{display:inline-flex;align-items:center;justify-content:center;min-width:36px;border:1px solid var(--border,#dadce0);background:var(--panel,#fff);color:var(--muted,#5f6368);cursor:pointer}.app-header-tools>button:hover{color:var(--primary-readable,var(--primary,#d93025));border-color:var(--primary,#d93025)}
+    [data-app-header="shared"] .app-tabs button,.app-tabs button{border:0;background:transparent;padding:8px 10px;border-radius:7px;white-space:nowrap;color:var(--muted,#5f6368);font-family:inherit;font-size:12px;font-weight:600;line-height:1.3;cursor:pointer}
+    [data-app-header="shared"] .app-tabs button[aria-current=page],.app-tabs button[aria-current=page]{color:var(--primary-readable,var(--primary,#245cc5));background:color-mix(in srgb,var(--primary,#245cc5) 9%,white)}
+    .app-tabs button:focus-visible{outline:2px solid var(--primary,#245cc5);outline-offset:2px}
+    /* FM-550: the shared app tab strip, a full-width row of icon + label tabs like the project view's. When the full
+       labels do not fit it uses each tab's short label, then icons only; a narrow strip gives every tab an equal
+       column with its label under the icon. */
+    app-tab-strip.app-tabstrip{box-sizing:border-box;display:flex;align-items:stretch;flex:none;width:100%;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--panel,#fff);border-top:1px solid #e4e7ec;border-bottom:1px solid #e4e7ec}
+    app-tab-strip.app-tabstrip::-webkit-scrollbar{display:none}
+    app-tab-strip.app-tabstrip>button{box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;margin:0;padding:10px 16px;border:0;border-right:1px solid rgba(15,23,42,.10);border-radius:0;background:transparent;box-shadow:none;color:#475467;font-family:inherit;font-size:12px;font-weight:650;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background .16s ease,color .16s ease}
+    app-tab-strip.app-tabstrip>button:hover{background:#f8fafc;color:#101828;border-color:rgba(15,23,42,.10)}
+    app-tab-strip.app-tabstrip>button[aria-current=page]{background:transparent;color:var(--primary-readable,var(--primary,#d93025));box-shadow:inset 0 -3px 0 var(--primary,#d93025)}
+    app-tab-strip.app-tabstrip>button:focus-visible{outline:2px solid var(--primary,#245cc5);outline-offset:-2px}
+    app-tab-strip.app-tabstrip>button>i{flex:none;font-size:13px;margin:0}
+    app-tab-strip .app-tab-label{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+    app-tab-strip .app-tab-short{display:none}
+    app-tab-strip[data-fit=short] .app-tab-label:has(.app-tab-short)>.app-tab-long{display:none}
+    app-tab-strip[data-fit=short] .app-tab-short{display:inline}
+    app-tab-strip.app-tabstrip[data-fit=icons]>button:has(>i){gap:0;min-width:44px;padding:0 13px}
+    app-tab-strip[data-fit=icons]>button:has(>i) .app-tab-label{display:none}
+    app-tab-strip.app-tabstrip[data-fit=icons]>button>i{font-size:15px}
+    app-tab-strip.app-tabstrip[data-stacked]>button{flex:1 1 0;flex-direction:column;gap:4px;min-height:52px;padding:7px 4px 6px;font-size:11px}
+    app-tab-strip.app-tabstrip[data-stacked]>button>i{font-size:15px}
+    app-tab-strip.app-tabstrip[data-stacked]>button:last-child{border-right:0}
+    app-tab-strip.app-tabstrip[data-stacked] .app-tab-label{max-width:100%}
+    app-tab-strip.app-tabstrip[data-measure]{flex:none!important;width:max-content!important;max-width:none!important;overflow:visible!important}
+    /* GP-63: in a header the strip takes the room beside the title. On a desktop every strip is a segmented
+       control like My Projects' and My Contacts' views (right-aligned in a header); on a phone it stays the
+       full-width row under the title. */
+    [data-app-header="shared"]>.app-header-strip{display:flex;flex:1 1 0;min-width:0}
+    [data-app-header="shared"]>.app-header-strip:not(:has(app-tab-strip)){display:none}
+    [data-app-header="shared"]>.app-header-strip>*{flex:1 1 auto;min-width:0}
+    [data-app-header="shared"]>.app-header-strip+.app-header-tools:empty{display:none}
+    @media(min-width:801px){
+      app-tab-strip.app-tabstrip{align-items:center;background:transparent;border:0}
+      app-tab-strip.app-tabstrip>button{min-height:38px;padding:0 12px;gap:8px;border:1px solid #d0d5dd;border-width:1px 0 1px 1px;border-left-color:#eaecf0;background:#fff;color:#667085;font-size:12px;font-weight:900}
+      app-tab-strip.app-tabstrip>button:first-child{border-left-color:#d0d5dd;border-radius:10px 0 0 10px}
+      app-tab-strip.app-tabstrip>button:last-child{border-right-width:1px;border-radius:0 10px 10px 0}
+      app-tab-strip.app-tabstrip>button:only-child{border-radius:10px}
+      app-tab-strip.app-tabstrip>button:hover{background:#f8fafc;color:#344054;border-color:#d0d5dd #d0d5dd #d0d5dd #eaecf0}
+      app-tab-strip.app-tabstrip>button:first-child:hover{border-left-color:#d0d5dd}
+      app-tab-strip.app-tabstrip>button[aria-current=page]{background:#fff linear-gradient(rgba(var(--primary-rgb,217,48,37),.1),rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}
+      app-tab-strip.app-tabstrip[data-fit=icons]>button:has(>i){min-width:40px;padding:0 12px}
+      app-tab-strip.app-tabstrip[data-fit=icons]>button>i{font-size:14px}
+      .app-header-strip app-tab-strip.app-tabstrip>button:first-child{margin-left:auto}
+    }
+    @media(max-width:800px){[data-app-header="shared"]>.app-header-strip{order:1;flex:0 0 calc(100% + 28px);margin:2px -14px -14px}}
+    [data-app-tab-row]{padding:10px 22px;border-bottom:1px solid #e7eaf0;background:white;flex:none}
+    @media(max-width:800px){[data-app-header="shared"]{padding:14px!important;gap:12px!important}.app-header-tools{width:100%;margin:0;flex-wrap:nowrap}.app-header-tools .app-tabs{flex:1;min-width:0}.app-header-tools:not(:has(.app-tabs)){width:auto;margin-left:auto}[data-app-header="shared"] :is(h1,h2,strong){font-size:20px!important}}
+      :where(app-slot){display:flex;align-items:center;gap:var(--fm-slot-gap,8px);min-width:0;flex-wrap:nowrap}
       :where(app-slot.fm-slot > *){flex:none}
       :where(app-slot.fm-slot-fills){container-type:inline-size;width:100%}
-      :where(app-slot .fm-slot-item){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;min-width:36px;padding:8px 11px;border:1px solid var(--border,#dadce0);border-radius:8px;background:var(--panel,#fff);color:var(--muted,#5f6368);font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+      :where(app-slot .fm-slot-item){display:inline-flex;align-items:center;justify-content:center;gap:7px;box-sizing:border-box;min-height:var(--fm-slot-h,34px);min-width:36px;padding:0 var(--fm-slot-px,11px);border:var(--fm-slot-bw,1px) solid var(--fm-slot-default-bd,var(--border,#dadce0));border-radius:var(--fm-slot-r,8px);background:var(--fm-slot-default-bg,var(--panel,#fff));color:var(--fm-slot-default-fg,var(--muted,#5f6368));font:inherit;font-size:var(--fm-slot-fs,12px);font-weight:var(--fm-slot-fw,600);white-space:nowrap;cursor:pointer}
+      :where(app-slot .fm-slot-item>i){font-size:var(--fm-slot-icon,13px)}
       :where(app-slot .fm-slot-item:hover){color:var(--primary-readable,var(--primary,#d93025));border-color:var(--primary,#d93025)}
-      :where(app-slot .fm-slot-item[data-emphasis=primary]){background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      :where(app-slot .fm-slot-item[data-emphasis=quiet]){border-color:transparent;background:transparent}
+      :where(app-slot .fm-slot-item[data-emphasis=primary]){background:var(--fm-slot-primary-bg,var(--primary,#d93025));border-color:var(--fm-slot-primary-bd,var(--primary,#d93025));color:var(--fm-slot-primary-fg,var(--on-primary,#fff))}
+      :where(app-slot .fm-slot-item[data-emphasis=quiet]){border-color:var(--fm-slot-quiet-bd,transparent);background:var(--fm-slot-quiet-bg,transparent);color:var(--fm-slot-quiet-fg,#667085)}
+      :where(app-slot .fm-slot-item[data-emphasis=danger]){border-color:var(--fm-slot-danger-bd,#fda29b);background:var(--fm-slot-danger-bg,#fff);color:var(--fm-slot-danger-fg,#b42318)}
+      :where(app-slot .fm-slot-item[aria-pressed=true]){border-color:var(--fm-slot-active-bd,#d0d5dd);background:var(--fm-slot-active-bg,color-mix(in srgb,var(--primary,#d93025) 10%,#fff));color:var(--fm-slot-active-fg,var(--primary-readable,var(--primary,#d93025)))}
+      :where(app-slot .fm-slot-item[data-state=done]){border-color:var(--fm-slot-done-bd,#abefc6);background:var(--fm-slot-done-bg,#ecfdf3);color:var(--fm-slot-done-fg,#079455)}
       :where(app-slot .fm-slot-item[aria-disabled=true]){opacity:.55;cursor:not-allowed}
-      :where(app-slot .fm-slot-segmented){display:inline-flex;padding:3px;gap:2px;border:1px solid var(--border,#dadce0);border-radius:10px;background:var(--panel,#fff)}
-      :where(app-slot .fm-slot-option){display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;padding:8px 10px;border-radius:7px;color:var(--muted,#5f6368);font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+      :where(app-slot .fm-slot-item[aria-busy=true])::after{content:"";width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:fm-slot-spin .8s linear infinite}
+      @keyframes fm-slot-spin{to{transform:rotate(360deg)}}
+      :where(app-slot .fm-slot-segmented,app-slot .fm-slot-filter){display:inline-flex;padding:3px;gap:2px;border:1px solid var(--border,#dadce0);border-radius:10px;background:var(--panel,#fff)}
+      :where(app-slot .fm-slot-filter){padding:0;border:0;background:transparent;gap:6px}
+      :where(app-slot .fm-slot-option){display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;padding:8px 10px;border-radius:7px;color:var(--muted,#5f6368);font:inherit;font-size:var(--fm-slot-fs,12px);font-weight:var(--fm-slot-fw,600);white-space:nowrap;cursor:pointer}
       :where(app-slot .fm-slot-option[aria-pressed=true]){color:var(--primary-readable,var(--primary,#245cc5));background:color-mix(in srgb,var(--primary,#245cc5) 9%,white)}
-      :where(app-slot[data-fit=icons] .fm-slot-label){display:none}
-      :where(app-slot :is(button,input):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
+      :where(app-slot .fm-slot-chip){display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px;border:1px solid var(--border,#d0d5dd);border-radius:999px;background:var(--panel,#fff);color:#475467;font:inherit;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+      :where(app-slot .fm-slot-chip[aria-pressed=true]){border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:color-mix(in srgb,var(--primary,#d93025) 9%,white)}
+      :where(app-slot .fm-slot-count){min-width:16px;padding:0 5px;border-radius:999px;background:#f2f4f7;color:#344054;font-size:10px;line-height:16px;text-align:center}
+      :where(app-slot select.fm-slot-item,app-slot .fm-slot-date){font:inherit;font-size:var(--fm-slot-fs,12px);min-height:var(--fm-slot-h,34px);padding:0 10px;border:1px solid var(--border,#d0d5dd);border-radius:var(--fm-slot-r,8px);background:var(--panel,#fff);color:#344054}
+      :where(app-slot .fm-slot-date_range){display:inline-flex;align-items:center;gap:6px;cursor:default;padding:0;border:0;background:transparent}
+      :where(app-slot .fm-slot-status){display:inline-flex;align-items:center;gap:6px;color:#667085;font-size:var(--fm-slot-fs,12px);font-weight:var(--fm-slot-fw,600);white-space:nowrap;cursor:default;border:0;background:transparent;padding:0}
+      :where(app-slot[data-fit=icons] .fm-slot-label,app-slot [data-slot-show=icon] .fm-slot-label){display:none}
+      :where(app-slot :is(button,input,select):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
       :where(app-slot .fm-slot-menu-wrap){position:relative}
-      :where(.fm-slot-popup){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
+      :where(.fm-slot-popup,.fm-slot-popover){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
+      :where(.fm-slot-popover){padding:12px;min-width:240px}
       :where(.fm-slot-menuitem){display:flex;width:100%;align-items:center;gap:10px;min-height:34px;padding:8px 10px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;text-align:left;color:#101828;cursor:pointer}
       :where(.fm-slot-menuitem:hover,.fm-slot-menuitem:focus-visible){background:#f2f4f7;outline:none}
+      :where(.fm-slot-menuitem[data-emphasis=danger]){color:#b42318}
       :where(app-slot [data-slot-hidden]){opacity:.4}
       :where(.fm-slot-badge){min-width:16px;padding:0 5px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:10px;line-height:16px}
-      @media (pointer:coarse){:where(app-slot .fm-slot-item,app-slot .fm-slot-option,.fm-slot-menuitem){min-height:44px}}
+      :where(.fm-slot-badge[data-badge=dot]){min-width:0;width:8px;height:8px;padding:0}
+      :where(.fm-slot-badge[data-badge=pill]){background:color-mix(in srgb,var(--primary,#d93025) 12%,white);color:var(--primary-readable,var(--primary,#d93025))}
+      @media (pointer:coarse){:where(app-slot .fm-slot-item,app-slot .fm-slot-option,app-slot .fm-slot-chip,.fm-slot-menuitem){min-height:44px}}
       @media (prefers-reduced-motion:reduce){:where(app-slot *){transition:none!important}}
     `;
     doc.head.appendChild(style);
@@ -627,7 +973,8 @@
 
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
-  root.AppSlots = { handler, control, source, mount, header, items, has, load, receive, ready, text, registered, declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
+  root.AppSlots = { handler, control, source, invalidate, mount, header, items, has, load, receive, ready, text, registered,
+    chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();
 })(typeof window !== 'undefined' ? window : globalThis);

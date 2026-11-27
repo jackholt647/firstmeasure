@@ -14,7 +14,8 @@ import { evaluateConditions } from "../../work/conditions.js";
 type Json = Record<string, unknown>;
 export type ResolveGroup = { id: string; overlay_add?: boolean };
 export type ResolveSlotInput = {
-  slot: { id: string; groups: ResolveGroup[]; accepts?: string[] };
+  /** `locked`: a locked style, whose built-in items are restyle-only. `max_items`: the style draws no more. */
+  slot: { id: string; groups: ResolveGroup[]; accepts?: string[]; locked?: boolean; max_items?: number };
   defaults?: Json[] | null;
   /** Each declared source's items, in the order the declaration lists the sources. */
   sources?: Json[][];
@@ -40,6 +41,10 @@ export const SETTINGS_PRIORITY = 1000;
 const ADDED_PRIORITY = 900;
 const UNSET_PRIORITY = 500;
 const CHANGE_FIELDS = ["hidden", "priority", "group", "label", "short", "icon", "tooltip", "emphasis", "when"];
+/** What an overlay may change about a locked item: how it reads, never whether or where it shows. */
+const LOCKED_FIELDS = ["label", "short", "icon", "tooltip", "emphasis"];
+/** `pinned: first` items lead the slot, `pinned: last` items close it, and the settings group comes after both. */
+const PIN_RANK: Record<string, number> = { first: 0, last: 2 };
 
 const isObject = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);
 const list = (value: unknown): Json[] => Array.isArray(value) ? value.filter(isObject) : [];
@@ -52,7 +57,7 @@ function addedGroup(groups: ResolveGroup[]) {
 }
 
 /** Applies one overlay layer to the items, in place; returns the ids its changes name that no item has. */
-function applyLayer(items: ResolvedSlotItem[], layer: Json | null | undefined, origin: "library" | "organization", draft: boolean, groups: ResolveGroup[]) {
+function applyLayer(items: ResolvedSlotItem[], layer: Json | null | undefined, origin: "library" | "organization", draft: boolean, groups: ResolveGroup[], slotLocked: boolean) {
   const stale: string[] = [];
   if (!isObject(layer)) return stale;
   const fallbackGroup = addedGroup(groups);
@@ -62,6 +67,9 @@ function applyLayer(items: ResolvedSlotItem[], layer: Json | null | undefined, o
     const item = copy(added) as ResolvedSlotItem;
     item.origin = origin;
     if (draft) item.draft = true;
+    // Only code and defaults pin or lock an item.
+    delete item.pinned;
+    delete item.locked;
     // An added item never joins the settings group or takes Settings' priority: nothing goes right of Settings.
     const group = groups.find((entry) => entry.id === item.group);
     if (!group || group.overlay_add === false || group.id === SETTINGS_GROUP) item.group = fallbackGroup;
@@ -73,9 +81,12 @@ function applyLayer(items: ResolvedSlotItem[], layer: Json | null | undefined, o
     const item = items.find((entry) => entry.id === id);
     if (!item || !isObject(change)) { stale.push(id); continue; }
     const isSettings = item.group === SETTINGS_GROUP;
+    // A locked item, or a built-in item of a locked style seen by an organization: restyle only.
+    const locked = item.locked === true || (slotLocked && origin === "organization" && item.origin !== "organization");
     const changed = new Set(item.changed || []);
     for (const field of CHANGE_FIELDS) {
       if (!(field in change)) continue;
+      if (locked && !LOCKED_FIELDS.includes(field)) continue;
       // Settings stays where it is; no other item moves into its group or takes its priority.
       if (field === "group" && (isSettings || change.group === SETTINGS_GROUP || !groups.some((group) => group.id === change.group))) continue;
       if (field === "priority" && (isSettings || typeof change.priority !== "number" || change.priority >= SETTINGS_PRIORITY)) continue;
@@ -109,9 +120,9 @@ export function resolveSlot(input: ResolveSlotInput): ResolvedSlot {
     if (typeof item.priority !== "number") item.priority = UNSET_PRIORITY;
   }
   const stale = [
-    ...applyLayer(items, input.library, "library", false, groups),
-    ...applyLayer(items, input.overlay, "organization", false, groups),
-    ...applyLayer(items, input.draft, "organization", true, groups)
+    ...applyLayer(items, input.library, "library", false, groups, !!input.slot.locked),
+    ...applyLayer(items, input.overlay, "organization", false, groups, !!input.slot.locked),
+    ...applyLayer(items, input.draft, "organization", true, groups, !!input.slot.locked)
   ];
   const order = new Map(groups.map((group, index) => [group.id, index]));
   const arrival = new Map(items.map((item, index) => [item, index]));
@@ -131,6 +142,8 @@ export function resolveSlot(input: ResolveSlotInput): ResolvedSlot {
     ));
     return item;
   }).filter((item) => item.kind !== "segmented" || (Array.isArray(item.options) && item.options.some((option) => option.hidden !== true)));
-  drawn.sort((a, b) => (order.get(a.group)! - order.get(b.group)!) || (a.priority - b.priority) || (arrival.get(a)! - arrival.get(b)!));
-  return { items: drawn, stale: [...new Set(stale.filter(Boolean))] };
+  const pin = (item: ResolvedSlotItem) => (item.group === SETTINGS_GROUP ? 3 : PIN_RANK[String(item.pinned)] ?? 1);
+  drawn.sort((a, b) => (pin(a) - pin(b)) || (order.get(a.group)! - order.get(b.group)!) || (a.priority - b.priority) || (arrival.get(a)! - arrival.get(b)!));
+  const max = input.slot.max_items;
+  return { items: typeof max === "number" && max > 0 ? drawn.slice(0, max) : drawn, stale: [...new Set(stale.filter(Boolean))] };
 }

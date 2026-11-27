@@ -8,6 +8,10 @@
   const ADDED_PRIORITY = 900;
   const UNSET_PRIORITY = 500;
   const CHANGE_FIELDS = ["hidden", "priority", "group", "label", "short", "icon", "tooltip", "emphasis", "when"];
+  /** What an overlay may change about a locked item: how it reads, never whether or where it shows. */
+  const LOCKED_FIELDS = ["label", "short", "icon", "tooltip", "emphasis"];
+  /** `pinned: first` items lead the slot, `pinned: last` items close it, and the settings group comes after both. */
+  const PIN_RANK = { first: 0, last: 2 };
   const isObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
   const list = (value) => Array.isArray(value) ? value.filter(isObject) : [];
   const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -17,7 +21,7 @@
           || groups[0] || { id: "actions" }).id;
   }
   /** Applies one overlay layer to the items, in place; returns the ids its changes name that no item has. */
-  function applyLayer(items, layer, origin, draft, groups) {
+  function applyLayer(items, layer, origin, draft, groups, slotLocked) {
       const stale = [];
       if (!isObject(layer))
           return stale;
@@ -32,6 +36,9 @@
           item.origin = origin;
           if (draft)
               item.draft = true;
+          // Only code and defaults pin or lock an item.
+          delete item.pinned;
+          delete item.locked;
           // An added item never joins the settings group or takes Settings' priority: nothing goes right of Settings.
           const group = groups.find((entry) => entry.id === item.group);
           if (!group || group.overlay_add === false || group.id === SETTINGS_GROUP)
@@ -47,9 +54,13 @@
               continue;
           }
           const isSettings = item.group === SETTINGS_GROUP;
+          // A locked item, or a built-in item of a locked style seen by an organization: restyle only.
+          const locked = item.locked === true || (slotLocked && origin === "organization" && item.origin !== "organization");
           const changed = new Set(item.changed || []);
           for (const field of CHANGE_FIELDS) {
               if (!(field in change))
+                  continue;
+              if (locked && !LOCKED_FIELDS.includes(field))
                   continue;
               // Settings stays where it is; no other item moves into its group or takes its priority.
               if (field === "group" && (isSettings || change.group === SETTINGS_GROUP || !groups.some((group) => group.id === change.group)))
@@ -92,9 +103,9 @@
               item.priority = UNSET_PRIORITY;
       }
       const stale = [
-          ...applyLayer(items, input.library, "library", false, groups),
-          ...applyLayer(items, input.overlay, "organization", false, groups),
-          ...applyLayer(items, input.draft, "organization", true, groups)
+          ...applyLayer(items, input.library, "library", false, groups, !!input.slot.locked),
+          ...applyLayer(items, input.overlay, "organization", false, groups, !!input.slot.locked),
+          ...applyLayer(items, input.draft, "organization", true, groups, !!input.slot.locked)
       ];
       const order = new Map(groups.map((group, index) => [group.id, index]));
       const arrival = new Map(items.map((item, index) => [item, index]));
@@ -116,8 +127,10 @@
               item.items = list(item.items).filter((entry) => visible(entry, context, input.device)).map((entry) => (Array.isArray(entry.items) ? { ...entry, items: list(entry.items).filter((child) => visible(child, context, input.device)) } : entry));
           return item;
       }).filter((item) => item.kind !== "segmented" || (Array.isArray(item.options) && item.options.some((option) => option.hidden !== true)));
-      drawn.sort((a, b) => (order.get(a.group) - order.get(b.group)) || (a.priority - b.priority) || (arrival.get(a) - arrival.get(b)));
-      return { items: drawn, stale: [...new Set(stale.filter(Boolean))] };
+      const pin = (item) => (item.group === SETTINGS_GROUP ? 3 : PIN_RANK[String(item.pinned)] ?? 1);
+      drawn.sort((a, b) => (pin(a) - pin(b)) || (order.get(a.group) - order.get(b.group)) || (a.priority - b.priority) || (arrival.get(a) - arrival.get(b)));
+      const max = input.slot.max_items;
+      return { items: typeof max === "number" && max > 0 ? drawn.slice(0, max) : drawn, stale: [...new Set(stale.filter(Boolean))] };
   }
   root.FirstMateSlotResolve = Object.freeze({ resolveSlot, SETTINGS_GROUP, SETTINGS_PRIORITY });
 })(typeof window !== 'undefined' ? window : globalThis);
