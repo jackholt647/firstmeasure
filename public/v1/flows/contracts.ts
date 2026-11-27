@@ -1,59 +1,61 @@
 import { z } from "zod";
-import { validateConditions } from "../work/conditions.js";
+import { AUDIENCES, blockKind, blockUnion } from "./blocks/index.js";
+import { ASK_INPUTS, BUTTONS, type AskBlock, type ButtonsBlock, type ChoiceBlock, type GroupBlock, type NoteBlock, type OutcomeBlock, type SayBlock } from "./blocks/core.js";
+import type { ContactBlock, ProjectBlock } from "./blocks/records.js";
+import type { ActionBlock } from "./blocks/actions.js";
+import type { WidgetBlock } from "./blocks/widget.js";
+import type { CheckBlock } from "./blocks/check.js";
+import { SAVES_TO, conditions, id, label } from "./blocks/registry.js";
+import { decodeFlow } from "./decode/index.js";
 
 /**
- * Flows (docs/architecture/flows.md): one definition for call scripts, workflows and (phase 3) website forms.
- * A flow is steps of blocks; a run plays it one step at a time on the server. Capability is added as a block
- * kind (this file and engine.ts), never as a mode: `kind` only says whether the call surface wraps it.
+ * Flows, schema version 2 (docs/architecture/flows.md, "The definition"): one definition for call scripts, workflows,
+ * and (later phases) closeout, setups, forms and document workflows. A flow is steps of blocks; a run plays it one step
+ * at a time on the server. Capability is a block kind (`blocks/`), never a mode: `kind` only says whether a call may
+ * play it. How it looks is a style (`styles.ts`). A stored v1 flow is read through the `flow@1` decoder (`decode/`)
+ * and is never rewritten.
  */
-const id = z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9_.:-]+$/, "Use letters, numbers, dots, dashes and underscores.");
-const label = (max = 200) => z.string().trim().max(max).default("");
-const conditions = z.unknown().superRefine((value, ctx) => {
-  for (const issue of validateConditions(value, "when")) ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue });
-});
-
+export { ASK_INPUTS, BUTTONS, SAVES_TO };
 export const FLOW_KINDS = ["call", "workflow"] as const;
-export const FLOW_AUDIENCES = ["staff", "public"] as const;
-/** Input kinds match the form item kinds so website forms rebuild onto them (phase 3). */
-export const ASK_INPUTS = ["text", "paragraph", "number", "money", "select", "multi", "yes_no", "date", "phone", "email", "address"] as const;
-export const BUTTONS = ["open_project", "open_contact", "go_to", "restart", "start_flow", "close"] as const;
-/** Where an answer is written when its step is left: a contact or project field, or a custom field (`cf.<path>`). */
-export const SAVES_TO = /^(contact|project)\.(cf\.[A-Za-z0-9_.-]+|name|first_name|last_name|email|phone|address|title|summary|notes)$/;
+export const FLOW_AUDIENCES = AUDIENCES;
+/** Where a player is hosted. A surface picks a style unless the flow or the instance says otherwise. */
+export const FLOW_SURFACES = ["modal", "panel", "call", "preview", "page"] as const;
+export type FlowSurface = (typeof FLOW_SURFACES)[number];
 
-const option = z.object({ id, label: label(120), to: id.optional(), outcome: id.optional() }).strict();
-const automation = z.object({
-  automation: z.string().trim().min(1).max(120),
-  input: z.record(z.unknown()).default({}),
-  when: conditions.optional(),
-  explainer: label(300)
+export type FlowBlock = SayBlock | NoteBlock | AskBlock | ChoiceBlock | ButtonsBlock | OutcomeBlock | GroupBlock | ContactBlock | ProjectBlock | ActionBlock | WidgetBlock | CheckBlock;
+export const blockSchema = blockUnion() as unknown as z.ZodType<FlowBlock, z.ZodTypeDef, unknown>;
+
+const styleId = z.string().trim().min(1).max(60).regex(/^[a-z][a-z0-9_]*$/, "A style id is lowercase letters, numbers and underscores.");
+const styleParams = z.record(z.unknown()).default({});
+/** A style and its parameters; `surfaces` overrides them on one surface (decision 16: per flow, a surface may override). */
+export const styleRefSchema = z.object({
+  id: styleId,
+  params: styleParams,
+  surfaces: z.record(z.enum(FLOW_SURFACES), z.object({ id: styleId.optional(), params: styleParams }).strict()).optional()
 }).strict();
+export type StyleRef = z.infer<typeof styleRefSchema>;
 
-const base = { id, label: label(300) };
-export const blockSchema = z.discriminatedUnion("kind", [
-  z.object({ ...base, kind: z.literal("say"), text: z.string().trim().max(4000) }).strict(),
-  z.object({ ...base, kind: z.literal("note"), text: z.string().trim().max(4000) }).strict(),
-  z.object({ ...base, kind: z.literal("ask"), key: id, input: z.enum(ASK_INPUTS).default("text"), options: z.array(option).max(60).default([]),
-    required: z.boolean().default(false), placeholder: label(200), saves_to: z.string().trim().regex(SAVES_TO).optional(),
-    /** number and money: the smallest and largest answer accepted. */
-    min: z.number().finite().optional(), max: z.number().finite().optional() }).strict(),
-  z.object({ ...base, kind: z.literal("choice"), key: id, options: z.array(option).min(1).max(20), required: z.boolean().default(true) }).strict(),
-  z.object({ ...base, kind: z.literal("contact"), mode: z.enum(["find", "create", "find_or_create"]).default("find_or_create"),
-    from: z.record(z.string().trim().max(200)).default({}) }).strict(),
-  z.object({ ...base, kind: z.literal("project"), mode: z.enum(["find", "create_lead", "create_project", "find_or_create_lead"]).default("create_lead"),
-    from: z.record(z.string().trim().max(200)).default({}), template_id: z.string().trim().max(120).optional() }).strict(),
-  z.object({ ...base, kind: z.literal("action"), ...automation.shape, preview: label(2000) }).strict(),
-  z.object({ ...base, kind: z.literal("outcome"), outcome: id }).strict(),
-  z.object({ ...base, kind: z.literal("buttons"), buttons: z.array(z.object({ kind: z.enum(BUTTONS), label: label(80), target: z.string().trim().max(500).default("") }).strict()).min(1).max(6),
-    auto: z.enum(BUTTONS).optional() }).strict()
-]);
-export type FlowBlock = z.infer<typeof blockSchema>;
-
-const next = z.union([id, z.null(), z.object({ branches: z.array(z.object({ when: conditions, to: id }).strict()).max(20), otherwise: id.nullable().default(null) }).strict()]);
-export const stepSchema = z.object({ id, title: label(200), blocks: z.array(blockSchema).max(40).default([]), next: next.default(null) }).strict();
+const finish = z.literal("$finish");
+const next = z.union([id, z.null(), z.object({ branches: z.array(z.object({ when: conditions, to: z.union([id, finish]) }).strict()).max(20),
+  otherwise: z.union([id, finish]).nullable().default(null) }).strict()]);
+export const stepSchema = z.object({
+  id, title: label(200),
+  subtitle: z.string().trim().max(400).optional(),
+  /** Who may play this step; default: the flow's audience. */
+  audience: z.array(z.enum(AUDIENCES)).min(1).max(3).optional(),
+  /** A step whose `when` is false is skipped: the run goes on to where it would have gone next. */
+  when: conditions.optional(),
+  blocks: z.array(blockSchema).max(60).default([]),
+  /** Lines a style with room for an agent speaks on entering the step (setups); ignored elsewhere. */
+  agent: z.object({ say: z.array(z.string().trim().max(1000)).max(6).default([]) }).strict().optional(),
+  next: next.default(null)
+}).strict();
 export type FlowStep = z.infer<typeof stepSchema>;
+
 /** A call's wrap-up results (comms/calls wrap-up). A `call` flow's outcome names the one it means; see `callResultForOutcome`. */
 export const CALL_DISPOSITIONS = ["answered", "voicemail", "no_answer", "busy", "wrong_number", "callback", "do_not_call", "technical_failure"] as const;
 export const CALL_NEXT_ACTIONS = ["none", "complete", "follow_up", "scheduled"] as const;
+const automation = z.object({ automation: z.string().trim().min(1).max(120), input: z.record(z.unknown()).default({}), when: conditions.optional(), explainer: label(300) }).strict();
 export const outcomeSchema = z.object({ id, label: label(120), color: z.string().trim().max(20).default("#667085"), effects: z.array(automation).max(12).default([]),
   /** On the call surface: the wrap-up this outcome pre-fills. Unset falls back to the outcome id's usual meaning. */
   call: z.object({ disposition: z.enum(CALL_DISPOSITIONS).optional(), next_action: z.enum(["none", "complete"]).optional() }).strict().optional() }).strict();
@@ -70,17 +72,35 @@ export function callResultForOutcome(outcome: Pick<FlowOutcome, "id"> & { call?:
   return { disposition: outcome.call?.disposition || DISPOSITION_BY_OUTCOME[outcome.id] || "", next_action: outcome.call?.next_action || "none" };
 }
 
+/** Every block of a step with where it is, `group` members included (one level). */
+export function stepBlocks(step: { blocks: FlowBlock[] }): Array<{ block: FlowBlock; path: Array<string | number> }> {
+  return step.blocks.flatMap((block, b) => block.kind === "group"
+    ? [{ block, path: ["blocks", b] }, ...(block.blocks as FlowBlock[]).map((inner, i) => ({ block: inner, path: ["blocks", b, "blocks", i] }))]
+    : [{ block, path: ["blocks", b] }]);
+}
+/** The blocks of a step that collect an answer under their `key`. */
+export function collectingBlocks(step: { blocks: FlowBlock[] }) {
+  return stepBlocks(step).map((entry) => entry.block).filter((block): block is FlowBlock & { key: string } => Boolean(blockKind(block.kind)?.collects && (block as { key?: string }).key));
+}
+
 const entry = z.object({ enabled: z.boolean().default(false), label: label(60), icon: z.string().trim().max(60).default(""), role_ids: z.array(z.string().trim().max(120)).max(40).default([]), sort_order: z.number().int().default(0) }).strict();
-export const flowDefinitionSchema = z.object({
+export const flowSchemaV2 = z.object({
+  schema_version: z.literal(2),
   name: z.string().trim().min(1).max(120),
   description: label(1000),
   icon: z.string().trim().max(60).default("fa-diagram-project"),
   color: z.string().trim().max(20).default("#2563eb"),
   kind: z.enum(FLOW_KINDS).default("workflow"),
-  audience: z.enum(FLOW_AUDIENCES).default("staff"),
+  audience: z.enum(AUDIENCES).default("staff"),
+  /** The default style; a surface, the organization's presentation or an instance may override it (styles.ts). */
+  style: styleRefSchema.optional(),
   start: id,
   steps: z.array(stepSchema).min(1).max(80),
   outcomes: z.array(outcomeSchema).max(30).default([]),
+  /** A document flow (phase 4): its answers fill this module's inputs. */
+  produces: z.object({ module: z.object({ id: z.string().trim().min(1).max(120), version: z.number().int().positive().optional() }).strict(),
+    document_type: z.string().trim().max(80).optional(), template_id: z.string().trim().max(120).optional(), title: z.string().trim().max(200).optional() }).strict().optional(),
+  contract: z.object({ inputs: z.record(z.unknown()), outputs: z.record(z.unknown()).optional() }).strict().optional(),
   entry: z.object({ new_menu: entry.optional(), project: entry.optional(), contact: entry.optional() }).strict().default({}),
   metadata: z.record(z.unknown()).default({})
 }).strict().superRefine((flow, ctx) => {
@@ -94,35 +114,57 @@ export const flowDefinitionSchema = z.object({
   const outcomeIds = new Set<string>();
   flow.outcomes.forEach((outcome, o) => { if (outcomeIds.has(outcome.id)) issue(`Outcome "${outcome.id}" is used twice.`, ["outcomes", o, "id"]); outcomeIds.add(outcome.id); });
   if (!steps.has(flow.start)) issue(`The flow starts at "${flow.start}", which is not a step.`, ["start"]);
-  const step = (to: string | null | undefined, where: string, path: Array<string | number>) => { if (to && !steps.has(to)) issue(`${where} goes to "${to}", which is not a step.`, path); };
+  const step = (to: string | null | undefined, where: string, path: Array<string | number>) => { if (to && to !== "$finish" && !steps.has(to)) issue(`${where} goes to "${to}", which is not a step.`, path); };
   const outcome = (to: string | undefined, where: string, path: Array<string | number>) => { if (to && !outcomes.has(to)) issue(`${where} ends with "${to}", which is not an outcome.`, path); };
   const keys = new Set<string>();
+  const limit = flow.produces ? 60 : 40;
   flow.steps.forEach((entry, s) => {
     const next = entry.next;
     if (typeof next === "string") step(next, `Step "${entry.id}"`, ["steps", s, "next"]);
     else if (next) { next.branches.forEach((branch, b) => step(branch.to, `Step "${entry.id}"`, ["steps", s, "next", "branches", b, "to"])); step(next.otherwise, `Step "${entry.id}"`, ["steps", s, "next", "otherwise"]); }
+    if (entry.blocks.length > limit) issue(`Step "${entry.id}" has more than ${limit} blocks.`, ["steps", s, "blocks"]);
+    const audiences = entry.audience || [flow.audience];
     const blocks = new Set<string>();
-    entry.blocks.forEach((block, b) => {
-      const at = ["steps", s, "blocks", b];
+    for (const { block, path } of stepBlocks(entry)) {
+      const at = ["steps", s, ...path];
       if (blocks.has(block.id)) issue(`Step "${entry.id}" uses block id "${block.id}" twice.`, [...at, "id"]);
       blocks.add(block.id);
-      if (block.kind === "ask" || block.kind === "choice") {
-        if (keys.has(block.key)) issue(`The answer "${block.key}" is asked twice.`, [...at, "key"]);
-        keys.add(block.key);
-        block.options.forEach((choice, o) => { step(choice.to, `"${block.label || block.key}"`, [...at, "options", o, "to"]); outcome(choice.outcome, `"${block.label || block.key}"`, [...at, "options", o, "outcome"]); });
+      const definition = blockKind(block.kind);
+      const key = (block as { key?: string }).key;
+      if (definition?.collects && key) {
+        if (keys.has(key)) issue(`The answer "${key}" is asked twice.`, [...at, "key"]);
+        keys.add(key);
+      }
+      const options = (block as { options?: Array<{ to?: string; outcome?: string }> }).options;
+      if ((block.kind === "ask" || block.kind === "choice") && Array.isArray(options)) {
+        const name = `"${block.label || key}"`;
+        options.forEach((choice, o) => { step(choice.to, name, [...at, "options", o, "to"]); outcome(choice.outcome, name, [...at, "options", o, "outcome"]); });
       }
       if (block.kind === "outcome") outcome(block.outcome, `Step "${entry.id}"`, [...at, "outcome"]);
-    });
+      // Audiences: a block on a step must allow everyone the step plays to (public gets no data or action blocks).
+      if (definition) for (const audience of audiences) if (!definition.audiences.includes(audience))
+        issue(`"${definition.title}" cannot be shown to ${audience === "public" ? "the public" : audience === "customer" ? "a customer" : "staff"}.`, [...at, "kind"]);
+      for (const problem of definition?.validate?.(block as never, flow) || []) issue(problem.message, [...at, ...problem.path]);
+      if ((block as { fills?: string }).fills && !flow.produces) issue("Only a document flow (one that produces a document) fills a document.", [...at, "fills"]);
+    }
   });
-  if (flow.audience === "public" && flow.steps.some((entry) => entry.blocks.some((block) => ["contact", "project", "action", "outcome"].includes(block.kind))))
-    issue("A public flow cannot find, create or run actions yet (phase 3).", ["audience"]);
 });
-export type FlowDefinition = z.infer<typeof flowDefinitionSchema>;
+export type FlowDefinition = z.infer<typeof flowSchemaV2>;
+/** What code that builds a flow writes (new-lead, the call script migration): schema 2 or a v1 flow without `schema_version`. */
+export type FlowDefinitionInput = Omit<FlowDefinition, "schema_version"> & { schema_version?: 1 | 2 };
 
+/** A flow in any stored schema version, read as schema 2 (decoders in `decode/`). What every save and every run parses. */
+export const flowDefinitionSchema = z.preprocess((value) => decodeFlow(value), flowSchemaV2) as unknown as z.ZodType<FlowDefinition, z.ZodTypeDef, unknown>;
+
+export const RUN_SOURCE_KINDS = ["new_menu", "project", "contact", "crm", "call", "call_list_entry", "automation", "setup_preview", "manual", "slot", "experience", "document"] as const;
 export const runSourceSchema = z.object({
-  kind: z.enum(["new_menu", "project", "contact", "crm", "call", "call_list_entry", "automation", "setup_preview", "manual"]).default("manual"),
+  kind: z.enum(RUN_SOURCE_KINDS).default("manual"),
   project_id: z.string().trim().max(160).optional(),
   contact_id: z.string().trim().max(160).optional(),
   call_id: z.string().trim().max(160).optional(),
-  entry_id: z.string().trim().max(160).optional()
+  entry_id: z.string().trim().max(160).optional(),
+  /** `slot`: the button that started it (docs/architecture/slots.md). */
+  slot: z.string().trim().max(120).optional(),
+  item: z.string().trim().max(120).optional(),
+  experience_id: z.string().trim().max(160).optional()
 }).strict();

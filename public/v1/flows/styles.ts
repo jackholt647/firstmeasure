@@ -1,0 +1,115 @@
+import { libraryEntries } from "../config-library/library.js";
+import type { JsonObject } from "../platform/storage.js";
+import { FLOW_SURFACES, type FlowSurface } from "./contracts.js";
+import type { Audience } from "./blocks/registry.js";
+
+/**
+ * Styles (docs/architecture/flows.md, "Styles"): how a flow is presented. A style is a browser frame module
+ * (`libraries/flows/styles/<id>.js`, which draws the header, the footer with Back/Next, the sheet and transitions)
+ * plus data: a `flow_style` config library entry with its label, parameter defaults and what it offers. Blocks never
+ * draw navigation; a style never draws a block.
+ *
+ * This file declares the frames code implements (their parameters and the surfaces they can host: structure, like a
+ * block kind's schema) and resolves which style and parameters play on a surface:
+ *
+ *   instance (`mount(el, { style })`) → presentation overrides and the flow's own `style`, each with a per-surface
+ *   override (decision 16) → the surface's default.
+ *
+ * Organizations set parameters on our styles (decision 3); they do not make styles.
+ */
+export const FLOW_STYLE_KIND = "flow_style";
+export type StyleParamType = "choice" | "boolean" | "number" | "color";
+/** A parameter as edit mode draws it (docs/architecture/edit-mode.md, "What a flow describes"). `label` is [language key, English]. */
+export type StyleParam = { key: string; label: [string, string]; type: StyleParamType; options?: Array<{ value: string; label: [string, string] }>; min?: number; max?: number; default: unknown };
+export type StyleOffers = { width: [number, number]; fill: boolean; agent: boolean; preview: boolean; audiences: Audience[]; surfaces: FlowSurface[] };
+export type StyleFrame = { id: string; label: [string, string]; params: StyleParam[]; offers: StyleOffers };
+
+const header: StyleParam = { key: "header", label: ["flows_param_header", "Header"], type: "choice", default: "title",
+  options: [{ value: "title", label: ["flows_param_header_title", "Icon and title"] }, { value: "none", label: ["flows_param_header_none", "None"] }] };
+/** The frames phase 0 extracted from the v1 player; each looks and behaves exactly as v1 with its defaults. */
+export const STYLE_FRAMES: Record<string, StyleFrame> = {
+  modal: { id: "modal", label: ["flows_style_modal", "Window"], params: [
+    { key: "size", label: ["flows_param_size", "Size"], type: "choice", default: "m", options: [
+      { value: "s", label: ["flows_param_size_s", "S"] }, { value: "m", label: ["flows_param_size_m", "M"] }, { value: "l", label: ["flows_param_size_l", "L"] }, { value: "full", label: ["flows_param_size_full", "Full"] }] },
+    header], offers: { width: [320, 620], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
+  panel: { id: "panel", label: ["flows_style_panel", "Panel"], params: [header],
+    offers: { width: [280, 720], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["panel", "preview", "page"] } },
+  call_script: { id: "call_script", label: ["flows_style_call_script", "Call script"], params: [header,
+    { key: "say_label", label: ["flows_param_say_label", "Mark lines to say"], type: "boolean", default: true }],
+    offers: { width: [280, 520], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["call"] } }
+};
+/** What each surface plays when nothing else says (v1: the surface chose the wrapper). */
+export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel" };
+
+/** A style as the player and editor see it: the frame, with the library entry's label, defaults and offers over it. */
+export type FlowStyle = StyleFrame & { description: string };
+export function flowStyles(): FlowStyle[] {
+  const entries = new Map(libraryEntries<JsonObject>(FLOW_STYLE_KIND).map((entry) => [entry.id, entry]));
+  return Object.values(STYLE_FRAMES).map((frame) => {
+    const data = entries.get(frame.id)?.data as JsonObject | undefined, defaults = (data?.params || {}) as JsonObject, offers = (data?.offers || {}) as Partial<StyleOffers>;
+    return { ...frame, label: typeof data?.label === "string" && data.label ? [frame.label[0], data.label] as [string, string] : frame.label, description: String(data?.description || ""),
+      params: frame.params.map((param) => Object.hasOwn(defaults, param.key) && paramAccepts(param, defaults[param.key]) ? { ...param, default: defaults[param.key] } : param),
+      offers: { ...frame.offers, ...offers, surfaces: (offers.surfaces || frame.offers.surfaces).filter((surface) => frame.offers.surfaces.includes(surface)) } };
+  });
+}
+export const flowStyle = (id: string) => flowStyles().find((style) => style.id === id) || null;
+
+export function paramAccepts(param: StyleParam, value: unknown) {
+  switch (param.type) {
+    case "choice": return typeof value === "string" && (param.options || []).some((option) => option.value === value);
+    case "boolean": return typeof value === "boolean";
+    case "number": return typeof value === "number" && Number.isFinite(value) && (param.min === undefined || value >= param.min) && (param.max === undefined || value <= param.max);
+    case "color": return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+  }
+}
+
+/** A presentation: a style and parameters, optionally per surface. The flow's `style` and every override have this shape. */
+export type Presentation = { id?: string; params?: JsonObject; surfaces?: Partial<Record<FlowSurface, { id?: string; params?: JsonObject }>> };
+export type ResolvedPresentation = { style: string; params: JsonObject; from: "instance" | "presentation" | "default" };
+
+/**
+ * Which style plays on `surface`, with which parameters. `layers` go from weakest to strongest (an organization's
+ * default for a kind of flow, the flow's own `style`, the override for this flow, a draft); each layer's
+ * `surfaces[surface]` overrides its own top level. A style that does not offer the surface is passed over for the
+ * surface's default, so a call script's style never leaks into the CRM panel. Parameters the style does not declare,
+ * or values it does not accept, are dropped; the rest fall back to the style's defaults.
+ */
+export function resolvePresentation(surface: FlowSurface, layers: Array<Presentation | null | undefined>, instance?: { style?: string; params?: JsonObject } | null, styles = flowStyles()): ResolvedPresentation {
+  const byId = new Map(styles.map((style) => [style.id, style]));
+  let style = "", params: JsonObject = {};
+  for (const layer of layers) {
+    if (!layer) continue;
+    for (const part of [layer, layer.surfaces?.[surface]]) {
+      if (!part) continue;
+      if (part.id && byId.has(part.id)) style = part.id;
+      params = { ...params, ...(part.params || {}) };
+    }
+  }
+  let from: ResolvedPresentation["from"] = "presentation";
+  if (instance?.style && byId.has(instance.style)) { style = instance.style; params = { ...params, ...(instance.params || {}) }; from = "instance"; }
+  else if (!style || !byId.get(style)!.offers.surfaces.includes(surface)) { style = SURFACE_DEFAULT_STYLE[surface]; from = "default"; }
+  const chosen = byId.get(style) || byId.get(SURFACE_DEFAULT_STYLE[surface])!;
+  return { style: chosen.id, from, params: Object.fromEntries(chosen.params.map((param) => [param.key, paramAccepts(param, params[param.key]) ? params[param.key] : param.default])) };
+}
+
+/** Publish checks for a presentation override (edit mode): known styles, accepted values. Each issue names its path. */
+export function presentationIssues(value: unknown, styles = flowStyles()): Array<{ path: string; message: string }> {
+  const issues: Array<{ path: string; message: string }> = [];
+  const presentation = (value && typeof value === "object" ? value : {}) as Presentation;
+  const check = (part: { id?: string; params?: JsonObject } | undefined, at: string, fallback?: string) => {
+    if (!part) return;
+    if (part.id !== undefined && !styles.some((style) => style.id === part.id)) issues.push({ path: `${at}id`, message: `There is no style "${String(part.id)}".` });
+    const style = styles.find((entry) => entry.id === (part.id || fallback));
+    for (const [key, entry] of Object.entries(part.params || {})) {
+      const param = style ? style.params.find((candidate) => candidate.key === key) : styles.flatMap((candidate) => candidate.params).find((candidate) => candidate.key === key);
+      if (!param) issues.push({ path: `${at}params.${key}`, message: `"${key}" is not a setting of this style.` });
+      else if (!paramAccepts(param, entry)) issues.push({ path: `${at}params.${key}`, message: `${param.label[1]} does not accept that value.` });
+    }
+  };
+  check(presentation, "", undefined);
+  for (const [surface, part] of Object.entries(presentation.surfaces || {})) {
+    if (!(FLOW_SURFACES as readonly string[]).includes(surface)) issues.push({ path: `surfaces.${surface}`, message: `There is no surface "${surface}".` });
+    else check(part, `surfaces.${surface}.`, part?.id || presentation.id);
+  }
+  return issues;
+}

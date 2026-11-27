@@ -1,7 +1,8 @@
 # Flows: the one runtime for every step-by-step UI
 
 Status: v1 (call scripts and staff workflows) built and live on dev since 2026-11-23. The unified
-library below was decided by Jack on 2026-11-27 and is **designed, not built**; the build order is
+library below was decided by Jack on 2026-11-27; **phase 0 (foundations) is built** (2026-11-27, see
+"What phase 0 built" below) and the later phases are designed, not built; the build order is
 [the flow library build plan](flows-build-plan.md). Until a phase lands, the surface it migrates
 keeps working exactly as its own doc describes.
 
@@ -484,6 +485,94 @@ Each phase's tests and its meaning of "unchanged behaviour" are in the
 [build plan](flows-build-plan.md).
 
 ---
+
+## What phase 0 built (2026-11-27)
+
+Phase 0 is the foundation every later phase sits on; call scripts, the CRM worklist panel, the New
+menu flows and the hub behave as they did (proven pixel for pixel, below).
+
+**Server** (`public/v1/flows/`):
+
+- `contracts.ts`: schema 2 (`schema_version: 2`, `style`, step `subtitle`/`audience`/`when`/`agent`,
+  branch `to: "$finish"`, the block envelope `when`/`fills`/`each`/`description`, `produces`,
+  `contract`), the same issue paths as v1 plus `steps.<i>.blocks.<j>.kind` for an audience a kind
+  does not allow and each kind's own cross-checks. `flowDefinitionSchema` reads any stored schema
+  through the decoders; every save is schema 2. `stepBlocks`/`collectingBlocks` walk a step,
+  `group` members included.
+- `blocks/`: the registry (`registry.ts`: `registerBlockKind`, `blockKind`, `listBlockKinds`,
+  `describeBlockKinds`, the envelope) and the families `core.ts` (`say`, `note`, `ask`, `choice`,
+  `buttons`, `outcome`, `group`), `records.ts` (`contact`, `project`), `actions.ts` (`action` with
+  `via: automation | action` and `undo`), `widget.ts` and `check.ts` (decision 1, for closeout).
+  Each kind declares `collects`, `value`, `audiences`, `needs`, `effects`, `validate`, `answer`.
+  The server half of a kind with effects registers `registerBlockServer` (on leaving a step),
+  `registerBlockUndo` (rollback) or `registerBlockView` (what the player gets, read as the person:
+  a check's `result`, a widget's `widget_ref`), in `effects.ts`.
+- `decode/`: dispatch and `flow@1` (adds `schema_version: 2`, and `style: call_script` for a call
+  flow; nothing else changes, metadata included). A run of a stored v1 flow records
+  `decoded_from` in its `started` event and `schema_version: 1` on the run.
+- `runs.ts` (split out of `service.ts`): start, advance, back, `forwardRun`, `rollbackRun`,
+  `pushRuns`, abandon, `runEvents`. Effects are keyed `flow:<run>:<step>:<block>:<sha256(input)>`
+  and kept on the run (`effects_json`); a key that ran is not run again, so **Back then Next no
+  longer re-runs actions or makes a second contact or lead** (the v1 bug). A changed input runs
+  again on the records this run already made (`made: true` on the block's effects). Actions for
+  the work engine go in one `flow.step.completed` whose payload adds `block_ids` (only the new
+  ones) and whose idempotency key is the hash of their keys. A published action (`via: action`)
+  runs as the person in `mode: command`; a failure keeps the person on the step and what already
+  ran is recorded first. Rollback restores the state saved with the chosen event, runs `undo`
+  where a block declares it (a later identical run gets `:again<n>` on its key) and lists every
+  other effect as kept; it refuses an ended run and kinds with `rollback: "never"`.
+- `storage.ts`: `flow_runs` gains `schema_version`, `definition_hash`, `forward_json`,
+  `style_json`, `audience`, `deliverable_json`, `subject_json`, `effects_json`; the append-only
+  `flow_run_events` (seq, type, at, actor, step, block, data, the run's state after it). Store
+  `schemaVersion` 2.
+- `styles.ts`: the frames code implements (`STYLE_FRAMES`: `modal` with `size` and `header`,
+  `panel` with `header`, `call_script` with `header` and `say_label`; each with the surfaces it
+  can host), `SURFACE_DEFAULT_STYLE`, `flowStyles()` (frames with the `flow_style` library
+  entries over them), `resolvePresentation(surface, layers, instance)` and
+  `presentationIssues(value)` (edit mode's publish check). Config library kind `flow_style`
+  (`config-library/kinds/flow_style.ts`); its entries are in
+  `tests/fixtures/flow-styles-library.json`.
+- `fit.ts`: `styleFitIssues(flow, style)`; `saveFlow` returns `fit` for the flow's style and its
+  surfaces' defaults.
+- Routes: `POST runs/:id/forward`, `POST runs/:id/rollback { to_event, reason? }`,
+  `GET runs/:id/events`, `POST flows/:id/push { run_ids | open }`, `GET flows/library`
+  (`block_kinds`, `styles`, `can_edit`); `GET flows` adds `block_kinds` and `styles` for editors.
+  `source.kind` gains `slot` (`slot`, `item`), `experience` (`experience_id`) and `document`.
+
+**Browser** (`public/libraries/flows/`): `flow-player.js` keeps `FirstMateFlows.mount/open/preview/newMenu`
+and adds `registerBlock`, `registerStyle`, `blockRenderer`, `setPresentationSource`,
+`resolvePresentation`, `presentationOf` and `frames.card` (the v1 card both v1 wrappers drew). Block
+renderers are `blocks/core.js`, `records.js`, `actions.js`, `widget.js`, `check.js`; styles are
+`styles/modal.js` (which owns the window), `panel.js`, `call-script.js`. They load on demand beside
+the player with its own `?v=` (plus `ASSET_REV`; bump it when one of them changes without the
+player). Each block mounts in a `display: contents` box, so spacing is v1's; the player keeps blocks
+mounted while saving, and a failed save keeps what was typed. `open()` returns at once; its window
+appears when the modal style has loaded (`holder.ready`).
+
+**Presentation** (decision 16): layers from weakest: the organization's `flows:<kind>`, the flow's
+own `style`, the organization's `flow:<id>`, an edit-mode draft; each a `{ id?, params?,
+surfaces?: { <surface>: { id?, params? } } }` (edit mode's flat `{ style, ...params }` is accepted
+too). An instance's `style` wins; a style that does not offer the surface is passed over for the
+surface's default. Edit mode's published overlays reach players through
+`FirstMateFlows.setPresentationSource((target) => presentation | null)`.
+
+**Edit mode** (`edit-mode.md`, "What a flow describes"): every mounted flow marks its outer box
+(`data-fm-flow-surface`, `data-fm-editable="flow:<id>"`) and registers with
+`window.FirstMateEditables` when present; `describe()` returns `style` and the style's parameters
+(choices only among styles that offer the surface) and `editable.flow`; `preview(draft)` redraws
+the same run at the same step with what was typed, writing nothing; `preview(null)` drops the
+draft.
+
+**Tests:** `tests/flows.test.ts` (schema 2, the decoder, the registry and audiences, styles and fit,
+the `flow_style` entries, keyed effects, forward, rollback with undo and kept effects, a failing
+published action, `check` reads, push), `tests/flow-player-golden-browser.test.mjs` (the v1 player,
+kept as `tests/fixtures/flow-player-v1.js`, and the new one on the call, panel and modal surfaces at
+1280×800 and 390×844: same steps, text, writes and pixels; edit-mode registration and drafts; the
+`check` and `widget` renderers).
+
+**Not yet** (left for the editor work): the flow editor's block palette from `listBlockKinds`, its
+style picker with live preview and fit warnings beside the field; `each` is checked but not played
+(phase 1 plays it for closeout's work orders).
 
 ## What is built (v1, live on dev since 2026-11-23)
 

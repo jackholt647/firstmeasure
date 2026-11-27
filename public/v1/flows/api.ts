@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError } from "../platform/errors.js";
-import { abandonRun, advanceRun, archiveFlow, backRun, canEditFlows, flowActions, flowTemplates, listFlows, newMenuFlows, previewStep, readFlow, readRunView, runsFor, saveFlow, startRun } from "./service.js";
+import { abandonRun, advanceRun, archiveFlow, backRun, canEditFlows, flowActions, flowLibrary, flowTemplates, forwardRun, listFlows, newMenuFlows, previewStep, pushRuns, readFlow, readRunView, rollbackRun, runEvents, runsFor, saveFlow, startRun } from "./service.js";
 
 /**
  * Flow routes (docs/architecture/flows.md). Every route needs a signed-in person of the organization; what they may do
@@ -26,8 +26,11 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/flows", async (request) => {
     const ctx = await auth(request);
-    return { ok: true, flows: await listFlows(ctx, { includeArchived: query(request, "archived") === "1" }), can_edit: canEditFlows(ctx), templates: canEditFlows(ctx) ? flowTemplates() : [], actions: canEditFlows(ctx) ? flowActions() : [] };
+    return { ok: true, flows: await listFlows(ctx, { includeArchived: query(request, "archived") === "1" }), can_edit: canEditFlows(ctx), templates: canEditFlows(ctx) ? flowTemplates() : [], actions: canEditFlows(ctx) ? flowActions() : [],
+      ...(canEditFlows(ctx) ? flowLibrary() : {}) };
   });
+  // The block kinds and styles (with their parameters) a player, the editor and edit mode draw from.
+  app.get("/organizations/:orgId/flows/library", async (request) => { const ctx = await auth(request); return { ok: true, can_edit: canEditFlows(ctx), ...flowLibrary() }; });
   app.get("/organizations/:orgId/flows/new-menu", async (request) => ({ ok: true, flows: await newMenuFlows(await auth(request)) }));
   app.post("/organizations/:orgId/flows/preview", async (request) => {
     const ctx = await auth(request);
@@ -53,6 +56,10 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const { ensureFlowConversation } = await import("./assistant.js");
     return { ok: true, thread: await ensureFlowConversation(await auth(request), param(request, "flowId")) };
   });
+  app.post("/organizations/:orgId/flows/:flowId/push", async (request) => {
+    const input = z.object({ run_ids: z.array(z.string().min(1).max(80)).max(500).optional(), open: z.boolean().optional() }).strict().parse(request.body ?? {});
+    return { ok: true, ...(await pushRuns(await auth(request), param(request, "flowId"), input)) };
+  });
   app.post("/organizations/:orgId/flows/:flowId/archive", async (request) => {
     const input = z.object({ archived: z.boolean().default(true) }).strict().parse(request.body ?? {});
     return { ok: true, ...(await archiveFlow(await auth(request), param(request, "flowId"), input.archived)) };
@@ -70,5 +77,14 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, ...(await advanceRun(await auth(request), param(request, "runId"), { step_id: param(request, "stepId"), ...input })) };
   });
   app.post("/organizations/:orgId/runs/:runId/back", async (request) => ({ ok: true, ...(await backRun(await auth(request), param(request, "runId"))) }));
+  app.post("/organizations/:orgId/runs/:runId/forward", async (request) => {
+    const input = z.object({ revision: z.number().int().positive().optional() }).strict().parse(request.body ?? {});
+    return { ok: true, ...(await forwardRun(await auth(request), param(request, "runId"), input)) };
+  });
+  app.post("/organizations/:orgId/runs/:runId/rollback", async (request) => {
+    const input = z.object({ to_event: z.number().int().positive(), reason: z.string().max(500).optional(), revision: z.number().int().positive().optional() }).strict().parse(request.body ?? {});
+    return { ok: true, ...(await rollbackRun(await auth(request), param(request, "runId"), input)) };
+  });
+  app.get("/organizations/:orgId/runs/:runId/events", async (request) => ({ ok: true, events: await runEvents(await auth(request), param(request, "runId")) }));
   app.post("/organizations/:orgId/runs/:runId/abandon", async (request) => ({ ok: true, ...(await abandonRun(await auth(request), param(request, "runId"))) }));
 };
