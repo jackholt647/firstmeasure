@@ -121,7 +121,7 @@ export async function attachRunToCall(org: string, id: string, callId: string) {
 
 // ── Run events (append-only) ───────────────────────────────────────────────
 
-export type FlowRunEventType = "started" | "entered" | "answered" | "left" | "effect" | "back" | "forward" | "rollback" | "undo" | "push" | "outcome" | "abandoned";
+export type FlowRunEventType = "started" | "entered" | "answered" | "left" | "effect" | "back" | "forward" | "jump" | "ran" | "rollback" | "undo" | "push" | "outcome" | "abandoned";
 /** One thing that happened to a run, with the run's position after it (`state`), which is what a rollback returns to. */
 export type FlowRunEvent = { seq: number; type: FlowRunEventType; at: string; actor_id: string; step_id: string; block_id: string; data: JsonObject; state: JsonObject };
 const eventOf = (row: JsonObject): FlowRunEvent => ({ seq: Number(row.seq), type: String(row.type) as FlowRunEventType, at: String(row.at), actor_id: String(row.actor_id || ""),

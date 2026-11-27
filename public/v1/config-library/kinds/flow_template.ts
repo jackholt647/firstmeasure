@@ -15,6 +15,11 @@ export const flowTemplateEntrySchema = z.object({
   description: z.string().trim().max(400).default(""),
   category: z.enum(["Leads", "Calls", "Workflows", "Forms"]).default("Workflows"),
   sort_order: z.number().int().min(0).max(10_000).default(100),
+  /**
+   * A platform flow that plays as it is (closeout), not only a starting point: `FirstMateFlows.open('<entry id>')` plays
+   * it until the organization saves its own copy under the same id, which then wins.
+   */
+  plays: z.boolean().default(false),
   definition: flowDefinitionSchema
 }).strict();
 export type FlowTemplateEntry = z.infer<typeof flowTemplateEntrySchema>;

@@ -3,7 +3,7 @@ import { badRequest } from "../../platform/errors.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { evaluateConditions } from "../../work/conditions.js";
 import { fillAll, fillOwn, registerBlockServer, registerBlockUndo, type LeaveContext, type UndoContext } from "../effects.js";
-import { conditions, envelope, label, registerBlockKind } from "./registry.js";
+import { conditions, envelope, id, label, registerBlockKind } from "./registry.js";
 
 /**
  * The `action` block (docs/architecture/flows.md): something done when its step is left.
@@ -32,7 +32,31 @@ export const actionBlock = z.object({ ...envelope, kind: z.literal("action"),
   /** `via: action`: a published action with fixed input that reverses it, run by a rollback. */
   undo: z.object({ action: actionId, version: z.string().trim().max(20).optional(), input: z.record(z.unknown()).default({}) }).strict().optional(),
   explainer: label(300),
-  preview: label(2000)
+  preview: label(2000),
+  /**
+   * When it runs: `leave` (default) when its step is left; `button` when the person presses its button, staying on the
+   * step (closeout's Finalize, Cancel the rest, Close out). A button action is keyed by its input like any other.
+   */
+  run: z.enum(["leave", "button"]).default("leave"),
+  /** The button of a `run: button` action. `{n}` and `{s}` in the labels count the rows it will run for. */
+  button: z.object({
+    label: label(120), label_some: label(120).optional(), label_partial: label(120).optional(),
+    icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
+    /** A button in a row (not the footer) sits in a bar with the block's words; this icon leads them. */
+    note_icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
+    tone: z.enum(["primary", "secondary", "danger"]).default("secondary"),
+    /** Asks for a reason first; the reason is `{{button.reason}}` in the input. */
+    reason: z.object({ title: label(200), body: label(1000), confirm: label(80), placeholder: label(200), error: label(300) }).strict().optional()
+  }).strict().optional(),
+  /** Runs once for each row of this answer (a block with `each`) that is ready: given, and `complete` or `partial` when it says. */
+  rows_from: id.optional(),
+  /** The button is offered only while this holds (the run context); otherwise it shows disabled. */
+  enabled_when: conditions.optional(),
+  /** After a button action ran: go to a step (when `when` holds), and what the player does (close, a toast). */
+  after: z.object({ to: id.optional(), when: conditions.optional(), close: z.boolean().optional(),
+    toast: z.object({ title: label(120), body: label(300) }).strict().optional() }).strict().optional(),
+  /** Leaves out input fields that are empty, `false` or empty lists (a published action's optional fields). */
+  omit_empty: z.boolean().optional()
 }).strict();
 export type ActionBlock = z.infer<typeof actionBlock>;
 
@@ -43,6 +67,8 @@ registerBlockKind({ kind: "action", family: "actions", title: "Action", descript
     if (action.via === "automation" && !action.automation) issues.push({ path: ["automation"], message: "Pick the automation this runs." });
     if (action.via === "action" && !action.action) issues.push({ path: ["action"], message: "Pick the action this runs." });
     if (action.undo && action.via !== "action") issues.push({ path: ["undo"], message: "Only a published action can be undone." });
+    if (action.run === "button" && action.via !== "action") issues.push({ path: ["run"], message: "Only a published action runs from a button." });
+    if (action.run === "button" && !action.button) issues.push({ path: ["button"], message: "A button action needs its button." });
     return issues;
   } });
 
@@ -52,17 +78,33 @@ function targetOf(ctx: { auth: { orgId: string }; loaded: { project: JsonObject 
   return block.target === "project" ? { scope: "project" as const, organizationId: ctx.auth.orgId, projectId } : { scope: "organization" as const, organizationId: ctx.auth.orgId };
 }
 
-registerBlockServer("action", { async onLeave(ctx: LeaveContext) {
-  const block = ctx.block as unknown as ActionBlock;
-  if (block.via !== "action") {
-    // The engine fills project, contact and organization templates; the key is what the flow itself resolved.
-    const key = ctx.key({ automation: block.automation, input: fillOwn(block.input, ctx.context()) });
-    if (!ctx.ran(key)) ctx.queueAutomation(key, text(block.automation));
-    return;
-  }
-  const context = ctx.context();
-  if (block.when !== undefined && !evaluateConditions(block.when, context)) return;
-  const input = object(fillAll(block.input, context));
+/**
+ * An action's input from its template: `{{...}}` filled from the run context; a field written `{ "$when": conditions,
+ * "$value": x }` is there only while its conditions hold; `omit_empty` leaves out empty values.
+ */
+export function actionInput(template: unknown, context: JsonObject, omitEmpty = false): JsonObject {
+  const resolve = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(resolve);
+    if (value && typeof value === "object") {
+      const entry = value as JsonObject;
+      if (Object.hasOwn(entry, "$when")) return evaluateConditions(entry.$when, context) ? resolve(entry.$value) : undefined;
+      const out: JsonObject = {};
+      for (const [key, inner] of Object.entries(entry)) {
+        const resolved = resolve(inner);
+        const empty = resolved === undefined || resolved === null || resolved === "" || resolved === false || (Array.isArray(resolved) && !resolved.length);
+        if (resolved === undefined || (omitEmpty && empty)) continue;
+        out[key] = resolved as never;
+      }
+      return out;
+    }
+    return fillAll(value, context);
+  };
+  return object(resolve(template));
+}
+
+/** Runs a published action as the person, keyed by its input. Shared by leaving a step and pressing a button. */
+export async function runPublishedAction(ctx: LeaveContext, block: ActionBlock, context: JsonObject) {
+  const input = actionInput(block.input, context, block.omit_empty === true);
   const key = ctx.key({ action: block.action, version: block.version || "", input });
   if (ctx.ran(key)) return;
   const { userPublicationContext } = await import("../../platform/publication/context.js");
@@ -71,6 +113,20 @@ registerBlockServer("action", { async onLeave(ctx: LeaveContext) {
   const output = await invokeAction(userPublicationContext(ctx.auth, { mode: "command", ...(target.scope === "project" ? { projectId: target.projectId } : {}) }),
     { action: text(block.action), ...(block.version ? { version: block.version } : {}), target }, input, { idempotencyKey: key });
   ctx.record(key, { action: text(block.action), output: object(output) });
+}
+
+registerBlockServer("action", { async onLeave(ctx: LeaveContext) {
+  const block = ctx.block as unknown as ActionBlock;
+  if (block.run === "button") return;
+  if (block.via !== "action") {
+    // The engine fills project, contact and organization templates; the key is what the flow itself resolved.
+    const key = ctx.key({ automation: block.automation, input: fillOwn(block.input, ctx.context()) });
+    if (!ctx.ran(key)) ctx.queueAutomation(key, text(block.automation));
+    return;
+  }
+  const context = ctx.context();
+  if (block.when !== undefined && !evaluateConditions(block.when, context)) return;
+  await runPublishedAction(ctx, block, context);
 } });
 
 registerBlockUndo("action", async (ctx: UndoContext) => {

@@ -95,7 +95,9 @@ export const envelope = {
   description: z.string().trim().max(1000).optional(),
   when: conditions.optional(),
   fills: z.string().trim().regex(/^(params|outputs)\.[A-Za-z0-9_.-]+$/, "fills names params.<x> or outputs.<y>.").optional(),
-  each: eachSchema.optional()
+  each: eachSchema.optional(),
+  /** `footer`: a style with a footer note area (the rail) draws the block there, beside its buttons; others inline. */
+  place: z.enum(["footer", "aside"]).optional()
 };
 
 let union: z.ZodTypeAny | null = null;

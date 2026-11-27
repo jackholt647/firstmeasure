@@ -20,6 +20,13 @@
       "description": "Inside a call: lines to read out marked Say, a larger title.",
       "params": { "header": "title", "say_label": true },
       "offers": { "width": [280, 520], "fill": false, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["call"] }
+    },
+    {
+      "id": "rail",
+      "label": "Steps in a rail",
+      "description": "A large window with the steps in a rail on the left, a strip on a narrow window. Closeout plays in its closeout preset.",
+      "params": { "preset": "closeout" },
+      "offers": { "width": [320, 830], "fill": false, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["modal"] }
     }
   ]
 }

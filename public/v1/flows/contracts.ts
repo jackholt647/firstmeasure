@@ -48,6 +48,12 @@ export const stepSchema = z.object({
   blocks: z.array(blockSchema).max(60).default([]),
   /** Lines a style with room for an agent speaks on entering the step (setups); ignored elsewhere. */
   agent: z.object({ say: z.array(z.string().trim().max(1000)).max(6).default([]) }).strict().optional(),
+  /** A Font Awesome icon a style with a step head shows beside the title (the rail). */
+  icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
+  /** A line a style shows beside its buttons (the rail's footer note), filled from the run; `when` hides it. */
+  status: z.object({ text: z.string().trim().max(300), when: conditions.optional() }).strict().optional(),
+  /** No Next on this step: it is left only by a button action or the step list (closeout's last step). */
+  hide_next: z.boolean().optional(),
   next: next.default(null)
 }).strict();
 export type FlowStep = z.infer<typeof stepSchema>;
@@ -102,6 +108,16 @@ export const flowSchemaV2 = z.object({
     document_type: z.string().trim().max(80).optional(), template_id: z.string().trim().max(120).optional(), title: z.string().trim().max(200).optional() }).strict().optional(),
   contract: z.object({ inputs: z.record(z.unknown()), outputs: z.record(z.unknown()).optional() }).strict().optional(),
   entry: z.object({ new_menu: entry.optional(), project: entry.optional(), contact: entry.optional() }).strict().default({}),
+  /**
+   * Published reads in the run context as `reads.<name>`, read as the person each time a step is drawn or left, so
+   * conditions, templates and `each` see the project as it is now (closeout reads its checks after each payout).
+   */
+  reads: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.object({ read: z.string().trim().regex(/^[a-z0-9-]+\.[a-z0-9_-]+$/i, "Name a published read as provider.export."),
+    args: z.record(z.unknown()).default({}), target: z.enum(["project", "organization"]).default("project") }).strict()).optional(),
+  /** Where a run starts when one holds (the first that does), instead of `start`; the steps before it stay behind it. */
+  start_branches: z.array(z.object({ when: conditions, to: id }).strict()).max(10).optional(),
+  /** `false`: a run left before it ends is abandoned rather than kept to resume (closeout starts from its checks each time). */
+  resume: z.boolean().optional(),
   metadata: z.record(z.unknown()).default({})
 }).strict().superRefine((flow, ctx) => {
   // Every issue names where it is (`path`), so the editor shows it next to the step, block or option it is about.
@@ -114,6 +130,7 @@ export const flowSchemaV2 = z.object({
   const outcomeIds = new Set<string>();
   flow.outcomes.forEach((outcome, o) => { if (outcomeIds.has(outcome.id)) issue(`Outcome "${outcome.id}" is used twice.`, ["outcomes", o, "id"]); outcomeIds.add(outcome.id); });
   if (!steps.has(flow.start)) issue(`The flow starts at "${flow.start}", which is not a step.`, ["start"]);
+  (flow.start_branches || []).forEach((branch, b) => { if (!steps.has(branch.to)) issue(`The flow starts at "${branch.to}", which is not a step.`, ["start_branches", b, "to"]); });
   const step = (to: string | null | undefined, where: string, path: Array<string | number>) => { if (to && to !== "$finish" && !steps.has(to)) issue(`${where} goes to "${to}", which is not a step.`, path); };
   const outcome = (to: string | undefined, where: string, path: Array<string | number>) => { if (to && !outcomes.has(to)) issue(`${where} ends with "${to}", which is not an outcome.`, path); };
   const keys = new Set<string>();
