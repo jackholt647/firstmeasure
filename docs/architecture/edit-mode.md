@@ -1,0 +1,549 @@
+# Edit mode: changing slots and flows visually
+
+Status: designed 2026-11-27 (Jack's direction, same day). Not built. Development
+(dev.1m8.ai) only at first; designed so that companies can later be given it by a
+switch and a permission, not a rebuild.
+
+Clickable mockup: [docs/research/flows-slots-20261127/edit-mode/index.html](../research/flows-slots-20261127/edit-mode/index.html)
+(open the file in a browser; nothing loads from the network). It shows: switching edit mode
+on, hover outlines and the item popup, rename, icon, emphasis, hide, drag and Alt+arrow
+reorder, the ghost **+** that adds a button and creates its new flow in one step, the flow
+parameter bar redrawing a flow at the same step with the same answers, undo, preview,
+publish, history with revert, the platform administrator's destination choice, and the
+phone's bottom sheet ("Phone" in its top bar). Data is in memory only.
+
+Edit mode is **one visual editor for the two data-driven parts of the interface**:
+
+- **Slots** (`docs/architecture/slots.md`, being designed by `slots-arch`): every header, toolbar, menu
+  and tab row is a declared slot whose buttons are data an organization can add, hide,
+  reorder and restyle. A button runs a flow, a published action or opens a route.
+- **Flows** ([flows](flows.md), presentation designed by `flows-arch`): every
+  step-by-step UI is a flow played by one runtime, drawn in a **presentation**
+  (style, size, how steps are shown, other style parameters) that can be swapped.
+
+Edit mode adds no third kind of configuration. It reads and writes the same two kinds
+of data those libraries already resolve: **slot overlays** and **flow presentation
+overrides**, per organization (and, for a platform administrator, library defaults).
+Nothing it does is code; nothing it saves needs a commit, a submit or a rollout.
+
+## The words
+
+| Word | Means |
+|---|---|
+| **editable** | Anything that announces itself to edit mode: a slot or a mounted flow. |
+| **target** | What one save changes: `slot:<slot id>` or `flow:<flow id>` (or `flows:<kind>`, the organization's default presentation for a kind of flow). |
+| **overlay** | The organization's changes to a slot, kept apart from the slot's declared items so later code changes still reach it (below). |
+| **presentation** | A flow's style parameters. An **override** is the organization's choice for one flow or one kind. |
+| **draft** | Changes the editor has made and not published. Shown only to that editor, kept on the server. |
+| **publish** | Writes every target the draft changed, at once, as one **changeset**. |
+| **destination** | Where a publish lands: **this organization** (default) or **library defaults** (platform administrators only). |
+
+## Who may use it
+
+One server function decides, `editModeAccess(ctx)` in `public/v1/edit-mode/access.ts`.
+The browser asks it once (`GET /v1/edit-mode/organizations/:orgId/access`) and every
+write asks it again; the browser's answer only decides whether the toggle is drawn.
+
+```ts
+EditModeAccess = {
+  allowed: boolean,
+  destinations: ("organization" | "library")[],   // library: platform administrators only
+  reason?: "not_development" | "no_permission" | "feature_off"
+}
+```
+
+**Now (development only).** `allowed` is the [dev console](dev-console.md) audience,
+`guidedDevAccess`: the development data environment, then a platform administrator or a
+sandbox test organization's settings managers. `library` is added for a platform
+administrator (the [config library](config-library.md)'s write audience). Production
+answers `allowed: false` and the edit-mode library is never loaded.
+
+**Later (companies).** The same function, with the environment check replaced by two
+checks that are data:
+
+1. the organization switch `platform.visual_customization` (a capability, off by
+   default, rolled out with the [feature flag console](feature-flags.md));
+2. a platform permission `customize_interface` (granted to Admin by default; an
+   organization gives it to other roles in People › Roles).
+
+`library` stays platform administrators only, always. Nothing else changes: the UI,
+the routes, the stored data and the checks on what a button may point at are the same
+on dev and for a company. That is why the write checks below are written for an
+untrusted organization editor from day one, even while only we use it.
+
+## How it is switched on
+
+- **Desktop:** the dev console's **Edit mode** section (first toggle in it), or
+  **Ctrl+Shift+E** on any page (Ctrl+Shift+F is the flag console). The section also
+  holds the draft, Publish, Undo and History (below).
+- **Phone:** the dev tray's header gets an **Edit** button beside the console button,
+  and the portal's ⋯ sheet an **Edit mode** entry.
+- Later, for companies: Settings › Company has an **Edit layout** button, and the ⋯
+  sheet's entry stays. There is no dev console for them; the console section's contents
+  (draft, Publish, History) are the floating **edit bar** below, which exists in both.
+
+Edit mode is per browser tab and is remembered for the tab (`sessionStorage`
+`fm-edit-mode`), so a refresh keeps it on, a new tab starts it off. It never reloads a
+page to switch on or off ([never force-reload](live-layer.md)).
+
+While on, a slim **edit bar** floats at the bottom centre: `Editing · <organization> ·
+3 changes · Undo · Preview · Publish · ✕`. On a desktop with the console open it sits
+beside the console (it is placed in the docked width).
+
+## How slots and flows announce themselves: the registration contract
+
+Both libraries implement one small contract. It is the only thing they need to know
+about edit mode, and it costs nothing when edit mode is off.
+
+### The registry
+
+`public/libraries/edit-mode/registry.js` (about 2 KB, loaded by `platform-api.js` on
+every page and every project frame) defines `window.FirstMateEditables`. The editor
+itself (`edit-mode.js`, outlines, popups, the parameter bar) loads only when edit mode
+is switched on.
+
+```js
+const handle = FirstMateEditables.register(el, {
+  kind: 'slot' | 'flow',
+  target: 'slot:project.header.actions' | 'flow:<flow id>',
+  label: ['em_slot_project_header_actions', 'Project header buttons'],   // language key + English
+  describe() { ... },          // what the editor needs, read when it opens (below)
+  preview(draft) { ... },      // redraw with a draft overlay or presentation; null = the published one
+});
+handle.changed();              // the editable redrew (new items, new run step): outlines are refreshed
+handle.unregister();           // removed from the page (also automatic when el leaves the DOM)
+
+FirstMateEditables.active          // boolean: is edit mode on in this tab
+FirstMateEditables.on('change', fn) // edit mode switched on/off; draft for a target changed
+FirstMateEditables.draftFor(target) // the current draft for a target, or null
+```
+
+**DOM marks** (so the editor can hit-test without asking anyone):
+
+- `data-fm-editable="<target>"` on the registered element;
+- `data-fm-slot-item="<item id>"` on each button of a slot (its stable id, the same in
+  the overlay);
+- `data-fm-flow-surface` on the outer box of a mounted flow (the parameter bar attaches
+  to it).
+
+### What a slot describes
+
+```js
+describe() → {
+  kind: 'slot',
+  slot_id: 'project.header.actions',
+  context: { app: 'project.overview', record: { type: 'project', id } },   // what the buttons act on
+  layout: 'row' | 'menu' | 'tabs' | 'toolbar',
+  items: [{ id, label, icon, emphasis, hidden, origin: 'code' | 'library' | 'organization', action }],
+  accepts: {
+    emphasis: ['primary', 'secondary', 'quiet', 'danger'],   // what this slot can draw
+    actions: ['flow', 'action', 'route'],
+    max_visible?: 4,             // beyond this the slot overflows into its own ⋯ menu
+    moves_from?: ['slot:project.header.menu']   // other slots an item may be dragged in from
+  }
+}
+```
+
+A slot library resolves its items as **declared items → library overlay → organization
+overlay → draft** (the draft only when `FirstMateEditables.draftFor(target)` returns one),
+in that order, the same everywhere. `preview(draft)` is "resolve again with this draft
+and redraw". Hidden items are left out of the page normally; in edit mode the slot draws
+them faded with a struck-through eye so they can be shown again.
+
+### What a flow describes
+
+```js
+describe() → {
+  kind: 'flow',
+  flow_id, flow_kind: 'call' | 'workflow', surface: 'modal' | 'panel' | 'call' | 'page',
+  presentation: { style: 'cards', size: 'm', steps: 'one', ... },   // as resolved now
+  parameters: [                                   // declared by the flow library, drawn generically
+    { key: 'style', label: [...], type: 'choice', options: [{ value: 'cards', label: [...] }, ...] },
+    { key: 'size',  label: [...], type: 'choice', options: [...] },
+    { key: 'steps', label: [...], type: 'choice', options: [...] },
+    { key: 'progress', label: [...], type: 'boolean' },
+    { key: 'accent', label: [...], type: 'color' }
+  ],
+  editable: { flow: boolean }                     // may this person open the flow editor
+}
+```
+
+`preview(presentation)` redraws **the same run at the same step with the same answers**
+in the new presentation. This is the one requirement edit mode places on the flow
+player: switching style must never restart a run or lose what was typed.
+
+The parameter list is whatever `flows-arch` declares. Edit mode draws `choice`,
+`boolean`, `number` (with `min`/`max`) and `color` and nothing flow-specific; a new
+parameter needs no change to edit mode.
+
+### Frames
+
+Project windows and other same-origin frames load the registry too. The editor in the
+top page reaches each frame's `FirstMateEditables` directly (same origin, as
+`live-assets.js` does) and draws outlines in the top page's layer using the frame's
+offset. App Studio frames are sandboxed with an opaque origin and are **not** editable:
+an organization's custom app is its own code; the slot the app's button sits in, on the
+host page, is.
+
+## Hover, outline and the item popup
+
+Everything edit mode draws lives in one **overlay layer**: a `popover="manual"` element
+on `<html>` (outside `<body>`, like the console), shown again after any dialog opens so
+it stays the top of the top layer, `data-fmr-ignore`, `pointer-events: none` except on
+its own controls. Outlines are positioned from `getBoundingClientRect` and redrawn on
+scroll, resize, `ResizeObserver` and `handle.changed()`, so a live-layer CSS swap or a
+re-render never leaves them behind.
+
+**Slots stop working; the rest of the page does not.** A capture-phase listener on the
+document (and each frame) swallows `click`, `pointerdown`, `auxclick` and Enter/Space
+`keydown` on anything inside `[data-fm-editable]`. Everything else still works, so you
+navigate to the next app, open a project or a modal, and edit the slots there. **Try**
+in the popup runs one button (with the draft: a flow plays in `preview`, nothing saved;
+an action asks first).
+
+| Pointer | What happens |
+|---|---|
+| Over a slot | Dashed outline round the slot, a small chip at its top-left corner: "Project header buttons". A ghost **+** at the slot's end. |
+| Over a button in it | Solid outline round the button; after 150 ms the **item popup** appears above it (below if no room), like the document markup hover controls. Moving into the popup keeps it. |
+| Click a button | Selects it: the popup stays (pinned) until Esc, a click elsewhere or another selection. |
+| Drag a button | Reorders (below). |
+| Over a flow | The flow's surface gets the **parameter bar** (below), not an outline. Buttons inside a flow (its end buttons) are the flow's, edited in the flow editor, not slots. |
+
+**The item popup** is one row of small controls and a second row that opens for the
+one being changed:
+
+`⠿ drag · Label · Icon · Emphasis · Action · 👁 Hide · ⋯`
+
+- **Label**: edited in place on the button itself (the popup's field mirrors it). A
+  label is organization text: stored as typed, drawn as text, never markup; a label
+  left blank means "icon only" and requires an icon.
+- **Icon**: a searchable picker of the platform icon set (the names the app already
+  draws; no uploads, no SVG).
+- **Emphasis**: the slot's `accepts.emphasis`, drawn as the slot would draw each.
+- **Action** (below).
+- **Hide / Show**: a hidden button stays in the overlay so code changes never bring it
+  back by surprise.
+- **⋯**: Move to… (another slot in `moves_from`), Duplicate, Try, **Reset** (drop this
+  organization's changes to it; for an added button, delete it), and where it came from
+  ("Built in", "Library default", "Added by this organization").
+
+A button an organization changed shows a small dot on its outline corner (blue:
+organization; violet: library default) so the editor sees what is not built in.
+
+### Drag reorder
+
+Pointer down on the drag handle (or on the button itself, after 4 px of movement)
+lifts it: a translucent copy follows the pointer, a 2 px insertion line shows where it
+will land between the slot's buttons, and slots in `moves_from` get a dashed outline as
+drop targets. Dropping writes `order` (or a `move`) to the draft. Esc while dragging
+puts it back. A slot that overflows into its own ⋯ menu opens that menu as a drop
+target while something is dragged over it, so an item can be moved in or out of the
+overflow.
+
+### The action picker
+
+What a button does is one of three things, each checked when it is saved (below):
+
+| Choice | Stored as | Picked from |
+|---|---|---|
+| **Start a flow** | `{ type: 'flow', flow_id, surface?: 'modal' \| 'panel' }` | the organization's published flows, searchable, each with its kind; **+ New flow** at the top |
+| **Run an action** | `{ type: 'action', action_id, input? }` | published actions ([publication architecture](publication-architecture.md)) that take the slot's `context` (a project slot offers actions with a `project_id` input, filled from the context, never typed) |
+| **Open a page** | `{ type: 'route', route }` or `{ type: 'url', url }` | portal routes from the app registry (a tab, a sub-tab, a project view); an outside `https:` URL is allowed and drawn with an "opens outside" mark |
+
+### Adding a button that starts a new flow, in seconds
+
+The whole path, with nothing typed but the name:
+
+1. Hover the slot, click the ghost **+** at its end. A new button appears there, named
+   "New button", selected, with the popup's Action row open.
+2. **+ New flow** is the first choice. It asks one thing, inline: the name (pre-filled
+   with the button's label as you type it, e.g. "Ops Closeout"), and offers starters as
+   chips: **Blank workflow** (default), **Blank call script**, the library's
+   `flow_template` entries, and **Describe it** (one sentence to the shared assistant,
+   which drafts the flow with its `flows_*` tools).
+3. Enter. The flow is created and saved (`POST /v1/flows/...`, as the flow editor does:
+   flows are their own store and versioned), the button's action points at it, and the
+   button's label, icon and emphasis come from the flow (name, icon, colour).
+4. The flow editor (the script editor, `FirstMateFlowScriptEditor.open`) opens docked
+   beside the page; its **Play** plays it right there. Closing it returns to the page
+   with the button selected.
+5. **Publish** in the edit bar. The button is live for the organization.
+
+Clicking the new button before Publish (Try) plays the flow in preview. Publish is
+refused for a button whose flow is not published (it says so and offers **Publish the
+flow too**).
+
+## The flow parameter bar
+
+When a flow is open (a modal, a panel, the call surface, a public page in preview) and
+edit mode is on, a slim bar (32 px) attaches **outside** the top edge of the flow's
+surface, the width of the surface, never covering the flow:
+
+`Style [Cards ▾] · Size [S M L Full] · Steps [One at a time ▾] · ⋯ · For [This flow ▾] · ↺ · Edit flow ↗`
+
+- Each control is drawn from `describe().parameters`; a change calls
+  `handle.preview(presentation)` at once, so the flow redraws in place, at the same step
+  with the same answers. Arrow keys on a focused choice step through styles, so cycling
+  through every style takes a second per style.
+- **⋯** holds the parameters past the first three (progress, density, back button,
+  accent colour...).
+- **For**: whom the change is for. **This flow** (`flow:<id>`, default) or **All
+  workflows** / **All call scripts** in this organization (`flows:<kind>`), and, for a
+  platform administrator with the library destination chosen, **Library default** for
+  this flow template or kind. The bar shows which one is in force now ("from All
+  workflows") so a per-flow override is visible as one.
+- **Surface preview**: the ⋯ menu also offers **Show as: modal / panel / page / phone**,
+  which mounts the same run in the chosen surface in a preview frame beside it.
+  Presentation is per flow, not per surface (see open questions).
+- **↺** resets to what this flow would have without its own override.
+- **Edit flow ↗** opens the flow editor on this flow (read-only for someone who may not
+  edit flows; `describe().editable.flow`).
+
+When the surface is too narrow for the bar (under 420 px, a container query on the
+surface, never the screen) the bar folds to a single **Style ▾** chip that opens the
+same controls as a sheet.
+
+## Save, undo, preview and publish
+
+**Draft, then publish.** Every change goes into the editor's draft at once and the page
+redraws from it; nothing reaches anyone else until **Publish**. This keeps half-made
+changes away from everyone else on the organization (on dev today, from every other
+agent and tester; later, from a company's staff), and lets several changes land as one.
+
+- **The draft is on the server**, one per person per organization
+  (`edit_mode_drafts`, below), saved 500 ms after each change. A refresh, a phone and a
+  desktop, or a crash never lose it. It records the published revision of each target
+  it was made against.
+- **Only the editor sees it.** Pages with edit mode on fetch the draft and pass it to
+  editables (`draftFor`). With edit mode off, a page always shows the published state.
+- **Preview** in the edit bar hides outlines and turns buttons back on with the draft
+  applied, so the page can be used as it will be. Esc or Preview again returns.
+- **Undo / Redo**: Ctrl+Z / Ctrl+Shift+Z (and the bar's Undo) step through the draft's
+  operation list, per change, across targets. **Discard** drops the whole draft.
+- **Publish** writes every changed target in one changeset with a note (optional, one
+  line) to the chosen destination. The page then shows the published state, which is
+  the same thing.
+- **History**: every publish is a changeset with author, time, note and the targets it
+  changed. The console section (and the edit bar's ⋯) lists them; **Revert** publishes
+  the earlier state of those targets as a new changeset. Nothing in history is edited
+  or removed. A target's own history is under the item popup's ⋯.
+
+### Destinations
+
+| Destination | Writes | Reaches |
+|---|---|---|
+| **This organization** (default) | the organization's overlay / override per target | this organization only |
+| **Library defaults** (platform administrators) | config library entries of the kinds `slot_overlay` and `flow_presentation` (one entry per slot or per flow template / kind) through the config library's own writer, with its author, revision and note | every organization, except where an organization's own overlay sets the same property |
+
+Because an overlay is a **patch by item and property**, not a copy, library changes
+keep reaching organizations that changed something else: an organization that renamed
+"Close out" still gets the library's new "Order materials" button. Only a property the
+organization set itself wins. This is unlike document templates' copies, on purpose:
+a button row is many small independent choices.
+
+The destination is chosen in the edit bar (a platform administrator sees **This
+organization ▾**). Switching destination with a non-empty draft asks first.
+
+## What is stored
+
+`slots-arch` owns the slot overlay's exact shape and `flows-arch` the presentation's;
+edit mode needs these properties of them, and the mockup uses this shape:
+
+```ts
+SlotOverlay = {
+  slot_id,
+  items: { [item_id]: { label?, icon?, emphasis?, hidden?, action? } },   // patches by item
+  added: [{ id: 'org_<nanoid>', label, icon, emphasis, action }],          // buttons the organization added
+  order?: item_id[],             // ids it knows; a declared item missing here keeps its declared neighbour
+  moved_in?: [{ item_id, from: slot_id }]
+}
+FlowPresentationOverride = { target: 'flow:<id>' | 'flows:call' | 'flows:workflow', presentation: { [key]: value } }
+```
+
+Organization data: one record per organization and target in a platform document
+collection `ui_overlays` (id `uio_` + sha256(org, target)), each with `revision`,
+`updated_at`, `updated_by`; changesets in `ui_overlay_changesets` (append-only: target,
+revision before and after, the overlay after, author, note). The browser reads all of
+an organization's overlays in one cached call with the app bootstrap (they are small)
+and on the `ui_overlays.changed` platform event.
+
+### Routes
+
+Under `/v1/edit-mode/organizations/:orgId` (a covered prefix with its own access table,
+[request security](request-security.md)); every write needs CSRF and
+`editModeAccess(ctx).allowed`:
+
+| Route | |
+|---|---|
+| `GET /access` | the access answer above |
+| `GET /overlays` | published overlays and overrides (also served to every signed-in member, read-only, with the bootstrap) |
+| `GET /draft`, `PUT /draft` `{ ops, base_revisions }` | the caller's own draft only |
+| `POST /publish` `{ destination, note?, changes: [{ target, value, expected_revision }] }` | one changeset, all or nothing |
+| `GET /changesets?target=` | history |
+| `POST /changesets/:id/revert` | revert one changeset (a new one) |
+
+A library-destination publish is passed to the config library writer for each target,
+in the same request, and is refused unless the caller is a platform administrator.
+
+### What a publish checks (milliseconds, every save)
+
+- **Slot exists and accepts it**: the slot id is in the slot registry (`slots-arch`
+  declares slots as data the server reads, like the app registry), the emphasis is in
+  its `accepts`, the action type is accepted, `max_visible` is respected, `moved_in`
+  comes from a slot in `moves_from`.
+- **Actions are real and allowed**: a flow is this organization's and published; a
+  published action is in the catalog and **the publisher may run it themselves** (as
+  App Studio refuses to publish anything its publisher could not do); a route is in the
+  app registry; a URL is `https:` only. A button never carries an identity: whoever
+  clicks it runs it as themselves, and the server authorizes that run fresh. A button
+  for an app or action someone does not have is not drawn for them (the slot library
+  decides from the entitlement, not edit mode).
+- **Text is text**: labels at most 40 characters, no markup; icons from the icon list.
+- **Presentation values** are in the parameter's declared options or range.
+
+## Concurrent edits
+
+Two editors in one organization (two agents on dev; two admins later) each have their
+own draft. A publish sends each target's `expected_revision`.
+
+- **Nothing changed underneath**: written.
+- **Someone published the same target since**: because overlays are patches by item and
+  property, the server **rebases** the draft's operations onto the newer overlay when
+  they touch different items or properties (Ben hid "Archive", I renamed "Close out":
+  both stay) and writes. Only when both changed the **same property of the same item**
+  (or the same presentation key) is the publish refused with 409 and the targets
+  named; the edit bar shows each conflict as "Ben set Label to 'Closeout', yours is
+  'Ops Closeout'" with **Keep mine** / **Keep theirs**, then publishes again.
+- **While editing**: the `ui_overlays.changed` platform event (`{ target, revision,
+  by }`, [realtime](realtime.md): no stream of its own) updates other open pages; an
+  open editor rebases its draft at once and shows "Ben published Project header
+  buttons" in the edit bar, so conflicts are found before Publish.
+- **A flow** is edited in the flow editor with its own `expected_version`; edit mode
+  never writes a flow's definition, only its presentation and the buttons that start
+  it.
+
+## Living beside the live layer, hot edits and the dev tray
+
+Edit mode changes **data**; the [live layer](live-layer.md) changes **browser code**.
+They do not share files, owners or a release, so the layer's ownership, parking and
+bake-down never see edit-mode changes and the router never bakes them. Where they meet
+on a page:
+
+- **A live save lands while editing.** Stylesheets swap in place; outlines are measured,
+  so they follow. A script change shows the refresh pill as always; the draft is on the
+  server and edit mode is in `sessionStorage`, so tapping Refresh comes back to the same
+  draft, still in edit mode. Edit mode itself never reloads anything.
+- **A hot edit of a setup** (`hot-edit.mjs start`): a flow or setup with an active
+  hot-edit signal shows "An agent is changing this" in its parameter bar and its
+  controls are disabled until `done`, so a person's presentation change does not land in
+  the middle of an agent's redraw.
+- **Edit mode's own code** is iterated on the live layer like any browser library, and
+  ships through the platform lane.
+- **The dev tray** (a top-layer modal `<dialog>`) opens above edit mode's layer; while it
+  is open edit mode stops intercepting and hides its popup. An issue filed from the tray
+  while edit mode is on carries ``Edit mode: `<selected target>/<item>`, draft: N
+  changes`` in its description, like a setup's place.
+- **The dev console**: edit mode's controls follow the docked width; the console is never
+  outlined, and nothing in the console, the tray, the flag console or App Studio's
+  editor is an editable.
+- **Session replay**: everything edit mode draws is `data-fmr-ignore`; changes are
+  recorded as data revisions, not as page events.
+
+## Phones
+
+There is no hover. Edit mode on a phone (or any coarse pointer):
+
+- **Tap a slot button** selects it (taps are swallowed in slots as on desktop) and opens a
+  **bottom sheet** with the popup's controls as full-width rows: Label, Icon, Emphasis,
+  Action, Hide, Move, Reset.
+- **Reorder**: long-press (300 ms, a haptic tick in the app) lifts a button and dragging
+  moves it; the sheet's **Move** also offers ← → and "to another place".
+- **Add**: every slot shows its ghost **+** while edit mode is on (no hover needed).
+- **A slot that is hidden on phones** (the mobile top bar folds header buttons into ⋯):
+  its ⋯ menu is opened by edit mode and edited as a list. What the phone shows is the
+  same slot with the same overlay; a slot draws fewer on a narrow width by its own
+  `max_visible` and overflow, never by a phone-only overlay (see open questions).
+- **The parameter bar** becomes a row of chips over the flow's sheet (Style, Size,
+  Steps, ⋯), each opening its own small sheet; the flow keeps redrawing behind it.
+- **The edit bar** is docked above the bottom navigation: changes count, Undo, Publish.
+
+## Accessibility
+
+- Everything works from the keyboard. With edit mode on, **F6** moves focus into the
+  overlay layer, where each editable is a focusable outline in page order: Tab/Shift+Tab
+  between slots, arrows between a slot's buttons, Enter opens the popup, Esc closes it
+  and a second Esc leaves edit mode. **Alt+←/→** (or ↑/↓ in a vertical menu) moves the
+  selected button.
+- Moves, adds, hides and publishes are announced in a polite `aria-live` region
+  ("Ops Closeout moved to position 2 of 5", "3 changes published").
+- The popup is a non-modal dialog with a label naming the button and the slot; every
+  control has a visible label or `aria-label`; hidden items are marked "hidden" in
+  text, not only by fading.
+- Outlines are at least 3:1 against both light and dark backgrounds and differ by line
+  style (slot dashed, button solid, drop target double), not only by colour.
+- `prefers-reduced-motion` turns off the lift and slide animations.
+- Copy is `PlatformLanguage.text('edit-mode', 'em_…', English)`; reworded copy gets a
+  new key.
+
+## What it is not
+
+- Not a page builder: it changes buttons in declared slots and flow presentation. New
+  slots are declared in code by the app that owns them (`slots-arch`).
+- Not a permission editor: who may run an action stays the action's permission; who has
+  an app stays [app experience](app-experience.md). A button never widens either.
+- Not the flow editor: it opens it.
+- Not for production yet; there, edit mode does not load.
+
+## Build order
+
+1. Registry (`FirstMateEditables`), the access route and `editModeAccess`, overlays
+   store and routes with publish checks, the slot library's resolution through drafts.
+2. The editor: outlines, popup, drag, add, action picker, edit bar, console section,
+   undo, publish, history.
+3. The flow parameter bar (after `flows-arch`'s presentation parameters exist), New
+   flow from a button.
+4. Phone sheets; library destination; conflict resolution UI.
+5. The company gate (capability and permission), when Jack decides to offer it.
+
+## Tests
+
+- `tests/edit-mode-access.test.ts`: dev audience only; production refuses every route
+  with 404; library destination for platform administrators only; the later capability
+  and permission gate (switch off refuses; permission missing refuses); draft is only
+  the caller's own.
+- `tests/edit-mode-overlays.test.ts`: resolution order (declared, library, organization,
+  draft); a declared item added later lands beside its declared neighbour; hidden stays
+  hidden; reset; publish checks (unknown slot, emphasis not accepted, unpublished flow,
+  an action the publisher may not run, a route not in the registry, `javascript:` URL,
+  markup in a label); changesets and revert; rebase of different properties; 409 on the
+  same property; library destination through the config library writer.
+- `tests/edit-mode-registry.test.mjs`: `register`, `describe`, `preview`, `draftFor`,
+  automatic unregister when an element leaves, frames.
+- `tests/edit-mode-browser.test.mjs` (desktop and phone widths): switch on and off
+  without reload; slot buttons stop working, the rest of the page works; hover outline and
+  popup; rename, icon, emphasis, hide and show; drag reorder and Esc; keyboard reorder and
+  announcements; add a button with a new flow and Try it in preview; publish and see it
+  with edit mode off; undo and discard; refresh keeps the draft; the dev tray above it; a
+  project frame's slots; the parameter bar redrawing a flow at the same step with the same
+  answers in every style; a conflict shown and resolved.
+- Each slot library and the flow player run the registry contract tests for their own
+  editables (`describe` shape, `preview` keeps run state).
+
+## Open questions for Jack
+
+1. **Draft and Publish, or save as you go?** Designed as draft-then-publish (private until
+   Publish). On dev alone, saving every change at once (as copy editing does) would be one
+   click faster. Keep Publish?
+2. **Presentation per flow, or per flow and surface?** The same flow can open as a modal
+   on a desktop and a panel in the CRM. Designed as one presentation per flow; per-surface
+   overrides would let a flow be "Cards, large" in a modal and "List" in a panel.
+3. **Phone-only button changes?** Designed so a phone shows the same slot with the same
+   overlay, fitting by the slot's own overflow. Should an organization be able to hide a
+   button on phones only (like App experience's per-device visibility)?
+4. **Who sees an added button?** Designed as everyone who has the slot (and may run its
+   action). Should a button also be limited to roles or groups (one condition, the one
+   condition contract)?
+5. **The New menu.** Flows carry `entry.new_menu`; if the New menu becomes a slot, its
+   items should be slot overlay data only, and `entry.new_menu` retired. Agree?
+6. **Company gate.** When it is offered, is it a permission on top of the
+   `platform.visual_customization` switch (designed), or settings managers only?

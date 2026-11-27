@@ -331,6 +331,30 @@ clock) is an app option. A route that belongs to an app names it with
 `tests/app-experience-registry.test.ts` and `tests/access-gates.test.ts` for
 changes here.
 
+## Slots: buttons are data
+
+Read [slots](docs/architecture/slots.md) before adding or changing an app
+header, a section toolbar, the top bar, the left column, a tab strip or a menu.
+Every row of buttons is a **slot** declared once in
+`public/v1/platform/slots/registry.ts` and drawn by `AppSlots`
+(`public/libraries/app-runtime/app-slots.js`); the buttons in it are **items**,
+data in the config library kind `slot_defaults` (edited on dev with the CLI,
+never in code) plus each organization's overlay. Never hand-build a header or
+toolbar of buttons in an app's HTML and never add click delegation for one:
+declare the slot, write its defaults entry, and register each button's
+behaviour with `AppSlots.handler('<app>.<verb>', ...)` (declared in
+`slots/handlers.ts`). Settings is the `settings` group at priority 1000 and
+nothing goes right of it. Who sees an item follows App experience (roles,
+groups, departments, device) through its `when` condition (the one condition
+contract); a `when` never reads a permission, and what an action does is
+checked on the server. Items carry no HTML, CSS or script: an organization
+changes label, icon, tooltip, emphasis, order and visibility. Migrating an
+existing header keeps its look exactly (the declaration's `legacy` classes,
+handler `attributes()`) and is proven with before/after screenshots (the
+recipe in the doc). Run `tests/slots-contracts.test.ts`,
+`tests/slots-resolve.test.ts`, `tests/slots-api.test.ts` and
+`tests/slots-browser.test.mjs` for changes here.
+
 ## Payments
 
 Read [payments](docs/architecture/payments.md) before changing how customers
