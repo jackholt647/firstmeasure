@@ -92,11 +92,21 @@ const FLOW_PLAYER = `
     }
     window.__flowRun = run;
     window.__flowPresentation = () => presentation;
+    // As the flow player does: the kind's and this flow's override, each the draft when edit mode has one, else published.
+    function resolve(){
+      const E = window.FirstMateEditables;
+      const layer = (target) => E.draftFor(target) ?? window.__published[target]?.value ?? null;
+      let next = { ...inherited };
+      for (const value of [layer('flows:workflow'), layer('flow:flow_closeout')]) if (value) next = { ...next, ...(value.id ? { style: value.id } : {}), ...(value.params || {}) };
+      return next;
+    }
     window.FirstMateEditables.register(el, {
       kind: 'flow', target: 'flow:flow_closeout', label: ['em_test_flow', 'Closeout'],
-      describe: () => ({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: { ...presentation }, inherited: { ...inherited }, parameters: PARAMS, editable: { flow: true } }),
-      preview: (next) => { presentation = { ...inherited, ...(next || {}) }; draw(); }
+      describe: () => Promise.resolve({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: resolve(), parameters: PARAMS, editable: { flow: true }, hot_edit_id: 'flow_closeout' }),
+      preview: (next) => { presentation = next ? { ...resolve(), ...next } : resolve(); draw(); }
     });
+    window.FirstMateEditables.on('change', () => { presentation = resolve(); draw(); });
+    presentation = resolve();
     draw();
   };
 })();`;
@@ -118,6 +128,7 @@ window.__otherClicks = 0; document.getElementById('other').addEventListener('cli
 window.__realtime = [];
 window.PlatformRealtime = { subscribe(org, prefix, fn){ window.__realtime.push(fn); return () => {}; } };
 window.FirstMateFlowScriptEditor = { open(id){ window.__openedFlow = id; } };
+window.FirstMateFlows = { preview(el, definition){ window.__previewedFlow = definition.id; el.textContent = 'Preview of ' + definition.id; return { destroy(){} }; } };
 fetch('/__test/published').then((r) => r.json()).then((published) => {
   window.__published = published;
   window.__slots = { actions: mountTestSlot(document.getElementById('slot-actions'), 'project.header.actions'), menu: mountTestSlot(document.getElementById('slot-menu'), 'project.header.menu') };

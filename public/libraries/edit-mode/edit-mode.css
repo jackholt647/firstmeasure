@@ -133,3 +133,9 @@
 @media (prefers-color-scheme: dark) {
   .fm-em-slot { box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
 }
+
+/* Try: a flow played in preview. */
+.fm-em-try { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 16px 48px rgba(15, 23, 42, .28); font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.fm-em-try::backdrop { background: rgba(15, 23, 42, .35); }
+.fm-em-try-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #eff6ff; border-bottom: 1px solid #dbeafe; }
+.fm-em-try-body { padding: 16px; overflow: auto; }

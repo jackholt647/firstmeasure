@@ -28,6 +28,7 @@ const orgOf = (request: { params: unknown }) => text((request.params as Params).
 const service = () => import("./service.js");
 
 export async function registerEditModeApi(app: FastifyInstance) {
+  (await import("./adapters.js")).registerEditModeAdapters();
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof PlatformError) { reply.code(error.statusCode); return reply.send({ ok: false, error: error.code, message: error.message, details: error.details ?? null }); }
     const status = typeof (error as { statusCode?: unknown }).statusCode === "number" ? Number((error as { statusCode: number }).statusCode) : 500;

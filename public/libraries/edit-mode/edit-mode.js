@@ -189,8 +189,8 @@ function previewTargets(targets) {
   for (const entry of editables()) {
     if (entry.kind === 'slot' && set.has(entry.target)) { try { entry.def.preview(entry.registry.draftFor(entry.target)); } catch (error) { console.warn('[edit-mode] preview', error); } }
     if (entry.kind === 'flow') {
-      const d = S.flowInfo.get(entry.el) || flowInfo(entry);
-      if (set.has(entry.target) || set.has(`flows:${d.flow_kind}`)) previewFlow(entry);
+      const d = flowInfo(entry);
+      if (set.has(entry.target) || set.has(`flows:${d.flow_kind}`) || set.has(flowFor(d))) previewFlow(entry);
     }
   }
   scheduleLayout();
@@ -384,7 +384,7 @@ function moveItem(entry, id, toIndex) {
 }
 
 function addItem(entry, copyOf = null) {
-  const id = rid('org');
+  const id = 'org:' + rid('b').slice(2); // the slot library keeps an organization's buttons as org:<id>
   const info = slotInfo(entry);
   const last = (info.items || []).filter((item) => item.group !== 'settings').pop();
   const item = { id, kind: 'button', label: copyOf ? labelOf(copyOf.label) : T('em_new_button', 'New button'), icon: copyOf?.icon || 'fa-circle-plus', group: copyOf?.group || 'actions', priority: Math.min(999, Number.isFinite(last?.priority) ? last.priority + 1 : 900) };
@@ -404,7 +404,7 @@ function resetItem(entry, id) {
 function moveToSlot(entry, id, toTarget) {
   const item = itemInfo(entry, id);
   if (!item) return;
-  const copy = { id: rid('org'), kind: 'button', label: labelOf(item.label), icon: item.icon, group: 'actions', priority: 900, ...(item.emphasis ? { emphasis: item.emphasis } : {}), ...(item.action ? { action: item.action } : {}) };
+  const copy = { id: 'org:' + rid('b').slice(2), kind: 'button', label: labelOf(item.label), icon: item.icon, group: 'actions', priority: 900, ...(item.emphasis ? { emphasis: item.emphasis } : {}), ...(item.action ? { action: item.action } : {}) };
   changeMany([
     isAdded(entry.target, id) ? [entry.target, ['added', '@' + id], undefined] : [entry.target, ['changes', id, 'hidden'], true],
     [toTarget, ['added', '@' + copy.id], copy]
@@ -412,9 +412,29 @@ function moveToSlot(entry, id, toTarget) {
   S.selected = null;
 }
 
+/** Try on a button that starts a flow: its latest version played in preview, in a dialog; nothing is saved. */
+async function tryFlow(flowId, label) {
+  if (!window.FirstMateFlows?.preview) { notice(T('em_no_flow_player', 'The flow player is not on this page.'), 'warn'); return; }
+  let definition;
+  try { const answer = await api(`/v1/flows/organizations/${encodeURIComponent(S.orgId)}/flows/${encodeURIComponent(flowId)}?latest=1`); definition = answer.flow?.definition; }
+  catch (error) { notice(error.message, 'error'); return; }
+  const dialog = document.createElement('dialog');
+  dialog.className = 'fm-em-try';
+  dialog.setAttribute('data-fmr-ignore', ''); // a tool of edit mode's: edit mode pauses under it
+  dialog.innerHTML = `<div class="fm-em-try-head"><strong>${esc(F('em_trying', 'Trying {label}: nothing is saved', { label }))}</strong><button type="button" class="fm-em-ibtn" data-em-try-close aria-label="${esc(T('em_close', 'Close'))}">✕</button></div><div class="fm-em-try-body"></div>`;
+  document.documentElement.append(dialog);
+  let player = null;
+  const close = () => { try { player?.destroy?.(); } catch (_) {} dialog.close(); dialog.remove(); };
+  dialog.querySelector('[data-em-try-close]').addEventListener('click', close);
+  dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
+  dialog.showModal();
+  player = window.FirstMateFlows.preview(dialog.querySelector('.fm-em-try-body'), { ...(definition || {}), id: flowId });
+}
 function tryItem(entry, id) {
-  if (typeof entry.def.try !== 'function') { notice(T('em_try_unavailable', 'This slot cannot try a button yet.'), 'warn'); return; }
   const item = itemInfo(entry, id);
+  const action = currentValue(entry.target)?.added?.find?.((i) => i.id === id)?.action || item?.action;
+  if (action?.type === 'flow') { tryFlow(action.flow_id, labelOf(item?.label, id)); return; }
+  if (typeof entry.def.try !== 'function') { notice(T('em_try_unavailable', 'This slot cannot try a button yet.'), 'warn'); return; }
   if (item?.action?.type === 'action' && !window.confirm(F('em_try_action', 'Run {label} now? It does what the button does.', { label: labelOf(item.label) }))) return;
   S.trying = true;
   try { entry.def.try(id); } finally { setTimeout(() => { if (S) S.trying = false; }, 0); }
@@ -428,7 +448,9 @@ function blankFlow(kind, name) {
 }
 async function createFlowForItem(entry, id, name, starter) {
   const kind = starter === 'call' ? 'call' : 'workflow';
-  let definition = blankFlow(kind, name);
+  // The flow editor's own blank flow when it is on the page (it follows the current schema), else ours.
+  const blank = window.FirstMateFlowEditor?.blankFlow?.(kind);
+  let definition = blank ? { ...blank, name, metadata: { ...(blank.metadata || {}), created_from: 'edit_mode' } } : blankFlow(kind, name);
   if (starter && starter.startsWith('template:')) {
     const template = (S.templates || []).find((t) => t.id === starter.slice(9));
     if (template?.data?.definition) definition = { ...template.data.definition, name, metadata: { ...(template.data.definition.metadata || {}), template_id: template.id, created_from: 'edit_mode' } };
@@ -463,37 +485,56 @@ async function flowChoices() {
 
 // ── Flow presentation ────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A flow's description. describe() may answer later (the flow player's is async): the last answer is kept here and
+ * read again after every change, so the bar shows what the flow resolves now, draft included.
+ */
 function flowInfo(entry) {
-  const d = describe(entry);
-  if (!S.flowInfo.has(entry.el)) S.flowInfo.set(entry.el, { ...d, initial: { ...(d.presentation || {}) } });
-  else Object.assign(S.flowInfo.get(entry.el), d);
-  return S.flowInfo.get(entry.el);
+  let info = S.flowInfo.get(entry.el);
+  if (!info) {
+    info = { flow_id: entry.target.slice(entry.target.indexOf(':') + 1), flow_kind: '', parameters: [], presentation: {}, ready: false };
+    S.flowInfo.set(entry.el, info);
+    refreshFlow(entry);
+  }
+  return info;
+}
+function refreshFlow(entry) {
+  let answer;
+  try { answer = entry.def.describe(); } catch (error) { console.warn('[edit-mode] describe failed', entry.target, error); return; }
+  Promise.resolve(answer).then((d) => {
+    const info = S?.flowInfo.get(entry.el);
+    if (!info || !d) return;
+    const first = !info.ready;
+    Object.assign(info, d, { ready: true });
+    if (first && d.flow_kind) ensurePublished([entry.target, `flows:${d.flow_kind}`]).then(() => scheduleLayout());
+    scheduleLayout();
+  }).catch((error) => console.warn('[edit-mode] describe failed', entry.target, error));
 }
 function flowFor(d) { return S.flowFor.get(d.flow_id) || `flow:${d.flow_id}`; }
-/** The presentation a flow is drawn with: inherited, then the kind's, then its own (draft over published). */
-function flowPresentation(d) {
-  const kind = currentValue(`flows:${d.flow_kind}`)?.presentation || {};
-  const own = currentValue(`flow:${d.flow_id}`)?.presentation || {};
-  return { ...(d.inherited || d.initial || {}), ...kind, ...own };
-}
+/** The presentation the flow draws now, as it describes it (the player resolves the drafts itself). */
+function flowPresentation(d) { return d.presentation || {}; }
+/** A flow player redraws from FirstMateEditables.draftFor('flows:<kind>') and ('flow:<id>'); preview(null) asks it to now. */
 function previewFlow(entry) {
-  const d = flowInfo(entry);
-  try { entry.def.preview(flowPresentation(d)); } catch (error) { console.warn('[edit-mode] flow preview', error); }
+  try { entry.def.preview(null); } catch (error) { console.warn('[edit-mode] flow preview', error); }
+  setTimeout(() => { if (S) refreshFlow(entry); }, 0);
 }
+/** A presentation override is `{ id, params, surfaces? }` (flows.md): the style is `id`, the rest are `params`. */
+const presentationPath = (key) => (key === 'style' ? ['id'] : ['params', key]);
 function setPresentation(entry, key, value) {
   const d = flowInfo(entry);
-  return change(flowFor(d), ['presentation', key], value, { coalesce: `pres:${key}` });
+  return change(flowFor(d), presentationPath(key), value, { coalesce: `pres:${key}` });
 }
 function resetPresentation(entry) {
   const d = flowInfo(entry);
-  return change(flowFor(d), ['presentation'], undefined);
+  const target = flowFor(d);
+  const keys = Object.keys(currentValue(target) || {});
+  if (keys.length) changeMany(keys.map((key) => [target, [key], undefined]));
 }
-/** Where each value comes from now, for the bar's "from All workflows". */
+/** Where the values come from now, for the bar's "from All workflows". */
 function presentationSource(d) {
-  const own = currentValue(`flow:${d.flow_id}`)?.presentation || {};
-  const kind = currentValue(`flows:${d.flow_kind}`)?.presentation || {};
-  if (Object.keys(own).length) return T('em_from_this_flow', 'this flow');
-  if (Object.keys(kind).length) return d.flow_kind === 'call' ? T('em_from_all_calls', 'All call scripts') : T('em_from_all_workflows', 'All workflows');
+  const has = (target) => Object.keys(currentValue(target) || {}).length > 0;
+  if (has(`flow:${d.flow_id}`)) return T('em_from_this_flow', 'this flow');
+  if (d.flow_kind && has(`flows:${d.flow_kind}`)) return d.flow_kind === 'call' ? T('em_from_all_calls', 'All call scripts') : T('em_from_all_workflows', 'All workflows');
   return T('em_from_style', 'the style');
 }
 const HOT_DIR = 'libraries/hot-edits/';
@@ -619,6 +660,7 @@ function layoutBars(list) {
     seen.add(entry.target);
     let bar = S.bars.querySelector(`[data-em-flow="${CSS.escape(entry.target)}"]`);
     const d = flowInfo(entry);
+    if (!d.ready) continue;
     const narrow = r.width < NARROW_PX || isPhone();
     const signature = JSON.stringify([d.parameters, d.flow_kind, narrow, S.openSheet === entry.target, S.moreOpen === entry.target, flowPresentation(d), flowFor(d), hotEditing(d), S.draft.destination]);
     if (!bar) { bar = document.createElement('div'); bar.className = 'fm-em-flowbar'; bar.setAttribute('data-em-flow', entry.target); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', T('em_flow_bar', 'Flow presentation')); S.bars.append(bar); }
@@ -802,7 +844,7 @@ function actionHtml(entry, item, added, action, info) {
   } else if (type === 'action') {
     body = `<label>${esc(T('em_action_id', 'Published action'))} <input type="text" data-em-action-id value="${esc(action?.type === 'action' ? action.action_id : '')}" placeholder="projects.archive"></label><small>${esc(T('em_action_context', 'Inputs come from where the button is (the project), never typed.'))}</small>`;
   } else {
-    const url = action?.type === 'url' ? action.url : action?.type === 'route' ? (typeof action.route === 'string' ? action.route : action.route?.tab || action.route?.url || '') : '';
+    const url = action?.type === 'route' ? (action.route?.url || action.route?.tab || '') : '';
     body = `<label>${esc(T('em_page_or_link', 'Page or https:// link'))} <input type="text" data-em-route value="${esc(url)}" placeholder="project.materials"></label>${/^https:\/\//.test(url) ? `<small>${esc(T('em_opens_outside', 'Opens outside FirstMate'))}</small>` : ''}`;
   }
   return `<div class="fm-em-prow2 fm-em-action"><div class="fm-em-tabs" role="tablist">${tabs.map(([t, l]) => `<button type="button" role="tab" aria-selected="${t === type}" class="fm-em-tab${t === type ? ' fm-em-on' : ''}" data-em-action-type="${t}">${esc(l)}</button>`).join('')}</div>${body}</div>`;
@@ -884,8 +926,9 @@ function onPopupEvent(event) {
     if (t.matches('[data-em-route]')) {
       const v = t.value.trim();
       if (!v) return;
-      if (/^https:\/\//i.test(v)) setItem(target, id, 'action', { type: 'url', url: v });
-      else if (/^[a-z][a-z0-9_.:-]*$/i.test(v)) setItem(target, id, 'action', { type: 'route', route: v });
+      // The slot library's route action (slots.md): a portal tab, or an https: (or same-site) link.
+      if (/^https:\/\//i.test(v) || /^\/(?!\/)/.test(v)) setItem(target, id, 'action', { type: 'route', route: { url: v } });
+      else if (/^[a-z][a-z0-9_.-]*$/i.test(v)) setItem(target, id, 'action', { type: 'route', route: { tab: v } });
       else notice(T('em_bad_link', 'A link must start with https://, or be a page name.'), 'warn');
     }
   }
@@ -1135,7 +1178,7 @@ function render() {
   const destHtml = admin ? `<label class="fm-em-field"><span class="fm-em-sr">${esc(T('em_destination', 'Publish to'))}</span><select data-em-dest><option value="organization"${dest === 'organization' ? ' selected' : ''}>${esc(T('em_this_organization', 'This organization'))}</option><option value="library"${dest === 'library' ? ' selected' : ''}>${esc(T('em_library_defaults', 'Library defaults'))}</option></select></label>` : '';
   let panelHtml = '';
   if (panel === 'publish') panelHtml = `<div class="fm-em-panel"><label>${esc(T('em_note', 'Note (optional)'))} <input type="text" data-em-note maxlength="200" value="${esc(S.pendingNote || '')}"></label><button type="button" class="fm-em-primary" data-em-confirm-publish${S.publishing ? ' disabled' : ''}>${esc(F('em_publish_n', 'Publish {n} changes to {where}', { n: count, where }))}</button></div>`;
-  if (panel === 'conflicts') panelHtml = `<div class="fm-em-panel" role="alert"><strong>${esc(T('em_conflicts', 'Someone else changed the same thing'))}</strong><ul>${S.conflicts.map((c, i) => `<li>${esc(F('em_conflict_line', '{target} · {path}: they set {theirs}, yours is {mine}', { target: slotLabel(c.target), path: c.path.filter((p) => !['changes', 'added', 'presentation'].includes(p)).map((p) => p.replace(/^@/, '')).join(' › '), theirs: JSON.stringify(c.theirs ?? T('em_nothing', 'nothing')), mine: JSON.stringify(c.mine ?? T('em_nothing', 'nothing')) }))} <button type="button" class="fm-em-pbtn" data-em-keep="mine" data-em-i="${i}">${esc(T('em_keep_mine', 'Keep mine'))}</button><button type="button" class="fm-em-pbtn" data-em-keep="theirs" data-em-i="${i}">${esc(T('em_keep_theirs', 'Keep theirs'))}</button></li>`).join('')}</ul></div>`;
+  if (panel === 'conflicts') panelHtml = `<div class="fm-em-panel" role="alert"><strong>${esc(T('em_conflicts', 'Someone else changed the same thing'))}</strong><ul>${S.conflicts.map((c, i) => `<li>${esc(F('em_conflict_line', '{target} · {path}: they set {theirs}, yours is {mine}', { target: slotLabel(c.target), path: c.path.filter((p) => !['changes', 'added', 'params'].includes(p)).map((p) => p.replace(/^@/, '')).join(' › '), theirs: JSON.stringify(c.theirs ?? T('em_nothing', 'nothing')), mine: JSON.stringify(c.mine ?? T('em_nothing', 'nothing')) }))} <button type="button" class="fm-em-pbtn" data-em-keep="mine" data-em-i="${i}">${esc(T('em_keep_mine', 'Keep mine'))}</button><button type="button" class="fm-em-pbtn" data-em-keep="theirs" data-em-i="${i}">${esc(T('em_keep_theirs', 'Keep theirs'))}</button></li>`).join('')}</ul></div>`;
   if (panel === 'errors') panelHtml = `<div class="fm-em-panel" role="alert"><strong>${esc(T('em_not_published', 'Not published'))}</strong><ul>${S.errors.map((e) => { const flow = [...S.newFlows].find((id) => String(e.message).includes(id)); return `<li>${esc(e.message)}${flow && /not published/i.test(e.message) ? ` <button type="button" class="fm-em-pbtn" data-em-publish-flow="${esc(flow)}">${esc(T('em_publish_flow_too', 'Publish the flow too'))}</button>` : ''}</li>`; }).join('')}</ul></div>`;
   if (panel === 'history') panelHtml = `<div class="fm-em-panel"><strong>${esc(T('em_history', 'History'))}</strong>${S.history ? `<ul class="fm-em-hist">${S.history.map((c) => `<li><span><strong>${esc(c.note || c.targets.map((t) => t.label || t.target).join(', '))}</strong><small>${esc(c.author_name)} · ${esc(new Date(c.created_at).toLocaleString())}${c.destination === 'library' ? ' · ' + esc(T('em_library_defaults', 'Library defaults')) : ''}${c.reverts ? ' · ' + esc(T('em_a_revert', 'revert')) : ''}</small></span><button type="button" class="fm-em-pbtn" data-em-revert="${esc(c.id)}">${esc(T('em_revert', 'Revert'))}</button></li>`).join('') || `<li>${esc(T('em_no_history', 'No changes published yet.'))}</li>`}</ul>` : `<p>${esc(T('em_loading', 'Loading…'))}</p>`}</div>`;
   if (panel === 'menu') panelHtml = `<div class="fm-em-panel fm-em-menu">${destHtml}<button type="button" class="fm-em-pbtn" data-em-history-open>${esc(T('em_history', 'History'))}</button><button type="button" class="fm-em-pbtn" data-em-redo${S.redo.length ? '' : ' disabled'}>${esc(T('em_redo', 'Redo'))}</button><button type="button" class="fm-em-pbtn" data-em-discard${count ? '' : ' disabled'}>${esc(T('em_discard', 'Discard draft'))}</button></div>`;
@@ -1259,7 +1302,7 @@ export async function start({ registry, access, orgId }) {
   S.cleanups.push(watchPage());
   try { await loadDraft(); } catch (error) { notice(error.message, 'error'); }
   await ensurePublished(editableTargets());
-  for (const entry of editables()) if (entry.kind === 'flow' && flowInfo(entry).flow_kind) previewFlow(entry);
+  for (const entry of editables()) if (entry.kind === 'flow') previewFlow(entry);
   pushState();
   if (window.PlatformRealtime?.subscribe) S.cleanups.push(window.PlatformRealtime.subscribe(orgId, 'ui_overlays.changed', (event) => { onPublished(event).catch(() => {}); }));
   window.FirstMateEditMode = { stop, where, undo, redo, discard, publish, setPreview, state: () => S && { draft: S.draft, selected: S.selected, preview: S.preview, conflicts: S.conflicts }, select, version: VERSION };
@@ -1281,7 +1324,7 @@ export function stop() {
   for (const entry of editables()) {
     try {
       if (entry.kind === 'slot') entry.def.preview(null);
-      else { const d = leaving.flowInfo.get(entry.el); const own = leaving.published.get(`flow:${d?.flow_id}`)?.value?.presentation || {}; const kind = leaving.published.get(`flows:${d?.flow_kind}`)?.value?.presentation || {}; entry.def.preview({ ...(d?.inherited || d?.initial || {}), ...kind, ...own }); }
+      else entry.def.preview(null);
     } catch (_) {}
   }
   leaving.layer.remove();
