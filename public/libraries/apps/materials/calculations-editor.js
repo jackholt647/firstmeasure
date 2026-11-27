@@ -10,6 +10,11 @@
  * one save; while a turn runs this reads the calculations again, and every line that changed is scrolled into a
  * comfortable view and typed out. The server writes the plain English; this file only shows it.
  *
+ * Layout (GP-304): titled "Ops configuration" whichever list it starts on. The lists and the conversation are two
+ * halves told apart by room, not lines; the assistant shows only this conversation (no conversations list) and its
+ * composer sits centred under both halves. Categories slide open and closed; the opening plays in (typing, then each
+ * line pops in with a soft sound) and ends on a question with suggested replies.
+ *
  *   FirstMateCalculationsEditor.open({ orgId, lists, focus })   opens it over the whole page
  *     lists: which of 'materials', 'labor', 'equipment' are shown side by side (any combination; the header switches
  *     them); focus: the one the agent starts on, with its own conversation and opening message.
@@ -27,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261126-gp296e';
+  const VERSION = '20261127-gp304';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -66,20 +71,19 @@
       .mce-overlay.is-open{opacity:1}.mce-overlay.is-closing{opacity:0}
       .mce{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);overflow:hidden;color:#1d2939;font-size:13px;transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
       .mce-overlay.is-open .mce{transform:none}
-      .mce-head{display:flex;align-items:center;gap:12px;padding:14px 18px 6px 22px;flex:none}
+      .mce-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none}
       .mce-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px;flex:none}
       .mce-titles{min-width:0;flex:1}
       .mce-titles h2{margin:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em}
-      .mce-titles p{margin:2px 0 0;font-size:12.5px;color:#667085}
       .mce-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#475467;font-size:12.5px;font-weight:600;cursor:pointer}
       .mce-tool:hover{background:rgba(15,23,42,.06)}
       .mce-close{width:34px;justify-content:center;padding:0;font-size:17px;color:#667085}
-      .mce-tabs{display:flex;gap:4px;padding:4px 18px 0 22px;flex:none}
+      .mce-tabs{display:flex;gap:4px;padding:4px 24px 0 32px;flex:none}
       .mce-tab{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
       .mce-tab:hover{background:rgba(15,23,42,.05)}
       .mce-tab[aria-selected="true"]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
-      .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,30%)}
-      .mce-artifact{min-height:0;overflow:auto;padding:8px 18px 40px 22px;scroll-behavior:auto}
+      .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,32%);column-gap:40px}
+      .mce-artifact{min-height:0;overflow:auto;padding:16px 8px 40px 32px;scroll-behavior:auto}
       .mce-state{padding:60px 20px;text-align:center;color:#667085}
       .mce-cols{columns:340px 3;column-gap:16px}
       .mce-cat{break-inside:avoid;margin:0 0 16px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
@@ -87,8 +91,14 @@
       .mce-cat-head i{width:12px;color:#98a2b3;font-size:11px;transition:transform .2s ease}
       .mce-cat-head[aria-expanded="false"] i{transform:rotate(-90deg)}
       .mce-cat-head small{margin-left:auto;font-weight:600;font-size:11.5px;color:#98a2b3}
-      .mce-lines{padding:0 8px 8px}
-      .mce-cat-head[aria-expanded="false"] + .mce-lines{display:none}
+      /* Opening and closing a category slides its lines (GP-304). */
+      .mce-lines{display:grid;grid-template-rows:1fr;transition:grid-template-rows .32s cubic-bezier(.2,.8,.25,1),opacity .24s ease}
+      .mce-cat-head[aria-expanded="false"] ~ .mce-lines{grid-template-rows:0fr;opacity:0}
+      .mce-lines-in{min-height:0;overflow:hidden;padding:0 8px}
+      .mce-lines-in::after{content:'';display:block;height:8px}
+      .mce-list.is-entering{animation:mce-list-in .34s cubic-bezier(.2,.8,.25,1) both}
+      .mce-list.is-leaving{opacity:0;transform:translateY(6px) scale(.985);transition:opacity .22s ease,transform .22s ease}
+      @keyframes mce-list-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
       .mce-line{position:relative;padding:10px 10px 10px 12px;border-radius:10px;cursor:pointer;transition:background .25s ease,box-shadow .25s ease}
       .mce-line + .mce-line{margin-top:2px}
       .mce-line:hover{background:#fff}
@@ -128,11 +138,16 @@
       .mce-list-head .mce-switch{margin-left:auto}
       .mce-list.is-off .mce-cols{opacity:.55}
       .mce-note{margin:0;color:#667085;font-size:12.5px;line-height:1.45}
-      .mce-agent{min-height:0;display:flex;flex-direction:column;background:#fff}
+      .mce-agent{min-height:0;display:flex;flex-direction:column;background:#fff;padding:6px 32px 0 0}
       .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
       .mce-agent-off{padding:24px;color:#667085}
+      /* The assistant's composer, for the whole editor: centred under both halves, no line above it (GP-304). */
+      .mce-compose{flex:none;display:flex;justify-content:center;padding:10px 32px 22px}
+      .mce-compose:empty{display:none}
+      .mce-compose > .fma-composer{width:min(780px,100%)}
+      @media(prefers-reduced-motion:reduce){.mce-lines,.mce-list.is-leaving{transition:none}.mce-list.is-entering{animation:none}}
       @media(max-width:1300px){.mce-lists[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}.mce-titles p{display:none}}
+      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body{column-gap:0}.mce-artifact{padding:12px 16px 32px}.mce-agent{padding:0 8px}.mce-head{padding:14px 14px 6px 18px}.mce-tabs{padding:4px 14px 0 18px}.mce-compose{padding:8px 12px 14px}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}}
       @media(min-width:901px){.mce-agent-toggle{display:none}}
     `;
     document.head.appendChild(style);
@@ -161,12 +176,13 @@
     injectStyles();
     const overlay = document.createElement('div');
     overlay.className = 'mce-overlay';
-    const title = { materials:t('calc_editor_title', 'Material calculations'), labor:t('calc_editor_title_labor', 'Labor calculations'), equipment:t('calc_editor_title_equipment', 'Equipment calculations') }[focus];
+    // One name whichever list it starts on: it works out anything the work order needs (GP-304).
+    const title = t('calc_editor_title_ops', 'Ops configuration');
     overlay.innerHTML = `
       <section class="mce" role="dialog" aria-modal="true" aria-labelledby="mceTitle">
         <header class="mce-head">
           <span class="mce-mark" aria-hidden="true"><i class="fas fa-calculator"></i></span>
-          <div class="mce-titles"><h2 id="mceTitle">${esc(title)}</h2><p>${esc(t('calc_editor_subtitle_work_order', 'Your default work order. Every roof report and new work order is worked out from its measurements with these.'))}</p></div>
+          <div class="mce-titles"><h2 id="mceTitle">${esc(title)}</h2></div>
           <div class="mce-chips" role="group" aria-label="${esc(t('calc_editor_lists', 'Lists shown'))}">${LISTS.map((list) => `<button type="button" class="mce-chip" data-mce-list-toggle="${list}" aria-pressed="false">${esc(LIST_NAMES[list]())}</button>`).join('')}</div>
           <button type="button" class="mce-tool" data-mce-all>${esc(t('calc_editor_collapse_all', 'Collapse all'))}</button>
           <button type="button" class="mce-tool mce-agent-toggle" data-mce-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('calc_editor_agent', 'Agent'))}</button>
@@ -177,6 +193,7 @@
           <main class="mce-artifact" data-mce-artifact><div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div></main>
           <aside class="mce-agent" aria-label="${esc(t('calc_editor_agent', 'Agent'))}"><div class="mce-agent-host" data-mce-agent></div></aside>
         </div>
+        <footer class="mce-compose" data-mce-compose></footer>
       </section>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add('is-open'));
@@ -266,7 +283,7 @@
       </div>`;
     const catHtml = (group) => {
       const collapsed = state.collapsed.has(group.id);
-      return `<section class="mce-cat" data-mce-cat="${esc(group.id)}"><button type="button" class="mce-cat-head" aria-expanded="${!collapsed}" data-mce-cat-toggle><i class="fas fa-chevron-down" aria-hidden="true"></i><span>${esc(group.name)}</span><small>${group.entries.filter((entry) => entry.enabled).length}/${group.entries.length}</small></button>${root.FirstMateCalculationsWorkflow?.categoryTagHtml(state.data.settings, group.name, { t, esc }) || ''}<div class="mce-lines">${group.entries.map(lineHtml).join('')}</div></section>`;
+      return `<section class="mce-cat" data-mce-cat="${esc(group.id)}"><button type="button" class="mce-cat-head" aria-expanded="${!collapsed}" data-mce-cat-toggle><i class="fas fa-chevron-down" aria-hidden="true"></i><span>${esc(group.name)}</span><small>${group.entries.filter((entry) => entry.enabled).length}/${group.entries.length}</small></button>${root.FirstMateCalculationsWorkflow?.categoryTagHtml(state.data.settings, group.name, { t, esc }) || ''}<div class="mce-lines"><div class="mce-lines-in">${group.entries.map(lineHtml).join('')}</div></div></section>`;
     };
     const listHtml = (list) => {
       const groups = groupsOf(list);
@@ -286,7 +303,19 @@
         return;
       }
       const scroll = artifact.scrollTop, lists = LISTS.filter((list) => state.shown.has(list));
+      // What was on screen, so a category that opens or closes slides and a list that comes in rises (GP-304).
+      const wasOpen = new Map([...artifact.querySelectorAll('[data-mce-cat]')].map((section) => [section.dataset.mceCat, section.querySelector('[data-mce-cat-toggle]')?.getAttribute('aria-expanded')]));
+      const hadLists = new Set([...artifact.querySelectorAll('[data-mce-list]')].map((section) => section.dataset.mceList));
       artifact.innerHTML = `<div class="mce-lists" data-count="${lists.length}">${lists.map(listHtml).join('')}</div>`;
+      if (!reduced()) {
+        const moved = [];
+        for (const section of artifact.querySelectorAll('[data-mce-cat]')) {
+          const head = section.querySelector('[data-mce-cat-toggle]'), before = wasOpen.get(section.dataset.mceCat);
+          if (head && before && before !== head.getAttribute('aria-expanded')) { moved.push([head, head.getAttribute('aria-expanded')]); head.setAttribute('aria-expanded', before); }
+        }
+        if (moved.length) { void artifact.offsetHeight; moved.forEach(([head, now]) => head.setAttribute('aria-expanded', now)); }
+        if (hadLists.size) artifact.querySelectorAll('[data-mce-list]').forEach((section) => { if (!hadLists.has(section.dataset.mceList)) section.classList.add('is-entering'); });
+      }
       artifact.scrollTop = scroll;
       overlay.querySelectorAll('[data-mce-list-toggle]').forEach((button) => button.setAttribute('aria-pressed', String(state.shown.has(button.dataset.mceListToggle))));
       // A line still waiting to be typed out keeps showing what it said.
@@ -412,7 +441,11 @@
       const listToggle = event.target.closest('[data-mce-list-toggle]');
       if (listToggle) {
         const list = listToggle.dataset.mceListToggle;
-        if (state.shown.has(list) && state.shown.size > 1) state.shown.delete(list); else state.shown.add(list);
+        if (state.shown.has(list) && state.shown.size > 1) {
+          state.shown.delete(list);
+          const leaving = artifact.querySelector(`[data-mce-list="${list}"]`);
+          if (leaving && !reduced()) { leaving.classList.add('is-leaving'); listToggle.setAttribute('aria-pressed', 'false'); setTimeout(() => { if (!state.closed) draw(); }, 220); return; }
+        } else state.shown.add(list);
         draw(); return;
       }
       const listSwitch = event.target.closest('[data-mce-list-switch]');
@@ -441,7 +474,7 @@
       state.openKey = state.openKey === entry.id ? '' : entry.id; draw();
     });
     overlay.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !event.target.closest('.mce-agent')) { event.preventDefault(); event.stopPropagation(); close(); return; }
+      if (event.key === 'Escape' && !event.target.closest('.mce-agent, .mce-compose')) { event.preventDefault(); event.stopPropagation(); close(); return; }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-mce-line]')) { event.preventDefault(); event.target.click(); }
     }, true);
 
@@ -455,6 +488,11 @@
       try {
         state.assistant = root.PlatformAssistant.mountSurface(host, {
           orgId,
+          // Just this conversation (no conversations list), its composer centred under the whole editor, and the opening
+          // played in: typing, a pop and its suggested replies (GP-304).
+          conversations:false,
+          composerHost:overlay.querySelector('[data-mce-compose]'),
+          intro:true,
           welcome:{ materials:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'), labor:t('calc_editor_agent_welcome_labor', 'Tell me which work your crews do.'), equipment:t('calc_editor_agent_welcome_equipment', 'Tell me which container sizes your hauler offers.') }[focus],
           suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'Count edge metal along the eaves only.'), t('calc_editor_ask_labor_2', 'Steep roofs count install 1.25 times.'), t('calc_editor_ask_labor_3', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.'), t('calc_editor_ask_equipment_2', 'Add a pair of roof jacks for every 2 steep squares.')] }[focus],
           // The lists on screen and the line opened, as navigation metadata: "lists:m,l line:m:shingles".
@@ -472,7 +510,7 @@
           },
           // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
           // turn is sent and when it ends; onState only when the composer redraws.)
-          onTurn:(phase) => { if (phase === 'sent') startPolling(); else { stopPolling(); void refresh(); } }
+          onTurn:(phase) => { if (phase === 'sent') { startPolling(); overlay.querySelector('.mce-body').classList.add('agent-shown'); } else { stopPolling(); void refresh(); } }
         });
         // A boot that fails (no assistant for this person) leaves the pane empty: say why.
         Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });

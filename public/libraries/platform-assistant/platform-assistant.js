@@ -27,6 +27,26 @@
   }
 
   let stopActiveVoice = null;
+  // A soft pop when a message pops in (surface.intro, GP-304): one short rising tone, quiet.
+  let popAudio = null;
+  function playPop(){
+    try {
+      if (document.visibilityState === 'hidden') return;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      popAudio ||= new AudioContextClass();
+      if (popAudio.state === 'suspended') popAudio.resume().catch(() => {});
+      const now = popAudio.currentTime, tone = popAudio.createOscillator(), gain = popAudio.createGain();
+      tone.type = 'sine';
+      tone.frequency.setValueAtTime(540, now);
+      tone.frequency.exponentialRampToValueAtTime(1150, now + 0.07);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      tone.connect(gain); gain.connect(popAudio.destination);
+      tone.start(now); tone.stop(now + 0.18);
+    } catch (_) {}
+  }
   // Every surface owns its state, but uses this same renderer and controller.
   function createAssistant(surface = {}) {
   let embedded = Boolean(surface.container);
@@ -491,6 +511,19 @@
       .fma-panel-text{font-size:13.5px;line-height:1.5;}
       .fma-drawer.fma-embedded{position:relative;inset:auto;width:100%;height:100%;min-height:0;flex:1;box-shadow:none;border:0;border-radius:0;}
       .fma-drawer.fma-embedded .fma-head{flex-shrink:0;}
+      /* One conversation only (surface.conversations false, GP-304): no conversations list and no head above the messages. */
+      .fma-drawer.fma-solo:not([data-voice=true]) .fma-head,.fma-drawer.fma-solo .fma-sidebar,.fma-drawer.fma-solo [data-fma=history]{display:none!important;}
+      /* The composer drawn in the host's own place (surface.composerHost, GP-304). */
+      .fma-composer.fma-composer-hosted{border-top:0;padding:0;color:#101828;font-size:14px;}
+      /* A lively conversation (surface.intro, GP-304): a typing bubble, messages that pop in, then their replies. */
+      .fma-msg.fma-typing{display:inline-flex;align-items:center;gap:4px;padding:12px 14px;}
+      .fma-msg.fma-typing span{width:7px;height:7px;border-radius:50%;background:#98a2b3;animation:fmaTypingDot 1.1s ease-in-out infinite;}
+      .fma-msg.fma-typing span:nth-child(2){animation-delay:.15s}.fma-msg.fma-typing span:nth-child(3){animation-delay:.3s}
+      @keyframes fmaTypingDot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+      .fma-msg.assistant.fma-pop{transform-origin:0 100%;animation:fmaPop .42s cubic-bezier(.2,1.4,.4,1) both;}
+      @keyframes fmaPop{0%{opacity:0;transform:translateY(10px) scale(.86)}60%{opacity:1}100%{opacity:1;transform:none}}
+      .fma-pop-after{animation:fmaRise .32s cubic-bezier(.4,0,.2,1) .28s both;}
+      @media (prefers-reduced-motion:reduce){.fma-msg.assistant.fma-pop,.fma-pop-after,.fma-msg.fma-typing span{animation:none;}}
       .fma-tooltip{position:fixed;z-index:4000;pointer-events:none;background:#101828;color:#fff;font-size:12px;font-weight:600;padding:6px 9px;border-radius:7px;box-shadow:0 6px 18px #10182833;white-space:nowrap;transform:translate(-50%,calc(-100% - 10px));}
       .fma-tooltip[hidden]{display:none;}
       .fma-panel-chip{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;border:1px solid #e4e7ec;background:#fff;border-radius:10px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:700;color:#344054;cursor:pointer;}
@@ -653,6 +686,7 @@
     drawer.className = 'fma-drawer';
     if (!embedded) drawer.id = 'platformAssistantDrawer';
     if (embedded) { drawer.classList.add('fma-embedded'); drawer.dataset.window = 'docked'; }
+    if (embedded && surface.conversations === false) drawer.classList.add('fma-solo');
     drawer.hidden = true;
     drawer.dataset.board = 'none';
     drawer.innerHTML = `
@@ -746,6 +780,8 @@
     attachSurfaceWindow(host);
     // Suggested questions for the open tab (docs/architecture/guided-experiences.md).
     if (!surface.workflow) window.FirstMateGuides?.attachAssistant?.(drawer, { getContext: () => surface.getContext?.() || {}, ask: (text) => { els.input.value = String(text); sendMessage(); } });
+    // A host may draw the composer in its own place, e.g. centred under a whole page (GP-304).
+    if (embedded && surface.composerHost) { els.composer.classList.add('fma-composer-hosted'); surface.composerHost.append(els.composer); }
     if (projectSurface()) { q('new').style.display = 'none'; els.searchInput.closest('.fma-nav-search').style.display = 'none'; }
     q('new').addEventListener('click', () => {
       if (sidebarExternal()) openFull();
@@ -1064,9 +1100,10 @@
     return window.FirstMateWidgets?.presentationHtml?.(array(renders).filter(render => render.type === 'platform_widget')) || '';
   }
 
-  function messageHtml(message, animate){
+  function messageHtml(message, animate, last = false){
     const data = object(message.data);
-    const anim = animate ? ' fma-anim' : '';
+    const popped = popNow.has(clean(message.id));
+    const anim = popped ? ' fma-pop-after' : animate ? ' fma-anim' : '';
     if (clean(message.role) === 'user') {
       const attachments = array(data.attachments).map((item) => clean(object(item).file_name)).filter(Boolean);
       return `<div class="fma-msg user${anim}">${esc(message.content)}${attachments.length ? `<div>${attachments.map((name) => `📎 ${esc(name)}`).join('<br>')}</div>` : ''}</div>`;
@@ -1077,7 +1114,7 @@
       html += `<button type="button" class="fma-msg-source${anim}" data-open-agent="${esc(data.agent_id)}"><i class="fas fa-clock" aria-hidden="true"></i>${esc(data.agent_title || 'Agent')}${data.manual ? ' · test run' : ''}${message.created_at ? ` · ${esc(relativeTime(message.created_at))}` : ''}</button>`;
     }
     // A workflow line names its copy key, so a development editor can change it in place (guided experiences).
-    html += `<div class="fma-msg assistant${anim}${failed ? ' failed' : ''}"${clean(data.copy_key) && window.FirstMateGuides?.isDevEditor?.() ? ` data-gx-copy="${esc(clean(data.copy_key))}"` : ''}>${renderMarkdown(message.content)}`;
+    html += `<div class="fma-msg assistant${popped ? ' fma-pop' : anim}${failed ? ' failed' : ''}"${clean(data.copy_key) && window.FirstMateGuides?.isDevEditor?.() ? ` data-gx-copy="${esc(clean(data.copy_key))}"` : ''}>${renderMarkdown(message.content)}`;
     const changes = array(data.changes).map(clean).filter(Boolean);
     if (changes.length) {
       html += `<div class="fma-msg-changes"><div class="label">${(globalThis.PlatformLanguage?.htmlText("platform-assistant","m_c46a636ed38aee","What changed") ?? "What changed")}</div>${String(changes.map((entry) => `<div class="row"><i class="fas fa-check" style="font-size:10px;color:#12b76a;"></i><span>${esc(entry)}</span></div>`).join(''))}</div>`;
@@ -1100,6 +1137,9 @@
     // A workflow line may offer an upload: the file goes to the model in this conversation with the line's message.
     const upload = object(data.upload);
     if (clean(upload.label)) html += `<div class="fma-actions fma-upload${anim}"><button type="button" class="fma-action" data-fma-upload="${esc(clean(message.id))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(clean(upload.label))}</button></div>`;
+    // Suggested replies (GP-304): under the last message only; one tap sends it as the person's own message.
+    const replies = last ? array(data.suggested_replies).map(clean).filter(Boolean).slice(0, 4) : [];
+    if (replies.length) html += `<div class="fma-actions fma-replies${anim}">${replies.map((reply) => `<button type="button" class="fma-action" data-fma-reply="${esc(reply)}">${esc(reply)}</button>`).join('')}</div>`;
     if (choices.length) html += `<div class="fma-actions fma-choices${anim}">${choices.map((choice) => `<button type="button" class="fma-action" data-fma-choice="${esc(choice.id)}" data-message-id="${esc(clean(message.id))}">${esc(choice.label)}</button>`).join('')}</div>`;
     const actions = array(data.actions);
     if (actions.length) {
@@ -1181,11 +1221,19 @@
       if (chat === live) { parts.push('<div data-fma="voiceAnchor"></div>'); liveInserted = true; }
       else parts.push(chat.entries.map(entry => messageHtml(entry,false)).join(''));
     });
+    // Assistant messages not drawn before pop in, with a sound, once the conversation has loaded (surface.intro).
+    popNow.clear();
+    if (surface.intro) for (const message of state.messages) {
+      const id = clean(message.id);
+      if (clean(message.role) !== 'assistant' || !id || popSeen.has(id)) continue;
+      popSeen.add(id);
+      if (popLive && !voiceCall) popNow.add(id);
+    }
     if (state.view === 'agent' && state.agentDetail) parts.push(agentViewHtml(state.agentDetail));
     if (state.view === 'agent' && !state.agentDetail) parts.push('<p class="fma-empty">Loading agent…</p>');
     if (state.view !== 'agent' && !state.messages.length && !state.pending && !state.threadId && state.booting) {
       parts.push('<p class="fma-empty">Loading…</p>');
-    } else if (state.view !== 'agent' && !state.messages.length && !state.pending) {
+    } else if (state.view !== 'agent' && !state.messages.length && !state.pending && !introPlaying) {
       if (!sessions.some(chat => chat.entries.length) && !voiceCall) parts.push(welcomeHtml());
     } else {
       // A scripted workflow line is shown once, even when an older conversation stored it twice.
@@ -1202,15 +1250,18 @@
           if (!boardOpen()) parts.push(panelsOf(message).map(panel => panelCardHtml(panel,{inline:true})).join(''));
           return;
         }
-        parts.push(messageHtml(message, options.animateLast && index >= state.messages.length - 2));
+        parts.push(messageHtml(message, options.animateLast && index >= state.messages.length - 2, index === state.messages.length - 1 && !state.pending && !state.scriptTyping));
       });
     }
     insertVoice(state.messages.length);
     if (!liveInserted) parts.push('<div data-fma="voiceAnchor"></div>');
-    if ((state.pending || state.scriptTyping) && !voiceCall) {
+    if ((state.pending || state.scriptTyping) && !voiceCall && surface.intro) {
+      parts.push(`<div class="fma-msg assistant fma-typing fma-anim" role="status" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","assistant_typing","Typing") ?? "Typing")}"><span></span><span></span><span></span></div>`);
+    } else if ((state.pending || state.scriptTyping) && !voiceCall) {
       parts.push(`<div class="fma-pending"><i class="fas fa-wand-magic-sparkles"></i><span>${(globalThis.PlatformLanguage?.htmlText("platform-assistant","m_186fc46dfb3cc0","Working") ?? "Working")}<span class="dots"><span>.</span><span>.</span><span>.</span></span></span></div>`);
     }
     replaceMessages(parts.join(''));
+    if (popNow.size) playPop();
     for(const host of els.msgs.querySelectorAll('[data-connection-credential]')) {
       const mount=()=>window.FirstMateConnections?.mountCredential(host,orgId(),host.dataset.connectionCredential);
       if(window.FirstMateConnections) mount();
@@ -1255,6 +1306,8 @@
     }
     const choice = event.target.closest('[data-fma-choice]');
     if (choice) { surface.workflow?.onChoice?.(choice.dataset.fmaChoice, choice.dataset.messageId); return; }
+    const reply = event.target.closest('[data-fma-reply]');
+    if (reply) { if (!state.pending) { els.input.value = reply.dataset.fmaReply; sendMessage(); } return; }
     const suggest = event.target.closest('.fma-suggest');
     if (suggest) { els.input.value = suggest.textContent; sendMessage(); return; }
     const source = event.target.closest('[data-open-agent]');
@@ -2112,9 +2165,9 @@
       syncLayout();
       scheduleBoardRender();
       const mainId = clean(state.mainThread?.id);
-      if (!state.pending && state.view === 'chat' && state.threadId === mainId && clean(state.mainThread?.updated_at) !== previousMain) {
+      if (!state.pending && !introPlaying && state.view === 'chat' && state.threadId === mainId && clean(state.mainThread?.updated_at) !== previousMain) {
         const thread = await window.AssistantAPI.thread(orgId(), mainId);
-        if (!state.pending && state.threadId === mainId) {
+        if (!state.pending && !introPlaying && state.threadId === mainId) {
           state.messages = mapThreadMessages(thread.messages);
           renderMessages({ animateLast:true });
         }
@@ -2146,7 +2199,8 @@
       renderAttachments();
       if (state.threadId === clean(state.mainThread?.id)) state.mainThread = { ...state.mainThread, ...object(result.thread) };
       state.messages = mapThreadMessages(result.messages);
-      renderMessages();
+      if (introDue()) playIntro();
+      else { renderMessages(); popLive = !!surface.intro; }
       state.sidebarOpen = false;
       syncSidebar();
       renderHistory();
@@ -2270,6 +2324,7 @@
     }
     if (!els || state.pending) return;
     if (recorder) { stopRecording(); return; }
+    flushIntro();
     const text = channelRecap ? 'Summarize the recent conversation in this channel, including decisions, open questions, and action items with their owners.' : widgetAnswer || clean(els.input.value);
     if (!text && !state.attachments.length) return;
     // A host running a preprogrammed workflow sees the typed message first and may answer it itself; otherwise the model does.
@@ -2576,6 +2631,7 @@
     lifetime.abort(); observers.forEach(observer => observer.disconnect());
     clearInterval(refreshTimer); clearTimeout(historySearchTimer); cancelAnimationFrame(boardRenderFrame);
     els?.tooltip?.remove(); assistantWindow?.destroy();
+    if (els && surface.composerHost) els.composer.remove();
   }
 
   // Saves the draft project the first time the person sends something.
@@ -2602,6 +2658,47 @@
     if (!next || projectId || promoted || disposed) return;
     projectId = next; draftProject = false;
     if (state.booted && !state.pending) void refresh();
+  }
+
+  // ── Intro (surface.intro, GP-304) ───────────────────────────────────────
+  // A conversation the person has not written in yet plays its opening lines once (per conversation, in this browser):
+  // the typing bubble, then each line pops in with a soft sound. Every later assistant message pops in too.
+  const popSeen = new Set(), popNow = new Set();
+  let popLive = false, introPlaying = null;
+  function introDue(){
+    if (!surface.intro || !state.threadId || !state.messages.length || state.messages.some((message) => clean(message.role) !== 'assistant')) return false;
+    return !stored(`intro:${state.threadId}`, false);
+  }
+  function playIntro(){
+    const run = { lines:state.messages, threadId:state.threadId };
+    state.messages = [];
+    store(`intro:${run.threadId}`, true);
+    introPlaying = run; popLive = true;
+    renderMessages();
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, reduce ? 0 : ms));
+    const going = () => introPlaying === run && !disposed && state.threadId === run.threadId;
+    void (async () => {
+      await wait(500);
+      while (going() && run.lines.length) {
+        state.scriptTyping = true; renderMessages();
+        await wait(Math.min(1500, 600 + run.lines[0].content.length * 8));
+        if (!going()) return;
+        state.scriptTyping = false;
+        state.messages.push(run.lines.shift());
+        renderMessages();
+        if (run.lines.length) await wait(650);
+      }
+      if (introPlaying === run) introPlaying = null;
+    })();
+  }
+  /** The person writes before the intro is done: the rest of it is shown at once. */
+  function flushIntro(){
+    const run = introPlaying;
+    if (!run) return;
+    introPlaying = null; state.scriptTyping = false;
+    if (state.threadId === run.threadId) state.messages.push(...run.lines.splice(0));
+    renderMessages();
   }
 
   // ── Preprogrammed workflows ─────────────────────────────────────────────

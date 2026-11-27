@@ -29,21 +29,31 @@ type Focus = keyof typeof CALCULATIONS_SUBJECTS;
 const focusOf = (subject: string) => (Object.entries(CALCULATIONS_SUBJECTS).find(([, value]) => value === subject)?.[0] || "") as Focus | "";
 const PERMISSION = "manage_company_settings";
 
-/** The first message of each conversation: these are the defaults, which shingles, and a file can be turned into rules. */
-export const MATERIAL_CALCULATIONS_OPENING = `These are your default material calculations: what every roof report's materials page and every new work order buys from its measurements, sorted into categories on the left.
-
-Right now the shingles are generic architectural shingles. Which brands do you use: Owens Corning, GAF, CertainTeed, something else? Tell me how you like to order (for example "GAF Timberline NS on roofs under 10/12, and 4 bundles a square above that") and I'll change the lines as we go.
-
-If you already have a material calculation sheet, attach it here (a spreadsheet, PDF or photo) and I'll turn it into rules, asking about anything that isn't clear.`;
-const OPENINGS: Record<Focus, string> = {
-  materials: MATERIAL_CALCULATIONS_OPENING,
-  labor: `This is the labor every new work order lists from its roof report: the work the job includes, each sized from the measurements, with no prices or crews yet (how you pay for it comes later).
-
-Which of these do your crews do, and is anything missing or done by someone else (gutters, decking, skylights)? Tell me and I'll switch the items on or off. If you have a piece-rate sheet you pay from, attach it and I'll match its lines to these, asking about anything that isn't clear.`,
-  equipment: `This is the equipment every new work order lists from its roof report: a dumpster for the tear-off, in the smallest size that holds the debris.
-
-Which container sizes does your hauler offer, and what do you call them (dumpster, roll-off, dump trailer)? Tell me and I'll set them.`
+/** A conversation's first lines (GP-304): what the list is, how to talk to the assistant, and a first question with
+ * suggested replies (`suggested_replies`, drawn under the last message; a tap sends it as the person's own message). The
+ * editor plays them in one by one until the person writes. */
+type OpeningLine = { content: string; suggested_replies?: string[]; upload?: JsonObject };
+const HOW_TO_TALK = "Talk to me like a coworker: tell me how you work and I'll change the lists on the left as we go. Click any line to see its math.";
+const OPENINGS: Record<Focus, OpeningLine[]> = {
+  materials: [
+    { content: "Hi! These are the materials every roof report and new work order buys from its measurements." },
+    { content: HOW_TO_TALK },
+    { content: "First question: which shingles do you use? Tap an answer or type your own.", suggested_replies: ["GAF Timberline HDZ", "Owens Corning Duration", "CertainTeed Landmark"], upload: { label: "Attach my material sheet", accept: ".pdf,.csv,.xls,.xlsx,image/*", message: "Here is my material calculation sheet. Turn it into lines, and ask me about anything unclear." } }
+  ],
+  labor: [
+    { content: "Hi! This is the labor every new work order lists from its roof report, sized from the measurements." },
+    { content: HOW_TO_TALK },
+    { content: "First question: does your crew do all the work listed here? Tap an answer or type your own.", suggested_replies: ["Yes, all of it", "We don't do gutters", "Steep roofs take us longer"] }
+  ],
+  equipment: [
+    { content: "Hi! This is the equipment every new work order lists, starting with a dumpster sized for the tear-off." },
+    { content: HOW_TO_TALK },
+    { content: "First question: which container sizes does your hauler offer? Tap an answer or type your own.", suggested_replies: ["15, 20 and 30 yard roll-offs", "We use a dump trailer", "Add roof jacks on steep roofs"] }
+  ]
 };
+/** The opening of a launched conversation without its own (scope-variants-assistant.ts): the materials' first line. */
+export const MATERIAL_CALCULATIONS_OPENING = OPENINGS.materials[0]!.content;
+const THREAD_TITLE = "Ops configuration";
 
 const GUIDE = `A line is a rule: { key, label, group (its category: Shingles, Dry-in, Flashing, Ventilation, Fasteners, Accessories, Low slope, Gutters, or a new one), enabled, terms, fixed, waste, package, product_id, product_type, only_with, alternatives, cases }.
 - terms: measurements added together, each times its factor: [{ measurement: "roof.squares", factor: 1 }, { measurement: "roof.flat_squares", factor: -1 }]. Use only measurement ids from the list, never feet and squares in one line. Squares over a pitch: { measurement: "roof.squares_at_pitch", factor: 1, pitch: { above: 10 } } (over 10/12), { ..., pitch: { up_to: 10 } } (up to 10/12), or both.
@@ -228,23 +238,41 @@ export const materialCalculationsTools: AgentTool[] = [
   })
 ];
 
-/** The person's private calculations conversation for the list the editor starts on, opened with what it is for. */
+/** The person's private calculations conversation for the list the editor starts on, opened with what it is for. A
+ * conversation the person never wrote in gets the current opening (GP-304 shortened it). */
 export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthContext, focus: Focus = "materials") {
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
   await requireCapability(ctx, "apps.assistant");
   const subject = CALCULATIONS_SUBJECTS[focus] || MATERIAL_CALCULATIONS_SUBJECT;
-  let created = false;
+  const opening = OPENINGS[focus] || OPENINGS.materials;
+  let fresh = false;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
     const existing = await database
       .prepare("SELECT * FROM agent_threads WHERE agent_id=? AND organization_id=? AND created_by_user_id=? AND subject_id=? ORDER BY created_at LIMIT 1")
       .get("assistant", ctx.orgId, ctx.userId, subject);
-    if (existing) return existing;
-    created = true;
-    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subject, title: { materials: "Material calculations", labor: "Labor calculations", equipment: "Equipment calculations" }[focus] || "Material calculations", created_by_user_id: ctx.userId });
+    if (existing) {
+      const id = cleanText(asObject(existing).id);
+      const messages = (await database.prepare("SELECT role, content, data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at, id").all(id)).map(asObject);
+      const untouched = messages.every((message) => cleanText(message.role) === "assistant" && cleanText(asObject(safeJson(message.data_json)).source) === "calculations_opening");
+      if (!untouched || messages.map((message) => String(message.content)).join("\n") === opening.map((line) => line.content).join("\n")) return existing;
+      await database.prepare("DELETE FROM agent_messages WHERE thread_id=?").run(id);
+      await database.prepare("UPDATE agent_threads SET title=? WHERE id=?").run(THREAD_TITLE, id);
+      fresh = true;
+      return { ...asObject(existing), title: THREAD_TITLE };
+    }
+    fresh = true;
+    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subject, title: THREAD_TITLE, created_by_user_id: ctx.userId });
   }, `${subject}-thread:${ctx.orgId}:${ctx.userId}`));
-  if (created) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: OPENINGS[focus] || MATERIAL_CALCULATIONS_OPENING, data: { source: "calculations_opening", focus } });
+  if (fresh) {
+    // One millisecond apart, so the lines keep their order.
+    const at = Date.now();
+    for (const [index, line] of opening.entries()) {
+      await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: line.content, created_at: new Date(at + index).toISOString(), data: { source: "calculations_opening", focus, ...(line.suggested_replies ? { suggested_replies: line.suggested_replies } : {}), ...(line.upload ? { upload: line.upload } : {}) } });
+    }
+  }
   return thread;
 }
+const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "{}")); } catch { return {}; } };
 
 export async function materialCalculationsConversationContext(ctx: PlatformAuthContext | null, subject: string) {
   // A launched conversation (GP-298, `material-calculations:<topic>`) is about the materials unless it says otherwise.

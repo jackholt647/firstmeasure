@@ -478,3 +478,31 @@ test("labor and equipment have per-organization formulas like materials, for the
   assert.equal(report.lines.some((line) => /edge metal|install|jacks/i.test(line.name)), false);
   await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
 });
+
+test("the editor's conversation opens short, ends on a question with suggested replies, and an untouched old opening is replaced (GP-304)", async () => {
+  const { ensureMaterialCalculationsConversation } = await import("../materials/calculations-assistant.js");
+  const storage = await import("../agents/storage.js");
+  await import("../assistant/capabilities.js"); // registers apps.assistant
+  const person = { ...owner, userId: "gp304", capabilities: { effectiveByKey: { ...owner.capabilities?.effectiveByKey, "apps.assistant": true } } };
+  // A conversation opened before GP-304, never written in: one long opening and the old title.
+  const old = await storage.createAgentThread({ agent_id: "assistant", organization_id: ORG, subject_id: "labor-calculations", title: "Labor calculations", created_by_user_id: "gp304" });
+  await storage.appendAgentMessage("assistant", ORG, String(old!.id), { role: "assistant", content: "This is the labor every new work order lists from its roof report: a long opening.", data: { source: "calculations_opening", focus: "labor" } });
+  const thread: any = await ensureMaterialCalculationsConversation(person, "labor");
+  assert.equal(thread.id, old!.id, "the same conversation");
+  assert.equal(thread.title, "Ops configuration");
+  const lines = await storage.listAgentMessages("assistant", ORG, thread.id);
+  assert.equal(lines.length, 3);
+  assert.ok(lines.every((line: any) => line.role === "assistant" && line.data.source === "calculations_opening" && String(line.content).length <= 140), "short lines");
+  assert.match(String((lines[0] as any).content), /^Hi!/);
+  assert.ok((lines[2] as any).data.suggested_replies.length >= 2, "the last line offers suggested replies");
+  // Opening again changes nothing; once the person has written, the conversation is theirs and is kept.
+  await ensureMaterialCalculationsConversation(person, "labor");
+  assert.deepEqual((await storage.listAgentMessages("assistant", ORG, thread.id)).map((line: any) => line.id), lines.map((line: any) => line.id));
+  await storage.appendAgentMessage("assistant", ORG, thread.id, { role: "user", content: "We don't do gutters" });
+  await ensureMaterialCalculationsConversation(person, "labor");
+  assert.equal((await storage.listAgentMessages("assistant", ORG, thread.id)).length, 4);
+  const materials: any = await ensureMaterialCalculationsConversation(person, "materials");
+  const first = await storage.listAgentMessages("assistant", ORG, materials.id);
+  assert.equal(materials.title, "Ops configuration");
+  assert.equal((first.at(-1)!.data as any).upload.label, "Attach my material sheet");
+});
