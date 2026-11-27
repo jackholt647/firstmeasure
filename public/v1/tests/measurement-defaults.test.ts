@@ -491,16 +491,16 @@ test("the editor's conversation opens short, ends on a question with suggested r
   assert.equal(thread.id, old!.id, "the same conversation");
   assert.equal(thread.title, "Ops configuration");
   const lines = await storage.listAgentMessages("assistant", ORG, thread.id);
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 2, "two lines (GP-305)");
   assert.ok(lines.every((line: any) => line.role === "assistant" && line.data.source === "calculations_opening" && String(line.content).length <= 140), "short lines");
   assert.match(String((lines[0] as any).content), /^Hi!/);
-  assert.ok((lines[2] as any).data.suggested_replies.length >= 2, "the last line offers suggested replies");
+  assert.ok((lines[1] as any).data.suggested_replies.length >= 2, "the last line offers suggested replies");
   // Opening again changes nothing; once the person has written, the conversation is theirs and is kept.
   await ensureMaterialCalculationsConversation(person, "labor");
   assert.deepEqual((await storage.listAgentMessages("assistant", ORG, thread.id)).map((line: any) => line.id), lines.map((line: any) => line.id));
   await storage.appendAgentMessage("assistant", ORG, thread.id, { role: "user", content: "We don't do gutters" });
   await ensureMaterialCalculationsConversation(person, "labor");
-  assert.equal((await storage.listAgentMessages("assistant", ORG, thread.id)).length, 4);
+  assert.equal((await storage.listAgentMessages("assistant", ORG, thread.id)).length, 3);
   const materials: any = await ensureMaterialCalculationsConversation(person, "materials");
   const first = await storage.listAgentMessages("assistant", ORG, materials.id);
   assert.equal(materials.title, "Ops configuration");
