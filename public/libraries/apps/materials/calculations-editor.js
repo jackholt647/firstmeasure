@@ -144,7 +144,7 @@
       .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
       .mce-agent-off{padding:24px;color:#667085}
       /* The assistant's composer, under the conversation, no line above it (GP-304, GP-305). */
-      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:8px 0 22px 32px;min-width:0}
+      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:8px 14px 22px 46px;min-width:0}
       .mce-compose:empty{display:none}
       .mce-compose > .fma-composer{width:100%}
       /* Suggested replies (and the upload offer) sit at the bottom of the conversation, just above the composer (GP-305). */
