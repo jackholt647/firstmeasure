@@ -388,7 +388,8 @@
           const run = [];
           while (index < list.length && Array.isArray(list[index].instances) && list[index].place !== 'footer') run.push(list[index++]);
           const keys = [];
-          for (const member of run) for (const instance of member.instances) if (!keys.includes(instance.key)) keys.push(instance.key);
+          // Rows in the read's order (a member may skip a row by its `when`), then any the server sent without it.
+          for (const member of run) for (const key of [...(member.each?.rows || []), ...member.instances.map((instance) => instance.key)]) if (!keys.includes(key) && run.some((entry) => entry.instances.some((instance) => instance.key === key))) keys.push(key);
           if (!keys.length) continue;
           const parent = asides ? columns().main : stepEl;
           for (const key of keys) {

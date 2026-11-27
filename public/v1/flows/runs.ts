@@ -193,14 +193,14 @@ async function withViews(auth: PlatformAuthContext, loaded: Loaded, view: Return
     const definition = definitions.get(block.id);
     if (Array.isArray(block.blocks)) return { ...block, blocks: await Promise.all((block.blocks as FlowBlockView[]).map(expand)) };
     if (!definition?.each) return extra(block);
-    const instances = [];
-    for (const { key, row } of await eachRows(loaded, definition.each)) {
+    const instances = [], rows = await eachRows(loaded, definition.each);
+    for (const { key, row } of rows) {
       const rowContext = { ...context, row, row_answer: rowAnswer(loaded.run.answers, definition, key) };
       if (definition.when !== undefined && !evaluateConditions(definition.when, rowContext)) continue;
       instances.push({ key, block: await extra(filled(definition, rowContext), rowContext) });
     }
     return { id: block.id, kind: block.kind, ...((block as JsonObject).key ? { key: (block as JsonObject).key } : {}), ...((block as JsonObject).place ? { place: (block as JsonObject).place } : {}),
-      each: { row_key: definition.each.row_key }, instances } as unknown as FlowBlockView;
+      each: { row_key: definition.each.row_key, rows: rows.map((entry) => entry.key) }, instances } as unknown as FlowBlockView;
   };
   return { ...view, blocks: await Promise.all(view.blocks.map(expand)) };
 }
@@ -220,7 +220,7 @@ function rowAnswer(answers: JsonObject, block: FlowBlock, key: string): unknown 
 
 /**
  * The steps the run knows it goes through, in order: the way taken, the step it is on, and onwards as long as there is
- * one way on. A style with a step list (the rail) draws these; each says its first check's status.
+ * one way on. A style with a step list (the rail) draws these; each says the status of its first shown check that marks it.
  */
 async function outlineOf(auth: PlatformAuthContext, loaded: Loaded) {
   const { run, definition } = loaded;
@@ -229,7 +229,8 @@ async function outlineOf(auth: PlatformAuthContext, loaded: Loaded) {
   const checker = blockView("check");
   return Promise.all(ids.map(async (id) => {
     const step = stepOf(definition, id);
-    const check = stepBlocks(step).map((entry) => entry.block).find((block) => block.kind === "check");
+    // The step's status is its first shown check that marks the step (a banner that only explains does not).
+    const check = stepBlocks(step).map((entry) => entry.block).find((block) => block.kind === "check" && block.marks_step !== false && shown(block, context));
     const result = check && checker ? object((await checker(check as unknown as AnyBlock, { auth, project: loaded.project, contact: loaded.contact, answers: run.answers, read: loaded.read, context })).result) : {};
     return { id, title: fill(step.title, context), ...(step.icon ? { icon: step.icon } : {}), ...(result.status ? { status: text(result.status) } : {}) };
   }));

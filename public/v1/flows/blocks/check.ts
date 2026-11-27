@@ -26,6 +26,8 @@ export const checkBlock = z.object({ ...envelope, kind: z.literal("check"),
   advice: z.string().trim().max(400).optional(),
   /** The banner's icon, when not the status's own (closeout's "Finalize the work orders first" shows a lock). */
   icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
+  /** `false`: this check does not give its step's status in a step list (a banner that only explains, such as "Closed out"). */
+  marks_step: z.boolean().optional(),
   /** A button in the banner that goes to another step of the flow (free navigation styles); `{letter}` is that step's marker. */
   goto: z.object({ step: id, label: z.string().trim().max(80) }).strict().optional()
 }).strict();

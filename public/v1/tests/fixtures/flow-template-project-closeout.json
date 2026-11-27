@@ -499,7 +499,8 @@
                   "value": true
                 }
               ]
-            }
+            },
+            "marks_step": false
           },
           {
             "id": "check",
@@ -549,7 +550,8 @@
                   "value": true
                 }
               ]
-            }
+            },
+            "marks_step": false
           },
           {
             "id": "ready",

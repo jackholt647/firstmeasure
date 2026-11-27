@@ -310,8 +310,9 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
       { id: "go", kind: "action", via: "action", action: "flowtest.row", target: "organization", run: "button", place: "footer", rows_from: "qty", button: { label: "Do none", label_some: "Do {n} row{s}" },
         input: { who: "{{row.name}}", qty: "{{row_answer}}" }, after: { to: "c", when: { match: "all", rules: [{ field: "answers.qty.r2", operator: "equals", value: "2" }] } } },
       { id: "why", kind: "action", via: "action", action: "flowtest.row", target: "organization", run: "button", each: { read: "flowtest-rows.state", path: "rows", row_key: "id" }, label: "{{row.name}}",
-        button: { label: "Why", reason: { title: "Why?", body: "Say", confirm: "Go", placeholder: "", error: "Say why." } }, input: { who: "{{row.name}}", why: "{{button.reason}}" } }], next: "c" },
-    { id: "c", title: "End", hide_next: true, blocks: [{ id: "lead", kind: "contact", mode: "find", from: {} }], next: null }],
+        button: { label: "Why", reason: { title: "Why?", body: "Say", confirm: "Go", placeholder: "", error: "Say why." } }, input: { who: "{{row.name}}", why: "{{button.reason}}" } },
+      { id: "lead", kind: "contact", mode: "find", from: {} }], next: "c" },
+    { id: "c", title: "End", hide_next: true, blocks: [{ id: "bye", kind: "say", text: "Done" }], next: null }],
     { reads: { state: { read: "flowtest-rows.state" } }, start_branches: [{ when: { match: "all", rules: [{ field: "reads.state.closed", operator: "equals", value: true }] }, to: "c" }], resume: false });
   await flows.saveFlow(owner, { id: "rows", definition: rowsFlow });
   let rows = await flows.startRun(rep, { flow_id: "rows", source: { project_id: lead.id } });
@@ -347,13 +348,13 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   // A platform template that plays (decision 1): the organization's own copy wins once it saves one; a run pins it.
   const { applyLibraryChange } = await import("../config-library/library.js");
   const entry = (id: string, plays: boolean, name: string) => ({ kind: "flow_template", id, revision: 1, sha256: `${id}-${name}`, title: name, updated_at: "", updated_by: "test",
-    data: { name, plays, definition: flow2([{ id: "a", title: name, blocks: [{ id: "s", kind: "say", text: "Hi" }], next: null }], { name }) } });
+    data: { name, plays, definition: flow2([{ id: "a", title: name, blocks: [{ id: "s", kind: "say", text: "Hi" }], next: null }], { name }) } }) as unknown as Parameters<typeof applyLibraryChange>[0];
   applyLibraryChange(entry("plays_tmpl", true, "Ours"));
   applyLibraryChange(entry("copy_only", false, "Copy"));
   await assert.rejects(() => flows.startRun(rep, { flow_id: "copy_only" }), /does not exist/, "a template that only starts flows does not play");
   const templated = await flows.startRun(rep, { flow_id: "plays_tmpl" });
   assert.deepEqual([templated.run.flow_version, templated.step.title], [0, "Ours"]);
-  applyLibraryChange({ ...entry("plays_tmpl", true, "Ours, edited"), revision: 2 });
+  applyLibraryChange({ ...entry("plays_tmpl", true, "Ours, edited"), revision: 2 } as Parameters<typeof applyLibraryChange>[0]);
   await assert.rejects(() => flows.readRunView(rep, templated.run.id), /was updated since it was opened/, "a run is pinned to the definition it started on");
   await flows.saveFlow(owner, { id: "plays_tmpl", definition: flow2([{ id: "a", title: "Theirs", blocks: [], next: null }]) });
   assert.equal((await flows.startRun(rep, { flow_id: "plays_tmpl" })).step.title, "Theirs", "the organization's own copy wins");

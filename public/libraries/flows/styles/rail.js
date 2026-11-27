@@ -10,7 +10,8 @@
  *             Next. Declared so the parameters can say it; nothing plays it yet (B1 is FirstMateSetupWizard).
  *
  * Breakpoints follow the window's own width (container queries on the sheet), never the screen. The sheet is
- * min(1080px, 100vw - 28px) wide, so a sheet at most 732px wide is today's 760px screen and 592px is its 620px one.
+ * min(1080px, 100vw - 28px) wide, so a sheet at most 732px wide is today's 760px screen and 592px is its 620px one. The
+ * small reason dialog follows the window it opens in (the dialog element, `fmfrwin`).
  */
 (function(){
   const F = window.FirstMateFlows;
@@ -29,13 +30,13 @@
 
   const css = `
 dialog.fmfr-dialog{border:0!important;padding:0!important;background:transparent!important;overflow:visible;max-width:none!important;max-height:none!important}
-dialog.fmfr-dialog[open]{inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;display:grid;place-items:center}
+dialog.fmfr-dialog[open]{inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;display:grid;place-items:center;container-type:inline-size;container-name:fmfrwin}
 dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(5px)}
 .fmfr-backdrop-hit{position:absolute;inset:0;z-index:0}
 .fmfr-shell{position:relative;z-index:1;background:#fff;border:1px solid rgba(15,23,42,.1);border-radius:16px;box-shadow:0 30px 90px rgba(15,23,42,.3);overflow:hidden;container-type:inline-size;container-name:fmfr;
   width:min(1080px,calc(100vw - 28px));height:min(760px,calc(100vh - 28px));display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#101828}
 .fmfr-shell[data-size="wide_1180"]{width:min(1180px,calc(100vw - 28px))}
-.fmfr-shell.is-small{width:min(460px,calc(100vw - 28px));height:auto}
+.fmfr-shell.is-small{width:min(460px,calc(100vw - 28px));height:auto;container-type:normal;container-name:none}
 .fmfr-head{min-height:62px;padding:13px 16px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;gap:14px}
 .fmfr-title{display:flex;align-items:center;gap:10px;min-width:0}
 .fmfr-title i{width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center}
@@ -47,6 +48,7 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
 .fmfr-foot{padding:12px 16px;border-top:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f8fafc}
 .fmfr-shell[data-footer-rule="border"] .fmfr-foot{background:#fff}
 .fmfr-body{min-height:0;overflow:auto;padding:0}
+.fmfr-shell.is-small .fmfr-body{padding:16px}
 .fmfr-loading{padding:20px;margin:0;font-size:11px;color:#667085;line-height:1.5}
 .fmfr-foot-info{display:flex;align-items:center;gap:10px;min-width:0;font-size:11px;color:#475467}
 .fmfr-foot-info .fmf-b{display:contents}
@@ -85,6 +87,7 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
 .fmfr-reason{display:grid;gap:8px;padding:16px}.fmfr-reason p{margin:0;font-size:12px;color:#475467;line-height:1.5}.fmfr-reason textarea{min-height:84px;border:1px solid #d0d5dd;border-radius:9px;padding:9px;font:inherit;font-size:12px;resize:vertical}
 @container fmfr (max-width:732px){.fmfr-main .fmf-split{grid-template-columns:1fr}.fmfr-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.fmfr-rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #eaecf0}.fmfr-rail button{width:auto;grid-template-columns:22px auto}.fmfr-rail .fmfr-state{display:none}.fmfr-foot-info .fmf-field input{width:40vw}}
 @container fmfr (max-width:592px){.fmfr-foot{align-items:stretch;flex-direction:column-reverse}}
+@container fmfrwin (max-width:620px){.fmfr-shell.is-small .fmfr-foot{align-items:stretch;flex-direction:column-reverse}}
 `;
 
   /** A dialog of the rail's look: `{ node, shell, body, foot, title(text, subtitle), close }`. Escape and the X close it. */
@@ -93,7 +96,7 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
     node.className = 'fmfr-dialog';
     node.innerHTML = `<div class="fmfr-backdrop-hit" data-fmfr-close aria-hidden="true"></div><div class="fmfr-shell${small ? ' is-small' : ''}" role="document"><div class="fmfr-head"><div class="fmfr-title"><i class="fas ${esc(icon)}" aria-hidden="true"></i><div><strong></strong><span></span></div></div><button type="button" class="fmfr-close" data-fmfr-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="fmfr-body" data-fmfr-body></div><div class="fmfr-foot" data-fmfr-foot></div></div>`;
     const shell = node.querySelector('.fmfr-shell');
-    const set = (text, sub) => { shell.querySelector('.fmfr-title strong').textContent = text || ''; const span = shell.querySelector('.fmfr-title span'); span.textContent = sub || ''; span.hidden = !sub; };
+    const set = (text, sub) => { shell.querySelector('.fmfr-title strong').textContent = text || ''; const span = shell.querySelector('.fmfr-title span'); span.textContent = sub || ''; span.style.display = sub ? '' : 'none'; };
     set(title, subtitle);
     if (!small) { shell.dataset.size = settings.size; shell.dataset.head = settings.head; shell.dataset.eyebrow = settings.eyebrow; shell.dataset.footerRule = settings.footer_rule; shell.dataset.status = settings.status; }
     (document.querySelector('[data-fm-flow-portal]') || document.body).append(node);
@@ -167,7 +170,7 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
           const info = foot.querySelector('.fmfr-foot-info'), actions = foot.querySelector('.fmfr-actions');
           if (!info || !actions) return;
           // The status note shows unless a block was placed in the footer (it takes the note's place).
-          const placed = info.querySelector('.fmf-b');
+          const placed = [...info.querySelectorAll('.fmf-b')].some((box) => box.childElementCount > 0);
           info.querySelector('[data-fmfr-status]')?.remove();
           if (!placed && state.status) info.insertAdjacentHTML('beforeend', `<span data-fmfr-status>${esc(state.status)}</span>`);
           const primary = (state.actions || []).some((action) => action.tone === 'primary');

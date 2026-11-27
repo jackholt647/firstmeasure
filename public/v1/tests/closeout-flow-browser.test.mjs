@@ -80,7 +80,9 @@ async function fixtureProject(id, title) {
   const summit = await groups.createResourceGroup(orgId, { name: `Summit Roofing ${id}`, kind_id: 'crew' });
   const crew = await groups.createResourceGroup(orgId, { name: `Crew A ${id}`, kind_id: 'crew' });
   await materials.createMaterialList(orgId, id, { title: 'Shingles & underlayment', resource_type: 'material', items: [{ id: 'm1a', name: 'Architectural shingles', quantity: 96, unit: 'bundle', projected_unit_price: 39 }] }, owner);
+  await new Promise((resolve) => setTimeout(resolve, 15));
   const l1 = await materials.createMaterialList(orgId, id, { title: 'Roof labor', resource_type: 'labor', items: LINES.summit, assignment: { work_resource_ref: { id: String(summit.id), kind: 'resource_group', name: 'Summit Roofing' } } }, owner);
+  await new Promise((resolve) => setTimeout(resolve, 15)); // distinct updated_at: the lists' order is by it
   const l2 = await materials.createMaterialList(orgId, id, { title: 'Gutter labor', resource_type: 'labor', items: LINES.crew, assignment: { work_resource_ref: { id: String(crew.id), kind: 'resource_group', name: 'Crew A' } } }, owner);
   return { id, title, summit: String(l1.id), crew: String(l2.id) };
 }
@@ -166,6 +168,10 @@ test('closeout plays as a flow: free navigation, partial and whole payouts, Canc
     await dialog.locator('[data-fmfr-nav="back"]').click();
     await dialog.locator('.fmfr-layout[data-step="change_orders"]').waitFor();
     assert.equal(await dialog.locator('[data-fmfr-nav="back"]').count(), 0, 'no Back on the first step');
+
+    // The flow's work orders come in the checks' order.
+    const read = (exportName) => inject('POST', `/v1/publication/organizations/${orgId}/data/read`, { provider: 'project-closeout', export: exportName, target: { scope: 'project', organizationId: orgId, projectId: 'p_flow' } });
+    assert.deepEqual((await read('state')).value.open_work_orders.map((row) => row.list_id), (await read('checks')).value.open_work_orders);
 
     // Free navigation: the last step straight from the rail. It cannot close while a work order is open, and points back.
     await dialog.locator('[data-fmfr-step="expenses"]').click();

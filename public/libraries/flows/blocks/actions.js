@@ -27,7 +27,7 @@
 .fmf-action .fmf-copy{grid-column:2;margin:0;padding:10px 12px;background:#fff;border:1px solid #e0eaff;border-radius:10px;white-space:pre-wrap;font-size:13px;line-height:1.5;color:#344054}
 .fmf-action .fmf-explain{grid-column:2;color:#667085;font-size:12px;font-weight:650}
 .fmf-action-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-2px 0 10px;padding:8px 10px;border-radius:9px;background:#f0f9ff;color:#026aa2;font-size:11px;font-weight:650}
-.fmf-action-bar>span>i{margin-right:6px}
+.fmf-action-bar i{margin-right:6px}
 .fmf-action-bar button{height:28px;padding:0 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font:inherit;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .fmf-action-bar button:hover:not(:disabled){background:#f2f4f7}.fmf-action-bar button:disabled{opacity:.45;cursor:not-allowed}`,
     mount(el, ctx){
