@@ -762,9 +762,12 @@ function onBarKey(event) {
   select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 function openFlowEditor(d) {
-  const editor = window.FirstMateFlowScriptEditor?.open || window.FirstMateFlowEditor?.open;
+  // FirstMateFlowEditor.edit picks the editor that can show this flow and redraws the flow on the page when it is saved.
+  const editor = window.FirstMateFlowEditor?.edit || window.FirstMateFlowScriptEditor?.open || window.FirstMateFlowEditor?.open;
   if (!editor) { notice(T('em_no_flow_editor', 'The flow editor is not on this page.'), 'warn'); return; }
-  try { editor(d.flow_id, { readOnly: d.editable?.flow === false }); } catch (error) { notice(error.message, 'error'); }
+  if (!d.flow_id || d.flow_id === 'preview') { notice(T('em_flow_unsaved', 'This flow is a preview and has not been saved yet.'), 'warn'); return; }
+  const onSave = () => { if (!window.FirstMateFlowEditor?.edit) window.FirstMateFlows?.reloadFlow?.(d.flow_id); };
+  try { Promise.resolve(editor(d.flow_id, { readOnly: d.editable?.flow === false, onSave })).catch((error) => notice(error.message, 'error')); } catch (error) { notice(error.message, 'error'); }
 }
 
 // ── Item popup (desktop) and bottom sheet (phone) ────────────────────────────────────────────────────────────────

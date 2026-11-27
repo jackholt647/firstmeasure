@@ -298,7 +298,10 @@ surface, the width of the surface, never covering the flow:
   Presentation is per flow, not per surface (see open questions).
 - **↺** resets to what this flow would have without its own override.
 - **Edit flow ↗** opens the flow editor on this flow (read-only for someone who may not
-  edit flows; `describe().editable.flow`).
+  edit flows; `describe().editable.flow`) through `FirstMateFlowEditor.edit`, which picks the
+  script editor or the map (flows.md, "What both editors share"); saving there redraws the
+  flow on the page at its step (`FirstMateFlows.reloadFlow`); the handle it returns says `which` editor opened. A preview that was never saved
+  has no flow to open and says so.
 
 When the surface is too narrow for the bar (under 420 px, a container query on the
 surface, never the screen) the bar folds to a single **Style ▾** chip that opens the
