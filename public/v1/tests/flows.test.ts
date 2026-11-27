@@ -151,7 +151,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   // Each kind carries its own fields as JSON Schema, for the editor's generated settings form; the envelope's identity,
   // `when`, `each` and `fills` are the editor's own, and a group's blocks are a plain list (not the whole registry).
   const fieldsOf = (kind: string) => describeBlockKinds().find((entry) => entry.kind === kind)!.fields as { properties: Record<string, Record<string, unknown>>; required?: string[] };
-  assert.deepEqual(Object.keys(fieldsOf("widget").properties), ["label", "description", "widget", "version", "config", "key", "required", "partial"]);
+  assert.deepEqual(Object.keys(fieldsOf("widget").properties), ["label", "description", "place", "widget", "version", "config", "key", "required", "partial"]);
   assert.deepEqual(fieldsOf("check").required, ["check"]);
   assert.equal(fieldsOf("check").properties.read!.default, "project-closeout.checks");
   assert.deepEqual(fieldsOf("ask").properties.input!.enum, ["text", "paragraph", "number", "money", "select", "multi", "yes_no", "date", "phone", "email", "address"]);
