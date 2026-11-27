@@ -1,5 +1,5 @@
 import type { JsonObject } from "../platform/storage.js";
-import type { FlowDefinition } from "./contracts.js";
+import type { FlowDefinition, FlowDefinitionInput } from "./contracts.js";
 
 /**
  * The new-lead flow the leads setup makes from its answers (docs/architecture/flows.md, "The leads setup"). It is an
@@ -54,7 +54,7 @@ const email = (id: string, label: string, subject: string, copy: string) => ({ i
 const followUp = (id: string, title: string, hours: number) => ({ id, kind: "action" as const, label: title, automation: "work.createTodo.v1",
   input: { title, message: "From the new lead call.", due_offset_minutes: hours * 60, assigned_user_ids: ["{{run.started_by}}"] }, preview: `A to-do to ${title.toLowerCase()} in ${hours} hours.`, explainer: "" });
 
-export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
+export function newLeadFlow(answers: NewLeadAnswers): FlowDefinitionInput {
   if (answers.style === "form") return newLeadForm(answers);
   const board = answers.board_id || "";
   const outcomes = [
@@ -103,7 +103,7 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
       ],
       entry: { new_menu: { enabled: false, label: "Lead", icon: "fa-user-plus", role_ids: [], sort_order: 0 } },
       metadata: { created_from: "leads.setup", contact: answers.contact, no_answer: answers.no_answer, style: "script" }
-    } as FlowDefinition;
+    } as FlowDefinitionInput;
   }
   const first = answers.contact === "text" ? sms("first_text", "Text the lead", DEFAULT_FIRST_TEXT) : email("first_email", "Email the lead", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL.replace("We tried to call you and would love", "We'd love"));
   return {
@@ -121,14 +121,14 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinition {
     ],
     entry: { new_menu: { enabled: false, label: "Lead", icon: "fa-user-plus", role_ids: [], sort_order: 0 } },
     metadata: { created_from: "leads.setup", contact: answers.contact }
-  } as FlowDefinition;
+  } as FlowDefinitionInput;
 }
 
 /**
  * New › Lead: the flow a person plays to enter a lead by hand. Find or create the contact from what the caller says,
  * make the lead through intake, then the questions, then open it.
  */
-export function manualLeadFlow(questions: NewLeadAnswers["questions"]): FlowDefinition {
+export function manualLeadFlow(questions: NewLeadAnswers["questions"]): FlowDefinitionInput {
   const manualAsked = questionSteps(questions.filter((question) => !["address", "name"].includes(question.key)), "done");
   return {
     name: "New lead", description: "Enter a lead by hand: who they are, what they need, then open it.", icon: "fa-user-plus", color: "#2563eb", kind: "workflow", audience: "staff", start: "who", outcomes: [],
@@ -149,7 +149,7 @@ export function manualLeadFlow(questions: NewLeadAnswers["questions"]): FlowDefi
     ],
     entry: { new_menu: { enabled: true, label: "Lead", icon: "fa-user-plus", role_ids: [], sort_order: 0 } },
     metadata: { created_from: "leads.setup" }
-  } as FlowDefinition;
+  } as FlowDefinitionInput;
 }
 
 /** Short step titles for the suggested questions; a company's own question is titled by its words. */
@@ -170,7 +170,7 @@ export function questionSteps(questions: NewLeadAnswers["questions"], then: stri
  * No script (Jack, 2026-11-23): just the questions, a few to a page, none required, then where the lead goes. Nothing
  * to read out and no "Call [name]" step: the person talks their way and fills this in.
  */
-export function newLeadForm(answers: NewLeadAnswers): FlowDefinition {
+export function newLeadForm(answers: NewLeadAnswers): FlowDefinitionInput {
   const board = answers.board_id || "";
   const outcomes = [
     { id: "ready", label: "Ready for an appointment", color: "#16a34a", effects: board ? [{ automation: "scopes.activateTemplate.v1", input: { template_id: board, instance_key: "new_lead_flow" }, explainer: "Starts the sales board." }] : [] },
@@ -195,8 +195,8 @@ export function newLeadForm(answers: NewLeadAnswers): FlowDefinition {
   return { name: "New lead questions", description: "What you find out from a new lead, a few questions to a page, and where the lead goes next.", icon: "fa-clipboard-list", color: "#2563eb",
     kind: "workflow", audience: "staff", start: pages[0]?.id || "next", outcomes, steps: [...pages, last],
     entry: { new_menu: { enabled: false, label: "Lead", icon: "fa-user-plus", role_ids: [], sort_order: 0 } },
-    metadata: { created_from: "leads.setup", contact: answers.contact, style: "form" } } as FlowDefinition;
+    metadata: { created_from: "leads.setup", contact: answers.contact, style: "form" } } as FlowDefinitionInput;
 }
 
 
-export const asJson = (flow: FlowDefinition) => flow as unknown as JsonObject;
+export const asJson = (flow: FlowDefinitionInput) => flow as unknown as JsonObject;

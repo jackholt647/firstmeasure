@@ -1,13 +1,28 @@
 /* libraries/flows/flow-player.js
- * The flow player (docs/architecture/flows.md): one component that draws a flow one step at a time, the same way
- * wherever it is embedded. The run lives on the server (/v1/flows): this sends a step's answers and draws the step
- * the server returns. `surface` only changes the wrapper: `modal` (its own window), `panel` (inside another app),
- * `call` (inside a call: script lines read large), `preview` (a definition played with nothing saved).
+ * The flow player (docs/architecture/flows.md): one runtime that plays any flow, the same way wherever it is embedded.
+ * The run lives on the server (/v1/flows): this sends a step's answers and draws the step the server returns.
+ *
+ * Three things meet here and nowhere else:
+ *   - blocks: each kind has one renderer, `FirstMateFlows.registerBlock(kind, { css, mount(el, ctx) })`, in
+ *     `blocks/<family>.js`, loaded on demand. A block draws itself and reports its value; it never draws navigation.
+ *   - styles: `FirstMateFlows.registerStyle(id, { css, window?, mount(host, ctx) })` in `styles/<id>.js`, loaded on
+ *     demand. A style draws everything around the blocks: header, Back/Next, the sheet. `modal`, `panel` and
+ *     `call_script` are the v1 wrappers, and look and behave as v1 did.
+ *   - the run: answers, Back, Forward, the outcome; one owner per step change.
+ *
+ * Which style plays: the instance (`mount(el, { style })`) → the presentation (the flow's own `style`, the
+ * organization's overrides from `setPresentationSource`, an edit-mode draft; each may override one surface) → the
+ * surface's default (modal → modal, panel/preview → panel, call → call_script). A style that does not offer the
+ * surface is passed over.
  *
  *   FirstMateFlows.open(flowId, { label, source })            // a flow in its own window (New menu, CRM, project)
- *   FirstMateFlows.mount(el, { flowId | runId, surface, source, onDone })
+ *   FirstMateFlows.mount(el, { flowId | runId, surface, source, style, onDone })
  *   FirstMateFlows.preview(el, definition)                    // play a definition without saving anything
  *   FirstMateFlows.newMenu()                                  // [{ id, label, icon }] the New menu offers
+ *
+ * Edit mode (docs/architecture/edit-mode.md): every mounted flow registers with `window.FirstMateEditables` when it is
+ * on the page (`kind: 'flow'`, target `flow:<id>`), marks its outer box `data-fm-flow-surface`, describes its
+ * presentation parameters and redraws the same run at the same step with the same answers in a draft presentation.
  */
 (function(){
   const root = window;
@@ -16,7 +31,6 @@
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (m) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
   const L = (key, fallback, values) => root.PlatformLanguage?.text?.('flows', key, fallback, values) ?? fallback;
   const orgId = () => clean(root.__APP?.userOrgId || root.__APP?.orgId);
-  const toast = (message, kind = 'success') => root.Portal?.ui?.showToast?.(message, kind);
   /** `/v1/flows`, beside the platform API's base (`/v1/platform`), absolute so PlatformAPI does not prefix it. */
   const flowsBase = () => new URL((clean(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
   const api = (path, options = {}) => {
@@ -24,39 +38,93 @@
     return root.PlatformAPI.request(`${flowsBase()}/organizations/${encodeURIComponent(orgId())}${path}`, options);
   };
 
+  // ── Modules on demand ────────────────────────────────────────────────────
+  // Blocks and styles sit beside this file; they load with this file's own version so a release refreshes them together.
+  const ASSET_REV = '20261127-flows-phase0';
+  const here = (() => { try { const src = document.currentScript?.src; return src ? new URL(src) : null; } catch { return null; } })();
+  const moduleBase = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
+  const moduleVersion = `${here?.searchParams.get('v') || ''}${here?.searchParams.get('v') ? '-' : ''}${ASSET_REV}`;
+  /** Which family file renders a kind. A kind not listed here renders nothing (an older player meeting a newer kind). */
+  const FAMILIES = { say: 'core', note: 'core', ask: 'core', choice: 'core', buttons: 'core', outcome: 'core', group: 'core', contact: 'records', project: 'records', action: 'actions', widget: 'widget', check: 'check' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script' };
+  /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
+  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel' };
+  const loading = new Map();
+  function loadScript(path){
+    const url = `${moduleBase}${path}?v=${encodeURIComponent(moduleVersion)}`;
+    if (!loading.has(url)) loading.set(url, new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = url; tag.async = true;
+      tag.onload = () => resolve(); tag.onerror = () => { loading.delete(url); reject(new Error(L('load_failed', 'This flow could not be loaded.'))); };
+      document.head.appendChild(tag);
+    }));
+    return loading.get(url);
+  }
+  const blocks = new Map(), styles = new Map();
+  function registerBlock(kind, definition){ blocks.set(kind, definition); if (definition.css) addCss(`fm-flow-block-${kind}`, definition.css); }
+  function registerStyle(id, definition){ styles.set(id, definition); if (definition.css) addCss(`fm-flow-style-${id}`, definition.css); }
+  function addCss(id, text){
+    if (document.getElementById(id)) return;
+    const style = document.createElement('style'); style.id = id; style.textContent = text; document.head.appendChild(style);
+  }
+  const kindsOf = (list) => (list || []).flatMap((block) => [block.kind, ...kindsOf(block.blocks)]);
+  function ensureBlocks(step){
+    const families = [...new Set(kindsOf(step?.blocks).map((kind) => FAMILIES[kind]).filter(Boolean))].filter((family) => ![...blocks.keys()].some((kind) => FAMILIES[kind] === family));
+    return Promise.all(families.map((family) => loadScript(`blocks/${family}.js`)));
+  }
+  function ensureStyle(id){
+    if (styles.has(id)) return Promise.resolve(styles.get(id));
+    return loadScript(`styles/${STYLE_FILES[id] || id}.js`).then(() => styles.get(id));
+  }
+
+  // ── The style catalog and presentation ───────────────────────────────────
+  let library = null;
+  /** Styles with their parameters and what they offer, and whether this person may edit flows (GET /flows/library, cached). */
+  function flowLibrary(){
+    if (!library) library = api('/flows/library').then((result) => ({ styles: Array.isArray(result?.styles) ? result.styles : [], can_edit: result?.can_edit === true }))
+      .catch(() => { library = null; return { styles: [], can_edit: false }; });
+    return library;
+  }
+  let presentationSource = null;
+  const players = new Set();
+  /** Where the organization's presentation overrides come from (edit mode's overlays): `(target) => presentation | null`. */
+  function setPresentationSource(source){ presentationSource = typeof source === 'function' ? source : null; players.forEach((player) => player.restyle()); }
+  /** Edit mode's flat form (`{ style, size, ... }`) as a presentation (`{ id, params }`); the structured form passes through. */
+  function presentationOf(value){
+    if (!value || typeof value !== 'object') return null;
+    if ('id' in value || 'params' in value || 'surfaces' in value) return value;
+    const { style, ...params } = value;
+    return { ...(style ? { id: style } : {}), params };
+  }
+  /** Mirrors `resolvePresentation` (v1/flows/styles.ts): layers weakest first, each with a per-surface override. */
+  function resolvePresentation(surface, layers, instance, catalog){
+    const byId = new Map((catalog || []).map((style) => [style.id, style]));
+    let style = '', params = {};
+    for (const layer of layers) {
+      if (!layer) continue;
+      for (const part of [layer, layer.surfaces?.[surface]]) {
+        if (!part) continue;
+        if (part.id && byId.has(part.id)) style = part.id;
+        params = { ...params, ...(part.params || {}) };
+      }
+    }
+    if (instance?.style && (byId.has(instance.style) || !byId.size)) { style = instance.style; params = { ...params, ...(instance.params || {}) }; }
+    else if (!style || !byId.get(style)?.offers?.surfaces?.includes(surface)) style = SURFACE_STYLE[surface] || 'panel';
+    const chosen = byId.get(style);
+    const accepts = (param, value) => param.type === 'choice' ? (param.options || []).some((option) => option.value === value) : param.type === 'boolean' ? typeof value === 'boolean'
+      : param.type === 'number' ? typeof value === 'number' && (param.min === undefined || value >= param.min) && (param.max === undefined || value <= param.max) : typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+    return { style, params: chosen ? Object.fromEntries((chosen.params || []).map((param) => [param.key, accepts(param, params[param.key]) ? params[param.key] : param.default])) : params };
+  }
+
+  // ── The shared card frame (the v1 look; modal, panel and call_script draw it) ─
   const css = `
 .fmf{display:flex;flex-direction:column;gap:14px;min-width:0;color:#101828;font-size:14px}
 .fmf-head{display:flex;align-items:center;gap:10px;min-width:0}
-.fmf[data-surface="call"]{gap:16px}
-.fmf[data-surface="call"] .fmf-head h3{font-size:19px}
-.fmf[data-surface="call"][data-kind="call"] .fmf-say{background:none;border-left:3px solid var(--primary,#d93025);border-radius:0;padding:0 0 0 12px;font-size:16px}
-.fmf[data-surface="call"][data-kind="call"] .fmf-say::before{content:attr(data-say);display:block;font-size:10.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--primary,#d93025);margin:0 0 2px}
 .fmf-head i.fmf-icon{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:rgba(var(--primary-rgb,37,99,235),.1);color:var(--primary,#2563eb);flex:none}
 .fmf-head h3{margin:0;font-size:16px;font-weight:900;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmf-head .fmf-who{margin-left:auto;color:#667085;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
 .fmf-blocks{display:flex;flex-direction:column;gap:12px}
-.fmf-say{margin:0;padding:12px 14px;border-left:4px solid var(--primary,#2563eb);background:#f8fafc;border-radius:0 12px 12px 0;font-size:15px;line-height:1.55;font-weight:600;white-space:pre-wrap}
-.fmf[data-kind="call"] .fmf-say{font-size:17px}
-.fmf-say::before{content:"${'\\201C'}";color:var(--primary,#2563eb);font-weight:900;margin-right:2px}
-.fmf[data-kind="workflow"] .fmf-say::before{content:none}
-.fmf-note{margin:0;display:flex;gap:8px;align-items:flex-start;color:#475467;font-weight:650;line-height:1.5;white-space:pre-wrap}
-.fmf-note i{color:#98a2b3;margin-top:3px}
-.fmf-field{display:flex;flex-direction:column;gap:6px}
-.fmf-field>label,.fmf-field>.fmf-label{font-weight:800;font-size:13px;color:#344054}
-.fmf-field input,.fmf-field textarea,.fmf-field select{font:inherit;font-size:14px;border:1px solid #d0d5dd;border-radius:10px;padding:9px 11px;color:#101828;background:#fff;outline:none;min-width:0}
-.fmf-field textarea{min-height:76px;resize:vertical}
-.fmf-field input:focus,.fmf-field textarea:focus,.fmf-field select:focus{border-color:var(--primary,#2563eb);box-shadow:0 0 0 3px rgba(var(--primary-rgb,37,99,235),.14)}
-.fmf-options{display:flex;flex-wrap:wrap;gap:8px}
-.fmf-option{border:1.5px solid #e4e7ec;background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;font-weight:750;color:#344054;cursor:pointer}
-.fmf-option[aria-pressed="true"]{border-color:var(--primary,#2563eb);background:rgba(var(--primary-rgb,37,99,235),.08);color:var(--primary,#2563eb)}
-.fmf-choice .fmf-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.fmf-choice .fmf-option{border-radius:12px;padding:12px 14px;text-align:left}
-.fmf-action{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:12px 14px;border:1px dashed #c7d7fe;border-radius:12px;background:#f5f8ff}
-.fmf-action>i{grid-row:span 2;color:#3538cd;margin-top:2px}
-.fmf-action strong{font-size:13px;font-weight:850}
-.fmf-action .fmf-copy{grid-column:2;margin:0;padding:10px 12px;background:#fff;border:1px solid #e0eaff;border-radius:10px;white-space:pre-wrap;font-size:13px;line-height:1.5;color:#344054}
-.fmf-action .fmf-explain{grid-column:2;color:#667085;font-size:12px;font-weight:650}
-.fmf-record{display:flex;gap:8px;align-items:center;color:#667085;font-size:12px;font-weight:700}
+.fmf-b{display:contents}
 .fmf-done{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .fmf-outcome{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:850;font-size:13px;color:#fff}
 .fmf-foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:4px}
@@ -66,70 +134,65 @@
 .fmf-btn[disabled]{opacity:.55;cursor:default}
 .fmf-loading{display:grid;place-items:center;min-height:120px;color:#98a2b3}
 .fmf-preview-tag{align-self:flex-start;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.06em;color:#b54708;background:#fffaeb;border:1px solid #fedf89;border-radius:999px;padding:3px 9px}
-.fm-flow-modal{position:fixed;inset:0;z-index:2147483300;display:grid;place-items:center;background:rgba(16,24,40,.45);padding:16px}
-.fm-flow-modal-shell{width:min(620px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(16,24,40,.3);overflow:hidden}
-.fm-flow-modal-top{display:flex;justify-content:flex-end;padding:10px 10px 0}
-.fm-flow-modal-close{width:34px;height:34px;border:0;border-radius:10px;background:transparent;color:#667085;cursor:pointer;font-size:16px}
-.fm-flow-modal-close:hover{background:#f2f4f7}
-.fm-flow-modal-body{padding:0 22px 22px;overflow:auto}
-@media (max-width:560px){.fm-flow-modal{padding:0;align-items:end}.fm-flow-modal-shell{border-radius:18px 18px 0 0;max-height:92dvh}}
+.fmf-note{margin:0;display:flex;gap:8px;align-items:flex-start;color:#475467;font-weight:650;line-height:1.5;white-space:pre-wrap}
+.fmf-note i{color:#98a2b3;margin-top:3px}
 `;
-  function ensureStyles(){
-    if (document.getElementById('fm-flow-player-css')) return;
-    const style = document.createElement('style');
-    style.id = 'fm-flow-player-css';
-    style.textContent = css;
-    document.head.appendChild(style);
-  }
+  function ensureStyles(){ addCss('fm-flow-player-css', css); }
 
-  const ACTION_ICONS = { 'communications.sendSms.v1': 'fa-comment-sms', 'communications.sendEmail.v1': 'fa-envelope', 'work.createTodo.v1': 'fa-list-check', 'scopes.activateTemplate.v1': 'fa-table-columns', 'sales.markLost.v1': 'fa-circle-xmark' };
-
-  /** One step's blocks as HTML. `answers` fills what was answered before (going Back). */
-  function blocksHtml(step, answers, kind, preview){
-    return (step.blocks || []).map((block) => {
-      const value = answers[block.key];
-      switch (block.kind) {
-        case 'say': return `<p class="fmf-say" data-say="${esc(L('say', 'Say'))}" data-block="${esc(block.id)}">${esc(block.text)}</p>`;
-        case 'note': return `<p class="fmf-note" data-block="${esc(block.id)}"><i class="fas fa-circle-info" aria-hidden="true"></i><span>${esc(block.text)}</span></p>`;
-        case 'choice': return `<div class="fmf-field fmf-choice" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}${block.required ? '' : ''}</span>
-          <div class="fmf-options" role="radiogroup">${block.options.map((option) => `<button type="button" class="fmf-option" role="radio" data-key="${esc(block.key)}" data-value="${esc(option.id)}" aria-pressed="${value === option.id}" aria-checked="${value === option.id}">${esc(option.label)}</button>`).join('')}</div></div>`;
-        case 'ask': return askHtml(block, value);
-        case 'action': return `<div class="fmf-action" data-block="${esc(block.id)}"><i class="fas ${ACTION_ICONS[block.automation] || 'fa-bolt'}" aria-hidden="true"></i><strong>${esc(block.label || L('action', 'When you continue'))}</strong>${block.preview ? `<p class="fmf-copy">${esc(block.preview)}</p>` : ''}${block.explainer ? `<span class="fmf-explain">${esc(block.explainer)}</span>` : ''}</div>`;
-        case 'contact': return preview ? `<p class="fmf-record"><i class="fas fa-address-book" aria-hidden="true"></i>${esc(L('record_contact', 'Finds or makes the contact when you continue.'))}</p>` : '';
-        case 'project': return preview ? `<p class="fmf-record"><i class="fas fa-folder-plus" aria-hidden="true"></i>${esc(block.mode === 'create_project' ? L('record_project', 'Makes the project when you continue.') : L('record_lead', 'Makes the lead when you continue.'))}</p>` : '';
-        default: return '';
-      }
-    }).join('');
-  }
-  function askHtml(block, value){
-    const id = `fmf_${block.key}_${Math.random().toString(36).slice(2, 7)}`;
-    const label = `<label for="${id}">${esc(block.label)}${block.required ? ' <span aria-hidden="true" style="color:#b42318">*</span>' : ''}</label>`;
-    const attrs = `id="${id}" data-key="${esc(block.key)}" data-input="${esc(block.input)}" placeholder="${esc(block.placeholder || '')}"`;
-    if (block.input === 'select' || block.input === 'multi' || block.input === 'yes_no') {
-      const options = block.input === 'yes_no' ? [{ id: 'yes', label: L('yes', 'Yes') }, { id: 'no', label: L('no', 'No') }] : block.options;
-      const picked = (option) => block.input === 'multi' ? Array.isArray(value) && value.includes(option.id) : block.input === 'yes_no' ? (value === true ? 'yes' : value === false ? 'no' : '') === option.id : value === option.id;
-      return `<div class="fmf-field" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}</span><div class="fmf-options">${options.map((option) => `<button type="button" class="fmf-option" data-key="${esc(block.key)}" data-value="${esc(option.id)}" data-multi="${block.input === 'multi'}" aria-pressed="${picked(option)}">${esc(option.label)}</button>`).join('')}</div></div>`;
-    }
-    if (block.input === 'paragraph' || block.input === 'address') return `<div class="fmf-field" data-block="${esc(block.id)}">${label}<textarea ${attrs} rows="${block.input === 'address' ? 2 : 3}">${esc(value ?? '')}</textarea></div>`;
-    const type = { number: 'number', money: 'number', date: 'date', phone: 'tel', email: 'email' }[block.input] || 'text';
-    return `<div class="fmf-field" data-block="${esc(block.id)}">${label}<input type="${type}" ${attrs} value="${esc(value ?? '')}" ${block.input === 'money' ? 'step="0.01"' : ''}></div>`;
-  }
-
-  /** Reads the answers on screen for this step. Option rows keep their state in aria-pressed. */
-  function collect(el, step){
-    const answers = {};
-    for (const block of step.blocks || []) {
-      if (block.kind !== 'ask' && block.kind !== 'choice') continue;
-      if (block.kind === 'choice' || ['select', 'multi', 'yes_no'].includes(block.input)) {
-        const on = [...el.querySelectorAll(`[data-key="${CSS.escape(block.key)}"][aria-pressed="true"]`)].map((button) => button.dataset.value);
-        if (block.input === 'multi') answers[block.key] = on;
-        else if (on[0]) answers[block.key] = block.input === 'yes_no' ? on[0] === 'yes' : on[0];
-      } else {
-        const input = el.querySelector(`[data-key="${CSS.escape(block.key)}"]`);
-        if (input && clean(input.value)) answers[block.key] = input.value;
-      }
-    }
-    return answers;
+  /**
+   * The card frame: icon and title, the step's blocks, then the footer with the error, Back and Next (or the end
+   * buttons). `ctx`: { surface, kind, style, params, preview, flow, handlers: { back, next, button(kind, target), restart } }.
+   */
+  function cardFrame(host, ctx){
+    let rootEl = null, last = null;
+    const headHtml = (title, who) => ctx.params?.header === 'none' ? '' : `<div class="fmf-head"><i class="fas ${esc(ctx.flow?.icon || 'fa-diagram-project')} fmf-icon" aria-hidden="true"></i><h3>${esc(title)}</h3>${who ? `<span class="fmf-who">${esc(who)}</span>` : ''}</div>`;
+    const attrs = () => `class="fmf" data-kind="${esc(ctx.kind)}" data-surface="${esc(ctx.surface)}" data-style="${esc(ctx.style)}"${Object.entries(ctx.params || {}).map(([key, value]) => ` data-${esc(key.replace(/_/g, '-'))}="${esc(value)}"`).join('')}`;
+    const onClick = (event) => {
+      if (!rootEl?.contains(event.target)) return;
+      if (event.target.closest('.fmf-foot [data-next]')) return ctx.handlers.next();
+      if (event.target.closest('.fmf-foot [data-back]')) return ctx.handlers.back();
+      if (event.target.closest('.fmf-foot [data-restart]')) return ctx.handlers.restart();
+      const button = event.target.closest('.fmf-foot [data-button]');
+      if (button) ctx.handlers.button(button.dataset.button, button.dataset.target);
+    };
+    host.addEventListener('click', onClick);
+    return {
+      /** Puts a step on screen. `info`: { step, title, who, direction }. */
+      show(stepEl, info){
+        host.innerHTML = `<div ${attrs()} data-step="${esc(info.step.id)}">${ctx.preview ? `<span class="fmf-preview-tag">${esc(L('preview', 'Preview: nothing is saved'))}</span>` : ''}${headHtml(info.title, info.who)}
+        <div class="fmf-blocks"></div>
+        <div class="fmf-foot"></div></div>`;
+        rootEl = host.firstElementChild;
+        rootEl.querySelector('.fmf-blocks').replaceWith(stepEl);
+        stepEl.classList.add('fmf-blocks');
+        last = info;
+      },
+      /** Draws the footer: `{ canBack, error, busy, nextLabel, end: [{ kind, label, target }], previewEnd: { outcome } }`. */
+      nav(state){
+        const foot = rootEl?.querySelector('.fmf-foot');
+        if (!foot) return;
+        if (state.previewEnd) {
+          const outcome = state.previewEnd.outcome;
+          foot.innerHTML = `${outcome ? `<span class="fmf-outcome" style="background:${esc(outcome.color)}">${esc(outcome.label)}</span>` : `<span class="fmf-note">${esc(L('preview_end', 'The flow ends here.'))}</span>`}<button type="button" class="fmf-btn" data-restart>${esc(L('start_over', 'Start over'))}</button>`;
+          return;
+        }
+        foot.innerHTML = `${state.error ? `<span class="fmf-err" role="alert">${esc(state.error)}</span>` : ''}
+          ${state.canBack ? `<button type="button" class="fmf-btn" data-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('back', 'Back'))}</button>` : ''}
+          ${state.end ? state.end.map((button, index) => `<button type="button" class="fmf-btn ${index === 0 ? 'primary' : ''}" data-button="${esc(button.kind)}" data-target="${esc(button.target || '')}">${esc(button.label || L(button.kind, button.kind))}</button>`).join('')
+            : `<button type="button" class="fmf-btn primary" data-next ${state.busy ? 'disabled' : ''}>${esc(state.nextLabel)}</button>`}`;
+      },
+      /** The end of a run with no end buttons: its outcome, "Done", and the records it found or made. */
+      done(info){
+        host.innerHTML = `<div ${attrs()} data-done>${headHtml(info.title, info.who)}<div class="fmf-done">${info.outcome ? `<span class="fmf-outcome" style="background:${esc(info.outcome.color || '#667085')}">${esc(info.outcome.label)}</span>` : ''}<p class="fmf-note"><i class="fas fa-circle-check" aria-hidden="true"></i><span>${esc(L('done', 'Done. Everything is saved.'))}</span></p></div>
+          <div class="fmf-foot">${info.contact ? `<button type="button" class="fmf-btn" data-button="open_contact">${esc(L('open_contact', 'Open contact'))}</button>` : ''}${info.project ? `<button type="button" class="fmf-btn" data-button="open_project">${esc(L('open_project', 'Open project'))}</button>` : ''}<button type="button" class="fmf-btn primary" data-button="close">${esc(L('close', 'Close'))}</button></div></div>`;
+        rootEl = host.firstElementChild;
+      },
+      title(text){ const h = rootEl?.querySelector('.fmf-head h3'); if (h) h.textContent = text; },
+      agent(){ return null; },
+      get root(){ return rootEl; },
+      get last(){ return last; },
+      destroy(){ host.removeEventListener('click', onClick); }
+    };
   }
 
   /** Where the end-of-run buttons go. `open_project` and `open_contact` open the run's records. */
@@ -148,45 +211,121 @@
     else handlers.close?.();
   }
 
+  const COLLECTS = new Set(['ask', 'choice', 'widget']);
+  const flat = (list) => (list || []).flatMap((block) => [block, ...flat(block.blocks)]);
+
   /**
    * Draws a run in `el`. With `definition` it plays a preview: the server says where each answer goes, nothing is
    * saved, records and actions are only described.
    */
   function mount(el, options = {}){
     ensureStyles();
-    let alive = true, view = null, busy = false, error = '', preview = null;
+    let alive = true, view = null, busy = false, error = '', preview = null, frame = null, frameKey = '', mounted = [], generation = 0, draft = null, editable = null;
     const surface = options.surface || 'panel';
     const handlers = { close: options.onClose, restart: () => start() };
     el.innerHTML = '<div class="fmf-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
 
-    function draw(){
-      if (!alive) return;
+    const flowOf = () => preview ? preview.flow : view?.flow || {};
+    const flowId = () => clean(preview ? preview.definition.id || options.flowId : view?.run?.flow_id || options.flowId);
+    const target = () => `flow:${flowId() || 'preview'}`;
+    function presentation(catalog){
+      const flow = flowOf(), kind = flow.kind || 'workflow';
+      const source = (name) => { try { return presentationOf(presentationSource?.(name)); } catch { return null; } };
+      const editing = root.FirstMateEditables?.active ? presentationOf(root.FirstMateEditables.draftFor?.(target())) : null;
+      const instance = options.style ? { style: options.style, params: options.styleParams || (options.hideHead ? { header: 'none' } : {}) } : null;
+      const layers = [source(`flows:${kind}`), flow.style || null, source(target()), editing, draft, options.hideHead ? { params: { header: 'none' } } : null];
+      return resolvePresentation(surface, layers, instance, catalog);
+    }
+
+    /** The values on screen now, by key: what a redraw in another style keeps. */
+    function collect(){
+      const answers = {};
+      for (const entry of mounted) {
+        const key = entry.block.key;
+        if (!key || !COLLECTS.has(entry.block.kind)) continue;
+        const value = entry.handle?.value?.();
+        if (value !== undefined) answers[key] = value;
+      }
+      return answers;
+    }
+    function destroyBlocks(){ for (const entry of mounted) { try { entry.handle?.destroy?.(); } catch {} } mounted = []; }
+
+    /** Mounts one block into its own box (`display: contents`, so the step's spacing is v1's). */
+    function mountBlock(block, parent, step, values, collecting){
+      const renderer = blocks.get(block.kind);
+      const box = document.createElement('div');
+      box.className = 'fmf-b'; box.dataset.kind = block.kind;
+      parent.appendChild(box);
+      if (!renderer) return;
+      const ctx = {
+        block, value: values[block.key], answers: values, preview: !!preview, kind: flowOf().kind, surface, audience: 'staff',
+        context: { contact: view?.contact || null, project: view?.project || null, run: view?.run || null, flow: flowOf() },
+        orgId: orgId(), L, esc,
+        /** This choice is the only thing on the step to answer: picking it moves on at once (v1). */
+        soleChoice: block.kind === 'choice' && collecting.length === 1 && collecting[0] === block,
+        change(){ /* values are read on Next; a block may call this so a style can enable Next later */ },
+        advance: () => advance(),
+        mount: (child, container) => mountBlock(child, container, step, values, collecting)
+      };
+      const entry = { block, handle: null };
+      mounted.push(entry);
+      try { entry.handle = renderer.mount(box, ctx) || null; } catch (failure) { console.warn('[flows] block failed to draw', block.kind, failure); }
+    }
+
+    function nav(){
+      if (!frame) return;
       const step = preview ? preview.step : view?.step;
-      const kind = preview ? preview.kind : view?.flow?.kind;
-      const flow = preview ? preview.flow : view?.flow || {};
-      const answers = preview ? preview.answers : view?.run?.answers || {};
+      if (preview?.done) {
+        const outcome = (preview.definition.outcomes || []).find((entry) => entry.id === preview.done);
+        frame.nav({ previewEnd: { outcome: outcome || null } });
+        return;
+      }
+      const finished = !preview && view?.run?.status !== 'open';
+      const buttons = (step?.blocks || []).find((block) => block.kind === 'buttons');
+      // The last step (its buttons) is the end: there is nothing to go back and change once the run has saved it.
+      const canBack = !buttons && !finished && (preview ? preview.path.length > 0 : view?.can_back);
+      frame.nav({ canBack, error, busy, end: buttons || finished ? (buttons?.buttons || []) : null,
+        nextLabel: busy ? L('saving', 'Saving…') : preview ? L('next', 'Next') : L('continue', 'Continue') });
+    }
+
+    /** Draws the current step from the run: one owner per step change (a newer draw wins over an older one still loading). */
+    async function draw(options2 = {}){
+      if (!alive) return;
+      const mine = ++generation;
+      const step = preview ? preview.step : view?.step;
       if (!step) return;
+      const lib = await flowLibrary();
+      const chosen = presentation(lib.styles);
+      await Promise.all([ensureStyle(chosen.style).catch(() => null), ensureBlocks(step).catch(() => null)]);
+      if (!alive || mine !== generation) return;
+      const style = styles.get(chosen.style) || styles.get(SURFACE_STYLE[surface]);
+      const flow = flowOf(), kind = flow.kind;
+      const key = JSON.stringify([chosen, kind]);
+      if (!frame || key !== frameKey) {
+        frame?.destroy?.();
+        frame = style ? style.mount(el, { surface, kind, style: chosen.style, params: chosen.params, preview: !!preview, flow, window: options.window || null,
+          handlers: { next: () => advance(), back: () => back(), restart: () => { preview = null; start(); }, button: (k, t) => view ? runButton(k, t, view, handlers) : handlers.close?.() } }) : null;
+        frameKey = key;
+        mark();
+      }
+      if (!frame) { el.innerHTML = `<p class="fmf-err" role="alert" style="padding:12px 0">${esc(L('load_failed', 'This flow could not be loaded.'))}</p>`; return; }
       const finished = !preview && view?.run?.status !== 'open';
       const buttons = (step.blocks || []).find((block) => block.kind === 'buttons');
       const who = [view?.contact?.name, view?.project?.title].filter(Boolean).join(' · ');
-      const head = options.hideHead ? '' : `<div class="fmf-head"><i class="fas ${esc(flow.icon || 'fa-diagram-project')} fmf-icon" aria-hidden="true"></i><h3>${esc(step.title || flow.name || '')}</h3>${who ? `<span class="fmf-who">${esc(who)}</span>` : ''}</div>`;
+      const values = { ...(preview ? preview.answers : view?.run?.answers || {}), ...(options2.keep || {}) };
+      destroyBlocks();
       if (finished && !buttons) {
-        const outcome = view.outcome;
-        el.innerHTML = `<div class="fmf" data-kind="${esc(kind)}" data-surface="${esc(surface)}" data-done>${head}<div class="fmf-done">${outcome ? `<span class="fmf-outcome" style="background:${esc(outcome.color || '#667085')}">${esc(outcome.label)}</span>` : ''}<p class="fmf-note"><i class="fas fa-circle-check" aria-hidden="true"></i><span>${esc(L('done', 'Done. Everything is saved.'))}</span></p></div>
-          <div class="fmf-foot">${view.contact?.id ? `<button type="button" class="fmf-btn" data-button="open_contact">${esc(L('open_contact', 'Open contact'))}</button>` : ''}${view.project?.id ? `<button type="button" class="fmf-btn" data-button="open_project">${esc(L('open_project', 'Open project'))}</button>` : ''}<button type="button" class="fmf-btn primary" data-button="close">${esc(L('close', 'Close'))}</button></div></div>`;
+        frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id });
+        editable?.changed?.();
         options.onDone?.(view);
         return;
       }
-      // The last step (its buttons) is the end: there is nothing to go back and change once the run has saved it.
-      const canBack = !buttons && (preview ? preview.path.length > 0 : view?.can_back);
-      const ends = buttons || finished;
-      el.innerHTML = `<div class="fmf" data-kind="${esc(kind)}" data-surface="${esc(surface)}" data-step="${esc(step.id)}">${preview ? `<span class="fmf-preview-tag">${esc(L('preview', 'Preview: nothing is saved'))}</span>` : ''}${head}
-        <div class="fmf-blocks">${blocksHtml(step, answers, kind, !!preview)}</div>
-        <div class="fmf-foot">${error ? `<span class="fmf-err" role="alert">${esc(error)}</span>` : ''}
-          ${canBack && !finished ? `<button type="button" class="fmf-btn" data-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('back', 'Back'))}</button>` : ''}
-          ${ends ? (buttons?.buttons || []).map((button, index) => `<button type="button" class="fmf-btn ${index === 0 ? 'primary' : ''}" data-button="${esc(button.kind)}" data-target="${esc(button.target || '')}">${esc(button.label || L(button.kind, button.kind))}</button>`).join('')
-            : `<button type="button" class="fmf-btn primary" data-next ${busy ? 'disabled' : ''}>${esc(busy ? L('saving', 'Saving…') : preview ? L('next', 'Next') : L('continue', 'Continue'))}</button>`}
-        </div></div>`;
+      const stepEl = document.createElement('div');
+      const collecting = flat(step.blocks).filter((block) => COLLECTS.has(block.kind) && block.key);
+      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump' });
+      for (const block of step.blocks || []) mountBlock(block, stepEl, step, values, collecting);
+      nav();
+      editable?.changed?.();
       if (buttons && view?.run?.status === 'open' && !preview) {
         // A step that only offers buttons ends the run as soon as it shows.
         advance(true);
@@ -201,45 +340,47 @@
         if (options.definition) {
           const definition = options.definition;
           preview = { definition, flow: definition, kind: definition.kind, path: [], answers: {}, step: null };
-          await previewTo(definition.start);
+          await previewTo(null);
         } else if (options.runId) {
           view = await api(`/runs/${encodeURIComponent(options.runId)}`);
         } else {
           view = await api('/runs', { method: 'POST', body: { flow_id: options.flowId, source: options.source || { kind: surface === 'modal' ? 'new_menu' : 'manual' } } });
         }
-        draw();
+        await draw();
       } catch (failure) {
         if (alive) el.innerHTML = `<p class="fmf-err" role="alert" style="padding:12px 0">${esc(failure?.message || L('load_failed', 'This flow could not be loaded.'))}</p>`;
       }
     }
     async function previewTo(stepId, answers = preview.answers){
-      const result = await api('/flows/preview', { method: 'POST', body: { definition: preview.definition, step_id: stepId, answers } });
+      const result = await api('/flows/preview', { method: 'POST', body: { definition: preview.definition, ...(stepId ? { step_id: stepId } : {}), answers } });
       preview.step = result.step; preview.next = result.next;
     }
 
     async function advance(silent = false){
       if (busy) return;
       const step = preview ? preview.step : view.step;
-      const answers = collect(el, step);
-      busy = true; error = ''; if (!silent) draw();
+      const answers = collect();
+      busy = true; error = ''; if (!silent) nav();
+      let moved = false;
       try {
         if (preview) {
           preview.answers = { ...preview.answers, ...answers };
           await previewTo(step.id, preview.answers);
           const next = preview.next || {};
-          if (next.to) { preview.path.push(step.id); await previewTo(next.to); }
+          if (next.to) { preview.path.push(step.id); await previewTo(next.to); moved = true; }
           else { preview.done = next.outcome || 'end'; }
         } else {
           view = await api(`/runs/${encodeURIComponent(view.run.id)}/steps/${encodeURIComponent(step.id)}`, { method: 'POST', body: { answers, revision: view.run.revision } });
+          moved = true;
           if (view.project?.id && !options.projectId) root.dispatchEvent(new CustomEvent('fm:flow-run:changed', { detail: { run_id: view.run.id, project_id: view.project.id, contact_id: view.contact?.id || '' } }));
         }
       } catch (failure) { error = clean(failure?.message) || L('failed', 'That didn’t save. Try again.'); }
       busy = false;
-      if (!silent || error) draw();
-      if (preview?.done) {
-        const outcome = (preview.definition.outcomes || []).find((entry) => entry.id === preview.done);
-        el.querySelector('.fmf-foot').innerHTML = `${outcome ? `<span class="fmf-outcome" style="background:${esc(outcome.color)}">${esc(outcome.label)}</span>` : `<span class="fmf-note">${esc(L('preview_end', 'The flow ends here.'))}</span>`}<button type="button" class="fmf-btn" data-restart>${esc(L('start_over', 'Start over'))}</button>`;
-      }
+      // A failed save keeps the step and what was typed (focus back on the first field, as v1); a silent advance (a
+      // step of end buttons) changes nothing on screen.
+      if (error) { nav(); if (!el.contains(document.activeElement)) el.querySelector('input,textarea')?.focus?.({ preventScroll: true }); }
+      else if (!silent && moved) await draw({ direction: 'forward' });
+      else if (!silent) nav();
     }
     async function back(){
       if (busy) return;
@@ -248,55 +389,79 @@
         if (preview) { const to = preview.path.pop(); preview.done = null; await previewTo(to); }
         else view = await api(`/runs/${encodeURIComponent(view.run.id)}/back`, { method: 'POST', body: {} });
       } catch (failure) { error = clean(failure?.message); }
-      busy = false; draw();
+      busy = false;
+      if (error) nav(); else await draw({ direction: 'back' });
     }
 
-    const onClick = (event) => {
-      const option = event.target.closest('.fmf-option');
-      if (option) {
-        const multi = option.dataset.multi === 'true';
-        if (multi) option.setAttribute('aria-pressed', String(option.getAttribute('aria-pressed') !== 'true'));
-        else el.querySelectorAll(`.fmf-option[data-key="${CSS.escape(option.dataset.key)}"]`).forEach((button) => { const on = button === option; button.setAttribute('aria-pressed', String(on)); if (button.getAttribute('role') === 'radio') button.setAttribute('aria-checked', String(on)); });
-        // A choice that decides where the flow goes moves on at once.
-        if (option.getAttribute('role') === 'radio' && el.querySelectorAll('.fmf-choice').length === 1 && !el.querySelector('.fmf-field:not(.fmf-choice) input, .fmf-field:not(.fmf-choice) textarea, .fmf-field:not(.fmf-choice) .fmf-option')) advance();
-        return;
-      }
-      if (event.target.closest('[data-next]')) return advance();
-      if (event.target.closest('[data-back]')) return back();
-      if (event.target.closest('[data-restart]')) { preview = null; return start(); }
-      const button = event.target.closest('[data-button]');
-      if (button && view) runButton(button.dataset.button, button.dataset.target, view, handlers);
-      else if (button) handlers.close?.();
-    };
-    const onKey = (event) => { if (event.key === 'Enter' && event.target.matches('.fmf input')) { event.preventDefault(); advance(); } };
-    el.addEventListener('click', onClick);
-    el.addEventListener('keydown', onKey);
+    /** Edit mode: announce this flow, and redraw it in a draft presentation at the same step with the same answers. */
+    function mark(){
+      const surfaceEl = frame?.surfaceEl || options.window?.shell || el;
+      surfaceEl.setAttribute('data-fm-flow-surface', '');
+      surfaceEl.setAttribute('data-fm-editable', target());
+      const registry = root.FirstMateEditables;
+      if (!registry?.register || editable?.el === surfaceEl) return;
+      editable?.unregister?.();
+      const handle = registry.register(surfaceEl, {
+        kind: 'flow', target: target(), label: ['em_flow', L('flow', 'Flow')],
+        describe: () => describe(),
+        preview: (value) => restyle(value === null ? null : presentationOf(value), true)
+      });
+      editable = handle ? { ...handle, el: surfaceEl } : null;
+    }
+    async function describe(){
+      const lib = await flowLibrary();
+      const chosen = presentation(lib.styles);
+      const offered = lib.styles.filter((style) => style.offers?.surfaces?.includes(surface));
+      const style = lib.styles.find((entry) => entry.id === chosen.style);
+      return {
+        kind: 'flow', flow_id: flowId(), flow_kind: flowOf().kind || 'workflow', surface,
+        presentation: { style: chosen.style, ...chosen.params },
+        parameters: [
+          { key: 'style', label: ['flows_param_style', L('param_style', 'Style')], type: 'choice', options: offered.map((entry) => ({ value: entry.id, label: entry.label })) },
+          ...(style?.params || []).map((param) => ({ key: param.key, label: param.label, type: param.type, ...(param.options ? { options: param.options } : {}), ...(param.min !== undefined ? { min: param.min } : {}), ...(param.max !== undefined ? { max: param.max } : {}) }))
+        ],
+        editable: { flow: lib.can_edit }
+      };
+    }
+    /** Redraws in the current presentation, keeping the step and what was typed. */
+    async function restyle(value, isDraft){
+      if (isDraft) draft = value || null;
+      if (!frame || (!view && !preview)) return;
+      const keep = collect();
+      frameKey = '';
+      await draw({ keep, direction: 'jump' });
+    }
+    const onEditables = () => { if (alive) restyle(draft, false); };
+    root.FirstMateEditables?.on?.('change', onEditables);
+
+    const player = { restyle: () => restyle(draft, false) };
+    players.add(player);
     start();
     return {
       get view(){ return view; },
+      get presentation(){ return frameKey ? JSON.parse(frameKey)[0] : null; },
+      restyle: (value) => restyle(presentationOf(value), true),
       destroy(){
-        alive = false; el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey);
+        alive = false; destroyBlocks(); frame?.destroy?.(); players.delete(player);
+        root.FirstMateEditables?.off?.('change', onEditables); editable?.unregister?.();
         // A run closed before it ended is left open to resume from its project; nothing is lost.
       }
     };
   }
 
-  /** A flow in its own window. */
+  /** A flow in its own window: the modal style's window, with the player inside it. */
   function open(flowId, options = {}){
     ensureStyles();
-    const modal = document.createElement('div');
-    modal.className = 'fm-flow-modal';
-    modal.dataset.flow = flowId;
-    modal.innerHTML = `<div class="fm-flow-modal-shell" role="dialog" aria-modal="true" aria-label="${esc(options.label || L('flow', 'Flow'))}"><div class="fm-flow-modal-top"><button type="button" class="fm-flow-modal-close" aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="fm-flow-modal-body" data-flow-mount></div></div>`;
-    document.body.appendChild(modal);
-    let player = null;
-    const remove = () => { player?.destroy?.(); modal.remove(); };
-    const handle = root.Portal?.modals?.register?.(modal, { id: `flow-${flowId}`, closeOnBackdrop: false, onClose: remove });
-    const close = () => (handle?.close ? handle.close('close') : remove());
-    modal.querySelector('.fm-flow-modal-close').addEventListener('click', close);
-    if (!handle) modal.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
-    player = mount(modal.querySelector('[data-flow-mount]'), { flowId, surface: 'modal', source: options.source, onClose: close, onDone: options.onDone });
-    return { close, modal };
+    const holder = { close: () => {}, modal: null };
+    const ready = ensureStyle('modal').then((style) => {
+      const win = style.window({ flowId, label: options.label || L('flow', 'Flow'), L, esc, onClose: () => player?.destroy?.() });
+      let player = null;
+      holder.close = win.close; holder.modal = win.modal;
+      player = mount(win.body, { flowId, surface: 'modal', source: options.source, onClose: win.close, onDone: options.onDone, window: win });
+      return holder;
+    });
+    holder.ready = ready;
+    return holder;
   }
 
   function preview(el, definition, options = {}){ return mount(el, { ...options, definition, surface: 'preview' }); }
@@ -314,7 +479,10 @@
     return menuCache.pending;
   }
   const cachedMenu = () => menuCache.org === orgId() ? menuCache.flows : [];
-  root.addEventListener('fm:flows:changed', () => { menuCache.at = 0; });
+  root.addEventListener('fm:flows:changed', () => { menuCache.at = 0; library = null; });
 
-  root.FirstMateFlows = { mount, open, preview, newMenu, cachedMenu, api };
+  root.FirstMateFlows = { mount, open, preview, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
+    /** A kind's renderer (`{ mount }`), or null; for the editor's previews and tests. */
+    blockRenderer: (kind) => blocks.get(kind) || null,
+    get blockKinds(){ return [...blocks.keys()]; }, get styleIds(){ return [...styles.keys()]; } };
 })();

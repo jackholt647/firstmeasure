@@ -5,7 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import type { PlatformAuthContext } from "../platform/auth.js";
 
-// Flows (docs/architecture/flows.md): one definition for call scripts and workflows, played on the server.
+// Flows (docs/architecture/flows.md): one definition for call scripts and workflows, played on the server; phase 0 adds
+// schema 2, the block registry, the flow@1 decoder, styles and runs v2 (keyed effects, forward, rollback, events, push).
 test("a flow plays step by step: branches, records, saved answers, actions and outcomes", async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "flows-"));
   Object.assign(process.env, { NODE_ENV: "test", FIRSTMATE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(dir, "platform"), CRM_STORAGE_ROOT: path.join(dir, "crm"),
@@ -88,7 +89,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.match(String((run.step.blocks[0] as { text?: string }).text), /Call Ada Stone at/);
   run = await flows.advanceRun(rep, run.run.id, { step_id: "dial", answers: { answered: "no" } });
   assert.equal(run.step.id, "no_answer");
-  const text = run.step.blocks.find((block: { id: string }) => block.id === "no_answer_text") as { preview: string };
+  const text = run.step.blocks.find((block: { id: string }) => block.id === "no_answer_text") as unknown as { preview: string };
   assert.match(text.preview, /^Hi .*this is Sam with Flow Roofing/, "the person sees the text's words before it is sent");
   run = await flows.advanceRun(rep, run.run.id, { step_id: "no_answer", answers: { voicemail: "yes" } });
   assert.deepEqual([run.run.status, run.outcome?.id], ["done", "no_answer"]);
@@ -114,4 +115,179 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   // A preview plays a definition with nothing saved.
   const preview = flows.previewStep(newLeadFlow({ contact: "text", no_answer: [], questions: [] }), { step_id: "replied", answers: { replied: "not_yet" } });
   assert.deepEqual(preview.next, { to: "call_back", outcome: null });
+
+  // ── Phase 0: schema 2, the block registry, the flow@1 decoder, styles, runs v2 ──
+  const { decodeFlow, storedFlowVersion } = await import("../flows/decode/index.js");
+  const { describeBlockKinds } = await import("../flows/blocks/index.js");
+  const { resolvePresentation, presentationIssues, flowStyles } = await import("../flows/styles.js");
+  const { styleFitIssues } = await import("../flows/fit.js");
+  const flowStorage = await import("../flows/storage.js");
+  const { registerAction } = await import("../platform/publication/actions.js");
+  const { registerDataProvider } = await import("../platform/publication/providers.js");
+
+  // The flow@1 decoder: pure, deterministic, never changes what it reads; a call flow plays in the call_script style.
+  const v1 = JSON.parse(JSON.stringify(newLeadFlow({ contact: "call", no_answer: ["text"], questions: [] })));
+  const frozen = JSON.stringify(v1);
+  assert.equal(storedFlowVersion(v1), 1);
+  assert.deepEqual(decodeFlow(v1), decodeFlow(v1), "the same stored bytes decode to the same flow");
+  assert.equal(JSON.stringify(v1), frozen, "decoding never writes back");
+  const decoded = flows.parseFlow(v1);
+  assert.deepEqual([decoded.schema_version, decoded.style?.id, decoded.metadata], [2, "call_script", v1.metadata], "metadata is untouched");
+  assert.equal(flows.parseFlow(manualLeadFlow([])).style, undefined, "a v1 workflow names no style: each surface plays its own default");
+  assert.deepEqual(flows.parseFlow(decoded), decoded, "schema 2 parses to itself");
+  assert.throws(() => flows.parseFlow({ ...decoded, schema_version: 3 }), /Invalid literal value|2/, "an unknown schema version is refused");
+  // A save is schema 2 and stops being "decoded"; a stored v1 version still plays, and its run pins schema 1.
+  const saved = await flows.saveFlow(owner, { id: "decoded_call", definition: v1 });
+  const storedRow = await flowStorage.readVersion(ORG, "decoded_call", saved.version);
+  assert.equal(storedRow?.definition.schema_version, 2, "a save is schema 2");
+  await flowStorage.writeVersion(ORG, "legacy_v1", { name: "Legacy", kind: "workflow", definition: { name: "Legacy", start: "only", steps: [{ id: "only", blocks: [{ id: "s", kind: "say", text: "Hi" }] }] }, publish: true, authorId: "u_owner" });
+  const legacy = await flows.startRun(rep, { flow_id: "legacy_v1" });
+  assert.deepEqual([legacy.run.schema_version, legacy.step.id, legacy.flow.style], [1, "only", null], "a stored v1 flow plays through the decoder");
+  assert.deepEqual((await flows.runEvents(rep, legacy.run.id))[0]!.data.decoded_from, { key: "flow", version: 1, decoder: 1 }, "the run records the decoder it played through");
+
+  // The registry: every v1 kind plus widget and check; audiences and cross-checks name where they are.
+  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "note", "outcome", "project", "say", "widget"]);
+  assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["ask", "choice", "group", "say"], "the public gets no data or action blocks");
+  const flow2 = (steps: unknown[], extra: Record<string, unknown> = {}) => ({ schema_version: 2, name: "T", start: "a", steps, ...extra });
+  assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "c", kind: "contact" }, { id: "n", kind: "note", text: "x" }] }], { audience: "public" })),
+    [["steps.0.blocks.0.kind", '"Contact" cannot be shown to the public.'], ["steps.0.blocks.1.kind", '"Note" cannot be shown to the public.']]);
+  assert.deepEqual(issuesOf(flow2([{ id: "a", audience: ["customer"], blocks: [{ id: "x", kind: "action", automation: "work.createTodo.v1" }] }])), [["steps.0.blocks.0.kind", '"Action" cannot be shown to a customer.']]);
+  assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "w", kind: "widget", widget: "no.such.widget" }, { id: "x", kind: "action", via: "action" }] }])),
+    [["steps.0.blocks.0.widget", 'There is no widget "no.such.widget" (version 1).'], ["steps.0.blocks.1.action", "Pick the action this runs."]]);
+  assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "g", kind: "group", title: "Who", blocks: [{ id: "q", kind: "ask", key: "k" }, { id: "q2", kind: "ask", key: "k" }] }] }])),
+    [["steps.0.blocks.0.blocks.1.key", 'The answer "k" is asked twice.']], "a group's blocks are checked where they are");
+  assert.ok(issuesOf(flow2([{ id: "a", blocks: [{ id: "g", kind: "group", blocks: [{ id: "h", kind: "group", blocks: [] }] }] }])).length, "a group holds one level");
+  assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "w", kind: "widget", widget: "work.completion", key: "done", config: {} }, { id: "c", kind: "check", check: "a" }] }])), [], "work.completion and a closeout check are valid blocks");
+  assert.deepEqual(issuesOf(flow2([{ id: "a", blocks: [{ id: "q", kind: "ask", key: "k", fills: "params.k" }] }])), [["steps.0.blocks.0.fills", "Only a document flow (one that produces a document) fills a document."]]);
+
+  // The flow_style library entries the dev rollout writes (tests/fixtures/flow-styles-library.json) are valid; a style
+  // without a frame, a parameter a frame lacks or a surface it cannot host are refused.
+  const { flowStyleKind } = await import("../config-library/kinds/flow_style.js");
+  const { readFile } = await import("node:fs/promises");
+  const styleEntries = JSON.parse(await readFile(new URL("./fixtures/flow-styles-library.json", import.meta.url), "utf8")).flow_style as Array<Record<string, unknown> & { id: string }>;
+  const styleProblems = (id: string, data: unknown) => flowStyleKind.validate!(flowStyleKind.schema.parse(data), { id, previous: null, registries: {} as never });
+  for (const { id, ...data } of styleEntries) assert.deepEqual(styleProblems(id, data), [], `flow_style ${id}`);
+  assert.equal(styleProblems("cards", { label: "Cards" }).length, 1, "organizations set parameters on our styles; they do not add styles");
+  assert.deepEqual(styleProblems("modal", { label: "Window", params: { size: "xxl", glow: true }, offers: { surfaces: ["call"] } }),
+    ['modal does not accept "xxl" for "size".', '"glow" is not a parameter of modal.', "The modal frame cannot be shown on the call surface."]);
+
+  // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
+  const styles = flowStyles();
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel"]);
+  assert.deepEqual(resolvePresentation("call", [{ id: "call_script" }]), { style: "call_script", from: "presentation", params: { header: "title", say_label: true } });
+  assert.equal(resolvePresentation("panel", [{ id: "call_script" }]).style, "panel", "a call script in the CRM panel plays in the panel, as v1");
+  assert.deepEqual(resolvePresentation("modal", [null, { id: "modal", params: { size: "l" }, surfaces: { modal: { params: { header: "none" } } } }]).params, { size: "l", header: "none" });
+  assert.deepEqual(resolvePresentation("modal", [{ id: "modal", params: { size: "huge" } }]).params.size, "m", "a value the style does not accept falls back to its default");
+  assert.equal(resolvePresentation("modal", [], { style: "panel" }).style, "panel", "an instance's style wins");
+  assert.deepEqual(presentationIssues({ id: "modal", params: { size: "xl", colour: "red" }, surfaces: { nowhere: {} } }).map((issue) => issue.path), ["params.size", "params.colour", "surfaces.nowhere"]);
+  assert.deepEqual(styleFitIssues(flows.parseFlow(flow2([{ id: "a", blocks: [{ id: "w", kind: "widget", widget: "work.completion" }] }])), { ...styles.find((style) => style.id === "call_script")!, offers: { ...styles.find((style) => style.id === "call_script")!.offers, width: [200, 300] } }).map((issue) => issue.path),
+    ["steps.0.blocks.0.kind"], "a block that needs more width than a style offers is a warning beside it");
+
+  // Runs v2: Back then Next with the same answers runs nothing again; a changed answer runs again on the same records.
+  const counts = { marked: 0, unmarked: 0 };
+  const policy = { scopes: ["organization"] as const, permissions: ["manage_projects"] };
+  registerAction({ id: "flowtest.mark", version: "1", domain: "flows", implementation: "test", description: "test", inputSchema: { type: "object", properties: { who: { type: "string" } } }, outputSchema: {}, effect: "write", executionKinds: ["api"], idempotency: "required", policy,
+    execute: async (_ctx, _target, input) => { counts.marked++; return { marked: String(input.who) }; } });
+  registerAction({ id: "flowtest.unmark", version: "1", domain: "flows", implementation: "test", description: "test", inputSchema: { type: "object", properties: { reason: { type: "string" } } }, outputSchema: {}, effect: "write", executionKinds: ["api"], idempotency: "required", policy,
+    execute: async () => { counts.unmarked++; return { unmarked: true }; } });
+  await flows.saveFlow(owner, { id: "twice", definition: flow2([
+    { id: "a", title: "Who", blocks: [{ id: "name", kind: "ask", key: "name", label: "Name", required: true }, { id: "who", kind: "contact", mode: "create", from: { name: "answers.name" } },
+      { id: "lead", kind: "project", mode: "create_lead", from: { title: "answers.name" } },
+      { id: "todo", kind: "action", automation: "work.createTodo.v1", input: { title: "Call {{answers.name}}" } },
+      { id: "mark", kind: "action", via: "action", action: "flowtest.mark", target: "organization", input: { who: "{{answers.name}}" }, undo: { action: "flowtest.unmark", input: { reason: "{{rollback.reason}}" } } }],
+      next: { branches: [{ when: { match: "all", rules: [{ field: "answers.name", operator: "equals", value: "Zed" }] }, to: "c" }], otherwise: "b" } },
+    { id: "b", title: "Then", blocks: [{ id: "hidden", kind: "note", text: "never", when: { match: "all", rules: [{ field: "answers.name", operator: "equals", value: "nobody" }] } }, { id: "q", kind: "ask", key: "more" }], next: "c" },
+    { id: "skip", title: "Skipped", when: { match: "all", rules: [{ field: "answers.name", operator: "equals", value: "nobody" }] }, blocks: [], next: null },
+    { id: "c", title: "End", blocks: [{ id: "end", kind: "say", text: "Bye {{answers.name}}" }], next: null }]) });
+  const stepEvents = async (runId: string) => (await listEventRecords(ORG, { type: "flow.step.completed" } as never)).filter((event) => (event.payload as { run_id?: string }).run_id === runId);
+  let twice = await flows.startRun(rep, { flow_id: "twice" });
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "a", answers: { name: "Kim" } });
+  assert.equal(twice.step.id, "b");
+  assert.deepEqual(twice.step.blocks.map((block) => block.id), ["q"], "a block whose when is false is not shown");
+  const contactId = twice.run.contact_id, projectId = twice.run.project_id;
+  assert.ok(contactId && projectId);
+  assert.deepEqual([(await stepEvents(twice.run.id)).length, counts.marked], [1, 1]);
+  twice = await flows.backRun(rep, twice.run.id);
+  assert.deepEqual([twice.step.id, twice.run.forward, twice.can_forward], ["a", ["b"], true], "back keeps the way gone back over as forward");
+  twice = await flows.forwardRun(rep, twice.run.id);
+  assert.deepEqual([twice.step.id, twice.run.forward], ["b", []], "forward retraces it");
+  twice = await flows.backRun(rep, twice.run.id);
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "a", answers: { name: "Kim" } });
+  assert.deepEqual([(await stepEvents(twice.run.id)).length, counts.marked, twice.run.contact_id, twice.run.project_id], [1, 1, contactId, projectId],
+    "Back then Next with the same answers runs no action twice and makes no second contact or lead");
+  twice = await flows.backRun(rep, twice.run.id);
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "a", answers: { name: "Kimberly" } });
+  assert.deepEqual([(await stepEvents(twice.run.id)).length, counts.marked, twice.run.contact_id, twice.run.project_id], [2, 2, contactId, projectId],
+    "a changed answer runs the actions again, on the same contact and lead");
+  assert.equal((await contacts.readContact(ORG, contactId)).name, "Kimberly", "the contact this run made is updated");
+  assert.equal((await storage.readDocument(ORG, "projects", projectId)).data.title, "Kimberly");
+  const raw = await flowStorage.readRun(ORG, twice.run.id);
+  assert.equal(raw!.effects.filter((effect) => effect.block_id === "mark").length, 2, "the run keeps both effects");
+  assert.ok(raw!.effects.every((effect) => effect.key.startsWith(`flow:${twice.run.id}:a:`)), "keyed flow:<run>:<step>:<block>:<sha256>");
+  // A different way drops forward; the dropped step's answers stay on the run.
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "b", answers: { more: "yes" } });
+  assert.equal(twice.step.id, "c", "a step whose when is false is skipped");
+  twice = await flows.backRun(rep, twice.run.id); twice = await flows.backRun(rep, twice.run.id);
+  assert.deepEqual([twice.step.id, twice.run.forward], ["a", ["b", "c"]]);
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "a", answers: { name: "Zed" } });
+  assert.deepEqual([twice.step.id, twice.run.forward, twice.run.answers.more], ["c", [], "yes"]);
+
+  // Rollback: back to an earlier point; the published action with undo is undone, the rest are kept and listed.
+  const history = await flows.runEvents(rep, twice.run.id);
+  const types = new Set(history.map((event) => event.type));
+  assert.ok((["started", "entered", "answered", "effect", "left", "back"] as const).every((type) => types.has(type)), [...types].join(","));
+  assert.ok(history.every((event, index) => event.seq === index + 1), "events are numbered in order, append-only");
+  const firstEntry = history.find((event) => event.type === "entered" && event.step_id === "a")!;
+  const rolled = await flows.rollbackRun(rep, twice.run.id, { to_event: firstEntry.seq, reason: "Wrong lead" });
+  assert.deepEqual([rolled.step.id, rolled.run.path, rolled.run.answers], ["a", [], {}], "position, path and answers as they were");
+  assert.equal(counts.unmarked, 3, "each run of the action with undo was undone");
+  assert.deepEqual([...new Set(rolled.rollback.kept.map((entry) => entry.block_id))].sort(), ["lead", "todo", "who"], "the rest stay done and are listed");
+  assert.deepEqual([...new Set(rolled.rollback.undone.map((entry) => entry.block_id))], ["mark"]);
+  assert.equal(rolled.run.contact_id, contactId, "records found or made stay on the run");
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "a", answers: { name: "Kim" } });
+  assert.equal(counts.marked, 4, "an undone effect runs again when its step is left again");
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "b", answers: {} });
+  twice = await flows.advanceRun(rep, twice.run.id, { step_id: "c", answers: {} });
+  assert.equal(twice.run.status, "done");
+  await assert.rejects(() => flows.rollbackRun(rep, twice.run.id, { to_event: 1 }), /has ended/, "never past an outcome");
+
+  // A published action that fails keeps the person on the step and what already ran is not run again.
+  registerAction({ id: "flowtest.fail", version: "1", domain: "flows", implementation: "test", description: "test", inputSchema: { type: "object" }, outputSchema: {}, effect: "write", executionKinds: ["api"], idempotency: "required", policy,
+    execute: async () => { throw new Error("The supplier is closed."); } });
+  await flows.saveFlow(owner, { id: "fails", definition: flow2([{ id: "a", blocks: [{ id: "who", kind: "contact", mode: "create", from: { name: "answers.n" } }, { id: "n", kind: "ask", key: "n" }, { id: "boom", kind: "action", via: "action", action: "flowtest.fail", target: "organization" }], next: null }]) });
+  const failing = await flows.startRun(rep, { flow_id: "fails" });
+  await assert.rejects(() => flows.advanceRun(rep, failing.run.id, { step_id: "a", answers: { n: "Lee" } }), /supplier is closed/);
+  const afterFail = await flowStorage.readRun(ORG, failing.run.id);
+  assert.deepEqual([afterFail!.step_id, afterFail!.effects.map((effect) => effect.block_id)], ["a", ["who"]], "the contact it made is recorded");
+  // The same input again: the publication layer will not repeat a write whose outcome is unknown, and says so.
+  await assert.rejects(() => flows.advanceRun(rep, failing.run.id, { step_id: "a", answers: { n: "Lee" } }), /supplier is closed|reconciliation/);
+  assert.equal((await flowStorage.readRun(ORG, failing.run.id))!.contact_id, afterFail!.contact_id, "trying again makes no second contact");
+
+  // check: a published checks read, as the person, each time the step is shown; it warns and never blocks.
+  registerDataProvider({ id: "flowtest", version: "1", apps: [], exports: { checks: { description: "test", schemaVersion: "1", schema: { type: "object" }, access: { scopes: ["project"], permissions: ["view_projects"] },
+    read: async () => ({ value: { steps: [{ id: "a", title: "Materials", status: "warning", summary: "2 lines not delivered", rows: [{ id: "r", label: "Shingles", detail: "10 sq", status: "warning" }], missing: ["delivery"] }] } }) } } });
+  await flows.saveFlow(owner, { id: "checks", definition: flow2([{ id: "a", blocks: [{ id: "ck", kind: "check", read: "flowtest.checks", check: "a" }, { id: "gone", kind: "check", read: "flowtest.checks", check: "z" }], next: null }]) });
+  let checked = await flows.startRun(rep, { flow_id: "checks", source: { project_id: lead.id } });
+  const [ck, gone] = checked.step.blocks as unknown as Array<{ result: { status: string; summary: string; missing: string[] } }>;
+  assert.deepEqual([ck!.result.status, ck!.result.summary, ck!.result.missing], ["warning", "2 lines not delivered", ["delivery"]]);
+  assert.equal(gone!.result.status, "unavailable");
+  checked = await flows.advanceRun(rep, checked.run.id, { step_id: "a", answers: {} });
+  assert.equal(checked.run.status, "done", "a warning check never blocks");
+
+  // Push: open runs move to the published version where their step and answers still exist.
+  await flows.saveFlow(owner, { id: "pushme", definition: flow2([{ id: "a", blocks: [{ id: "q", kind: "ask", key: "q" }], next: "b" }, { id: "b", blocks: [], next: null }]) });
+  const stays = await flows.startRun(rep, { flow_id: "pushme" });
+  let moves = await flows.startRun(rep, { flow_id: "pushme" });
+  moves = await flows.advanceRun(rep, moves.run.id, { step_id: "a", answers: { q: "x" } });
+  const stayer = await flows.advanceRun(rep, stays.run.id, { step_id: "a", answers: { q: "y" } });
+  await flows.saveFlow(owner, { id: "pushme", definition: flow2([{ id: "a", blocks: [{ id: "q", kind: "ask", key: "q" }], next: "b" }, { id: "b", title: "New", blocks: [], next: null }]) });
+  await assert.rejects(() => flows.pushRuns(rep, "pushme", { open: true }), /company settings or communications/, "only people who may edit flows push");
+  const pushed = await flows.pushRuns(owner, "pushme", { run_ids: [moves.run.id] });
+  assert.deepEqual(pushed.moved.map((entry) => entry.run_id), [moves.run.id]);
+  assert.equal((await flowStorage.readRun(ORG, stayer.run.id))!.flow_version, 1, "a run not named stays on its version");
+  assert.equal((await flows.readRunView(rep, moves.run.id)).step.title, "New");
+  await flows.saveFlow(owner, { id: "pushme", definition: flow2([{ id: "a2", blocks: [], next: null }], { start: "a2" }) });
+  const refused = await flows.pushRuns(owner, "pushme", { open: true });
+  assert.deepEqual([refused.moved.length, refused.stayed.length], [0, 2], "a run whose step is gone stays and is listed");
+  assert.ok((await flows.runEvents(owner, moves.run.id)).some((event) => event.type === "push"), "every push is a run event");
 });

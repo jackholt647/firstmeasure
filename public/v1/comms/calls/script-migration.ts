@@ -1,5 +1,5 @@
 import type { JsonObject } from "../../platform/storage.js";
-import type { FlowDefinition } from "../../flows/contracts.js";
+import type { FlowDefinition, FlowDefinitionInput } from "../../flows/contracts.js";
 import * as store from "./storage.js";
 import { text, object, strings } from "./storage.js";
 
@@ -13,7 +13,7 @@ export type LegacyScript = { title: string; sections: Array<{ title?: string; bo
 
 const chunks = (value: string, size: number) => { const out: string[] = []; for (let at = 0; at < value.length; at += size) out.push(value.slice(at, at + size)); return out; };
 
-export function callScriptFlow(script: LegacyScript, legacyId = ""): FlowDefinition {
+export function callScriptFlow(script: LegacyScript, legacyId = ""): FlowDefinitionInput {
   const sections = script.sections.map((section) => ({ title: text(section.title), body: text(section.body) })).filter((section) => section.title || section.body);
   const questions = script.questions.map(text).filter(Boolean);
   const steps: FlowDefinition["steps"] = sections.map((section, index) => ({
@@ -29,7 +29,7 @@ export function callScriptFlow(script: LegacyScript, legacyId = ""): FlowDefinit
     name: text(script.title).slice(0, 120) || "Call script", description: "", icon: "fa-phone-volume", color: "#2563eb", kind: "call", audience: "staff",
     start: steps[0]!.id, steps, outcomes: [], entry: {},
     metadata: { created_from: "customer_call_scripts", ...(legacyId ? { legacy_script_id: legacyId } : {}), ...(script.department_ids?.length ? { department_ids: script.department_ids } : {}) }
-  } as FlowDefinition;
+  } as FlowDefinitionInput;
 }
 
 async function legacyTableExists() {

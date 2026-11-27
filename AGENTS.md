@@ -293,7 +293,9 @@ publication-layer design. Appointment blocks book through the appointments
 domain writer using an appointment type; do not compute slots or write events
 in `public/v1/forms`. Run `npm run test:forms` and `npm run test:forms:browser`
 in `public/v1` for changes to these contracts, and `tests/flows.test.ts` and
-`tests/flow-editor-browser.test.mjs` for changes to flows.
+`tests/flow-editor-browser.test.mjs` for changes to flows. A change to the flow
+player, a block renderer or a style also runs
+`tests/flow-player-golden-browser.test.mjs` (the v1 surfaces, pixel for pixel).
 
 ## Editing documents as sent
 

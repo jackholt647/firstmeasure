@@ -1,0 +1,25 @@
+{
+  "flow_style": [
+    {
+      "id": "modal",
+      "label": "Window",
+      "description": "A window of its own with a close button: the New menu, a flow started from a project or a contact.",
+      "params": { "size": "m", "header": "title" },
+      "offers": { "width": [320, 620], "fill": false, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["modal"] }
+    },
+    {
+      "id": "panel",
+      "label": "Panel",
+      "description": "Inline in the app that hosts it: the CRM worklist, a preview.",
+      "params": { "header": "title" },
+      "offers": { "width": [280, 720], "fill": false, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["panel", "preview", "page"] }
+    },
+    {
+      "id": "call_script",
+      "label": "Call script",
+      "description": "Inside a call: lines to read out marked Say, a larger title.",
+      "params": { "header": "title", "say_label": true },
+      "offers": { "width": [280, 520], "fill": false, "agent": false, "preview": false, "audiences": ["staff"], "surfaces": ["call"] }
+    }
+  ]
+}
