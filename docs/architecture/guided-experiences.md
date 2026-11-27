@@ -34,7 +34,9 @@ step change, the phone's back, `flyToTray`, hot editing) is what the styles must
 | `public/v1/guided-experiences/service.ts` | Eligibility, resolving for a person, events, completion, the scripted conversation, the assistant hook. |
 | `public/v1/guided-experiences/api.ts` | Routes under `/v1/guided-experiences`. |
 | `public/libraries/guided-experiences/guided-experiences.js` | `window.FirstMateGuides`: API client, triggers, the overlay engine, assistant FAQs. |
-| `public/libraries/guided-experiences/guided-setup.js` | `window.FirstMateGuidedSetup`: the `modal` and `agentic` players and step widgets. |
+| `public/libraries/guided-experiences/guided-setup.js` | `window.FirstMateGuidedSetup`: the `modal` and `agentic` players. Since flows phase 2 a player is the run (steps, Back along the way taken, branches, setup-step saves, progress, the assistant, the finish) over the flow player: it decodes the steps (`guided_steps@1`, `decode`) and plays them with `FirstMateFlows.host` ([flows](flows.md), "Setups are flows"). |
+| `public/libraries/flows/styles/setup-sheet.js` | The `setup_sheet` and `setup_agentic` styles: the sheet, its fit, header, footer, vertical transitions, the X that asks first, the phone's bottom sheet and back, the agent's column and handle, `flyToTray`. |
+| `public/libraries/flows/blocks/module.js` | The `module` block: a step's own code, the module loader and `FLOW_MODULES`, and the live swap of a changed module. |
 | `public/v1/pricebook/setups/` | Price book setups by trade and the `pricebook.setup.apply` action, plus `pricebook.prices.list` / `pricebook.prices.update` for price sheets. Roofing is the first. |
 | `public/v1/documents/setup.ts`, `public/libraries/guided-experiences/documents-setup.js` | The document setup (below): `document-setup` data, `documents.setup.apply`, its steps. |
 | `public/libraries/guided-experiences/supplier-columns.js` | `window.FirstMateSupplierColumns`: supplier columns and the supplier price sheet hand-off, mountable anywhere. |
@@ -218,7 +220,7 @@ as a centred card instead of pointing at whatever took its place.
 The highlighted element can still be pressed; everything else is blocked. Above
 the project window (`z-index` 2147483300) and `data-fmr-ignore`.
 
-**Modal / agentic** (`guided-setup.js`): a sheet in front of a blurred dim, with
+**Modal / agentic** (`guided-setup.js`, played in the `setup_sheet` and `setup_agentic` flow styles): a sheet in front of a blurred dim, with
 one close (X) at its top right that asks before skipping the setup. The step
 widget is on the left and each new step rises into place as the last one lifts
 away. The agentic kind puts the platform assistant itself on the right: a
@@ -255,7 +257,7 @@ title actions. `prefers-reduced-motion` turns every animation off. Without the
 assistant (or without a project) the same steps play as a modal.
 
 **Choices.** A step whose answer is one of a few choices draws them with the
-player's shared choice row (GP-46, `choiceCss` in `guided-setup.js`), not a grid
+player's shared choice row (GP-46, `choiceCss` in `libraries/flows/blocks/core.js`, the `choice` block's `tiles`), not a grid
 of its own: the row is `.gxs-choices` with `--gxs-n` (how many), each choice a
 `.gxs-choice` holding `.gxs-choice-icon`, `.gxs-choice-text` (a title and a line)
 and, if it has one, `.gxs-choice-tick`. On a desktop the choices are tall,
@@ -896,13 +898,21 @@ push router until the work is done.
 | Part | Where it lives | How a change gets to the open setup |
 |---|---|---|
 | Steps, their order and prerequisites, options, copy, which module a step runs | config library: `guided_experience`, `setup_step`, `guided_copy` entries | `tools/config-library/cli.mjs put`, then `hot-edit.mjs done`: the setup reads its definition again and redraws the step it is on |
-| A step's screens and their CSS | one ES module per setup under `public/libraries/guided-experiences/` (or `public/libraries/setup-steps/`), listed once in `FLOW_MODULES` in `guided-setup.js`, or named by a step's `module` path | save it with `live-sync.mjs` running: the player imports the new copy and redraws the step in place (`__fmHotHandlers` in `live-assets.js`); a change to only the module's CSS text is swapped without even a redraw |
+| A step's screens and their CSS | one ES module per setup under `public/libraries/guided-experiences/` (or `public/libraries/setup-steps/`), listed once in `FLOW_MODULES` in `libraries/flows/blocks/module.js` (the `module` block), or named by a step's `module` path | save it with `live-sync.mjs` running: the player imports the new copy and redraws the step in place (`__fmHotHandlers` in `live-assets.js`); a change to only the module's CSS text is swapped without even a redraw |
 | What a step saves or reads (published actions and providers in `public/v1/**`) | server code | the platform lane (`submit.mjs`); rarely needed for a visual change |
 
 A setup is one module and its data, never its own widget, loader, `?v=` import line or inline code in
-`guided-setup.js`. Add a setup to `FLOW_MODULES` (or give its step `widget: 'module'` and a `module` path). Every
+`guided-setup.js`. Add a setup to `FLOW_MODULES` (or give its step `widget: 'module'` and a `module` path), and its id
+to `FLOW_MODULE_IDS` in `v1/flows/blocks/module.ts`. A module's pages are steps of their own (flows phase 2): it draws
+no Back or Continue; the sheet's footer is its navigation (`commit()`, `nav()` below). Every
 setup module, whichever page or app it plays on, uses the same contract:
 
+- **A page is a step** (flows phase 2): its Back and Continue are the setup sheet's footer, never a row of its own. A
+  page that must do something before the setup moves on returns `commit()` (it may return a promise; `false` or a
+  throw stays on the step, the page saying why), and `nav()` may name the primary (`{ next: copy }`) or say there is
+  nothing to go back to (`{ back: false }`). A step whose primary is not Continue says so in data too (`next_label`),
+  so the footer is right before the module loads. A module that plays several pages as steps is mounted per step with
+  its widget id (`mountWidget(id, el, ctx)`) and carries what was chosen between them itself and in `ctx.place`.
 - **`ctx.place.keep(() => ({ page, ... }))`**, called once in `mount`: a getter of a JSON-safe snapshot of where the
   setup is. `page` names the page (`'kind:1'`, `'units'`, `'workflow:2'`); anything else is what the setup needs to
   draw that page again (answers being typed, rows added, a flow it opened such as carrier registration). The player

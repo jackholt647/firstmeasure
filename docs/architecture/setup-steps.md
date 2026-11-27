@@ -19,7 +19,8 @@ with the same progress and events.
 | `public/v1/guided-experiences/service.ts` | `resolve()` injects unanswered required steps; events accept them; the chooser reads the company profile. |
 | `public/v1/guided-experiences/publication.ts` | The `setup-steps` provider: `catalog` and `status`. |
 | `public/v1/company-profile/` | The first steps' data: `catalog.ts` (kinds of company and kinds of work), `profile.ts` (read, save), `publication.ts` (`company-profile` provider, `company-profile.save`). |
-| `public/libraries/guided-experiences/guided-setup.js` | The player: the `module` widget, saving a step on Continue, `entryOf`, no step count. |
+| `public/libraries/guided-experiences/guided-setup.js` | The player: saving a step on Continue, `entryOf`, no step count. A setup step decodes into a flow step (`guided_steps@1`): a `module` block that collects its answer and an `action via: action` (`input_from`) that is its save ([flows](flows.md), "Setups are flows"). |
+| `public/libraries/flows/blocks/module.js` | The `module` block: loads a step's module and mounts it with this contract. |
 | `public/libraries/guided-experiences/guided-experiences.js` | `FirstMateGuides.require(stepId)`. |
 | `public/libraries/setup-steps/company-profile.js` | The company steps' own code (a setup-step module), who sells and who does the work included. |
 | `public/v1/appointments/setup.ts` | The appointment steps' data (FM-515): the kinds of appointment, the `appointment-setup` provider, `appointments.kinds.save` and `appointments.setup.apply`. |

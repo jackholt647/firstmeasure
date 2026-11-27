@@ -507,6 +507,68 @@ Each phase's tests and its meaning of "unchanged behaviour" are in the
 
 ---
 
+## What phase 2 built (2026-11-27, setups)
+
+Modal and agentic guided setups play through the flow player in the setup styles; guided experiences keep resolve,
+the chooser, triggers, eligibility, `requires`, answered-once setup steps, variants, events, progress and the
+assistant. Nothing a person sees changes except the lifted pages below.
+
+**Server.**
+- `decode/guided-steps-v1.ts`: `guided_steps@1` (`DECODERS["guided_steps@1"]`). A resolved setup (variant steps in
+  order, options filled, unanswered setup steps injected) as a schema-2 flow in `setup_sheet` or `setup_agentic`: one
+  `module` block per step (`src` for a step's `module`, `legacy_widget` for a FLOW_MODULES id; `options`, `selects`,
+  `required`, `skip_label`, `setup_step`); an injected setup step's block collects its answer under the setup step's
+  id and an `action via: action` with `input_from` is its save; `say` → `agent.say`; `next`/`branches`/`$finish` kept,
+  "next in order" written out, a target the variant left out goes on in order. The completion stays the experience's
+  (`metadata.completion`). Pure; `flowHash` is sha256 of the canonical JSON. `service.ts` `resolve()` adds
+  `flow: { decoder: "guided_steps@1", hash }` to every modal and agentic experience it sends.
+- `blocks/module.ts`: the `module` kind (staff only, `effects: authored`); `src` must be one of the setups' own files
+  (`/libraries/guided-experiences/` or `/libraries/setup-steps/`, `?v=` allowed), `legacy_widget` one of
+  `FLOW_MODULE_IDS` (the browser's FLOW_MODULES, checked equal by `tests/setup-modules-contract.test.mjs`).
+- `blocks/core.ts`: `choice` `display: "buttons" | "tiles"`; options gain `icon` and `description`.
+  `blocks/actions.ts`: `input_from` (the input is that answer).
+- `styles.ts`: frames `setup_sheet` and `setup_agentic`, surface `setup` (default `setup_sheet`); the library entries
+  are in `tests/fixtures/flow-styles-library.json`.
+- `guided-experiences/contracts.ts`: a step may carry `next_label` (the primary when it is not Continue).
+
+**Browser.**
+- `flow-player.js`: `FirstMateFlows.host({ flow, style, surface, frame, draw })`: a run its host keeps. It loads the
+  style and every block family the flow uses (and the style's `blocks`), mounts the style's frame and mounts a step's
+  blocks with `mountStep(step, body, context)`.
+- `styles/setup-sheet.js`: the A1/A2 sheet moved from `guided-setup.js` unchanged (CSS, markup, `--gxs-fit`,
+  `holdPage`, vertical rise and lift with one owner per step change, the X that asks before skipping, the phone's
+  bottom sheet and back through `Portal.navigation.steps()`, the agent's column and handle, `flyToTray`).
+- `blocks/module.js`: the module loader, `ctx.place`, `ctx.mountStep`, `FLOW_MODULES` and the live module swap
+  (`__fmHotHandlers`; players register in `FirstMateFlows.moduleHosts`). A handle may add `commit()` and `nav()`.
+- `blocks/core.js`: `choice` tiles; the shared choice row CSS (`choiceCss`, GP-46) lives here.
+- `guided-setup.js`: decodes (`FirstMateGuidedSetup.decode`, the server decoder's copy) and plays through `host`; it
+  keeps the run (visited, decided branches, `entryOf`, setup-step saves through the step's `action` block, events,
+  place, welcome, the price-book finish, the agent's scripted lines and uploads, `runGuide`, embedded containers). It
+  loads `flow-player.js` beside itself where a page has not (the portal loads it first).
+
+**Lifted pages** (the one visible change: each page's own Back/Continue row is now the sheet's footer, right aligned
+with the Back ghost button and the primary; before, the module drew a split row inside the page):
+
+| Setup | Steps now | Library entry to write |
+|---|---|---|
+| `sales.team.setup` | `salespeople` (`sales-team-people`, primary "Save salespeople"), `salespeople_done` (`sales-team-done`, primary Done) | `tests/fixtures/sales-team-setup-library.json` |
+| `team.setup` | `members` (`team-people`, primary Save), `members_done` (`team-done`) | same file |
+| `equipment.setup` | `equipment` (`equipment-locations`), `equipment_kinds`, `equipment_units` (primary "Set up my equipment", applies), `equipment_done` (no Back) | `tests/fixtures/equipment-setup-library.json` |
+
+The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`) still draw every page themselves, so the
+entries on dev play as before until the new ones are written. Not lifted yet: `appointments-setup`, `comms-setup`,
+`workforce-setup`, `operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
+`documents.setup`'s first-proposal page (FM-614).
+
+**Not yet:** setups do not start a server flow run (`/v1/flows` runs with `subject.experience_id`, and
+`guided_progress.run_id`); the run is the browser's over guided progress, pinned to the decoded definition it
+started with (a live edit's definition reload is the explicit push). `guided_experience` entries do not accept an
+inline schema-2 `flow` yet; they are still `steps`, read through `guided_steps@1`.
+
+**Tests:** `tests/guided-steps-decoder.test.ts` (decoder validity, parity with the browser, purity and hash, the
+module kind's allow list, tiles and the setup styles), `tests/setup-lift-browser.test.mjs` (the lifted salespeople
+and equipment setups through the real player and style), every setup suite in the build plan.
+
 ## What phase 0 built (2026-11-27)
 
 Phase 0 is the foundation every later phase sits on; call scripts, the CRM worklist panel, the New
