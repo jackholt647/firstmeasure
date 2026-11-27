@@ -18,7 +18,7 @@
       "group": "actions",
       "priority": 200,
       "label": {
-        "key": "customer_portal.cpo_preview_button",
+        "key": "customer-portal.slot_preview",
         "fallback": "Preview customer portal"
       },
       "control": "platform.adopted"

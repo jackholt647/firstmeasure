@@ -40,7 +40,7 @@
       "group": "actions",
       "priority": 100,
       "label": {
-        "key": "contacts.contacts_import_tooltip",
+        "key": "contacts.slot_import",
         "fallback": "Import contacts"
       },
       "icon": "fa-file-import",

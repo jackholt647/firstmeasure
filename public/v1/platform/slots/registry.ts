@@ -94,9 +94,9 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
     variant: "tab_header",
     side: "end",
     app: "project.customer_portal",
-    label: { key: "customer_portal.slot_header_end", fallback: "Customer Portal actions" },
+    label: { key: "customer-portal.slot_header_end", fallback: "Customer Portal actions" },
     context: ["project"],
-    context_fields: { "project.id": { type: "string", label: { key: "customer_portal.slot_ctx_project", fallback: "The project" } } },
+    context_fields: { "project.id": { type: "string", label: { key: "customer-portal.slot_ctx_project", fallback: "The project" } } },
     overlay: "organization",
     overflow: "none",
     legacy: { container_class: "cpo-head-tools" }
