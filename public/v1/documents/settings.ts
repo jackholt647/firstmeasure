@@ -1,6 +1,7 @@
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { PlatformError, badRequest } from "../platform/errors.js";
 import { documentType, listDocumentTypes } from "./types/registry.js";
+import { libraryThemeStyles } from "./library-copies.js";
 
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 export function documentDeliveryDefaults(data: JsonObject = {}, legacy: JsonObject = {}) {
@@ -32,7 +33,9 @@ export const DOCUMENT_SETUP_MODULE = "document_setup";
  * style is chosen, for any kind of document (GP-102), and not again. Documents the platform writes by itself (a
  * checklist's printable copy) take it, and the setup opens on it for a kind not set up yet. An organization that set up
  * documents before the setting was written has the style of the first kind it set up. With `kind`, the style chosen for
- * that kind of document in the setup comes first (an invoice set up in its own style). null: none yet.
+ * that kind of document in the setup comes first (an invoice set up in its own style). An organization that has chosen
+ * none has the platform's default style (GP-301): the library's first style in its `order` (Margin, the left rail), so
+ * which one it is stays data. null only when the library has no styles.
  */
 /** The style for new documents in what the document setup kept: its setting, else the first kind's style it set up. */
 export function documentSetupDefaultThemeId(data: JsonObject): string | null {
@@ -42,12 +45,16 @@ export function documentSetupDefaultThemeId(data: JsonObject): string | null {
     .sort((a, b) => String(a.applied_at || "").localeCompare(String(b.applied_at || "")))[0];
   return first ? String(first.theme_id).trim() : null;
 }
+/** The style an organization has before it chooses one (GP-301): the first of the library's styles. */
+export function platformDefaultDocumentThemeId(): string | null {
+  return libraryThemeStyles()[0]?.id || null;
+}
 export async function readDefaultDocumentThemeId(orgId: string, kind?: string): Promise<string | null> {
   try {
     const data = object(object(await readBranchModule(orgId, "default", DOCUMENT_SETUP_MODULE)).data);
-    return String((kind && object(object(data.kinds)[kind]).theme_id) || "").trim() || documentSetupDefaultThemeId(data);
+    return String((kind && object(object(data.kinds)[kind]).theme_id) || "").trim() || documentSetupDefaultThemeId(data) || platformDefaultDocumentThemeId();
   } catch (error) {
-    if (error instanceof PlatformError && error.statusCode === 404) return null;
+    if (error instanceof PlatformError && error.statusCode === 404) return platformDefaultDocumentThemeId();
     throw error;
   }
 }

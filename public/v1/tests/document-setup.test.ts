@@ -507,3 +507,38 @@ test("the styles are the library's themes in their order: a theme put in the lib
     applyLibraryChange({ kind: "document_theme", id: "thm_test_blank", revision: 2, deleted: true });
   }
 });
+
+test("an organization that has chosen no style has the library's first (Margin, the left rail, on dev); a new document from a library template takes it, refitted, until the organization chooses (GP-301)", async () => {
+  await setup();
+  const { applyLibraryChange, libraryEntry } = await import("../config-library/library.js");
+  const settings = await import("../documents/settings.js");
+  const storage = await import("../platform/storage.js");
+  const service = await import("../documents/service.js");
+  const record = await storage.readBranchModule(ORG, "default", settings.DOCUMENT_SETUP_MODULE);
+  await storage.saveBranchModule(ORG, "default", settings.DOCUMENT_SETUP_MODULE, { data: {}, expected_revision: Number(record.revision || 0) }, { replace: true });
+  assert.equal(await settings.readDefaultDocumentThemeId(ORG), "thm_clean", "the snapshot's first style");
+  assert.equal(await settings.readDefaultDocumentThemeId("org_document_setup_never"), "thm_clean", "nothing kept at all");
+  // On dev, Margin's `order` puts it first: the setup opens on it and an organization that has not chosen has it.
+  const margin = libraryEntry("document_theme", "thm_margin")!;
+  applyLibraryChange({ ...margin, data: { ...(margin.data as any), order: 10 }, revision: margin.revision + 1, sha256: "test-gp301-margin" });
+  try {
+    assert.equal(await settings.readDefaultDocumentThemeId(ORG), "thm_margin");
+    assert.equal(await settings.readDefaultDocumentThemeId(ORG, "invoice"), "thm_margin");
+    assert.equal((await value(owner, "document-setup", "previews", { document_kind: "invoice" })).theme_id, "thm_margin", "the setup opens on it");
+    const create = async (input: Record<string, unknown>) => (await service.createDocumentInstance(ORG, "", input, owner)).document as any;
+    const invoice = await create({ document_type: "invoice", template_id: "tpl_invoice_default" });
+    assert.deepEqual(invoice.theme_ref, { theme_id: "thm_margin" }, "the library invoice's own style gives way");
+    assert.ok(invoice.overrides.length > 0, "its page is refitted to the rail");
+    const asked = await create({ document_type: "invoice", template_id: "tpl_invoice_default", theme_ref: { theme_id: "thm_triangles" } });
+    assert.deepEqual(asked.theme_ref, { theme_id: "thm_triangles" }, "a style asked for (a copy's) wins");
+    assert.ok(asked.overrides.length > 0, "and is refitted too");
+    assert.deepEqual((await create({ document_type: "contract", template_id: "tpl_setup_insurance_agreement" })).theme_ref, { theme_id: "thm_clean" }, "the organization's own template (the setup's, in Clean) keeps its style");
+    // Once the organization chooses, its choice is the style.
+    await invoke(owner, "documents.setup.apply", { document_kind: "invoice", theme_id: "thm_triangles" }, "gp301-invoice");
+    assert.equal(await settings.readDefaultDocumentThemeId(ORG), "thm_triangles");
+    const chosen = await create({ document_type: "invoice", template_id: "tpl_invoice_default" });
+    assert.deepEqual(chosen.theme_ref, { theme_id: "thm_triangles" });
+  } finally {
+    applyLibraryChange({ ...margin, revision: margin.revision + 2 });
+  }
+});
