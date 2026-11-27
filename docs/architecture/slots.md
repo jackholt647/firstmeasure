@@ -25,14 +25,14 @@ Sibling designs: [flows](flows.md)
 | Published data `slots.slot` (what a person sees on a device, given the slot's declared context fields; sources listed as unresolved) and `slots.overlay`, action `slots.saveOverlay` (`manage_company_settings`, idempotent, the same writer as the route) | `slots/publication.ts`, registered in `publication/bootstrap.ts`; Settings' entry in `publication/coverage.ts`; bundles in `permission-bundles.ts` |
 | Language keys for every key a slot names | `npx tsx scripts/slot-language-keys.ts --write` adds the missing ones to `platform/localization/catalog-source.json`, then `npm run localization:build` |
 | Before/after pixel diff | `tools/slots/compare-screenshots.mjs` |
-| Tests | `tests/slots-contracts.test.ts`, `slots-resolve.test.ts`, `slots-defaults.test.ts`, `slots-api.test.ts` (routes and the publication), `slots-browser.test.mjs`, `slots-migrations-browser.test.mjs` (in `public/v1`) |
+| Tests | `tests/slots-contracts.test.ts`, `slots-resolve.test.ts`, `slots-defaults.test.ts`, `slots-api.test.ts` (routes and the publication), `slots-browser.test.mjs`, `slots-migration-<app>-browser.test.mjs` (one per slot, helpers in `tests/helpers/slots-migration.mjs`) (in `public/v1`) |
 
 Flow actions call `FirstMateFlows.open(flow_id, { source })`. Converging each migrated slot's legacy classes into its
 style's look is a later, visible change per slot.
 
 ### Migrated slots
 
-Each proven in `tests/slots-migrations-browser.test.mjs` at 1440, a 760 px panel and 375, in each state its
+Each proven in `tests/slots-migration-<app>-browser.test.mjs` (one file per slot; helpers in `tests/helpers/slots-migration.mjs`) at 1440, a 760 px panel and 375, in each state its
 conditions produce: the same markup and 0 px of difference (`SLOTS_SCREENSHOTS=1` writes
 `output/slots/<slot id>/before-*.png`, `after-*.png`, `diff-*.png`). Defaults are `tests/fixtures/slots/<slot id>.json`,
 written to the config library with the CLI.
@@ -66,7 +66,7 @@ and adopts the row it drew, so the markup is the template's by construction:
    Parts that are not buttons (separators, file inputs, groups of toggles, links, a select) are `control` items naming
    `platform.adopted` and stay the app's.
 3. The app's own binders skip `app-slot` descendants (`'[data-x]:not(app-slot *)'`): the slot owns the click.
-4. A test block in `slots-migrations-browser.test.mjs` (`provePixels`, `proveBehaviour`) copies the real template
+4. A test block in `slots-migration-<app>-browser.test.mjs` (one per slot, helpers in `tests/helpers/slots-migration.mjs`) (`provePixels`, `proveBehaviour`) copies the real template
    functions from the app file and compares both ways.
 
 Additions the first migration needed, all part of the contracts now:
@@ -676,7 +676,7 @@ For one app (or one slot), in its own session and checkout:
 6. **Mount.** Replace the hand-built markup with `AppSlots.mount` / `AppSlots.header`,
    passing the context; delete the app's click delegation for those buttons.
 7. **Test.** The app's browser test still passes unchanged (selectors kept); add the
-   app's slot to `tests/slots-migrations-browser.test.mjs` (the slot resolves to the
+   app's slot to `tests/slots-migration-<app>-browser.test.mjs` (one file per slot; helpers in `tests/helpers/slots-migration.mjs`) (the slot resolves to the
    expected ids in each state; an added overlay item appears before Settings; a hidden
    item disappears).
 8. **After screenshots** at the same widths and states, compared with before
@@ -724,7 +724,7 @@ Added to `AGENTS.md` in the same commit as this document (see there).
 - `tests/slots-browser.test.mjs`: mount, dispatch, handler state, redraw keeps focus,
   fitting (labels, icons, More), menus by keyboard, realtime update without reload,
   declared vs registered handlers.
-- `tests/slots-migrations-browser.test.mjs`: one block per migrated slot.
+- `tests/slots-migration-<app>-browser.test.mjs` (one file per slot; helpers in `tests/helpers/slots-migration.mjs`): one block per migrated slot.
 - Add the routes to `tests/access-gates.snapshot.json` and `tests/route-access.test.ts`.
 
 ### First three migrations, and why
