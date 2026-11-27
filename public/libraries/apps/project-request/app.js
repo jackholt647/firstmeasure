@@ -4983,11 +4983,12 @@ window.PlatformCommerce.onReady(async function(){
   function detailsTrayStartsOpen(){
     return !detailsTraySheet() || !projectOpenId() || detailsTrayWorkflow();
   }
-  // The form is the work during a report order, and for a new project until something that takes the tray's place
-  // runs: a window started with New project keeps its creation mode after the project is saved, so counting it here
-  // kept the tray open on Operations for every project made in the window (GP-293).
+  // The form is the work during a report order or for a new project, but never over something that takes the tray's
+  // place (a tab such as Operations, a flow such as a new document): the person went there. The window's modes are
+  // sticky (New project's stays after the project saves, an order's stays after it is placed), and each one counted
+  // here kept the tray open on Operations for the rest of that window (GP-293).
   function detailsTrayWorkflow(){
-    if(overviewWorkflowMode==='project' && (detailsTrayTab.owner || detailsTrayFlows.size))return false;
+    if(detailsTrayTab.owner || detailsTrayFlows.size)return false;
     return !!overviewWorkflowMode || (requestedWorkflow==='report' && !hasReportOrdered());
   }
   function ensureDetailsTray(){
@@ -5138,15 +5139,16 @@ window.PlatformCommerce.onReady(async function(){
   // (asking again then leaves the tray alone) and is what stays after; anything else opening it ends the giving back
   // too. holdDetailsTray(owner,{close:false}) only says the flow runs, for one that closes the tray later (a tab that
   // waits for a guide to end). Owners are names ('tab:materials', 'documents.new'); asking again for a running owner is the
-  // same run. A desktop only: on a phone the tray is a sheet that is not open over a flow anyway; and never while the form
-  // is the work (detailsTrayWorkflow). Not a choice (`detailsTrayUserChoice` is untouched), nothing is kept in the
-  // browser, and another project drops every run. Tab apps reach it as their host's holdDetailsTray.
+  // same run. A desktop only: on a phone the tray is a sheet that is not open over a flow anyway. No window mode (a new
+  // project, an order) holds it back: a running flow outranks the form (detailsTrayWorkflow, GP-293). Not a choice
+  // (`detailsTrayUserChoice` is untouched), nothing is kept in the browser, and another project drops every run. Tab
+  // apps reach it as their host's holdDetailsTray.
   const detailsTrayFlows=new Map();let detailsTrayFlowsClosed=false;
   function holdDetailsTray(owner,options={}){
     const key=String(owner || 'flow');
     let flow=detailsTrayFlows.get(key);
     if(!flow){flow={held:false};detailsTrayFlows.set(key,flow);}
-    if(options.close!==false && !flow.held && detailsTrayOpen && !detailsTraySheet() && !detailsTrayWorkflow()){
+    if(options.close!==false && !flow.held && detailsTrayOpen && !detailsTraySheet()){
       setDetailsTrayOpen(false);
       detailsTrayFlowsClosed=true;
     }
@@ -5161,7 +5163,7 @@ window.PlatformCommerce.onReady(async function(){
   // A tab that takes the tray's place (GP-195): its app declares `presentation.projectModal.detailsTray: 'aside'` in
   // the apps manifest (an organization's entitlement may set it too), and each visit to it is one run of a flow,
   // `tab:<tab id>`: the tray steps aside when the tab shows and opens again on leaving if the tab closed it, with
-  // every rule of holdDetailsTray (a person's toggle holds, phones keep the sheet, never over the form's work).
+  // every rule of holdDetailsTray (a person's toggle holds, phones keep the sheet, no window mode holds it back).
   // Operations (FM-611) is one: it shows the project's measurements itself. The declaration is the only gate: an app
   // only offered (its welcome), a new project and an organization that never finished a setup take the tray all the
   // same (GP-163, GP-195, GP-293). A guided experience on screen when the tab opens (a tour of the tray, a setup) keeps
