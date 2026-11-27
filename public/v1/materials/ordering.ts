@@ -12,6 +12,7 @@ import { sendProjectEmail, sendProjectSms } from "../comms/service.js";
 import { createProjectChecklist, patchProjectChecklistItem, readProjectChecklistDetail } from "../workforce/crew_storage.js";
 import { createPublicLink, publicLinkUrl, resolvePublicLink } from "../public-links/service.js";
 import { feedbackBranding } from "../feedback/service.js";
+import { isCapabilityEnabled } from "../platform/capabilities.js";
 
 /** A parameter default of a library document template: the purchase order's terms, the shopping list's notes. */
 function templateDefault(templateId: string, param: string) {
@@ -95,11 +96,21 @@ export async function allocatePurchaseOrderNumber(orgId: string) {
   throw conflict("purchase_order_number_contention", "A purchase order number could not be allocated. Try again.");
 }
 
-function purchaseOrderParams(input: PurchaseOrderInput, poNumber: string): JsonObject {
-  const lines = input.lines.map((line) => ({ ...line, unit_price_cents: line.unit_price_cents ?? null, total_cents: line.total_cents ?? (line.unit_price_cents == null ? null : Math.round(line.unit_price_cents * line.quantity)) }));
+/**
+ * What the purchase order document says. Where the organization has prices off (`materials.prices`, GP-302) it carries
+ * no price, amount, delivery fee or total, whatever the order window sent, and `prices_shown: false` drops the
+ * template's price columns and totals.
+ */
+export function purchaseOrderParams(input: PurchaseOrderInput, poNumber: string, prices = true): JsonObject {
+  const lines = input.lines.map((line) => prices
+    ? { ...line, unit_price_cents: line.unit_price_cents ?? null, total_cents: line.total_cents ?? (line.unit_price_cents == null ? null : Math.round(line.unit_price_cents * line.quantity)) }
+    : { ...line, unit_price_cents: null, total_cents: null });
   const pricesComplete = lines.every((line) => line.total_cents != null);
   const subtotal = lines.reduce((sum, line) => sum + (line.total_cents ?? 0), 0);
   const delivery = Math.max(0, input.delivery_cents ?? 0);
+  const totals = prices
+    ? { subtotal_cents: subtotal, delivery_cents: delivery, total_cents: subtotal + delivery, prices_complete: pricesComplete, prices_shown: true }
+    : { subtotal_cents: null, delivery_cents: null, total_cents: null, prices_complete: true, prices_shown: false };
   return {
     po_number: poNumber,
     order_date: input.order_date || new Date().toISOString().slice(0, 10),
@@ -108,7 +119,7 @@ function purchaseOrderParams(input: PurchaseOrderInput, poNumber: string): JsonO
     intro: input.intro, notes: input.notes,
     terms: input.terms ?? PURCHASE_ORDER_DEFAULT_TERMS(),
     lines,
-    subtotal_cents: subtotal, delivery_cents: delivery, total_cents: subtotal + delivery, prices_complete: pricesComplete,
+    ...totals,
     list_ids: input.list_ids
   };
 }
@@ -119,7 +130,8 @@ async function writePurchaseOrder(orgId: string, projectId: string, input: Purch
   const existing = await readDocumentInstance(orgId, id).catch(() => null);
   if (existing && text(existing.project_id) !== projectId) throw forbidden("purchase_order_project", "This purchase order belongs to another project.");
   const poNumber = input.po_number || text(asObject(existing?.params).po_number) || await allocatePurchaseOrderNumber(orgId);
-  const params = purchaseOrderParams(input, poNumber);
+  const prices = await isCapabilityEnabled(orgId, "materials.prices").catch(() => false);
+  const params = purchaseOrderParams(input, poNumber, prices);
   const title = `Purchase Order ${poNumber}${input.supplier.name ? ` - ${input.supplier.name}` : ""}`;
   const metadata = { source_system: "materials", purchase_order_key: input.key, material_list_ids: input.list_ids };
   const document = existing
