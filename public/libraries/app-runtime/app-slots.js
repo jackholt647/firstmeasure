@@ -221,7 +221,7 @@
       instances.add(this);
       this.render();
     }
-    fullContext(){ return merge(commonContext(this.declaration), this.context); }
+    fullContext(){ return merge({ ...commonContext(this.declaration), slot: { id: this.declaration.id } }, this.context); }
     target(){ return `slot:${this.declaration.id}`; }
     editing(){ return !!root.FirstMateEditables?.active; }
     resolve(draft){
@@ -268,6 +268,7 @@
         const definition = controls.get(item.control);
         if (existing) { definition.update?.(existing, context, item); return existing; }
         const element = definition.render(context, item);
+        if (!element) return null;
         element.dataset.slotItem = item.id; element.dataset.fmSlotItem = item.id;
         this.nodes.set(item.id, element);
         return element;
@@ -828,6 +829,58 @@
     if (has(slotId)) go(); else { element.__slotWaiting = true; ready.then(go); }
   }
 
+  // ---- adopting a row an app's template drew (migrations that keep today's markup exactly) -------------------------
+  /* Many apps redraw a whole panel from one template string and bind its buttons afterwards. `adopt` mounts the slot
+     over the row the template just drew: each child element is the markup of one built-in item, named by
+     `part(element)` (an item id of the slot's defaults). A built-in item's handler spreads `AppSlots.legacy(slot, id)`
+     into its definition, so the slot draws exactly that markup (classes, data attributes, states the app computed this
+     render) and hides the item when the template drew nothing for it; an organization's label or icon replaces
+     today's. Parts that are not buttons (a separator, a hidden file input, a group of toggles) are items of kind
+     `control` naming `platform.adopted`, which draws the part as it was. Call it before the app binds the row, and make
+     the app's own binders skip `app-slot` descendants: the slot owns the click and calls the handler. */
+  const adoptedParts = new Map();
+  function adopt(row, slotId, { part, context = {} } = {}){
+    if (!row?.parentNode || !has(slotId) || typeof part !== 'function') return null;
+    const parts = new Map();
+    for (const element of [...row.children]) {
+      const id = String(part(element) || '');
+      if (!id) { devWarn(`${slotId}: a part of the row has no item id`, element.outerHTML.slice(0, 120)); continue; }
+      parts.set(id, element.cloneNode(true));
+    }
+    adoptedParts.set(slotId, parts);
+    const host = doc.createElement('app-slot');
+    row.replaceWith(host);
+    return mount(host, slotId, { context });
+  }
+  function adoptedPart(slotId, itemId){ return adoptedParts.get(slotId)?.get(itemId)?.cloneNode(true) || null; }
+  /** Handler hooks that draw a built-in item as its adopted markup. */
+  function legacy(slotId, itemId){
+    const idOf = (item) => itemId || item.id;
+    return {
+      state: (ctx, item) => (adoptedPart(slotId, idOf(item)) ? {} : { hidden: true }),
+      attributes: (ctx, item) => {
+        const element = adoptedPart(slotId, idOf(item));
+        if (!element) return {};
+        const attributes = { class: element.getAttribute('class') || false };
+        for (const attribute of element.attributes) attributes[attribute.name] = attribute.value === '' ? true : attribute.value;
+        if (item.changed?.includes('label')) attributes['aria-label'] = text(item.label);
+        return attributes;
+      },
+      content: (ctx, item) => {
+        const element = adoptedPart(slotId, idOf(item));
+        if (!element) return '';
+        if (item.changed?.includes('label')) { const label = [...element.querySelectorAll('span')].filter((span) => !span.children.length).pop(); if (label) label.textContent = text(item.label); }
+        if (item.changed?.includes('icon') && item.icon) { const icon = element.querySelector('i'); if (icon) icon.className = icon.className.replace(/\bfa-(?!spin\b|fw\b)[a-z0-9-]+/, item.icon); }
+        return element.innerHTML;
+      }
+    };
+  }
+  /** Which slot an adopted control belongs to: the instance passes its declaration in the context it renders with. */
+  controls.set('platform.adopted', {
+    render: (ctx, item) => adoptedPart(ctx.slot?.id, item.id),
+    update(){}
+  });
+
   // ---- mounting -------------------------------------------------------------------------------------------------
   if (root.customElements && !customElements.get('app-slot')) customElements.define('app-slot', class extends HTMLElement {
     connectedCallback(){ autoMount(this); }
@@ -978,7 +1031,7 @@
 
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
-  root.AppSlots = { handler, control, source, invalidate, restyle, mount, header, items, has, load, receive, ready, text, registered,
+  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, receive, ready, text, registered,
     chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();

@@ -1016,6 +1016,7 @@
       return;
     }
     shell.innerHTML = `${toolbarHtml()}${metricsHtml()}${ledgerHtml()}`;
+    mountMoneySlot(shell);
     bindShell(root);
     renderLedgerBody();
     if (focused) {
@@ -1138,23 +1139,59 @@
     syncInvoiceButtons();
   }
 
+  function takePayment(event){
+    if (!canManageMoney() || moneyMutationBusy()) return;
+    if (event?.target?.closest?.('[data-money-payments-setup]') && canSetUpPayments()) { startPaymentSetup(); return; }
+    openModal({ type:'take_payment' });
+  }
+  function openModalFromButton(button){
+    const type = cleanText(button.dataset.moneyOpenModal);
+    if (type === 'autopay') { state.autopayError = ''; }
+    openModal({ type });
+  }
+  function chooseReceipts(shell){
+    if (canManageMoney() && !moneyMutationBusy() && !state.receiptUploadInFlight) shell?.querySelector('[data-money-receipt-input]')?.click();
+  }
+
+  // ---- The Money header as a slot (docs/architecture/slots.md; point P37 of the shell inventory) ---------------------
+  // `project.money.header.end` draws the header's tools from its defaults plus the organization's overlay. The
+  // template still draws the row (toolbarHtml), and the slot adopts it part by part, so the markup, the container
+  // query (labels collapse at 1100 px, the phone "+" menu at 640 px), tests and tours are unchanged. Who sees Take a
+  // payment, Upload, Invoice and Settings is unchanged too: canManageMoney() still decides in the template (a
+  // permission; listed as an exception in slots.md). The click is the slot's.
+  const MONEY_SLOT = 'project.money.header.end';
+  const MONEY_PARTS = [['[data-money-take-payment]', 'take_payment'], ['[data-money-upload-receipt]', 'upload_receipts'], ['[data-money-receipt-input]', 'receipt_input'],
+    ['[data-money-open-modal="invoice"]', 'invoice'], ['.mn-tool-sep', 'separator'], ['[data-money-open-modal="reports"]', 'reports'],
+    ['[data-money-open-modal="add_menu"]', 'add_menu'], ['[data-money-open-modal="settings"]', 'settings']];
+  function registerMoneySlot(){
+    const slots = window.AppSlots;
+    if (!slots || registerMoneySlot.done) return;
+    registerMoneySlot.done = true;
+    const legacy = (id) => slots.legacy(MONEY_SLOT, id);
+    const button = (event) => event?.target?.closest?.('button');
+    slots.handler('money.take_payment', { ...legacy('take_payment'), run: (ctx, item, event) => takePayment(event) });
+    slots.handler('money.upload_receipts', { ...legacy('upload_receipts'), run: () => chooseReceipts(rootNode()?.querySelector('[data-money-shell]')) });
+    slots.handler('money.invoice', { ...legacy('invoice'), run: (ctx, item, event) => openModalFromButton(button(event)) });
+    slots.handler('money.reports', { ...legacy('reports'), run: (ctx, item, event) => openModalFromButton(button(event)) });
+    slots.handler('money.add_menu', { ...legacy('add_menu'), run: (ctx, item, event) => openModalFromButton(button(event)) });
+    slots.handler('money.settings', { ...legacy('settings'), run: (ctx, item, event) => openModalFromButton(button(event)) });
+  }
+  function mountMoneySlot(shell){
+    const slots = window.AppSlots;
+    const row = shell?.querySelector?.('.mn-toolbar > .mn-tools');
+    if (!row || !slots?.has?.(MONEY_SLOT)) return;
+    registerMoneySlot();
+    slots.adopt(row, MONEY_SLOT, { part: (element) => MONEY_PARTS.find(([selector]) => element.matches(selector))?.[1] || '', context: { project: { id: cleanText(projectId()) } } });
+  }
+
   function bindShell(root){
     const shell = root.querySelector('[data-money-shell]');
-    shell.querySelector('[data-money-take-payment]')?.addEventListener('click', (event) => {
-      if (!canManageMoney() || moneyMutationBusy()) return;
-      if (event.target.closest?.('[data-money-payments-setup]') && canSetUpPayments()) { startPaymentSetup(); return; }
-      openModal({ type:'take_payment' });
+    // The header's buttons in the slot are the slot's (moneySlotHandlers); these bind the fallback and the rest.
+    shell.querySelector('[data-money-take-payment]:not(app-slot *)')?.addEventListener('click', (event) => takePayment(event));
+    shell.querySelectorAll('[data-money-open-modal]:not(app-slot *)').forEach((button) => {
+      button.addEventListener('click', () => openModalFromButton(button));
     });
-    shell.querySelectorAll('[data-money-open-modal]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const type = cleanText(button.dataset.moneyOpenModal);
-        if (type === 'autopay') { state.autopayError = ''; }
-        openModal({ type });
-      });
-    });
-    shell.querySelector('[data-money-upload-receipt]')?.addEventListener('click', () => {
-      if (canManageMoney() && !moneyMutationBusy() && !state.receiptUploadInFlight) shell.querySelector('[data-money-receipt-input]')?.click();
-    });
+    shell.querySelector('[data-money-upload-receipt]:not(app-slot *)')?.addEventListener('click', () => chooseReceipts(shell));
     shell.querySelector('[data-money-receipt-input]')?.addEventListener('change', (event) => {
       const files = Array.from(event.target.files || []);
       event.target.value = '';

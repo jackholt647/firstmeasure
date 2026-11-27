@@ -24,6 +24,16 @@ const publicDir = path.join(repo, 'public');
 const read = (relative) => readFile(path.join(publicDir, relative), 'utf8');
 const MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 const keep = process.env.SLOTS_SCREENSHOTS === '1';
+/** The ids a page registered that the bundle declares, and the ids it declares (the library's own are left out). */
+const LIBRARY_BUNDLE = 'libraries/app-runtime/app-slots.js';
+const declaredBy = (bundle) => [...SLOT_HANDLERS, ...SLOT_CONTROLS, ...SLOT_SOURCES].filter((entry) => entry.bundle === bundle).map((entry) => entry.id).sort();
+const registeredBy = (registered, bundle) => {
+  const library = new Set(declaredBy(LIBRARY_BUNDLE));
+  const declared = new Set(declaredBy(bundle));
+  const ids = [...registered.handlers, ...registered.controls, ...registered.sources].filter((id) => !library.has(id));
+  assert.deepEqual(ids.filter((id) => !declared.has(id)), [], `${bundle}: every id it registers is declared`);
+  return ids.sort();
+};
 /** A promise made once, on first use. */
 const once = (fn) => { let promise = null; return () => (promise ||= fn()); };
 
@@ -316,10 +326,11 @@ const canonical = (page, selector, replaced = 'div') => page.evaluate(({ selecto
   const own = /^(data-slot|data-fm-slot|data-slot-item|data-slot-origin|data-slot-option|data-fm-slot-item|data-fm-editable|role|aria-label|data-slot-wrap|data-slot-mount|data-slot-context|data-fit|data-slot-tip)$/;
   const ownClass = (name) => name.startsWith('fm-slot');
   const walk = (node) => {
-    if (node.nodeType === 3) return node.textContent.replace(/\s+/g, ' ');
+    // Whitespace between elements is not drawn in these flex rows; the template has it, the slot does not.
+    if (node.nodeType === 3) return /^\s*$/.test(node.textContent) && node.parentElement && getComputedStyle(node.parentElement).display.includes('flex') ? '' : node.textContent.replace(/\s+/g, ' ');
     if (node.nodeType !== 1) return '';
     const slot = node.tagName === 'APP-SLOT';
-    const attributes = [...node.attributes].filter((a) => !(slot && own.test(a.name)) && !/^data-(slot|fm-slot)/.test(a.name) && !(a.name === 'class' && !a.value))
+    const attributes = [...node.attributes].filter((a) => !(slot && own.test(a.name)) && !/^data-(slot|fm-slot|emphasis$)/.test(a.name) && !(a.name === 'class' && !a.value))
       .map((a) => a.name === 'class' ? `class="${a.value.split(/\s+/).filter((c) => c && !ownClass(c)).sort().join(' ')}"` : `${a.name}="${a.value}"`)
       .filter((a) => a !== 'class=""').sort();
     return `<${slot ? replaced : node.tagName.toLowerCase()}${attributes.length ? ' ' + attributes.join(' ') : ''}>${[...node.childNodes].map(walk).join('')}</>`;
@@ -438,7 +449,116 @@ test('Operations header (P25): items in each state, Closeout by its condition, o
     assert.deepEqual(await page.evaluate(() => window.calls), ['new_category', 'work_order:generate', 'schedule_job', 'closeout', 'settings'], 'each click runs once, through the slot');
     const registered = await page.evaluate(() => window.AppSlots.registered());
     const bundle = 'libraries/apps/materials/project.js';
-    assert.deepEqual([...registered.handlers, ...registered.controls, ...registered.sources].sort(), [...SLOT_HANDLERS, ...SLOT_CONTROLS, ...SLOT_SOURCES].filter((entry) => entry.bundle === bundle).map((entry) => entry.id).sort());
+    assert.deepEqual(registeredBy(registered, bundle), declaredBy(bundle));
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+// ---- Apps that draw a row from a template and adopt it into a slot (AppSlots.adopt) --------------------------------
+// Each block names: the app file, the functions it needs from it (copied, real), the part of the file that is its slot
+// code (from one marker to another), a page setup with fixture state (a function source run in the page with
+// `{ spec, phone, panel }`), a draw (a function source returning nothing: it puts the app's markup in #root), the
+// function that adopts the row, and the element compared.
+function appCode(source, functions, [from, to]){
+  const fn = (name) => {
+    const start = source.search(new RegExp(`\\n  (?:async )?function ${name}\\(`));
+    assert.ok(start >= 0, name);
+    return source.slice(start, source.indexOf('\n  }', start + 1) + 4);
+  };
+  const start = source.indexOf(from), end = source.indexOf(to, start);
+  assert.ok(start > 0 && end > start, `the slot section ${from}`);
+  return [...functions.map(fn), source.slice(start, end)].join('\n');
+}
+async function mountTemplateApp({ app, slots, width, state, overlays = {} }){
+  const files = await app.files();
+  const { context, page, errors, size } = await fixtureContext(width, '<div id="root"></div>', `html,body{margin:0;background:#f7f8fb;font-family:Inter,system-ui,sans-serif}${app.pageCss || ''}`);
+  await page.evaluate(({ code, setup, draw, exports, spec, phone, panel }) => {
+    window.__APP = { userOrgId: 'org_test', userId: 'user_test' };
+    window.calls = [];
+    (0, eval)(`(${setup})`)({ spec, phone, panel });
+    (0, eval)(`${code}\nObject.assign(window,{${exports.join(',')}});`);
+    (0, eval)(`(${draw})`)({ spec, phone, panel });
+  }, { code: files.code, setup: app.setup.toString(), draw: app.draw.toString(), exports: app.exports, spec: app.states[state], phone: !!size.mobile, panel: size.panelWidth || 0 });
+  if (slots) {
+    for (const content of libraries) await page.addScriptTag({ content });
+    await page.evaluate((answer) => window.AppSlots.receive(answer), { declarations: declarationsForClient(), defaults: { [app.slot]: files.defaults.items }, library: {}, overlays, version: 'test' });
+    await page.evaluate((name) => window[name](document.getElementById('root')), app.adopt);
+  }
+  await settle(page);
+  return { context, page, errors };
+}
+const appFiles = (file, functions, section, slotId) => once(async () => ({
+  code: appCode(await read(file), functions, section),
+  defaults: JSON.parse(await readFile(new URL(`./fixtures/slots/${slotId}.json`, import.meta.url), 'utf8'))
+}));
+/** The recipe's proof for one adopted slot: every width and state is the same markup and pixels. */
+async function provePixels(app){
+  const folder = await outFolder(app.slot);
+  const report = [];
+  for (const state of Object.keys(app.states)) {
+    for (const width of Object.keys(WIDTHS)) {
+      const before = await mountTemplateApp({ app, slots: false, width, state });
+      const after = await mountTemplateApp({ app, slots: true, width, state });
+      try {
+        assert.deepEqual([...before.errors, ...after.errors], [], `${state}/${width}`);
+        assert.equal(await after.page.evaluate((id) => !!document.querySelector(`app-slot[data-slot="${id}"]`), app.slot), true, `${state}/${width}: mounted`);
+        assert.equal(await canonical(after.page, app.compare, app.replaced), await canonical(before.page, app.compare, app.replaced), `${state}/${width}: same markup`);
+        report.push(await compareShots({ before: before.page, after: after.page, selector: app.compare, folder, name: `${state}-${width}.png` }));
+      } finally { await before.context.close(); await after.context.close(); }
+    }
+  }
+  if (keep) console.log(report.join('\n'));
+}
+const slotIds = (page, slotId) => page.evaluate((id) => [...document.querySelector(`app-slot[data-slot="${id}"]`).children].filter((el) => !el.hidden).map((el) => el.dataset.fmSlotItem), slotId);
+
+// ---- The project window's Money header: project.money.header.end (P37) -------------------------------------------
+const MONEY = {
+  slot: 'project.money.header.end',
+  files: appFiles('libraries/apps/money/project.js', ['cleanText', 'escapeHtml', 'titleText', 'term', 'busyAttr', 'paymentsSetupPending', 'setUpPaymentsText', 'paymentsSetupPillHtml', 'paymentsSetupAlertHtml', 'toolbarHtml', 'css'],
+    ['  function takePayment(event){', '  function bindShell(root){'], 'project.money.header.end'),
+  exports: ['toolbarHtml', 'css', 'mountMoneySlot'],
+  adopt: 'mountMoneySlot',
+  compare: '.mn-toolbar',
+  replaced: 'div',
+  states: {
+    manager: { manage: true },
+    manager_payments_setup: { manage: true, setup: true },
+    viewer: { manage: false }
+  },
+  setup: ({ spec }) => {
+    window.rootWindow = window;
+    window.state = { paymentIntakeConfig: spec.setup ? { key: 'org:p1', config: { ready: false, not_ready_reason: 'no_merchant_account' } } : null, receiptUploadInFlight: false };
+    Object.assign(window, { canManageMoney: () => spec.manage, moneyMutationBusy: () => false, orgId: () => 'org', projectId: () => 'p1', canSetUpPayments: () => true,
+      openModal: ({ type }) => window.calls.push(`modal:${type}`), startPaymentSetup: () => window.calls.push('setup'), rootNode: () => document.getElementById('root') });
+  },
+  draw: ({ panel }) => {
+    const style = document.createElement('style'); style.textContent = window.css(); document.head.appendChild(style);
+    const root = document.getElementById('root');
+    root.innerHTML = `<div class="mn-app" data-money-root${panel ? ` style="width:${panel}px"` : ''}><div class="mn-shell" data-money-shell>${window.toolbarHtml()}</div></div>`;
+  }
+};
+
+test('Money header (P37): the slot draws the same markup and pixels as the template, at every width and state', async () => {
+  await provePixels(MONEY);
+});
+
+test('Money header (P37): who sees what is unchanged; an overlay adds before the gear and relabels; clicks reach the app', async () => {
+  // The receipt file input is there and hidden, as before.
+  const expected = { manager: ['take_payment', 'upload_receipts', 'invoice', 'separator', 'reports', 'add_menu', 'settings'], viewer: ['reports', 'add_menu'] };
+  for (const [state, items] of Object.entries(expected)) {
+    const { context, page, errors } = await mountTemplateApp({ app: MONEY, slots: true, width: 'desktop', state });
+    try { assert.deepEqual(await slotIds(page, MONEY.slot), items, state); assert.deepEqual(errors, []); } finally { await context.close(); }
+  }
+  const overlays = { [MONEY.slot]: { added: [{ id: 'org:statement', kind: 'button', label: 'Statement', icon: 'fa-file-lines', action: { type: 'route', route: { url: 'https://example.com/statement' } } }],
+    changes: { invoice: { label: 'Bill customer' }, reports: { hidden: true } } } };
+  const { context, page, errors } = await mountTemplateApp({ app: MONEY, slots: true, width: 'desktop', state: 'manager', overlays });
+  try {
+    assert.deepEqual(await slotIds(page, MONEY.slot), ['take_payment', 'upload_receipts', 'invoice', 'separator', 'add_menu', 'org:statement', 'settings']);
+    assert.equal(await page.locator('app-slot [data-money-receipt-input][hidden]').count(), 1);
+    assert.equal(await page.locator('[data-money-open-modal="invoice"] span').innerText(), 'Bill customer');
+    for (const selector of ['[data-money-take-payment]', '[data-money-open-modal="invoice"]', '[data-money-open-modal="settings"]']) await page.click(selector);
+    assert.deepEqual(await page.evaluate(() => window.calls), ['modal:take_payment', 'modal:invoice', 'modal:settings'], 'each click runs once, through the slot');
+    assert.deepEqual(registeredBy(await page.evaluate(() => window.AppSlots.registered()), 'libraries/apps/money/project.js'), declaredBy('libraries/apps/money/project.js'));
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });

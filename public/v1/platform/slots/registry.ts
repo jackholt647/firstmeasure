@@ -56,6 +56,22 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
     overlay: "organization",
     overflow: "none",
     legacy: { container_class: "mt-workspace-actions" }
+  },
+  {
+    // The project window's Money header tools (P37): Take a payment, Upload receipts (with its hidden file input),
+    // Generate invoice, a separator, Reports, the phone "+" menu and the gear. The template's container queries keep
+    // giving way as before (labels at 1100 px, the "+" menu at 640 px), so `overflow: "none"`.
+    id: "project.money.header.end",
+    style: "app_header",
+    variant: "money",
+    side: "end",
+    app: "project.money",
+    label: { key: "money.slot_header_end", fallback: "Financials actions" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "money.slot_ctx_project", fallback: "The project" } } },
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "mn-tools" }
   }
 ]);
 

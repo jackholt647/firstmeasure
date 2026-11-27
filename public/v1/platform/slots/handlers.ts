@@ -18,10 +18,18 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "materials.order_materials", app: "project.materials", description: "Order every material list, each from its own supplier.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.schedule_job", app: "project.materials", description: "Schedule the job: place its work, equipment and deliveries on the calendar; done once everything is placed.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.closeout", app: "project.materials", description: "Open the project closeout (checks, then finalize every work order to be paid). Replaced by the closeout flow once it exists.", bundle: "libraries/apps/materials/project.js" },
-  { id: "materials.settings", app: "project.materials", description: "Open Operations settings (shown when the person may open at least one of its sections).", bundle: "libraries/apps/materials/project.js" }
+  { id: "materials.settings", app: "project.materials", description: "Open Operations settings (shown when the person may open at least one of its sections).", bundle: "libraries/apps/materials/project.js" },
+  // project.money.header.end (libraries/apps/money/project.js): each draws today's button (adopted) and does what its click did.
+  { id: "money.take_payment", app: "project.money", description: "Take a payment now (or start the payments setup from its Setup alert).", bundle: "libraries/apps/money/project.js" },
+  { id: "money.upload_receipts", app: "project.money", description: "Choose receipts or bills to upload; totals are read for you.", bundle: "libraries/apps/money/project.js" },
+  { id: "money.invoice", app: "project.money", description: "Generate an invoice for scheduled payments or custom items.", bundle: "libraries/apps/money/project.js" },
+  { id: "money.reports", app: "project.money", description: "Open the project's financial reports.", bundle: "libraries/apps/money/project.js" },
+  { id: "money.add_menu", app: "project.money", description: "Open the phone's New menu (payments, expenses, receipts, invoices).", bundle: "libraries/apps/money/project.js" },
+  { id: "money.settings", app: "project.money", description: "Open the project's financial settings.", bundle: "libraries/apps/money/project.js" }
 ]);
 
 export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([
+  { id: "platform.adopted", app: "platform", description: "A part of a row an app's template drew that is not a button (a separator, a hidden file input, a group of toggles), drawn as it was (AppSlots.adopt).", bundle: "libraries/app-runtime/app-slots.js" },
   { id: "materials.icon_toggles", app: "project.materials", description: "Operations' units (measured or order) and Regenerate toggles, drawn and bound by the app.", bundle: "libraries/apps/materials/project.js" }
 ]);
 
