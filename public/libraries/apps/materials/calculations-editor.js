@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp305e';
+  const VERSION = '20261127-gp306';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -40,7 +40,8 @@
   const t = (key, fallback, values) => { const value = fill(fallback, values); return globalThis.PlatformLanguage?.text?.('materials', key, value, values) ?? value; };
   const reduced = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const COLLAPSED_KEY = 'fm.calculations-editor.collapsed';
-  const POLL_MS = 900;
+  const POLL_MS = 700;
+  const PARTS = ['label', 'product', 'summary'];
   const SCRIPT_SRC = document.currentScript?.src || '';
 
   function csrf(){
@@ -105,7 +106,10 @@
       .mce-line + .mce-line{margin-top:4px}
       .mce-line:hover{background:#fff}
       .mce-line.is-open{background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.08)}
-      .mce-line.is-changing{background:rgba(var(--primary-rgb,217,48,37),.07);box-shadow:inset 0 0 0 1px rgba(var(--primary-rgb,217,48,37),.25)}
+      .mce-line::before{content:'';position:absolute;left:4px;top:12px;bottom:12px;width:3px;border-radius:2px;background:var(--primary,#d93025);opacity:0;transform:scaleY(.4);transition:opacity .25s ease,transform .25s ease}
+      /* The line the agent is changing: lifted onto white with a thin accent, not a coloured fill (GP-306). */
+      .mce-line.is-changing{background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.1),inset 0 0 0 1px rgba(16,24,40,.06)}
+      .mce-line.is-changing::before{opacity:1;transform:none}
       .mce-line.is-off .mce-name,.mce-line.is-off .mce-plain{color:#98a2b3}
       .mce-line.is-new{animation:mce-in .35s ease}
       .mce-line.is-leaving{opacity:0;transform:translateX(-6px);transition:opacity .3s ease,transform .3s ease}
@@ -114,8 +118,7 @@
       .mce-name{font-weight:650;color:#101828}
       .mce-product{min-width:0;flex:1;font-size:12px;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .mce-plain{margin:3px 0 0;line-height:1.45;color:#344054}
-      .mce-typing::after{content:'';display:inline-block;width:2px;height:1em;margin-left:1px;vertical-align:-2px;background:var(--primary,#d93025);animation:mce-caret .7s steps(1) infinite}
-      @keyframes mce-caret{50%{opacity:0}}
+      .mce-typing::after{content:'';display:inline-block;width:2px;height:1em;margin-left:1px;vertical-align:-2px;background:#344054}
       .mce-switch{position:relative;flex:none;width:30px;height:18px;border:0;border-radius:9px;background:#d0d5dd;cursor:pointer;transition:background .2s ease;align-self:center}
       .mce-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.2);transition:transform .2s ease}
       .mce-switch[aria-checked="true"]{background:var(--primary,#d93025)}
@@ -203,8 +206,9 @@
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add('is-open'));
     const artifact = overlay.querySelector('[data-mce-artifact]');
-    // `waiting`: lines changed by the agent that have not been typed out yet, with what they said before.
-    const state = { orgId, data:null, revision:-1, entries:[], collapsed:readCollapsed(), openKey:'', assistant:null, poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map(), shown };
+    // `waiting`: lines changed by the agent that have not been typed out yet, with what they show now; `changing`: the
+    // line being typed.
+    const state = { orgId, data:null, revision:-1, entries:[], collapsed:readCollapsed(), openKey:'', assistant:null, poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map(), changing:'', reading:null, played:0, shown };
     // ---- Tabs (GP-298): the lists, and the scope-of-work questions. `launch` says which, and which tab, to open on.
     const TABS = [['lists', t('calc_editor_tab_lists', 'Lists')], ['workflow', t('calc_editor_tab_workflow', 'Workflow')]]
       .filter(([id]) => id !== 'workflow' || !Array.isArray(launch.lists) || launch.lists.includes('workflow') || !launch.lists.some((list) => LISTS.includes(list)));
@@ -331,14 +335,14 @@
       }
       artifact.scrollTop = scroll;
       overlay.querySelectorAll('[data-mce-list-toggle]').forEach((button) => button.setAttribute('aria-pressed', String(state.shown.has(button.dataset.mceListToggle))));
-      // A line still waiting to be typed out keeps showing what it said.
-      for (const [id, before] of state.waiting) {
+      // A line the agent changed keeps showing what is on screen until it has been typed out: what it said before, or
+      // the text half typed, whatever redraws meanwhile (GP-306).
+      for (const [id, shown] of state.waiting) {
         const element = artifact.querySelector(`[data-mce-line="${CSS.escape(id)}"]`);
         if (!element) continue;
-        element.querySelector('[data-mce-part="label"]').textContent = before?.label ?? '';
-        element.querySelector('[data-mce-part="product"]').textContent = before?.product ?? '';
-        element.querySelector('[data-mce-part="summary"]').textContent = before?.summary ?? '';
+        for (const part of PARTS) element.querySelector(`[data-mce-part="${part}"]`).textContent = shown?.[part] ?? '';
       }
+      if (state.changing) artifact.querySelector(`[data-mce-line="${CSS.escape(state.changing)}"]`)?.classList.add('is-changing');
       const all = overlay.querySelector('[data-mce-all]');
       all.textContent = visibleGroups().every((group) => state.collapsed.has(group.id)) ? t('calc_editor_expand_all', 'Expand all') : t('calc_editor_collapse_all', 'Collapse all');
     };
@@ -353,77 +357,111 @@
       return data;
     };
 
-    // ---- The agent's edits, as they land: scroll each changed line into view and type it out.
+    // ---- The agent's edits, as they land (GP-306): each changed line is scrolled into view, then marked, then what it
+    // said is erased back to where the new text differs and the new text typed, and only then does the reply show.
     const card = (id) => artifact.querySelector(`[data-mce-line="${CSS.escape(id)}"]`);
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, reduced() ? 0 : ms));
     const bringIntoView = (element) => new Promise((resolve) => {
       const box = artifact.getBoundingClientRect(), at = element.getBoundingClientRect();
       // Comfortably visible: away from both edges, and brought to about a quarter of the way down, not pinned to the top.
       if (at.top >= box.top + box.height * 0.12 && at.bottom <= box.bottom - box.height * 0.12) return resolve();
-      const target = artifact.scrollTop + (at.top - box.top) - box.height * 0.28;
-      if (reduced()) { artifact.scrollTop = target; return resolve(); }
-      artifact.scrollTo({ top:Math.max(0, target), behavior:'smooth' });
-      setTimeout(resolve, 380);
+      const target = Math.max(0, Math.min(artifact.scrollHeight - artifact.clientHeight, artifact.scrollTop + (at.top - box.top) - box.height * 0.28));
+      if (reduced() || Math.abs(artifact.scrollTop - target) < 2) { artifact.scrollTop = target; return resolve(); }
+      // Done when the scroll has come to rest, not after a guess: a long smooth scroll takes most of a second.
+      let timer = 0;
+      const done = () => { clearTimeout(timer); artifact.removeEventListener('scrollend', done); resolve(); };
+      artifact.addEventListener('scrollend', done);
+      timer = setTimeout(done, 1500);
+      artifact.scrollTo({ top:target, behavior:'smooth' });
     });
-    const typeOut = (element, value) => new Promise((resolve) => {
-      if (!element) return resolve();
-      if (reduced() || !value) { element.textContent = value; return resolve(); }
-      const tokens = String(value).match(/\S+\s*|\s+/g) || [];
-      const perFrame = Math.max(1, Math.ceil(tokens.length / 40));
-      let index = 0;
-      element.textContent = '';
-      element.classList.add('mce-typing');
-      const step = () => {
-        if (state.closed || !element.isConnected) return resolve();
-        element.textContent += tokens.slice(index, index + perFrame).join('');
-        index += perFrame;
-        if (index < tokens.length) requestAnimationFrame(step);
-        else { element.classList.remove('mce-typing'); resolve(); }
+    // One part of a line from what it shows to `to`: erased back to the start of the first word that differs, then typed,
+    // timed so a person can follow it (a short label in a third of a second, a long summary in about a second and a half).
+    const typePart = (id, part, to) => new Promise((resolve) => {
+      const shown = state.waiting.get(id), from = String(shown?.[part] ?? ''), target = String(to ?? '');
+      if (!shown || from === target) return resolve();
+      let keep = 0;
+      while (keep < from.length && keep < target.length && from[keep] === target[keep]) keep++;
+      keep = from.slice(0, keep).search(/\S*$/);
+      const node = () => card(id)?.querySelector(`[data-mce-part="${part}"]`);
+      const write = (value) => { shown[part] = value; const element = node(); if (element) { element.textContent = value; element.classList.add('mce-typing'); } };
+      const finish = () => { write(target); node()?.classList.remove('mce-typing'); resolve(); };
+      if (reduced() || document.hidden) return finish();
+      const erase = Math.min(600, Math.max(180, (from.length - keep) * 9)), type = Math.min(1600, Math.max(320, (target.length - keep) * 24));
+      const started = performance.now();
+      const frame = (now) => {
+        if (state.closed) return resolve();
+        if (document.hidden) return finish();
+        const elapsed = now - started;
+        if (elapsed < erase) write(from.slice(0, from.length - Math.round((from.length - keep) * (elapsed / erase))));
+        else if (elapsed < erase + type) write(target.slice(0, keep + Math.round((target.length - keep) * ((elapsed - erase) / type))));
+        else return finish();
+        requestAnimationFrame(frame);
       };
-      requestAnimationFrame(step);
+      requestAnimationFrame(frame);
     });
-    const animate = async (id, before) => {
-      const entry = entryOf(id);
+    const animate = async (id) => {
+      if (!state.waiting.has(id)) return;
+      let entry = entryOf(id);
       if (!entry) { state.waiting.delete(id); return; }
-      // A change to a list or a category not on screen opens it.
+      // A change to a list or a category not on screen opens it, and waits for it to slide open before measuring.
       const group = `${entry.list}:${entry.group}`;
-      if (!state.shown.has(entry.list) || state.collapsed.has(group)) { state.shown.add(entry.list); state.collapsed.delete(group); writeCollapsed(state.collapsed); draw(); }
+      if (state.tab !== 'lists') { state.waiting.delete(id); return; }
+      if (!state.shown.has(entry.list) || state.collapsed.has(group)) { state.shown.add(entry.list); state.collapsed.delete(group); writeCollapsed(state.collapsed); draw(); await sleep(360); }
       const element = card(id);
-      if (!element) { state.waiting.delete(id); return; }
+      if (!element) { state.waiting.delete(id); draw(); return; }
       await bringIntoView(element);
+      if (state.closed) return;
+      // Marked first, so the eye lands on it before the text changes; a new line starts empty.
+      if (state.waiting.get(id) === null) state.waiting.set(id, { label:'', product:'', summary:'' });
+      state.changing = id;
+      card(id)?.classList.add('is-changing');
+      await sleep(280);
+      // Typed to the latest: the agent may save the same line again while it is being typed.
+      state.played++;
+      while (!state.closed && state.waiting.has(id) && (entry = entryOf(id)) && PARTS.some((part) => String(state.waiting.get(id)?.[part] ?? '') !== String(entry[part] ?? ''))) {
+        for (const part of PARTS) await typePart(id, part, entry[part]);
+      }
       state.waiting.delete(id);
-      element.classList.add('is-changing');
-      if (!before) element.classList.add('is-new');
-      for (const part of ['label', 'product', 'summary']) if (entry[part] !== (before ? before[part] : undefined)) await typeOut(element.querySelector(`[data-mce-part="${part}"]`), entry[part]);
-      setTimeout(() => element.classList.remove('is-changing', 'is-new'), 1400);
+      await sleep(700);
+      if (state.changing === id) state.changing = '';
+      card(id)?.classList.remove('is-changing', 'is-new');
+      await sleep(240);
     };
     // Every line whose data or English changed between two reads, in the artifact's order, then those that went away.
     const apply = (data) => {
+      if (!state.data) { accept(data); draw(); return; }
       const old = new Map(state.entries.map((entry) => [entry.id, entry]));
       // The agent changed the questions: show them as it works (GP-298).
       const questionsBefore = JSON.stringify(state.data?.settings?.workflow || null);
       accept(data);
-      if (JSON.stringify(state.data.settings.workflow || null) !== questionsBefore && state.tab !== 'workflow') setTab('workflow');
       const changed = state.entries.filter((entry) => { const was = old.get(entry.id); return !was || was.sign !== entry.sign || was.summary !== entry.summary; });
       const gone = [...old.keys()].filter((id) => !entryOf(id));
-      gone.forEach((id) => card(id)?.classList.add('is-leaving'));
-      state.queue = state.queue.then(() => new Promise((resolve) => setTimeout(resolve, gone.length ? 300 : 0))).then(async () => {
+      // What each changed line shows is kept from now, before anything redraws, until it has been typed out (GP-306).
+      for (const entry of changed) if (!state.waiting.has(entry.id)) { const was = old.get(entry.id); state.waiting.set(entry.id, was ? { label:was.label, product:was.product, summary:was.summary } : null); }
+      gone.forEach((id) => { state.waiting.delete(id); card(id)?.classList.add('is-leaving'); });
+      if (JSON.stringify(state.data.settings.workflow || null) !== questionsBefore && state.tab !== 'workflow') setTab('workflow');
+      state.queue = state.queue.then(() => sleep(gone.length ? 300 : 0)).then(async () => {
         if (state.closed) return;
-        // Draw the new state with the changed lines still showing what they said, then type each one out.
-        for (const entry of changed) state.waiting.set(entry.id, old.get(entry.id) || null);
         draw();
-        for (const entry of changed) await animate(entry.id, old.get(entry.id) || null);
-        state.waiting.clear();
-      });
-      return state.queue;
+        for (const entry of changed) await animate(entry.id);
+      }).catch((error) => { console.warn('[calculations-editor] change animation failed', error); state.waiting.clear(); state.changing = ''; if (!state.closed) draw(); });
     };
-    const refresh = async () => {
+    // One read at a time; a change it finds is queued to play.
+    const refresh = () => state.reading ||= (async () => {
       try {
         const data = await load();
-        if (data && Number(data.revision || 0) !== state.revision) await apply(data);
+        if (data && Number(data.revision || 0) !== state.revision) apply(data);
       } catch (error) { console.warn('[calculations-editor] reload failed', error); }
-    };
+    })().finally(() => { state.reading = null; });
     const startPolling = () => { if (state.poll) return; state.poll = setInterval(() => { if (!state.saving) void refresh(); }, POLL_MS); };
     const stopPolling = () => { clearInterval(state.poll); state.poll = null; };
+    // Once the agent's turn has ended: one more read (after any read already under way), then every change played.
+    const settle = async () => {
+      stopPolling();
+      await state.reading;
+      await refresh();
+      await state.queue;
+    };
 
     // ---- Manual changes: lines and whole lists on or off. The rest goes through the agent ("Change this with the agent").
     const save = async (change) => {
@@ -523,16 +561,19 @@
             onReply:(message) => {
               for (const render of Array.isArray(message?.data?.renders) ? message.data.renders : []) {
                 if (render?.type !== 'material_calculations_view') continue;
-                if (render.groups?.length) bringUp(render.groups); else if (render.tab) setTab(render.tab);
+                // Categories it names are brought up unless the turn's changed lines already were (GP-306).
+                state.queue = state.queue.then(() => { if (state.closed) return; if (render.groups?.length) { if (!state.played) bringUp(render.groups); } else if (render.tab) setTab(render.tab); });
               }
             },
+            // The reply ("Done…") shows once every change of the turn has been typed out, never more than 30 seconds on (GP-306).
+            holdReply:() => Promise.race([settle(), new Promise((resolve) => setTimeout(resolve, 30000))]),
             loadContext:async () => {
               const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ focus, ...(Object.keys(launch).length ? { launch } : {}) } });
               return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
             },
             // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
             // turn is sent and when it ends; onState only when the composer redraws.)
-            onTurn:(phase) => { if (phase === 'sent') { startPolling(); overlay.querySelector('.mce-body').classList.add('agent-shown'); } else { stopPolling(); void refresh(); } }
+            onTurn:(phase) => { if (phase === 'sent') { state.played = 0; startPolling(); overlay.querySelector('.mce-body').classList.add('agent-shown'); } else { stopPolling(); void refresh(); } }
           });
           // A boot that fails (no assistant for this person) leaves the pane empty: say why.
           Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
