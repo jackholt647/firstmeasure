@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp304';
+  const VERSION = '20261127-gp305';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -82,25 +82,26 @@
       .mce-tab{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
       .mce-tab:hover{background:rgba(15,23,42,.05)}
       .mce-tab[aria-selected="true"]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
-      .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,32%);column-gap:40px}
-      .mce-artifact{min-height:0;overflow:auto;padding:16px 8px 40px 32px;scroll-behavior:auto}
+      /* The assistant on the left, the lists on the right (GP-305). */
+      .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(360px,32%) minmax(0,1fr);column-gap:32px}
+      .mce-artifact{min-height:0;overflow:auto;padding:20px 40px 48px 12px;scroll-behavior:auto}
       .mce-state{padding:60px 20px;text-align:center;color:#667085}
-      .mce-cols{columns:340px 3;column-gap:16px}
-      .mce-cat{break-inside:avoid;margin:0 0 16px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
-      .mce-cat-head{display:flex;align-items:center;gap:8px;width:100%;padding:12px 14px;border:0;background:transparent;font:inherit;font-weight:700;font-size:13.5px;color:#101828;cursor:pointer;text-align:left;border-radius:14px}
+      .mce-cols{columns:340px 3;column-gap:24px}
+      .mce-cat{break-inside:avoid;margin:0 0 20px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
+      .mce-cat-head{display:flex;align-items:center;gap:8px;width:100%;padding:16px 20px 12px;border:0;background:transparent;font:inherit;font-weight:700;font-size:13.5px;color:#101828;cursor:pointer;text-align:left;border-radius:14px}
       .mce-cat-head i{width:12px;color:#98a2b3;font-size:11px;transition:transform .2s ease}
       .mce-cat-head[aria-expanded="false"] i{transform:rotate(-90deg)}
       .mce-cat-head small{margin-left:auto;font-weight:600;font-size:11.5px;color:#98a2b3}
       /* Opening and closing a category slides its lines (GP-304). */
       .mce-lines{display:grid;grid-template-rows:1fr;transition:grid-template-rows .32s cubic-bezier(.2,.8,.25,1),opacity .24s ease}
       .mce-cat-head[aria-expanded="false"] ~ .mce-lines{grid-template-rows:0fr;opacity:0}
-      .mce-lines-in{min-height:0;overflow:hidden;padding:0 8px}
-      .mce-lines-in::after{content:'';display:block;height:8px}
+      .mce-lines-in{min-height:0;overflow:hidden;padding:0 14px}
+      .mce-lines-in::after{content:'';display:block;height:14px}
       .mce-list.is-entering{animation:mce-list-in .34s cubic-bezier(.2,.8,.25,1) both}
       .mce-list.is-leaving{opacity:0;transform:translateY(6px) scale(.985);transition:opacity .22s ease,transform .22s ease}
       @keyframes mce-list-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
-      .mce-line{position:relative;padding:10px 10px 10px 12px;border-radius:10px;cursor:pointer;transition:background .25s ease,box-shadow .25s ease}
-      .mce-line + .mce-line{margin-top:2px}
+      .mce-line{position:relative;padding:12px 14px;border-radius:10px;cursor:pointer;transition:background .25s ease,box-shadow .25s ease}
+      .mce-line + .mce-line{margin-top:4px}
       .mce-line:hover{background:#fff}
       .mce-line.is-open{background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.08)}
       .mce-line.is-changing{background:rgba(var(--primary-rgb,217,48,37),.07);box-shadow:inset 0 0 0 1px rgba(var(--primary-rgb,217,48,37),.25)}
@@ -128,17 +129,17 @@
       .mce-chips{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#f2f4f7}
       .mce-chip{height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
       .mce-chip[aria-pressed="true"]{background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.12)}
-      .mce-lists{display:grid;gap:22px;align-items:start}
+      .mce-lists{display:grid;gap:32px;align-items:start}
       .mce-lists[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
       .mce-lists[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
       .mce-lists:not([data-count="1"]) .mce-cols{columns:1}
-      .mce-list-head{display:flex;align-items:center;gap:10px;margin:2px 4px 10px}
+      .mce-list-head{display:flex;align-items:center;gap:10px;margin:2px 6px 14px}
       .mce-list-head h3{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085}
       .mce-list-head small{color:#98a2b3;font-size:11.5px}
       .mce-list-head .mce-switch{margin-left:auto}
       .mce-list.is-off .mce-cols{opacity:.55}
       .mce-note{margin:0;color:#667085;font-size:12.5px;line-height:1.45}
-      .mce-agent{min-height:0;display:flex;flex-direction:column;background:#fff;padding:6px 32px 0 0}
+      .mce-agent{min-height:0;display:flex;flex-direction:column;background:#fff;padding:6px 0 0 32px}
       .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
       .mce-agent-off{padding:24px;color:#667085}
       /* The assistant's composer, for the whole editor: centred under both halves, no line above it (GP-304). */
@@ -190,8 +191,8 @@
         </header>
         <nav class="mce-tabs" role="tablist" data-mce-tabs></nav>
         <div class="mce-body">
-          <main class="mce-artifact" data-mce-artifact><div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div></main>
           <aside class="mce-agent" aria-label="${esc(t('calc_editor_agent', 'Agent'))}"><div class="mce-agent-host" data-mce-agent></div></aside>
+          <main class="mce-artifact" data-mce-artifact><div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div></main>
         </div>
         <footer class="mce-compose" data-mce-compose></footer>
       </section>`;
