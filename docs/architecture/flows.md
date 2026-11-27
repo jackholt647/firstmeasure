@@ -265,20 +265,41 @@ setup's assistant) is not the style and is there in every style.
 
 **The styles.**
 
-`TODO(style-inventory)`: the coordinator merges the final list from the style inventory
-(`flow-styles-inventory`). Provisional, from the code audited here, each a style over today's
-frame:
+Final list (2026-11-27), from the style inventory
+([flow-styles-inventory](../research/flows-slots-20261127/flow-styles-inventory.md), section 3,
+which defines every parameter and value). Each style is a set of parameter values; a
+**preset** is a named set of overrides inside a style. "Maps exactly" means today's UI is
+drawn by that style with no visible change.
 
-| Style id | Is today's | steps | sheet | agent | preview |
-|---|---|---|---|---|---|
-| `setup_sheet` | `guided-setup.js` modal | none | modal, fit, bottom sheet on phone | none | none |
-| `setup_agentic` | `guided-setup.js` agentic | none | modal 1120, fit ≥ 600 | side / fold | none |
-| `signup_panel` | the signup journey's pages | TODO(style-inventory) | | | |
-| `closeout_rail` | `apps/materials/closeout.js` | rail (lettered) | modal | none | none |
-| `document_stepper` | `FMDocWorkflow` | stepper / none for one step / phone bottom | inline in the host | none | pinned / collapsible |
-| `call_script` | v1 player `surface: call` | none | panel in the call | none | none |
-| `modal` / `panel` | v1 player `modal`, `panel` | top | modal / panel | none | none |
-| `public_page` | `forms-embed` | top, dots or none | page (embed) | none | none |
+| Style id | Maps exactly | Defining parameters |
+|---|---|---|
+| `setup_sheet` | guided setup modal (A1), iframe setup (A5) | `steps:none`, `header:badge+title`, `close:x-confirm`, `footer:right`, `skip:step`, `sheet:fit-960`, `phone:bottom-sheet`, `transition:vertical` |
+| `setup_agentic` | agentic setup (A2) | `setup_sheet` + `agent:column-360`, `sheet:fit-1120`, `phone:full` with an agent handle |
+| `modal` | v1 player modal (D1), editor Play (D4, `sheet:dialog-560`) | `steps:none`, `header:close-only`, `footer:right`, `sheet:dialog-620`, `phone:bottom-sheet`, `back:server` |
+| `stepped_dialog` | hand-built stepped dialogs (F1, F2, F3) | `header:title+divider`, `steps:segments`, `footer:split`, `sheet:dialog-560…760`, `phone:full`, `transition:slide-x\|none` |
+| `rail` | presets **`wizard`** (B1 and its callers: domains, app setups, money, SMS, billing) and **`closeout`** (B2) | `steps:rail`, `steps_phone:strip`, `footer:right` with a status note, `phone:full`, `transition:none`. `wizard`: numbered markers, `header:pill` (no title line, GP-223), `sheet:wide-1180`, `back:history`. `closeout`: lettered markers with status icons, `header:icon+title+subtitle+divider`, `eyebrow:step x of y`, `footer_rule:tint`, `sheet:wide-1080`, free navigation |
+| `document_stepper` | document workflows (B3, B3a portal, B3b, the operations module, Money invoice) | `steps:rail` (hidden for one step), `steps_phone:strip\|bottom`, `header:title`, `footer:split`, `sheet:host`, `preview:side-44%`, `transition:per-item`, `theme:platform\|portal` |
+| `full_screen` | onboarding pager (C1), training (C2), sandbox stage card (C3) | `sheet:full`, column 660–680, `steps:dots\|segments` + `count`, `header:kicker+h1`, `close:none`, `footer:split`, `skip:page`, `transition:slide-x` |
+| `call_script` | v1 player in the call panel (D2) | `steps:none`, `theme:call`, `footer:right`, `sheet:host` |
+| `panel` | v1 player in a host pane (D3) | `steps:none`, `sheet:host`, `footer:right`, host extra action |
+| `public_page` | forms embed (E1), editor device preview (E2), staff form body (E3) | `steps:bar\|dots\|none`, `layout:steps\|page`, `footer:split`, `sheet:720\|920`, `transition:fade-up`, `theme:form`, `close:none` |
+
+`signup_panel` (flows-arch's provisional name) is `full_screen` (decision 8: signup reuses its
+look only). Not styles of the player: overlay tours and coach marks (A4, guided experiences),
+presentations (H1, documents), login and register, the flow editor, the camera panel and
+Forward's frame content.
+
+**Rules every style follows** (inventory section 4):
+- A style owns its transition, its back mechanism (in-flow, route history, the phone gesture
+  through `Portal.navigation.steps`, or a server run back) and its close rule (`x`,
+  `x-confirm`, none, host veto).
+- Rail, dot and segment markers need a list of steps. For a branching flow they draw the
+  **known path so far** (steps taken plus the single next step when there is one way on).
+- Phone layout follows the style's own container width (container queries), never the screen.
+- Button order is a style parameter (`footer:right` or `footer:split`). Blocks never draw
+  Back or Continue: the eight `handlesNavigation` setup modules lift their rows into the
+  style's footer in phase 2. That is the one intended visible change, listed per setup.
+- `tests/setup-flow-heads.test.mjs` (no title line on the `wizard` preset) stays.
 
 ## Runs
 

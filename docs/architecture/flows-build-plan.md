@@ -5,10 +5,7 @@ the files, the tests that guard each migration and what "unchanged behaviour" me
 surface. Written 2026-11-27 from an audit of the code at `443657199`. Paths are relative to
 `public/` unless they start with `docs/` or `tools/`; tests are under `public/v1/tests/` unless marked *(root)*, meaning the repository's `tests/`.
 
-`TODO(style-inventory)`: merge the final style list into flows.md "The styles" and the style
-files in phase 0–4 below. `TODO(slots-arch)`, `TODO(edit-mode-design)`: where buttons launch
-flows (`start_flow`, New menu `flow:<id>`) and the dev edit mode for flows, merge from those
-sessions; nothing here depends on them.
+The final style list is in flows.md "The styles" (merged 2026-11-27 from the style inventory).
 
 Every phase ships through the dev push router (platform lane for server code and browser
 libraries; config library for library entries; measure-internal is untouched). Browser-only

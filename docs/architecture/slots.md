@@ -117,17 +117,61 @@ SlotStyle = {
 }
 ```
 
-TODO(slot-inventory): the final style list comes from the two inventory sessions.
-The starting list is:
+Final list (2026-11-27), from the two inventories
+([apps](../research/flows-slots-20261127/slots-inventory-apps.md) sections 1–6,
+[shell and project window](../research/flows-slots-20261127/slots-inventory-shell.md) "Slot
+styles"), which give each style's measured look. A style's look is parameters: height, radius,
+font size and weight, border, fill per emphasis (default, primary, quiet, danger, active, done),
+label mode (full, icon, both, stacked), icon size, gap and divider, badge (count, dot, pill),
+group order with a locked last group, overflow strategy and its threshold by the slot's own
+width, phone form (same, scroll, sheet, footer, "+" menu) and `max_items`. A **variant** is a
+named set of those parameters inside a style; `density: compact` is one.
 
-| Style | Today | Groups | Accepts | Gives way by |
-|---|---|---|---|---|
-| `app_header` | `AppChrome.header`, `data-app-header` | start: `identity`; end: `views`, `actions`, `settings` | button, segmented, menu, search, control | labels to icons, then actions into More, then the views segmented group goes full width under the title (phone) |
-| `section_toolbar` | `.mt-workspace-actions`, CRM toolbars, comms toolbars | start: `filters`, `actions`; end: `actions`, `settings`; optional title | button, segmented, menu, search, control | labels to icons, then More |
-| `top_bar` | `portal/scripts/topbar.js`, the phone More menu | `search`, `work`, `inbox`, `tools`, `account` | button, menu, search, control | desktop row; phone folds every item but search into More (`data-more-group` = the item's group) |
-| `left_column` | left column, `left-column-pins.js` | `home`, `apps`, `todo`, `channels`, `ai` | button (an app or a pinned subview), control | thin (tooltips) / wide; never More |
-| `tab_strip` | `AppChrome.tabStrip`, project window tabs | `tabs`, `settings` | button (a tab) | full labels, short labels, icons; stacked columns under 600 px on a phone |
-| `menu` | New menu, ⋯ menus, the top bar More menu | `primary`, `items`, `danger` | button, menu (a submenu) | scroll |
+**Open styles** (organizations add, hide, reorder, restyle):
+
+| Style | Today | Variants | Gives way by |
+|---|---|---|---|
+| `app_header` | `AppChrome.header`, `data-app-header` (Projects, Contacts, Feed, Partners, Financials, Payroll, Comms, Doc Studio, Web Editor, Training, App Studio, Equipment, Invoices, Documents, People list heads; project-window headers P30/P34/P37/P39/P42–P44) | `money` (32/r9) | labels to icons at the slot's width, then a "+" or ⋮ menu; phone: title to the shell top bar, primary becomes a square "+" |
+| `section_toolbar` | settings pane heads, card heads, CRM view header, Operations list head and rail (P24–P29) | `compact` (20–30px icon buttons, ⋮ overflow keeping a 96px title; list and column heads) | measured compact to icons, then ⋮; phone scrolls sideways |
+| `filter_bar` | Users and pay-sheet lists, CRM, Inbox chips, History, Earnings, Timesheets, Financials, pricebook search | — | chips scroll; filters move into a sheet |
+| `top_bar` | `#platformTopbar` (S14–S18, S22) | `icon_row` (28–32px square toggles with badges: project trays, launcher row, assistant header) | phone: one More button and a grouped sheet |
+| `left_column` | left column and pins (S5) | — | thin: icons with tooltips; never More |
+| `tab_strip` | `AppChrome.tabStrip`, project and contact window tabs, settings, People, Billing, CRM settings sub-tabs, studios' folder rows | `segmented`, `pill_track`, `pills`, `underline`, `rail` | full labels, short labels, icons, scroll; phone: equal stacked columns |
+| `menu` | New menu, ⋯ menus, the top bar More sheet | — | scroll; bottom sheet on phone |
+| `selection_dock` | CRM bulk actions, Feed selection bar, gallery dock (P31, C14, C23) | — | bottom dock, icon over label |
+| `detail_actions` | invoice detail, CRM drawer, contact Call/Text/Email, document viewer rail, receipts, partners | `column` (document viewer rail, settings category nav) | 2–3 per row, sticky in sheets |
+| `footer_bar` | phone bottom bars of project and contact trays (P17, C6, C8) | — | equal columns; optional centre primary circle |
+| `cta` | the New button, floating "Take photos", "+ New Project", Scheduling phone "+" | — | `max_items: 1`; full width on phone |
+
+**Locked styles** (drawn by the library, `overlay: "none"` for built-in items; organizations may
+only add items where the style says so): `editor_toolbar` (document, visual, presentation, web,
+flow, form and app editors; added items allowed in its overflow menu), `window_header` (title
+left, icon buttons right, close always last), `dialog_footer` (decisions: right aligned, primary
+last, danger left; converge every dialog footer on the PlatformUI look).
+
+**Item kinds** the inventories add: `segmented` (view switches and segmented tabs: a kind with a
+style-level look, not a style), `popover` (an app-provided panel behind a button; "Manage view",
+contacts details, Feed "Shown", CRM "Display" become this one kind), `filter` (chips with
+counts), `select`, `date_range`, `toggle`, `status` (text or badge), and `control` for
+registered renderers (department picker, month title with arrows, dial controls, presence).
+Item fields add `short_label`, `pinned: first|last`, `overflow_priority`, per-width presentation
+(`label|icon|overflow|hidden`), `badge`, `busy`, `locked` and `autosave_exempt`.
+
+**Not slots:** window mechanics, form fields, viewers and media overlays (except their host
+action arrays), banners, status lines, tile launchers, the dev tray, call and payment controls.
+
+**What the inventories found that every migration must handle:**
+- Behaviour keyed on presentation (Settings autosave hides buttons by label text, channels' phone
+  kebab clones buttons by title, the document editor menubar clicks toolbar buttons by title,
+  scheduling swipe code excludes rows by class). Give those items explicit ids and flags first.
+- Listeners bound by id or class after `innerHTML`. The slot owns the click and calls the
+  registered handler; tests and guided tours keep their ids, classes and `data-*` hooks (`legacy`).
+- The top bar is coupled by DOM id and sibling order across five libraries, and its phone More
+  sheet mirrors it by proxy clicks: it moves in one change.
+- About 135 controls hide or disable by permission today. Decision 13: they keep that as handler
+  state, listed as exceptions; a built-in or added item's permission comes from its action.
+- The Closeout button is in the project window's Operations tab header (`apps/materials/project.js`),
+  not in My Projects: its slot is `project.operations.header.end`.
 
 ### Item (data)
 
