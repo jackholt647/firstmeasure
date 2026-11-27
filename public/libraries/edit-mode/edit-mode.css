@@ -126,7 +126,9 @@
 .fm-em-phone .fm-em-sheet .fm-em-pbtn { min-height: 44px; font-size: 15px; }
 .fm-em-phone .fm-em-bar { bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; }
 .fm-em-phone .fm-em-add { width: 28px; height: 28px; }
-.fm-em-phone.fm-em-sheet-open .fm-em-bar { display: none; }
+.fm-em-phone.fm-em-sheet-open .fm-em-bar, .fm-em-phone.fm-em-flowsheet-open .fm-em-bar { display: none; }
+.fm-em-phone .fm-em-flowsheet { position: fixed; left: 0; right: 0; bottom: 0; top: auto; min-width: 0; border-radius: 14px 14px 0 0; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); max-height: 70vh; overflow: auto; }
+.fm-em-phone .fm-em-flowsheet .fm-em-field { min-height: 40px; }
 .fm-em-phone .fm-em-flowbar { border-radius: 999px; }
 
 @media (prefers-reduced-motion: reduce) { .fm-em-ghost { transition: none; transform: none; } }
