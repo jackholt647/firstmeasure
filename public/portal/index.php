@@ -2432,6 +2432,9 @@ session_write_close();
   <script src="../libraries/platform-widgets/picker-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/picker-widgets.js') ?>"></script>
   <script src="../libraries/app-runtime/firstmate-embeddable-apps.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-embeddable-apps.js') ?>"></script>
   <script src="../libraries/app-runtime/app-chrome.js?v=<?= portalAssetVersion('../libraries/app-runtime/app-chrome.js') ?>"></script>
+  <script src="../libraries/conditions/conditions.js?v=<?= portalAssetVersion('../libraries/conditions/conditions.js') ?>"></script>
+  <script src="../libraries/app-runtime/slot-resolve.js?v=<?= portalAssetVersion('../libraries/app-runtime/slot-resolve.js') ?>"></script>
+  <script src="../libraries/app-runtime/app-slots.js?v=<?= portalAssetVersion('../libraries/app-runtime/app-slots.js') ?>"></script>
   <script src="../libraries/app-runtime/firstmate-app-context.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-app-context.js') ?>"></script>
   <script src="../libraries/navigation/portal-navigation.js?v=<?= portalAssetVersion('../libraries/navigation/portal-navigation.js') ?>"></script>
   <script src="../libraries/setup-wizard/setup-wizard.js?v=<?= portalAssetVersion('../libraries/setup-wizard/setup-wizard.js') ?>"></script>

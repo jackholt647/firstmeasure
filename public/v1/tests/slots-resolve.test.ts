@@ -1,0 +1,88 @@
+// resolveSlot (docs/architecture/slots.md, "Resolution"): order by group, priority and arrival; overlay patching in
+// layers (defaults, library, organization, draft); devices; `when` against person and context fields. The browser copy
+// (generated) is up to date and decides the same on a shared fixture set.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { resolveSlot, type ResolveSlotInput } from "../platform/slots/resolve.js";
+import { generatedBrowserFiles } from "../scripts/build-browser-conditions.js";
+
+const groups = [{ id: "views" }, { id: "actions" }, { id: "settings", overlay_add: false }];
+const slot = { id: "demo.toolbar.end", groups };
+const defaults = [
+  { id: "settings", kind: "button", group: "settings", priority: 1000, label: "Settings" },
+  { id: "closeout", kind: "button", group: "actions", priority: 900, label: "Closeout",
+    when: { match: "all", rules: [{ field: "project.labor_line_count", operator: "greater_than", value: 0 }] } },
+  { id: "regenerate", kind: "button", group: "actions", priority: 100, label: "Regenerate" },
+  { id: "order", kind: "button", group: "actions", priority: 100, label: "Order materials" },
+  { id: "views", kind: "segmented", group: "views", priority: 100, label: "View", options: [
+    { id: "a", label: "A" }, { id: "b", label: "B", when: { "person.role_ids": "role_sales" } }
+  ] },
+  { id: "desk", kind: "button", group: "actions", priority: 200, label: "Desk only", devices: ["desktop"] }
+];
+const ids = (input: ResolveSlotInput) => resolveSlot(input).items.map((item) => item.id);
+
+const FIXTURE_LIST: Array<[string, ResolveSlotInput]> = [
+  ["defaults", { slot, defaults, context: { project: { labor_line_count: 2 } }, device: "desktop" }],
+  ["closeout hidden by its condition", { slot, defaults, context: { project: { labor_line_count: 0 } }, device: "desktop" }],
+  ["phone drops a desktop item", { slot, defaults, context: {}, device: "mobile" }],
+  ["overlay adds before settings, hides, moves", { slot, defaults, device: "desktop", context: { project: { labor_line_count: 1 } },
+    overlay: { added: [{ id: "org:walk", kind: "button", label: "Final walkthrough" }], changes: { regenerate: { hidden: true }, order: { priority: 950 } } } }],
+  ["overlay cannot pass settings", { slot, defaults, device: "desktop", context: {},
+    overlay: { added: [{ id: "org:x", kind: "button", label: "X", group: "settings", priority: 1000 }], changes: { order: { group: "settings", priority: 1000 }, settings: { priority: 1 } } } }],
+  ["library then organization then draft", { slot, defaults, device: "desktop", context: {},
+    library: { added: [{ id: "lib", kind: "button", label: "Lib", priority: 150 }], changes: { order: { label: "Order" } } },
+    overlay: { changes: { order: { label: "Buy" }, lib: { priority: 50 } } },
+    draft: { changes: { desk: { hidden: true } } } }],
+  ["edit mode keeps hidden items", { slot, defaults, device: "desktop", context: {}, overlay: { changes: { order: { hidden: true } } }, includeHidden: true }],
+  ["segmented option by role", { slot, defaults, device: "desktop", context: { person: { role_ids: ["role_sales"] } } }],
+  ["stale changes", { slot, defaults, context: {}, overlay: { changes: { removed: { hidden: true } } } }]
+];
+
+/** By position, as the tests below name them. */
+const input = (index: number) => FIXTURE_LIST[index]![1];
+
+test("groups first, then priority, then arrival", () => {
+  assert.deepEqual(ids(input(0)), ["views", "regenerate", "order", "desk", "closeout", "settings"]);
+  assert.deepEqual(ids(input(1)), ["views", "regenerate", "order", "desk", "settings"]);
+  assert.deepEqual(ids(input(2)), ["views", "regenerate", "order", "settings"]);
+});
+
+test("an organization's added item lands before Settings; hidden and moved items follow the overlay", () => {
+  assert.deepEqual(ids(input(3)), ["views", "desk", "closeout", "org:walk", "order", "settings"]);
+  const items = resolveSlot(input(4)).items;
+  assert.equal(items.at(-1)!.id, "settings");
+  assert.equal(items.find((item) => item.id === "org:x")!.group, "actions");
+  assert.equal(items.find((item) => item.id === "order")!.group, "actions");
+  assert.equal(items.find((item) => item.id === "settings")!.priority, 1000);
+});
+
+test("layers apply in order and the organization's own change wins", () => {
+  const items = resolveSlot(input(5)).items;
+  assert.equal(items.find((item) => item.id === "order")!.label, "Buy");
+  assert.equal(items.find((item) => item.id === "lib")!.priority, 50);
+  assert.equal(items.find((item) => item.id === "lib")!.origin, "library");
+  assert.ok(!items.some((item) => item.id === "desk"), "the draft hides it");
+});
+
+test("edit mode sees hidden items, marked; options follow their own conditions; stale changes are reported", () => {
+  assert.equal(resolveSlot(input(6)).items.find((item) => item.id === "order")!.hidden, true);
+  assert.deepEqual((resolveSlot(input(0)).items[0]!.options as Array<{ id: string }>).map((option) => option.id), ["a"]);
+  assert.deepEqual((resolveSlot(input(7)).items[0]!.options as Array<{ id: string }>).map((option) => option.id), ["a", "b"]);
+  assert.deepEqual(resolveSlot(input(8)).stale, ["removed"]);
+});
+
+test("the browser copies are generated from the server modules and decide the same", () => {
+  const generated = generatedBrowserFiles();
+  for (const [relative, content] of Object.entries(generated)) {
+    assert.equal(readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8").replace(/\r\n/g, "\n"), content, `${relative} is out of date: run npx tsx scripts/build-browser-conditions.ts`);
+  }
+  const context = vm.createContext({});
+  vm.runInContext(generated["libraries/conditions/conditions.js"]!, context);
+  vm.runInContext(generated["libraries/app-runtime/slot-resolve.js"]!, context);
+  for (const [name, fixture] of FIXTURE_LIST) {
+    const browser = (context as unknown as { FirstMateSlotResolve: { resolveSlot(input: unknown): unknown } }).FirstMateSlotResolve.resolveSlot(JSON.parse(JSON.stringify(fixture)));
+    assert.deepEqual(JSON.parse(JSON.stringify(browser)), JSON.parse(JSON.stringify(resolveSlot(fixture))), name);
+  }
+});
