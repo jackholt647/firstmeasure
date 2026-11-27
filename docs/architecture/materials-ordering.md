@@ -36,18 +36,25 @@ entry; its default terms are that template's `terms` parameter default),
 a system template an organization can edit like any other to change how every
 purchase order is written. One document per supplier's part of an order: its
 id comes from the project and the order's key (supplier plus lists), so editing
-it in the order window rewrites the same document. The PO number comes from the
+it in the order window rewrites the same document. Looking at it is not saving
+it (GP-303): the Purchase order tab shows an unsaved draft, so a purchase order
+nobody uses never appears in Docs and takes no number. It is saved when it is
+downloaded, emailed or its order is marked ordered. The PO number comes from the
 organization's sequence (`material_purchase_order_sequences`, prefix `PO-`,
-starting at 1001) the first time the document is made; a number typed in the
-order window is kept. Numbers are not reused.
+starting at 1001) when it is first saved; until then the draft shows the number
+the sequence would give next. A number typed in the order window is kept (typed
+as the next one, it takes it from the sequence). Numbers are not reused.
 
 - `POST /v1/materials/organizations/:org/projects/:project/purchase-orders/preview`
-  writes it and returns what the renderer needs to show it.
-- `.../purchase-orders/pdf` renders it through `renderTemplatedArtifact`.
+  returns what the renderer needs to show it, saving nothing (`saved`,
+  `po_number_saved`; `document_id` is empty until it is saved).
+- `POST .../purchase-orders` saves it (the order window calls it before an
+  email or when marking ordered).
+- `.../purchase-orders/pdf` saves it and renders it through `renderTemplatedArtifact`.
 - `.../supplier-emails` sends one supplier its email through the project's
   email (`sendProjectEmail`, which takes attachments from server callers only),
   with the purchase order PDF attached when it is given.
-- Action `materials.purchase_order.write` publishes the same writer.
+- Action `materials.purchase_order.write` publishes the saving writer.
 
 ## Shopping lists
 

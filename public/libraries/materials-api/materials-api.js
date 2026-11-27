@@ -179,6 +179,7 @@
   const projectOrderPath=(orgId,projectId,rest)=>`/organizations/${enc(orgId)}/projects/${enc(projectId)}/${rest}`;
   const ordering={
     previewPurchaseOrder:(orgId,projectId,input)=>request(projectOrderPath(orgId,projectId,'purchase-orders/preview'),{method:'POST',body:input}),
+    savePurchaseOrder:(orgId,projectId,input)=>request(projectOrderPath(orgId,projectId,'purchase-orders'),{method:'POST',body:input}),
     purchaseOrderWorkflow:(orgId)=>request(`/organizations/${enc(orgId)}/purchase-orders/workflow`),
     purchaseOrderPdf:(orgId,projectId,input)=>download(projectOrderPath(orgId,projectId,'purchase-orders/pdf'),{method:'POST',body:input}),
     sendSupplierEmail:(orgId,projectId,input)=>request(projectOrderPath(orgId,projectId,'supplier-emails'),{method:'POST',body:input}),

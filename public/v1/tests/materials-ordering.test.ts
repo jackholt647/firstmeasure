@@ -101,37 +101,60 @@ const purchaseOrder = (key: string, extra: Record<string, unknown> = {}) => ({
 
 test("a purchase order is a numbered purchase_order document, kept per order and rendered to PDF", async () => {
   const client = createSessionClient();
-  const { orgId, base } = await setup(client);
+  const { orgId, projectId, base } = await setup(client);
+  const listed = async () => ((await client.request("GET", `/v1/documents/organizations/${orgId}/projects/${projectId}/documents`)).documents || []).filter((entry: any) => entry.document_type === "purchase_order");
 
+  // GP-303: looking at it in the order window saves nothing and takes no number; it shows the number it would get.
   const first = await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_abc:list_a"));
   assert.equal(first.po_number, "PO-1001");
-  assert.match(first.document_id, /^doc_po_/);
+  assert.equal(first.po_number_saved, false);
+  assert.equal(first.saved, false);
+  assert.equal(first.document_id, "", "an unsaved draft has no document");
   assert.equal(first.params.total_cents, 32 * 3995 + 7500, "known prices plus delivery");
   assert.equal(first.params.prices_complete, false, "one line has no price yet");
   assert.match(first.params.terms, /PO number/, "the template's default terms are used until edited");
   const text = JSON.stringify(first.preview.resolved_definition);
   assert.ok(text.includes("Purchase Order"), "the preview is the purchase order template");
+  assert.ok(text.includes("PO-1001") || JSON.stringify(first.preview.params).includes("PO-1001"), "the preview shows the number it would get");
+  const again = await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_beacon:list_b"));
+  assert.equal(again.po_number, "PO-1001", "previews take no number");
+  assert.deepEqual(await listed(), [], "nothing is in Docs until it is used");
 
-  // The same order keeps its document and number while it is edited.
-  const edited = await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_abc:list_a", { notes: "Call before unloading.", terms: "Net 30." }));
-  assert.equal(edited.document_id, first.document_id);
+  // Saved (downloaded, emailed or marked ordered), it is a document with the number; the same order keeps both.
+  const saved = await client.request("POST", `${base}/purchase-orders`, purchaseOrder("supplier_abc:list_a"));
+  assert.equal(saved.po_number, "PO-1001");
+  assert.match(saved.document_id, /^doc_po_/);
+  const edited = await client.request("POST", `${base}/purchase-orders`, purchaseOrder("supplier_abc:list_a", { notes: "Call before unloading.", terms: "Net 30." }));
+  assert.equal(edited.document_id, saved.document_id);
   assert.equal(edited.po_number, "PO-1001");
   assert.equal(edited.params.terms, "Net 30.");
-  const stored = (await client.request("GET", `/v1/documents/organizations/${orgId}/documents/${first.document_id}`)).document;
+  const stored = (await client.request("GET", `/v1/documents/organizations/${orgId}/documents/${saved.document_id}`)).document;
   assert.equal(stored.document_type, "purchase_order");
   assert.equal(stored.params.notes, "Call before unloading.");
+  const reviewed = await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_abc:list_a", { notes: "Unsaved note." }));
+  assert.equal(reviewed.document_id, saved.document_id);
+  assert.equal(reviewed.po_number_saved, true);
+  assert.deepEqual(first.preview.theme, reviewed.preview.theme, "the unsaved draft looks as the saved document does");
+  assert.equal((await client.request("GET", `/v1/documents/organizations/${orgId}/documents/${saved.document_id}`)).document.params.notes, "Call before unloading.", "a preview never rewrites the saved document");
 
   // Another supplier's order takes the next number; a number typed by hand is kept.
-  const other = await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_beacon:list_b"));
-  assert.equal(other.po_number, "PO-1002");
-  const typed = await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_beacon:list_b", { po_number: "JOB-77" }));
+  assert.equal((await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_beacon:list_b"))).po_number, "PO-1002");
+  const typed = await client.request("POST", `${base}/purchase-orders`, purchaseOrder("supplier_beacon:list_b", { po_number: "JOB-77" }));
   assert.equal(typed.po_number, "JOB-77");
+  // A typed number that is the next one takes it, so the sequence never gives it out again.
+  assert.equal((await client.request("POST", `${base}/purchase-orders`, purchaseOrder("supplier_c:list_c", { po_number: "PO-1002" }))).po_number, "PO-1002");
+  assert.equal((await client.request("POST", `${base}/purchase-orders`, purchaseOrder("supplier_d:list_d"))).po_number, "PO-1003");
+  assert.equal((await listed()).length, 4);
 
   const pdf = await client.raw("POST", `${base}/purchase-orders/pdf`, purchaseOrder("supplier_abc:list_a"));
   assert.equal(pdf.statusCode, 200, pdf.body);
   assert.equal(pdf.headers["content-type"], "application/pdf");
   assert.equal(pdf.headers["x-purchase-order-number"], "PO-1001");
   assert.ok(pdf.rawPayload.subarray(0, 5).toString() === "%PDF-", "a PDF file");
+  // Downloading one never drawn up saves it too.
+  const downloaded = await client.raw("POST", `${base}/purchase-orders/pdf`, purchaseOrder("supplier_e:list_e"));
+  assert.equal(downloaded.headers["x-purchase-order-number"], "PO-1004");
+  assert.match(String(downloaded.headers["x-document-id"]), /^doc_po_/);
 
   const invalid = await client.raw("POST", `${base}/purchase-orders/preview`, { key: "x", lines: [] });
   assert.equal(invalid.statusCode, 400, "a purchase order needs lines");

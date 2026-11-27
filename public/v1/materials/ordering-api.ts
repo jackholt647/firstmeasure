@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { recordPublicLinkAccess } from "../public-links/service.js";
-import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, preparePurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderPurchaseOrderPdf, renderShoppingListPdf, sendSupplierOrderEmail, shareShoppingList } from "./ordering.js";
+import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, previewPurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderPurchaseOrderPdf, renderShoppingListPdf, savePurchaseOrder, sendSupplierOrderEmail, shareShoppingList } from "./ordering.js";
 import { shoppingListAppHtml } from "./shopping-list-page.js";
 
 function getParam(params: unknown, key: string) {
@@ -16,9 +16,15 @@ const safeName = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, "-") || "
 export function registerMaterialOrderingApi(app: FastifyInstance) {
   const project = "/organizations/:orgId/projects/:projectId";
 
+  // Shows it unsaved (GP-303); saving is its own request, made when the purchase order is used.
   app.post(`${project}/purchase-orders/preview`, async (request) => {
     const ctx = await requirePlatformAuth(request, { orgId: getParam(request.params, "orgId"), csrf: true, permission: "manage_projects" });
-    return { ok: true, ...await preparePurchaseOrder(ctx.orgId, getParam(request.params, "projectId"), request.body, ctx) };
+    return { ok: true, ...await previewPurchaseOrder(ctx.orgId, getParam(request.params, "projectId"), request.body, ctx) };
+  });
+
+  app.post(`${project}/purchase-orders`, async (request) => {
+    const ctx = await requirePlatformAuth(request, { orgId: getParam(request.params, "orgId"), csrf: true, permission: "manage_projects" });
+    return { ok: true, ...await savePurchaseOrder(ctx.orgId, getParam(request.params, "projectId"), request.body, ctx) };
   });
 
   app.get("/organizations/:orgId/purchase-orders/workflow", async (request) => {
