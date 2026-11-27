@@ -635,7 +635,7 @@
     if (openPopoverState?.button === button) { closePopover(true); return; }
     closePopover(false); closeMenu(false);
     const panel = doc.createElement('div');
-    panel.className = 'fm-slot-popover';
+    panel.className = 'fm-slot-popover-panel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', button.getAttribute('aria-label') || text(item.label));
     button.parentElement.appendChild(panel);
@@ -649,7 +649,7 @@
     if (openPopoverState && event.target instanceof Element && !openPopoverState.panel.contains(event.target) && !openPopoverState.button.contains(event.target)) closePopover(false);
   }, true);
   doc?.addEventListener('keydown', (event) => {
-    if (openPopoverState && event.key === 'Escape' && (openPopoverState.panel.contains(event.target) || openPopoverState.button === event.target)) { event.preventDefault(); closePopover(true); }
+    if (openPopoverState && event.key === 'Escape') { event.preventDefault(); closePopover(true); }
   });
 
   // ---- menus: Enter, Space, ArrowDown open; arrows, Home, End, type-ahead move; Escape closes to the button --------
@@ -1010,8 +1010,8 @@
       :where(app-slot[data-fit=icons] .fm-slot-label,app-slot [data-slot-show=icon] .fm-slot-label){display:none}
       :where(app-slot :is(button,input,select):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
       :where(app-slot .fm-slot-menu-wrap){position:relative}
-      :where(.fm-slot-popup,.fm-slot-popover){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
-      :where(.fm-slot-popover){padding:12px;min-width:240px}
+      :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
+      :where(.fm-slot-popover-panel){padding:12px;min-width:240px}
       :where(.fm-slot-menuitem){display:flex;width:100%;align-items:center;gap:10px;min-height:34px;padding:8px 10px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;text-align:left;color:#101828;cursor:pointer}
       :where(.fm-slot-menuitem:hover,.fm-slot-menuitem:focus-visible){background:#f2f4f7;outline:none}
       :where(.fm-slot-menuitem[data-emphasis=danger]){color:#b42318}
