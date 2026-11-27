@@ -430,6 +430,20 @@ materials, labor and equipment side by side, and `focus` picks the conversation 
 (one labor item's own formula, or back to the standard sizing) and `calculations_equipment_item` /
 `calculations_equipment_remove` (equipment by formula).
 
+**Setup checklist (GP-308).** Each of the person's own editor conversations (`material-calculations`,
+`labor-calculations`, `equipment-calculations`; not a launched `material-calculations:<topic>`, which has its own
+purpose) keeps a hidden checklist of what to go through: materials (shingles, starter, hip and ridge cap, drip edge,
+ice and water, underlayment, valley metal, flashing, ventilation, nails, accessories, low slope, the roof's waste), then
+labor (switch to it, say how each item is sized, ask what the crew does differently), then equipment (the dumpster's
+sizes, anything else they bring), starting on the conversation's own list. Roofs only. The default is
+`DEFAULT_CALCULATIONS_CHECKLIST` in `materials/calculations-checklist.ts`: it is the assistant's way of working, like its
+prompt, not an organization default. The state (each item pending, done or skipped, with a short note, in the current
+order) is stored in the agents database beside the conversation (`agent_meta`, key `calculations_checklist:<thread id>`),
+seeded when the conversation opens (or reopens afresh) and on first use for older ones, and reached only through the
+caller's own thread. It is never shown in the editor: the per-turn prompt lists the next item, the rest in order and
+what is done or skipped, and `material_calculations_checklist` (`manage_company_settings`) marks, notes, reopens, adds
+and reorders items; the prompt has the assistant update it with each change and then ask about the next item.
+
 **Scope-of-work variants (GP-298).** The editor has tabs, Materials and Workflow (the questions a job is asked and
 which categories each answer uses, `calculations-workflow.js`, editable by hand). The variant tools
 (`materials/scope-variants-assistant.ts`: `material_calculations_variants_read`, `_workflow_save`, `_group_save`,

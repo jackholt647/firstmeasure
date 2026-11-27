@@ -21,6 +21,7 @@ import {
   type MeasurementDefaults, type MeasurementDefaultsRule
 } from "./measurement-defaults.js";
 import { calculationsLaunchContext, ensureLaunchedCalculationsConversation, isCalculationsSubject, parseCalculationsLaunch } from "./scope-variants-assistant.js";
+import { calculationsChecklistPrompt, readCalculationsChecklist, seedCalculationsChecklist, updateCalculationsChecklist } from "./calculations-checklist.js";
 
 export const MATERIAL_CALCULATIONS_SUBJECT = "material-calculations";
 /** One conversation per list the editor starts on: its opening message and first context differ (GP-296). */
@@ -231,6 +232,25 @@ export const materialCalculationsTools: AgentTool[] = [
     const found = items.filter((item) => words.every((word) => text(item).includes(word)));
     const limit = Math.min(40, Math.max(1, Number(args.limit) || 20));
     return { total: found.length, products: found.slice(0, limit).map((item) => ({ id: item.id, name: item.name, type: item.type || item.category || "", unit: item.unit || "", cost: Number(item.internal_cost ?? item.base_cost ?? item.unit_price) || null })) };
+  }),
+  // GP-308: the hidden setup checklist of the person's own calculations conversation (calculations-checklist.ts).
+  tool("material_calculations_checklist", "Update your own setup checklist in the calculations editor's conversation (it is in your context, never shown to the user): mark items done or skipped, reopen them, note what the user said, add items and reorder what is left. Call it in the same turn as each change, then ask about the next remaining item.", {
+    done: { type: "array", items: { type: "string" }, description: "Ids of items now set up or settled." },
+    skipped: { type: "array", items: { type: "string" }, description: "Ids of items the user does not use or wants to leave." },
+    pending: { type: "array", items: { type: "string" }, description: "Ids of items to reopen." },
+    notes: { type: "array", items: { type: "object", properties: { id: { type: "string" }, note: { type: "string" } }, required: ["id", "note"], additionalProperties: false }, description: "A short note per item of what the user said, e.g. { id: \"shingles\", note: \"GAF Timberline HDZ\" }." },
+    add: { type: "array", items: { type: "object", properties: { label: { type: "string" }, list: { type: "string", enum: ["materials", "labor", "equipment"] }, before: { type: "string", description: "Optional: the id of the item it comes before. Default: after the last item of its list." } }, required: ["label"], additionalProperties: false }, description: "New items to go through." },
+    order: { type: "array", items: { type: "string" }, description: "Ids to bring to the front, in this order; the others keep their order after them." }
+  }, [], "write", async (run, args) => {
+    const ctx = auth(run);
+    const ids = (value: unknown) => Array.isArray(value) ? value.map(cleanText).filter(Boolean) : [];
+    const { checklist, added } = await updateCalculationsChecklist(ctx, cleanText(run.scratch.threadSubjectId || run.subjectId), {
+      done: ids(args.done), skipped: ids(args.skipped), pending: ids(args.pending), order: ids(args.order),
+      notes: Object.fromEntries((Array.isArray(args.notes) ? args.notes : []).map(asObject).map((entry) => [cleanText(entry.id), cleanText(entry.note)])),
+      add: (Array.isArray(args.add) ? args.add : []).map(asObject).map((entry) => ({ label: cleanText(entry.label), list: cleanText(entry.list), before: cleanText(entry.before) }))
+    });
+    const pending = checklist.items.filter((item) => item.status === "pending");
+    return { ok: true, added, next: pending[0] ? { id: pending[0].id, list: pending[0].list, label: pending[0].label } : null, remaining: pending.slice(1).map((item) => item.id), done: checklist.items.filter((item) => item.status === "done").map((item) => item.id), skipped: checklist.items.filter((item) => item.status === "skipped").map((item) => item.id) };
   })
 ];
 
@@ -260,6 +280,8 @@ export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthCo
     return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subject, title: THREAD_TITLE, created_by_user_id: ctx.userId });
   }, `${subject}-thread:${ctx.orgId}:${ctx.userId}`));
   if (fresh) {
+    // A conversation opened afresh starts its setup checklist over (GP-308).
+    await seedCalculationsChecklist(cleanText(thread.id), focus in CALCULATIONS_SUBJECTS ? focus : "materials");
     // One millisecond apart, so the lines keep their order.
     const at = Date.now();
     for (const [index, line] of opening.entries()) {
@@ -276,10 +298,12 @@ export async function materialCalculationsConversationContext(ctx: PlatformAuthC
   if (!focus) return "";
   if (!ctx) throw forbidden("material_calculations_user", "Sign in to work on material calculations.");
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
+  // The editor's own conversations keep a setup checklist (GP-308); a launched one has its own purpose.
+  const checklist = await readCalculationsChecklist(ctx, subject);
   return `## Calculations editor
 You are the left side of the calculations editor, in the user's private conversation about its ${focus === "materials" ? "materials" : focus}. The right side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
 - Talking about a line: use its plain text's wording ("roof squares with the roof's waste, not counting flat roof squares; 3 bundles a square"), never operators or formula notation (no "-", "+", "×") unless the user asks for the math.
-- Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up this list (for materials: shingles, then starter and ridge cap, underlayment, ice and water, ventilation, waste), one at a time, until the user says they are done.
+- Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up ${checklist ? "their defaults: the next item on your setup checklist (below)" : "this list (for materials: shingles, then starter and ridge cap, underlayment, ice and water, ventilation, waste)"}, one at a time, until the user says they are done.
 - Roofs only for now: the editor does not show gutter lines (only_with "gutters"). Do not bring up gutters or add gutter lines unless the user asks.
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
@@ -287,7 +311,7 @@ You are the left side of the calculations editor, in the user's private conversa
 - Labor: every organization starts with the standard sizing of each roofing work item; switch items on or off with calculations_labor_save and give one its own formula (or add work outside the list) with calculations_labor_formula. Pay is set elsewhere later. Equipment: the dumpster with calculations_equipment_save; anything else (roof jacks, a lift, a dump trailer) by formula with calculations_equipment_item. Labor and equipment are only for the Ops tab's lists, never the roof report PDF.
 - A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.
 - The right side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
-${await calculationsLaunchContext(ctx, subject)}`;
+${checklist ? `${calculationsChecklistPrompt(checklist)}\n` : ""}${await calculationsLaunchContext(ctx, subject)}`;
 }
 
 export function registerMaterialCalculationsAssistantApi(app: FastifyInstance) {
