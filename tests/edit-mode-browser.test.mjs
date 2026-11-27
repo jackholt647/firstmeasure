@@ -26,7 +26,7 @@ async function open(width = 1200, height = 800) {
 }
 const on = async (page) => { await page.keyboard.press('Control+Shift+E'); await page.waitForFunction(() => !!window.FirstMateEditMode && document.querySelector('.fm-em-bar button')); await frames(page); };
 const state = () => fetch(`${fixture.url}/__test/state`).then((r) => r.json());
-const labels = (page, slot = '#slot-actions') => page.$$eval(`${slot} [data-fm-slot-item]`, (els) => els.map((el) => `${el.getAttribute('data-fm-slot-item')}:${el.textContent.trim()}${el.classList.contains('is-hidden') ? '(hidden)' : ''}`));
+const labels = (page, slot = '#slot-actions') => page.$$eval(`${slot} [data-fm-slot-item]`, (els) => els.map((el) => `${el.getAttribute('data-fm-slot-item')}|${el.textContent.trim()}${el.classList.contains('is-hidden') ? '(hidden)' : ''}`));
 const center = async (page, selector) => { const box = await (await page.$(selector)).boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
 const select = (page, target, id) => page.evaluate(([t, i]) => window.FirstMateEditMode.select(t, i), [target, id]);
 const SLOT = 'slot:project.header.actions';
@@ -64,10 +64,10 @@ test('desktop: on without reload, slots stop working, popup edits, drag, keyboar
     await page.click('.fm-em-popup [data-em-icon="fa-truck"]');
     await select(page, SLOT, 'share'); await frames(page);
     await page.click('.fm-em-popup [data-em-hide]');
-    assert.deepEqual(await labels(page), ['close:Close out', 'archive:Archive job', 'share:Share(hidden)', 'settings:Settings'], 'hidden buttons are drawn faded in edit mode');
+    assert.deepEqual(await labels(page), ['close|Close out', 'archive|Archive job', 'share|Share(hidden)', 'settings|Settings'], 'hidden buttons are drawn faded in edit mode');
     await frames(page);
     await page.click('.fm-em-popup [data-em-hide]');
-    assert.deepEqual(await labels(page), ['close:Close out', 'archive:Archive job', 'share:Share', 'settings:Settings']);
+    assert.deepEqual(await labels(page), ['close|Close out', 'archive|Archive job', 'share|Share', 'settings|Settings']);
     assert.equal(await page.$eval('#slot-actions [data-fm-slot-item="archive"]', (el) => el.className), 'tb quiet');
     await page.waitForFunction(() => document.querySelector('.fm-em-count').textContent.includes('5 changes'));
     await page.waitForTimeout(700);
@@ -81,25 +81,25 @@ test('desktop: on without reload, slots stop working, popup edits, drag, keyboar
     await page.mouse.move(close.x + 20, close.y, { steps: 3 }); await page.mouse.move(share.x + 30, share.y, { steps: 5 });
     await page.waitForSelector('.fm-em-drag:not([hidden])');
     await page.keyboard.press('Escape'); await page.mouse.up();
-    assert.deepEqual((await labels(page)).map((l) => l.split(':')[0]), ['close', 'archive', 'share', 'settings'], 'Esc while dragging puts it back');
+    assert.deepEqual((await labels(page)).map((l) => l.split('|')[0]), ['close', 'archive', 'share', 'settings'], 'Esc while dragging puts it back');
     await page.mouse.move(close.x, close.y); await page.mouse.down();
     await page.mouse.move(close.x + 20, close.y, { steps: 3 }); await page.mouse.move(share.x + 30, share.y, { steps: 5 }); await page.mouse.up();
     await frames(page);
-    assert.deepEqual((await labels(page)).map((l) => l.split(':')[0]), ['archive', 'share', 'close', 'settings'], 'dropped after Share; Settings stays last');
+    assert.deepEqual((await labels(page)).map((l) => l.split('|')[0]), ['archive', 'share', 'close', 'settings'], 'dropped after Share; Settings stays last');
     assert.equal(await page.evaluate(() => window.__clicks.length), 0, 'a drag never clicks the button');
     assert.match(await page.textContent('.fm-em-live'), /Close out moved to position 3 of 3/);
 
     // Keyboard: Alt+← moves the selected button, announced.
     await select(page, SLOT, 'close');
     await page.keyboard.press('Alt+ArrowLeft'); await frames(page);
-    assert.deepEqual((await labels(page)).map((l) => l.split(':')[0]), ['archive', 'close', 'share', 'settings']);
+    assert.deepEqual((await labels(page)).map((l) => l.split('|')[0]), ['archive', 'close', 'share', 'settings']);
     await page.waitForFunction(() => /position 2 of 3/.test(document.querySelector('.fm-em-live').textContent));
 
     // Undo and redo step through the draft.
     const count = await page.evaluate(() => window.FirstMateEditMode.state().draft.ops.length);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+z'); await frames(page);
-    assert.deepEqual((await labels(page)).map((l) => l.split(':')[0]), ['archive', 'share', 'close', 'settings']);
+    assert.deepEqual((await labels(page)).map((l) => l.split('|')[0]), ['archive', 'share', 'close', 'settings']);
     await page.keyboard.press('Control+Shift+z'); await frames(page);
     assert.equal(await page.evaluate(() => window.FirstMateEditMode.state().draft.ops.length), count);
 
@@ -113,13 +113,20 @@ test('desktop: on without reload, slots stop working, popup edits, drag, keyboar
     await frames(page);
     const added = (await labels(page)).find((l) => l.includes('Ops Closeout'));
     assert.ok(added, 'the new button takes the flow name');
-    const addedId = added.split(':')[0];
-    assert.deepEqual((await labels(page)).at(-1), 'settings:Settings', 'added before Settings');
-    // Try plays it with the draft; nothing is saved.
+    const addedId = added.split('|')[0];
+    assert.deepEqual((await labels(page)).at(-1), 'settings|Settings', 'added before Settings');
+    assert.match(addedId, /^org:/, "an organization's button id, as the slot library keeps it");
+    // Try: a flow button plays its flow in preview (nothing saved); another button asks its slot.
     await select(page, SLOT, addedId); await frames(page);
     await page.click('.fm-em-popup [data-em-open="more"]');
     await page.click('.fm-em-popup [data-em-try]');
-    assert.deepEqual(await page.evaluate(() => window.__clicks), [`try:project.header.actions:${addedId}`]);
+    await page.waitForFunction(() => window.__previewedFlow);
+    assert.equal(await page.evaluate(() => window.__previewedFlow), await page.evaluate(() => window.__openedFlow));
+    await page.click('.fm-em-try [data-em-try-close]');
+    await select(page, SLOT, 'share'); await frames(page);
+    await page.click('.fm-em-popup [data-em-open="more"]');
+    await page.click('.fm-em-popup [data-em-try]');
+    assert.deepEqual(await page.evaluate(() => window.__clicks), ['try:project.header.actions:share']);
 
     // Publish: refused while the flow is not published, then "Publish the flow too".
     await page.keyboard.press('Escape');
@@ -215,7 +222,7 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.progress), 'true', 'parameters past the third are under ⋯');
     await page.selectOption('.fm-em-flowbar select[data-em-for]', 'flows:workflow');
     await page.selectOption('.fm-em-flowbar select[data-em-param="steps"]', 'rail'); await frames(page);
-    assert.ok(await page.evaluate(() => window.FirstMateEditMode.state().draft.ops.some((op) => op.target === 'flows:workflow' && op.path.join('.') === 'presentation.steps')));
+    assert.ok(await page.evaluate(() => window.FirstMateEditMode.state().draft.ops.some((op) => op.target === 'flows:workflow' && op.path.join('.') === 'params.steps')));
     await page.selectOption('.fm-em-flowbar select[data-em-for]', 'flow:flow_closeout');
     await page.click('.fm-em-flowbar [data-em-reset]'); await frames(page);
     assert.deepEqual(await page.evaluate(() => [document.querySelector('.flow-frame').className, document.querySelector('.flow-frame').dataset.steps]), ['flow-frame style-cards size-m', 'rail'], "↺ drops this flow's own values; the kind's stay");
@@ -239,7 +246,7 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     const after = await state();
     assert.deepEqual(after.published[SLOT].value.changes.close, { label: 'Closeout' }, 'theirs kept');
     assert.equal(after.published[SLOT].value.changes.share.hidden, true, 'their other change stays');
-    assert.equal(after.published['flows:workflow'].value.presentation.steps, 'rail', 'my other changes published');
+    assert.equal(after.published['flows:workflow'].value.params.steps, 'rail', 'my other changes published');
 
     // Discard drops the whole draft.
     await select(page, SLOT, 'archive'); await frames(page);
@@ -249,7 +256,7 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     await page.click('.fm-em-bar [data-em-menu]');
     await page.click('.fm-em-bar [data-em-discard]');
     await page.waitForFunction(() => window.FirstMateEditMode.state().draft.ops.length === 0);
-    assert.ok(!(await labels(page)).includes('archive:Archive(hidden)'));
+    assert.ok(!(await labels(page)).includes('archive|Archive(hidden)'));
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -268,7 +275,7 @@ test('phone: taps select into a bottom sheet, every slot shows its +, the bar hi
     assert.equal(await page.$eval('.fm-em-bar', (el) => getComputedStyle(el).display), 'none');
     await page.tap('.fm-em-popup [data-em-open="move"]');
     await page.tap('.fm-em-popup [data-em-step="1"]'); await frames(page);
-    assert.deepEqual((await labels(page)).map((l) => l.split(':')[0]), ['close', 'share', 'archive', 'settings'], 'Move → later');
+    assert.deepEqual((await labels(page)).map((l) => l.split('|')[0]), ['close', 'share', 'archive', 'settings'], 'Move → later');
     await page.tap('.fm-em-popup [data-em-close]'); await frames(page);
     assert.notEqual(await page.$eval('.fm-em-bar', (el) => getComputedStyle(el).display), 'none');
     await page.evaluate(() => window.FirstMateEditMode.discard());

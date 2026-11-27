@@ -88,7 +88,24 @@
   let presentationSource = null;
   const players = new Set();
   /** Where the organization's presentation overrides come from (edit mode's overlays): `(target) => presentation | null`. */
-  function setPresentationSource(source){ presentationSource = typeof source === 'function' ? source : null; players.forEach((player) => player.restyle()); }
+  function setPresentationSource(source){ presentationSource = typeof source === 'function' ? source : null; overrides.custom = !!presentationSource; players.forEach((player) => player.restyle()); }
+  /**
+   * The organization's published overrides (edit mode's `ui_overlays`, GET /v1/edit-mode/organizations/:orgId/overlays),
+   * read once when the first flow mounts and again on the `ui_overlays.changed` platform event; a page that set its own
+   * source keeps it.
+   */
+  const overrides = { org: '', values: {}, custom: false };
+  function loadOverrides(){
+    const org = orgId();
+    if (!org || overrides.custom || overrides.org === org || !root.PlatformAPI?.request) return;
+    overrides.org = org;
+    const fetchAll = () => root.PlatformAPI.request(new URL(`/v1/edit-mode/organizations/${encodeURIComponent(org)}/overlays`, root.location.origin).href).then((answer) => {
+      overrides.values = answer?.overlays && typeof answer.overlays === 'object' ? answer.overlays : {};
+      if (!overrides.custom) { presentationSource = (target) => overrides.values[target]?.value || null; players.forEach((player) => player.restyle()); }
+    }).catch(() => {});
+    fetchAll();
+    root.PlatformRealtime?.subscribe?.(org, 'ui_overlays.changed', () => fetchAll());
+  }
   /** Edit mode's flat form (`{ style, size, ... }`) as a presentation (`{ id, params }`); the structured form passes through. */
   function presentationOf(value){
     if (!value || typeof value !== 'object') return null;
@@ -220,6 +237,7 @@
    */
   function mount(el, options = {}){
     ensureStyles();
+    loadOverrides();
     let alive = true, view = null, busy = false, error = '', preview = null, frame = null, frameKey = '', mounted = [], generation = 0, draft = null, editable = null;
     const surface = options.surface || 'panel';
     const handlers = { close: options.onClose, restart: () => start() };
@@ -231,9 +249,10 @@
     function presentation(catalog){
       const flow = flowOf(), kind = flow.kind || 'workflow';
       const source = (name) => { try { return presentationOf(presentationSource?.(name)); } catch { return null; } };
-      const editing = root.FirstMateEditables?.active ? presentationOf(root.FirstMateEditables.draftFor?.(target())) : null;
+      // Edit mode's draft of a target is its whole value with the editor's changes: it replaces the published one.
+      const editing = (name) => root.FirstMateEditables?.active ? presentationOf(root.FirstMateEditables.draftFor?.(name)) : null;
       const instance = options.style ? { style: options.style, params: options.styleParams || (options.hideHead ? { header: 'none' } : {}) } : null;
-      const layers = [source(`flows:${kind}`), flow.style || null, source(target()), editing, draft, options.hideHead ? { params: { header: 'none' } } : null];
+      const layers = [editing(`flows:${kind}`) || source(`flows:${kind}`), flow.style || null, editing(target()) || source(target()), draft, options.hideHead ? { params: { header: 'none' } } : null];
       return resolvePresentation(surface, layers, instance, catalog);
     }
 
@@ -420,7 +439,8 @@
           { key: 'style', label: ['flows_param_style', L('param_style', 'Style')], type: 'choice', options: offered.map((entry) => ({ value: entry.id, label: entry.label })) },
           ...(style?.params || []).map((param) => ({ key: param.key, label: param.label, type: param.type, ...(param.options ? { options: param.options } : {}), ...(param.min !== undefined ? { min: param.min } : {}), ...(param.max !== undefined ? { max: param.max } : {}) }))
         ],
-        editable: { flow: lib.can_edit }
+        editable: { flow: lib.can_edit },
+        hot_edit_id: clean(options.hotEditId || flowId())
       };
     }
     /** Redraws in the current presentation, keeping the step and what was typed. */

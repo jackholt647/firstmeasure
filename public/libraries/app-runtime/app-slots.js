@@ -122,7 +122,9 @@
       defaults: data.defaults[declaration.id] || [],
       sources: sourceItems,
       library: data.library[declaration.id] || null,
-      overlay: data.overlays[declaration.id] || null,
+      // Edit mode's draft is the whole organization overlay with the editor's changes: it replaces the published one,
+      // so a change the editor took back (a button shown again) is gone, not stacked under the published overlay.
+      overlay: options.draft ? null : (data.overlays[declaration.id] || null),
       draft: options.draft || null,
       context,
       device: context.device,
@@ -173,7 +175,8 @@
     }
     fullContext(){ return merge(commonContext(this.declaration), this.context); }
     target(){ return `slot:${this.declaration.id}`; }
-    editing(){ return !!root.FirstMateEditables?.active; }
+    // Hidden items are drawn (faded) while editing; edit mode's Preview draws the page as it will be.
+    editing(){ return !!root.FirstMateEditables?.active && !root.FirstMateEditables?.previewing; }
     resolve(draft){
       const editables = root.FirstMateEditables;
       const pending = draft !== undefined ? draft : (editables?.draftFor?.(this.target()) || null);
@@ -377,7 +380,9 @@
         target: this.target(),
         label: [this.declaration.label.key, this.declaration.label.fallback],
         describe(){ return self.describe(); },
-        preview(draft){ self.render(draft || null); }
+        preview(draft){ self.render(draft || null); },
+        // Edit mode's Try: one button as the draft has it, run as a click would (a flow is played in preview by edit mode).
+        try(itemId){ const item = self.items.find((entry) => entry.id === itemId); if (item) return run(self, item, { target: self.nodes.get(itemId) || self.el }); }
       });
       this.offChange = editables.on?.('change', () => this.render());
     }

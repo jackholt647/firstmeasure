@@ -548,15 +548,22 @@ libraries share), `edit-mode.js` (the editor, loaded only after `/access` allows
 and loads the registry. Server: `public/v1/edit-mode/` (`access.ts`, `targets.ts`,
 `ops.ts`, `store.ts`, `service.ts`, `api.ts`); `/v1/edit-mode` is a covered prefix.
 
-**Target adapters (server).** Edit mode stores no slot data. Each library registers
+**Target adapters (server).** Edit mode stores no slot data. The adapters for slots
+and flows are in `edit-mode/adapters.ts` (registered with the routes), so the libraries'
+own files stay as they are; another library registers its own. Each one is
 `registerEditTarget({ prefix, label?, exists, read, check, write, library? })` in
 `edit-mode/targets.ts`: `read` returns the organization's value and revision, `check`
 runs the publish checks as the publisher (slot accepts, actions real and runnable,
 labels text, presentation values declared), `write` writes with an expected revision,
 `library` (optional) reads and writes the library default through the config library
-writer. The slot adapter writes `platform_slot_overlays` (slots.md); flow presentation
-has no store of its own, so `uiOverlayTarget(...)` keeps it in edit mode's `ui_overlays`
-table and `readUiOverlays(orgId, 'flow')` reads it for the flow player. A target whose
+writer. The slot adapter reads `platform_slot_overlays` and writes through `saveSlotOverlay`
+(the slot library's one writer and its checks), adds the publisher's own checks (each
+added button's action is one the publisher may run; its flow is published), and writes
+library defaults as config library `slot_overlay` entries. Flow presentation has no store
+of its own, so `uiOverlayTarget(...)` keeps `flow:<id>` and `flows:<kind>` in edit mode's
+`ui_overlays`, checked by `presentationIssues`; the flow player reads them from
+`GET /overlays` (its `setPresentationSource` is fed on first mount and on
+`ui_overlays.changed`). A target whose
 prefix nobody registered is listed as `unavailable` by `GET /targets` and is read-only.
 
 **Storage.** SQL store `edit-mode` (schemaVersion 1): `edit_mode_drafts` (one per person
@@ -587,17 +594,26 @@ after as base. `ui_overlays.changed` carries `{ changeset_id, destination, by, t
 
 **Contract additions** (registry.js): `FirstMateEditables.previewing` (Preview: draw as
 published with the draft, hidden items left out); slot `describe().items[]` carry
-`priority` and `group`, `accepts.groups?`, and `locked` for an `overlay: "none"` slot;
-an optional `try(itemId)` on a slot runs one button with the draft; a flow's
-`describe()` may give `inherited` (its presentation without its own override, used by
-↺) and `hot_edit_id`. The editor calls a flow's `preview(presentation)` with
-inherited ⊕ `flows:<kind>` ⊕ `flow:<id>` (draft over published).
+`priority` and `group`, and `accepts.groups?`; a slot declared `overlay: "none"` does not
+register; an optional `try(itemId)` on a slot runs one button as the draft has it (a
+button that starts a flow is tried by edit mode itself: its latest version played with
+`FirstMateFlows.preview` in a dialog, nothing saved). A draft value **replaces** the
+published one (it already contains it): a slot resolves defaults → library → draft-or-org
+overlay, and a flow resolves its kind's and its own override as draft-or-published.
+Flows read their drafts with `draftFor('flows:<kind>')` and `draftFor('flow:<id>')` as
+slots do; `describe()` may answer with a promise and gives `hot_edit_id`; the editor calls
+`preview(null)` to have it redraw now (same step, same answers). A presentation override
+is the flow library's structured form `{ id, params, surfaces? }`: the bar writes the style
+to `id` and every other parameter to `params.<key>`; ↺ removes this flow's own keys.
+An organization's added button id is `org:<id>` (the slot library's form); a page or link
+action is `{ type: 'route', route: { tab } | { url } }`.
 
 **Not built yet.** The company gate (decision 17, deferred); Show as modal/panel/page/phone;
 the portal ⋯ sheet's Edit mode entry (the dev tray has the Edit button); live-layer
 outline tracking beyond measuring on scroll, resize, `ResizeObserver` and `changed()`.
 
 Tests: `public/v1/tests/edit-mode-ops.test.ts`, `public/v1/tests/edit-mode-overlays.test.ts`,
+`public/v1/tests/edit-mode-adapters.test.ts` (the real slot and flow adapters),
 `tests/edit-mode-registry.test.mjs`, `tests/edit-mode-browser.test.mjs` (the last two
 drive Chrome against `tests/helpers/edit-mode-fixture.mjs`, which also serves the page by
 hand: `node tests/helpers/edit-mode-fixture.mjs 8790`).
