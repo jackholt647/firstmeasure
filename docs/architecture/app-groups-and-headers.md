@@ -1,5 +1,9 @@
 # App groups and shared headers
 
+> Headers and toolbars are moving to [slots](slots.md) (designed 2026-11-27): buttons
+> become data drawn by `AppSlots`, and `AppChrome.header`/`tabStrip` become wrappers over
+> it. App groups and sub-tabs below stay in `AppChrome`.
+
 `public/libraries/app-runtime/app-chrome.js` is the shared presentation library,
 loaded before app bundles by the app manifest. `AppChrome.header` declares an
 icon, title, optional subtitle, actions, tabs, and optional separate row. Existing
