@@ -72,6 +72,62 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
     overlay: "organization",
     overflow: "none",
     legacy: { container_class: "mn-tools" }
+  },
+  {
+    // The project window's Comms head row (P42), the whole row because its styles address its children directly: the
+    // icon, the channel tabs, the spacer, the Send menu, the search (the app's, adopted) and the gear.
+    id: "project.comms.header",
+    style: "app_header",
+    variant: "tab_header",
+    app: "project.comms",
+    label: { key: "comms.slot_header", fallback: "Comms header" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "comms.slot_ctx_project", fallback: "The project" } } },
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "fmco-head" }
+  },
+  {
+    // The project window's Customer Portal head tools (P43): the sync status and the Preview link (the app's, adopted).
+    id: "project.customer_portal.header.end",
+    style: "app_header",
+    variant: "tab_header",
+    side: "end",
+    app: "project.customer_portal",
+    label: { key: "customer_portal.slot_header_end", fallback: "Customer Portal actions" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "customer_portal.slot_ctx_project", fallback: "The project" } } },
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "cpo-head-tools" }
+  },
+  {
+    // The project window's Checklists head actions (P44): the gear (first today, so `pinned: first`), the department
+    // picker (the app's, adopted), New checklist and New from Audio.
+    id: "project.checklists.header.end",
+    style: "app_header",
+    variant: "tab_header",
+    side: "end",
+    app: "project.checklists",
+    label: { key: "checklists.slot_header_end", fallback: "Checklists actions" },
+    context: ["project"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "fmcl-head-actions" }
+  },
+  {
+    // My Contacts' list header tools (apps inventory contacts.list.header): the phone's count, Tiles / List, the
+    // contact type filter, Import, Manage view and New contact. The first of the Projects / Contacts / Feed family
+    // after My Projects.
+    id: "contacts.header.end",
+    style: "app_header",
+    side: "end",
+    app: "portal.contacts",
+    label: { key: "contacts.slot_header_end", fallback: "My Contacts views and actions" },
+    context: ["app"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "ct-tools" }
   }
 ]);
 

@@ -1445,6 +1445,7 @@
     }
     if (!root.querySelector('.cpo-wrap')) {
       root.innerHTML = skeletonHtml();
+      mountPortalSlot(root);
       state.mediaSignature = '';
       state.docSignature = '';
       if (reducedMotion()) root.querySelectorAll('.cpo-enter').forEach((node) => node.classList.remove('cpo-enter'));
@@ -1463,6 +1464,18 @@
     renderDocs(root);
     renderHistory(root);
     renderStatus();
+  }
+
+  // ---- The Customer Portal head as a slot (docs/architecture/slots.md; point P43 of the shell inventory) --------------
+  // `project.customer_portal.header.end` holds the head's tools: the sync status and the Preview link, adopted from the
+  // skeleton as they are (both stay the app's: it keeps the status current and the link's address, and handles the
+  // click). An organization can add its own items after them, hide or move them. Same markup and pixels as before.
+  const PORTAL_SLOT = 'project.customer_portal.header.end';
+  function mountPortalSlot(root){
+    const slots = window.AppSlots;
+    const row = root.querySelector('.cpo-head > .cpo-head-tools');
+    if (!row || !slots?.has?.(PORTAL_SLOT)) return;
+    slots.adopt(row, PORTAL_SLOT, { part: (element) => (element.matches('[data-cpo-sync]') ? 'sync' : element.matches('[data-cpo-preview]') ? 'preview' : ''), context: { project: { id: projectId() || '' } } });
   }
 
   // The header's preview button is part of the skeleton; only its link changes.

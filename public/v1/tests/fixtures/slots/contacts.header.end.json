@@ -1,0 +1,80 @@
+{
+  "slot": "contacts.header.end",
+  "items": [
+    {
+      "id": "count",
+      "kind": "control",
+      "group": "views",
+      "priority": 50,
+      "label": {
+        "key": "contacts.contacts_mobile_count",
+        "fallback": "Contacts"
+      },
+      "control": "platform.adopted"
+    },
+    {
+      "id": "views",
+      "kind": "control",
+      "group": "views",
+      "priority": 100,
+      "label": {
+        "key": "contacts.m_0a1d4f60d2434b",
+        "fallback": "View mode"
+      },
+      "control": "platform.adopted"
+    },
+    {
+      "id": "type_filter",
+      "kind": "control",
+      "group": "filters",
+      "priority": 100,
+      "label": {
+        "key": "contacts.contacts_type_filter_title",
+        "fallback": "Show contacts"
+      },
+      "control": "platform.adopted"
+    },
+    {
+      "id": "import",
+      "kind": "button",
+      "group": "actions",
+      "priority": 100,
+      "label": {
+        "key": "contacts.contacts_import_tooltip",
+        "fallback": "Import contacts"
+      },
+      "icon": "fa-file-import",
+      "action": {
+        "type": "handler",
+        "id": "contacts.import"
+      }
+    },
+    {
+      "id": "manage_view",
+      "kind": "control",
+      "group": "actions",
+      "priority": 200,
+      "label": {
+        "key": "contacts.slot_manage_view",
+        "fallback": "Manage view"
+      },
+      "control": "platform.adopted"
+    },
+    {
+      "id": "new_contact",
+      "kind": "button",
+      "group": "actions",
+      "priority": 300,
+      "emphasis": "primary",
+      "label": {
+        "key": "contacts.m_9ed0a85dcdfd8e",
+        "fallback": "New contact"
+      },
+      "icon": "fa-plus",
+      "action": {
+        "type": "handler",
+        "id": "contacts.new"
+      }
+    }
+  ]
+}

@@ -25,7 +25,13 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "money.invoice", app: "project.money", description: "Generate an invoice for scheduled payments or custom items.", bundle: "libraries/apps/money/project.js" },
   { id: "money.reports", app: "project.money", description: "Open the project's financial reports.", bundle: "libraries/apps/money/project.js" },
   { id: "money.add_menu", app: "project.money", description: "Open the phone's New menu (payments, expenses, receipts, invoices).", bundle: "libraries/apps/money/project.js" },
-  { id: "money.settings", app: "project.money", description: "Open the project's financial settings.", bundle: "libraries/apps/money/project.js" }
+  { id: "money.settings", app: "project.money", description: "Open the project's financial settings.", bundle: "libraries/apps/money/project.js" },
+  { id: "comms.settings", app: "project.comms", description: "Open the project's communication settings.", bundle: "libraries/apps/comms/project.js" },
+  { id: "checklists.settings", app: "project.checklists", description: "Open checklist settings (shown to those who manage checklist defaults).", bundle: "libraries/apps/checklists/app.js" },
+  { id: "checklists.new", app: "project.checklists", description: "Start a new, blank checklist on this project.", bundle: "libraries/apps/checklists/app.js" },
+  { id: "checklists.new_audio", app: "project.checklists", description: "Start a new checklist by dictating it.", bundle: "libraries/apps/checklists/app.js" },
+  { id: "contacts.import", app: "portal.contacts", description: "Open the contacts import.", bundle: "libraries/apps/contacts/app.js" },
+  { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" }
 ]);
 
 export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([

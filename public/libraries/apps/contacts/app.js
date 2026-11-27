@@ -584,8 +584,30 @@
       const caption=state.root.querySelector('.ct-title span');
       if(caption)caption.textContent=`${visibleCount} contact${visibleCount===1?'':'s'}`;
     }
+    mountContactsSlot();
     bindChrome();
     renderResults();
+  }
+
+  // ---- My Contacts' list header as a slot (docs/architecture/slots.md; the apps inventory's contacts.list.header) ----
+  // `contacts.header.end` holds the header's tools, adopted from the template as they are: the phone's count, the
+  // Tiles / List switch, the contact type filter and the Manage view panel stay the app's (adopted controls it keeps
+  // binding; they become segmented and popover items when their look is converged), Import and New contact are slot
+  // buttons. An organization's items go at the end of the actions (after New contact, unless it moves them); it may
+  // hide, move or relabel Import and New contact. Same markup and pixels as before.
+  const CONTACTS_SLOT = 'contacts.header.end';
+  const CONTACTS_PARTS = [['.ct-mobile-count', 'count'], ['.ct-segment', 'views'], ['[data-contact-type-filter]', 'type_filter'], ['.ct-type-filter', 'type_filter'],
+    ['[data-ct-open-import]', 'import'], ['[data-ct-manage]', 'manage_view'], ['[data-ct-new-contact]', 'new_contact']];
+  function mountContactsSlot(){
+    const slots = window.AppSlots;
+    const row = state.root?.querySelector?.('.ct-top > .ct-tools');
+    if (!row || !slots?.has?.(CONTACTS_SLOT)) return;
+    if (!mountContactsSlot.registered) {
+      mountContactsSlot.registered = true;
+      slots.handler('contacts.import', { ...slots.legacy(CONTACTS_SLOT, 'import'), run: () => setWorkspace('import') });
+      slots.handler('contacts.new', { ...slots.legacy(CONTACTS_SLOT, 'new_contact'), run: () => newContact() });
+    }
+    slots.adopt(row, CONTACTS_SLOT, { part: (element) => CONTACTS_PARTS.find(([selector]) => element.matches(selector))?.[1] || '' });
   }
 
   function mountSettings(host, tabsHost){
@@ -676,8 +698,9 @@
     });
     state.root?.querySelector('#ctViewTiles')?.addEventListener('click', () => setView('tiles'));
     state.root?.querySelector('#ctViewList')?.addEventListener('click', () => setView('list'));
-    state.root?.querySelector('[data-ct-open-import]')?.addEventListener('click', () => setWorkspace('import'));
-    state.root?.querySelector('[data-ct-new-contact]')?.addEventListener('click', newContact);
+    // In the slot, Import and New contact are the slot's (contacts.import, contacts.new); these bind the fallback.
+    state.root?.querySelector('[data-ct-open-import]:not(app-slot *)')?.addEventListener('click', () => setWorkspace('import'));
+    state.root?.querySelector('[data-ct-new-contact]:not(app-slot *)')?.addEventListener('click', newContact);
   }
 
   // A blank contact: the modal creates it on its first save, and fm:projects:refresh reloads this list.

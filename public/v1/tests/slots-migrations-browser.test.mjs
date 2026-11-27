@@ -562,3 +562,170 @@ test('Money header (P37): who sees what is unchanged; an overlay adds before the
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+/** A slice of a source file from one marker to the next (both must exist). */
+const between = (raw, from, to, { includeTo = false } = {}) => {
+  // Checkouts may have CRLF line endings; markers are written with \n.
+  const source = raw.replace(/\r\n/g, '\n');
+  const start = source.indexOf(from), end = source.indexOf(to, start + from.length);
+  assert.ok(start >= 0 && end > start, `${from} … ${to}`);
+  return source.slice(start, includeTo ? end + to.length : end);
+};
+/** The overlay test every adopted slot gets: an added item lands where the style puts it, a hidden one goes, a label
+ *  changes, the buttons' clicks run once through the slot, and the bundle registers exactly what it declares. */
+async function proveBehaviour(app, { state, expected, overlay, after, clicks, calls, bundle }){
+  {
+    const { context, page, errors } = await mountTemplateApp({ app, slots: true, width: 'desktop', state });
+    try { assert.deepEqual(await slotIds(page, app.slot), expected, `${app.slot}: the defaults`); assert.deepEqual(errors, []); } finally { await context.close(); }
+  }
+  const { context, page, errors } = await mountTemplateApp({ app, slots: true, width: 'desktop', state, overlays: { [app.slot]: overlay } });
+  try {
+    assert.deepEqual(await slotIds(page, app.slot), after, `${app.slot}: with the overlay`);
+    for (const selector of clicks) await page.click(selector);
+    await page.waitForTimeout(30);
+    assert.deepEqual(await page.evaluate(() => window.calls), calls, 'each click runs once, through the slot');
+    assert.deepEqual(registeredBy(await page.evaluate(() => window.AppSlots.registered()), bundle), declaredBy(bundle));
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+}
+const ADDED = { id: 'org:help', kind: 'button', label: 'Help', icon: 'fa-circle-question', action: { type: 'route', route: { url: 'https://example.com/help' } } };
+
+// ---- The project window's Comms head: project.comms.header (P42) --------------------------------------------------
+const COMMS = {
+  slot: 'project.comms.header',
+  files: once(async () => {
+    const source = await read('libraries/apps/comms/project.js');
+    const fn = (name) => between(source, `\n  function ${name}(`, '\n  }\n', { includeTo: true });
+    return { code: [fn('css'), fn('panelHtml'), between(source, '  function openCommsSettings(){', '  function visibleTabs(){')].join('\n'),
+      defaults: JSON.parse(await readFile(new URL('./fixtures/slots/project.comms.header.json', import.meta.url), 'utf8')) };
+  }),
+  exports: ['panelHtml', 'mountCommsSlot'],
+  adopt: 'mountCommsSlot',
+  compare: '.fmco-head',
+  replaced: 'div',
+  states: { send_hidden: { send: false }, send_shown: { send: true } },
+  setup: () => {
+    window.util = {};
+    window.state = {};
+    Object.assign(window, { mountedProjectId: () => 'p1', renderLeft: () => {},
+      Portal: { CommunicationsUI: { dialog: () => window.calls.push('settings') } } });
+  },
+  draw: ({ spec, panel }) => {
+    const root = document.getElementById('root');
+    if (panel) root.style.width = `${panel}px`;
+    root.style.height = '120px';
+    root.innerHTML = window.panelHtml();
+    window.state.panelRoot = root;
+    root.querySelector('[data-comms-root]').removeAttribute('data-co-pending');
+    root.querySelector('[data-co-tabs]').innerHTML = ['Calls', 'Texts', 'Email', 'Notes'].map((label, i) => `<button type="button" class="fmco-tab${i ? '' : ' active'}" data-co-tab="t${i}"><i class="fa-solid fa-comment"></i>${label}</button>`).join('');
+    if (spec.send) root.querySelector('[data-co-send]').hidden = false;
+  }
+};
+test('Comms head (P42): the slot draws the same markup and pixels as the template, at every width and state', async () => { await provePixels(COMMS); });
+test('Comms head (P42): an overlay adds before the gear and hides; the gear\'s click reaches the app', async () => {
+  await proveBehaviour(COMMS, { state: 'send_shown', expected: ['icon', 'channels', 'spacer', 'send', 'search', 'settings'],
+    overlay: { added: [ADDED], changes: { search: { hidden: true } } }, after: ['icon', 'channels', 'spacer', 'send', 'org:help', 'settings'],
+    clicks: ['[data-co-settings]'], calls: ['settings'], bundle: 'libraries/apps/comms/project.js' });
+});
+
+// ---- The project window's Customer Portal head: project.customer_portal.header.end (P43) --------------------------
+const PORTAL = {
+  slot: 'project.customer_portal.header.end',
+  files: once(async () => {
+    const source = await read('libraries/apps/customer-portal/project.js');
+    const fn = (name) => between(source, `\n  function ${name}(`, '\n  }\n', { includeTo: true });
+    return { code: [between(source, '  const escapeHtml = util.escapeHtml', '  const HISTORY_PAGE'), fn('injectStyles'), fn('skeletonHtml'),
+      between(source, '  // ---- The Customer Portal head as a slot', "  // The header's preview button is part of the skeleton")].join('\n'),
+      defaults: JSON.parse(await readFile(new URL('./fixtures/slots/project.customer_portal.header.end.json', import.meta.url), 'utf8')) };
+  }),
+  exports: ['skeletonHtml', 'injectStyles', 'mountPortalSlot'],
+  adopt: 'mountPortalSlot',
+  compare: '.cpo-head',
+  replaced: 'div',
+  states: { no_link: {}, link_ready: { link: true } },
+  setup: () => { window.util = {}; window.Portal = {}; window.projectId = () => 'p1'; window.state = {}; },
+  draw: ({ spec, panel }) => {
+    window.injectStyles();
+    const root = document.getElementById('root');
+    if (panel) root.style.width = `${panel}px`;
+    root.innerHTML = window.skeletonHtml();
+    if (spec.link) { const a = root.querySelector('[data-cpo-preview]'); a.setAttribute('href', 'https://example.com/p'); a.removeAttribute('aria-disabled'); }
+  }
+};
+test('Customer Portal head (P43): the slot draws the same markup and pixels as the template, at every width and state', async () => { await provePixels(PORTAL); });
+test('Customer Portal head (P43): an overlay adds after the Preview link and can hide the sync status', async () => {
+  await proveBehaviour(PORTAL, { state: 'link_ready', expected: ['sync', 'preview'], overlay: { added: [ADDED], changes: { sync: { hidden: true } } }, after: ['preview', 'org:help'],
+    clicks: [], calls: [], bundle: 'libraries/apps/customer-portal/project.js' });
+});
+
+// ---- The project window's Checklists head: project.checklists.header.end (P44) ------------------------------------
+const CHECKLISTS = {
+  slot: 'project.checklists.header.end',
+  files: once(async () => {
+    const source = await read('libraries/apps/checklists/app.js');
+    const head = between(source, '<header class="fmcl-head"><div class="fmcl-head-title"><i class="fas fa-list-check">', '</div></header>', { includeTo: true });
+    return { code: [between(source, '  const css = `', '\n  `;', { includeTo: true }), `const headHtml = (lists) => \`${head}\`;`,
+      between(source, '    // ---- The Checklists head as a slot', '    const bind = () => {')].join('\n'),
+      defaults: JSON.parse(await readFile(new URL('./fixtures/slots/project.checklists.header.end.json', import.meta.url), 'utf8')) };
+  }),
+  exports: ['css', 'headHtml', 'mountChecklistsSlot'],
+  adopt: 'mountChecklistsSlot',
+  compare: '.fmcl-head',
+  replaced: 'div',
+  states: { manager: { manage: true }, manager_departments: { manage: true, departments: true }, member: { manage: false } },
+  setup: ({ spec }) => {
+    const data = { management: spec.manage, department_context: spec.departments ? { show_selector: true, department_label: 'Department', departments_label: 'departments', departments: [{ id: 'roof', label: 'Roofing' }, { id: 'gut', label: 'Gutters' }] } : null };
+    Object.assign(window, { data, departmentId: '', arr: (value) => Array.isArray(value) ? value : [], esc: (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+      canManageDefaults: () => spec.manage, root: document.getElementById('root'),
+      openSettings: () => window.calls.push('settings'), createBlankChecklist: async (voice) => window.calls.push(voice ? 'new_audio' : 'new') });
+  },
+  draw: ({ panel }) => {
+    const style = document.createElement('style'); style.textContent = window.css; document.head.appendChild(style);
+    const root = document.getElementById('root');
+    if (panel) root.style.width = `${panel}px`;
+    root.innerHTML = `<div class="fmcl-shell"><div class="fmcl-page">${window.headHtml([{ id: 'a' }, { id: 'b' }])}</div></div>`;
+  }
+};
+test('Checklists head (P44): the slot draws the same markup and pixels as the template, at every width and state', async () => { await provePixels(CHECKLISTS); });
+test('Checklists head (P44): the gear stays first; an overlay adds at the end and relabels; clicks reach the app', async () => {
+  await proveBehaviour(CHECKLISTS, { state: 'manager', expected: ['settings', 'new_checklist', 'new_audio'],
+    overlay: { added: [ADDED], changes: { new_audio: { hidden: true }, settings: { priority: 950 } } }, after: ['settings', 'new_checklist', 'org:help'],
+    clicks: ['[data-fmcl-settings-open]', '[data-fmcl-new-toggle]'], calls: ['settings', 'new'], bundle: 'libraries/apps/checklists/app.js' });
+});
+
+// ---- My Contacts' list header: contacts.header.end ----------------------------------------------------------------
+const CONTACTS = {
+  slot: 'contacts.header.end',
+  files: once(async () => {
+    const source = await read('libraries/apps/contacts/app.js');
+    const top = between(source, '<header class="ct-top" data-app-header>', '</header>', { includeTo: true });
+    // The tab's styles are a `const css` inside its mount; the harness gets them as a function.
+    const css = `function css(){\n${between(source, '    const css = `', '\n    `;', { includeTo: true })}\nreturn css;\n}`;
+    return { code: [css, `const topHtml = () => \`${top}\`;`, between(source, "  // ---- My Contacts' list header as a slot", '  function mountSettings(host, tabsHost){')].join('\n'),
+      defaults: JSON.parse(await readFile(new URL('./fixtures/slots/contacts.header.end.json', import.meta.url), 'utf8')) };
+  }),
+  exports: ['css', 'topHtml', 'mountContactsSlot'],
+  adopt: 'mountContactsSlot',
+  compare: '.ct-top',
+  replaced: 'div',
+  states: { tiles: { view: 'tiles' }, list: { view: 'list' } },
+  setup: ({ spec }) => {
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    window.state = { view: spec.view, sort: 'name', projects: [{}, {}, {}], root: null, typeHidden: new Set() };
+    Object.assign(window, { escapeHtml, visibleCount: 12, sortedContacts: () => new Array(12), ContactTypes: () => null, sharingView: () => null, TYPE_LIST: 'contacts', typeCatalog: () => [], typeCounts: () => new Map(),
+      setWorkspace: (name) => window.calls.push(`workspace:${name}`), newContact: () => window.calls.push('new_contact') });
+  },
+  draw: ({ panel }) => {
+    const style = document.createElement('style'); style.textContent = window.css(); document.head.appendChild(style);
+    const root = document.getElementById('root');
+    if (panel) root.style.width = `${panel}px`;
+    window.state.root = root;
+    root.innerHTML = `<div class="ct-shell">${window.topHtml()}<main class="ct-body"></main></div>`;
+  }
+};
+test("My Contacts' header: the slot draws the same markup and pixels as the template, at every width and state", async () => { await provePixels(CONTACTS); });
+test("My Contacts' header: an overlay adds at the end and relabels; Import and New contact reach the app", async () => {
+  await proveBehaviour(CONTACTS, { state: 'tiles', expected: ['count', 'views', 'import', 'manage_view', 'new_contact'],
+    overlay: { added: [ADDED], changes: { import: { label: 'Bring in contacts' } } }, after: ['count', 'views', 'import', 'manage_view', 'new_contact', 'org:help'],
+    clicks: ['[data-ct-open-import]', '[data-ct-new-contact]'], calls: ['workspace:import', 'new_contact'], bundle: 'libraries/apps/contacts/app.js' });
+});

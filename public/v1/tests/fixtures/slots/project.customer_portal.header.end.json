@@ -1,0 +1,27 @@
+{
+  "slot": "project.customer_portal.header.end",
+  "items": [
+    {
+      "id": "sync",
+      "kind": "control",
+      "group": "actions",
+      "priority": 100,
+      "label": {
+        "key": "customer_portal.cpo_syncing",
+        "fallback": "Syncing"
+      },
+      "control": "platform.adopted"
+    },
+    {
+      "id": "preview",
+      "kind": "control",
+      "group": "actions",
+      "priority": 200,
+      "label": {
+        "key": "customer_portal.cpo_preview_button",
+        "fallback": "Preview customer portal"
+      },
+      "control": "platform.adopted"
+    }
+  ]
+}
