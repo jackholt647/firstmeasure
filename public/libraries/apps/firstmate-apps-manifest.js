@@ -310,7 +310,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261125-gp278-camera'), versionedBundle('project-request/app.js', '20261126-gp293-tray')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261125-gp278-camera'), versionedBundle('project-request/app.js', '20261127-gp293-order')]
     },
     {
       id: 'firstmeasure.order',
