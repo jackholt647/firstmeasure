@@ -8342,8 +8342,17 @@
     return {
       orgId: orgId(), projectId: projectId(), projectTitle: cleanText(state.project?.title || state.project?.address), portal: colorPortalHost(state.panelRoot),
       lists: () => state.lists, listItems: (list) => listItems(list), completions: () => laborCompletions(), toast: (title, body, ok) => showToast(title, body, ok),
-      refresh: async () => { state.laborCompletions = null; state.laborCommitments = null; laborCompletions(); await state.laborCompletions?.promise; laborCommitments(); refreshRequirements(); if (!workspaceIsEditing()) syncMaterialsGrid(); syncResourceHeader(); }
+      refresh: async () => { state.laborCompletions = null; state.laborCommitments = null; laborCompletions(); await Promise.all([state.laborCompletions?.promise, reloadProjectLists()]); laborCommitments(); refreshRequirements(); if (!workspaceIsEditing()) syncMaterialsGrid(); syncResourceHeader(); }
     };
+  }
+  /** The project's lists read again: closeout's Cancel the rest takes a work order's open lines off it on the server. */
+  async function reloadProjectLists(){
+    if (!materialsAPI?.projects?.list || draftProject()) return;
+    const operation = captureProjectOperation();
+    try {
+      const result = await materialsAPI.projects.list(operation.orgId, operation.projectId);
+      if (projectOperationIsCurrent(operation) && !workspaceIsEditing()) applyMaterialLists(result?.material_lists || []);
+    } catch { /* Keep the lists on screen; the background refresh reads them again. */ }
   }
   function closeoutModule(){
     return state.closeoutModule ||= import(closeoutUrl).catch((error) => { state.closeoutModule = null; throw error; });
