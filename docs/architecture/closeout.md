@@ -143,6 +143,16 @@ warns and none blocks.
 | f. Finalize work orders | `labor-completion.items`, `labor-completion.project` | — |
 | g. Final expenses, actual against planned | `financials.records`, the lists, and finalized completions | Receipt-backed actuals and the materials, labor and equipment breakdown. |
 
+**Closeout becomes a flow** (decided 2026-11-27;
+[flows](flows.md#closeout-is-a-flow)): the platform flow template `closeout`, played
+in the `closeout_rail` style, with a `check` block per step a–e, the `work.completion`
+`widget` block repeated for each open work order in f, and the close as a published
+`action` in g. Only the dialog moves. Everything on this page about what is checked,
+what finalizes, what locks and what stops a close stays in `labor/completion.ts` and
+`closeout/closeout.ts` and does not change; a flow's Back or rollback never reopens
+finalized work (only `reopen_finalized_work` with a reason does). Until the closeout
+phase of the [build plan](flows-build-plan.md) lands, `closeout.js` below is what runs.
+
 The work orders come before the final expenses, because the expenses include
 them: a labor list's cost is actual only once it is finalized. In the closeout
 dialog, step f shows the completion widget for each open work order and

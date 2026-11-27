@@ -265,19 +265,35 @@ Before data/action publication or document/scope architecture work, read
 It links the full-conversation continuation. Audit the canonical integrated
 source before treating earlier checkout findings as current facts.
 
-## Forms
+## Flows and forms
+
+Read [flows](docs/architecture/flows.md) before changing call scripts, staff
+workflows, website forms, document workflows, what a modal or agentic setup
+plays, or the closeout dialog: they are all flows, one runtime and one block
+library ([build plan](docs/architecture/flows-build-plan.md); until a surface's
+phase lands its own doc describes what runs). Add capability as a **block
+kind** in the flow block registry (server schema plus browser renderer), never
+as a mode, a form type or a per-setup widget. Blocks never draw navigation:
+Back, Next, step display, header, footer, sheet and transitions belong to a
+**style**. Each block kind declares the audiences it allows; `public` gets no
+data or action blocks. A run is server-authoritative and pins its version;
+effects are idempotent per run, step, block and input. Published document
+workflow definitions, form module versions and other stored definitions are
+immutable: read old ones through the decoders, never migrate stored data.
 
 Read [forms](docs/architecture/forms.md) before changing website forms, their
-public runtime, pricing or booking. A form is steps of blocks published as a
-workflow document module; there are no form types. Add capability as a block
-kind or a template, never as a mode. There is no forms agent: the shared
-assistant edits forms with its `forms_*` tools and the editor's AI tab is that
-assistant in a `form:<id>` conversation. Form calculations run evaluate-only in the
-module sandbox with no data or action bindings; do not widen that for anonymous
-requests without a publication-layer design. Appointment blocks book through the
-appointments domain writer using an appointment type; do not compute slots or
-write events in `public/v1/forms`. Run `npm run test:forms` and
-`npm run test:forms:browser` in `public/v1` for changes to these contracts.
+public runtime, pricing or booking. A form is a public flow (today still steps
+of blocks published as a workflow document module); there are no form types.
+Add capability as a block kind or a template, never as a mode. There is no
+forms agent: the shared assistant edits forms with its `forms_*` tools and the
+editor's AI tab is that assistant in a `form:<id>` conversation. Form
+calculations run evaluate-only in the module sandbox with no data or action
+bindings; do not widen that for anonymous requests without a
+publication-layer design. Appointment blocks book through the appointments
+domain writer using an appointment type; do not compute slots or write events
+in `public/v1/forms`. Run `npm run test:forms` and `npm run test:forms:browser`
+in `public/v1` for changes to these contracts, and `tests/flows.test.ts` and
+`tests/flow-editor-browser.test.mjs` for changes to flows.
 
 ## Editing documents as sent
 

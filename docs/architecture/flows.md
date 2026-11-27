@@ -1,132 +1,518 @@
-# Flows: one library for scripts, workflows and forms
+# Flows: the one runtime for every step-by-step UI
 
-Status: designed 2026-11-23 (Jack's direction in the new-leads conversation); phase 1 being built.
+Status: v1 (call scripts and staff workflows) built and live on dev since 2026-11-23. The unified
+library below was decided by Jack on 2026-11-27 and is **designed, not built**; the build order is
+[the flow library build plan](flows-build-plan.md). Until a phase lands, the surface it migrates
+keeps working exactly as its own doc describes.
 
-A **flow** is a sequence of steps a person goes through to say things, get information
-and do things, in order, with branches. A call script is a flow. A "fill this in" workflow
-is a flow. A website form is a flow a visitor plays. They are one kind of data, played by
-one runtime and drawn by one player, so they stay at parity: anything one can do, the
-others can. What differs is the **surface** that wraps the player (a call, a modal, a
-panel, a public page), never the flow's shape.
+A **flow** is a sequence of steps a person goes through to say things, give information, choose
+and do things, in order, with branches. Every step-by-step UI in the platform is a flow, played by
+one runtime from one block library:
 
-Flows replace the platform call scripts (`customer_call_scripts`), the call wrap-up's
-fixed dispositions as the way a call ends, the unused `inline_disposition` metadata, and
-(phase 3) website forms, which are rebuilt as public flows. Backwards compatibility is not
-a constraint where it would cost the architecture: no customers use these surfaces yet,
-and FirstMeasure's own production data is never touched.
+| Today | Becomes |
+|---|---|
+| Call scripts and staff workflows (`/v1/flows`, live) | Flows (they already are) |
+| Website forms (`forms.md`, compiled into document workflow modules) | **Public flows** |
+| Document workflows (`documents/workflows/kinds.ts`, `schemas.ts`, `FMDocWorkflow`) | **Document flows**: flows that also produce a deliverable |
+| What a modal or agentic guided setup plays (`guided-setup.js`) | A flow; the setup keeps its triggers, eligibility, `requires`, variants and agent |
+| Closeout's step modal (`apps/materials/closeout.js`) | A flow in the rail style |
 
-Not flows: guided experiences (platform setup, authored by us, not by organizations; they
-embed the flow player where a setup shows or edits a flow) and FirstMeasure's internal
-call scripts (`/v1/internal` `call_scripts`, a separate product whose UI is retired).
+Not flows: overlay tours, announcements and tab FAQs (they point at the page; they stay in guided
+experiences), a setup's triggers, eligibility, `requires`, answered-once semantics, variants and
+agentic assistant (they stay in guided experiences and *start* a flow), and FirstMeasure's
+internal call scripts (`/v1/internal` `call_scripts`, a separate product whose UI is retired).
+
+Three rules hold everything together:
+
+1. **Capability is a block kind.** Never a mode, a per-flow switch, a form type or a per-setup
+   widget. One registry of kinds, each with a server schema and one browser renderer.
+2. **Blocks never draw navigation.** A **style** owns how steps are shown, the header and footer,
+   the sheet's size and fill, transitions and room for an agent. Any flow can be opened in any
+   style that fits it and still works.
+3. **The run is on the server.** Answers, the path, effects and the outcome are kept by the
+   server, validated against the version the run pinned. Back re-opens answers; effects are
+   idempotent and re-run only when their inputs change.
 
 ## The words
 
 | Word | Means |
 |---|---|
-| **flow** | The definition: steps, blocks, outcomes. Organization data, versioned. |
-| **step** | One screen of the flow. Has blocks and says where to go next. |
-| **block** | One thing on a step: a line to say, a question, a choice, a record to find or create, an action, a button. Capability is added as a **block kind**, never as a mode or a per-flow switch. |
-| **run** | One time someone plays a flow: its answers, the path taken, the records it found or made, its outcome. Kept on the server. |
-| **outcome** | How a run ended (talked and booked, no answer, not a lead...), with the effects that follow (route to a board, mark lost, retry later). The hub draws outcomes as wires. |
-| **surface** | What wraps the player: `modal`, `call`, `panel`, `page` (public), `preview`, `editor`. |
-| **kind** | `call` (a call script: the call surface adds recording, the dialer and the call's wrap-up) or `workflow` (no call). One switch on the flow; it changes the wrapper and how `say` lines are drawn, nothing else. |
-| **audience** | `staff` (signed in, plays as the person) or `public` (anyone with the link, phase 3). |
+| **flow** | The definition: steps of blocks, outcomes, a default style, optionally what it produces. Versioned data. |
+| **step** | One page of the flow. Has blocks, says where to go next, and who may play it. |
+| **block** | One thing on a step. Its **kind** comes from the block registry. |
+| **block registry** | `flows/blocks/` (server: schema, value, audiences, needs, effects) plus `libraries/flows/blocks/` (one renderer per kind). The only place capability is added. |
+| **style** | How a flow is presented: step display, header and footer, sheet, transitions, agent room. Data plus one browser frame module. Blocks declare needs, styles declare offers. |
+| **surface** | Where the player is hosted and what the host adds: a call (dialer, recording, wrap-up), a project window, a document tab (the live preview), a setup (the assistant), a public page, a preview, the editor. A surface picks a style unless the flow or the instance says otherwise. |
+| **run** | One time someone plays a flow: answers, the path, the records it found or made, its effects, its outcome. Server-authoritative, pinned to a version. |
+| **outcome** | How a run ended, with the effects that follow. |
+| **audience** | Who plays a step: `staff` (signed in, plays as the person), `customer` (a portal or guest link to one record), `public` (anyone with the link, anonymous). |
+| **deliverable** | What a document flow produces: a document instance filled from the module its `produces` names. |
+| **decoder** | Pure code that reads a stored definition in an older schema (a v1 document workflow, a form, a v1 flow, old setup steps) as a flow. Never writes anything back. |
 
-## The definition
+## The definition (schema version 2)
 
 ```ts
 // flows/contracts.ts
 Flow = {
+  schema_version: 2,
   id, name, description, icon, color,
-  kind: "call" | "workflow",
-  audience: "staff" | "public",
+  kind: "call" | "workflow",          // only says whether a call may play it (the call surface); not a mode
+  audience: "staff" | "customer" | "public",   // the widest audience any step has (checked against blocks)
+  style: StyleRef,                    // the default style; a surface or an instance may override it
   start: StepId,
   steps: Step[],
   outcomes: Outcome[],
-  entry: {                                   // where people can start it (all optional)
-    new_menu?: { enabled, label, icon, role_ids, sort_order },   // the portal's New menu
-    project?: { enabled, label },                                // a project's action menu
-    contact?: { enabled, label }
-  },
-  metadata: { template_id?, created_from? }
+  produces?: { module: ModuleRef, document_type?, template_id?, title? },   // a document flow
+  contract?: { inputs: JsonSchema, outputs?: JsonSchema },                // only with produces: the module's, copied at publish
+  entry: { new_menu?, project?, contact? },                               // as in v1
+  metadata: { template_id?, created_from?, decoded_from? }
 }
-Step = { id, title, blocks: Block[], next: StepId | { branches: [{ when: Conditions, to: StepId }], otherwise: StepId | null } | null }
-Outcome = { id, label, color, effects: Effect[] }        // Effect = { automation, input, when? }
+StyleRef = { id: StyleId, params?: object }
+Step = {
+  id, title, subtitle?,
+  audience?: Audience[],              // default: the flow's; a document flow hands a run from staff to customer this way
+  when?: Conditions,                  // a step whose `when` is false is skipped (document workflow steps have this)
+  blocks: Block[],
+  agent?: { say: Copy[] },            // lines a style with agent room speaks on entering (setups); ignored elsewhere
+  next: StepId | null | { branches: [{ when: Conditions, to: StepId | "$finish" }], otherwise: StepId | "$finish" | null }
+}
+Block = { id, kind, key?, label?, description?, required?, when?: Conditions, fills?: Path, saves_to?: Path, each?: EachRef, ...kind fields }
+Outcome = { id, label, color, effects: Effect[], call?: { disposition, next_action } }
 ```
 
-- `next: null` ends the run on that step. A step whose `choice` block jumps (an option
-  with `to`) goes there instead; otherwise `next` is followed. Branch `when` is the
-  [one condition contract](automation-authoring.md) (`work/conditions.ts`) over the run's
-  context; flows add no matcher.
-- Step and block ids are stable within a flow; answers are keyed by block `key`, never by
-  position.
+- **One answer key.** A block that collects a value has a `key`; the run's `answers.<key>` holds
+  it. The old names map onto it: a form block's `param`, a document item's `writes`, a setup
+  step's `selects`, a v1 flow `ask`/`choice` `key`.
+- **Where a value goes**, besides the run: `saves_to` (a contact or project field or custom
+  field, through the existing writers, as in v1) and, only in a document flow, `fills` (a path in
+  the deliverable's contract: `params.<x>` or `outputs.<y>`; default `params.<key>`). Publishing
+  checks every `fills` against the module's contract, as `workflows/schemas.ts` checks `writes`
+  today.
+- **One condition contract.** Branch `when`, step `when` and block `when` are
+  [`work/conditions.ts`](automation-authoring.md) over the run context (`answers`, `contact`,
+  `project`, `run`, `organization`, `user`, and `deliverable` in a document flow). Forms'
+  `visible_when` (`{ param, op, value }`) decodes into it mechanically. Document workflows' `when`
+  is an `FMDocModel` expression string; decoded v1 definitions keep it as `when_expr`, evaluated by
+  the document model's evaluator on both sides, and new definitions cannot write it (the editor
+  offers conditions). No third matcher is added.
+- **`each`** repeats a block once per row of a published read (`{ read: "<provider>.<export>",
+  args?, path?, row_key }`); its value is keyed by row. Closeout's "a completion widget for each
+  open work order" is one block with `each`, not code.
+- Step and block ids are stable within a flow; answers are keyed by `key`, never by position.
+- Limits stay as v1 (80 steps, 40 blocks a step); a document flow may have 60 blocks a step,
+  which the largest library workflow needs.
 
-### Block kinds (`flows/blocks.ts`, data that only grows)
+## The block registry
 
-| Kind | What it is |
-|---|---|
-| `say` | Words to read out (`call`: drawn as script lines) or show (`workflow`: an instruction). Templated. |
-| `note` | Guidance for the person playing it, never said to the customer. |
-| `ask` | A question with an answer: `input` text, paragraph, number, money, select, multi, yes_no, date, phone, email, address. `key`, `label`, `options`, `required`, `saves_to` (below). Input kinds match the form item kinds so forms rebuild onto them. |
-| `choice` | A question whose options say where the flow goes (`options[].to` a step id, or `outcome` an outcome id): "Did they answer?" |
-| `contact` | Find or create the contact: `mode` find, create, find_or_create; the fields it takes come from earlier answers (`from: { name: "answers.name", phone: ... }`). The run's `contact` is what it found or made. Uses the contacts writers and matching (`contacts.md`). |
-| `project` | Find, or create a lead (`receiveLead`, source `manual_lead`, so intake routing and `lead.received` run), or create a project (`createProject`). The run's `project` is the result. |
-| `action` | Runs an automation from the catalog (`communications.sendSms.v1`, `work.createTodo.v1`, `scopes.activateTemplate.v1`...) when the step is left. `preview` shows the person what it will do, with the copy (a text's words). The step emits `flow.step.completed`; the work engine reads the step's actions from the stored flow version and runs them like organization rules (same records, idempotency per run, step and block, `when` conditions). |
-| `outcome` | Ends the run with an outcome (its effects run). |
-| `buttons` | What the person can do at the end: `open_project`, `open_contact`, `go_to` (a portal tab or URL), `restart`, `start_flow` (another flow), `close`. `auto` picks one without asking. |
+**Server** (`public/v1/flows/blocks/`, one file per family, registered at load, data that only
+grows):
 
-`saves_to` names where an answer is written when the step is left, through the existing
-writers: `contact.<field>`, `contact.cf.<path>`, `project.<field>`, `project.cf.<path>`
-(custom fields through `custom-fields.<entity>.write`). An answer with no `saves_to` stays
-on the run (and is readable from it).
+```ts
+registerBlockKind({
+  kind: "ask",
+  schema: z.object({...}),            // the block's own fields, on the shared envelope
+  value: (block) => JsonSchema | null,  // what its answer is; null: it collects nothing
+  audiences: ["staff", "customer", "public"],
+  needs: { width: 280, fill: false, agent: false, deliverable: false, record: null },
+  effects: "none" | "declared" | "authored",   // see "Audiences" below
+  capability?: "lead_forms.appointment_form",  // a feature the organization must have
+  validate?: (block, flow) => Issue[],         // cross-checks, each with a path
+  server?: { onLeave?(ctx) }                   // only for kinds with server effects (contact, project, action, consent, appointment)
+})
+```
 
-Templating (`{{...}}`) and conditions read one context: `answers`, `contact`, `project`,
-`run` (`started_by`, `kind`, `call`), `organization`, `user`.
+**Browser** (`public/libraries/flows/blocks/<family>.js`, loaded by the player on demand):
+
+```js
+FirstMateFlows.registerBlock(kind, {
+  mount(el, ctx) -> { valid(), hint(), summary(), value(), escape?(), destroy() }
+})
+// ctx: block, value (this block's answer so far, kept across Back), change(value, summary), advance(),
+//      answers, context (contact, project, run, user), read(provider, export, {path, args}),
+//      services (host-given: pricebook, pieceCatalog, media, deliverable preview), audience, space ({ width, fill }),
+//      L, H, esc, actions (the style's title row, for a control such as "Use all"), place ({ keep, restored })
+```
+
+This is the setup-step module contract (`setup-steps.md`, "Steps with their own code"), which is
+the most complete of the four contracts in use today (`FMDocWorkflow.registerKind` returns
+`validate`/`destroy`; guided `registerWidget` gets `change(patch, summary)`; the v1 flow player
+draws blocks inline). A block reads only through the publication layer and writes nothing
+itself: its value goes to the run, and the run's writers do the rest. A block never re-renders the
+element a click landed on.
+
+### Audiences
+
+Every kind declares the audiences it may be used in; publishing refuses a block on a step whose
+audience it does not allow (`steps.<i>.blocks.<j>.kind`).
+
+- **`effects: "authored"`** (organization-authored reads or effects: `contact`, `project`,
+  `action`, `module`, `widget`, `outcome` effects): `staff` only, `customer` only where the kind
+  says (`payment`, `signature`). **`public` gets no data and no action blocks**, which is forms'
+  rule: a public flow's calculation runs evaluate-only in the module sandbox with no reads or
+  actions.
+- **`effects: "declared"`** (an effect the platform owns, fixed in code, not configurable to reach
+  other data: `appointment` books through `bookPlannedAppointment`; `property_measurement` calls a
+  measurement source; `consent` records an SMS opt-in): allowed for `public`, because they are
+  today's form blocks with today's rate limits and boundaries.
+- **`effects: "none"`**: any audience.
+
+### Mapping: every block in use today onto the registry
+
+v1 flow blocks (9); document workflow items (21 kinds registered in `documents/workflows/kinds.ts`
+on the `documents` surface, audited 2026-11-27, plus a step's `sections`, the 22nd thing a
+document workflow step holds); form blocks (13, `FORM_BLOCKS`: 6 reuse document kinds, 7 are
+registered on the `forms` surface); setup widgets (the registered widgets, `FLOW_MODULES` and
+setup-step modules); and the platform widgets closeout uses.
+
+| Today | Where | Flow block kind | How |
+|---|---|---|---|
+| `say` | flow | **`say`** | Kept. Gains optional `heading` and `image` (from form `content`). A style decides how it looks (the call-script style draws it large, as `kind: call` did). |
+| `note` | flow | **`note`** | Kept. Shown to the person playing (staff), never to a customer or the public. |
+| `content` | form | `say` | Merged: `heading`, `body` → `text`, `image_url` → `image`. |
+| `ask` | flow | **`ask`** | Kept; the one kind for primitive answers. `input` grows: text, paragraph, number, money, percent, select, multi, yes_no, date, phone, email, address. Gains `display` (`cards`, `list`, `dropdown`, from forms' `style`), `unit`, `min`/`max`, `options_from`, `prefill`. |
+| `text` | doc, form | `ask` `input: text` | Merged. |
+| `paragraph` | form | `ask` `input: paragraph` | Merged. |
+| `number` | doc, form | `ask` `input: number` | Merged (`min`, `max`, `unit`). |
+| `currency` | doc | `ask` `input: money` | Merged, renamed. |
+| `percent` | doc | `ask` `input: percent` | Merged (0–100, as GP-104). |
+| `select` | doc, form | `ask` `input: select` | Merged; doc `options_from` kept. |
+| `multi_select` | doc, form | `ask` `input: multi` | Merged. |
+| `boolean` | doc, form | `ask` `input: yes_no` | Merged. |
+| `date` | doc, form | `ask` `input: date` | Merged. |
+| `address` | form | `ask` `input: address` | Merged. |
+| `choice` | flow | **`choice`** | Kept: options that route (`to`, `outcome`). Gains `display: tiles` (the setups' shared choice row, GP-46, `.gxs-choices`, moved out of `guided-setup.js` into the choice renderer), `options_from` and option `icon`/`description`/`image`. |
+| `choice_group` | doc | `choice` | Merged: options that do not route, `fills: outputs.<x>`, `display: cards`. The customer's pick among packages. |
+| `contact` | form | **`contact_details`** | Renamed: collects name, email, phone (`fields` as today); any audience; creates nothing by itself (in a public flow the submission does). |
+| `contact` | flow | **`contact`** | Kept (find, create, find_or_create). Staff only. |
+| `project` | flow | **`project`** | Kept (find, create a lead through `receiveLead`, create a project through `createProject`). Staff only. |
+| `action` | flow | **`action`** | Kept, with `via`: `automation` (v1 behaviour: queued to the work engine on leaving the step, like organization rules) or `action` (a published action run as the person when the step is left; a failure keeps the person on the step with the reason, which is how setups' completion actions and closeout's finalize work). |
+| `generate_document` | doc | `action` | Merged: `via: action`, the published action `documents.generate` (to be published; today the step completion in documents does it), its result at `fills: outputs.<x>`. |
+| `outcome` | flow | **`outcome`** | Kept. |
+| `buttons` | flow | **`buttons`** | Kept: end-of-run choices (`open_project`, `start_flow`...). Not navigation: Back/Next belong to the style. |
+| `consent` | form | **`consent`** | Kept (`sms_opt_in`). Declared effect, any audience. |
+| `appointment` | form | **`appointment`** | Kept: an appointment type, `min_notice_hours`, `horizon_days`; availability through `previewAppointment`; booked by the run's submit through `bookPlannedAppointment`. Declared effect. Capability `lead_forms.appointment_form`. |
+| `property_measurement` | form | **`property_measurement`** | Kept: a measurement source, signed values. Declared effect. Capability `lead_forms.instant_estimate`. |
+| `measurements` | doc | **`measurements`** | Kept (fields from the measurement dictionary). Staff, customer. |
+| `media_picker` | doc | **`media`** | Renamed. Staff, customer. |
+| `piece_select` | doc | **`piece_select`** | Kept. |
+| `piece_picker` | doc | `piece_select` | Merged: the browser already renders both with `renderPieceSelectKind`; the decoder maps the name. |
+| `line_items_review` | doc | **`line_items_review`** | Kept. Needs `deliverable`. |
+| `line_item_editor` | doc | **`line_item_editor`** | Kept. Needs `deliverable`, `width: 640`. |
+| `content_blocks` | doc | **`content_blocks`** | Kept (an editor of content rows, not display content). |
+| `payment_schedule` | doc | **`payment_schedule`** | Kept. |
+| `review` | doc | **`review`** | Kept: the deliverable's preview, full width. Needs `deliverable`. A style with a pinned preview may show the preview beside every step instead (see styles). |
+| `signature` | doc | **`signature`** | Kept; e-sign writes `outputs`, unchanged. Customer, staff. |
+| `payment` | doc | **`payment`** | Kept; payments' `requirePaymentsReady` and the prepared checkout, unchanged. Customer, staff. |
+| step `sections` | doc | **`group`** | A block that holds blocks: `title`, `when`, `layout`, `blocks` (one level). Layout only, never a page. |
+| setup step `module` and `FLOW_MODULES` entries | setups | **`module`** | `src` (an ES module under `/libraries/`, `?v=` allowed, allow-listed by the registry as `FLOW_MODULES` is today) or `legacy_widget` (a registered id). Same `mount(el, ctx)` contract. `fill` is the block's `needs.fill`. Staff only (authored code). |
+| widgets `roof-types`, `brand-cards`, `material-defaults`, `default-material`, `supplier-columns`, `labor-assignees` | setups | `module` | Already `FLOW_MODULES` entries over `pricebook-setup.js`; become `module` blocks with `src`. |
+| setup step with fixed `options` / server `source` and a simple widget | setups | `choice` or `ask` | Where the widget only picks among options, it becomes `choice` `display: tiles` with `options_from` naming the guided source (`sources.ts`). |
+| platform widgets (`work.completion`, `project.photos.review`, catalog.json) | closeout, Pay out | **`widget`** | A catalog widget with its parameters; its selection is the block's value; authorized against its source export as the widget runtime does. Staff only. |
+| closeout check rows a–g | closeout | **`check`** | Shows one step of a published checks read (`project-closeout.checks`): status, why, what is missing. Warns, never blocks. Staff only. |
+
+New kinds are added the same way; nothing else adds capability. A setup module that draws its own
+pages (`handlesNavigation`, today `operations-path`, `operations-document`, `comms-setup`,
+`appointments-setup`, `equipment-setup`, `workforce-setup`, `sales-team-setup`, `team-setup`) is
+a violation of rule 2 that the migration removes: its pages become steps of the setup's flow, and
+the module keeps only the page's content (build plan, phase 2).
+
+## Styles
+
+A style is how a flow is presented. It is data (a `flow_style` config library entry: id, label,
+parameters and their defaults, what it offers) plus one browser frame module
+(`public/libraries/flows/styles/<id>.js`). The player owns the run and the blocks; the style
+owns everything around them.
+
+```js
+FirstMateFlows.registerStyle(id, {
+  mount(host, ctx) -> {
+    show(stepEl, { step, direction: 'forward'|'back'|'jump', index, path, known: [...] }),  // put a step on screen, with the transition
+    nav({ canBack, canNext, nextLabel, busy, hint, finishing }),                          // the style draws Back/Next/Submit
+    agent() -> Element | null,                                                            // the room it gives an agent, if any
+    title(text), destroy()
+  }
+})
+```
+
+**Parameters every style has** (a style may fix some and expose others):
+
+| Parameter | Values | Today's examples |
+|---|---|---|
+| `steps` | `none`, `rail`, `top`, `stepper`, `dots` (+ `numbered`, `titles`, `jump_back`: whether a passed step can be clicked) | Setups: `none` (no step count, `setup-steps.md`). Closeout: `rail`. Document workflow: `stepper`, or `none` for one step (GP-104), `phone: bottom` row. Forms: `presentation.progress` bar/dots/none → `top`/`dots`/`none`. |
+| `header` | `none`, `title`, `badge_title`, `brand` (+ `close`: `x`, `x_confirm`, `none`) | Setup: badge and title, X that asks before skipping. Form: `plain`/`band`/`centered` with logo. |
+| `footer` | `back_next`, `next_only`, `host` (the host draws its own buttons; Finances' invoice dialog), labels (`next_label`, `back_label`, `submit_label`), `sticky` | Forms' labels; `footer: false` in `FMDocWorkflow`. |
+| `sheet` | `container`: `inline`, `panel`, `modal`, `sheet`, `page`, `fullscreen`; `size`: `fit` (as tall as the step, `--gxs-fit`), `fixed`, `fill`; `max_width`; `phone`: `bottom_sheet`, `fullscreen`, `inline` | Setup sheet 960px (modal) / 1120px (agentic), fit up to 760px, bottom sheet under 760px. |
+| `transition` | `rise`, `slide`, `fade`, `none`; always `none` under reduced motion | Setup: rise and lift, one owner per step change (generation counter). |
+| `agent` | `none`, `side`, `below`, `fold` | Agentic setup: side, folded below behind a handle on a phone; `flyToTray` on finish. |
+| `preview` | `none`, `pinned`, `collapsible`, `review_only` (a document flow's deliverable beside the steps) | Document stepper: pinned, folded on a phone, open by itself on the review step. |
+| `layout` | `one_step`, `all_steps` (every step stacked on one page) | Forms' `presentation.layout` `steps`/`page`. |
+| `theme` | `brand` (follow the company's colors and font) or explicit colors, font, corners | Forms' `presentation.style`. |
+
+**What a style offers and a block needs.** A style declares `offers: { width: [min, max],
+fill: bool, agent: bool, preview: bool, audiences, surfaces }`; a block kind declares `needs`. The
+editor checks a flow against its default style and every style its surfaces may use, and **warns**
+(never refuses): "`line_item_editor` needs 640px; the call-script panel is 420px wide", "`review`
+needs the deliverable's preview; this style has none", "`module` operations-document fills the
+sheet; this style fits its content". A run still plays in a style that warns; the block gets the
+space there is.
+
+**Which style plays.** Instance (`mount(el, { style })`, a setup's variant, a link's `?style=`
+for staff previews) → surface override (the call surface always uses the call-script style
+unless the flow names another that offers `surfaces: ["call"]`) → the flow's `style` → the
+surface's default. The surface's own wrapper (call controls, the document tab's preview, the
+setup's assistant) is not the style and is there in every style.
+
+**The styles.**
+
+`TODO(style-inventory)`: the coordinator merges the final list from the style inventory
+(`flow-styles-inventory`). Provisional, from the code audited here, each a style over today's
+frame:
+
+| Style id | Is today's | steps | sheet | agent | preview |
+|---|---|---|---|---|---|
+| `setup_sheet` | `guided-setup.js` modal | none | modal, fit, bottom sheet on phone | none | none |
+| `setup_agentic` | `guided-setup.js` agentic | none | modal 1120, fit ≥ 600 | side / fold | none |
+| `signup_panel` | the signup journey's pages | TODO(style-inventory) | | | |
+| `closeout_rail` | `apps/materials/closeout.js` | rail (lettered) | modal | none | none |
+| `document_stepper` | `FMDocWorkflow` | stepper / none for one step / phone bottom | inline in the host | none | pinned / collapsible |
+| `call_script` | v1 player `surface: call` | none | panel in the call | none | none |
+| `modal` / `panel` | v1 player `modal`, `panel` | top | modal / panel | none | none |
+| `public_page` | `forms-embed` | top, dots or none | page (embed) | none | none |
 
 ## Runs
 
-A run is server-authoritative, like a guided experience: the browser sends a step's
-answers, the server validates them against the version the run started on, runs the
-step's actions and saves, resolves where to go, and returns the next step. A run pins the
-flow **version** it started on; editing a flow affects new runs only.
+A run is server-authoritative, as in v1: the browser sends a step's answers; the server validates
+them against the definition the run pinned, runs the step's effects, saves, resolves where to go
+and returns the next step.
+
+**Pinning.** A run pins `flow_version` and the **hash of the resolved definition** it plays (the
+decoded definition for an old schema; with a setup's injected setup steps resolved, below).
+Editing a flow affects new runs only. Reaching open runs is an explicit **push**
+(`POST flows/:id/push { run_ids | open: true }`, `manage` on the flow): a run moves to the new
+version only where its current step and every answered key still exist; the others stay and are
+listed. Every push is a run event.
+
+**Back and forward.** `path` is the steps taken; `forward` the steps after the current one the
+person went back over. Going back re-opens that step's answers (they stay filled and editable).
+Leaving it again with the same answers retraces `forward`; a changed answer that changes where the
+flow goes drops `forward` beyond the fork, but the dropped steps' answers stay on the run
+(`answers` is keyed by block key, not by path) so coming back to them restores them. The style
+shows Back whenever `path` is not empty; the phone's back gesture is the style's Back
+(`Portal.navigation.steps()`, as setups do, FM-554).
+
+**Effects are idempotent per run, step and block, and re-run only when their inputs changed.**
+The key is `flow:<run>:<step>:<block>:<sha256 of the block's resolved input>`. Leaving a step
+again with the same input does nothing new; with a changed input the effect runs again and the
+run records both. Records are reused, not duplicated: a `contact`/`project` block that already
+made a record on this run updates or re-finds it; `saves_to` writes again with the record's
+`expected_revision`; `fills` writes the deliverable again through `saveDocumentInstance`. (Audit
+2026-11-27: v1 keys project writes on `run.revision` and actions on `path.length`, so going back
+and forward re-runs them; the v2 key fixes that.)
+
+**Rollback.** `POST runs/:id/rollback { to_event }` returns the run to an earlier point: position,
+path and answers as they were. Effects after that point are not silently undone: an `action`
+block may declare `undo` (a published action with fixed input that reverses it, such as
+`labor.list.reopen` with a reason), which runs; every other effect is listed in the response as
+**kept**, and the style tells the person what stayed done. A run never rolls back past an outcome
+whose effects ran, or past a signature or a payment (those have their own reversal: void,
+refund).
+
+**Events.** `flow_run_events` is append-only: started, step entered, answered, left, effect run
+(key, result), back, forward, rollback, push, outcome, abandoned. The run row is the projection;
+history is the events. Analytics (forms' funnel, setups' progress, call-script comparison) read
+events, never the row.
+
+**Storage.** `flow_runs` (v1 columns) gains `schema_version`, `definition_hash`, `forward_json`,
+`style_json`, `audience`, `deliverable_json` (`{ document_id, module_ref }`), `subject_json`
+(what it is about: `{ project_id, contact_id, call_id, experience_id, closeout_project_id }`).
+Bump the SQL store's `schemaVersion` when adding columns.
+`source.kind` gains `slot` (a button in an app slot started it: `{ slot, item, project_id |
+contact_id }`, [slots](slots.md), the slot item action `{ type: "flow", flow_id, surface, input }`),
+`experience` (a guided setup) and `document` (a document's workflow).
+
+**Who plays which step.** A step's `audience` decides who may advance it. A document flow handed
+to a customer (signing, paying) is the same run; the customer's portal link is a capability for
+that run's `customer` steps only. Public runs (below) are not stored before submission.
+
+Routes stay at `/v1/flows/organizations/:orgId/...` (each in the plugin's access table per
+[request security](request-security.md)), plus `POST runs/:id/forward`, `POST runs/:id/rollback`,
+`POST flows/:id/push`. Customer and public routes live under `/v1/public/flows` with their own
+access entries and rate limits.
+
+## Document flows: `produces`
+
+A document flow is a flow with `produces: { module: { id, version? }, document_type?,
+template_id?, title? }`. It is composition, not inheritance: the flow is an ordinary flow, and
+the link says that its answers fill a module's inputs.
+
+- **Answers fill the module's inputs.** Every `fills` path is a key in the module's contract
+  (`params.*` for inputs; `outputs.*` only for the kinds that may write outputs: `choice` with
+  `fills: outputs`, `signature`, `payment`, `action` results; the rule in `kinds.ts`'s
+  `validate_write` moves to the block kinds). A programmable module's outputs stay owned by its
+  code, as `module_workflow_write` enforces today.
+- **The deliverable is the authority for filled values.** A filled answer is written to the
+  document instance through `saveDocumentInstance` (so [document history](document-history.md)
+  records it), as the person types, exactly as `FMDocWorkflow`'s `onWrite` does today; the run
+  keeps the path, step state and answers that fill nothing. The document's `workflow_state`
+  becomes `{ run_id }` beside the legacy fields, which stay readable.
+- **Rendering, PDF, as-sent editing and document history stay in documents.** The flow never
+  renders the document; a style's preview mounts the documents renderer the host gives it
+  (`services.preview`). "Edit manually" and `/as-sent` are untouched
+  ([editing a document as sent](document-as-sent-editing.md)).
+- **Forms are document flows too**: a public flow that `produces` the form's compiled estimator
+  module (its `estimate` export is the "deliverable"; there is no rendered document unless the
+  organization has Documents, when today's frozen instance is recorded). See "Forms".
+
+### The old-definition decoder
+
+Published document workflow definitions and module versions are **immutable and exist on
+production**. They are never migrated. A **decoder** (`public/v1/flows/decode/`) reads a stored
+definition as a flow, keyed on what it is and its schema version:
+
+| Key | Reads | Into |
+|---|---|---|
+| `document_workflow@1` | `{ schema_version: 1, name, contract, steps[{ items, sections, when, audience }], audiences }` (workflow asset versions, module `workflow`, `document_workflow` library entries) | Steps keep ids; `items` → blocks by the mapping table, `writes` → `key` (its last segment) + `fills`; `sections` → `group`; step and item `when` → `when_expr`; `audience` `internal`/`field` → `staff`, `customer` → `customer`; `audiences.customer.hide_steps` and `theme` → style params of `document_stepper`; `next` is "the next step whose `when` holds". `produces` is the document's module or template, from the `workflow_ref` the document already holds. |
+| `form@1` | `{ presentation, steps, calculation, settings }` (form drafts, and the `workflow` of their compiled module versions) | `items` → blocks; `param` → `key`; `visible_when` → conditions; `maps_to` → `saves_to: project.cf.<path>`; `presentation` → `public_page` params; `calculation` → `produces` the compiled module; `settings` stay the form's. |
+| `flow@1` | v1 flows (no `schema_version`) | `kind: call` → style `call_script`; blocks unchanged. |
+| `guided_steps@1` | a `guided_experience`'s `steps` (modal, agentic) | `widget`/`module` → `module` block; `options`/`source` → block `options`/`options_from`; `selects` → `key`; `say` → `agent.say`; `next`/`branches`/`$finish` unchanged; `completion.action` → a final `action via: action`. |
+
+Rules: decoding is pure and deterministic (same stored bytes, same flow, same hash); it never
+writes the decoded form back; a run of an old definition pins the stored version and the decoder
+version (`decoded_from: { key, decoder }`), so a decoder fix never changes a run in flight. A
+decoder only grows: a change that would decode a stored definition differently is a new decoder
+version, and runs pinned to the old one keep it. Golden tests decode every `document_workflow`
+library entry and a sample of production versions (exported read-only) and compare the decoded
+flow's rendered steps with what `FMDocWorkflow` draws today.
+
+New document flows are authored as schema 2. Organization copies made after the migration are
+schema 2; library entries are rewritten as schema 2 with config library history (they are our
+data, not published versions), while every published version stays as it was.
+
+## Forms are public flows
+
+This settles `forms.md` against v1 phase 3: a form is a flow with `audience: public`, the
+`public_page` style, and `produces` its estimator module. What `forms.md` says about the public
+boundary stays true, word for word:
+
+- The calculation runs evaluate-only in the document-module sandbox with no reads and no actions;
+  a public flow cannot contain an `effects: authored` block.
+- **A public run is not stored before submission.** The page plays the flow in the browser over
+  the published definition (`GET /v1/forms/public/:key`, which serves the flow); activity stays
+  anonymous counts. `POST .../submit` sends the path and answers; the server replays the path
+  against the pinned definition (every `when` and branch, discarding answers to steps or blocks
+  not shown), then runs `submitLiveForm` as today. The run is recorded at submission, with the
+  path, for the Submissions funnel.
+- Keys, routes, rate limits, the honeypot, the retry identity, booking, measurement signing and
+  the confirmation email are unchanged. Staff entry plays the same flow in the `modal` style over
+  the staff routes (`settings.staff`).
+- The forms editor (Settings → Forms and Leads) stays the authoring home for public flows: Build is
+  the flow editor's block editing, Style is the `public_page` style's parameters, Pricing writes
+  the estimator module's parameters, Settings and Submissions as today.
+
+## Setups are flows
+
+A modal or agentic guided experience keeps everything that decides *whether, when and to whom* it
+plays (triggers, eligibility, `requires` and answered-once setup steps, variants and the chooser,
+progress, the agentic assistant, completion `then`). What it *plays* is a flow:
+
+- The experience entry's `steps` become `flow` (an inline schema-2 definition in the
+  `guided_experience` entry; organizations keep no copies, as now). Variants choose a style and a
+  subset or order of steps as today (`variant.steps` becomes a list of step ids the resolver
+  keeps).
+- **Setup steps are injected at resolve time.** The guided server resolves the experience as
+  today (`entryOf`: the first unanswered setup step injected before a step that requires it) into
+  the run's definition: each unanswered setup step is a step with one `module` block and an
+  `action via: action` (its own save action), with `audience: staff`. The resolved definition's
+  hash is what the run pins; resolving again happens only when the run reaches a step with
+  `requires` (a step answered elsewhere meanwhile drops out). A setup step's answer stays apart
+  from the experience's selections and never reaches the completion action, as now.
+- The setup players become styles: `setup_sheet` and `setup_agentic` own the sheet, fit
+  measuring (`--gxs-fit`), `holdPage`, the X that asks before skipping, rise/lift transitions with
+  one owner per step change, the phone's back, and (agentic) the assistant's room and the
+  `flyToTray` finish. The shared choice row moves to the `choice` block's `tiles` display. Step
+  `agent.say` lines are the scripted turns, written into the person's conversation as now; the
+  real assistant answers only when the person types.
+- Progress and events stay guided experiences' (`guided_progress`), linked to the run
+  (`run_id`); the run's events are the step detail.
+- Editing live is unchanged in spirit: `hot-edit.mjs` and the live layer swap a `module` block's
+  module in place (`ctx.place.keep`/`restored`), and the flow comes from the config library.
+  `FLOW_MODULES` becomes the `module` kind's allow list.
+
+## Closeout is a flow
+
+The closeout dialog becomes a platform flow template `closeout` (config library `flow_template`,
+played in the `closeout_rail` style) over the same published reads and actions. Closeout's rules
+do not move: checks warn and never block; only `labor.list.finalize` finalizes; the only thing
+that stops a close is an unfinalized work order (`closeout_work_orders_open`).
+
+| Step | Blocks |
+|---|---|
+| a–e | one `check` block each (`project-closeout.checks`, the step's id), with a `say` for what to do |
+| f. Finalize work orders | `widget` `work.completion` with `each: { read: "labor-completion.items", row_key: "list_id" }`, `method` from `labor-completion.settings`, `partial: true`, beside `widget` `project.photos.review`; `action via: action` `labor.list.finalize` per confirmed row (its key carries the row); **Cancel the rest…** is `action` `labor.list.cancel-remaining` with a reason. The step's `next` waits until every work order is paid out or its rest cancelled. |
+| g. Final expenses | `check` (expenses), then `action via: action` `project-closeout.close` (refused while a work order is open; the step stays with the reason and points back to f) |
+
+The checks are read again on entering each step, so g counts what f finalized. Reopening a
+closeout or a work order stays its own action with a reason (`reopen_finalized_work`), never a
+flow rollback: `labor.list.finalize` declares `undo` only as an explicit person-chosen
+reopen, not an automatic one. Pay out (one work order) stays the Project tab's More menu with the
+same widget; it may be a one-step flow later.
+
+## Editing
+
+One editor for every flow: the map editor and the script editor (below, "The editor" and "Editing
+as a script") gain the block palette from the registry, a **style picker with live preview** in
+every style the flow's surfaces may use, and the style-fit warnings. A block kind's editor fields
+come from its schema plus an optional `editor` module beside its renderer. Forms keep their own
+tabs over the same editor (above). Document flows are edited in Doc Studio's workflow tab over the
+same editor; setups and closeout are platform data edited through the config library and
+hot-edit.
+
+## The phases
+
+| Phase | What | Risk |
+|---|---|---|
+| 0. Foundations | Schema 2, the block registry (server and browser) holding today's v1 blocks, the `flow@1` decoder, runs v2 (forward, rollback, events, the idempotency key), the style contract with `modal`, `panel`, `call_script` styles extracted from the v1 player. | **Low.** Dev only; v1 flows behave the same. Watch the call surface (wrap-up from outcome). |
+| 1. Setups | `guided_steps@1` decoder, `module`/`choice tiles` blocks, the `setup_sheet` and `setup_agentic` styles, injection into the resolved definition; then lift every `handlesNavigation` module's pages into steps, one setup at a time; rewrite the library entries as schema 2. | **Medium.** Our own data, dev first, but the most polished UI and the largest browser suites; agentic choreography and phone back are easy to regress. |
+| 2. Closeout | `check`, `widget` (with `each`), `action via: action` with `undo`, the `closeout_rail` style, the `closeout` template. | **Low–medium.** Small surface, but it finalizes pay; the server rules are unchanged and keep it safe. |
+| 3. Forms | `form@1` decoder, the declared-effect blocks (`contact_details`, `consent`, `appointment`, `property_measurement`), `public_page` style, the replay-at-submit path; the forms editor over the flow editor. | **Medium–high.** Public and on production; rate limits, booking and pricing must be identical. Keep routes and keys; ship behind a flag per organization. |
+| 4. Document workflows | `document_workflow@1` decoder with golden tests over every library entry and sampled production versions, the document kinds' renderers moved from `firstmate-doc-workflow.js` into `libraries/flows/blocks/` unchanged, the `document_stepper` style, `produces`; `FMDocWorkflow.mount` becomes a shim over the player. | **High.** Immutable production data, signatures and payments, the customer portal. Last, flagged, and soaked on dev before production. |
+| 5. Retire | Remove the shim, the `documents/workflows/kinds.ts` registry (it delegates to the block registry from phase 4), the forms renderer, the setup players' step code, and v1 storage paths no run uses. | **Low**, once nothing reads them; the decoders stay forever. |
+
+Each phase's tests and its meaning of "unchanged behaviour" are in the
+[build plan](flows-build-plan.md).
+
+---
+
+## What is built (v1, live on dev since 2026-11-23)
+
+Everything below describes the v1 flows that run today: schema 1, blocks drawn inline by
+`flow-player.js`, `kind` choosing the call wrapper. Phase 0 keeps all of it working through the
+`flow@1` decoder.
+
+### v1 blocks, runs and sources
+
+v1 blocks: `say`, `note`, `ask` (input text, paragraph, number, money, select, multi, yes_no,
+date, phone, email, address), `choice`, `contact`, `project`, `action` (automations, run by the
+work engine on `flow.step.completed`), `outcome`, `buttons`; `saves_to` writes contact and
+project fields and custom fields. Templating (`{{...}}`) and conditions read `answers`, `contact`,
+`project`, `run`, `organization`, `user`.
 
 `flow_runs` (SQL): `id, organization_id, flow_id, flow_version, status (open|done|abandoned),
-step_id, path_json, answers_json, contact_id, project_id, call_id, outcome_id,
-started_by, started_at, finished_at, source_json` (what started it: `new_menu`,
-`automation` with the rule, `call_list_entry`, `call`, `crm`, `setup_preview`).
-
-Routes (`/v1/flows/organizations/:orgId/...`, access tables per request security):
-list/read/save/publish flows, `POST runs` (start), `POST runs/:id/steps/:stepId` (answer
-and advance), `POST runs/:id/back`, `POST runs/:id/abandon`, `GET runs/:id`.
+step_id, path_json, answers_json, contact_id, project_id, call_id, outcome_id, started_by,
+started_at, finished_at, source_json`. Routes: list/read/save/publish flows, `POST runs`,
+`POST runs/:id/steps/:stepId`, `POST runs/:id/back`, `POST runs/:id/abandon`, `GET runs/:id`.
 Published reads (`flows` provider: `catalog`, `flow`, `run`) and actions (`flows.save`,
-`flows.start`, `flows.advance`) let agents, modules and setups do the same. The
-automation `flows.start.v1` starts a run from a rule or binding (a new lead arrives →
-the new-lead flow is waiting for someone on the lead's call list entry).
-
-## Where flows come from
-
-Library defaults are config library entries of the kind `flow_template` (like
-`form_template`), written on dev. An organization's flow is its own copy (`created_from`).
-The first is `new_lead_call`, built by the leads setup from its answers (below).
-
-## The player and the surfaces
+`flows.start`, `flows.advance`); the automation `flows.start.v1`. Library defaults are
+`flow_template` config library entries; an organization's flow is its own copy
+(`created_from`).
 
 `public/libraries/flows/flow-player.js`: `FirstMateFlows.mount(el, { orgId, flowId | runId |
-definition, surface, context })` draws one step at a time from the run, the same way
-everywhere. `surface` only adds the wrapper:
-
-- `modal`: its own window (New menu, a project's or contact's menu, a CRM row);
-- `call`: inside the call surface (calling-runtime): `say` lines are big and readable, the
-  call's controls and recording wrap it, and the run's outcome is the call's wrap-up;
-- `panel`: embedded in another app (the CRM worklist, the hub's side panel);
-- `preview`: plays a definition without saving anything (setups, the editor);
-- `page`: the public renderer (phase 3, replacing `forms-embed`).
-
-Both libraries call `/v1/flows` beside the platform API's base (`PlatformAPI.baseUrl()` with
+definition, surface, context })`, surfaces `modal`, `call`, `panel`, `preview` (`page` was phase
+3). Both libraries call `/v1/flows` beside the platform API's base (`PlatformAPI.baseUrl()` with
 `/platform` replaced by `/flows`), as an absolute URL, because `PlatformAPI.request` prefixes
 relative paths with `/v1/platform`.
 
-## The editor
+### The editor
 
 `public/libraries/flows/flow-editor.js` is the one editor, for call scripts and workflows alike:
 
@@ -181,7 +567,7 @@ Where it is embedded:
   shown or migrated here (the call surface's migration does that).
 - The setup's script step and the hub's flow box (their own sessions) mount it the same way.
 
-## The call surface
+### The call surface
 
 Built 2026-11-23. A call's script is a run of a `call` flow, linked both ways:
 the call keeps `metadata.flow_run_id` and `metadata.flow` (`{id, version, name}`),
@@ -222,13 +608,13 @@ the run keeps `call_id`. `comms/calls/flow-runs.ts` owns the link.
   the Comms Scripts editor are gone; Comms › Scripts lists call flows and opens
   them in the flow editor (`FirstMateFlowEditor.open`) or a preview.
 
-## The New menu
+### The New menu
 
 Any flow with `entry.new_menu.enabled` is a New menu item, `flow:<id>`, beside the
 built-in items, in the order `platform.new_button_items` gives. Choosing it opens the flow
 in a modal. A T-shirt order is a flow like any other: no code.
 
-## The automations hub
+### The automations hub
 
 A flow started by a rule or a board is drawn as a box between what starts it and where
 its outcomes lead: "New lead → New lead call → (Booked → Sales board, Not a lead → Lost,
@@ -236,7 +622,7 @@ No answer → retry)". An outcome's wire is read from its effects
 (`scopes.activateTemplate.v1`, `sales.markLost.v1`, the retry follow-up). Clicking the box
 opens the flow in the editor.
 
-## The leads setup (setup steps, asked once)
+### The leads setup (setup steps, asked once)
 
 Asked on the first visit to the CRM or the Automations Hub (`requires`, setup steps):
 
@@ -258,17 +644,7 @@ Saving the setup: new leads from outside sources arrive as new leads (intake rou
 default `unscoped`), the new-lead flow is started for each one, and New › Project still
 goes straight to the default board.
 
-## Phases
-
-1. Contract, store, runs, published reads and actions, the player (modal, preview, panel),
-   the default `new_lead_call` flow, New menu `flow:<id>` items.
-2. The leads setup steps; CRM settings › Flows; the editor; the hub's flow box; the call
-   surface (call scripts become flows; `customer_call_scripts` is migrated and dropped; built, see "The call surface").
-3. Website forms rebuilt as public flows (blocks for appointments, measurement and
-   pricing in the evaluate-only sandbox, `page` surface); staff forms become flows.
-4. Comparing a call's transcript with its script.
-
-## Editing as a script (prototype, 2026-11-23)
+### Editing as a script (prototype, 2026-11-23)
 
 `public/libraries/flows/flow-script-editor.js` (`FirstMateFlowScriptEditor.mount/open`) edits a flow the way it is
 read, beside the map editor (`flow-editor.js`) until Jack picks one; each has a switch to the other. CRM settings ›
@@ -292,7 +668,7 @@ Flows and the leads setup's script step open it first.
 Not yet: rich formatting in lines (plain text with line breaks), branches by condition (`next.branches`) are shown but
 edited in the map editor, and undo.
 
-## Built so far (2026-11-23, on dev)
+### Built so far (2026-11-23, on dev)
 
 - Server: `public/v1/flows/` (contract, versions and runs in `flows.sqlite`/Postgres, routes at `/v1/flows`,
   `previewStep` with a sample lead), the work-engine hook (`work/engine.ts` 1b), events `flow.step.completed` and
@@ -310,7 +686,7 @@ edited in the map editor, and undo.
   `customer_call_scripts` migrated (see their sections). Not yet: forms on flows. Until the hub's autoplay knows about
   `leads.setup`, an organization whose intake routing was never saved can see both setups on its first hub visit.
 
-## Tests
+### Tests
 
 `tests/flows.test.ts` (contract and its issue paths, runs, branches, saves_to, actions, outcomes,
 access, the editor's action list), `tests/flow-editor-browser.test.mjs` (CRM settings › Flows, the
