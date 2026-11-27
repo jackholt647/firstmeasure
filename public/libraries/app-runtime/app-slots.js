@@ -262,6 +262,8 @@
       if (handlerId && !code) { devWarn(`handler ${handlerId} is not registered; ${this.declaration.id}/${item.id} is not drawn`); return null; }
       if (item.kind === 'control' && !controls.has(item.control)) { devWarn(`control ${item.control} is not registered`); return null; }
       const stateCode = stateId ? handlers.get(stateId) : null;
+      // An item whose action is not a handler (a flow, say) still takes its page hooks (kept ids, content) from its handler state.
+      const hooks = code || stateCode;
       let state = {};
       try { state = stateCode?.state ? (stateCode.state(context, item) || {}) : {}; } catch (error) { devWarn(`state of ${stateId} failed`, error); }
       if (state.hidden === true && !this.editing()) { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
@@ -277,7 +279,7 @@
         return element;
       }
       if (existing && existing.__slotSignature === signature) return existing;
-      const node = this.build(item, context, state, code);
+      const node = this.build(item, context, state, hooks);
       node.__slotSignature = signature;
       if (existing) {
         // Keep focus on the same button when an item redraws.
@@ -288,7 +290,7 @@
       }
       this.nodes.set(item.id, node);
       // A new element for the item (first draw or a redraw): the handler puts back what it owns there (a panel).
-      try { code?.mounted?.(node, context, item); } catch (error) { devWarn(`mounted of ${handlerId} failed`, error); }
+      try { hooks?.mounted?.(node, context, item); } catch (error) { devWarn(`mounted of ${handlerId} failed`, error); }
       return node;
     }
     build(item, context, state, code){
@@ -585,6 +587,10 @@
       const source = { kind: 'slot', slot: instance.declaration.id, item: item.id };
       if (context.project?.id) source.project_id = String(context.project.id);
       if (context.contact?.id) source.contact_id = String(context.contact.id);
+      // The page may dress a flow it knows (its project, style and refresh): the item's handler state offers `openFlow`, which
+      // returns null to leave the flow to the generic open below.
+      const dresser = item.handler_state ? handlers.get(item.handler_state) : null;
+      if (dresser?.openFlow) { const opened = dresser.openFlow(action, context, item, source); if (opened !== null) return opened; }
       if (!root.FirstMateFlows?.open) { devWarn('the flow library is not on this page'); return; }
       return root.FirstMateFlows.open(action.flow_id, { source, label: text(item.label), surface: action.surface || 'modal', input: template(action.input, context) });
     }

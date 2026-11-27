@@ -234,7 +234,7 @@ const STATE_LABEL = { ok: 'fa-check', warning: 'fa-triangle-exclamation', unavai
 /** The flow player, loaded on demand beside this file. */
 let flowsReady = null;
 function ensureFlows() {
-  return flowsReady ||= (window.FirstMateFlows ? Promise.resolve(window.FirstMateFlows) : loadScript(new URL('../../flows/flow-player.js?v=20261127-closeout-flow', base).href).then(() => window.FirstMateFlows))
+  return flowsReady ||= (window.FirstMateFlows ? Promise.resolve(window.FirstMateFlows) : loadScript(new URL('../../flows/flow-player.js?v=20261127-flows-round2', base).href).then(() => window.FirstMateFlows))
     .catch((error) => { flowsReady = null; throw error; });
 }
 /**
