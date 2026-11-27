@@ -1,7 +1,7 @@
 // The material calculations editor's assistant (GP-296, docs/architecture/global-assistant.md, "Material calculations").
 //
 // The calculations editor (libraries/apps/materials/calculations-editor.js) is the organization's measurement defaults
-// (materials/measurement-defaults.ts) as an artifact on the left and the shared global assistant on the right, in the
+// (materials/measurement-defaults.ts) as an artifact on the right and the shared global assistant on the left, in the
 // person's private `material-calculations` conversation. There is no calculations agent: the `material_calculations_*`
 // tools are the assistant's everywhere, under the person's own `manage_company_settings`. Each edit is one save of the
 // defaults with its revision checked, so the editor, which reads the defaults while a turn runs, shows every change as it
@@ -33,7 +33,7 @@ const PERMISSION = "manage_company_settings";
  * suggested replies (`suggested_replies`, drawn under the last message; a tap sends it as the person's own message). The
  * editor plays them in one by one until the person writes. */
 type OpeningLine = { content: string; suggested_replies?: string[]; upload?: JsonObject };
-const HOW_TO_TALK = "Talk to me like a coworker: tell me how you work and I'll change the lists on the left as we go. Click any line to see its math.";
+const HOW_TO_TALK = "Talk to me like a coworker: tell me how you work and I'll change the lists as we go. Click any line to see its math.";
 const OPENINGS: Record<Focus, OpeningLine[]> = {
   materials: [
     { content: "Hi! These are the materials every roof report and new work order buys from its measurements." },
@@ -281,13 +281,13 @@ export async function materialCalculationsConversationContext(ctx: PlatformAuthC
   if (!ctx) throw forbidden("material_calculations_user", "Sign in to work on material calculations.");
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
   return `## Calculations editor
-You are the right side of the calculations editor, in the user's private conversation about its ${focus === "materials" ? "materials" : focus}. The left side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
+You are the left side of the calculations editor, in the user's private conversation about its ${focus === "materials" ? "materials" : focus}. The right side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
 - Conditions ("on roofs under 10/12", "when there are valleys") are cases on the line; "3 bundles a square over 10/12" may also mean counting only the squares over 10/12 (terms with a pitch range). If you cannot tell which, ask.
 - Labor: every organization starts with the standard sizing of each roofing work item; switch items on or off with calculations_labor_save and give one its own formula (or add work outside the list) with calculations_labor_formula. Pay is set elsewhere later. Equipment: the dumpster with calculations_equipment_save; anything else (roof jacks, a lift, a dump trailer) by formula with calculations_equipment_item. Labor and equipment are only for the Ops tab's lists, never the roof report PDF.
 - A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.
-- The left side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
+- The right side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
 ${await calculationsLaunchContext(ctx, subject)}`;
 }
 
