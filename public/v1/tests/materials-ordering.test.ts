@@ -72,7 +72,7 @@ async function setup(client: Client) {
   const { saveGlobal } = await import("../platform/storage.js");
   await saveGlobal(orgId, { data: { app_flags: { platform: { expanded_access: true, documents: true, materials: true, pricebook: true } } } }, { replace: false });
   await (await operatorFixtureClient(app, orgId)).request("PUT", `/v1/platform/organizations/${orgId}/capabilities`, {
-    values: { "platform.documents": true, "platform.materials": true, "comms.email": true, "comms.sms": true }
+    values: { "platform.documents": true, "platform.materials": true, "materials.prices": true, "comms.email": true, "comms.sms": true }
   });
   const projectId = "project_ordering";
   await client.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, {
@@ -135,6 +135,23 @@ test("a purchase order is a numbered purchase_order document, kept per order and
 
   const invalid = await client.raw("POST", `${base}/purchase-orders/preview`, { key: "x", lines: [] });
   assert.equal(invalid.statusCode, 400, "a purchase order needs lines");
+});
+
+test("with prices off the purchase order carries no prices, delivery fee or totals (GP-302)", async () => {
+  const client = createSessionClient();
+  const { orgId, base } = await setup(client);
+  await (await operatorFixtureClient(app, orgId)).request("PUT", `/v1/platform/organizations/${orgId}/capabilities`, { values: { "materials.prices": false } });
+
+  const po = await client.request("POST", `${base}/purchase-orders/preview`, purchaseOrder("supplier_abc:list_a"));
+  assert.ok(po.params.lines.every((line: { unit_price_cents: unknown; total_cents: unknown }) => line.unit_price_cents == null && line.total_cents == null), "no line price, whatever the window sent");
+  assert.equal(po.params.total_cents, null);
+  assert.equal(po.params.subtotal_cents, null);
+  assert.equal(po.params.delivery_cents, null);
+  assert.equal(po.params.prices_shown, false);
+  const printed = JSON.stringify(po.preview.resolved_definition);
+  assert.ok(!printed.includes("$39.95") && !printed.includes("$1,278.40") && !printed.includes("$75.00"), "no price, amount or delivery fee is printed");
+  // The library template (revision 4 on dev; the checked-in snapshot lags) leaves out the price columns and totals on
+  // prices_shown: false, since the document resolver reads a null currency param as 0.
 });
 
 test("the supplier email carries the purchase order PDF when asked", async () => {
