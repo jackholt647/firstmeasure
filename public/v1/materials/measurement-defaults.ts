@@ -504,7 +504,7 @@ function product(rule: Rule, items: PricebookItem[]) {
   const perPackage = rule.package && lower(found.unit) === lower(rule.package.unit) && found.cost > 0 ? found.cost / rule.package.coverage : null;
   return { id: found.id, name: found.name, ...(perPackage !== null ? { unit_cost: Math.round(perPackage * 1e6) / 1e6 } : {}) };
 }
-const ATTRIBUTE_WORDS: Record<string, string> = { reveals_starter: "shows its starter course", colored_starter: "is a coloured starter" };
+const ATTRIBUTE_WORDS: Record<string, string> = { reveals_starter: "show their starter course", colored_starter: "are a coloured starter" };
 /**
  * A rule's alternatives in plain English, with the products named from the price book (GP-307): "When the Architectural
  * shingles product shows its starter course: GAF StarterMatch or CertainTeed Presidential Starter instead, by the
@@ -515,10 +515,12 @@ export function alternativesText(rule: Rule, rules: Rule[], items: PricebookItem
   for (const entry of rule.alternatives) { const at = JSON.stringify(entry.when); groups.set(at, [...(groups.get(at) || []), entry]); }
   return [...groups.values()].map((entries) => {
     const when = entries[0]!.when, other = rules.find((entry) => entry.key === when.rule)?.label || when.rule;
-    const condition = when.equals === true ? ATTRIBUTE_WORDS[when.attribute] || `has ${when.attribute.replace(/_/g, " ")}` : `has ${when.attribute.replace(/_/g, " ")} ${String(when.equals)}`;
+    // In the editor's wording (GP-305): "When the architectural shingles show their starter course: GAF StarterMatch or
+    // CertainTeed Presidential Starter instead, whichever matches their maker."
+    const condition = when.equals === true ? ATTRIBUTE_WORDS[when.attribute] || `have ${when.attribute.replace(/_/g, " ")}` : `have ${when.attribute.replace(/_/g, " ")} ${String(when.equals)}`;
     const names = entries.map((entry) => items.find((item) => item.id === entry.product_id)?.name).filter((name): name is string => !!name);
-    const buys = names.length ? `${names.join(" or ")} instead${names.length > 1 ? `, by the ${lowerFirst(other)}' maker` : ""}` : "a product not in the price book yet, so the line stays as it is";
-    return `When the ${lowerFirst(other)} product ${condition}: ${buys}.`;
+    const buys = names.length ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names[0]} instead${names.length > 1 ? ", whichever matches their maker" : ""}` : "a product not in the price book yet, so the line stays as it is";
+    return `When the ${lowerFirst(other)} ${condition}: ${buys}.`;
   }).join(" ");
 }
 /** The artifact's definition for these settings, with each rule's product looked up in the price book now. */
@@ -782,7 +784,11 @@ export function describeMeasurementRule(rule: Rule, productName: (rule: Rule) =>
 export async function describeMeasurementDefaults(orgId: string, settings: MeasurementDefaults) {
   const items = await pricebookItems(orgId);
   const name = (rule: Rule) => product(rule, items)?.name || "";
-  return settings.materials.rules.map((rule) => describeMeasurementRule(rule, name));
+  // With the products a line buys instead (a coloured starter for a designer shingle, GP-307) after its own summary.
+  return settings.materials.rules.map((rule) => {
+    const described = describeMeasurementRule(rule, name), instead = alternativesText(rule, settings.materials.rules, items);
+    return instead ? { ...described, summary: `${described.summary} ${instead}` } : described;
+  });
 }
 
 /*

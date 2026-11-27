@@ -548,6 +548,6 @@ test("the starter line buys the shingle maker's coloured starter for a designer 
   assert.equal(d.measurementDefaultsCalculus(structuredClone(industry), items.filter((entry) => !entry.id.startsWith("lib-starter-") || entry.id === "lib-starter-gaf-prostart")).defaults.rules.find((rule: any) => rule.key === "starter")!.product!.id, "lib-starter-gaf-prostart");
 
   // In plain words for the assistant, products by their price book names.
-  assert.equal(d.alternativesText(starter, industry.materials.rules, items), "When the architectural shingles product shows its starter course: GAF StarterMatch or CertainTeed Presidential Starter instead, by the architectural shingles' maker.");
+  assert.equal(d.alternativesText(starter, industry.materials.rules, items), "When the architectural shingles show their starter course: GAF StarterMatch or CertainTeed Presidential Starter instead, whichever matches their maker.");
   assert.equal(d.alternativesText(industry.materials.rules.find((rule) => rule.key === "hip_ridge")!, industry.materials.rules, items), "");
 });

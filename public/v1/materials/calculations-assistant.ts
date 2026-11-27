@@ -17,7 +17,7 @@ import { forbidden } from "../platform/errors.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { listWorkItems } from "../platform/publication/work-items.js";
 import {
-  alternativesText, describeMeasurementDefaults, describeWorkOrderDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, pricebookItems, readMeasurementDefaults, saveMeasurementDefaults,
+  describeMeasurementDefaults, describeWorkOrderDefaults, measurementDefaultsCatalog, parseMeasurementDefaults, PITCH_BANDS, pricebookItems, readMeasurementDefaults, saveMeasurementDefaults,
   type MeasurementDefaults, type MeasurementDefaultsRule
 } from "./measurement-defaults.js";
 import { calculationsLaunchContext, ensureLaunchedCalculationsConversation, isCalculationsSubject, parseCalculationsLaunch } from "./scope-variants-assistant.js";
@@ -80,12 +80,7 @@ function auth(run: AgentRun): PlatformAuthContext {
 const issues = (error: unknown) => error instanceof ZodError ? error.issues.map((issue) => `${issue.path.join(".") || "line"}: ${issue.message}`) : [errorMessage(error)];
 
 async function described(orgId: string, settings: MeasurementDefaults) {
-  const items = await pricebookItems(orgId), rules = settings.materials.rules;
-  // With the products it buys instead (a coloured starter for a designer shingle, GP-307) after the line's own summary.
-  const plain = new Map((await describeMeasurementDefaults(orgId, settings)).map((entry, at) => {
-    const instead = alternativesText(rules[at]!, rules, items);
-    return [entry.key, instead ? { ...entry, summary: `${entry.summary} ${instead}` } : entry];
-  }));
+  const plain = new Map((await describeMeasurementDefaults(orgId, settings)).map((entry) => [entry.key, entry]));
   return (rule: MeasurementDefaultsRule) => plain.get(rule.key)!;
 }
 /** Saves the defaults with one change, checked against the revision just read, and tells the editor which line changed. */
