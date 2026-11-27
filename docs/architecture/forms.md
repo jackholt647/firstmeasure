@@ -9,6 +9,16 @@ Forms are industry-neutral. Nothing in the engine knows about roofing or any
 other trade; trade-specific behaviour is seed content (templates and
 measurement sources) that an organization edits like anything else.
 
+**Forms are public flows** (decided 2026-11-27; [flows](flows.md), "Forms are public
+flows"). A form is a flow with `audience: public`, played in the `public_page` style, that
+`produces` its compiled estimator module. Until the flow library's forms phase lands
+([build plan](flows-build-plan.md), phase 3) the code below is what runs; after it, the
+definition is a schema-2 flow, form blocks are flow block kinds (`ask`, `contact_details`,
+`consent`, `appointment`, `property_measurement`, `say`), published forms are read through the
+`form@1` decoder and never migrated, and everything this page says about the public boundary,
+routes, keys, rate limits, booking, measurement, staff entry and submissions stays true. A new
+capability is then a flow block kind that allows the `public` audience, never a form-only block.
+
 Code: [`public/v1/forms`](../../public/v1/forms/README.md) (API),
 `public/libraries/forms-embed` (public renderer), `public/libraries/forms-api`
 (authenticated client), `public/libraries/platform-widgets/forms-widgets.js`
@@ -34,8 +44,10 @@ A form definition is `{ presentation, steps, calculation, settings }`.
 
 There are no form "types". Appointment, estimate and contact forms are
 templates that arrange the same blocks. A new kind of form is a new template; a
-new capability is a new block kind (register it in `forms/contracts.ts`, render
-it in the embed, add it to the editor's block editor).
+new capability is a new block kind: today registered in `forms/contracts.ts`,
+rendered in the embed and added to the editor's block editor; once forms are
+flows, a [flow block kind](flows.md#the-block-registry) whose audiences include
+`public`.
 
 Templates are [config library](config-library.md) entries of the kind
 `form_template` (`config-library/kinds/form_template.ts`), edited as data on
@@ -75,7 +87,16 @@ Form block kinds are registered in the shared workflow item-kind registry on a
 `forms` surface, so they validate inside module workflows without appearing in
 the document workflow editor.
 
+When forms become flows, the module stays: the flow `produces` it, its
+`inputSchema` is the flow's contract, and published module versions are read
+through the flow decoder (`form@1`), never rewritten.
+
 ## Calculations on anonymous requests
+
+This boundary is the flow library's `public` audience rule: a public flow may
+hold no block that reads organization data or runs an authored action; only
+blocks with a fixed, platform-owned effect (appointment, measurement, consent)
+are allowed ([flows](flows.md#audiences)).
 
 A public submission runs tenant-authored code, so the boundary is deliberately
 narrow:

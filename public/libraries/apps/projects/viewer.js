@@ -1358,6 +1358,9 @@
   // The phone's Manage view sheet (see mount): whether it is open, and closing it.
   let manageSheet = null;
   let manageSheetDismissBound = false;
+  // My Projects' header buttons are the slot projects.header.end (docs/architecture/slots.md) when AppSlots is on the page.
+  let headerSlot = null;
+  let manageToggle = null;
   let workBoardsLoaded = false;
   let workBoardsPromise = null;
   let manualStageDragPayload = null;
@@ -6309,7 +6312,49 @@
     const filtering=viewMode==='tiles' ? `<label class="v-manage-field">${(globalThis.PlatformLanguage?.htmlText("projects","m_43f2c4d59757a1","Stage") ?? "Stage")}<select id="vManageStageFilter"><option value="all">${(globalThis.PlatformLanguage?.htmlText("projects","m_529b6356416c11","All stages") ?? "All stages")}</option>${Array.from(stages,([id,title])=>`<option value="${escapeHtml(id)}" ${tileStageFilter===id?'selected':''}>${escapeHtml(title)}</option>`).join('')}</select></label>` : '';
     panel.innerHTML=`<div class="v-manage-title">${((v0) => globalThis.PlatformLanguage?.htmlText("projects","m_da6a380b934274",`${v0} view`,{v0}) ?? `${v0} view`)(viewMode==='stages'?(globalThis.PlatformLanguage?.htmlText('projects','m_aac16f05678935',"Stages") ?? "Stages"):(globalThis.PlatformLanguage?.htmlText('projects','m_3221d12ca792a6',"Tiles") ?? "Tiles"))}</div>${filtering}${sorting}${sharingFields}${viewMode==='stages' && projectSharingView()?.incoming.length?`<div class="v-manage-note">${(globalThis.PlatformLanguage?.htmlText("projects","m_ea9c70855946ea","Stages show our workflow. To browse received projects, select only Projects shared with us.") ?? "Stages show our workflow. To browse received projects, select only Projects shared with us.")}</div>`:''}`;
   }
-  function updateViewControls(){
+  // The header slot's context: its items' conditions read these (Stages and Map follow their features, Manage view
+  // follows project boards), and the view switch's handler state is the view shown.
+  function headerSlotContext(){
+    return { projects:{ stages_view:stagesViewEnabled(), map_view:mapViewEnabled(), boards:projectBoardsEnabled(), view:viewMode } };
+  }
+  const VIEW_OPTION_BUTTON_IDS = { stages:'vViewStages', list:'vViewList', tiles:'vViewTiles', map:'vViewMap' };
+  // Handlers of the slot's items (declared in public/v1/platform/slots/handlers.ts). attributes() keeps today's ids,
+  // which the viewer's CSS and tests use; the Manage view panel lives in the button's wrap, as before.
+  function registerHeaderSlotHandlers(){
+    const slots = window.AppSlots;
+    if (!slots || registerHeaderSlotHandlers.done === slots) return;
+    registerHeaderSlotHandlers.done = slots;
+    slots.handler('projects.set_view', {
+      run:(ctx, item, event, option)=>{ if (option) setView(option.id, { history:'push', source:'projects-view', remember:true }); },
+      state:()=>({ value:viewMode, order:(mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER).map((id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) }),
+      attributes:(ctx, item, option)=>(option ? { id:VIEW_OPTION_BUTTON_IDS[option.id] || null } : {})
+    });
+    slots.handler('projects.manage_view', {
+      run:()=>manageToggle?.(),
+      attributes:()=>{
+        const panel = $('#vManageViewPanel', panelEl);
+        return { id:'vManageView', 'aria-expanded':panel && !panel.hidden ? 'true' : 'false', 'aria-controls':'vManageViewPanel' };
+      },
+      mounted:(wrap)=>{ const panel = panelEl?.querySelector('#vManageViewPanel') || managePanelParked; if (panel && panel.parentElement !== wrap) wrap.appendChild(panel); }
+    });
+  }
+  // The Manage view panel while its button is not drawn (project boards off): kept, with its listeners, for when it is.
+  let managePanelParked = null;
+  // Puts the header slot where the hand-drawn buttons are, once AppSlots has the slot's data; the markup it draws is
+  // the same (legacy classes and ids), so nothing on screen changes. Without AppSlots (a stub page) the buttons stay.
+  function mountHeaderSlot(){
+    const legacy = $('.v-head > .v-actions', panelEl);
+    if (!legacy || legacy.tagName === 'APP-SLOT' || !window.AppSlots?.has?.('projects.header.end')) return false;
+    registerHeaderSlotHandlers();
+    const slot = document.createElement('app-slot');
+    managePanelParked = $('#vManageViewPanel', panelEl);
+    managePanelParked?.remove();
+    legacy.replaceWith(slot);
+    headerSlot?.destroy();
+    headerSlot = window.AppSlots.mount(slot, 'projects.header.end', { context:headerSlotContext() });
+    return true;
+  }
+  function updateLegacyViewControls(){
     const bT = $('#vViewTiles', panelEl); const bL = $('#vViewList', panelEl); const bS = $('#vViewStages', panelEl); const bM = $('#vViewMap', panelEl);
     orderViewButtons();
     if (bT) { bT.hidden = false; bT.disabled = false; bT.classList.toggle('active', viewMode === 'tiles'); }
@@ -6319,10 +6364,14 @@
       bS.hidden = !stagesViewEnabled();
       bS.classList.toggle('active', viewMode === 'stages');
     }
-    const boardSummary = $('#vWorkBoardSummary', panelEl);
-    if (boardSummary) boardSummary.classList.toggle('visible', projectBoardsEnabled() && (viewMode === 'stages' || viewMode === 'list' || viewMode === 'map') && workBoardsLoaded && workBoardSummaryOffered());
     const manageWrap = $('#vManageViewWrap', panelEl);
     if (manageWrap) manageWrap.hidden = !projectBoardsEnabled();
+  }
+  function updateViewControls(){
+    if (headerSlot) headerSlot.update(headerSlotContext());
+    else updateLegacyViewControls();
+    const boardSummary = $('#vWorkBoardSummary', panelEl);
+    if (boardSummary) boardSummary.classList.toggle('visible', projectBoardsEnabled() && (viewMode === 'stages' || viewMode === 'list' || viewMode === 'map') && workBoardsLoaded && workBoardSummaryOffered());
     syncMapBleed();
     renderManageViewPanel();
   }
@@ -8417,9 +8466,9 @@
     $('#vViewList', panelEl)?.addEventListener('click', ()=>setView('list', { history:'push', source:'projects-view', remember:true }));
     $('#vViewStages', panelEl)?.addEventListener('click', ()=>setView('stages', { history:'push', source:'projects-view', remember:true }));
     $('#vViewMap', panelEl)?.addEventListener('click', ()=>setView('map', { history:'push', source:'projects-view', remember:true }));
-    const manageWrap=$('#vManageViewWrap',panelEl);
-    const manageButton=$('#vManageView',panelEl);
     const managePanel=$('#vManageViewPanel',panelEl);
+    // The button and its wrap may be redrawn by the header slot: look them up when used.
+    const manageButtonEl=()=>$('#vManageView',panelEl);
     // On a phone the panel is a bottom sheet in the top layer (a popover), above the
     // portal's bars, with a dimmed backdrop; a tap on the backdrop closes it.
     const sheetOpen=()=>{ try { return managePanel.matches(':popover-open'); } catch(error) { return false; } };
@@ -8427,22 +8476,23 @@
       if (sheetOpen()) { try { managePanel.hidePopover(); } catch(error) {} }
       managePanel.removeAttribute('popover');
       managePanel.hidden=true;
-      manageButton.setAttribute('aria-expanded','false');
+      manageButtonEl()?.setAttribute('aria-expanded','false');
     };
-    manageButton.addEventListener('click',()=>{
+    manageToggle=()=>{
       const opening=managePanel.hidden;
       if (!opening) { closeManage(); return; }
       managePanel.hidden=false;
-      manageButton.setAttribute('aria-expanded','true');
+      manageButtonEl()?.setAttribute('aria-expanded','true');
       renderManageViewPanel();
       if (isPhoneViewport() && typeof managePanel.showPopover === 'function') {
         managePanel.setAttribute('popover','manual');
         try { managePanel.showPopover(); } catch(error) { managePanel.removeAttribute('popover'); }
         managePanel.querySelector('.v-dd-trigger, button, select, input')?.focus({ preventScroll:true });
       }
-    });
+    };
+    manageButtonEl()?.addEventListener('click',()=>manageToggle());
     managePanel.addEventListener('click',(event)=>{
-      if (event.target.closest('[data-v-manage-close]')) { closeManage(); manageButton.focus({ preventScroll:true }); }
+      if (event.target.closest('[data-v-manage-close]')) { closeManage(); manageButtonEl()?.focus({ preventScroll:true }); }
     });
     // A popover's backdrop lets taps through, so a tap outside the sheet closes it and
     // its click is swallowed before it reaches the card, row or map underneath.
@@ -8463,8 +8513,8 @@
         event.stopPropagation();
       }, true);
     }
-    document.addEventListener('click',(event)=>{ if (!manageWrap.contains(event.target)) closeManage(); });
-    managePanel.addEventListener('keydown',(event)=>{ if (event.key==="Escape"){ closeManage(); manageButton.focus(); } });
+    document.addEventListener('click',(event)=>{ if (!$('#vManageViewWrap',panelEl)?.contains(event.target)) closeManage(); });
+    managePanel.addEventListener('keydown',(event)=>{ if (event.key==="Escape"){ closeManage(); manageButtonEl()?.focus(); } });
     managePanel.addEventListener('change',(event)=>{
       if (projectSharingView()?.change(event)) {
         currentPage=1;
@@ -8504,6 +8554,11 @@
       if (event.target?.id === 'vmUpgradeOverlay') hideFullReportUpgradeDialog();
     });
     document.getElementById('vmUpgradeDialog')?.addEventListener('click', (event) => event.stopPropagation());
+    // The header slot replaces the hand-drawn buttons before the first paint when its data is here, else as soon as it arrives.
+    if (!mountHeaderSlot() && window.AppSlots?.ready) {
+      const mountedPanel = panelEl;
+      window.AppSlots.ready.then(() => { if (panelEl === mountedPanel && mountHeaderSlot()) updateViewControls(); });
+    }
     setView(viewMode, { syncUrl:false, followDefault:!viewModeChosen }); syncSortDropdown();
     fetchProjects(true);
     pollTimer = setInterval(()=>{

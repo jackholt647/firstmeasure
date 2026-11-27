@@ -265,19 +265,37 @@ Before data/action publication or document/scope architecture work, read
 It links the full-conversation continuation. Audit the canonical integrated
 source before treating earlier checkout findings as current facts.
 
-## Forms
+## Flows and forms
+
+Read [flows](docs/architecture/flows.md) before changing call scripts, staff
+workflows, website forms, document workflows, what a modal or agentic setup
+plays, or the closeout dialog: they are all flows, one runtime and one block
+library ([build plan](docs/architecture/flows-build-plan.md); until a surface's
+phase lands its own doc describes what runs). Add capability as a **block
+kind** in the flow block registry (server schema plus browser renderer), never
+as a mode, a form type or a per-setup widget. Blocks never draw navigation:
+Back, Next, step display, header, footer, sheet and transitions belong to a
+**style**. Each block kind declares the audiences it allows; `public` gets no
+data or action blocks. A run is server-authoritative and pins its version;
+effects are idempotent per run, step, block and input. Published document
+workflow definitions, form module versions and other stored definitions are
+immutable: read old ones through the decoders, never migrate stored data.
 
 Read [forms](docs/architecture/forms.md) before changing website forms, their
-public runtime, pricing or booking. A form is steps of blocks published as a
-workflow document module; there are no form types. Add capability as a block
-kind or a template, never as a mode. There is no forms agent: the shared
-assistant edits forms with its `forms_*` tools and the editor's AI tab is that
-assistant in a `form:<id>` conversation. Form calculations run evaluate-only in the
-module sandbox with no data or action bindings; do not widen that for anonymous
-requests without a publication-layer design. Appointment blocks book through the
-appointments domain writer using an appointment type; do not compute slots or
-write events in `public/v1/forms`. Run `npm run test:forms` and
-`npm run test:forms:browser` in `public/v1` for changes to these contracts.
+public runtime, pricing or booking. A form is a public flow (today still steps
+of blocks published as a workflow document module); there are no form types.
+Add capability as a block kind or a template, never as a mode. There is no
+forms agent: the shared assistant edits forms with its `forms_*` tools and the
+editor's AI tab is that assistant in a `form:<id>` conversation. Form
+calculations run evaluate-only in the module sandbox with no data or action
+bindings; do not widen that for anonymous requests without a
+publication-layer design. Appointment blocks book through the appointments
+domain writer using an appointment type; do not compute slots or write events
+in `public/v1/forms`. Run `npm run test:forms` and `npm run test:forms:browser`
+in `public/v1` for changes to these contracts, and `tests/flows.test.ts` and
+`tests/flow-editor-browser.test.mjs` for changes to flows. A change to the flow
+player, a block renderer or a style also runs
+`tests/flow-player-golden-browser.test.mjs` (the v1 surfaces, pixel for pixel).
 
 ## Editing documents as sent
 
@@ -314,6 +332,45 @@ clock) is an app option. A route that belongs to an app names it with
 `requirePlatformAuth({ app })`. Run `tests/app-experience.test.ts`,
 `tests/app-experience-registry.test.ts` and `tests/access-gates.test.ts` for
 changes here.
+
+## Slots: buttons are data
+
+Settled decisions for flows, slots and edit mode are in
+[docs/architecture/flows-slots-decisions.md](docs/architecture/flows-slots-decisions.md).
+
+Read [slots](docs/architecture/slots.md) before adding or changing an app
+header, a section toolbar, the top bar, the left column, a tab strip or a menu.
+Every row of buttons is a **slot** declared once in
+`public/v1/platform/slots/registry.ts` and drawn by `AppSlots`
+(`public/libraries/app-runtime/app-slots.js`); the buttons in it are **items**,
+data in the config library kind `slot_defaults` (edited on dev with the CLI,
+never in code) plus each organization's overlay. Never hand-build a header or
+toolbar of buttons in an app's HTML and never add click delegation for one:
+declare the slot, write its defaults entry, and register each button's
+behaviour with `AppSlots.handler('<app>.<verb>', ...)` (declared in
+`slots/handlers.ts`). Settings is the `settings` group at priority 1000 and
+nothing goes right of it. Who sees an item follows App experience (roles,
+groups, departments, device) through its `when` condition (the one condition
+contract); a `when` never reads a permission, and what an action does is
+checked on the server. Items carry no HTML, CSS or script: an organization
+changes label, icon, tooltip, emphasis, order and visibility. Migrating an
+existing header keeps its look exactly (the declaration's `legacy` classes,
+handler `attributes()`) and is proven with before/after screenshots (the
+recipe in the doc). Run `tests/slots-contracts.test.ts`,
+`tests/slots-resolve.test.ts`, `tests/slots-api.test.ts` and
+`tests/slots-browser.test.mjs` for changes here.
+
+## Edit mode
+
+Read [edit mode](docs/architecture/edit-mode.md) before changing how slots or flows
+announce themselves to the visual editor, edit-mode drafts, publishing or its routes.
+`public/libraries/edit-mode/registry.js` is the contract the slot library and the flow
+player implement; edit mode stores no slot data: a library registers a target adapter
+(`edit-mode/targets.ts`) that reads, checks and writes its own values. A draft is the
+editor's alone until Publish, which is one changeset; nothing in history is edited.
+Development and platform administrators only (`editModeAccess`). Run
+`tests/edit-mode-ops.test.ts` and `tests/edit-mode-overlays.test.ts` in `public/v1`, and
+`tests/edit-mode-registry.test.mjs` and `tests/edit-mode-browser.test.mjs`, for changes here.
 
 ## Payments
 

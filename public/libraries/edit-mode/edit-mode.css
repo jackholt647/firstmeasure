@@ -1,0 +1,135 @@
+/* public/libraries/edit-mode/edit-mode.css — edit mode's overlay layer (docs/architecture/edit-mode.md).
+ * Outlines differ by line style, not only colour: slot dashed, button solid, drop target double; all at least 3:1 on
+ * light and dark backgrounds (a dark line with a light halo). */
+.fm-em {
+  --em-blue: #2563eb; --em-violet: #7c3aed; --em-ink: #0f172a; --em-paper: #fff; --em-line: #cbd5e1;
+  position: fixed; inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent;
+  overflow: visible; pointer-events: none; z-index: 2147483600; color: var(--em-ink);
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.fm-em:popover-open { display: block; }
+.fm-em.fm-em-nopopover { display: block; }
+.fm-em button, .fm-em input, .fm-em select { font: inherit; color: inherit; }
+.fm-em-outlines, .fm-em-bars { position: fixed; inset: 0; pointer-events: none; }
+
+.fm-em-slot { position: fixed; border: 1px dotted rgba(37, 99, 235, .55); border-radius: 6px; box-shadow: 0 0 0 1px rgba(255,255,255,.6); }
+.fm-em-slot.fm-em-hot { border: 2px dashed var(--em-blue); }
+.fm-em-slot.fm-em-drop { border: 4px double var(--em-blue); background: rgba(37, 99, 235, .06); }
+.fm-em-slot.fm-em-locked { border-color: #64748b; }
+.fm-em-chip, .fm-em-add {
+  position: fixed; pointer-events: auto; border: 0; cursor: pointer; background: var(--em-blue); color: #fff;
+  font-size: 11px; font-weight: 600; box-shadow: 0 1px 3px rgba(15, 23, 42, .3);
+}
+.fm-em-chip { padding: 2px 8px; border-radius: 6px 6px 6px 0; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.fm-em-add { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 2px dashed #fff; }
+.fm-em-chip:focus-visible, .fm-em-add:focus-visible { outline: 2px solid var(--em-ink); outline-offset: 2px; }
+.fm-em-item { position: fixed; border-radius: 6px; }
+.fm-em-item.fm-em-hover { border: 1px solid var(--em-blue); box-shadow: 0 0 0 1px #fff; }
+.fm-em-item.fm-em-sel { border: 2px solid var(--em-blue); box-shadow: 0 0 0 1px #fff, 0 0 0 4px rgba(37, 99, 235, .25); }
+.fm-em-dot { position: absolute; top: -4px; right: -4px; width: 8px; height: 8px; border-radius: 50%; border: 1px solid #fff; }
+.fm-em-dot-org { background: var(--em-blue); }
+.fm-em-dot-library { background: var(--em-violet); }
+
+.fm-em-popup, .fm-em-bar, .fm-em-flowbar {
+  pointer-events: auto; background: var(--em-paper); border: 1px solid var(--em-line); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+}
+.fm-em-popup { position: fixed; padding: 4px; max-width: min(560px, calc(100vw - 8px)); }
+.fm-em-popup[hidden] { display: none; }
+.fm-em-prow { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; }
+.fm-em-prow2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 4px 2px; border-top: 1px solid #e2e8f0; margin-top: 4px; }
+.fm-em-prow2 input[type="text"], .fm-em-prow2 input[type="search"], .fm-em-action input { border: 1px solid var(--em-line); border-radius: 6px; padding: 4px 8px; min-width: 180px; }
+.fm-em-pbtn, .fm-em-ibtn, .fm-em-bbtn, .fm-em-chipbtn, .fm-em-seg, .fm-em-tab, .fm-em-emph, .fm-em-icon {
+  border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 4px 8px; cursor: pointer;
+  display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+}
+.fm-em-pbtn:hover, .fm-em-ibtn:hover, .fm-em-bbtn:hover, .fm-em-chipbtn:hover, .fm-em-tab:hover, .fm-em-icon:hover { background: #f1f5f9; }
+.fm-em-pbtn:focus-visible, .fm-em-ibtn:focus-visible, .fm-em-bbtn:focus-visible, .fm-em-chipbtn:focus-visible, .fm-em-seg:focus-visible, .fm-em-emph:focus-visible, .fm-em-icon:focus-visible, .fm-em-tab:focus-visible { outline: 2px solid var(--em-blue); outline-offset: 1px; }
+.fm-em-pbtn[disabled], .fm-em-bbtn[disabled], .fm-em-ibtn[disabled] { opacity: .45; cursor: default; }
+.fm-em-on { background: #e0e7ff !important; border-color: #a5b4fc !important; }
+.fm-em-handle { cursor: grab; font-size: 15px; }
+.fm-em-icons { display: grid; grid-template-columns: repeat(auto-fill, 30px); gap: 2px; width: 100%; max-height: 132px; overflow: auto; }
+.fm-em-icon { width: 30px; height: 30px; justify-content: center; padding: 0; }
+.fm-em-emph { border-color: var(--em-line); }
+.fm-em-emph-primary { background: var(--primary, #2563eb); color: var(--primary-readable, #fff) !important; }
+.fm-em-emph-quiet { border-style: dashed; }
+.fm-em-emph-danger { color: #b91c1c !important; }
+.fm-em-origin { color: #475569; font-size: 12px; }
+.fm-em-note { color: #475569; margin: 4px; }
+.fm-em-menu { flex-direction: column; align-items: stretch; }
+.fm-em-tabs { display: flex; gap: 2px; width: 100%; }
+.fm-em-action { flex-direction: column; align-items: stretch; }
+.fm-em-newflow { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px dashed #a5b4fc; border-radius: 8px; }
+.fm-em-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.fm-em-chipbtn { border-color: var(--em-line); border-radius: 999px; font-size: 12px; }
+.fm-em-flowlist { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
+.fm-em-flowlist small { color: #64748b; margin-left: auto; }
+.fm-em-flowlist .fm-em-pbtn { width: 100%; }
+.fm-em-primary { background: var(--em-blue) !important; color: #fff !important; border-color: var(--em-blue) !important; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.fm-em-primary[disabled] { opacity: .5; cursor: default; }
+.fm-em-hist { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow: auto; width: 100%; }
+.fm-em-hist li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid #f1f5f9; }
+.fm-em-hist small { display: block; color: #64748b; }
+
+/* The edit bar: bottom centre of the page as docked beside the dev console. */
+.fm-em-bar {
+  position: fixed; bottom: 14px; left: calc(var(--fm-dc-vw, 1vw) * 50); transform: translateX(-50%);
+  max-width: calc(var(--fm-dc-vw, 1vw) * 100 - 16px); padding: 4px 6px; display: flex; flex-direction: column; gap: 4px;
+}
+.fm-em-barrow { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
+.fm-em-title { font-weight: 600; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.fm-em-count { color: #475569; padding: 0 6px; white-space: nowrap; }
+.fm-em-panel { padding: 6px; border-bottom: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 560px; }
+.fm-em-panel ul { margin: 4px 0 0; padding-left: 18px; width: 100%; }
+.fm-em-panel input[type="text"] { border: 1px solid var(--em-line); border-radius: 6px; padding: 4px 8px; min-width: 220px; }
+.fm-em-notice { padding: 4px 8px; border-radius: 6px; background: #eff6ff; }
+.fm-em-notice.fm-em-warn { background: #fef3c7; }
+.fm-em-notice.fm-em-error { background: #fee2e2; }
+.fm-em-notice.fm-em-ok { background: #dcfce7; }
+.fm-em-field { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.fm-em-field select, .fm-em-field input[type="number"] { border: 1px solid var(--em-line); border-radius: 6px; padding: 2px 4px; background: #fff; }
+.fm-em-field input[type="number"] { width: 64px; }
+.fm-em-flabel { color: #475569; font-size: 12px; }
+.fm-em-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.fm-em-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* The flow parameter bar: 32 px, outside the surface's top edge. */
+.fm-em-flowbar {
+  position: fixed; height: 32px; box-sizing: border-box; padding: 0 6px; display: flex; gap: 8px; align-items: center;
+  overflow: visible; border-radius: 8px 8px 0 0; font-size: 12px; white-space: nowrap;
+}
+.fm-em-flowbar.fm-em-narrow { width: auto !important; border-radius: 8px; }
+.fm-em-from { color: #64748b; font-size: 11px; }
+.fm-em-more, .fm-em-flowsheet {
+  position: absolute; top: 34px; left: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px;
+  background: var(--em-paper); border: 1px solid var(--em-line); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); z-index: 1;
+}
+.fm-em-flowsheet { position: absolute; top: 0; min-width: 260px; }
+.fm-em-sheet-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; width: 100%; }
+.fm-em-hot-edit { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 2px 6px; }
+.fm-em-seg { border-color: var(--em-line); padding: 2px 6px; border-radius: 0; margin-left: -1px; }
+
+/* Drag. */
+.fm-em-drag { position: fixed; inset: 0; pointer-events: none; }
+.fm-em-drag[hidden] { display: none; }
+.fm-em-ghost { position: fixed; display: grid; place-items: center; padding: 0 8px; border-radius: 6px; background: rgba(37, 99, 235, .15); border: 1px solid var(--em-blue); opacity: .85; transform: scale(1.04); transition: transform .12s; overflow: hidden; white-space: nowrap; }
+.fm-em-drag.fm-em-still .fm-em-ghost { transform: none; transition: none; }
+.fm-em-insert { position: fixed; background: var(--em-blue); border-radius: 1px; }
+.fm-em-insert[hidden] { display: none; }
+
+.fm-em-previewing .fm-em-flowbar, .fm-em-previewing .fm-em-popup { display: none; }
+.fm-em-paused .fm-em-popup { display: none; }
+
+/* Phones and coarse pointers: a bottom sheet for the popup, the bar docked above the bottom navigation. */
+.fm-em-phone .fm-em-popup.fm-em-sheet { left: 0; right: 0; bottom: 0; top: auto !important; max-width: none; border-radius: 14px 14px 0 0; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); max-height: 70vh; overflow: auto; }
+.fm-em-phone .fm-em-sheet .fm-em-prow { flex-direction: column; align-items: stretch; }
+.fm-em-phone .fm-em-sheet .fm-em-pbtn { min-height: 44px; font-size: 15px; }
+.fm-em-phone .fm-em-bar { bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; }
+.fm-em-phone .fm-em-add { width: 28px; height: 28px; }
+.fm-em-phone.fm-em-sheet-open .fm-em-bar { display: none; }
+.fm-em-phone .fm-em-flowbar { border-radius: 999px; }
+
+@media (prefers-reduced-motion: reduce) { .fm-em-ghost { transition: none; transform: none; } }
+@media (prefers-color-scheme: dark) {
+  .fm-em-slot { box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+}

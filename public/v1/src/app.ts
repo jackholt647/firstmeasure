@@ -17,6 +17,7 @@ import { registerGuidedExperiencesApi } from "../guided-experiences/api.js";
 import { registerConfigLibraryApi } from "../config-library/api.js";
 import { registerRoutingApi } from "../routing/api.js";
 import { registerMediaSearchApi } from "../media-search/routes.js";
+import { registerSlotsApi } from "../platform/slots/api.js";
 import { registerPublicLinksApi } from "../public-links/api.js";
 import { registerPayrollApi } from "../payroll/api.js";
 import { registerMessagingApi } from "../messaging/api.js";
@@ -59,6 +60,7 @@ import { registerFlagConsoleApi, registerFlagEnrollApi } from "../internal/flags
 import { installDiagnostics } from "../internal/diagnostics.js";
 import { registerFormsApi } from "../forms/api.js";
 import { registerFlowsApi } from "../flows/api.js";
+import { registerEditModeApi } from "../edit-mode/api.js";
 import { registerAppStudioApi } from "../app-studio/api.js";
 import { registerAppStudioApps } from "../app-studio/apps.js";
 import { registerMaterialsApi } from "../materials/api.js";
@@ -219,6 +221,7 @@ export async function buildApp() {
   void app.register(registerFirstMeasureRemoteApi, { prefix: "/v1/firstmeasure-remote" });
   void app.register(registerFormsApi, { prefix: "/v1/forms" });
   void app.register(registerFlowsApi, { prefix: "/v1/flows" });
+  void app.register(registerEditModeApi, { prefix: "/v1/edit-mode" });
   // An organization's own apps (docs/architecture/app-studio.md): their published apps join App experience.
   registerAppStudioApps();
   void app.register(registerAppStudioApi, { prefix: "/v1/app-studio" });
@@ -256,6 +259,7 @@ export async function buildApp() {
   void app.register(registerPayrollApi, { prefix: "/v1/payroll" });
   void app.register(registerRoutingApi, { prefix: "/v1/platform" });
   void app.register(registerMediaSearchApi, { prefix: "/v1/platform" });
+  void app.register(registerSlotsApi, { prefix: "/v1/platform" });
   void app.register(registerScopesApi, { prefix: "/v1/scopes" });
   void app.register(registerCrmAppApi, { prefix: "/v1/crm" });
   void app.register(registerGuidedExperiencesApi, { prefix: "/v1/guided-experiences" });

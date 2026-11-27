@@ -98,7 +98,7 @@
         { id: 'tiles', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_tiles","Tiles") ?? "Tiles"), icon: 'fa-grip', route: { projectView: 'tiles' } },
         { id: 'map', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_map","Map") ?? "Map"), icon: 'fa-map-location-dot', route: { projectView: 'map' }, requires: { appFlags: [['apps', 'project_map']] } }
       ],
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261119-gp114-stage-headers'), versionedBundle('projects/viewer.js', '20261125-gp239-app-width')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261119-gp114-stage-headers'), versionedBundle('projects/viewer.js', '20261127-slots-header')]
     },
     {
       id: 'portal.crm',
@@ -1133,6 +1133,8 @@
 
   apps.forEach((app) => {
     app.bundles = [versionedBundle('../app-runtime/app-chrome.js', '20261120-gp113'), ...(app.bundles || [])];
+    // Slots (docs/architecture/slots.md): the condition contract, resolveSlot and AppSlots load before app bundles.
+    app.bundles = [versionedBundle('../conditions/conditions.js', '20261127-slots'), versionedBundle('../app-runtime/slot-resolve.js', '20261127-slots'), versionedBundle('../app-runtime/app-slots.js', '20261127-slots'), ...(app.bundles || [])];
     app.bundles = [versionedBundle('../date-time-picker/date-time-picker.js', '20260930-scheduling-qa-v2'), ...(app.bundles || [])];
     const capability = appCapabilities[app.id];
     if (capability) app.access = { ...(app.access || {}), capability };

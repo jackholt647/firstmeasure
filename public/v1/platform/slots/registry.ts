@@ -1,0 +1,90 @@
+import type { SlotDeclaration, SlotGroup, ItemKind } from "./contracts.js";
+import { SLOT_STYLES } from "./styles.js";
+import { slotSource } from "./handlers.js";
+
+/**
+ * Every slot, declared once (docs/architecture/slots.md). Ids are stable forever: an organization's overlay names
+ * them. Its items are data in the config library (`slot_defaults/<id>`); a slot never draws without a declaration.
+ * Keep this file additive: one entry per slot, in the order apps migrate.
+ */
+export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze([
+  {
+    // My Projects' header, right side: the Map / Stages / Tiles / List view switch and the separate Manage view
+    // button with its panel. Migrated 2026-11-27 with today's markup kept exactly (`legacy`); the viewer's own compact
+    // rules stay (`overflow: "none"`) until they are replaced by the style's, as a separate visible change.
+    id: "projects.header.end",
+    style: "app_header",
+    side: "end",
+    app: "portal.viewer",
+    label: { key: "projects.slot_header_end", fallback: "My Projects views and actions" },
+    context: ["app"],
+    context_fields: {
+      "projects.stages_view": { type: "boolean", label: { key: "projects.slot_ctx_stages_view", fallback: "Stages view is on" } },
+      "projects.map_view": { type: "boolean", label: { key: "projects.slot_ctx_map_view", fallback: "Map view is on" } },
+      "projects.boards": { type: "boolean", label: { key: "projects.slot_ctx_boards", fallback: "Project boards are on" } },
+      "projects.view": { type: "string", label: { key: "projects.slot_ctx_view", fallback: "The view shown" } }
+    },
+    overlay: "organization",
+    overflow: "none",
+    legacy: {
+      container_class: "v-actions",
+      item_classes: { views: "v-view-switch", manage_view: "v-btn v-pill" },
+      option_classes: { views: "v-btn v-pill" },
+      selected_class: "active",
+      item_wrappers: { manage_view: { class: "v-manage-wrap", id: "vManageViewWrap" } },
+      label_class: "btn-label",
+      keep_hidden_options: true
+    }
+  }
+]);
+
+const byId = new Map(SLOT_DECLARATIONS.map((slot) => [slot.id, slot]));
+export function slotDeclaration(id: string): SlotDeclaration | null {
+  return byId.get(id) || null;
+}
+export function slotDeclarations() {
+  return SLOT_DECLARATIONS;
+}
+
+/** The slot's groups in order: its own, else its style's for its side, else its style's. */
+export function slotGroups(slot: SlotDeclaration): SlotGroup[] {
+  const style = SLOT_STYLES[slot.style];
+  return slot.groups || (slot.side && style.side_groups?.[slot.side]) || style.groups;
+}
+export function slotAccepts(slot: SlotDeclaration): ItemKind[] {
+  return slot.accepts || SLOT_STYLES[slot.style].accepts;
+}
+export function slotOverflow(slot: SlotDeclaration) {
+  return slot.overflow || SLOT_STYLES[slot.style].overflow;
+}
+
+/** Problems in the declarations themselves; run by tests and at startup of the slot routes. */
+export function declarationProblems(): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const slot of SLOT_DECLARATIONS) {
+    if (seen.has(slot.id)) problems.push(`${slot.id}: declared twice.`);
+    seen.add(slot.id);
+    if (!/^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(slot.id)) problems.push(`${slot.id}: not a slot id.`);
+    if (!SLOT_STYLES[slot.style]) problems.push(`${slot.id}: unknown style ${slot.style}.`);
+    for (const source of slot.sources || []) if (!slotSource(source)) problems.push(`${slot.id}: source ${source} is not declared in slots/handlers.ts.`);
+    const groups = slotGroups(slot);
+    const settings = groups.findIndex((entry) => entry.id === "settings");
+    if (settings >= 0 && settings !== groups.length - 1) problems.push(`${slot.id}: the settings group must be last.`);
+    for (const field of Object.keys(slot.context_fields || {})) {
+      if (/^(person\.permissions|permissions|access)(\.|$)/.test(field)) problems.push(`${slot.id}: context field ${field} reads a permission.`);
+    }
+  }
+  return problems;
+}
+
+/** What the browser needs to draw a slot: the declaration with its resolved groups, accepted kinds and overflow. */
+export function declarationsForClient() {
+  return SLOT_DECLARATIONS.map((slot) => ({
+    ...slot,
+    groups: slotGroups(slot),
+    accepts: slotAccepts(slot),
+    overflow: slotOverflow(slot),
+    fills_row: !!SLOT_STYLES[slot.style].fills_row
+  }));
+}

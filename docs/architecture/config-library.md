@@ -242,6 +242,8 @@ made were fixed at that moment. The seeds and the generators were then deleted;
 | `work_item`, `work_schema` (append-only) | 13, 1 | [requirements](requirements.md) | no |
 | `pricebook_template`, `material_library`, `pricebook_setup` | 1, 1, 4 | [materials calculus](materials-calculus.md) | price books upgrade additively by version |
 | `sms_policy_page` (the privacy policy and SMS terms FirstMate hosts for a texting registration) | 2 | [phone settings](phone-settings.md#hosted-policy-pages) | no (filled from the registration's brand details when served) |
+| `slot_defaults` (one per declared slot: the built-in buttons of a header, toolbar, menu or tab row) | 0 | [slots](slots.md#the-config-library-kind) | no (organizations hold overlays, patches by item) |
+| `slot_overlay` (the library's own patch of a slot, applied before an organization's) | 0 | [edit mode](edit-mode.md#destinations) | no |
 
 ## Production (not built)
 

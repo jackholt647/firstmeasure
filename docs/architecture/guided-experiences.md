@@ -8,6 +8,19 @@ exposure and outcome events for later analysis. Nothing checks which
 configuration an organization was signed up with: who sees an experience is its
 eligibility and its chooser.
 
+**What a modal or agentic setup plays is a flow** (decided 2026-11-27;
+[flows](flows.md#setups-are-flows)). Guided experiences keep what decides whether,
+when and to whom a setup plays: triggers, eligibility, `requires` and answered-once
+setup steps, variants and the chooser, progress and events, the agentic assistant and
+the completion `then`. The steps it plays become an inline flow (`flow` in the
+`guided_experience` entry), a setup-step module becomes a `module` block, the shared
+choice row becomes the `choice` block's `tiles` display, and the `modal` and
+`agentic` players become the `setup_sheet` and `setup_agentic` flow styles. Overlay
+tours, announcements and tab FAQs are not flows and stay as this page describes. Until
+the setups phase of the [build plan](flows-build-plan.md) lands, the players below are
+what runs; the behaviour they describe (no step count, fit-to-step sheet, one owner per
+step change, the phone's back, `flyToTray`, hot editing) is what the styles must keep.
+
 ## Files
 
 | Where | What |
@@ -187,6 +200,11 @@ Content choice is the same mechanism: the roofing setup's prices come from the
 region the context resolves (`state`, then the census region, else national).
 
 ## Kinds and the runtime
+
+(Modal and agentic setups are moving onto the flow library: the step model below
+becomes a flow, and a step widget or module a flow block. A module must not draw
+its own pages (`handlesNavigation`): pages are flow steps, and Back and Next belong
+to the style. See [flows](flows.md#setups-are-flows).)
 
 **Overlay** (`FirstMateGuides.overlay.run`): an SVG mask dims the page with a
 hole over each target; the hole slides between steps, a ring pulses on the

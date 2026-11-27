@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit mode mockup (slots and flows)</title>
+<style>
+:root{--ink:#1d2433;--muted:#667085;--line:#e4e7ec;--bg:#f5f6f8;--card:#fff;--primary:#d93025;--em:#2f6fed;--em-soft:rgba(47,111,237,.10);--lib:#7c3aed;--ok:#16794c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#e9ebef}
+button{font:inherit;cursor:pointer}
+.mock-bar{position:fixed;top:0;left:0;right:0;height:40px;background:#111827;color:#fff;display:flex;align-items:center;gap:12px;padding:0 14px;z-index:50;font-size:13px}
+.mock-bar b{font-weight:700}
+.mock-bar .sp{flex:1}
+.mock-bar button{background:#374151;color:#fff;border:0;border-radius:6px;padding:5px 10px}
+.mock-bar button[aria-pressed=true]{background:var(--em)}
+.mock-bar kbd{background:#374151;border-radius:4px;padding:1px 5px;font-size:11px}
+.stage{position:absolute;top:40px;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:stretch;overflow:auto}
+.device{position:relative;width:100%;max-width:1180px;background:var(--bg);display:flex;overflow:hidden;container-type:inline-size}
+body.phone .device{max-width:390px;margin:16px 0;border-radius:28px;border:10px solid #111827;height:calc(100% - 32px)}
+/* portal */
+.side{width:200px;background:#fff;border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:4px}
+body.phone .side{display:none}
+.side .logo{font-weight:800;margin:0 6px 10px}
+.side .nav{padding:7px 8px;border-radius:7px;color:var(--muted)}
+.side .nav.on{background:#fdecea;color:var(--primary);font-weight:600}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.topbar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.topbar h1{font-size:16px;margin:0;flex:1}
+.proj{margin:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;flex:1;min-height:0}
+body.phone .proj{margin:0;border-radius:0;border:0}
+.proj-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.proj-head .t{flex:1;min-width:140px}
+.proj-head .t b{display:block;font-size:16px}
+.proj-head .t span{color:var(--muted);font-size:12.5px}
+.proj-body{padding:16px;color:var(--muted);display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.proj-body .tile{background:var(--bg);border-radius:10px;padding:12px;min-height:70px}
+.proj-body .tile b{display:block;color:var(--ink);margin-bottom:4px}
+/* slot rendering */
+.slot{display:flex;gap:6px;align-items:center;position:relative}
+.slot.tabs{gap:2px;padding:0 10px;border-bottom:1px solid var(--line);overflow-x:auto}
+.slot.menu{flex-direction:column;align-items:stretch;gap:2px}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:6px 11px;border:1px solid var(--line);background:#fff;color:var(--ink);white-space:nowrap;position:relative}
+.btn .ic{width:16px;text-align:center}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.danger{color:#b42318;border-color:#fecdca}
+.tab{border:0;background:none;padding:10px 12px;border-bottom:2px solid transparent;color:var(--muted);display:inline-flex;gap:6px;align-items:center;white-space:nowrap;position:relative}
+.tab.on{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+.menu-item{border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px;display:flex;gap:8px;align-items:center;position:relative}
+.menu-item:hover{background:var(--bg)}
+.newmenu{position:absolute;top:44px;right:16px;width:230px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.14);padding:6px;z-index:5}
+.newmenu[hidden]{display:none}
+/* edit mode decorations inside slots */
+body.editing [data-fm-slot-item].is-hidden{opacity:.45;text-decoration:line-through}
+body.editing [data-fm-slot-item].is-hidden .ic::after{content:" ⊘"}
+[data-fm-slot-item] .dot{position:absolute;top:-4px;right:-4px;width:8px;height:8px;border-radius:50%;background:var(--em);border:2px solid #fff;display:none}
+body.editing [data-fm-slot-item].changed .dot{display:block}
+.ghost-add{display:none;border:1px dashed var(--em);color:var(--em);background:var(--em-soft);border-radius:8px;padding:5px 10px}
+body.editing .ghost-add{display:inline-flex}
+.slot.menu .ghost-add{justify-content:center}
+.dragging-src{opacity:.25}
+/* overlay layer */
+#layer{position:fixed;inset:0;pointer-events:none;z-index:40}
+.ol{position:fixed;border-radius:8px;pointer-events:none;display:none}
+.ol.slot-ol{border:1.5px dashed var(--em)}
+.ol.item-ol{border:2px solid var(--em);box-shadow:0 0 0 3px var(--em-soft)}
+.ol.sel-ol{border:2px solid var(--em);box-shadow:0 0 0 4px rgba(47,111,237,.25)}
+.ol.drop-ol{border:3px double var(--em)}
+.chip{position:fixed;background:var(--em);color:#fff;font-size:11px;font-weight:600;padding:2px 7px;border-radius:5px;pointer-events:none;display:none;white-space:nowrap}
+.ins{position:fixed;background:var(--em);border-radius:2px;display:none;pointer-events:none}
+.drag-ghost{position:fixed;pointer-events:none;opacity:.85;transform:rotate(-2deg);box-shadow:0 8px 20px rgba(0,0,0,.2);z-index:60}
+/* popup */
+.pop{position:fixed;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(16,24,40,.18);pointer-events:auto;display:none;z-index:45;min-width:330px;max-width:360px}
+.pop-row{display:flex;gap:2px;padding:4px;border-bottom:1px solid var(--line)}
+.pop-row button{border:0;background:none;border-radius:6px;padding:5px 8px;color:var(--ink);font-size:12.5px;display:flex;gap:4px;align-items:center}
+.pop-row button:hover,.pop-row button[aria-expanded=true]{background:var(--em-soft);color:var(--em)}
+.pop-row .handle{cursor:grab;color:var(--muted)}
+.pop-panel{padding:10px;display:grid;gap:8px}
+.pop-panel label{font-size:11.5px;font-weight:600;color:var(--muted);display:grid;gap:4px}
+.pop-panel input,.pop-panel select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:4px 9px;font-size:12.5px}
+.seg button[aria-pressed=true]{border-color:var(--em);background:var(--em-soft);color:var(--em);font-weight:600}
+.icons{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.icons button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 0}
+.icons button[aria-pressed=true]{border-color:var(--em);background:var(--em-soft)}
+.act-list{display:grid;gap:2px;max-height:180px;overflow:auto}
+.act-list button{border:0;background:none;text-align:left;padding:6px 8px;border-radius:6px;display:flex;gap:8px;align-items:center}
+.act-list button:hover{background:var(--bg)}
+.act-list button[aria-pressed=true]{background:var(--em-soft);color:var(--em);font-weight:600}
+.act-list .new{color:var(--em);font-weight:600}
+.act-group{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px 2px}
+.origin{font-size:11.5px;color:var(--muted);padding:6px 10px;border-top:1px solid var(--line)}
+.newflow{border:1px solid var(--em);background:var(--em-soft);border-radius:8px;padding:8px;display:grid;gap:6px}
+.newflow .chips{display:flex;gap:4px;flex-wrap:wrap}
+.newflow .chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 9px;font-size:12px}
+.newflow .chips button[aria-pressed=true]{border-color:var(--em);color:var(--em);font-weight:600}
+.go{background:var(--em);color:#fff;border:0;border-radius:7px;padding:6px 12px;font-weight:600}
+/* phone sheet */
+body.phone .pop{left:6px!important;right:6px;bottom:84px;top:auto!important;border-radius:16px;max-width:none;min-width:0;position:absolute}
+body.phone .pop-row{flex-wrap:wrap}
+body.phone .pop-row button{flex:1 1 30%;justify-content:center;padding:10px 4px;font-size:13px}
+/* edit bar */
+.editbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#111827;color:#fff;border-radius:12px;display:none;align-items:center;gap:6px;padding:6px 8px 6px 12px;z-index:46;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:13px;white-space:nowrap}
+body.editing .editbar{display:flex}
+.editbar button{background:#374151;border:0;color:#fff;border-radius:7px;padding:5px 10px}
+.editbar button.pub{background:var(--em);font-weight:600}
+.editbar button:disabled{opacity:.4;cursor:default}
+.editbar select{background:#374151;color:#fff;border:0;border-radius:7px;padding:5px 6px;font:inherit}
+.editbar .count{color:#cbd5e1}
+body.phone .editbar{position:absolute;bottom:8px;left:6px;right:6px;transform:none;flex-wrap:wrap;justify-content:center;font-size:12px;gap:4px}
+body.phone .editbar select,body.phone #histBtn,body.phone #redo{display:none}
+body.previewing .editbar{opacity:.6}
+.toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:var(--ok);color:#fff;padding:8px 14px;border-radius:8px;display:none;z-index:70}
+/* history */
+.hist{position:fixed;right:16px;bottom:70px;width:300px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(16,24,40,.18);z-index:47;display:none;padding:8px}
+.hist h3{margin:4px 6px 8px;font-size:13px}
+.hist .row{padding:6px;border-top:1px solid var(--line);font-size:12.5px;display:flex;gap:8px;align-items:center}
+.hist .row div{flex:1}
+.hist .row small{color:var(--muted);display:block}
+/* flow modal */
+.modal-back{position:absolute;inset:0;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;z-index:36;padding:16px}
+.modal-back.open{display:flex}
+.flow-wrap{display:flex;flex-direction:column;align-items:stretch;max-height:100%;width:100%;container-type:inline-size}
+.flow-wrap[data-size=s]{max-width:380px}.flow-wrap[data-size=m]{max-width:520px}.flow-wrap[data-size=l]{max-width:740px}.flow-wrap[data-size=full]{max-width:none;height:100%}
+.pbar{display:none;align-items:center;gap:6px;background:#111827;color:#fff;border-radius:10px 10px 0 0;padding:5px 8px;font-size:12px;flex-wrap:wrap;row-gap:4px}
+body.editing:not(.previewing) .pbar{display:flex}
+.pbar label{white-space:nowrap;display:flex;gap:4px;align-items:center;color:#cbd5e1}
+.pbar select{background:#374151;color:#fff;border:0;border-radius:6px;padding:3px 4px;font:inherit}
+.pbar .seg{flex-wrap:nowrap;gap:2px}.pbar .seg button{background:#374151;color:#fff;border:0;padding:3px 7px;font-size:12px}
+.pbar .seg button[aria-pressed=true]{background:var(--em);color:#fff}
+.pbar .sep{width:1px;height:16px;background:#4b5563}
+.pbar .lnk{background:none;border:0;color:#93c5fd;padding:3px 4px}
+.pbar .from{color:#9ca3af;font-size:11px}
+.pbar-compact{display:none}
+@container (max-width:420px){.pbar .full-only{display:none}.pbar-compact{display:inline}}
+[data-fm-flow-surface]{background:#fff;border-radius:12px;overflow:auto;display:flex;flex-direction:column;min-height:0;flex:1}
+body.editing:not(.previewing) [data-fm-flow-surface]{border-top-left-radius:0;border-top-right-radius:0}
+.fhead{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.fhead b{flex:1}
+.fhead button{border:0;background:none;font-size:18px;color:var(--muted)}
+.progress{height:4px;background:var(--line)}.progress i{display:block;height:100%;background:var(--primary);transition:width .2s}
+.stepper{display:flex;gap:4px;padding:8px 16px 0}
+.stepper span{flex:1;font-size:11px;color:var(--muted);border-top:3px solid var(--line);padding-top:4px}
+.stepper span.on{border-color:var(--primary);color:var(--ink);font-weight:600}
+.fbody{padding:16px;display:grid;gap:12px}
+.fstep{display:grid;gap:10px}
+.fstep h4{margin:0;font-size:15px}
+.style-cards .fstep{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fcfcfd}
+.style-cards .opt{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;text-align:left}
+.style-cards .opt[aria-pressed=true]{border-color:var(--primary);background:#fdecea}
+.style-cards .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.style-chat .fstep h4{background:#f2f4f7;border-radius:14px 14px 14px 4px;padding:10px 12px;font-weight:500;max-width:85%}
+.style-chat .opts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.style-chat .opt{border-radius:999px;border:1px solid var(--primary);color:var(--primary);background:#fff;padding:6px 12px}
+.style-chat .opt[aria-pressed=true]{background:var(--primary);color:#fff}
+.style-chat textarea{border-radius:14px 14px 4px 14px}
+.style-list .fstep{grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px}
+.style-list .fstep h4{font-size:13.5px;font-weight:500}
+.style-list .opts{display:flex;gap:4px}
+.style-list .opt{border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 9px;font-size:12.5px}
+.style-list .opt[aria-pressed=true]{border-color:var(--primary);color:var(--primary);font-weight:600}
+.style-list .fstep.wide{grid-template-columns:1fr}
+textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;min-height:64px;width:100%}
+.ffoot{display:flex;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line);margin-top:auto}
+.ffoot button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px}
+.ffoot .next{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+.preview-tag{font-size:11px;background:#fff7e6;color:#9a6700;border-radius:5px;padding:2px 6px}
+/* flow editor drawer */
+.drawer{position:absolute;top:0;right:0;bottom:0;width:min(420px,100%);background:#fff;border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.12);z-index:35;display:none;flex-direction:column}
+.drawer.open{display:flex}
+.drawer header{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.drawer header b{flex:1}
+.drawer .steps{padding:14px;display:grid;gap:10px}
+.drawer .stp{border:1px solid var(--line);border-radius:10px;padding:10px}
+.drawer .stp small{color:var(--muted)}
+.notes{max-width:1180px;margin:0 auto;padding:10px 16px;color:var(--muted);font-size:12.5px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="mock-bar">
+  <b>Edit mode mockup</b>
+  <span style="color:#9ca3af">dev.1m8.ai · Sandbox Roofing Co</span>
+  <span class="sp"></span>
+  <button id="tgEdit" aria-pressed="false">Edit mode <kbd>Ctrl+Shift+E</kbd></button>
+  <button id="tgPhone" aria-pressed="false">Phone</button>
+  <select id="who" title="Who is editing" style="background:#374151;color:#fff;border:0;border-radius:6px;padding:5px"><option value="dev">Dev audience</option><option value="admin">Platform admin</option></select>
+</div>
+
+<div class="stage">
+  <div class="device" id="device">
+    <nav class="side">
+      <div class="logo">FirstMate</div>
+      <div class="nav">Today</div><div class="nav on">My Projects</div><div class="nav">CRM</div><div class="nav">Schedule</div><div class="nav">Communications</div>
+    </nav>
+    <div class="main">
+      <div class="topbar">
+        <h1>My Projects</h1>
+        <div style="position:relative">
+          <button class="btn primary" id="newBtn"><span class="ic">＋</span>New</button>
+          <div class="newmenu" id="newMenu" hidden>
+            <div class="slot menu" id="slot-new"></div>
+          </div>
+        </div>
+      </div>
+      <section class="proj">
+        <div class="proj-head">
+          <div class="t"><b>Hartley residence · re-roof</b><span>1452 Juniper Ct · Contract signed</span></div>
+          <div class="slot" id="slot-header"></div>
+        </div>
+        <div class="slot tabs" id="slot-tabs"></div>
+        <div class="proj-body">
+          <div class="tile"><b>Schedule</b>Crew starts Mon 30 Nov</div>
+          <div class="tile"><b>Materials</b>Ordered, arriving Fri</div>
+          <div class="tile"><b>Balance</b>$4,210.00 due at completion</div>
+          <div class="tile"><b>Photos</b>38 · last added today</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-back" id="modal">
+      <div class="flow-wrap" id="flowWrap" data-size="m">
+        <div class="pbar" id="pbar" data-fmr-ignore></div>
+        <div data-fm-flow-surface id="flowSurface"></div>
+      </div>
+    </div>
+
+    <aside class="drawer" id="drawer" aria-label="Flow editor">
+      <header><b id="drawerTitle">Flow editor</b><button class="btn" id="drawerPlay">▶ Play</button><button class="btn quiet" id="drawerClose" aria-label="Close flow editor">✕</button></header>
+      <div class="steps" id="drawerSteps"></div>
+      <p style="padding:0 14px;color:var(--muted);font-size:12.5px">This stands in for the script editor (<code>FirstMateFlowScriptEditor.open</code>), docked beside the page. Its saves are the flow's own versions.</p>
+    </aside>
+  </div>
+</div>
+
+<div id="layer" data-fmr-ignore aria-hidden="true">
+  <div class="ol slot-ol" id="olSlot"></div><div class="chip" id="chip"></div>
+  <div class="ol item-ol" id="olItem"></div><div class="ol sel-ol" id="olSel"></div>
+  <div class="ol drop-ol" id="olDrop"></div><div class="ins" id="ins"></div>
+</div>
+<div class="pop" id="pop" role="dialog" aria-modal="false" data-fmr-ignore></div>
+<div class="editbar" id="editbar" data-fmr-ignore role="toolbar" aria-label="Edit mode">
+  <span>Editing</span>
+  <select id="dest" title="Where Publish writes"><option value="org">This organization</option></select>
+  <span class="count" id="count">No changes</span>
+  <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button>
+  <button id="preview">Preview</button><button id="histBtn">History</button><button id="discard">Discard</button>
+  <button class="pub" id="publish">Publish</button><button id="exit" aria-label="Leave edit mode">✕</button>
+</div>
+<div class="hist" id="hist" data-fmr-ignore><h3>Published changesets</h3><div id="histRows"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const ICONS = ['☎','✉','✎','⚑','✓','★','⚙','⌂','▣','◷','$','✚','☰','⇪','⚠','➜'];
+const EMPHASIS = ['primary','secondary','quiet','danger'];
+
+// ---- data: declared slots (code), flows (org data), published overlays ----
+const SLOTS = {
+  'slot:project.header.actions': { el: '#slot-header', label: 'Project header buttons', layout: 'row', accepts: { emphasis: EMPHASIS, actions: ['flow','action','route'] }, items: [
+    { id: 'call', label: 'Call', icon: '☎', emphasis: 'secondary', action: { type: 'action', id: 'comms.call.start', name: 'Start a call' } },
+    { id: 'text', label: 'Text', icon: '✉', emphasis: 'secondary', action: { type: 'action', id: 'comms.sms.compose', name: 'Write a text' } },
+    { id: 'doc', label: 'New document', icon: '✎', emphasis: 'secondary', action: { type: 'route', id: 'project.documents/new', name: 'Documents › New' } },
+    { id: 'archive', label: 'Archive', icon: '▣', emphasis: 'quiet', action: { type: 'action', id: 'projects.archive', name: 'Archive project' } }
+  ] },
+  'slot:project.tabs': { el: '#slot-tabs', label: 'Project tabs', layout: 'tabs', accepts: { emphasis: ['secondary'], actions: ['route','flow'] }, items: [
+    { id: 'overview', label: 'Overview', icon: '⌂', emphasis: 'secondary', action: { type: 'route', id: 'project.overview', name: 'Overview' }, on: true },
+    { id: 'docs', label: 'Docs', icon: '✎', emphasis: 'secondary', action: { type: 'route', id: 'project.docs', name: 'Docs' } },
+    { id: 'photos', label: 'Photos', icon: '▣', emphasis: 'secondary', action: { type: 'route', id: 'project.photos', name: 'Photos' } },
+    { id: 'finance', label: 'Finance', icon: '$', emphasis: 'secondary', action: { type: 'route', id: 'project.finance', name: 'Finance' } },
+    { id: 'comms', label: 'Comms', icon: '✉', emphasis: 'secondary', action: { type: 'route', id: 'project.comms', name: 'Comms' } }
+  ] },
+  'slot:portal.new_menu': { el: '#slot-new', label: 'New menu', layout: 'menu', accepts: { emphasis: ['secondary'], actions: ['flow','action','route'] }, items: [
+    { id: 'project', label: 'Project', icon: '⌂', emphasis: 'secondary', action: { type: 'action', id: 'projects.create', name: 'New project' } },
+    { id: 'contact', label: 'Contact', icon: '☰', emphasis: 'secondary', action: { type: 'action', id: 'contacts.create', name: 'New contact' } },
+    { id: 'lead', label: 'Lead', icon: '★', emphasis: 'secondary', action: { type: 'flow', id: 'new_lead', name: 'New lead' } }
+  ] }
+};
+const FLOWS = {
+  new_lead: { name: 'New lead', icon: '★', steps: [{ title: 'Who is it?', kind: 'text' }, { title: 'Where did they hear about us?', kind: 'choice', options: ['Website','Referral','Yard sign','Other'] }] },
+  ops_check: { name: 'Pre-start check', icon: '✓', steps: [{ title: 'Permit posted on site?', kind: 'choice', options: ['Yes','No'] }, { title: 'Dumpster delivered?', kind: 'choice', options: ['Yes','No'] }] }
+};
+const STARTERS = { blank: [{ title: 'First question', kind: 'choice', options: ['Yes','No'] }, { title: 'Anything else?', kind: 'text' }],
+  closeout: [{ title: 'Final walkthrough done with the homeowner?', kind: 'choice', options: ['Yes','Not yet'] }, { title: 'Completion photos uploaded?', kind: 'choice', options: ['Yes','No'] }, { title: 'Punch list or notes', kind: 'text' }] };
+const STYLE_PARAMS = [
+  { key: 'style', label: 'Style', options: [['cards','Cards'],['chat','Conversation'],['list','List']] },
+  { key: 'size', label: 'Size', seg: true, options: [['s','S'],['m','M'],['l','L'],['full','Full']] },
+  { key: 'steps', label: 'Steps', options: [['one','One at a time'],['stepper','Stepper'],['all','All at once']] },
+  { key: 'progress', label: 'Progress', bool: true }
+];
+const KIND_DEFAULT = { style: 'cards', size: 'm', steps: 'one', progress: true };
+
+let published = { slots: {}, flows: {} };   // overlays: slots[target] = items array (resolved), flows[target] = presentation
+let draft = clone(published);
+let undoStack = [], redoStack = [], history = [];
+let editing = false, previewing = false, selected = null, hoverItem = null, popTimer = 0, openPanel = null, flowRun = null, phone = false;
+
+const resolvedItems = (target, state = editing && !previewing ? draft : published) => state.slots[target] || SLOTS[target].items;
+const presentationFor = (flowId, state = editing ? draft : published) => ({ ...KIND_DEFAULT, ...(state.flows['flows:workflow'] || {}), ...(state.flows['flow:' + flowId] || {}) });
+function change(mutator, announce) {
+  undoStack.push(clone(draft)); redoStack = []; mutator(draft); afterChange(); if (announce) say(announce);
+}
+function afterChange() { renderAll(); updateBar(); if (selected) placeSel(); if (flowRun) renderFlow(); }
+function itemsMutable(target) { if (!draft.slots[target]) draft.slots[target] = clone(SLOTS[target].items); return draft.slots[target]; }
+function say(text) { $('#live').textContent = text; }
+function toast(text) { const t = $('#toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2200); }
+
+// ---- rendering slots (what a slot library does: declared → overlays → draft) ----
+function renderAll() { for (const target of Object.keys(SLOTS)) renderSlot(target); }
+function renderSlot(target) {
+  const def = SLOTS[target], el = $(def.el), base = published.slots[target] || def.items;
+  el.setAttribute('data-fm-editable', target);
+  el.innerHTML = '';
+  for (const it of resolvedItems(target)) {
+    if (it.hidden && !(editing && !previewing)) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = def.layout === 'tabs' ? 'tab' + (it.on ? ' on' : '') : def.layout === 'menu' ? 'menu-item' : 'btn ' + (it.emphasis || 'secondary');
+    b.dataset.fmSlotItem = it.id;
+    const was = (SLOTS[target].items.find((x) => x.id === it.id));
+    if (!was || JSON.stringify(was) !== JSON.stringify(it)) b.classList.add('changed');
+    if (it.hidden) b.classList.add('is-hidden');
+    b.innerHTML = `${it.icon ? `<span class="ic" aria-hidden="true">${it.icon}</span>` : ''}${it.label ? `<span>${esc(it.label)}</span>` : ''}<i class="dot"></i>`;
+    if (!it.label) b.setAttribute('aria-label', it.icon);
+    b.addEventListener('click', () => runAction(it));
+    el.appendChild(b);
+  }
+  const add = document.createElement('button');
+  add.className = 'ghost-add'; add.type = 'button'; add.textContent = '＋'; add.dataset.emAdd = target;
+  add.setAttribute('aria-label', 'Add a button to ' + def.label);
+  el.appendChild(add);
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function runAction(it, isTry) {
+  if (it.action?.type === 'flow') { $('#newMenu').hidden = true; openFlow(it.action.id, isTry); return; }
+  toast((isTry ? 'Try: ' : '') + (it.action ? `${it.action.name} (${it.action.type})` : 'No action set'));
+}
+$('#newBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#newMenu').hidden = !$('#newMenu').hidden; });
+document.addEventListener('click', (e) => { if (!e.target.closest('#newMenu,#newBtn,#pop,.editbar')) $('#newMenu').hidden = true; });
+
+// ---- edit mode on/off ----
+function setEditing(on) {
+  editing = on; previewing = false;
+  document.body.classList.toggle('editing', on); document.body.classList.remove('previewing');
+  $('#tgEdit').setAttribute('aria-pressed', on);
+  if (!on) { clearSel(); hideHover(); $('#hist').style.display = 'none'; }
+  if (!on) $('#newMenu').hidden = true;
+  renderAll(); updateBar(); if (flowRun) renderFlow();
+  say(on ? 'Edit mode on. Buttons in slots no longer run; hover or tab to one to change it.' : 'Edit mode off.');
+}
+$('#tgEdit').addEventListener('click', () => setEditing(!editing));
+$('#exit').addEventListener('click', () => setEditing(false));
+$('#tgPhone').addEventListener('click', () => { phone = !phone; document.body.classList.toggle('phone', phone); $('#tgPhone').setAttribute('aria-pressed', phone); (phone ? $('#device') : document.body).appendChild($('#editbar')); if (!phone) document.body.appendChild($('#pop')); clearSel(); hideHover(); });
+$('#who').addEventListener('change', () => {
+  const admin = $('#who').value === 'admin';
+  $('#dest').innerHTML = '<option value="org">This organization</option>' + (admin ? '<option value="lib">Library defaults</option>' : '');
+});
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); setEditing(!editing); return; }
+  if (!editing) return;
+  if (e.ctrlKey && e.key.toLowerCase() === 'z' && !e.target.closest('input,textarea')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (e.key === 'Escape') { if (dragging) cancelDrag(); else if (selected) clearSel(); else if (previewing) togglePreview(); else setEditing(false); return; }
+  if (selected && e.altKey && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) { e.preventDefault(); moveBy(e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1); }
+});
+
+// ---- interception: slots stop working, everything else works ----
+for (const type of ['click','pointerdown','auxclick']) {
+  document.addEventListener(type, (e) => {
+    if (!editing || previewing) return;
+    const inSlot = e.target.closest('[data-fm-editable^="slot:"]');
+    if (!inSlot) return;
+    e.stopPropagation(); e.preventDefault();
+    if (type === 'pointerdown') return beginPress(e);
+    if (type === 'click' && !suppressClick) {
+      const add = e.target.closest('[data-em-add]');
+      if (add) return addButton(add.dataset.emAdd);
+      const item = e.target.closest('[data-fm-slot-item]');
+      if (item) select(inSlot.dataset.fmEditable, item.dataset.fmSlotItem);
+    }
+    suppressClick = false;
+  }, true);
+}
+let suppressClick = false;
+
+// ---- hover outlines ----
+function rectOf(el, pad = 3) { const r = el.getBoundingClientRect(); return { left: r.left - pad, top: r.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 }; }
+function place(el, r) { Object.assign(el.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); }
+function hideHover() { for (const id of ['olSlot','olItem','chip']) $('#' + id).style.display = 'none'; }
+document.addEventListener('pointermove', (e) => {
+  if (!editing || previewing || phone || dragging) return;
+  if (e.target.closest('#pop')) return;
+  const slot = e.target.closest('[data-fm-editable^="slot:"]');
+  if (!slot) { hideHover(); hoverItem = null; schedulePop(null); return; }
+  place($('#olSlot'), rectOf(slot, 6));
+  const r = slot.getBoundingClientRect(), chip = $('#chip');
+  chip.textContent = SLOTS[slot.dataset.fmEditable].label; chip.style.display = 'block';
+  chip.style.left = (r.left - 6) + 'px'; chip.style.top = (r.top - 26) + 'px';
+  const item = e.target.closest('[data-fm-slot-item]');
+  if (item) { place($('#olItem'), rectOf(item)); const key = slot.dataset.fmEditable + '|' + item.dataset.fmSlotItem; if (hoverItem !== key) { hoverItem = key; schedulePop(key); } }
+  else { $('#olItem').style.display = 'none'; hoverItem = null; schedulePop(null); }
+});
+function schedulePop(key) {
+  clearTimeout(popTimer);
+  if (selected) return;           // a pinned popup stays
+  if (!key) { popTimer = setTimeout(() => { if (!selected && !$('#pop').matches(':hover')) $('#pop').style.display = 'none'; }, 250); return; }
+  popTimer = setTimeout(() => { const [t, id] = key.split('|'); showPop(t, id, false); }, 150);
+}
+
+// ---- selection and the item popup ----
+function itemEl(target, id) { return $(`${SLOTS[target].el} [data-fm-slot-item="${CSS.escape(id)}"]`); }
+function getItem(target, id) { return resolvedItems(target).find((x) => x.id === id); }
+function select(target, id) { selected = { target, id }; openPanel = openPanel || null; showPop(target, id, true); placeSel(); const it = getItem(target, id); say(`${it.label || it.icon} selected in ${SLOTS[target].label}. Alt and arrow keys move it.`); }
+function clearSel() { selected = null; openPanel = null; $('#olSel').style.display = 'none'; $('#pop').style.display = 'none'; }
+function placeSel() { const el = selected && itemEl(selected.target, selected.id); if (el) place($('#olSel'), rectOf(el)); else $('#olSel').style.display = 'none'; }
+function showPop(target, id, pinned) {
+  const it = getItem(target, id); if (!it) return;
+  const def = SLOTS[target], pop = $('#pop');
+  const origin = !SLOTS[target].items.find((x) => x.id === id) ? 'Added by this organization' : 'Built in' + (JSON.stringify(SLOTS[target].items.find((x) => x.id === id)) !== JSON.stringify(it) ? ' · changed by this organization' : '');
+  pop.innerHTML = `
+    <div class="pop-row" role="toolbar" aria-label="${esc((it.label || 'Button') + ' in ' + def.label)}">
+      <button class="handle" data-p="drag" title="Drag to move" aria-label="Move (or drag)">⠿</button>
+      <button data-p="label" aria-expanded="${openPanel === 'label'}">Label</button>
+      <button data-p="icon" aria-expanded="${openPanel === 'icon'}">Icon</button>
+      ${def.accepts.emphasis.length > 1 ? `<button data-p="emphasis" aria-expanded="${openPanel === 'emphasis'}">Emphasis</button>` : ''}
+      <button data-p="action" aria-expanded="${openPanel === 'action'}">Action</button>
+      <button data-p="hide">${it.hidden ? '👁 Show' : '⊘ Hide'}</button>
+      <button data-p="more" aria-expanded="${openPanel === 'more'}">⋯</button>
+    </div>
+    ${openPanel ? `<div class="pop-panel">${panelHtml(openPanel, target, it)}</div>` : ''}
+    <div class="origin">${origin} · ${esc(def.label)}</div>`;
+  pop.style.display = 'block';
+  if (!phone) {
+    const r = itemEl(target, id).getBoundingClientRect(), h = pop.offsetHeight, w = pop.offsetWidth;
+    let top = r.top - h - 10; if (top < 48) top = r.bottom + 10;
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px'; pop.style.top = top + 'px';
+  } else { $('#device').appendChild(pop); }
+  wirePop(target, it, pinned);
+}
+function panelHtml(p, target, it) {
+  const def = SLOTS[target];
+  if (p === 'label') return `<label>Label<input id="pLabel" maxlength="40" value="${esc(it.label)}" placeholder="Blank = icon only"></label>`;
+  if (p === 'icon') return `<div class="icons">${ICONS.map((i) => `<button data-icon="${i}" aria-pressed="${it.icon === i}">${i}</button>`).join('')}</div>`;
+  if (p === 'emphasis') return `<div class="seg">${def.accepts.emphasis.map((e) => `<button data-em="${e}" aria-pressed="${it.emphasis === e}">${e[0].toUpperCase() + e.slice(1)}</button>`).join('')}</div>`;
+  if (p === 'more') return `<div class="act-list"><button data-more="try">▶ Try it (draft, nothing saved)</button><button data-more="dup">⧉ Duplicate</button><button data-more="left">← Move earlier</button><button data-more="right">→ Move later</button><button data-more="reset">↺ ${SLOTS[target].items.find((x) => x.id === it.id) ? 'Reset to built in' : 'Delete this button'}</button></div>`;
+  if (p === 'newflow') return `<div class="newflow"><label>New flow<input id="nfName" value="${esc(it.label === 'New button' ? '' : it.label)}" placeholder="e.g. Ops Closeout"></label>
+      <div class="chips" id="nfStart"><button data-st="blank" aria-pressed="false">Blank workflow</button><button data-st="call" aria-pressed="false">Blank call script</button><button data-st="closeout" aria-pressed="true">Closeout (library)</button><button data-st="ai" aria-pressed="false">Describe it…</button></div>
+      <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn quiet" data-p="action">Back</button><button class="go" id="nfGo">Create and open</button></div></div>`;
+  if (p === 'action') {
+    const cur = it.action || {};
+    const flows = Object.entries(FLOWS).map(([id, f]) => `<button data-act="flow:${id}" aria-pressed="${cur.type === 'flow' && cur.id === id}">${f.icon} ${esc(f.name)}</button>`).join('');
+    const acts = [['comms.call.start','Start a call'],['comms.sms.compose','Write a text'],['projects.archive','Archive project'],['work.createTodo','Add a to-do']]
+      .map(([id, n]) => `<button data-act="action:${id}" data-name="${n}" aria-pressed="${cur.type === 'action' && cur.id === id}">⚙ ${n}</button>`).join('');
+    const routes = [['project.documents/new','Documents › New'],['project.finance','Finance'],['crm.worklist','CRM worklist']]
+      .map(([id, n]) => `<button data-act="route:${id}" data-name="${n}" aria-pressed="${cur.type === 'route' && cur.id === id}">➜ ${n}</button>`).join('');
+    return `<div class="act-list">
+      <div class="act-group">Start a flow</div><button class="new" data-p="newflow">＋ New flow…</button>${flows}
+      ${def.accepts.actions.includes('action') ? `<div class="act-group">Run an action</div>${acts}` : ''}
+      <div class="act-group">Open a page</div>${routes}</div>`;
+  }
+  return '';
+}
+function wirePop(target, it, pinned) {
+  const pop = $('#pop');
+  pop.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => {
+    const p = b.dataset.p;
+    if (!selected) select(target, it.id);
+    if (p === 'hide') { change((d) => { const x = itemsMutable(target).find((y) => y.id === it.id); x.hidden = !x.hidden; }, `${it.label} ${it.hidden ? 'shown' : 'hidden'}`); showPop(target, it.id, true); return; }
+    if (p === 'drag') { say('Use Alt and the arrow keys, or drag the button itself.'); return; }
+    openPanel = openPanel === p && p !== 'action' ? null : p; showPop(target, it.id, true);
+    if (p === 'label') $('#pLabel')?.focus();
+    if (p === 'newflow') $('#nfName')?.focus();
+  }));
+  $('#pLabel')?.addEventListener('input', (e) => { const v = e.target.value; setProp(target, it.id, 'label', v, true); });
+  pop.querySelectorAll('[data-icon]').forEach((b) => b.addEventListener('click', () => { setProp(target, it.id, 'icon', b.dataset.icon); showPop(target, it.id, true); }));
+  pop.querySelectorAll('[data-em]').forEach((b) => b.addEventListener('click', () => { setProp(target, it.id, 'emphasis', b.dataset.em); showPop(target, it.id, true); }));
+  pop.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
+    const [type, id] = b.dataset.act.split(/:(.*)/s);
+    const name = type === 'flow' ? FLOWS[id].name : b.dataset.name;
+    setProp(target, it.id, 'action', { type, id, name }); openPanel = null; showPop(target, it.id, true); say(`Action set: ${name}`);
+  }));
+  pop.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => {
+    const m = b.dataset.more;
+    if (m === 'try') return runAction(getItem(target, it.id), true);
+    if (m === 'left' || m === 'right') return moveBy(m === 'left' ? -1 : 1);
+    if (m === 'dup') { change((d) => { const arr = itemsMutable(target); const i = arr.findIndex((y) => y.id === it.id); arr.splice(i + 1, 0, { ...clone(arr[i]), id: 'org_' + Math.random().toString(36).slice(2, 7) }); }, 'Duplicated'); return; }
+    if (m === 'reset') {
+      const decl = SLOTS[target].items.find((x) => x.id === it.id);
+      change(() => { const arr = itemsMutable(target); const i = arr.findIndex((y) => y.id === it.id); if (decl) arr[i] = clone(decl); else arr.splice(i, 1); }, decl ? 'Reset to built in' : 'Button deleted');
+      if (!decl) clearSel(); else showPop(target, it.id, true);
+    }
+  }));
+  pop.querySelectorAll('#nfStart [data-st]').forEach((b) => b.addEventListener('click', () => { pop.querySelectorAll('#nfStart [data-st]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
+  $('#nfName')?.addEventListener('input', (e) => setProp(target, it.id, 'label', e.target.value || 'New button', true));
+  $('#nfName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#nfGo').click(); });
+  $('#nfGo')?.addEventListener('click', () => {
+    const name = ($('#nfName').value || '').trim() || 'New flow';
+    const st = pop.querySelector('#nfStart [aria-pressed=true]').dataset.st;
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    FLOWS[id] = { name, icon: '✓', steps: clone(st === 'closeout' ? STARTERS.closeout : STARTERS.blank) };
+    change(() => { const x = itemsMutable(target).find((y) => y.id === it.id); Object.assign(x, { label: name, icon: '✓', action: { type: 'flow', id, name } }); }, `Flow ${name} created and set as this button's action`);
+    openPanel = null; showPop(target, it.id, true); openDrawer(id);
+  });
+}
+function setProp(target, id, key, value, quiet) {
+  const typing = quiet && undoStack.length && undoStack._typing === target + id + key;
+  if (!typing) { undoStack.push(clone(draft)); redoStack = []; undoStack._typing = quiet ? target + id + key : null; }
+  const x = itemsMutable(target).find((y) => y.id === id); x[key] = value;
+  if (key === 'label' && !value && !x.icon) x.icon = '★';
+  renderAll(); updateBar(); placeSel();
+  if (!quiet) say(`${key} changed`);
+}
+function addButton(target) {
+  const id = 'org_' + Math.random().toString(36).slice(2, 7);
+  change(() => itemsMutable(target).push({ id, label: 'New button', icon: '✚', emphasis: SLOTS[target].layout === 'row' ? 'primary' : 'secondary' }), `New button added to ${SLOTS[target].label}`);
+  openPanel = 'newflow'; select(target, id); $('#nfName')?.focus();
+}
+function moveBy(delta) {
+  if (!selected) return;
+  const { target, id } = selected;
+  change(() => { const arr = itemsMutable(target); const i = arr.findIndex((y) => y.id === id); const j = Math.max(0, Math.min(arr.length - 1, i + delta)); arr.splice(j, 0, arr.splice(i, 1)[0]); });
+  const arr = resolvedItems(target); say(`${getItem(target, id).label} moved to position ${arr.findIndex((y) => y.id === id) + 1} of ${arr.length}`);
+  showPop(target, id, true);
+}
+
+// ---- drag reorder ----
+let press = null, dragging = null;
+function beginPress(e) {
+  const item = e.target.closest('[data-fm-slot-item]'); if (!item) return;
+  const target = e.target.closest('[data-fm-editable^="slot:"]').dataset.fmEditable;
+  press = { x: e.clientX, y: e.clientY, target, id: item.dataset.fmSlotItem, el: item, longTimer: phone ? setTimeout(() => startDrag(e), 300) : 0 };
+}
+document.addEventListener('pointermove', (e) => {
+  if (press && !dragging && !phone && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) startDrag(e);
+  if (!dragging) return;
+  e.preventDefault();
+  Object.assign(dragging.ghost.style, { left: e.clientX - dragging.dx + 'px', top: e.clientY - dragging.dy + 'px' });
+  const def = SLOTS[dragging.target], els = [...$(def.el).querySelectorAll('[data-fm-slot-item]')].filter((x) => x.dataset.fmSlotItem !== dragging.id);
+  const vertical = def.layout === 'menu';
+  let idx = els.length;
+  for (let i = 0; i < els.length; i++) { const r = els[i].getBoundingClientRect(); if (vertical ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2) { idx = i; break; } }
+  dragging.index = idx;
+  const ref = els[idx] || els[els.length - 1], r = ref.getBoundingClientRect(), ins = $('#ins');
+  if (vertical) place(ins, { left: r.left, top: (els[idx] ? r.top : r.bottom) - 1, width: r.width, height: 2 });
+  else place(ins, { left: (els[idx] ? r.left : r.right + 3) - 4, top: r.top, width: 2, height: r.height });
+});
+function startDrag(e) {
+  if (!press || dragging) return;
+  const el = press.el, r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
+  ghost.className += ' drag-ghost'; Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' }); document.body.appendChild(ghost);
+  dragging = { ...press, ghost, dx: (e.clientX ?? r.left) - r.left, dy: (e.clientY ?? r.top) - r.top, index: null };
+  el.classList.add('dragging-src'); $('#pop').style.display = 'none'; hideHover();
+  place($('#olDrop'), rectOf($(SLOTS[press.target].el), 6));
+  if (navigator.vibrate) navigator.vibrate(10);
+}
+document.addEventListener('pointerup', () => {
+  if (press?.longTimer) clearTimeout(press.longTimer);
+  if (dragging) {
+    const { target, id, index } = dragging;
+    finishDrag();
+    if (index != null) {
+      change(() => { const arr = itemsMutable(target); const i = arr.findIndex((y) => y.id === id); const [x] = arr.splice(i, 1); arr.splice(index, 0, x); });
+      const arr = resolvedItems(target); say(`${getItem(target, id).label} moved to position ${arr.findIndex((y) => y.id === id) + 1} of ${arr.length}`);
+    }
+    suppressClick = true; select(target, id);
+  }
+  press = null;
+});
+function finishDrag() { dragging.ghost.remove(); $('#ins').style.display = 'none'; $('#olDrop').style.display = 'none'; dragging = null; renderAll(); }
+function cancelDrag() { finishDrag(); press = null; say('Move cancelled'); }
+
+// ---- edit bar: count, undo, preview, publish, history ----
+function diffCount() {
+  let n = 0;
+  for (const t of Object.keys(SLOTS)) { const a = JSON.stringify(published.slots[t] || SLOTS[t].items), b = JSON.stringify(draft.slots[t] || SLOTS[t].items); if (a !== b) n++; }
+  for (const k of new Set([...Object.keys(draft.flows), ...Object.keys(published.flows)])) if (JSON.stringify(draft.flows[k]) !== JSON.stringify(published.flows[k])) n++;
+  return n;
+}
+function updateBar() {
+  const n = diffCount();
+  $('#count').textContent = n ? `${n} place${n > 1 ? 's' : ''} changed` : 'No changes';
+  $('#publish').disabled = !n; $('#discard').disabled = !n;
+  $('#undo').disabled = !undoStack.length; $('#redo').disabled = !redoStack.length;
+}
+function undo() { if (!undoStack.length) return; redoStack.push(clone(draft)); draft = undoStack.pop(); afterChange(); say('Undone'); }
+function redo() { if (!redoStack.length) return; undoStack.push(clone(draft)); draft = redoStack.pop(); afterChange(); say('Redone'); }
+$('#undo').addEventListener('click', undo); $('#redo').addEventListener('click', redo);
+$('#discard').addEventListener('click', () => { undoStack.push(clone(draft)); draft = clone(published); clearSel(); afterChange(); say('Draft discarded'); });
+function togglePreview() { previewing = !previewing; document.body.classList.toggle('previewing', previewing); $('#preview').textContent = previewing ? 'Back to editing' : 'Preview'; clearSel(); hideHover(); renderAll(); if (flowRun) renderFlow(); say(previewing ? 'Preview: buttons work, with your draft' : 'Editing'); }
+$('#preview').addEventListener('click', togglePreview);
+$('#publish').addEventListener('click', () => {
+  const unpublished = Object.values(draft.slots).flat().filter((x) => x.action?.type === 'flow' && FLOWS[x.action.id]?.draftOnly);
+  const n = diffCount(), dest = $('#dest').value === 'lib' ? 'library defaults' : 'this organization';
+  history.unshift({ at: new Date(), n, dest, before: clone(published), after: clone(draft) });
+  published = clone(draft); undoStack = []; redoStack = []; clearSel(); afterChange();
+  toast(`${n} change${n > 1 ? 's' : ''} published to ${dest}`); say(`${n} changes published`);
+  renderHist();
+});
+$('#histBtn').addEventListener('click', () => { const h = $('#hist'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; renderHist(); });
+function renderHist() {
+  $('#histRows').innerHTML = history.length ? history.map((h, i) => `<div class="row"><div>${h.n} place${h.n > 1 ? 's' : ''} · ${h.dest}<small>you · ${h.at.toLocaleTimeString()}</small></div><button class="btn" data-rev="${i}">Revert</button></div>`).join('') : '<div class="row"><div><small>Nothing published yet.</small></div></div>';
+  $('#histRows').querySelectorAll('[data-rev]').forEach((b) => b.addEventListener('click', () => {
+    const h = history[+b.dataset.rev];
+    history.unshift({ at: new Date(), n: h.n, dest: h.dest + ' (revert)', before: clone(published), after: clone(h.before) });
+    published = clone(h.before); draft = clone(published); afterChange(); renderHist(); toast('Reverted as a new changeset');
+  }));
+}
+
+// ---- flows: player with presentation, and the parameter bar ----
+function openFlow(id, isTry) { clearSel(); hideHover(); flowRun = { id, step: 0, answers: {}, preview: !!isTry || editing }; $('#modal').classList.add('open'); renderFlow(); }
+function closeFlow() { flowRun = null; $('#modal').classList.remove('open'); }
+function renderFlow() {
+  const f = FLOWS[flowRun.id], p = presentationFor(flowRun.id), surf = $('#flowSurface');
+  $('#flowWrap').dataset.size = p.size;
+  surf.setAttribute('data-fm-editable', 'flow:' + flowRun.id);
+  const steps = f.steps, all = p.steps === 'all';
+  const show = all ? steps.map((s, i) => i) : [flowRun.step];
+  const stepHtml = (i) => { const s = steps[i], a = flowRun.answers[i];
+    return `<div class="fstep${s.kind === 'text' ? ' wide' : ''}"><h4>${esc(s.title)}</h4>${s.kind === 'choice'
+      ? `<div class="opts">${s.options.map((o) => `<button class="opt" data-step="${i}" data-ans="${esc(o)}" aria-pressed="${a === o}">${esc(o)}</button>`).join('')}</div>`
+      : `<textarea data-step="${i}" placeholder="Type here">${esc(a || '')}</textarea>`}</div>`; };
+  surf.innerHTML = `<div class="fhead"><b>${f.icon} ${esc(f.name)}</b>${flowRun.preview ? '<span class="preview-tag">Preview: nothing is saved</span>' : ''}<button aria-label="Close" id="fClose">✕</button></div>
+    ${p.progress && !all ? `<div class="progress"><i style="width:${((flowRun.step + 1) / steps.length) * 100}%"></i></div>` : ''}
+    ${p.steps === 'stepper' ? `<div class="stepper">${steps.map((s, i) => `<span class="${i === flowRun.step ? 'on' : ''}">${i + 1}. ${esc(s.title.split(' ').slice(0, 3).join(' '))}</span>`).join('')}</div>` : ''}
+    <div class="fbody style-${p.style}">${show.map(stepHtml).join('')}</div>
+    <div class="ffoot">${all ? '<span></span>' : `<button id="fBack" ${flowRun.step ? '' : 'disabled'}>Back</button>`}<button class="next" id="fNext">${all || flowRun.step === steps.length - 1 ? 'Finish' : 'Next'}</button></div>`;
+  surf.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => { flowRun.answers[b.dataset.step] = b.dataset.ans; renderFlow(); }));
+  surf.querySelectorAll('textarea').forEach((t) => t.addEventListener('input', () => { flowRun.answers[t.dataset.step] = t.value; }));
+  $('#fClose').addEventListener('click', closeFlow);
+  $('#fBack')?.addEventListener('click', () => { flowRun.step--; renderFlow(); });
+  $('#fNext').addEventListener('click', () => { if (all || flowRun.step === steps.length - 1) { toast(flowRun.preview ? 'Preview finished: nothing saved' : 'Done. Everything is saved.'); closeFlow(); } else { flowRun.step++; renderFlow(); } });
+  renderPbar(p);
+}
+function renderPbar(p) {
+  const id = flowRun.id, own = draft.flows['flow:' + id] || {}, kind = draft.flows['flows:workflow'] || {};
+  const forSel = renderPbar.scope || 'flow';
+  const from = (k) => own[k] !== undefined ? '' : kind[k] !== undefined ? 'from All workflows' : '';
+  const bar = $('#pbar');
+  const hot = id === 'ops_check' ? '' : '';
+  bar.innerHTML = STYLE_PARAMS.map((d) => {
+    if (d.bool) return `<label class="full-only"><input type="checkbox" data-k="${d.key}" ${p[d.key] ? 'checked' : ''}> ${d.label}</label>`;
+    if (d.seg) return `<label class="${d.key === 'size' ? 'full-only' : ''}">${d.label}<span class="seg">${d.options.map(([v, l]) => `<button data-k="${d.key}" data-v="${v}" aria-pressed="${p[d.key] === v}">${l}</button>`).join('')}</span></label>`;
+    return `<label class="${d.key === 'style' ? '' : 'full-only'}">${d.label}<select data-k="${d.key}">${d.options.map(([v, l]) => `<option value="${v}" ${p[d.key] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  }).join('<span class="sep full-only"></span>') + `
+    <span class="sep"></span><label>For<select id="pFor"><option value="flow" ${forSel === 'flow' ? 'selected' : ''}>This flow</option><option value="kind" ${forSel === 'kind' ? 'selected' : ''}>All workflows</option>${$('#dest').value === 'lib' ? '<option value="lib">Library default</option>' : ''}</select></label>
+    <span class="from">${from('style')}</span>
+    <button class="lnk" id="pReset" title="Reset to what this flow would have without its own override">↺</button>
+    <button class="lnk" id="pEdit">Edit flow ↗</button>`;
+  const write = (k, v) => { const key = (renderPbar.scope || 'flow') === 'kind' ? 'flows:workflow' : 'flow:' + id; change((d) => { d.flows[key] = { ...(d.flows[key] || {}), [k]: v }; }, `${k} set to ${v}; same step, same answers`); };
+  bar.querySelectorAll('select[data-k]').forEach((s) => s.addEventListener('change', () => write(s.dataset.k, s.value)));
+  bar.querySelectorAll('button[data-k]').forEach((b) => b.addEventListener('click', () => write(b.dataset.k, b.dataset.v)));
+  bar.querySelectorAll('input[data-k]').forEach((c) => c.addEventListener('change', () => write(c.dataset.k, c.checked)));
+  $('#pFor').addEventListener('change', (e) => { renderPbar.scope = e.target.value; renderFlow(); });
+  $('#pReset').addEventListener('click', () => change((d) => { delete d.flows['flow:' + id]; }, 'This flow follows All workflows again'));
+  $('#pEdit').addEventListener('click', () => openDrawer(id));
+}
+
+// ---- flow editor stand-in ----
+function openDrawer(id) {
+  clearSel(); hideHover();
+  const f = FLOWS[id]; $('#drawerTitle').textContent = 'Flow editor · ' + f.name;
+  $('#drawerSteps').innerHTML = f.steps.map((s, i) => `<div class="stp"><small>Step ${i + 1}</small><div><b>${esc(s.title)}</b></div><small>${s.kind === 'choice' ? 'Choice: ' + s.options.join(' / ') : 'Paragraph answer'}</small></div>`).join('') + '<div class="stp" style="border-style:dashed;color:var(--muted)">＋ Step</div>';
+  $('#drawer').classList.add('open'); $('#drawerPlay').onclick = () => openFlow(id, true);
+}
+$('#drawerClose').addEventListener('click', () => $('#drawer').classList.remove('open'));
+
+window.addEventListener('resize', () => { hideHover(); placeSel(); });
+document.addEventListener('scroll', () => { hideHover(); placeSel(); }, true);
+renderAll(); updateBar();
+</script>
+<div class="notes" style="position:fixed;bottom:0;left:0;right:0;pointer-events:none;display:none"></div>
+</body>
+</html>

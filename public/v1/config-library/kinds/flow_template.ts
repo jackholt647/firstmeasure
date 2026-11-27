@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { flowDefinitionSchema } from "../../flows/contracts.js";
+import { flowDefinitionSchema, stepBlocks } from "../../flows/contracts.js";
 import { ACTION_CATALOG } from "../../work/automations/catalog.js";
 import type { LibraryKind } from "../contracts.js";
 
@@ -28,7 +28,7 @@ export const flowTemplateKind: LibraryKind<FlowTemplateEntry> = {
   validate(data) {
     const problems: string[] = [];
     const named = [
-      ...data.definition.steps.flatMap((step) => step.blocks.flatMap((block) => block.kind === "action" ? [block.automation] : [])),
+      ...data.definition.steps.flatMap((step) => stepBlocks(step).flatMap(({ block }) => block.kind === "action" && block.via !== "action" && block.automation ? [block.automation] : [])),
       ...data.definition.outcomes.flatMap((outcome) => outcome.effects.map((effect) => effect.automation))
     ];
     for (const automation of new Set(named)) if (!ACTION_CATALOG[automation]) problems.push(`There is no automation ${automation}.`);
