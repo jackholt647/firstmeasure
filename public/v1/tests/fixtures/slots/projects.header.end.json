@@ -1,0 +1,31 @@
+{
+  "slot": "projects.header.end",
+  "items": [
+    {
+      "id": "views",
+      "kind": "segmented",
+      "group": "views",
+      "priority": 100,
+      "label": { "key": "projects.m_200131262770e4", "fallback": "Project view" },
+      "action": { "type": "handler", "id": "projects.set_view" },
+      "options": [
+        { "id": "stages", "label": { "key": "projects.m_1fae2f2aa8a59c", "fallback": "Stages" }, "icon": "fa-table-columns", "subview": "portal.viewer:stages",
+          "when": { "match": "all", "rules": [ { "field": "projects.stages_view", "operator": "equals", "value": true } ] } },
+        { "id": "list", "label": { "key": "projects.m_d9f8d11bfbd0a9", "fallback": "List" }, "icon": "fa-list", "subview": "portal.viewer:list" },
+        { "id": "tiles", "label": { "key": "projects.m_073de0eb54464f", "fallback": "Tiles" }, "icon": "fa-grip", "subview": "portal.viewer:tiles" },
+        { "id": "map", "label": { "key": "projects.m_9afd0eccc8e530", "fallback": "Map" }, "icon": "fa-map-location-dot", "subview": "portal.viewer:map",
+          "when": { "match": "all", "rules": [ { "field": "projects.map_view", "operator": "equals", "value": true } ] } }
+      ]
+    },
+    {
+      "id": "manage_view",
+      "kind": "button",
+      "group": "actions",
+      "priority": 100,
+      "label": { "key": "projects.m_f8e16243e0f91c", "fallback": "Manage view" },
+      "icon": "fa-sliders",
+      "when": { "match": "all", "rules": [ { "field": "projects.boards", "operator": "equals", "value": true } ] },
+      "action": { "type": "handler", "id": "projects.manage_view" }
+    }
+  ]
+}

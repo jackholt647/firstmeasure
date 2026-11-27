@@ -1,0 +1,177 @@
+// AppSlots in a browser (docs/architecture/slots.md, "The browser library"): mount, dispatch to handlers, handler
+// state, redraw by item id keeps focus, fitting by the slot's own width (labels, icons, More), menus by keyboard,
+// an overlay arriving on the platform event stream redraws in place, an unknown handler's item is not drawn, the edit
+// mode registration contract, and every declared handler registered by its bundle.
+//
+// Run: node --import tsx --test tests/slots-browser.test.mjs   (in public/v1)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { SLOT_HANDLERS, SLOT_CONTROLS, SLOT_SOURCES } from '../platform/slots/handlers.ts';
+
+const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const libraries = await Promise.all(['libraries/conditions/conditions.js', 'libraries/app-runtime/slot-resolve.js', 'libraries/app-runtime/app-slots.js']
+  .map((file) => readFile(path.join(publicDir, file), 'utf8')));
+
+const declaration = {
+  id: 'demo.toolbar.end', style: 'section_toolbar', side: 'end', app: 'portal.demo', label: { key: 'demo.toolbar', fallback: 'Demo actions' },
+  context: ['project'], context_fields: { 'project.labor_line_count': { type: 'number', label: { key: 'demo.l', fallback: 'Lines' } } },
+  groups: [{ id: 'actions', overlay_add: true }, { id: 'settings', overlay_add: false }], accepts: ['button', 'segmented', 'menu', 'search', 'control'], overflow: 'more_menu', overlay: 'organization'
+};
+const defaults = [
+  { id: 'regenerate', kind: 'button', group: 'actions', priority: 100, label: 'Regenerate everything', icon: 'fa-rotate', action: { type: 'handler', id: 'demo.regenerate' } },
+  { id: 'order', kind: 'button', group: 'actions', priority: 200, label: 'Order materials', icon: 'fa-truck', emphasis: 'primary', action: { type: 'handler', id: 'demo.order' } },
+  { id: 'export', kind: 'menu', group: 'actions', priority: 300, label: 'Export', icon: 'fa-file-export', items: [
+    { id: 'pdf', kind: 'button', label: 'PDF', action: { type: 'handler', id: 'demo.export' } },
+    { id: 'csv', kind: 'button', label: 'CSV', action: { type: 'handler', id: 'demo.export' } },
+    { id: 'xlsx', kind: 'button', label: 'Spreadsheet', action: { type: 'handler', id: 'demo.export' } }
+  ] },
+  { id: 'closeout', kind: 'button', group: 'actions', priority: 900, label: 'Closeout', icon: 'fa-flag-checkered', action: { type: 'handler', id: 'demo.closeout' },
+    when: { match: 'all', rules: [{ field: 'project.labor_line_count', operator: 'greater_than', value: 0 }] } },
+  { id: 'ghost', kind: 'button', group: 'actions', priority: 950, label: 'Ghost', action: { type: 'handler', id: 'demo.not_registered' } },
+  { id: 'settings', kind: 'button', group: 'settings', priority: 1000, label: 'Settings', icon: 'fa-gear', action: { type: 'handler', id: 'demo.settings' } }
+];
+
+async function page(){
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const context = await browser.newContext({ viewport: { width: 1200, height: 700 } });
+  const tab = await context.newPage();
+  const errors = [];
+  tab.on('pageerror', (error) => errors.push(error.message));
+  await tab.setContent('<!doctype html><style>body{font:14px Arial;margin:20px}#host{display:flex;width:900px;border:1px dashed #ccc}</style><div id="host"></div>');
+  await tab.evaluate(() => {
+    window.__APP = { userOrgId: 'org_demo' };
+    window.clicks = [];
+    window.registeredEditables = [];
+    // The edit mode registry's contract (docs/architecture/edit-mode.md), as a stub.
+    window.FirstMateEditables = { active: false, listeners: [], register(el, spec){ window.registeredEditables.push({ el, spec }); return { changed(){ window.editableChanged = (window.editableChanged || 0) + 1; }, unregister(){} }; },
+      on(name, fn){ this.listeners.push(fn); return () => {}; }, draftFor(){ return window.draft || null; } };
+    // The platform event stream: a subscription the test can fire.
+    window.PlatformRealtime = { subscribe(org, prefix, fn){ window.fireSlotsEvent = fn; return () => {}; } };
+    window.slotAnswers = [];
+    window.PlatformAPI = { request: async () => window.slotAnswers.shift() };
+  });
+  return { browser, tab, errors };
+}
+async function boot(tab, overlays = {}){
+  await tab.evaluate(({ declaration, defaults, overlays }) => { window.slotAnswers.push({ declarations: [declaration], defaults: { [declaration.id]: defaults }, library: {}, overlays, version: '1' }); }, { declaration, defaults, overlays });
+  for (const content of libraries) await tab.addScriptTag({ content });
+  await tab.evaluate(async () => {
+    await window.AppSlots.ready;
+    let lines = 0;
+    window.setLines = (n) => { lines = n; window.slot.update({ project: { labor_line_count: n } }); };
+    window.AppSlots.handler('demo.regenerate', { run: () => window.clicks.push('regenerate'), state: () => ({ busy: false }) });
+    window.AppSlots.handler('demo.order', { run: () => window.clicks.push('order'), state: () => ({ disabled: window.orderDisabled === true, tooltip: window.orderDisabled ? 'No supplier yet' : undefined }) });
+    window.AppSlots.handler('demo.export', { run: (ctx, item) => window.clicks.push(`export:${item.id}`) });
+    window.AppSlots.handler('demo.closeout', { run: (ctx) => window.clicks.push(`closeout:${ctx.project.labor_line_count}`), attributes: () => ({ 'data-mt-closeout': '' }) });
+    window.AppSlots.handler('demo.settings', { run: () => window.clicks.push('settings') });
+    window.slot = window.AppSlots.mount(document.getElementById('host'), 'demo.toolbar.end', { context: { project: { labor_line_count: lines } } });
+  });
+}
+const order = (tab) => tab.evaluate(() => [...document.querySelector('app-slot').children].filter((el) => !el.hidden).map((el) => el.dataset.fmSlotItem || (el.classList.contains('fm-slot-more') ? 'more' : '?')));
+
+test('mount, conditions, dispatch, handler state, and Settings last', async () => {
+  const { browser, tab, errors } = await page();
+  try {
+    await boot(tab);
+    assert.deepEqual(await order(tab), ['regenerate', 'order', 'export', 'settings'], 'closeout hidden by its condition; the unregistered handler is not drawn');
+    await tab.evaluate(() => window.setLines(3));
+    assert.deepEqual(await order(tab), ['regenerate', 'order', 'export', 'closeout', 'settings']);
+    assert.equal(await tab.getAttribute('[data-slot-item=closeout]', 'data-mt-closeout'), '', 'attributes() keeps today\'s hooks');
+    await tab.click('[data-slot-item=closeout]');
+    await tab.click('[data-slot-item=settings]');
+    await tab.evaluate(() => { window.orderDisabled = true; window.slot.refresh(); });
+    assert.equal(await tab.getAttribute('[data-slot-item=order]', 'aria-disabled'), 'true');
+    assert.equal(await tab.getAttribute('[data-slot-item=order]', 'data-fm-tooltip'), 'No supplier yet');
+    await tab.click('[data-slot-item=order]', { force: true });
+    assert.deepEqual(await tab.evaluate(() => window.clicks), ['closeout:3', 'settings'], 'a disabled item does nothing');
+    assert.equal(await tab.getAttribute('app-slot', 'role'), 'group');
+    assert.equal(await tab.getAttribute('app-slot', 'aria-label'), 'Demo actions');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('redraw by item id keeps the focused element; a menu works by keyboard', async () => {
+  const { browser, tab } = await page();
+  try {
+    await boot(tab);
+    await tab.focus('[data-slot-item=regenerate]');
+    const before = await tab.evaluate(() => { window.kept = document.activeElement; return true; });
+    assert.ok(before);
+    await tab.evaluate(() => window.setLines(5));
+    assert.equal(await tab.evaluate(() => document.activeElement === window.kept), true, 'unchanged item keeps its element and focus');
+    await tab.focus('[data-slot-item=export]');
+    await tab.keyboard.press('ArrowDown');
+    assert.equal(await tab.getAttribute('[data-slot-item=export]', 'aria-expanded'), 'true');
+    assert.equal(await tab.evaluate(() => document.activeElement.dataset.slotMenuitem), 'pdf');
+    await tab.keyboard.press('End');
+    assert.equal(await tab.evaluate(() => document.activeElement.dataset.slotMenuitem), 'xlsx');
+    await tab.keyboard.press('c');
+    assert.equal(await tab.evaluate(() => document.activeElement.dataset.slotMenuitem), 'csv', 'type-ahead');
+    await tab.keyboard.press('Escape');
+    assert.equal(await tab.evaluate(() => document.activeElement.dataset.slotItem), 'export', 'Escape returns focus to the button');
+    await tab.click('[data-slot-item=export]');
+    await tab.click('[data-slot-menuitem=csv]');
+    assert.deepEqual(await tab.evaluate(() => window.clicks), ['export:csv']);
+  } finally { await browser.close(); }
+});
+
+test('fitting follows the slot\'s own width: labels, then icons, then More (never Settings, primary items)', async () => {
+  const { browser, tab } = await page();
+  try {
+    await boot(tab);
+    await tab.evaluate(() => window.setLines(1));
+    // A ResizeObserver schedules the fit for the next frame: wait for the state, then read it.
+    const fit = async (expected) => { await tab.waitForFunction((value) => !value || document.querySelector('app-slot').dataset.fit === value, expected, { timeout: 3000 }).catch(() => {}); await tab.waitForTimeout(50); return tab.evaluate(() => document.querySelector('app-slot').dataset.fit); };
+    assert.equal(await fit('full'), 'full');
+    await tab.evaluate(() => { document.getElementById('host').style.width = '400px'; });
+    assert.equal(await fit('icons'), 'icons');
+    assert.equal(await tab.getAttribute('[data-slot-item=regenerate]', 'data-fm-tooltip'), 'Regenerate everything', 'icon-only items name themselves');
+    await tab.evaluate(() => { document.getElementById('host').style.width = '210px'; });
+    await tab.waitForSelector('.fm-slot-more');
+    await fit();
+    const shown = await order(tab);
+    assert.ok(shown.includes('more') && shown.at(-1) === 'settings' && shown.includes('order'), JSON.stringify(shown));
+    await tab.click('[data-slot-more]');
+    assert.ok(await tab.locator('[data-slot-menuitem]').count() >= 1);
+    await tab.evaluate(() => { document.getElementById('host').style.width = '900px'; });
+    assert.equal(await fit('full'), 'full');
+    assert.deepEqual(await order(tab), ['regenerate', 'order', 'export', 'closeout', 'settings']);
+  } finally { await browser.close(); }
+});
+
+test('an overlay saved elsewhere redraws the slot in place; a draft previews; the edit mode can describe it', async () => {
+  const { browser, tab } = await page();
+  try {
+    await boot(tab);
+    await tab.evaluate(() => { window.notReloaded = true; });
+    await tab.evaluate(({ declaration, defaults }) => { window.slotAnswers.push({ declarations: [declaration], defaults: { [declaration.id]: defaults }, library: {},
+      overlays: { [declaration.id]: { added: [{ id: 'org:walk', kind: 'button', label: 'Final walkthrough', action: { type: 'route', route: { url: 'https://example.com' } } }], changes: { regenerate: { hidden: true }, settings: { priority: 1 } } } }, version: '2' }); }, { declaration, defaults });
+    await tab.evaluate(() => window.fireSlotsEvent({ topic: 'platform.slots.updated' }));
+    await tab.waitForFunction(() => window.AppSlots.version === '2');
+    assert.deepEqual(await order(tab), ['order', 'export', 'org:walk', 'settings'], 'added before Settings; Settings cannot move');
+    assert.equal(await tab.evaluate(() => window.notReloaded), true);
+    const registered = await tab.evaluate(() => window.registeredEditables.map(({ el, spec }) => [el.dataset.slot, spec.kind, spec.target, spec.label]));
+    assert.deepEqual(registered, [['demo.toolbar.end', 'slot', 'slot:demo.toolbar.end', ['demo.toolbar', 'Demo actions']]]);
+    assert.equal(await tab.getAttribute('app-slot', 'data-fm-editable'), 'slot:demo.toolbar.end');
+    const described = await tab.evaluate(() => window.registeredEditables[0].spec.describe());
+    assert.equal(described.slot_id, 'demo.toolbar.end');
+    assert.equal(described.layout, 'toolbar');
+    assert.deepEqual(described.items.find((item) => item.id === 'regenerate'), { ...described.items.find((item) => item.id === 'regenerate'), hidden: true, origin: 'library' });
+    await tab.evaluate(() => window.registeredEditables[0].spec.preview({ changes: { order: { label: 'Buy' } } }));
+    assert.equal(await tab.getAttribute('[data-slot-item=order]', 'aria-label'), 'Buy');
+    assert.ok(await tab.evaluate(() => window.editableChanged > 0));
+  } finally { await browser.close(); }
+});
+
+test('every declared handler, control and source is registered by the bundle that declares it', async () => {
+  // Bundles register handlers when their slot mounts; tests/slots-migrations-browser.test.mjs mounts each migrated
+  // slot and checks its bundle's registrations. Here: every declaration names an existing bundle that registers it.
+  for (const entry of [...SLOT_HANDLERS, ...SLOT_CONTROLS, ...SLOT_SOURCES]) {
+    const source = await readFile(path.join(publicDir, entry.bundle), 'utf8');
+    assert.ok(source.includes(`'${entry.id}'`) || source.includes(`"${entry.id}"`), `${entry.bundle} registers ${entry.id}`);
+  }
+});

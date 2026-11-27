@@ -1,9 +1,43 @@
 # Slots: every row of buttons is data
 
-Status: designed 2026-11-27 (Jack's decision of the same day). Nothing is built yet;
-the build plan is at the end. Sibling designs: [flows](flows.md) (what an item can
-start), the slot inventories (which slots exist today) and the edit mode design
+Status: designed 2026-11-27 (Jack's decision of the same day); the core is built (below, "What is built")
+and one slot is migrated, My Projects' header (`projects.header.end`). Sibling designs: [flows](flows.md)
+(what an item can start), the slot inventories (which slots exist today) and the edit mode design
 (how a person changes a slot on the page).
+
+## What is built (2026-11-27)
+
+| Piece | Where |
+|---|---|
+| Contracts (zod, JSON Schema), styles, declarations, handler/control/source ids | `public/v1/platform/slots/contracts.ts`, `styles.ts`, `registry.ts`, `handlers.ts` |
+| `resolveSlot` (server) and its generated browser copy; the browser condition contract | `slots/resolve.ts` → `libraries/app-runtime/slot-resolve.js`; `work/conditions.ts` → `libraries/conditions/conditions.js` (`npx tsx scripts/build-browser-conditions.ts`; a test fails on drift) |
+| Save checks (defaults, library and organization overlays) | `slots/validate.ts` |
+| Overlays: `platform_slot_overlays` + append-only `platform_slot_overlay_revisions`; the one writer `saveSlotOverlay` (validates, 409 on a lost update, announces `platform.slots.updated`) | `slots/store.ts`, `slots/service.ts` |
+| Routes (all `config.access: "customer_or_staff"`) | `slots/api.ts`, registered under `/v1/platform` in `src/app.ts` |
+| Config library kinds `slot_defaults` and `slot_overlay` (the edit mode's library destination) | `config-library/kinds/slot_defaults.ts`, `slot_overlay.ts` |
+| `AppSlots`: mount, `header`, `items`, handlers/controls/sources, dispatch, menus by keyboard, fitting (labels → icons → More), realtime redraw, edit mode registration | `libraries/app-runtime/app-slots.js`, loaded by `portal/index.php` and the app manifest before app bundles |
+| Before/after pixel diff | `tools/slots/compare-screenshots.mjs` |
+| Tests | `tests/slots-contracts.test.ts`, `slots-resolve.test.ts`, `slots-api.test.ts`, `slots-browser.test.mjs`, `slots-migrations-browser.test.mjs` (in `public/v1`) |
+
+Not built yet: the `slots` provider and `slots.saveOverlay` action (publication), `AppChrome.header` and
+`.tabStrip` as wrappers over `AppSlots` (with the first migration of a header drawn by `AppChrome`),
+`tests/slots-defaults.test.ts` (needs the snapshot export), and every style's own look but `app_header`'s
+(`TODO(slot-inventory)` in `styles.ts`). Flow actions call `FirstMateFlows.open(flow_id, { source })`.
+
+Additions the first migration needed, all part of the contracts now:
+
+- `legacy.item_wrappers` (`{ class, id }` around a button, for a button that sat in a wrapper with its panel),
+  `legacy.option_classes`, `legacy.selected_class`, `legacy.label_class`, and `legacy.keep_hidden_options`
+  (options whose `when` is false are drawn `hidden`, as today's markup kept them, so sibling rules such as
+  `.v-btn+.v-btn` match exactly as before; without it the List segment of My Projects lost a 1 px divider).
+- Handler `mounted(element, ctx, item)`: called for each new element of the item, so the handler puts back
+  what it owns there (My Projects' Manage view panel); handler `state().order` orders a segmented group's
+  options (My Projects' "Open on the map" option puts Map first).
+- `AppSlots.receive(answer)` (fixtures and tests), `AppSlots.registered()` (declared vs registered ids),
+  `AppSlots.has(slotId)` (an app mounts only when the slot's data is here, else keeps its own markup until
+  `AppSlots.ready`).
+- Resolution order is defaults → sources → library overlay (`slot_overlay`) → organization overlay →
+  the edit mode's draft (`FirstMateEditables.draftFor('slot:<id>')`), the order edit-mode.md describes.
 
 Every place the platform shows a row or column of buttons is a **slot**, drawn by one
 library from data. An app header (My Projects: icon and title on the left; the
@@ -425,9 +459,11 @@ Production reads the snapshot; export it before a production release that adds s
 
 ## Responsive behaviour
 
-Layouts follow the slot's own width, never the screen
-(container queries on the slot itself, the rule the project calls "layout by available space"). Each `app-slot`
-is `container-type: inline-size`; the header is a container too.
+Layouts follow the slot's own width, never the screen (the rule the project calls "layout by available
+space"). A slot that fills its row (left column, tab strip: the style's `fills_row`) is
+`container-type: inline-size`. A content-sized slot (the end of a header or toolbar) cannot be a size
+container, because inline-size containment makes its width stop depending on its items and it collapses;
+it measures itself instead (its width against its parent's room, with a ResizeObserver on both).
 
 - **Compacting is the style's job,** measured the way `fitStrip` does today: full
   labels; then icon-only for items whose style says `label: "both"` (each keeps its
@@ -494,6 +530,9 @@ A migration must be invisible: same pixels, same behaviour, same selectors for t
 5. Before/after screenshots prove it (the recipe). Converging legacy classes into
    the style is a later change per slot, reviewed as a visual change, and removes
    `legacy`.
+6. Until every page that runs the app loads `AppSlots` (stub test pages do not), the app keeps its own markup as
+   the fallback and replaces it with the mounted slot when `AppSlots.has(slotId)`. The migration test mounts the
+   app both ways and compares markup and pixels; the app's existing tests keep running the fallback unchanged.
 
 ## The closeout button
 

@@ -26,6 +26,6 @@ test("config library snapshot: every entry is a registered kind and passes its c
   }
   assert.deepEqual(problems, []);
   const empty = listLibraryKinds().filter((kind) => !files.some((file) => file.kind === kind.kind)).map((kind) => kind.kind);
-  // Kinds that start empty on purpose (written on dev as they are needed).
-  assert.deepEqual(empty.filter((kind) => !["guided_copy"].includes(kind)), [], "every other kind has entries");
+  // Kinds that start empty on purpose (written on dev as they are needed; slot entries are exported once written on dev).
+  assert.deepEqual(empty.filter((kind) => !["guided_copy", "slot_defaults", "slot_overlay"].includes(kind)), [], "every other kind has entries");
 });
