@@ -506,3 +506,48 @@ test("the editor's conversation opens short, ends on a question with suggested r
   assert.equal(materials.title, "Ops configuration");
   assert.equal((first.at(-1)!.data as any).upload.label, "Attach my material sheet");
 });
+
+test("the starter line buys the shingle maker's coloured starter for a designer shingle, black starter otherwise (GP-307)", async () => {
+  const d = await import("../materials/measurement-defaults.js"), roofing = await import("../pricebook/setups/roofing.js"), { materialLibrary } = await import("../materials/material-library.js");
+  const s = await import("../platform/storage.js"), pricebook = await import("../pricebook/storage.js");
+  const industry = d.industryMeasurementDefaults(), starter = industry.materials.rules.find((rule) => rule.key === "starter")!;
+  assert.equal(starter.product_id, "lib-starter-gaf-prostart");
+  // Every coloured starter the default names is one in the roofing catalog; Presidential Shake shows its starter course.
+  const marks = roofing.roofingProductAttributes();
+  assert.ok(starter.alternatives.length >= 2 && starter.alternatives.every((entry) => entry.when.rule === "shingles" && entry.when.attribute === "reveals_starter" && marks.get(entry.product_id)?.colored_starter), "coloured starters from the catalog");
+  assert.ok(starter.alternatives.some((entry) => entry.product_id === "lib-starter-ct-presidential"), "CertainTeed's Presidential Starter");
+  assert.equal(marks.get("lib-shingle-ct-presidential-shake")?.reveals_starter, true);
+  assert.equal(marks.get("lib-shingle-gaf-hdz"), undefined, "an ordinary architectural shingle shows no starter");
+  const library = new Set(materialLibrary("roofing").items.map((item) => item.id));
+  for (const id of ["lib-shingle-ct-presidential-shake", "lib-starter-ct-presidential", "lib-starter-gaf-startermatch"]) assert.ok(library.has(id), `${id} is in the material library`);
+
+  // A price book as the material library seeds it: library ids, makers, and no attributes of its own.
+  const ORG2 = "org_gp307_starter";
+  await s.createOrganization({ id: ORG2, name: "Starter" });
+  const book = await pricebook.getOrganizationPricebook(ORG2);
+  const item = (id: string, name: string, type: string, manufacturer: string, cost: number) => ({ id, kind: "atomic", name, type, manufacturer, category: "shingle_roofs", unit: "bundle", unit_price: cost, internal_cost: cost });
+  await pricebook.saveOrganizationCatalog(ORG2, { ...book.catalog, items: [
+    item("lib-shingle-gaf-hdz", "GAF Timberline HDZ", "Shingles", "GAF", 41), item("lib-shingle-ct-presidential-shake", "CertainTeed Presidential Shake", "Shingles", "CertainTeed", 62),
+    item("lib-shingle-gaf-grand-sequoia", "GAF Grand Sequoia", "Shingles", "GAF", 60),
+    item("lib-starter-gaf-prostart", "GAF Pro-Start", "Starter", "GAF", 54.97), item("lib-starter-gaf-startermatch", "GAF StarterMatch", "Starter", "GAF", 110),
+    item("lib-starter-ct-presidential", "CertainTeed Presidential Starter", "Starter", "CertainTeed", 70)
+  ] }, Number(book.manifest.revision));
+  const items = await d.pricebookItems(ORG2);
+  assert.deepEqual(items.find((entry) => entry.id === "lib-shingle-ct-presidential-shake")!.attributes, { reveals_starter: true }, "marked from the catalog");
+  const line = (shingle: string) => {
+    const copy = structuredClone(industry); copy.materials.rules.find((rule) => rule.key === "shingles")!.product_id = shingle;
+    return d.measurementDefaultsCalculus(copy, items).defaults.rules.find((rule: any) => rule.key === "starter")! as any;
+  };
+  // Presidential takes CertainTeed's own coloured starter, though GAF's is listed first; in its own bundle.
+  assert.equal(line("lib-shingle-ct-presidential-shake").product.id, "lib-starter-ct-presidential");
+  assert.deepEqual(line("lib-shingle-ct-presidential-shake").package, { unit: "bundle", coverage: 36.67 });
+  assert.equal(line("lib-shingle-gaf-grand-sequoia").product.id, "lib-starter-gaf-startermatch");
+  assert.equal(line("lib-shingle-gaf-hdz").product.id, "lib-starter-gaf-prostart", "HDZ keeps black Pro-Start");
+  assert.deepEqual(line("lib-shingle-gaf-hdz").package, { unit: "bundle", coverage: 120 });
+  // Without a coloured starter in the price book the line stays black.
+  assert.equal(d.measurementDefaultsCalculus(structuredClone(industry), items.filter((entry) => !entry.id.startsWith("lib-starter-") || entry.id === "lib-starter-gaf-prostart")).defaults.rules.find((rule: any) => rule.key === "starter")!.product!.id, "lib-starter-gaf-prostart");
+
+  // In plain words for the assistant, products by their price book names.
+  assert.equal(d.alternativesText(starter, industry.materials.rules, items), "When the architectural shingles show their starter course: GAF StarterMatch or CertainTeed Presidential Starter instead, whichever matches their maker.");
+  assert.equal(d.alternativesText(industry.materials.rules.find((rule) => rule.key === "hip_ridge")!, industry.materials.rules, items), "");
+});

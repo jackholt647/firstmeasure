@@ -273,6 +273,16 @@ test("a shingle that shows its starter course makes the starter rule buy the col
   assert.equal(pick("lib-shingle-gaf-hdz"), "lib-starter-gaf-prostart");
   const broken = structuredClone(settings); broken.materials.rules.find((rule) => rule.key === "starter")!.alternatives[0]!.when.rule = "nothing";
   assert.throws(() => d.parseMeasurementDefaults(broken), /not another rule/);
+  // Presidential Shake with GAF picked too (GP-307): every picked brand's coloured starter, the shingle's maker first,
+  // and the calculation buys CertainTeed's Presidential Starter, never GAF's StarterMatch, for it.
+  const presidential = roofing.buildRoofingSetup(roofing.roofingSelectionsSchema.parse({ brands: ["certainteed", "gaf"], defaults: { shingle: "lib-shingle-ct-presidential-shake" } }), d.industryMeasurementDefaults());
+  const both = d.parseMeasurementDefaults(presidential.settings);
+  assert.deepEqual(both.materials.rules.find((rule) => rule.key === "starter")!.alternatives.map((entry) => [entry.product_id, entry.package?.coverage]), [["lib-starter-ct-presidential", 36.67], ["lib-starter-gaf-startermatch", 60]]);
+  const priced = presidential.items.map((item: any) => ({ id: item.id, name: item.name, type: item.type, unit: item.unit, cost: item.internal_cost, manufacturer: item.manufacturer, attributes: item.attributes || {} }));
+  assert.ok(priced.some((item) => item.id === "lib-starter-ct-presidential"), "the Presidential Starter is in the price book");
+  const starterOf = (shingle: string) => { const copy = structuredClone(both); copy.materials.rules.find((rule) => rule.key === "shingles")!.product_id = shingle; return d.measurementDefaultsCalculus(copy, priced).defaults.rules.find((rule: any) => rule.key === "starter")!.product!.id; };
+  assert.equal(starterOf("lib-shingle-ct-presidential-shake"), "lib-starter-ct-presidential");
+  assert.equal(starterOf("lib-shingle-gaf-grand-sequoia"), "lib-starter-gaf-startermatch");
 });
 
 test("the suppliers step saves each supplier through its own writer, and a price sheet sets that supplier's costs", async () => {

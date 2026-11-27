@@ -1,11 +1,11 @@
 {
   "kind": "material_library",
   "id": "roofing",
-  "revision": 1,
-  "sha256": "69c13f77a9cf2766373b8dc602c9495f8d2b2b54bdf639a45dcf1f88bdc71163",
+  "revision": 2,
+  "sha256": "7b2780860943fe142f43467e641feb170e01b3a32af8b30a39aa6b1bf80e6ab8",
   "title": "Roofing library (supplier research, 2026-10-12)",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-11-27T22:01:25.399Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "title": "Roofing library (supplier research, 2026-10-12)",
     "notes": [
@@ -102,6 +102,17 @@
         "note": ""
       },
       {
+        "id": "lib-shingle-ct-presidential-shake",
+        "name": "CertainTeed Presidential Shake Shingles",
+        "code": "",
+        "type": "Shingles",
+        "manufacturer": "CertainTeed",
+        "unit": "bundle",
+        "cost": 62,
+        "price": 83.7,
+        "note": "5 bundles per square (estimate); designer line whose starter course shows: needs Presidential Starter in its colour"
+      },
+      {
         "id": "lib-shingle-iko-cambridge",
         "name": "IKO Cambridge Architectural Shingles",
         "code": "4220002",
@@ -146,6 +157,17 @@
         "note": "120 lin ft per bundle"
       },
       {
+        "id": "lib-starter-gaf-startermatch",
+        "name": "GAF StarterMatch Starter Strip (designer colors)",
+        "code": "",
+        "type": "Starter",
+        "manufacturer": "GAF",
+        "unit": "bundle",
+        "cost": 110,
+        "price": 148.5,
+        "note": "60 lin ft per bundle; coloured starter for GAF designer shingles (Grand Sequoia, Camelot II, Woodland, Grand Canyon)"
+      },
+      {
         "id": "lib-starter-oc-starter-strip",
         "name": "Owens Corning Starter Strip Plus",
         "code": "SSPL",
@@ -157,6 +179,17 @@
         "note": ""
       },
       {
+        "id": "lib-starter-oc-woodstart",
+        "name": "Owens Corning WoodStart Starter Shingles",
+        "code": "",
+        "type": "Starter",
+        "manufacturer": "Owens Corning",
+        "unit": "bundle",
+        "cost": 55,
+        "price": 74.25,
+        "note": "53.3 lin ft per bundle; required with Woodcrest and Woodmoor"
+      },
+      {
         "id": "lib-starter-ct-swiftstart",
         "name": "CertainTeed SwiftStart Starter Shingles",
         "code": "411891",
@@ -166,6 +199,17 @@
         "cost": 62.47,
         "price": 84.33,
         "note": ""
+      },
+      {
+        "id": "lib-starter-ct-presidential",
+        "name": "CertainTeed Presidential Starter (designer colors)",
+        "code": "",
+        "type": "Starter",
+        "manufacturer": "CertainTeed",
+        "unit": "bundle",
+        "cost": 70,
+        "price": 94.5,
+        "note": "About 36.67 lin ft of double-layer starter per bundle; required with Presidential Shake, in the shingle's colour"
       },
       {
         "id": "lib-ridge-gaf-seal-a-ridge",
