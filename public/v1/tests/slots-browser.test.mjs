@@ -168,7 +168,7 @@ test('an overlay saved elsewhere redraws the slot in place; a draft previews; th
 });
 
 test('every declared handler, control and source is registered by the bundle that declares it', async () => {
-  // Bundles register handlers when their slot mounts; tests/slots-migrations-browser.test.mjs mounts each migrated
+  // Bundles register handlers when their slot mounts; tests/slots-migration-<app>-browser.test.mjs mounts each migrated
   // slot and checks its bundle's registrations. Here: every declaration names an existing bundle that registers it.
   for (const entry of [...SLOT_HANDLERS, ...SLOT_CONTROLS, ...SLOT_SOURCES]) {
     const source = await readFile(path.join(publicDir, entry.bundle), 'utf8');
