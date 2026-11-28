@@ -11,7 +11,7 @@
   const scopeWorkspaceUrl = new URL('./scope-of-work.js?v=20261126-gp295-plain-lists', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const calculusAdapterUrl = new URL('./calculus-native.js?v=20261026-package-cost', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const closeoutUrl = new URL('./closeout.js?v=20261019-closeout-partial', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
-  const calculationsEditorUrl = new URL('./calculations-editor.js?v=20261127-gp306b', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
+  const calculationsEditorUrl = new URL('./calculations-editor.js?v=20261128-gp310', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const runtime = window.FirstMateEmbeddableApps;
   const Portal = window.Portal;
   const util = Portal?.util || {};
