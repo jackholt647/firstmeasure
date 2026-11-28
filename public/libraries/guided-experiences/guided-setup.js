@@ -355,8 +355,9 @@
         // A lifted page may say there is nothing to go back to (the equipment is written): `nav().back === false`.
         canBack: own.back !== false && !(!visited.length && index <= first && !continues),
         // An optional last page (labor prices) can be skipped too; skipping it finishes without its part.
-        canSkip: !(step.required !== false || (last && !Object.keys(object(step.options?.skip_sets)).length && !step.setup_step?.skip_answer)),
-        skipHtml: step.skip_label ? H(step.skip_label) : H('gx_ui_skip_step', 'Skip step'),
+        // A lifted page may offer a Skip of its own (`nav().skip`, the invite page's "Not now"): its `skip()` runs instead.
+        canSkip: !!own.skip || !(step.required !== false || (last && !Object.keys(object(step.options?.skip_sets)).length && !step.setup_step?.skip_answer)),
+        skipHtml: own.skip ? H(own.skip) : step.skip_label ? H(step.skip_label) : H('gx_ui_skip_step', 'Skip step'),
         nextHtml: busy ? `<span class="gxs-spin" aria-hidden="true"></span>${saving ? H('gx_ui_saving', 'Saving…') : H('gx_ui_building', 'Building…')}` : own.next ? H(own.next) : step.next_label ? H(step.next_label) : (last ? finishLabel : H('gx_ui_continue', 'Continue')),
         disabled: busy || blocked,
         // A disabled button shows no tooltip of its own, so its wrapper says why.
@@ -523,11 +524,13 @@
       // A second press within a moment of the first is the same press: a burst never skips a step.
       movingUntil = Date.now() + 250;
       const step = steps[index];
+      // The page's own Skip (`nav().skip`): its `skip()` hook is its answer, and the run goes on as from Continue.
+      const own = skip && !!object(mounted?.nav?.()).skip && typeof mounted?.skip === 'function';
       if (!skip && step.required !== false && mounted?.valid?.() === false) return;
       // A page lifted into the footer does its own work first (a page that saves): a failure stays with the reason.
-      if (!skip && typeof mounted?.commit === 'function') {
+      if ((!skip && typeof mounted?.commit === 'function') || own) {
         busy = true; saving = true; footer(); setStatus('');
-        try { const kept = await mounted.commit(); if (kept === false) { busy = false; saving = false; footer(); return; } }
+        try { const kept = await (own ? mounted.skip() : mounted.commit()); if (kept === false) { busy = false; saving = false; footer(); return; } }
         catch (error) { busy = false; saving = false; footer(); setStatus(clean(error?.message) || L('gx_ui_finish_failed', 'That didn’t save. Try again.'), true); return; }
         busy = false; saving = false;
         if (closed) return;
@@ -566,8 +569,29 @@
         // The server says no step comes after this one (a branch to `$finish`, GP-275): the setup finishes here.
         else if (answer && typeof answer === 'object' && 'next_step' in answer && answer.next_step === null) { to = steps.length; decided[step.id] = to; }
       }
+      // A step that says it does not apply (a page with nothing to ask now) is passed in the direction of travel: never
+      // drawn, never recorded.
+      if (to < steps.length) { busy = true; to = await applicableFrom(to, 1); busy = false; }
+      if (closed) return;
       if (to >= steps.length) return finish(choice);
-      if (!closed) { visited.push(index); go(to, 1, choice); }
+      visited.push(index); go(to, 1, choice);
+    }
+    /**
+     * Whether a step applies now, going forward (1) or back (-1): its block's code may say it does not
+     * (`applies(id, ctx, direction)`, libraries/flows/blocks/module.js). Anything that cannot say applies.
+     */
+    async function appliesAt(at, direction){
+      const block = flowStep(at)?.blocks?.find((entry) => entry.kind === 'module');
+      if (!block || typeof moduleRenderer?.applies !== 'function') return true;
+      const step = steps[at];
+      try { return (await moduleRenderer.applies(block, { step, options: object(step?.options), selections, read: readData, orgId, where: here, L, legacyWidget: (id) => widgets.get(id) }, direction)) !== false; }
+      catch (error) { console.warn('A setup step could not say whether it applies; it is shown.', error); return true; }
+    }
+    /** The first step from `to` on that applies, going forward: past the last is the finish. */
+    async function applicableFrom(to, direction){
+      let at = to;
+      while (at < steps.length && !(await appliesAt(at, direction))) at = after(at);
+      return at;
     }
     async function finish(choice){
       // Nested setups, and setups with no finish screen (one that only asks setup steps), close as they finish.
@@ -716,7 +740,20 @@
       else if (action === 'keep') keepGoing();
       else if (action === 'dismiss' && !host.dataset.dismissing) { host.dataset.dismissing = 'true'; (async () => { await track('dismiss', { step_id: steps[index]?.id, selections }); await close('plain'); resolve({ status: 'dismissed' }); })(); }
     }
-    function back(){ track('back', { step_id: steps[index].id }); show(visited.length ? visited.pop() : index - 1, -1); }
+    let backing = false;
+    async function back(){
+      if (backing || closed) return;
+      backing = true;
+      try {
+        // Back along the way taken, passing a step that does not apply going back; nothing behind that applies: stay.
+        const trail = [...visited];
+        let to = trail.length ? trail.pop() : index - 1;
+        while (to >= 0 && !(await appliesAt(to, -1))) to = trail.length ? trail.pop() : to - 1 >= first ? to - 1 : -1;
+        if (to < 0 || closed) return;
+        visited.length = trail.length;
+        track('back', { step_id: steps[index].id }); show(to, -1);
+      } finally { backing = false; }
+    }
     /**
      * Back from the first page of a setup that carried on from another one's step (GP-173): the page before it is that
      * setup's, so this one ends (`back`: neither done nor dismissed, still to do) and that page shows again.
@@ -768,6 +805,11 @@
     const abort = () => { if (closed) return; close('plain').then(() => resolve({ status: 'ended' }), () => resolve({ status: 'ended' })); };
     if (signal?.aborted) { abort(); return; }
     signal?.addEventListener?.('abort', abort, { once: true });
+    // The first step that applies (a page with nothing to ask is passed); Back still reaches the ones before it.
+    const opening = await applicableFrom(index, 1);
+    if (closed) return;
+    if (opening >= steps.length) { await close('plain'); resolve({ status: 'satisfied' }); return; }
+    if (opening !== index) { index = opening; resumePlace = resumePlace && clean(savedPlace.step) === clean(steps[index]?.id) ? resumePlace : null; }
     if (welcome) showWelcome();
     else go(index, 1, '');
     // The very first time, the scripted greeting already ran in go(); a resumed setup says where it left off.

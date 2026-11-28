@@ -912,7 +912,10 @@ setup module, whichever page or app it plays on, uses the same contract:
   throw stays on the step, the page saying why), and `nav()` may name the primary (`{ next: copy }`) or say there is
   nothing to go back to (`{ back: false }`). A step whose primary is not Continue says so in data too (`next_label`),
   so the footer is right before the module loads. A module that plays several pages as steps is mounted per step with
-  its widget id (`mountWidget(id, el, ctx)`) and carries what was chosen between them itself and in `ctx.place`.
+  its widget id (`mountWidget(id, el, ctx)`) and carries what was chosen between them itself (by the run's
+  `selections` object) and in `ctx.place`. A page with nothing to ask now exports `applies(id, ctx, direction)` false
+  and the run passes it; a page with a second answer beside its primary ("Not now") returns `nav().skip` and `skip()`
+  ([flows](flows.md), "Steps that do not apply").
 - **`ctx.place.keep(() => ({ page, ... }))`**, called once in `mount`: a getter of a JSON-safe snapshot of where the
   setup is. `page` names the page (`'kind:1'`, `'units'`, `'workflow:2'`); anything else is what the setup needs to
   draw that page again (answers being typed, rows added, a flow it opened such as carrier registration). The player

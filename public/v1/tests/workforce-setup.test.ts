@@ -62,7 +62,7 @@ test("the library entry parses and its checks pass; it ends in no price book", a
   // "Build my price book" came from the price book finish screen; this setup finishes itself on its own last page.
   assert.equal(experience.completion.screen, "none");
   assert.equal(experience.completion.action, undefined);
-  assert.deepEqual(experience.steps.map((step: any) => step.widget), ["workforce-setup"]);
+  assert.deepEqual(experience.steps.map((step: any) => step.widget), ["workforce-who", "workforce-count", "workforce-work", "workforce-pay", "workforce-invite", "workforce-see", "workforce-done"]);
   assert.deepEqual(experience.requires, ["company.type", "company.services", "company.workforce"]);
   // The one "Who does the work" (GP-65): the shared step, drawn by the company profile module like the appointment setup's.
   const step = library.setup_step.find((entry: any) => entry.id === "company.workforce");
@@ -76,12 +76,12 @@ test("the library entry parses and its checks pass; it ends in no price book", a
 test("what kind of company, what work it does and who does it are asked first, only while unanswered", async () => {
   const service = await setup();
   const ids = async () => (await service.availableExperiences(owner, { tab: "project.materials" })).experiences.find((entry: any) => entry.id === "operations.workforce.setup")?.steps.map((step: any) => step.id);
-  assert.deepEqual(await ids(), ["company.type", "company.services", "company.workforce", "workforce"]);
+  assert.deepEqual(await ids(), ["company.type", "company.services", "company.workforce", "workforce", "workforce_count", "workforce_work", "workforce_pay", "workforce_invite", "workforce_see", "workforce_done"]);
   await invoke(owner, "company-profile.save", { company_type: "roofing_contractor", services: ["roof_replacement", "roof_repair", "gutters"] }, "profile-1");
-  assert.deepEqual(await ids(), ["company.workforce", "workforce"]);
+  assert.deepEqual(await ids(), ["company.workforce", "workforce", "workforce_count", "workforce_work", "workforce_pay", "workforce_invite", "workforce_see", "workforce_done"]);
   // Answered once (here, or by the appointment setup), it is never asked again.
   await invoke(owner, "company-profile.save", { workforce: "crews" }, "profile-who");
-  assert.deepEqual(await ids(), ["workforce"]);
+  assert.deepEqual(await ids(), ["workforce", "workforce_count", "workforce_work", "workforce_pay", "workforce_invite", "workforce_see", "workforce_done"]);
 });
 
 test("the status says the company's services, who does the work and the people a crew can have", async () => {
@@ -300,7 +300,7 @@ test("crews and subcontractors are set up with the crew app alone; pay waits for
   const run = async (action: string, input: Record<string, unknown>, key: string) => ((await invokeAction(userPublicationContext(scheduler, { mode: "command" }), { action, target }, input, { idempotencyKey: key })) as any).value;
   await run("company-profile.save", { company_type: "roofing_contractor", services: ["roof_replacement", "gutters"], workforce: "crews_and_subs" }, "no-ops-profile");
   const offered = (await service.availableExperiences(scheduler, {})).experiences.find((entry: any) => entry.id === "operations.workforce.setup");
-  assert.deepEqual(offered?.steps.map((step: any) => step.id), ["workforce"], "it plays, starting past who does the work");
+  assert.deepEqual(offered?.steps.map((step: any) => step.id), ["workforce", "workforce_count", "workforce_work", "workforce_pay", "workforce_invite", "workforce_see", "workforce_done"], "it plays, starting past who does the work");
   const { readPublishedData } = await import("../platform/publication/providers.js");
   const read = await (readPublishedData(userPublicationContext(scheduler), { provider: "workforce-setup", export: "status", target }) as any);
   const value = read.value ?? read;
