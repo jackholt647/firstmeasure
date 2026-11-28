@@ -637,3 +637,45 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// The Call center setup (comms.call_center_setup, only the phone) for a business already registered: it opens on the
+// done page, whose Back passes the texting explanation (it only leads to registering, which is done): with no step
+// before, no Back; with one, Back goes to it.
+const callCenterEntry = commsLibrary.guided_experience.find((experience) => experience.id === 'comms.call_center_setup');
+const callCenter = (before) => ({ ...callCenterEntry, triggers: [], replayable: true, variant: { id: 'default', bucket: 0.1, unit: 'organization:o' },
+  completion: { action: null, screen: 'none', say: [], then: [] }, progress: null,
+  steps: [...(before ? [{ id: 'before', widget: 'test-before', title: { key: 'gx_tb', text: 'Before' }, options: {}, say: [], selects: [], required: false, next: null }] : []),
+    ...callCenterEntry.steps.map((step) => ({ ...step, next: null }))] });
+const REGISTERED = `window.commsStatus={phone:{texts:true,calls:true,numbers:['+12025550100'],texting_numbers:[],registration:'approved'},email:{on:false,address:''},done:{phone:true,email:false}};`;
+const CALL_CENTER_PAGE = COMMS_PAGE.replace("FirstMateGuides.play('comms.setup'", "FirstMateGuides.play('comms.call_center_setup'")
+  .replace('window.outcome=null;', `${REGISTERED}FirstMateGuidedSetup.registerWidget('test-before',{render(el){el.innerHTML='<p class="before">before</p>';return {valid:()=>true};}});window.outcome=null;`);
+
+for (const before of [false, true]) test(`the Call center for a registered business${before ? ', after another step' : ''}: Back from done passes the texting explanation`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }), errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('https://fm.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+      if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: CALL_CENTER_PAGE });
+      if (url.pathname.endsWith('/experiences')) return json({ experiences: [callCenter(before)], reveals: [], faqs: null });
+      if (url.pathname.endsWith('/events')) return json({ recorded: true });
+      if (url.pathname.endsWith('/complete')) return json({ result: {}, progress: { status: 'completed' } });
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('https://fm.test/portal/');
+    if (before) { await page.waitForSelector('.gxs-step .before'); await page.click('[data-gxs=next]'); }
+    await page.waitForSelector('.gxs-foot [data-gxc-finish]');
+    await page.waitForFunction(() => document.querySelectorAll('.gxs-step').length === 1);
+    const buttons = await own(page);
+    assert.deepEqual(buttons.buttons, before ? ['Back', 'Go to the Call center'] : ['Go to the Call center']);
+    if (before) {
+      await page.click('.gxs-foot [data-gxc-back]');
+      await page.waitForSelector('.gxs-step .before');
+      assert.equal(await page.locator('[data-gxt-register]').count(), 0, 'the explanation was passed');
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
