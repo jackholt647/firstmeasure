@@ -49,7 +49,7 @@
   if (typeof document === 'undefined') return;
   const stub = root.FirstMateEditables;
   if (stub && stub.version) return;
-  const VERSION = '20261127-1';
+  const VERSION = '20261128-1';
   const EDITOR = '/libraries/edit-mode/edit-mode.js?v=' + VERSION;
   const STORE = 'fm-edit-mode';
   const TARGET = /^[a-z][a-z0-9_]{0,20}:[A-Za-z0-9_.:-]{1,160}$/;

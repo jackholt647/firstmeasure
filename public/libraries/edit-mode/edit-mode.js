@@ -12,10 +12,10 @@
  */
 import * as ops from './ops.js?v=20261127-1';
 
-const VERSION = '20261127-1';
+const VERSION = '20261128-1';
 const NS = 'edit-mode';
 const STORE = 'fm-edit-mode';
-const SAVE_MS = 500, HOVER_MS = 150, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40;
+const SAVE_MS = 500, HOVER_MS = 150, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40, TOOLTIP_MAX = 200;
 const ICONS = ['fa-plus', 'fa-circle-plus', 'fa-pen', 'fa-trash', 'fa-box', 'fa-boxes-stacked', 'fa-truck', 'fa-flag-checkered', 'fa-check',
   'fa-clipboard-check', 'fa-list-check', 'fa-file-lines', 'fa-file-signature', 'fa-file-invoice-dollar', 'fa-dollar-sign', 'fa-calendar',
   'fa-calendar-plus', 'fa-clock', 'fa-phone', 'fa-envelope', 'fa-message', 'fa-comments', 'fa-user', 'fa-user-plus', 'fa-users',
@@ -100,7 +100,7 @@ function editables() {
     const offset = source.frame ? frameOffset(source.frame) : { x: 0, y: 0 };
     for (const entry of source.registry.list()) {
       if (!entry.el.isConnected) continue;
-      list.push({ ...entry, win: source.win, registry: source.registry, offset });
+      list.push({ ...entry, win: source.win, registry: source.registry, offset, frame: source.frame });
     }
   }
   editablesCache = { at: now, list };
@@ -109,6 +109,37 @@ function editables() {
 function rectOf(el, offset) {
   const r = el.getBoundingClientRect();
   return { left: r.left + offset.x, top: r.top + offset.y, width: r.width, height: r.height, right: r.right + offset.x, bottom: r.bottom + offset.y };
+}
+/** Whether the page shows `el` at (x, y) in top-page pixels: nothing stacked above it (a modal, its backdrop, a frame
+ *  over it). Edit mode's own layer never counts. */
+function onTop(entry, el, x, y) {
+  if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false;
+  const first = (doc, px, py) => { try { return doc.elementsFromPoint(px, py).find((node) => !S.layer.contains(node)) || null; } catch (_) { return null; } };
+  if (entry.frame) {
+    const top = first(document, x, y);
+    if (!top || (top !== entry.frame && !entry.frame.contains(top) && !top.contains(entry.frame))) return false;
+  }
+  const hit = first(el.ownerDocument, x - entry.offset.x, y - entry.offset.y);
+  return !!hit && el.contains(hit);
+}
+/** The organization's primary colour and a text colour that reads on it (black or white, by contrast). */
+let accentCache = '';
+function applyAccent() {
+  const raw = (getComputedStyle(document.documentElement).getPropertyValue('--primary') || getComputedStyle(document.body).getPropertyValue('--primary') || '').trim() || '#2563eb';
+  if (raw === accentCache) return;
+  accentCache = raw;
+  const probe = document.createElement('span');
+  probe.style.color = raw; probe.style.display = 'none';
+  document.documentElement.append(probe);
+  const [r, g, b] = (getComputedStyle(probe).color.match(/[\d.]+/g) || [37, 99, 235]).map(Number);
+  probe.remove();
+  const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const onWhite = 1.05 / (lum + 0.05), onBlack = (lum + 0.05) / 0.05;
+  S.layer.style.setProperty('--em-accent', `rgb(${r}, ${g}, ${b})`);
+  S.layer.style.setProperty('--em-accent-soft', `rgba(${r}, ${g}, ${b}, .10)`);
+  S.layer.style.setProperty('--em-accent-mid', `rgba(${r}, ${g}, ${b}, .6)`);
+  S.layer.style.setProperty('--em-on-accent', onWhite >= onBlack ? '#fff' : '#0f172a');
 }
 function describe(entry) {
   try { return entry.def.describe() || {}; } catch (error) { console.warn('[edit-mode] describe failed', entry.target, error); return {}; }
@@ -616,40 +647,51 @@ function layout() {
   S.layer.classList.toggle('fm-em-phone', phone);
   S.layer.classList.toggle('fm-em-previewing', !!S.preview);
   S.layer.classList.toggle('fm-em-paused', !!S.paused);
+  for (const win of [window, ...S.installed.keys()]) { try { win.document.documentElement.classList.toggle('fm-em-editing', !S.preview && !S.paused); } catch (_) {} }
   if (S.preview || S.paused) { S.outlines.innerHTML = ''; S.bars.innerHTML = ''; S.popup.hidden = true; return; }
+  applyAccent();
   const parts = [];
   const list = editables();
+  S.covered = new Set();
   for (const entry of list) {
     if (entry.kind !== 'slot') continue;
+    if (!entry.el.getClientRects().length) continue;
     const r = rectOf(entry.el, entry.offset);
-    if (!r.width && !r.height) continue;
     const info = slotInfo(entry);
     const hovered = S.hover?.target === entry.target || S.selected?.target === entry.target;
     const dropTarget = S.drag?.lifted && S.drag.dropTargets.includes(entry.target);
     const label = labelOf(entry.label, info.slot_id || entry.target);
+    // Only what the page shows: a slot under a modal (or its backdrop) draws nothing; the topmost surface's slots do.
+    const shown = itemEls(entry).map((el) => ({ el, r: rectOf(el, entry.offset) })).filter(({ r: ir }) => ir.width || ir.height)
+      .filter(({ el, r: ir }) => onTop(entry, el, ir.left + ir.width / 2, ir.top + ir.height / 2));
+    if (!shown.length) {
+      // An empty slot: one compact, labelled drop zone at the end the slot fills from, not a big empty box.
+      if (itemEls(entry).some((el) => el.getClientRects().length)) { S.covered.add(entry.target); continue; } // its buttons are covered
+      if (info.locked) continue;
+      const style = getComputedStyle(entry.el);
+      const fromEnd = /end|right/.test(style.justifyContent) || style.flexDirection === 'row-reverse' || style.direction === 'rtl';
+      const x = fromEnd ? r.right : r.left, y = r.top + r.height / 2;
+      if (!onTop(entry, entry.el.parentElement || entry.el, Math.min(window.innerWidth - 1, Math.max(0, fromEnd ? x - 4 : x + 4)), y)) { S.covered.add(entry.target); continue; }
+      parts.push(`<button type="button" class="fm-em-empty${hovered ? ' fm-em-hot' : ''}${dropTarget ? ' fm-em-drop' : ''}" data-em-add="${esc(entry.target)}" style="${fromEnd ? `right:${Math.max(0, window.innerWidth - r.right)}px` : `left:${r.left}px`};top:${y - 12}px" aria-label="${esc(F('em_add_to', 'Add a button to {slot}', { slot: label }))}" title="${esc(F('em_empty_slot', '{slot}: empty. Add a button, or drop one here.', { slot: label }))}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(label)}</span></button>`);
+      continue;
+    }
     parts.push(`<div class="fm-em-slot${hovered ? ' fm-em-hot' : ''}${dropTarget ? ' fm-em-drop' : ''}${info.locked ? ' fm-em-locked' : ''}" style="left:${r.left - 3}px;top:${r.top - 3}px;width:${r.width + 6}px;height:${r.height + 6}px"></div>`);
     if (hovered || phone) {
       parts.push(`<button type="button" class="fm-em-chip" data-em-slot="${esc(entry.target)}" style="left:${r.left - 3}px;top:${Math.max(0, r.top - 21)}px">${esc(label)}${info.locked ? ` · ${esc(T('em_locked', 'built in'))}` : ''}</button>`);
       if (!info.locked) {
-        // At the slot's end: just after its last button (a row's box is often wider than its buttons).
+        // At the slot's end: just after its last button (a row's box is often wider than its buttons), centred on it.
         const vertical = info.layout === 'menu';
-        const lastEl = itemEls(entry).filter((el) => el.getClientRects().length).pop();
-        const end = lastEl ? rectOf(lastEl, entry.offset) : r;
-        const gx = vertical ? end.left + end.width / 2 - 11 : end.right + 6, gy = vertical ? end.bottom + 4 : end.top + end.height / 2 - 11;
-        parts.push(`<button type="button" class="fm-em-add" data-em-add="${esc(entry.target)}" style="left:${gx}px;top:${gy}px" aria-label="${esc(F('em_add_to', 'Add a button to {slot}', { slot: label }))}" title="${esc(T('em_add', 'Add a button'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>`);
+        const end = shown[shown.length - 1].r;
+        const size = phone ? 28 : 22;
+        const gx = vertical ? end.left + end.width / 2 - size / 2 : end.right + 6, gy = vertical ? end.bottom + 4 : end.top + end.height / 2 - size / 2;
+        parts.push(`<button type="button" class="fm-em-add" data-em-add="${esc(entry.target)}" style="left:${Math.round(gx)}px;top:${Math.round(gy)}px" aria-label="${esc(F('em_add_to', 'Add a button to {slot}', { slot: label }))}" title="${esc(T('em_add', 'Add a button'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>`);
       }
     }
-    const value = currentValue(entry.target);
-    for (const el of itemEls(entry)) {
+    for (const { el, r: ir } of shown) {
       const id = itemIdOf(el);
-      const ir = rectOf(el, entry.offset);
-      if (!ir.width && !ir.height) continue;
-      const item = (info.items || []).find((i) => i.id === id);
-      const orgChanged = !!(value?.changes?.[id] || value?.added?.some?.((i) => i.id === id));
-      const dot = orgChanged ? 'org' : item?.origin === 'library' ? 'library' : '';
       const isHover = S.hover?.target === entry.target && S.hover?.id === id;
       const isSel = S.selected?.target === entry.target && S.selected?.id === id;
-      if (isHover || isSel || dot) parts.push(`<div class="fm-em-item${isHover ? ' fm-em-hover' : ''}${isSel ? ' fm-em-sel' : ''}" style="left:${ir.left - 2}px;top:${ir.top - 2}px;width:${ir.width + 4}px;height:${ir.height + 4}px">${dot ? `<span class="fm-em-dot fm-em-dot-${dot}" title="${esc(dot === 'org' ? T('em_changed_org', 'Changed by this organization') : T('em_changed_library', 'Library default'))}"></span>` : ''}</div>`);
+      if (isHover || isSel) parts.push(`<div class="fm-em-item${isHover ? ' fm-em-hover' : ''}${isSel ? ' fm-em-sel' : ''}" style="left:${ir.left - 2}px;top:${ir.top - 2}px;width:${ir.width + 4}px;height:${ir.height + 4}px"></div>`);
     }
   }
   S.outlines.innerHTML = parts.join('');
@@ -678,13 +720,16 @@ function layoutBars(list) {
       if (focused) bar.querySelector(focused)?.focus();
     }
     bar._entry = entry;
-    const top = r.top - 34 >= 0 ? r.top - 34 : (r.bottom + 34 <= window.innerHeight ? r.bottom + 2 : Math.max(0, r.top));
-    // At least as wide as the surface, wider when its controls need it, never past the window's right edge.
-    const left = Math.max(0, r.left);
-    bar.style.top = `${top}px`; bar.style.width = 'auto'; bar.style.maxWidth = `${window.innerWidth - 8}px`;
-    bar.style.minWidth = narrow ? '' : `${Math.min(r.width, window.innerWidth - left - 4)}px`;
-    bar.style.left = `${Math.max(4, Math.min(left, window.innerWidth - bar.offsetWidth - 4))}px`;
+    // A floating pill centred on the surface: 8 px above its top edge when there is room, else 8 px inside it, over the
+    // header's middle. As wide as its controls, never past the window.
+    const H = 36, GAP = 8;
+    const outside = r.top - H - GAP >= 4;
     bar.classList.toggle('fm-em-narrow', narrow);
+    bar.classList.toggle('fm-em-inside', !outside);
+    bar.style.width = 'auto'; bar.style.maxWidth = `${window.innerWidth - 8}px`; bar.style.minWidth = '';
+    bar.style.top = `${Math.round(outside ? r.top - H - GAP : Math.max(4, r.top) + GAP)}px`;
+    const centre = r.left + r.width / 2;
+    bar.style.left = `${Math.round(Math.max(4, Math.min(centre - bar.offsetWidth / 2, window.innerWidth - bar.offsetWidth - 4)))}px`;
   }
   for (const bar of [...S.bars.children]) if (!seen.has(bar.getAttribute('data-em-flow'))) bar.remove();
   S.layer.classList.toggle('fm-em-flowsheet-open', !!S.openSheet && seen.has(S.openSheet));
@@ -713,18 +758,21 @@ function flowBarHtml(entry, d, narrow) {
   const forOptions = [[`flow:${d.flow_id}`, T('em_for_this_flow', 'This flow')], [`flows:${d.flow_kind}`, d.flow_kind === 'call' ? T('em_for_all_calls', 'All call scripts') : T('em_for_all_workflows', 'All workflows')]];
   const first = params.slice(0, 3), more = params.slice(3);
   const controls = (list) => list.map((p) => paramControl(p, presentation[p.key], hot)).join('');
-  const tail = `<label class="fm-em-field"><span class="fm-em-flabel">${esc(T('em_for', 'For'))}</span><select data-em-for${hot ? ' disabled' : ''}>${forOptions.map(([v, l]) => `<option value="${esc(v)}"${v === forValue ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-    <span class="fm-em-from">${esc(F('em_from', 'from {source}', { source: presentationSource(d) }))}</span>
-    <button type="button" class="fm-em-ibtn" data-em-reset${hot ? ' disabled' : ''} title="${esc(T('em_reset_presentation', 'Back to what this flow would have without its own change'))}" aria-label="${esc(T('em_reset_presentation', 'Back to what this flow would have without its own change'))}">↺</button>
-    <button type="button" class="fm-em-ibtn" data-em-edit-flow>${esc(d.editable?.flow === false ? T('em_view_flow', 'View flow ↗') : T('em_edit_flow', 'Edit flow ↗'))}</button>`;
+  const from = F('em_from', 'from {source}', { source: presentationSource(d) });
+  const resetTip = `${T('em_reset_presentation', 'Back to what this flow would have without its own change')} (${from})`;
+  const editTip = d.editable?.flow === false ? T('em_view_flow', 'View flow ↗') : T('em_edit_flow', 'Edit flow ↗');
+  const tail = `<span class="fm-em-sep" aria-hidden="true"></span><label class="fm-em-field"><span class="fm-em-flabel">${esc(T('em_for', 'For'))}</span><select data-em-for${hot ? ' disabled' : ''} title="${esc(from)}">${forOptions.map(([v, l]) => `<option value="${esc(v)}"${v === forValue ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <button type="button" class="fm-em-ibtn" data-em-reset${hot ? ' disabled' : ''} title="${esc(resetTip)}" aria-label="${esc(resetTip)}"><i class="fas fa-rotate-left" aria-hidden="true"></i></button>
+    <button type="button" class="fm-em-ibtn" data-em-edit-flow title="${esc(editTip)}" aria-label="${esc(editTip)}"><i class="fas ${d.editable?.flow === false ? 'fa-eye' : 'fa-pen-to-square'}" aria-hidden="true"></i></button>`;
   const hotLine = hot ? `<span class="fm-em-hot-edit"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(T('em_agent_changing', 'An agent is changing this'))}</span>` : '';
+  const badge = `<span class="fm-em-flowtag" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></span>`;
   if (narrow && S.openSheet !== entry.target) {
-    return `<button type="button" class="fm-em-chipbtn" data-em-sheet>${esc(T('em_style', 'Style'))} ▾</button>${hotLine}`;
+    return `${badge}<button type="button" class="fm-em-chipbtn" data-em-sheet>${esc(T('em_style', 'Style'))} ▾</button>${hotLine}`;
   }
   if (narrow) {
     return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(params)}${tail}</div>`;
   }
-  return `${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(T('em_more_params', 'More'))}">⋯</button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
+  return `${badge}${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(T('em_more_params', 'More'))}">⋯</button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
 }
 
 function onBarEvent(event) {
@@ -792,16 +840,23 @@ function popupHtml(entry, item, info) {
   const locked = !!info.locked;
   const origin = added ? T('em_origin_org', 'Added by this organization') : item.origin === 'library' ? T('em_origin_library', 'Library default') : T('em_origin_code', 'Built in');
   const phone = isPhone();
-  const btn = (key, text, icn, extra = '') => `<button type="button" class="fm-em-pbtn${open === key ? ' fm-em-on' : ''}" data-em-open="${key}" aria-expanded="${open === key}"${extra}>${icn ? `<i class="fas ${icn}" aria-hidden="true"></i>` : ''}<span>${esc(text)}</span></button>`;
+  const tooltip = patch.tooltip ?? labelOf(item.tooltip ?? '');
+  const changed = added || Object.keys(patch).length > 0;
+  // Desktop: one compact row of icon buttons, each named by its tooltip. Phone: the sheet keeps the words.
+  const tip = (text) => phone ? '' : ` title="${esc(text)}" aria-label="${esc(text)}"`;
+  const words = (text) => phone ? `<span>${esc(text)}</span>` : '';
+  const btn = (key, text, icn) => `<button type="button" class="fm-em-pbtn${open === key ? ' fm-em-on' : ''}" data-em-open="${key}" aria-expanded="${open === key}"${tip(text)}>${icn ? `<i class="fas ${icn}" aria-hidden="true"></i>` : ''}${words(text)}</button>`;
   const rowOne = `<div class="fm-em-prow">
-    ${phone ? '' : `<button type="button" class="fm-em-pbtn fm-em-handle" data-em-drag aria-label="${esc(T('em_drag', 'Drag to move'))}" title="${esc(T('em_drag', 'Drag to move'))}">⠿</button>`}
-    ${btn('label', T('em_label', 'Label'), 'fa-font')}${btn('icon', T('em_icon', 'Icon'), icon || 'fa-icons')}${btn('emphasis', T('em_emphasis', 'Emphasis'), 'fa-circle-half-stroke')}${btn('action', T('em_action', 'Action'), 'fa-bolt')}
-    <button type="button" class="fm-em-pbtn" data-em-hide aria-pressed="${!!hidden}"><i class="fas ${hidden ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i><span>${esc(hidden ? T('em_show', 'Show') : T('em_hide', 'Hide'))}</span></button>
+    ${phone ? '' : `<button type="button" class="fm-em-pbtn fm-em-handle" data-em-drag${tip(T('em_drag', 'Drag to move'))}><i class="fas fa-grip-vertical" aria-hidden="true"></i></button><span class="fm-em-sep" aria-hidden="true"></span>`}
+    ${btn('label', T('em_label', 'Label'), 'fa-font')}${btn('icon', T('em_icon', 'Icon'), /^fa-[a-z0-9-]+$/.test(icon) ? icon : 'fa-icons')}${btn('tooltip', T('em_tooltip', 'Tooltip'), 'fa-message')}${btn('emphasis', T('em_emphasis', 'Emphasis'), 'fa-circle-half-stroke')}${btn('action', T('em_action', 'Action'), 'fa-bolt')}
+    <button type="button" class="fm-em-pbtn${hidden ? ' fm-em-on' : ''}" data-em-hide aria-pressed="${!!hidden}"${tip(hidden ? T('em_show', 'Show') : T('em_hide', 'Hide'))}><i class="fas ${hidden ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i>${words(hidden ? T('em_show', 'Show') : T('em_hide', 'Hide'))}</button>
     ${phone ? btn('move', T('em_move', 'Move'), 'fa-arrows-left-right') : ''}
-    ${btn('more', '⋯', '')}
+    ${changed && !phone ? `<span class="fm-em-sep" aria-hidden="true"></span><button type="button" class="fm-em-pbtn fm-em-changed" data-em-reset-item${tip(added ? T('em_delete_added', 'Added by this organization: delete') : T('em_reset_changed', 'Changed by this organization: reset to the default'))}><i class="fas ${added ? 'fa-trash' : 'fa-rotate-left'}" aria-hidden="true"></i></button>` : ''}
+    ${btn('more', T('em_more', 'More'), 'fa-ellipsis')}
   </div>`;
   let rowTwo = '';
   if (open === 'label') rowTwo = `<label class="fm-em-prow2"><span>${esc(T('em_label', 'Label'))}</span><input type="text" data-em-label maxlength="${LABEL_MAX}" value="${esc(label)}" placeholder="${esc(T('em_icon_only', 'Icon only'))}"></label>`;
+  if (open === 'tooltip') rowTwo = `<label class="fm-em-prow2"><span>${esc(T('em_tooltip', 'Tooltip'))}</span><input type="text" data-em-tooltip maxlength="${TOOLTIP_MAX}" value="${esc(tooltip)}" placeholder="${esc(T('em_tooltip_none', 'No tooltip'))}"></label>`;
   if (open === 'icon') {
     const used = new Set([...ICONS, ...(info.items || []).map((i) => i.icon).filter(Boolean)]);
     const query = S.iconQuery || '';
@@ -867,7 +922,7 @@ function actionHtml(entry, item, added, action, info) {
 
 function layoutPopup() {
   const sel = S.selected || (S.hover?.id && S.hoverReady ? S.hover : null);
-  if (!sel?.id) { S.popup.hidden = true; S.popup.dataset.key = ''; S.layer.classList.remove('fm-em-sheet-open'); return; }
+  if (!sel?.id || S.covered?.has(sel.target)) { S.popup.hidden = true; S.popup.dataset.key = ''; S.layer.classList.remove('fm-em-sheet-open'); return; }
   const entry = findEntry(sel.target);
   const el = entry && itemEl(entry, sel.id);
   const info = entry ? slotInfo(entry) : null;
@@ -889,7 +944,8 @@ function layoutPopup() {
   if (isPhone()) { S.popup.style.left = ''; S.popup.style.top = ''; return; }
   const r = rectOf(el, entry.offset);
   const height = S.popup.offsetHeight || 40, width = S.popup.offsetWidth || 320;
-  const above = r.top - height - 8;
+  // Above the slot's label chip, never over it.
+  const above = Math.min(r.top, rectOf(entry.el, entry.offset).top - 24) - height - 6;
   S.popup.style.top = `${above >= 4 ? above : r.bottom + 8}px`;
   S.popup.style.left = `${Math.max(4, Math.min(window.innerWidth - width - 4, r.left))}px`;
 }
@@ -929,6 +985,11 @@ function onPopupEvent(event) {
     if (t.matches('[data-em-label]')) {
       const value = String(t.value).replace(/[<>]/g, '').slice(0, LABEL_MAX);
       setItem(target, id, 'label', value, `label:${target}:${id}`);
+      return;
+    }
+    if (t.matches('[data-em-tooltip]')) {
+      const value = String(t.value).replace(/[<>]/g, '').slice(0, TOOLTIP_MAX).trim();
+      setItem(target, id, 'tooltip', value || undefined, `tooltip:${target}:${id}`);
       return;
     }
     if (t.matches('[data-em-icon-search]')) { S.iconQuery = t.value.trim().toLowerCase(); S.popup.dataset.key = ''; layoutPopupKeepFocus(t); return; }
@@ -999,6 +1060,10 @@ function makeHover(win) {
     if (!S || S.preview || S.paused || S.drag) return;
     if (isEl(event.target) && S.layer.contains(event.target)) return;
     const hit = locate(event, win);
+    // The page's own tooltips stay quiet while editing: a native title is set aside until edit mode ends.
+    if (hit) for (let node = event.target; node && node !== hit.entry.el.parentElement; node = node.parentElement) {
+      if (node.hasAttribute?.('title')) { node.setAttribute('data-fm-em-title', node.getAttribute('title')); node.removeAttribute('title'); S.titled.add(node); }
+    }
     const next = hit ? { target: hit.entry.target, id: hit.item ? itemIdOf(hit.item) : '' } : null;
     if (same(next, S.hover)) return;
     S.hover = next; S.hoverReady = false;
@@ -1016,7 +1081,13 @@ function installOn(win) {
   doc.addEventListener('pointermove', hover, true);
   win.addEventListener('scroll', relayout, true);
   win.addEventListener('resize', relayout);
+  // The page's tooltips stay quiet in frames too (the top page has edit-mode.css).
+  const quiet = win === window ? null : doc.createElement('style');
+  if (quiet) { quiet.setAttribute('data-fm-edit-mode', ''); quiet.textContent = 'html.fm-em-editing .fm-tooltip { display: none !important; }'; doc.head?.append(quiet); }
+  doc.documentElement.classList.toggle('fm-em-editing', !S.preview && !S.paused);
   S.installed.set(win, () => {
+    quiet?.remove();
+    doc.documentElement.classList.remove('fm-em-editing');
     for (const type of INTERCEPTED) doc.removeEventListener(type, intercept, true);
     doc.removeEventListener('pointermove', hover, true);
     win.removeEventListener('scroll', relayout, true);
@@ -1298,8 +1369,10 @@ export async function start({ registry, access, orgId }) {
     registry, access, orgId, orgName: window.Portal?.cfg?.orgName || window.__APP?.orgName || '',
     draft: { revision: 0, destination: 'organization', ops: [], bases: {} }, published: new Map(), unavailable: new Set(), redo: [],
     selected: null, hover: null, preview: false, paused: false, conflicts: [], errors: [], panel: '', notice: null, mine: new Set(),
-    flowInfo: new WeakMap(), flowFor: new Map(), newFlows: new Set(), hot: new Map(), installed: new Map(), cleanups: [], lastAt: 0
+    flowInfo: new WeakMap(), flowFor: new Map(), newFlows: new Set(), hot: new Map(), installed: new Map(), cleanups: [], lastAt: 0,
+    titled: new Set(), covered: new Set()
   };
+  document.documentElement.classList.add('fm-em-editing');
   try { sessionStorage.setItem(STORE, '1'); } catch (_) {}
   loadCss();
   buildLayer();
@@ -1353,6 +1426,8 @@ export function stop() {
     } catch (_) {}
   }
   leaving.layer.remove();
+  document.documentElement.classList.remove('fm-em-editing');
+  for (const node of leaving.titled) { if (node.hasAttribute('data-fm-em-title')) { if (!node.hasAttribute('title')) node.setAttribute('title', node.getAttribute('data-fm-em-title')); node.removeAttribute('data-fm-em-title'); } }
   S = null;
   if (window.FirstMateEditMode?.stop === stop) delete window.FirstMateEditMode;
   leaving.sectionRender?.();
