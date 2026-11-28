@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp306b';
+  const VERSION = '20261128-gp310';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -147,12 +147,14 @@
       .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
       .mce-agent-off{padding:24px;color:#667085}
       /* The assistant's composer, under the conversation, no line above it (GP-304, GP-305). */
-      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:8px 14px 22px 46px;min-width:0}
+      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:0 14px 22px 46px;min-width:0}
       .mce-compose:empty{display:none}
       .mce-compose > .fma-composer{width:100%}
       /* The last message's suggested replies (with its upload offer) sit at the bottom of the conversation, just above the
          composer; everything else stays top-aligned (GP-305). An older message's upload offer stays where it is. */
       .mce-agent .fma-msgs > .fma-upload:has(+ .fma-replies),.mce-agent .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
+      /* ... as close to it as they are to each other (GP-310). */
+      .mce-agent .fma-msgs{padding-bottom:10px}
       @media(prefers-reduced-motion:reduce){.mce-lines,.mce-list.is-leaving{transition:none}.mce-list.is-entering{animation:none}}
       @media(max-width:1300px){.mce-lists[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body{column-gap:0}.mce-agent,.mce-artifact,.mce-compose{grid-column:1}.mce-artifact{grid-row:1}.mce-artifact{padding:12px 16px 32px}.mce-agent{padding:0 8px}.mce-head{padding:14px 14px 6px 18px}.mce-tabs{padding:4px 14px 0 18px}.mce-compose{padding:8px 12px 14px}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}}
