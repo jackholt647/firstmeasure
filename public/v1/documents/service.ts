@@ -1,4 +1,5 @@
 import { canAccessDepartmentResource, hasResourcePermission } from "../workforce/department-access.js";
+import { syncDocumentRun } from "./flow-runs.js";
 import { readDefaultDocumentThemeId, readDocumentDeliveryDefaults, documentCustomerComplete } from "./settings.js";
 import { documentTags } from "./tags.js";
 import { companyDocumentLanguage } from "../platform/localization/documents.js";
@@ -865,7 +866,9 @@ async function resolveRetemplatePatch(orgId: string, current: JsonObject, patch:
     updates.workflow_ref = { workflow_id: workflowId, version: Number(asObject(workflowVersion).version || version) };
     updates.workflow_state = {
       current_step: stepIds[0] || "",
-      completed_steps: previous.completed_steps.filter((id) => stepIds.includes(id))
+      completed_steps: previous.completed_steps.filter((id) => stepIds.includes(id)),
+      // The run of the workflow left behind stays named, so the next save abandons it and starts the new one (flows phase 4).
+      ...(previous.run_id ? { run_id: previous.run_id } : {})
     };
   }
   return updates;
@@ -3256,7 +3259,9 @@ function normalizedWorkflowState(documentValue: JsonObject) {
   const state = asObject(documentValue.workflow_state);
   return {
     current_step: cleanText(state.current_step),
-    completed_steps: asArray(state.completed_steps).map(cleanText).filter(Boolean)
+    completed_steps: asArray(state.completed_steps).map(cleanText).filter(Boolean),
+    // The document's flow run (flows phase 4, decision 19), when one was recorded.
+    ...(cleanText(state.run_id) ? { run_id: cleanText(state.run_id) } : {})
   };
 }
 
@@ -3357,7 +3362,7 @@ async function updateDocumentWorkflowStateLocked(orgId: string, documentId: stri
     currentStep = explicitCurrent;
   }
   if (!currentStep && stepIds.length) currentStep = stepIds[0] || "";
-  const workflowState = { current_step: currentStep, completed_steps: completed };
+  const workflowState: { current_step: string; completed_steps: string[]; run_id?: string } = { current_step: currentStep, completed_steps: completed };
   const acceptedPackage = await packageForSnapshot(orgId, cleanText(deliveryState(document.delivery).current_snapshot_id));
   for (const step of steps.filter(s => completed.includes(cleanText(s.id)))) {
     const items = [...asArray(step.items), ...asArray(step.sections).flatMap(s => asArray(asObject(s).items))].map(asObject);
@@ -3416,6 +3421,11 @@ async function updateDocumentWorkflowStateLocked(orgId: string, documentId: stri
     }
   }
 
+  // With platform.flows_documents on, the document's flow run moves to this state and is named in this save
+  // (decision 19). The run is set to the state, never moved by a step, so a save that fails after it is put right by
+  // the next one.
+  const runId = await syncDocumentRun(orgId, document, rawDefinition, workflowState, ctx.userId);
+  if (runId) workflowState.run_id = runId;
   const updated = await saveDocumentInstance(orgId, documentId, {
     ...document,
     ...(outputsChanged ? { outputs } : {}),
@@ -3450,12 +3460,17 @@ export async function publicDocumentWorkflowDefinition(publicToken: string) {
   const capabilityState = publicDocumentCapabilityState(await documentCapabilityState(found.orgId));
   const filtered = filterWorkflowByCapabilities(filterWorkflowForAudience(definition, "customer"), capabilityState);
   const sources = await workflowSourcesFor(found.orgId, document, filtered).catch(() => ({}));
+  // The customer gets the navigation state only (never the run's id), and whether the stepper plays the workflow as a
+  // flow (platform.flows_documents, flows phase 4); the portal has no organization flags of its own.
+  const { run_id: _runId, ...publicState } = normalizedWorkflowState(document);
+  const { isAppFlagEnabled } = await import("../platform/app_flags.js");
   return {
     orgId: found.orgId,
     document,
     workflow_ref: { workflow_id: cleanText(ref.workflow_id), version: Number(ref.version || 0) || null },
     definition: filtered,
-    state: normalizedWorkflowState(document),
+    state: publicState,
+    flows_documents: await isAppFlagEnabled(found.orgId, "platform", "flows_documents").catch(() => false),
     contract: asObject(definition.contract),
     params: asObject(document.params),
     outputs: publicSignatureOutputs(asObject(document.outputs)),

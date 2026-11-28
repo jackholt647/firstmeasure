@@ -166,13 +166,17 @@ submission.
 model's evaluator, `audiences.customer.hide_steps`/`theme`, sections → `group`);
 `v1/flows/blocks/documents.ts` (the 21 kinds per the mapping table; `validate_write` rules move
 here and `documents/workflows/kinds.ts` delegates to it); `libraries/flows/blocks/documents.js`
-(renderers moved **unchanged** from `firstmate-doc-workflow.js`, adapted to the block contract:
-`validate` → `valid`); `libraries/flows/styles/document-stepper.js` (step list, pinned and
-collapsible preview, `onStepTitle`, `phoneSteps: 'bottom'`, `onBackFromFirst`, `footer: false`,
-one-step layout, `fm:doc-workflow:opened`); `produces` in runs (fills through
-`saveDocumentInstance` as typed, `workflow_state.run_id`); `FMDocWorkflow.mount` becomes a shim
-that decodes and plays when `platform.flows_documents` is on; a read-only export of a sample of
-production workflow versions into golden fixtures (no customer values, definitions only).
+(the adapter over the renderers, which stay **unchanged** in `firstmate-doc-workflow.js` until
+phase 5, decision 18: block contract, `validate` → `valid`); `libraries/flows/styles/document-stepper.js`
+(the style entry: it plays a decoded flow through the stepper's layout, which keeps the step list,
+pinned and collapsible preview, `onStepTitle`, `phoneSteps: 'bottom'`, `onBackFromFirst`,
+`footer: false`, one-step layout and `fm:doc-workflow:opened`); `produces` in runs as decision 19
+(navigation stays in the browser; the run is started and kept in step in the same save as
+`updateDocumentWorkflowState`, recording `workflow_state.run_id`; fills keep the existing write
+path through `saveDocumentInstance`); `FMDocWorkflow.mount` becomes a shim that decodes and plays
+when `platform.flows_documents` is on; golden fixtures from the config-library snapshot and every
+dev library revision (a read-only sample of production versions is added later, with Jack;
+definitions only, no customer values).
 
 **Guards:** golden decoder tests over every `config-library/snapshot/document_workflow/*.json`
 entry and the production sample; `tests/documents-api.test.ts`, `tests/document-as-sent-editing.test.ts`,
@@ -195,7 +199,9 @@ shows the customer steps only; "Edit manually" and `/as-sent` are untouched.
 ## Phase 5: retire
 
 Remove the shims, `documents/workflows/kinds.ts`' own registry, the forms embed's renderer, the
-setup players' step code and v1 storage paths no run reads. Decoders stay. Guards: everything
+setup players' step code and v1 storage paths no run reads. Move the document renderers and the
+stepper's layout out of `firstmate-doc-workflow.js` into `libraries/flows/blocks/documents.js` and
+`libraries/flows/styles/document-stepper.js`, and point the eight loaders at them (decision 18). Decoders stay. Guards: everything
 above, plus `npm run check` and a search that nothing imports the removed files.
 
 ## Decisions

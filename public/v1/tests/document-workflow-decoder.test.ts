@@ -44,8 +44,31 @@ const source = readFileSync(new URL("../../libraries/doc-workflow/firstmate-doc-
 const slice = (from: string, to: string) => { const start = source.indexOf(from), end = source.indexOf(to, start); assert.ok(start > 0 && end > start, `stepper source moved: ${from}`); return source.slice(start, end); };
 const helpers = ["  function cleanText(", "  function obj(", "  function arr("].map((head) => source.slice(source.indexOf(head), source.indexOf("\n", source.indexOf(head)))).join("\n");
 const rules = slice("  function evalExpr(raw, scope){", "  // ------------------------------------------------------- options helpers");
-const selection = slice("    function visibleSteps(){", "    // Step-level ");
-const stepper = vm.runInNewContext(`(function(root){ ${helpers}\n${rules}\n return function(workflow, audience, scope){ ${selection}\n return { visibleSteps, stepItems, stepSections }; }; })`)({ FMDocModel });
+// From the decoded-flow hook (which, with the switch off, plays nothing) to the end of stepSections.
+const selection = slice("    // The decoded flow this stepper plays", "    // Step-level ");
+const switchOff = "function flowsDocumentsOn(){ return false; } function documentPlan(){ return null; } const opts = { flows: false };";
+const stepper = vm.runInNewContext(`(function(root){ ${helpers}\n${rules}\n${switchOff}\n return function(workflow, audience, scope){ ${selection}\n return { visibleSteps, stepItems, stepSections }; }; })`)({ FMDocModel });
+// The same mount code with the switch on: it plays the decoded flow (the shim's own path).
+const switchOn = "function flowsDocumentsOn(){ return true; } function documentPlan(){ return root.FirstMateDocumentPlan; } const opts = {};";
+const stepperOn = vm.runInNewContext(`(function(root){ ${helpers}\n${rules}\n${switchOn}\n return function(workflow, audience, scope){ ${selection}\n return { visibleSteps, stepItems, stepSections }; }; })`)({ FMDocModel, FirstMateDocumentPlan: plan });
+
+test("with the switch on, the stepper's own code plays the decoded flow and shows the same", () => {
+  let compared = 0;
+  for (const { name, definition } of corpus) for (const audience of AUDIENCES) for (const state of STATES) {
+    const scope = { params: state.params, outputs: state.outputs, contract: definition.contract || {} };
+    const off = stepper(definition, audience, () => scope), on = stepperOn(definition, audience, () => scope);
+    const was = off.visibleSteps(), now = on.visibleSteps();
+    const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+    assert.deepEqual(plain(now), plain(was.map((step: Json) => Array.isArray(step.sections) ? { ...step, sections: step.sections.map((section: Json) => ({ ...section, items: section.items || [] })) } : step)), `${name} ${audience}: steps`);
+    now.forEach((step: Json, s: number) => {
+      assert.deepEqual(plain(on.stepSections(step)), plain(off.stepSections(was[s])), `${name} ${audience} ${step.id}: sections`);
+      assert.deepEqual(plain(on.stepItems(step)), plain(off.stepItems(was[s])), `${name} ${audience} ${step.id}: items`);
+      assert.equal(on.visibleSteps()[s], step, "the same step object each time (the stepper compares steps by identity)");
+      compared += 1;
+    });
+  }
+  assert.ok(compared > 200, `compared ${compared}`);
+});
 
 const AUDIENCES = ["internal", "field", "customer"];
 // Empty, and a state that turns every condition in the corpus the other way.
@@ -107,6 +130,19 @@ test("what the decoded flow shows is what the stepper shows: steps, sections and
   assert.notDeepEqual(shown("dev:wfl_instant_roofing_options@r1.json", "customer", STATES[0]), shown("dev:wfl_instant_roofing_options@r1.json", "customer", STATES[1]));
 });
 
+test("the decoded flow is lossless: the stored definition is rebuilt from it exactly", () => {
+  // Sections always carry an items list when the stepper reads them; nothing else is filled in.
+  const normal = (definition: Json) => ({ ...definition, steps: definition.steps.map((step: Json) => Array.isArray(step.sections) ? { ...step, sections: step.sections.map((section: Json) => ({ ...section, items: section.items || [] })) } : step) });
+  for (const { name, definition } of corpus) assert.deepEqual(plan.stored(decodeDocumentWorkflow(definition)), normal(JSON.parse(JSON.stringify(definition))), name);
+});
+
+test("the page decodes exactly as the server: same flow for every stored definition", () => {
+  for (const { name, definition } of corpus) {
+    assert.equal(flowHash(plan.decode(definition)), flowHash(decodeDocumentWorkflow(definition)), name);
+    assert.equal(flowHash(plan.decode(definition, { produces: { module: { id: "m", version: 2 } }, id: "w" })), flowHash(decodeDocumentWorkflow(definition, { produces: { module: { id: "m", version: 2 } }, id: "w" })), name);
+  }
+});
+
 test("a decoder change never goes unnoticed: the decoded corpus is pinned by hash", () => {
   const pinFile = new URL("./fixtures/document-workflows.decoded.sha256.json", import.meta.url);
   const hashes = Object.fromEntries(corpus.map(({ name, definition }) => [name, flowHash(decodeDocumentWorkflow(definition))]));
@@ -148,7 +184,8 @@ test("decoding maps kinds, audiences, conditions and customer settings as the ma
   }, { produces: { module: { id: "mod_x", version: 3 } } });
   const [prep, pick, done] = flow.steps as Json[];
   assert.deepEqual(prep.audience, ["staff"]);
-  assert.deepEqual(prep.presentation, { description: "Before", audience: ["internal", "field"] });
+  assert.deepEqual(prep.presentation, { step: { id: "prep", title: "Prepare", audience: ["internal", "field"], description: "Before" }, lists: ["items"] });
+  assert.deepEqual(done.presentation, { step: { id: "done", kind: "review" }, lists: [], sugar: true });
   assert.deepEqual(prep.blocks.map((block: Json) => [block.kind, block.input, block.key, block.fills, block.when_expr]), [["ask", "money", "a", "params.a", "params.b > 1"], ["piece_select", undefined, "pieces", "params.pieces", undefined]]);
   assert.deepEqual(pick.audience, ["customer"]);
   assert.equal(pick.when_expr, "{{params.n > 0}}");

@@ -42,3 +42,17 @@ Jack's answers (2026-11-27) to the open questions in [flows](flows.md),
 15. **Draft, then Publish.** Changes stay private to the editor until Publish.
 16. **Presentation** is per flow, and a surface may override it.
 17. **The company-facing gate** is deferred (dev and platform administrators only for now).
+
+## Document workflows (phase 4)
+
+18. **The document renderers and the stepper's layout stay in `firstmate-doc-workflow.js`** until phase 5.
+    It stays the one file every page loads (eight loaders, the customer portal among them), so the flag-off
+    path is byte-identical. `libraries/flows/blocks/documents.js` is the adapter that gives the flow player
+    those renderers under the block contract, and the `document_stepper` style plays a decoded flow through
+    the same layout. The physical move happens when the old mount is retired (phase 5).
+19. **A document's run mirrors the stepper.** Navigation stays in the browser. With `platform.flows_documents`
+    on, the run is started and kept in step at the moments the stepper already saves its state
+    (`updateDocumentWorkflowState`), in the same save, which records `workflow_state.run_id`. Fills keep the
+    existing write path through `saveDocumentInstance`, so document revisions are unchanged. Signature and
+    payment stay declared effects with `rollback: never`. A customer-portal token route never creates a run
+    before the moment it writes today; today those routes write no workflow state, so they create none.

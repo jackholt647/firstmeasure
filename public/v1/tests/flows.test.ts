@@ -182,7 +182,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
 
   // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
   const styles = flowStyles();
-  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "document_stepper", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
   assert.equal(resolvePresentation("modal", [{ id: "rail", params: { preset: "closeout" } }]).style, "rail", "the rail plays in its own window");
   assert.equal(resolvePresentation("panel", [{ id: "rail" }]).style, "panel", "the rail does not play inline");
   assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", status: "preset", head: "preset", eyebrow: "preset", footer_rule: "preset", size: "preset", navigation: "preset" },

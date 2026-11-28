@@ -7,8 +7,9 @@
  *
  * - Steps keep their ids and order; "next" is the following step, and a step whose `when` (now `when_expr`) is not
  *   truthy is passed, as the stepper always did. A step's own settings beyond its items (description, preview,
- *   navigation title, `kind` sugar, `auto_skip_when_complete`...) are its `presentation`, with its stored audiences
- *   (`presentation.audience`, default `["internal"]`).
+ *   navigation title, `kind` sugar, `auto_skip_when_complete`...) are its `presentation`: the stored step, raw, less
+ *   its items and sections (`presentation.step`), and which of those lists it had (`presentation.lists`). With the
+ *   blocks' `doc` and `metadata.stored`, the stored definition is rebuilt exactly (`FirstMateDocumentPlan.stored`).
  * - `audience`: `internal` and `field` play to `staff`, `customer` to `customer`. Which of internal and field sees a
  *   step, section or item is still the stored list, read by the style (the renderers draw differently for field).
  * - Items become blocks by the mapping table (`blocks/documents.ts`): `writes` becomes `fills` and the answer's `key`
@@ -104,11 +105,14 @@ export function decodeDocumentWorkflow(stored: unknown, options: DecodeDocumentW
       blocks.push(group);
     });
     const items = array(step.items).map(object);
+    const sugar = !items.length && Boolean(text(step.kind));
     if (items.length) items.forEach((item, i) => blocks.push(itemBlock(item, `item.${i + 1}`, used)));
     // `kind` sugar stands in for items (the stepper draws it when the step has no items and no section shows any).
-    else if (text(step.kind)) blocks.push(itemBlock({ kind: step.kind, ...object(step.item) }, "item.1", used));
+    else if (sugar) blocks.push(itemBlock({ kind: step.kind, ...object(step.item) }, "item.1", used));
     const audience = storedAudiences(step.audience) || DEFAULT_AUDIENCE;
-    const presentation = { ...copy(without(step, ["id", "title", "when", "audience", "items", "sections"])), audience: [...audience] };
+    // The stored step, raw, less its items and sections, and which of those lists it had: the style reads its
+    // settings (audience, description, preview...) from here, and the stored definition is rebuilt from it exactly.
+    const presentation = { step: copy(without(step, ["items", "sections"])), lists: ["items", "sections"].filter((key) => Array.isArray(step[key])), ...(sugar ? { sugar: true } : {}) };
     return {
       id: safeId(stepId, `step_${index + 1}`),
       title: (text(step.title) || stepId).slice(0, 200),
@@ -137,8 +141,8 @@ export function decodeDocumentWorkflow(stored: unknown, options: DecodeDocumentW
     metadata: {
       decoded_from: { key: "document_workflow", version: 1, decoder: DOCUMENT_WORKFLOW_V1_DECODER },
       ...(options.id ? { workflow: options.id } : {}),
-      // What the stored definition says beyond its steps (its full name, completion...), verbatim.
-      stored: copy(without(definition, ["steps", "contract", "audiences", "schema_version"]))
+      // The stored definition beyond its steps, verbatim (its full name, contract, audiences, completion...).
+      stored: copy(without(definition, ["steps"]))
     }
   };
 }

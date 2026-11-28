@@ -824,7 +824,9 @@
       definition,
       state: cpwfObject(source.state || source.workflow_state || cpwfObject(source.workflow).state),
       params: cpwfObject(source.params || cpwfObject(source.document).params),
-      outputs: cpwfObject(source.outputs || cpwfObject(source.document).outputs)
+      outputs: cpwfObject(source.outputs || cpwfObject(source.document).outputs),
+      // The organization's platform.flows_documents switch (flows phase 4): the stepper plays the workflow as a flow.
+      flows: source.flows_documents === true
     };
   }
   function ensureDocumentWorkflow(token){
@@ -945,6 +947,7 @@
     try {
       handle = root.FMDocWorkflow.mount(overlay.querySelector('[data-workflow-host]'), {
         workflow: record.definition,
+        flows: record.flows === true,
         audience: 'customer',
         theme: 'portal',
         readonly: isPreviewMode(),
@@ -1163,6 +1166,7 @@
       state.pendingDocumentTaskStep = '';
       activeInlineDocumentWorkflow = root.FMDocWorkflow.mount(host, {
         workflow: record.definition,
+        flows: record.flows === true,
         audience: 'customer',
         theme: 'portal',
         readonly: isPreviewMode() || ['signed', 'completed', 'declined', 'expired', 'void', 'canceled'].includes(cleanText(portalDoc.status)),

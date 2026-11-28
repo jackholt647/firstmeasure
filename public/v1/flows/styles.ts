@@ -61,10 +61,16 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     offers: { width: [320, 960], fill: true, agent: false, preview: false, audiences: ["staff"], surfaces: ["setup"] } },
   /** Agentic setups (A2): the setup sheet with the agent's column beside it, full screen on a phone with the agent behind a handle. */
   setup_agentic: { id: "setup_agentic", label: ["flows_style_setup_agentic", "Setup with the agent"], params: [],
-    offers: { width: [320, 760], fill: true, agent: true, preview: false, audiences: ["staff"], surfaces: ["setup"] } }
+    offers: { width: [320, 760], fill: true, agent: true, preview: false, audiences: ["staff"], surfaces: ["setup"] } },
+  /**
+   * Document flows (phase 4, decision 18): the document stepper (the step list, the live preview pinned, collapsible or
+   * docked, a host's title bar and footer). Its params are the decoded workflow's `audiences` (theme, hide_steps).
+   */
+  document_stepper: { id: "document_stepper", label: ["flows_style_document_stepper", "Document steps"], params: [],
+    offers: { width: [320, 1600], fill: true, agent: false, preview: true, audiences: ["staff", "customer"], surfaces: ["document"] } }
 };
 /** What each surface plays when nothing else says (v1: the surface chose the wrapper). */
-export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel", setup: "setup_sheet" };
+export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel", setup: "setup_sheet", document: "document_stepper" };
 
 /** A style as the player and editor see it: the frame, with the library entry's label, defaults and offers over it. */
 export type FlowStyle = StyleFrame & { description: string };

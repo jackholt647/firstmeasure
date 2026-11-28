@@ -312,6 +312,14 @@ const definitions: CapabilityDefinition[] = [
     label: "Template Studio",
     description: "Design and publish document templates and themes for the organization."
   },
+  // Flows phase 4 (docs/architecture/flows.md, "What phase 4 built"; decisions 18 and 19): off by default everywhere.
+  {
+    key: "platform.flows_documents",
+    kind: "feature",
+    parent: "platform.documents",
+    label: "Document Workflows On Flows",
+    description: "Document workflows play as flows: the stepper plays each stored workflow decoded as a flow, and each document keeps a flow run beside its workflow state. What people see does not change."
+  },
   {
     key: "platform.manual_project_stage_movement",
     kind: "feature",

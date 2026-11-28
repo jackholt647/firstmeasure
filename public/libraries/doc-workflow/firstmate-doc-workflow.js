@@ -372,6 +372,39 @@
 
   // ============================================================ kind registry
   const kindRegistry = new Map();
+
+  // ------------------------------------------------- flows (phase 4)
+  // With the organization's `platform.flows_documents` switch on (or a host that says `flows: true`, the customer
+  // portal), the stepper plays the stored definition as a flow decoded by `document_workflow@1`
+  // (libraries/flows/document-plan.js; docs/architecture/flows.md, "What phase 4 built"; decisions 18 and 19): the
+  // steps, sections and items it shows are the decoded flow's. The decoded flow is lossless and decides exactly as the
+  // stepper's own selection does (tests/document-workflow-decoder.test.ts), so what anyone sees is the same either
+  // way. With the switch off nothing here runs and nothing extra is loaded.
+  const SCRIPT_SRC = (() => { try { return document.currentScript?.src || ''; } catch (e) { return ''; } })();
+  const PLAN_REV = '20261128-flows-documents';
+  let planLoading = null;
+  function flowsDocumentsOn(opts){
+    if (opts.flows === true) return true;
+    if (opts.flows === false) return false;
+    try { return root.PlatformAPI?.appFlags?.has?.('platform', 'flows_documents') === true; } catch (e) { return false; }
+  }
+  /** The plan library, loaded once the first time a stepper plays a decoded flow; until it is there the stepper's own
+   *  selection (which decides the same) is used. */
+  function documentPlan(){
+    if (root.FirstMateDocumentPlan) return root.FirstMateDocumentPlan;
+    if (!planLoading && typeof document !== 'undefined') {
+      planLoading = new Promise((resolve) => {
+        const tag = document.createElement('script');
+        let src = `/libraries/flows/document-plan.js?v=${PLAN_REV}`;
+        try { if (SCRIPT_SRC) src = new URL(`../flows/document-plan.js?v=${PLAN_REV}`, SCRIPT_SRC).href; } catch (e) { /* the default path */ }
+        tag.src = src; tag.async = true;
+        tag.onload = () => resolve(root.FirstMateDocumentPlan || null);
+        tag.onerror = () => resolve(null);
+        document.head.appendChild(tag);
+      });
+    }
+    return null;
+  }
   function registerKind(kind, renderer){
     if (!cleanText(kind) || typeof renderer !== 'function') return;
     kindRegistry.set(cleanText(kind), renderer);
@@ -4385,8 +4418,25 @@
       return { params: st.params, outputs: st.outputs, contract, ...extraScope };
     }
 
+    // The decoded flow this stepper plays (flows phase 4), once the plan library is there; null with the switch off.
+    const flowsOn = flowsDocumentsOn(opts);
+    let played = null;
+    function playedFlow(){
+      if (!flowsOn) return null;
+      if (played) return played;
+      const plan = documentPlan();
+      if (!plan) return null;
+      const flow = obj(opts.flow).schema_version === 2 ? obj(opts.flow) : plan.decode(workflow);
+      // The stored step objects, rebuilt once from the flow (the stepper compares steps by identity).
+      const stepsById = new Map(arr(flow.steps).map((step) => [step, plan.storedStepOf(step)]));
+      played = { plan, flow, stepsById, storedOf: (step) => stepsById.get(step), decodedOf: (stored) => [...stepsById.entries()].find(([, value]) => value === stored)?.[0] || plan.stepFor(flow, cleanText(obj(stored).id)) };
+      return played;
+    }
+
     function visibleSteps(){
       const sc = scope();
+      const playing = playedFlow();
+      if (playing) return playing.plan.steps(playing.flow, { audience, scope: sc }).map(playing.storedOf);
       return arr(workflow.steps)
         .map(obj)
         .filter((step) => cleanText(step.id))
@@ -4396,6 +4446,8 @@
 
     function stepItems(step){
       const sc = scope();
+      const playing = playedFlow(), decodedStep = playing && playing.decodedOf(step);
+      if (decodedStep) return playing.plan.items(playing.flow, decodedStep, { audience, scope: sc });
       // A step may itself be `{kind:"review"}` sugar with no items array.
       const sectionItems = arr(step.sections)
         .map(obj)
@@ -4408,6 +4460,8 @@
 
     function stepSections(step){
       const sc = scope();
+      const playing = playedFlow(), decodedStep = playing && playing.decodedOf(step);
+      if (decodedStep) return playing.plan.sections(playing.flow, decodedStep, { audience, scope: sc });
       const sections = arr(step.sections).map(obj).filter((section) => itemVisibleFor(section, audience)).filter((section) => whenPasses(section.when, sc));
       if (sections.length) return sections.map((section) => ({ ...section, items: arr(section.items).map(obj).filter((item) => itemVisibleFor(item, audience)).filter((item) => whenPasses(item.when, sc)) }));
       return [{ id: `${cleanText(step.id)}_default`, title: '', items: stepItems(step), legacy: true }];
@@ -5171,6 +5225,8 @@
         return validateCurrentStep();
       },
       /** Where the person is: { index, count } of the steps they see (a host keeps one back entry per step behind). */
+      /** The decoded flow this stepper plays (flows phase 4), or null: the switch is off, or the plan has not loaded yet. */
+      flow(){ return playedFlow()?.flow || null; },
       position(){
         const steps = visibleSteps();
         return { index: steps.length ? currentIndex(steps) : 0, count: steps.length };
@@ -5989,6 +6045,8 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
     mount,
     registerKind,
     kinds(){ return [...kindRegistry.keys()]; },
+    /** A kind's renderer, `(el, ctx) -> { validate?, destroy? }`: the flow block adapter (libraries/flows/blocks/documents.js) draws with it. */
+    renderer(kind){ return kindRegistry.get(cleanText(kind)) || null; },
     ensureStyles,
     /** Line-item media/video attach popover — shared with the documents app's
      *  scope editor. openMediaAttach({ anchor, item, services:{media},
