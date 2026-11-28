@@ -444,6 +444,13 @@ caller's own thread. It is never shown in the editor: the per-turn prompt lists 
 what is done or skipped, and `material_calculations_checklist` (`manage_company_settings`) marks, notes, reopens, adds
 and reorders items; the prompt has the assistant update it with each change and then ask about the next item.
 
+**Answers to tap and the message box (GP-310).** An opening's question (`OPENINGS`: the materials one asks for the
+shingle brand, GAF, Owens Corning, CertainTeed or Malarkey) stores `suggested_replies` and a `composer_placeholder`
+("Or type any other brand...") in its message data. The assistant does the same for each later question with
+`calculations_reply_options` (`manage_company_settings`, no write), which puts a `reply_options` render on its reply.
+The drawer shows them only while that message is the last one: the replies above the composer, and the placeholder in
+place of its own ("Ask about anything in your workspace...") until the person sends or the next reply arrives.
+
 **Scope-of-work variants (GP-298).** The editor has tabs, Materials and Workflow (the questions a job is asked and
 which categories each answer uses, `calculations-workflow.js`, editable by hand). The variant tools
 (`materials/scope-variants-assistant.ts`: `material_calculations_variants_read`, `_workflow_save`, `_group_save`,

@@ -36,7 +36,7 @@
 
   const scriptSrc = document.currentScript?.src || `${location.origin}/libraries/apps/materials/settings.js`;
   const suppliersUrl = new URL('../settings/suppliers.js?v=20261125-gp246', scriptSrc).href;
-  const defaultsUrl = new URL('../settings/measurement-defaults.js?v=20261126-gp296e', scriptSrc).href;
+  const defaultsUrl = new URL('../settings/measurement-defaults.js?v=20261128-gp310', scriptSrc).href;
   const t = (key, fallback) => root.PlatformLanguage?.text?.('materials', key, fallback) ?? fallback;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const clean = (value) => String(value ?? '').trim();
