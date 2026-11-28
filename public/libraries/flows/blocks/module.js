@@ -138,8 +138,9 @@
       summary: () => handle?.summary?.() || '',
       answer: () => handle?.answer?.(),
       escape: () => handle?.escape?.() === true,
-      // A module with steps of its own (the document setup's first proposal, FM-614) is its own navigation, as the
-      // Operations workflow is: the sheet's footer hides, and Back and the phone's back walk its steps first.
+      // A module with steps of its own (the Operations workflow, the document setup's price uploads) is its own
+      // navigation: the sheet's footer hides, and Back and the phone's back walk its steps first. A step whose pages
+      // draw their buttons in the footer (ctx.footer, "Host footer") does not hide it.
       handlesNavigation: () => handle?.handlesNavigation === true,
       back: () => handle?.back?.() === true,
       backDepth: () => Math.max(0, Number(handle?.backDepth?.()) || 0),
