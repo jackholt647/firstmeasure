@@ -84,9 +84,9 @@ test("New Appointment in a project's Schedule tab plays the setup too (FM-597)",
 test("the setup asks only what is unanswered: company type, work, who sells, who works, the kinds", async () => {
   const service = await setup();
   const setupOf = async () => (await service.availableExperiences(owner, { tab: "portal.scheduling" })).experiences.find((entry: any) => entry.id === "appointments.setup");
-  assert.deepEqual(ids(await setupOf()), ["company.type", "company.services", "company.sales_team", "company.workforce", "appointments.kinds", "types"]);
+  assert.deepEqual(ids(await setupOf()), ["company.type", "company.services", "company.sales_team", "company.workforce", "appointments.kinds", "types", "types_texting", "types_done"]);
   await invoke(owner, "company-profile.save", { company_type: "roofing_contractor", services: ["roof_replacement", "roof_repair"] }, "profile-1");
-  assert.deepEqual(ids(await setupOf()), ["company.sales_team", "company.workforce", "appointments.kinds", "types"], "the company type and work, answered elsewhere, are not asked again");
+  assert.deepEqual(ids(await setupOf()), ["company.sales_team", "company.workforce", "appointments.kinds", "types", "types_texting", "types_done"], "the company type and work, answered elsewhere, are not asked again");
   // GP-141: the work answered is the production boards, one per kind of work, in the person's branch.
   const { readScopeTemplate } = await import("../scopes/storage.js");
   assert.equal((await readScopeTemplate(ORG, "default", "roof_replacement")).enabled, true);
@@ -98,7 +98,7 @@ test("the setup asks only what is unanswered: company type, work, who sells, who
   assert.deepEqual(profile.answered, { type: true, services: true, sales_team: true, workforce: true, locations: false });
   assert.equal(profile.sales_is_team, true);
   assert.equal(profile.workforce_label, "Crews and subcontractors");
-  assert.deepEqual(ids(await setupOf()), ["appointments.kinds", "types"]);
+  assert.deepEqual(ids(await setupOf()), ["appointments.kinds", "types", "types_texting", "types_done"]);
   // Someone who may not change company settings is never offered it.
   const member = person("member", { role: "member", permissions: { view_projects: true } });
   assert.equal((await service.availableExperiences(member, { tab: "portal.scheduling" })).experiences.some((entry: any) => entry.id === "appointments.setup"), false);

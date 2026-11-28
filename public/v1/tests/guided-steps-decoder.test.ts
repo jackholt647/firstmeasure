@@ -32,7 +32,8 @@ const injected = {
       setup_step: { id: "company.type", version: 1, writes: { action: "company-profile.save" }, injected_for: "pick" } },
     { id: "pick", title: t("gx_pick", "Pick"), widget: "comms-setup", options: { a: 1 }, say: [t("gx_say", "Hello"), "plain line"], selects: ["picked", "other"], required: true,
       next: { branches: [{ when: { field: "selections.picked", operator: "equals", value: "x" }, to: "$finish" }, { when: { field: "selections.picked", operator: "equals", value: "y" }, to: "gone" }], otherwise: "last" } },
-    { id: "middle", title: t("gx_mid", "Middle"), widget: "roof-types", options: {}, say: [], selects: [], required: false, skip_label: t("gx_skip", "Not now"), next: "$finish" },
+    { id: "middle", title: t("gx_mid", "Middle"), widget: "roof-types", options: {}, say: [], selects: [], required: false, skip_label: t("gx_skip", "Not now"), next: "$finish",
+      when: { field: "selections.picked", operator: "equals", value: "y" }, each: { read: "appointment-setup.status", args: {}, path: "kinds", row_key: "id" } },
     { id: "last", title: "Plain title", widget: "labor-assignees", options: { skip_sets: { labor: [] } }, say: [], selects: ["labor"], required: false, next: "gone" }
   ]
 };
@@ -65,6 +66,8 @@ test("a setup step is a module block that collects its answer and an action that
   assert.deepEqual(pick.next, { branches: [{ when: { field: "selections.picked", operator: "equals", value: "x" }, to: "$finish" }], otherwise: "last" }, "a branch to a step the variant left out is dropped");
   assert.deepEqual(middle.next, { branches: [], otherwise: "$finish" });
   assert.deepEqual(middle.blocks[0].skip_label, { key: "gx_skip", text: "Not now" });
+  assert.deepEqual(middle.when, { field: "selections.picked", operator: "equals", value: "y" }, "a step's condition is the flow step's `when`");
+  assert.deepEqual(middle.blocks[0].each, { read: "appointment-setup.status", args: {}, path: "kinds", row_key: "id" }, "a repeated step's rows are its block's `each`");
   assert.equal(middle.blocks[0].required, false);
   assert.equal(last.title, "Plain title");
   assert.equal(last.next, null, "a fixed next the variant left out goes on in order: here, the end");
@@ -126,4 +129,15 @@ test("choice tiles and the setup styles", () => {
   assert.equal(resolvePresentation("setup", [{ id: "setup_agentic" }]).style, "setup_agentic");
   assert.equal(resolvePresentation("setup", [{ id: "modal" }]).style, "setup_sheet", "a style that does not offer the setup surface is passed over");
   assert.equal(resolvePresentation("modal", [{ id: "setup_sheet" }]).style, "modal", "the setup styles play only setups");
+});
+
+test("nextStep passes a step whose condition does not hold (the one condition contract over the selections)", async () => {
+  const { nextStep } = await import("../guided-experiences/service.js");
+  const step = (id: string, extra: Record<string, unknown> = {}) => ({ id, widget: "module", title: t("gx_" + id, id), say: [], options: {}, selects: [], required: true, requires: [], ...extra });
+  const definition = { steps: [step("a"), step("b", { when: { field: "selections.picked", operator: "equals", value: "yes" } }), step("c", { when: { field: "selections.picked", operator: "equals", value: "never" } }), step("d")] } as any;
+  const variant = { id: "default", steps: [] } as any;
+  assert.equal(nextStep(definition, variant, "a", { picked: "yes" }), "b");
+  assert.equal(nextStep(definition, variant, "a", { picked: "no" }), "d", "b and c do not hold: both passed");
+  assert.equal(nextStep(definition, variant, "b", { picked: "yes" }), "d");
+  assert.equal(nextStep({ steps: [step("a"), step("b", { when: { field: "selections.picked", operator: "equals", value: "yes" } })] } as any, variant, "a", {}), null, "nothing after that holds: the setup finishes");
 });

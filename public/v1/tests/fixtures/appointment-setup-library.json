@@ -226,7 +226,7 @@
       "steps": [
         {
           "id": "types",
-          "widget": "appointments-setup",
+          "widget": "appointments-kind",
           "requires": [],
           "title": {
             "key": "gx_appt_types_title",
@@ -241,7 +241,51 @@
           "selects": [
             "appointment_types"
           ],
-          "required": true
+          "required": true,
+          "each": {
+            "read": "appointment-setup.status",
+            "args": {},
+            "path": "kinds",
+            "row_key": "id"
+          }
+        },
+        {
+          "id": "types_texting",
+          "widget": "appointments-texting",
+          "requires": [],
+          "title": {
+            "key": "gx_appt_step_phone",
+            "text": "Set up your business phone"
+          },
+          "say": [],
+          "options": {},
+          "selects": [
+            "appointment_types"
+          ],
+          "required": true,
+          "next_label": {
+            "key": "gx_appt_phone_start",
+            "text": "Set up phone"
+          }
+        },
+        {
+          "id": "types_done",
+          "widget": "appointments-done",
+          "requires": [],
+          "title": {
+            "key": "gx_appt_step_done",
+            "text": "Your appointment types are ready"
+          },
+          "say": [],
+          "options": {},
+          "selects": [
+            "appointment_types"
+          ],
+          "required": true,
+          "next_label": {
+            "key": "gx_appt_done",
+            "text": "Book an appointment"
+          }
         }
       ],
       "completion": {
