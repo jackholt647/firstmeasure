@@ -735,7 +735,7 @@ export function mount(el, ctx){
       const host = el.querySelector('[data-estimates]'); if (!host) return draw();
       host.innerHTML = estimates.map(estimateHtml).join('');
       const add = el.querySelector('[data-add-estimates] strong'); if (add) add.textContent = estimates.length ? t('prices_upload_more', 'Add more estimates') : t('prices_uploads_choose', 'Choose estimates');
-      const done = el.querySelector('[data-uploads-done]'); if (done) { done.disabled = !!pendingEstimates() || !readEstimates().length; done.innerHTML = uploadsDoneHtml(); }
+      const done = uploadsButton('[data-uploads-done]'); if (done) { done.disabled = !!pendingEstimates() || !readEstimates().length; done.innerHTML = uploadsDoneHtml(); }
     }
     // ── Adding a line: a name, from the price book or new ──
     const suggestions = (query) => {
@@ -792,8 +792,27 @@ export function mount(el, ctx){
       // The lines are wide; the estimates page stays as it was opened from (narrow from the start, wide from the lines).
       fit(phase === 'list' || (phase === 'uploads' && uploadsFrom === 'list'));
       el.innerHTML = phase === 'uploads' ? uploadsHtml() : phase === 'start' ? startHtml() : listHtml();
+      if (phase === 'uploads') liftUploadsRow();
       if (focus) el.querySelector(focus)?.focus({ preventScroll: false });
     }
+    // The estimates page's Back and Continue are the sheet's footer (flows phase 2, "Host footer"), with listeners of
+    // their own there; without a footer to draw in they stay in the page, handled by the step's clicks.
+    let uploadsFoot = null;
+    function liftUploadsRow(){
+      uploadsFoot = ctx.footer?.() || null;
+      const row = el.querySelector('.gxd-uploads-foot');
+      if (!uploadsFoot || !row) return;
+      uploadsFoot.innerHTML = '';
+      for (const button of [...row.querySelectorAll('button')]) {
+        button.className = button.className.replace(/gxs-btn\s*|ghost\s*/g, '').trim();
+        uploadsFoot.appendChild(button);
+      }
+      row.remove();
+      uploadsFoot.querySelector('[data-uploads-back]')?.addEventListener('click', () => leaveUploads(uploadsFrom, uploadsFrom === 'list' ? '[data-upload]' : '[data-start="estimate"]'));
+      uploadsFoot.querySelector('[data-uploads-done]')?.addEventListener('click', () => finishUploads());
+    }
+    const uploadsButton = (selector) => el.querySelector(selector) || uploadsFoot?.querySelector(selector) || null;
+    function releaseUploadsRow(){ if (uploadsFoot) { uploadsFoot = null; ctx.footer?.(false); } }
     /** Only the suggestions under the name box, so typing keeps its focus and caret. */
     function drawSuggestions(){ const host = el.querySelector('[data-suggest]'); if (host) host.innerHTML = suggestHtml(); el.querySelector('[data-new-name]')?.setAttribute('aria-expanded', String(!!clean(editor?.name))); }
     const showError = (message, selector = '[data-error]') => { const node = el.querySelector(selector); if (node) node.textContent = message; };
@@ -824,19 +843,20 @@ export function mount(el, ctx){
     // that went, and more can be added. Continue puts them all into the lines at once.
     let estimates = [], estimateCount = 0, uploadsFrom = 'start', mergedKey = '', uploadsMin = 0;
     function openUploads(from){
-      // From the two ways in the page is at least as tall as they and the sheet's footer it hides were, so the sheet
-      // keeps its size until estimates are read (GP-164); from the lines it fills the wide sheet it is on.
-      uploadsMin = from === 'start' ? (el.querySelector('.gxd')?.offsetHeight || 0) + (sheetEl?.querySelector('.gxs-foot')?.offsetHeight || 0) : 0;
+      // From the two ways in the page is at least as tall as they were, so the sheet keeps its size until estimates are
+      // read (GP-164; the footer stays, now with the page's Back and Continue); from the lines it fills the wide sheet.
+      uploadsMin = from === 'start' ? (el.querySelector('.gxd')?.offsetHeight || 0) : 0;
       uploadsFrom = from; phase = 'uploads';
       if (from === 'list') pane?.setAttribute('data-fill', '');
       draw();
       ctx.setTitle?.(t('prices_uploads_title', 'Upload existing estimates'));
-      // The page has its own Back and Continue: the sheet's footer hides, and the phone's back comes back here.
+      // The page's own Back and Continue are the sheet's footer; the phone's back comes back here.
       ctx.change({}); ctx.syncBack?.();
       if (!estimates.length) upload();
     }
     function leaveUploads(to, focus){
       phase = to;
+      releaseUploadsRow();
       if (!wasFill) pane?.removeAttribute('data-fill');
       ctx.setTitle?.('');
       draw(focus);
@@ -1061,12 +1081,13 @@ export function mount(el, ctx){
       summary: () => summaryText(),
       // Escape closes the line being added first.
       escape: () => { if (!editor) return false; editor = null; draw('[data-add]'); return true; },
-      // The estimates page is a page of the step's own (GP-51): its Back and Continue, and the phone's back, lead out of it.
-      get handlesNavigation(){ return phase === 'uploads'; },
+      // The estimates page is a page of the step's own (GP-51): its Back and Continue (in the sheet's footer), and the
+      // phone's back, lead out of it.
       backDepth: () => phase === 'uploads' ? 1 : 0,
       back: () => { if (phase !== 'uploads') return false; leaveUploads(uploadsFrom); return true; },
       destroy(){
         alive = false;
+        releaseUploadsRow();
         if (!wasWide) sheetEl?.classList.remove('gxs-wide');
         if (!wasFill) pane?.removeAttribute('data-fill');
         el.removeEventListener('click', onClick); el.removeEventListener('input', onInput); el.removeEventListener('change', onChange); el.removeEventListener('keydown', onKey);

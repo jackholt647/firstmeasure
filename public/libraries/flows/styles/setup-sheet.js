@@ -106,7 +106,7 @@
     .gxs-foot-own>button:hover,.gxs-foot-own>.fmdw-foot-deliver>button:hover{background:#f9fafb}.gxs-foot-own>button:active{transform:scale(.98)}
     .gxs-foot-own>button.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
     .gxs-foot-own>button.primary:hover{filter:brightness(1.05)}
-    .gxs-foot-own>button:is([data-fmdw-back],[data-fm-back],[data-back],[data-gxc-back],[data-gxt-back],[data-gxa-back],[data-sms-dev-back],#smsPrev){border-color:transparent;color:#667085;background:transparent}
+    .gxs-foot-own>button:is([data-uploads-back],[data-fmdw-back],[data-fm-back],[data-back],[data-gxc-back],[data-gxt-back],[data-gxa-back],[data-sms-dev-back],#smsPrev){border-color:transparent;color:#667085;background:transparent}
     .gxs-foot-own>button:disabled{opacity:.45;cursor:default;transform:none}
     .gxs-foot-own>button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     .gxs-foot-own>button>i.fa-arrow-left{display:none}

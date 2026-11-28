@@ -52,10 +52,10 @@
     'operations-document': { path: './operations-setup.js?v=20261125-gp247', fill: true },
     // The ready step is as tall as its cards (GP-247): filling the sheet left a gap above its button.
     'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
-    'comms-setup': { path: './comms-setup.js?v=20261128-footer' },
+    'comms-setup': { path: './comms-setup.js?v=20261128-back' },
     // Flows phase 2, "Host footer": the same pages, every row of buttons (and registration's, the domain workflow's) in
     // the sheet's footer; its pages are choices, so they stay one step.
-    'comms-hub': { path: './comms-setup.js?v=20261128-footer', pages: false },
+    'comms-hub': { path: './comms-setup.js?v=20261128-back', pages: false },
     'appointments-setup': { path: './appointments-setup.js?v=20261128-footer' },
     // Lifted into flow steps (flows phase 2): one step per chosen kind (`each`), the business phone offer (passed when no
     // text is wanted or texting is ready), the finish; Back, Continue and their second buttons in the sheet's footer.

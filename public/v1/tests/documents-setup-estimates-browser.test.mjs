@@ -93,7 +93,9 @@ test('the price step reads as many estimates as they upload, on a page of its ow
     // Four at once (it used to keep three): the page lists each, reading two at a time; Continue waits for them.
     await choose(tab, '[data-start="estimate"]', ['a.pdf', 'b.pdf', 'bad.pdf', 'c.pdf']);
     await tab.waitForSelector('.gxd-uploads [data-estimate]');
-    assert.equal(await tab.isHidden('.gxs-foot'), true, 'the page has its own Back and Continue');
+    // Its Back and Continue are the sheet's footer (flows phase 2, "Host footer"), none in the page.
+    assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('.gxs-foot [data-gxs-own] button')].map((button) => button.textContent.trim())), ['Back', 'Reading…'], 'Continue reads while the estimates are read');
+    assert.equal(await tab.locator('.gxd-uploads-foot').count(), 0, 'no row of its own');
     assert.match(await tab.textContent('.gxd-uploads'), /The more estimates you upload, the better we can work out your prices\./);
     assert.equal(await tab.isDisabled('[data-uploads-done]'), true, 'nothing read yet');
     assert.equal(await wide(tab), false, 'the estimates page keeps the setup\'s size until they are read into the lines');
@@ -112,7 +114,8 @@ test('the price step reads as many estimates as they upload, on a page of its ow
     // Continue: every estimate in the lines at once, a line in several at the middle of its prices.
     await tab.click('[data-uploads-done]');
     await tab.waitForSelector('.gxd-banner');
-    assert.equal(await tab.isVisible('.gxs-foot'), true, 'the sheet’s footer is back');
+    assert.equal(await tab.isVisible('.gxs-foot [data-gxs=next]'), true, 'the sheet’s own Continue is back');
+    assert.equal(await tab.locator('.gxs-foot[data-own]').count(), 0);
     assert.equal(await wide(tab), true, 'the lines are wide');
     const banner = await tab.textContent('.gxd-banner');
     assert.match(banner, /From 4 estimates: 2 lines matched your price book and 1 are new\./);
