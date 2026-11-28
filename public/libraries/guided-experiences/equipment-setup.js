@@ -143,6 +143,7 @@ export function mount(el, ctx, lifted = ''){
   const orgId = String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ctx.orgId || '');
   const options = object(ctx.options);
   const groups = array(options.groups);
+  let loadFailed = '';
   let alive = true, busy = false, page = 0, kinds = [], locations = [], picked = new Set(), counts = {}, own = [], result = null, editing = '';
   const pages = ['locations', 'equipment', 'units', 'done'];
   // Where this setup is, for a live redraw and for an issue filed from it (guided-setup.js ctx.place).
@@ -430,9 +431,12 @@ export function mount(el, ctx, lifted = ''){
       page = lifted ? pages.indexOf(lifted) : pages.indexOf(was.page);
     }
     report(); draw();
-  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxe">${errorLine}</div>`; fail(error); } });
+  // Lifted, a page whose data did not load cannot go on: the footer's primary is off and says why (its old row was
+  // simply not drawn).
+  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxe">${errorLine}</div>`; fail(error); loadFailed = clean(error?.message) || L('gx_eqs_error', 'That didn’t work. Try again.'); ctx.change?.({}); } });
   return {
-    valid: () => true,
+    valid: () => !(lifted && loadFailed),
+    hint: () => lifted ? loadFailed : '',
     // Escape closes the editor of a kind of one's own first.
     escape: () => { if (busy) return true; if (editing) { closeEditor(); return true; } return false; },
     // The phone's back walks these pages first; once the equipment is written there is nothing to go back to. Lifted,

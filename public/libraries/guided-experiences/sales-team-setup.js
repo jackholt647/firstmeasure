@@ -147,6 +147,7 @@ export function mount(el, ctx, lifted = null){
   const setupId = team ? 'team.setup' : 'sales.team.setup';
   const invoke = async (action, input, key) => { const response = await window.PlatformAPI.publication.invoke(orgId, action, target, input, { idempotencyKey: `${setupId}:${key}:${orgId}:${crypto.randomUUID()}` }); return object(response?.value ?? response?.result ?? response); };
   // page: 'people' or 'done'. adding: the new-person form is open. rows: the people ticked. able: the crews and companies ticked.
+  let loadFailed = '';
   let alive = true, busy = false, page = lifted?.page || 'people', status = {}, services = [], people = [], rows = [], teams = [], able = [], adding = false, invited = null;
   ctx.place?.keep?.(() => ({ page, rows, able, adding, invited }));
 
@@ -360,9 +361,12 @@ export function mount(el, ctx, lifted = null){
       for (const row of rows) if (!personOf(row.user_id)) people.push({ id: row.user_id, name: row.name, email: row.email, status: 'invited' });
     }
     report(); draw();
-  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxp">${errorLine}</div>`; fail(error); } });
+  // Lifted, a page whose data did not load cannot go on: the footer's primary is off and says why (its old row was
+  // simply not drawn).
+  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxp">${errorLine}</div>`; fail(error); loadFailed = clean(error?.message) || L('gx_sales_error', 'That didn’t work. Try again.'); ctx.change?.({}); } });
   return {
-    valid: () => true,
+    valid: () => !(lifted && loadFailed),
+    hint: () => lifted ? loadFailed : '',
     // Escape closes the new-person form first.
     escape: () => { if (busy) return true; if (adding && page === 'people') { adding = false; drawPeople('[data-gxp-new]'); return true; } return false; },
     // The phone's back leaves the done page for the people page; from there it is the setup's own Back. Lifted, each

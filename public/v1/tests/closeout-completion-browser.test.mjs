@@ -417,6 +417,29 @@ test('Closeout pays out part of a work order, finishes it only by paying or canc
   } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
 });
 
+test("the Project tab's closeout host reads the lists again, so Cancel the rest drops the cancelled lines at once", async () => {
+  const server = await serve(); serverPort = server.address().port;
+  const browser = await chromium.launch({channel:'chrome', headless:true});
+  try {
+    const {tab, errors} = await open(browser);
+    await projectTab(tab);
+    // The host closeout.js and the closeout flow are given (project.js closeoutHost), with the server's lists after
+    // the rest of Summit Roofing's work order was cancelled: only its paid line is left.
+    await tab.evaluate(({functions}) => {
+      Object.assign(window, { rootWindow:window, colorPortalHost:() => document.body, laborCommitments:() => null, refreshRequirements:() => {}, draftProject:() => false,
+        captureProjectOperation:() => ({orgId:'org', projectId:'p1'}), projectOperationIsCurrent:() => true });
+      window.materialsAPI = {projects:{list:async () => ({material_lists:window.fixture.lists.map((list) => list.id === 'l1' ? {...list, current_items:list.current_items.slice(0, 1)} : list)})}};
+      (0, eval)(functions);
+    }, {functions:['closeoutHost','reloadProjectLists','applyMaterialLists','primaryListFrom'].map(fn).join(String.fromCharCode(10))});
+    assert.equal(await tab.locator('[data-mt-pane-list="l1"] input[value="Install shingles"]').count(), 1);
+    await tab.evaluate(() => closeoutHost().refresh());
+    assert.deepEqual(await tab.evaluate(() => state.lists.find((list) => list.id === 'l1').current_items.map((item) => item.name)), ['Tear off']);
+    assert.equal(await tab.locator('[data-mt-pane-list="l1"] input[value="Install shingles"]').count(), 0, 'the cancelled lines are gone from the work order');
+    assert.equal(await tab.locator('[data-mt-pane-list="l2"] input[value="Seamless gutters"]').count(), 1, 'the other work order is unchanged');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
+});
+
 test('Settings › Configuration › Projects is where the organization chooses how work orders are confirmed', async () => {
   const server = await serve(); serverPort = server.address().port;
   const browser = await chromium.launch({channel:'chrome', headless:true});

@@ -54,20 +54,29 @@
     'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
     'comms-setup': { path: './comms-setup.js?v=20261125-gp253' },
     'appointments-setup': { path: './appointments-setup.js?v=20261124-gp203' },
-    'equipment-setup': { path: './equipment-setup.js?v=20261127-lift' },
+    'equipment-setup': { path: './equipment-setup.js?v=20261127-lift2' },
     // Lifted into flow steps (flows phase 2): each page a step, its Back and Continue in the sheet's footer.
-    'equipment-locations': { path: './equipment-setup.js?v=20261127-lift', pages: false },
-    'equipment-kinds': { path: './equipment-setup.js?v=20261127-lift', pages: false },
-    'equipment-units': { path: './equipment-setup.js?v=20261127-lift', pages: false },
-    'equipment-done': { path: './equipment-setup.js?v=20261127-lift', pages: false },
-    'workforce-setup': { path: './workforce-setup.js?v=20261124-gp179' },
-    'sales-team-setup': { path: './sales-team-setup.js?v=20261127-lift' },
-    'team-setup': { path: './sales-team-setup.js?v=20261127-lift' },
+    'equipment-locations': { path: './equipment-setup.js?v=20261127-lift2', pages: false },
+    'equipment-kinds': { path: './equipment-setup.js?v=20261127-lift2', pages: false },
+    'equipment-units': { path: './equipment-setup.js?v=20261127-lift2', pages: false },
+    'equipment-done': { path: './equipment-setup.js?v=20261127-lift2', pages: false },
+    'workforce-setup': { path: './workforce-setup.js?v=20261127-lift' },
+    // Lifted into flow steps (flows phase 2): each page a step, its Back, Continue and "Not now" in the sheet's footer;
+    // a page with nothing to ask is passed (`applies`).
+    'workforce-who': { path: './workforce-setup.js?v=20261127-lift', pages: false },
+    'workforce-count': { path: './workforce-setup.js?v=20261127-lift', pages: false },
+    'workforce-work': { path: './workforce-setup.js?v=20261127-lift', pages: false },
+    'workforce-pay': { path: './workforce-setup.js?v=20261127-lift', pages: false },
+    'workforce-invite': { path: './workforce-setup.js?v=20261127-lift', pages: false },
+    'workforce-see': { path: './workforce-setup.js?v=20261127-lift', pages: false },
+    'workforce-done': { path: './workforce-setup.js?v=20261127-lift', pages: false },
+    'sales-team-setup': { path: './sales-team-setup.js?v=20261127-lift2' },
+    'team-setup': { path: './sales-team-setup.js?v=20261127-lift2' },
     // Lifted into flow steps (flows phase 2): each page a step, its Back and Save in the sheet's footer.
-    'sales-team-people': { path: './sales-team-setup.js?v=20261127-lift', pages: false },
-    'sales-team-done': { path: './sales-team-setup.js?v=20261127-lift', pages: false },
-    'team-people': { path: './sales-team-setup.js?v=20261127-lift', pages: false },
-    'team-done': { path: './sales-team-setup.js?v=20261127-lift', pages: false },
+    'sales-team-people': { path: './sales-team-setup.js?v=20261127-lift2', pages: false },
+    'sales-team-done': { path: './sales-team-setup.js?v=20261127-lift2', pages: false },
+    'team-people': { path: './sales-team-setup.js?v=20261127-lift2', pages: false },
+    'team-done': { path: './sales-team-setup.js?v=20261127-lift2', pages: false },
     // The price book setup: one page per step, its answers the player's selections.
     'roof-types': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
     'brand-cards': { path: './pricebook-setup.js?v=20261125-gp231', fill: true, pages: false },
@@ -129,6 +138,8 @@
       // A page lifted into the style's footer (flows phase 2): what its primary does before the step is left, and its
       // labels. `commit()` may return a promise; a throw keeps the step with the reason.
       commit: () => handle?.commit?.(),
+      // The page's own Skip (`nav().skip` names it): its answer instead of Continue's.
+      skip: () => handle?.skip?.(),
       nav: () => handle?.nav?.() || null,
       destroy(){ disposed = true; handle?.destroy?.(); }
     };
@@ -142,8 +153,22 @@
     return { fill: !!block?.fill, pages: false };
   }
 
+  /**
+   * Whether the step applies now (flows phase 2: a page with nothing to ask is passed in the direction of travel): the
+   * module's own `applies(id, ctx, direction)` export, or a registered widget's `applies(ctx, direction)`; true when it
+   * says nothing. `ctx` is `{ step, options, selections, read, orgId, where, L }`; `direction` is 1 going on, -1 going back.
+   */
+  async function applies(block, ctx, direction){
+    const id = clean(block?.legacy_widget);
+    if (id && !FLOW_MODULES[id]) { const widget = ctx?.legacyWidget?.(id); return typeof widget?.applies === 'function' ? widget.applies(ctx, direction) !== false : true; }
+    const path = id ? FLOW_MODULES[id].path : block?.src;
+    if (!path) return true;
+    const module = await loadStepModule(path);
+    return typeof module?.applies === 'function' ? (await module.applies(id, ctx, direction)) !== false : true;
+  }
+
   F.registerBlock('module', {
-    info,
+    info, applies,
     mount(el, ctx){
       const block = ctx.block || {}, id = clean(block.legacy_widget);
       if (id && FLOW_MODULES[id]) return mountModule(el, ctx, FLOW_MODULES[id].path, { id });
