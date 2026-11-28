@@ -430,12 +430,13 @@
     function savePlace(){
       clearTimeout(placeTimer); placeTimer = 0;
       if (closed || !keeper || !frame.pane?.isConnected || ctx.options?.preview) return;
-      const value = sendable(placeNow()), key = placeKey(value);
+      // A copy of a repeated step says which one, so a reload reopens on it.
+      const copy = itemOf(index), kept = sendable(placeNow());
+      const value = kept && copy ? { ...kept, item: copy.key } : kept, key = placeKey(value);
       if (placeGuard) { if (key !== placeGuard) return; placeGuard = ''; }
       if (key === savedKey) return;
       savedKey = key;
-      const item = itemOf(index);
-      track('place', { step_id: clean(steps[index]?.id), place: value && item ? { ...value, item: item.key } : value });
+      track('place', { step_id: clean(steps[index]?.id), place: value });
     }
     const placeSoon = () => { if (!closed && !placeTimer) placeTimer = setTimeout(savePlace, 400); };
     function show(to, direction = 1, hot = false){
