@@ -36,6 +36,8 @@ export type BlockKind = {
   effects: BlockEffects;
   /** A capability the organization must have to publish a flow with this kind. */
   capability?: string;
+  /** Only in a document flow (one that `produces` a document): the editor offers it nowhere else (phase 4). */
+  documentOnly?: boolean;
   /** Rolling a run back past this block: `keep` lists its effect as kept (default); `never` refuses (signatures, payments). */
   rollback?: "keep" | "never";
   /** Cross-checks beyond the schema, each with a path relative to the block. */
@@ -65,11 +67,12 @@ export function listBlockKinds(filter: { audience?: Audience } = {}) {
 export function describeBlockKinds(filter: { audience?: Audience } = {}) {
   return listBlockKinds(filter).map((definition) => ({ kind: definition.kind, family: definition.family, title: definition.title, description: definition.description,
     audiences: [...definition.audiences], effects: definition.effects, needs: definition.needs, collects: definition.collects, ...(definition.capability ? { capability: definition.capability } : {}),
+    ...(definition.documentOnly ? { document_only: true } : {}),
     fields: kindFields(definition) }));
 }
 
 /** Envelope fields every editor draws itself (the block's identity, `when`, `each`, `fills`), so a kind's form leaves them out. */
-const ENVELOPE_ONLY = new Set(["id", "kind", "when", "fills", "each"]);
+const ENVELOPE_ONLY = new Set(["id", "kind", "when", "fills", "each", "when_expr", "doc"]);
 const fieldsCache = new WeakMap<BlockKind, JsonSchema>();
 /**
  * A kind's own fields as JSON Schema (`{ type: "object", properties, required }`), from its registered schema: the
@@ -120,7 +123,19 @@ export const envelope = {
   fills: z.string().trim().regex(/^(params|outputs)\.[A-Za-z0-9_.-]+$/, "fills names params.<x> or outputs.<y>.").optional(),
   each: eachSchema.optional(),
   /** `footer`: a style with a footer note area (the rail) draws the block there, beside its buttons; others inline. */
-  place: z.enum(["footer", "aside"]).optional()
+  place: z.enum(["footer", "aside"]).optional(),
+  /**
+   * A document flow (phase 4, decoded from `document_workflow@1`): an expression in the document model's language
+   * (`FMDocModel.evaluateSafe`, `{{...}}` interpolation allowed) over `{ params, outputs, contract }`. The block shows
+   * only while it is truthy, as a stored item's `when` did. Read through `documents/flows/when-expr.ts`.
+   */
+  when_expr: z.string().trim().max(2000).optional(),
+  /**
+   * A document flow: the stored workflow item (or section) this block was decoded from, verbatim. The document
+   * renderers draw from it exactly as the document stepper always did (labels, options, presentation, config), so a
+   * decoded flow looks and behaves the same; the block's own fields are what the registry, runs and the editor read.
+   */
+  doc: z.record(z.unknown()).optional()
 };
 
 let union: z.ZodTypeAny | null = null;

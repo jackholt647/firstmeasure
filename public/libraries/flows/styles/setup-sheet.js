@@ -116,6 +116,8 @@
     .gxs-foot-own>.fmdw-foot-note:empty{display:none}
     .gxs-foot-own>.fmdw-foot-deliver{display:inline-flex;gap:10px}
     .gxs-foot-own>.fmdw-foot-deliver:empty{display:none}
+    /* A page's own words beside its button (Operations' "Or skip it and go straight to your materials list."). */
+    .gxs-foot-own>.ops-foot-note{margin-right:auto;color:#667085;font-size:13px;min-width:0}
     .gxs-btn{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,background .15s,opacity .2s}
     .gxs-btn:hover{background:#f9fafb}.gxs-btn:active{transform:scale(.98)}
     .gxs-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
@@ -213,7 +215,9 @@
       .gxs-foot[data-own]>.gxs-status:empty{display:none}
       .gxs-foot-own>button{flex:1 1 0;min-width:0;padding:0 12px}
       .gxs-foot-own>.fmdw-foot-note{flex:1 0 100%;order:-1}
-      .gxs-foot-own>.fmdw-foot-deliver{flex:1 0 100%;order:1}
+      .gxs-foot-own>.ops-foot-note{flex:1 0 100%;order:-1;margin:0}
+      /* A workflow's last step: Previous and its deliverables (Send, Present) share a row, its finish across the sheet under them. */
+      .gxs-foot-own>.fmdw-foot-deliver{flex:2 1 0;min-width:0;order:0}
       .gxs-foot-own>.fmdw-foot-deliver>button{flex:1 1 0;min-width:0}
       .gxs-foot-own:has(>.fmdw-foot-deliver:not(:empty))>button.primary{order:2;flex-basis:100%}
       .gxs-foot-own>button.primary{flex-grow:2}

@@ -52,10 +52,13 @@
   const moduleBase = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
   const moduleVersion = `${here?.searchParams.get('v') || ''}${here?.searchParams.get('v') ? '-' : ''}${ASSET_REV}`;
   /** Which family file renders a kind. A kind not listed here renders nothing (an older player meeting a newer kind). */
-  const FAMILIES = { say: 'core', note: 'core', ask: 'core', choice: 'core', buttons: 'core', outcome: 'core', group: 'core', contact: 'records', project: 'records', action: 'actions', widget: 'widget', check: 'check', module: 'module' };
-  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet' };
+  const FAMILIES = { say: 'core', note: 'core', ask: 'core', choice: 'core', buttons: 'core', outcome: 'core', group: 'core', contact: 'records', project: 'records', action: 'actions', widget: 'widget', check: 'check', module: 'module',
+    // Document flows (phase 4): the stepper's renderers under the block contract.
+    measurements: 'documents', media: 'documents', piece_select: 'documents', line_items_review: 'documents', line_item_editor: 'documents',
+    content_blocks: 'documents', payment_schedule: 'documents', review: 'documents', signature: 'documents', payment: 'documents' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper' };
   /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
-  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet' };
+  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet', document: 'document_stepper' };
   const loading = new Map();
   function loadScript(path){
     const url = `${moduleBase}${path}?v=${encodeURIComponent(moduleVersion)}`;
@@ -646,6 +649,8 @@
     if (!style) throw new Error(L('load_failed', 'This flow could not be loaded.'));
     const families = [...new Set([...(style.blocks || []), ...(flow.steps || []).flatMap((step) => kindsOf(step.blocks).map((kind) => FAMILIES[kind]))].filter(Boolean))];
     await Promise.all(families.map((family) => loadScript(`blocks/${family}.js`)));
+    // A style that plays through a library of its own (the document stepper) says when it is ready.
+    if (typeof style.ready === 'function') await style.ready();
     const params = { ...(flow.style?.id === styleId ? flow.style.params || {} : {}), ...(options.params || {}) };
     const frame = style.mount(options.container || null, { ...(options.frame || {}), surface, style: styleId, params, flow, L, esc });
     const draws = typeof options.draw === 'function' ? options.draw : () => true;

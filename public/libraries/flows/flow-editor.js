@@ -42,7 +42,7 @@
   };
 
   // What the contract allows (public/v1/flows/contracts.ts). Kept here as the editor's choices.
-  const ASK_INPUTS = ['text', 'paragraph', 'number', 'money', 'select', 'multi', 'yes_no', 'date', 'phone', 'email', 'address'];
+  const ASK_INPUTS = ['text', 'paragraph', 'number', 'money', 'percent', 'select', 'multi', 'yes_no', 'date', 'phone', 'email', 'address'];
   const BUTTONS = ['open_project', 'open_contact', 'go_to', 'restart', 'start_flow', 'close'];
   const SAVES_TO = ['contact.name', 'contact.first_name', 'contact.last_name', 'contact.email', 'contact.phone', 'contact.address', 'project.address', 'project.title', 'project.summary', 'project.notes'];
   const BLOCK_KINDS = ['say', 'note', 'ask', 'choice', 'contact', 'project', 'action', 'outcome', 'buttons'];

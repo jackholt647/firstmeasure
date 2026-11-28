@@ -7,6 +7,7 @@ import type { WidgetBlock } from "./blocks/widget.js";
 import type { CheckBlock } from "./blocks/check.js";
 import { SAVES_TO, conditions, id, label } from "./blocks/registry.js";
 import { decodeFlow } from "./decode/index.js";
+import { DOCUMENT_BLOCK_KINDS, fillsIssues } from "./blocks/documents.js";
 
 /**
  * Flows, schema version 2 (docs/architecture/flows.md, "The definition"): one definition for call scripts, workflows,
@@ -19,7 +20,7 @@ export { ASK_INPUTS, BUTTONS, SAVES_TO };
 export const FLOW_KINDS = ["call", "workflow"] as const;
 export const FLOW_AUDIENCES = AUDIENCES;
 /** Where a player is hosted. A surface picks a style unless the flow or the instance says otherwise. */
-export const FLOW_SURFACES = ["modal", "panel", "call", "preview", "page", "setup"] as const;
+export const FLOW_SURFACES = ["modal", "panel", "call", "preview", "page", "setup", "document"] as const;
 export type FlowSurface = (typeof FLOW_SURFACES)[number];
 
 export type FlowBlock = SayBlock | NoteBlock | AskBlock | ChoiceBlock | ButtonsBlock | OutcomeBlock | GroupBlock | ContactBlock | ProjectBlock | ActionBlock | WidgetBlock | CheckBlock;
@@ -45,6 +46,13 @@ export const stepSchema = z.object({
   audience: z.array(z.enum(AUDIENCES)).min(1).max(3).optional(),
   /** A step whose `when` is false is skipped: the run goes on to where it would have gone next. */
   when: conditions.optional(),
+  /** A document flow: a document model expression; the step is skipped while it is not truthy (as `when`). */
+  when_expr: z.string().trim().max(2000).optional(),
+  /**
+   * What a style reads about the step beyond its blocks, as data (a decoded document workflow step's own settings:
+   * its description, preview, navigation title, document audiences). Runs never read it.
+   */
+  presentation: z.record(z.unknown()).optional(),
   blocks: z.array(blockSchema).max(60).default([]),
   /** Lines a style with room for an agent speaks on entering the step (setups); ignored elsewhere. */
   agent: z.object({ say: z.array(z.string().trim().max(1000)).max(6).default([]) }).strict().optional(),
@@ -133,7 +141,7 @@ export const flowSchemaV2 = z.object({
   (flow.start_branches || []).forEach((branch, b) => { if (!steps.has(branch.to)) issue(`The flow starts at "${branch.to}", which is not a step.`, ["start_branches", b, "to"]); });
   const step = (to: string | null | undefined, where: string, path: Array<string | number>) => { if (to && to !== "$finish" && !steps.has(to)) issue(`${where} goes to "${to}", which is not a step.`, path); };
   const outcome = (to: string | undefined, where: string, path: Array<string | number>) => { if (to && !outcomes.has(to)) issue(`${where} ends with "${to}", which is not an outcome.`, path); };
-  const keys = new Set<string>();
+  const keys = new Set<string>(), keyOwners = new Map<string, string>();
   const limit = flow.produces ? 60 : 40;
   flow.steps.forEach((entry, s) => {
     const next = entry.next;
@@ -149,8 +157,13 @@ export const flowSchemaV2 = z.object({
       const definition = blockKind(block.kind);
       const key = (block as { key?: string }).key;
       if (definition?.collects && key) {
-        if (keys.has(key)) issue(`The answer "${key}" is asked twice.`, [...at, "key"]);
+        // A document flow may show the same document value in two places (an internal and a customer step): blocks
+        // that fill the same path share its key. Anything else asked twice is a mistake.
+        const fills = (block as { fills?: string }).fills;
+        const owner = fills ? `fills:${fills}` : "";
+        if (keys.has(key) && !(owner && keyOwners.get(key) === owner)) issue(`The answer "${key}" is asked twice.`, [...at, "key"]);
         keys.add(key);
+        if (!keyOwners.has(key)) keyOwners.set(key, owner);
       }
       const options = (block as { options?: Array<{ to?: string; outcome?: string }> }).options;
       if ((block.kind === "ask" || block.kind === "choice") && Array.isArray(options)) {
@@ -163,6 +176,8 @@ export const flowSchemaV2 = z.object({
         issue(`"${definition.title}" cannot be shown to ${audience === "public" ? "the public" : audience === "customer" ? "a customer" : "staff"}.`, [...at, "kind"]);
       for (const problem of definition?.validate?.(block as never, flow) || []) issue(problem.message, [...at, ...problem.path]);
       if ((block as { fills?: string }).fills && !flow.produces) issue("Only a document flow (one that produces a document) fills a document.", [...at, "fills"]);
+      // A merged kind (`ask`, `choice`, `action`) that fills a document follows its stored kind's write rule too.
+      if (!DOCUMENT_BLOCK_KINDS.includes(block.kind)) for (const problem of fillsIssues(block as never)) issue(problem.message, [...at, ...problem.path]);
     }
   });
 });

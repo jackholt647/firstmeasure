@@ -212,7 +212,7 @@ setup-step modules); and the platform widgets closeout uses.
 | closeout check rows a–g | closeout | **`check`** | Shows one step of a published checks read (`project-closeout.checks`): status, why, what is missing. Warns, never blocks. Staff only. |
 
 New kinds are added the same way; nothing else adds capability. A setup module that draws its own
-pages (`handlesNavigation`, today `operations-path`, `operations-document`, and the older one-step widgets
+pages (`handlesNavigation`, today only the older one-step widgets
 `comms-setup`, `appointments-setup`, `equipment-setup`, `workforce-setup`, `sales-team-setup`, `team-setup`) is
 a violation of rule 2 that the migration removes: its pages become steps of the setup's flow, and
 the module keeps only the page's content (build plan, phase 2).
@@ -594,6 +594,93 @@ Each phase's tests and its meaning of "unchanged behaviour" are in the
 
 ---
 
+## What phase 4 built (2026-11-28, document workflows)
+
+**The decoder** (`v1/flows/decode/document-workflow-v1.ts`, `document_workflow@1`, decoder 1), as "The old-definition
+decoder" says, with these decisions:
+
+- Each stored item becomes a block by the mapping table and keeps the stored item **verbatim** in the block's `doc`
+  (an envelope field). The document renderers draw from it exactly as the stepper always did; the block's own fields
+  (`kind`, `key`, `fills`, `label`, `required`, `input`, `options_from`) are what the registry, runs and the editor
+  read. `writes` is `fills`; the answer `key` is the path after `params.`/`outputs.`, its dots joined by `__`.
+- `when` on a step, section or item is `when_expr` (an envelope and step field): a document model expression,
+  evaluated with `FMDocModel` exactly as the stepper does (`{{...}}` interpolation; empty or undefined is false; no
+  model shows everything). The one condition contract (`when`) is untouched.
+- Audiences: `internal` and `field` play to `staff`, `customer` to `customer`. The stored lists stay (a step's
+  `presentation.audience`, an item's or section's in its `doc`), because the renderers draw differently for field
+  staff; the style decides with them. A step's other settings (description, preview, navigation title, `kind`
+  sugar, `auto_skip_when_complete`) are its `presentation` (a new step field a style reads; runs never do).
+- Sections are `group` blocks (the section verbatim, less its items, in `doc`), then the step's own items (or its
+  `kind` sugar): the style shows the sections that show, or the step's items when none shows any, as before.
+- `audiences.<audience>` (`theme`, `hide_steps`) is the `document_stepper` style's `audiences` param.
+- `produces` is what the caller says (the document's module or template); a library entry decoded on its own gets
+  `{ module: { id: "document" } }`, the document the run is for.
+- Two blocks that fill the same path share its key (an internal and a customer step may show one value); the flow
+  contract refuses any other key asked twice. A block's `fills` follows its stored kind's write rule.
+- `choice` gains `display: cards` and `options_from` (then `options` may be empty); `ask` gains `percent` and
+  `options_from`; an answer to a block that fills a document is passed through as typed (the deliverable and the
+  document's contract are its authority).
+
+**The write rule moved.** Which side of a document's contract each of the 21 stored kinds may write
+(`DOCUMENT_ITEM_WRITES`, `validateDocumentWrite`) lives in `v1/flows/blocks/documents.ts`;
+`documents/workflows/kinds.ts` registers its kinds from that table and validates `writes` through it, unchanged.
+The ten document block kinds (`measurements`, `media`, `piece_select`, `line_items_review`, `line_item_editor`,
+`content_blocks`, `payment_schedule`, `review`, `signature`, `payment`) are registered there, staff and customer.
+
+**What a decoded flow shows** is decided by `libraries/flows/document-plan.js` (`FirstMateDocumentPlan`: steps,
+sections, items for an audience and the document's data), loadable in a page and in node.
+
+**Goldens** (`tests/document-workflow-decoder.test.ts`): the corpus is every config-library snapshot entry and every
+revision of every `document_workflow` library entry on dev (`tests/fixtures/document-workflows/`, 21 definitions,
+exported read-only: definitions only). Each decodes to a valid flow, purely (the stored bytes are unchanged, the
+same bytes give the same hash), with every stored item verbatim; the decoded corpus is pinned by hash
+(`fixtures/document-workflows.decoded.sha256.json`; a change is a new decoder version); and for every definition,
+audience (internal, field, customer) and two data states, the steps, sections and items the decoded flow shows equal
+what the stepper's own code (read from `firstmate-doc-workflow.js` at test time) shows for the stored definition. A
+production sample is not in the corpus yet: production was not read from this machine.
+
+**Lossless.** A decoded flow keeps each stored step (less its items and sections) in its `presentation` (`step`,
+`lists`, `sugar`), each item in its block's `doc`, each section in its group's `doc` and the definition's other
+fields in `metadata.stored`, so `FirstMateDocumentPlan.stored(flow)` rebuilds the stored definition exactly (tested
+over the corpus). The page decodes with the same code as the server (`FirstMateDocumentPlan.decode`, tested equal).
+
+**The switch: `platform.flows_documents`** (a feature under Documents, off by default everywhere). With it on,
+`FMDocWorkflow.mount` (the shim) plays the stored workflow as its decoded flow: the steps, sections and items it
+shows come from the flow through `FirstMateDocumentPlan`; the step objects the renderers get are rebuilt from it,
+once per mount (the stepper compares steps by identity). The browser reads the switch from
+`PlatformAPI.appFlags`; the customer portal, which has no organization flags, from `flows_documents` in the public
+workflow payload (which never carries the run's id), passed as `flows`. With it off nothing extra loads or runs.
+The plan library loads the first time a stepper plays a decoded flow; until it is there the stepper's own selection
+decides, which shows the same. `handle.flow()` says which flow a stepper plays.
+
+**The style and the adapter** (decision 18). `libraries/flows/styles/document-stepper.js` is the `document_stepper`
+style (surface `document`): `FirstMateFlows.host({ flow, style: 'document_stepper', frame })` plays a decoded flow
+through the stepper with the switch on. `libraries/flows/blocks/documents.js` registers the ten document kinds for
+the flow player, each drawn by the stepper's renderer for its stored kind (`FMDocWorkflow.renderer(kind)`),
+`validate` becoming `valid`. The document kinds are `documentOnly`: the editors offer them only in a flow that
+produces a document.
+
+**Runs** (decision 19). `documents/flow-runs.ts` `syncDocumentRun`: inside the `updateDocumentWorkflowState` save
+(after its checks, so a refused save moves nothing), the document's run (`flow_id` `document_workflow:<workflow>`,
+the workflow version, the decoded flow's hash, `deliverable` naming the document) is started or set to the saved
+state, and its id is written into that same save as `workflow_state.run_id` (one "workflow" revision, as before).
+Events: `started`, `left` per step completed, `entered`; `done` when every step is completed; a run of another
+workflow or version is `abandoned` and a new one starts (a re-template keeps the old `run_id` so this happens). The
+run holds no answers: fills keep their write path. Token routes write no workflow state, so they start no run.
+
+**Unchanged behaviour, tested:** where a document opens and which steps are done; the steps, sections, items, labels
+and conditions per audience (decoder goldens, and the browser goldens at 1280 and 375); the writes for the same
+typing; pinned and collapsible previews (pixel-identical); one workflow revision per save; the signature gate and
+`generate_document` (the same document either way); the customer's payload (`tests/document-workflow-decoder.test.ts`,
+`tests/document-flows-golden-browser.test.mjs`, `tests/document-flow-runs.test.ts`). Signing, payments, "Edit
+manually" and `/as-sent` do not read the switch; their suites run unchanged.
+
+**Operations lifted** (on phase 4). Its pages draw their buttons in the sheet's footer and none hides it
+(`FLOW_MODULES` `pages: false`): the workflow step hands the stepper the footer (`footer: ctx.footer()`, its
+Previous, Next and on the last step Send proposal, Present and Finish); the ready page's last row ("Or skip it"
+and its button, or the scope prompt's button) is the footer; the path tiles leave it empty, so it hides as before.
+On a phone a workflow's last step puts Previous beside Send and Present, with Finish across under them.
+
 ## What phase 2 built (2026-11-27, setups)
 
 Modal and agentic guided setups play through the flow player in the setup styles; guided experiences keep resolve,
@@ -710,9 +797,9 @@ with the Back ghost button and the primary; before, the module drew a split row 
 | `operations.workforce.setup` | `workforce` (`workforce-who`: passed going on once answered, reached going back), `workforce_count` (passed for "just me"), `workforce_work`, `workforce_pay` (passed without Operations), `workforce_invite` (primary "Yes, invite them", Skip "Not now"; passed when nobody can be invited), `workforce_see` (primary "Save and send invites"; passed unless Yes), `workforce_done`. The last page that applies before done saves (its primary says Save). | `tests/fixtures/workforce-setup-library.json` |
 
 The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`, `workforce-setup`, `appointments-setup`, `comms-setup`) still draw every page themselves, so the
-entries on dev play as before until the new ones are written. Not lifted yet:
-`operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
-`documents.setup`'s first-proposal page (FM-614).
+entries on dev play as before until the new ones are written. Every setup is lifted: the Operations pages and the
+document setup's first proposal and estimates page draw their buttons in the footer ("Host footer"; Operations in
+"What phase 4 built").
 
 **Not yet:** setups do not start a server flow run (`/v1/flows` runs with `subject.experience_id`, and
 `guided_progress.run_id`); the run is the browser's over guided progress, pinned to the decoded definition it

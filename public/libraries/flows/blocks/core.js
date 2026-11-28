@@ -56,8 +56,9 @@
         const attrs = `id="${id}" data-key="${esc(block.key)}" data-input="${esc(block.input)}" placeholder="${esc(block.placeholder || '')}"`;
         if (block.input === 'paragraph' || block.input === 'address') el.innerHTML = `<div class="fmf-field" data-block="${esc(block.id)}">${label}<textarea ${attrs} rows="${block.input === 'address' ? 2 : 3}">${esc(value ?? '')}</textarea></div>`;
         else {
-          const type = { number: 'number', money: 'number', date: 'date', phone: 'tel', email: 'email' }[block.input] || 'text';
-          el.innerHTML = `<div class="fmf-field" data-block="${esc(block.id)}">${label}<input type="${type}" ${attrs} value="${esc(value ?? '')}" ${block.input === 'money' ? 'step="0.01"' : ''}></div>`;
+          const type = { number: 'number', money: 'number', percent: 'number', date: 'date', phone: 'tel', email: 'email' }[block.input] || 'text';
+          const range = block.input === 'money' ? 'step="0.01"' : block.input === 'percent' ? 'min="0" max="100" step="any"' : '';
+          el.innerHTML = `<div class="fmf-field" data-block="${esc(block.id)}">${label}<input type="${type}" ${attrs} value="${esc(value ?? '')}" ${range}></div>`;
         }
       }
       const onClick = (event) => {

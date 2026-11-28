@@ -1,0 +1,88 @@
+{
+ "id": "wfl_insurance_contingency_agreement",
+ "revision": 1,
+ "sha256": "f2179774cd608c471d90607b41da0cfd4ecc382ace347cc23b8b824d58969ee1",
+ "name": "Insurance · Contingency agreement",
+ "definition": {
+  "schema_version": 1,
+  "name": "Insurance · Contingency agreement",
+  "contract": {
+   "params": {
+    "project": {
+     "type": "entity",
+     "entity": "project"
+    },
+    "customer": {
+     "type": "entity",
+     "entity": "contact"
+    },
+    "insurance_carrier": {
+     "type": "string",
+     "label": "Insurance company"
+    },
+    "claim_number": {
+     "type": "string",
+     "label": "Claim number"
+    },
+    "date_of_loss": {
+     "type": "date",
+     "label": "Date of loss"
+    }
+   },
+   "outputs": {
+    "sig_customer": {
+     "type": "signature",
+     "required": true,
+     "signer": "customer"
+    }
+   }
+  },
+  "steps": [
+   {
+    "id": "claim",
+    "title": "Claim",
+    "description": "The homeowner's claim, as far as it is known. Leave anything not known yet empty: the agreement shows a dash.",
+    "audience": [
+     "internal"
+    ],
+    "items": [
+     {
+      "kind": "text",
+      "writes": "params.insurance_carrier",
+      "label": "Insurance company",
+      "placeholder": "State Farm"
+     },
+     {
+      "kind": "text",
+      "writes": "params.claim_number",
+      "label": "Claim number"
+     },
+     {
+      "kind": "date",
+      "writes": "params.date_of_loss",
+      "label": "Date of loss"
+     }
+    ]
+   },
+   {
+    "id": "review",
+    "title": "Review & send",
+    "audience": [
+     "internal"
+    ],
+    "items": [
+     {
+      "kind": "review",
+      "label": "Before you send"
+     }
+    ]
+   }
+  ],
+  "audiences": {
+   "internal": {},
+   "customer": {
+    "theme": "portal"
+   }
+  }
+ }
+}
