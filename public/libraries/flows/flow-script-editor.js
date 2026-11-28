@@ -65,7 +65,7 @@
     walk(node);
     return templated(out.replace(/\u00a0/g, ' ').replace(/\n$/, ''), keys);
   }
-  const INPUTS = [['text', 'Short text'], ['paragraph', 'Long text'], ['number', 'Number'], ['money', 'Money'], ['select', 'Pick one'], ['multi', 'Pick several'], ['yes_no', 'Yes / no'], ['date', 'Date'], ['phone', 'Phone'], ['email', 'Email'], ['address', 'Address']];
+  const INPUTS = [['text', 'Short text'], ['paragraph', 'Long text'], ['number', 'Number'], ['money', 'Money'], ['percent', 'Percent'], ['select', 'Pick one'], ['multi', 'Pick several'], ['yes_no', 'Yes / no'], ['date', 'Date'], ['phone', 'Phone'], ['email', 'Email'], ['address', 'Address']];
   const SAVES = [['', 'Only on this run'], ['contact.name', 'Contact name'], ['contact.email', 'Contact email'], ['contact.phone', 'Contact phone'], ['project.address', 'Project address'], ['project.title', 'Project title'], ['project.summary', 'Project summary'], ['project.notes', 'Project notes']];
 
   const css = `
@@ -524,7 +524,7 @@
         box.innerHTML = `${head(L('button', 'Button'))}<label>${esc(L('label', 'Label'))}<input data-f="label" value="${esc(option.label)}" placeholder="${esc(L('label_ph', 'What the person clicks'))}"></label>
           <label>${esc(L('goes_to', 'Goes to'))}<select data-f="goes">${stepsOptions(value)}</select></label>${del(L('delete_button', 'Remove this button'))}`;
       } else if (block?.kind === 'ask') {
-        const range = block.input === 'number' || block.input === 'money', listy = block.input === 'select' || block.input === 'multi';
+        const range = block.input === 'number' || block.input === 'money' || block.input === 'percent', listy = block.input === 'select' || block.input === 'multi';
         box.innerHTML = `${head(L('input', 'Input'))}<label>${esc(L('label', 'Label'))}<input data-f="label" value="${esc(block.label)}" placeholder="${esc(L('question_ph', 'The question'))}"></label>
           <div class="fse-row"><label>${esc(L('variable', 'Variable'))}<input data-f="key" value="${esc(block.key)}"></label><label>${esc(L('type', 'Type'))}<select data-f="input">${INPUTS.map(([id, name]) => `<option value="${id}" ${block.input === id ? 'selected' : ''}>${esc(L(`in_${id}`, name))}</option>`).join('')}</select></label></div>
           ${range ? `<div class="fse-row"><label>${esc(L('min', 'From'))}<input type="number" data-f="min" value="${block.min ?? ''}"></label><label>${esc(L('max', 'To'))}<input type="number" data-f="max" value="${block.max ?? ''}"></label></div>` : ''}
@@ -621,7 +621,7 @@
       const { step, block, option } = current(), f = event.target.dataset.f;
       if (block && event.target.dataset.path?.startsWith('b')) { if (event.target.matches('select') || event.target.type === 'checkbox') boxField(event.target, block, step, true); return; }
       if (option && f === 'goes') { linkOption(step, option, event.target.value); }
-      else if (block && f === 'input') { block.input = event.target.value; if (!['select', 'multi'].includes(block.input)) block.options = []; if (!['number', 'money'].includes(block.input)) { delete block.min; delete block.max; } }
+      else if (block && f === 'input') { block.input = event.target.value; if (!['select', 'multi'].includes(block.input)) block.options = []; if (!['number', 'money', 'percent'].includes(block.input)) { delete block.min; delete block.max; } }
       else if (block && f === 'saves_to') { if (event.target.value) block.saves_to = event.target.value; else delete block.saves_to; }
       else if (block && f === 'required') block.required = event.target.checked;
       else if (f === 'after') { const value = event.target.value; const out = outcomeBlock(step); if (out) step.blocks = step.blocks.filter((entry) => entry !== out);

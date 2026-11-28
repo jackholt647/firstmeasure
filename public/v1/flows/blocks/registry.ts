@@ -69,7 +69,7 @@ export function describeBlockKinds(filter: { audience?: Audience } = {}) {
 }
 
 /** Envelope fields every editor draws itself (the block's identity, `when`, `each`, `fills`), so a kind's form leaves them out. */
-const ENVELOPE_ONLY = new Set(["id", "kind", "when", "fills", "each"]);
+const ENVELOPE_ONLY = new Set(["id", "kind", "when", "fills", "each", "when_expr", "doc"]);
 const fieldsCache = new WeakMap<BlockKind, JsonSchema>();
 /**
  * A kind's own fields as JSON Schema (`{ type: "object", properties, required }`), from its registered schema: the
@@ -120,7 +120,19 @@ export const envelope = {
   fills: z.string().trim().regex(/^(params|outputs)\.[A-Za-z0-9_.-]+$/, "fills names params.<x> or outputs.<y>.").optional(),
   each: eachSchema.optional(),
   /** `footer`: a style with a footer note area (the rail) draws the block there, beside its buttons; others inline. */
-  place: z.enum(["footer", "aside"]).optional()
+  place: z.enum(["footer", "aside"]).optional(),
+  /**
+   * A document flow (phase 4, decoded from `document_workflow@1`): an expression in the document model's language
+   * (`FMDocModel.evaluateSafe`, `{{...}}` interpolation allowed) over `{ params, outputs, contract }`. The block shows
+   * only while it is truthy, as a stored item's `when` did. Read through `documents/flows/when-expr.ts`.
+   */
+  when_expr: z.string().trim().max(2000).optional(),
+  /**
+   * A document flow: the stored workflow item (or section) this block was decoded from, verbatim. The document
+   * renderers draw from it exactly as the document stepper always did (labels, options, presentation, config), so a
+   * decoded flow looks and behaves the same; the block's own fields are what the registry, runs and the editor read.
+   */
+  doc: z.record(z.unknown()).optional()
 };
 
 let union: z.ZodTypeAny | null = null;

@@ -146,7 +146,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual((await flows.runEvents(rep, legacy.run.id))[0]!.data.decoded_from, { key: "flow", version: 1, decoder: 1 }, "the run records the decoder it played through");
 
   // The registry: every v1 kind plus widget and check; audiences and cross-checks name where they are.
-  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "group", "module", "note", "outcome", "project", "say", "widget"]);
+  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "content_blocks", "group", "line_item_editor", "line_items_review", "measurements", "media", "module", "note", "outcome", "payment", "payment_schedule", "piece_select", "project", "review", "say", "signature", "widget"]);
   assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["ask", "choice", "group", "say"], "the public gets no data or action blocks");
   // Each kind carries its own fields as JSON Schema, for the editor's generated settings form; the envelope's identity,
   // `when`, `each` and `fills` are the editor's own, and a group's blocks are a plain list (not the whole registry).
@@ -154,7 +154,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual(Object.keys(fieldsOf("widget").properties), ["label", "description", "place", "widget", "version", "config", "key", "required", "partial"]);
   assert.deepEqual(fieldsOf("check").required, ["check"]);
   assert.equal(fieldsOf("check").properties.read!.default, "project-closeout.checks");
-  assert.deepEqual(fieldsOf("ask").properties.input!.enum, ["text", "paragraph", "number", "money", "select", "multi", "yes_no", "date", "phone", "email", "address"]);
+  assert.deepEqual(fieldsOf("ask").properties.input!.enum, ["text", "paragraph", "number", "money", "percent", "select", "multi", "yes_no", "date", "phone", "email", "address"]);
   assert.deepEqual(fieldsOf("group").properties.blocks, { type: "array", items: { type: "object", additionalProperties: {} }, default: [] });
   for (const kind of describeBlockKinds()) for (const key of ["id", "kind", "when", "each", "fills"]) assert.ok(!(key in (kind.fields as { properties: object }).properties), `${kind.kind} leaves ${key} to the editor`);
   const flow2 = (steps: unknown[], extra: Record<string, unknown> = {}) => ({ schema_version: 2, name: "T", start: "a", steps, ...extra });

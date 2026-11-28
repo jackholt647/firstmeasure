@@ -1,0 +1,175 @@
+{
+ "id": "wfl_invoice",
+ "revision": 3,
+ "sha256": "cac1bf6270801ba1312c696ebb4d63c118def41cbe652d84bf83a706d60175ce",
+ "name": "Invoice",
+ "definition": {
+  "schema_version": 1,
+  "name": "Invoice",
+  "contract": {
+   "params": {
+    "project": {
+     "type": "entity",
+     "entity": "project"
+    },
+    "customer": {
+     "type": "entity",
+     "entity": "contact"
+    },
+    "invoice_number": {
+     "type": "string",
+     "label": "Invoice number"
+    },
+    "issue_date": {
+     "type": "date",
+     "label": "Issued"
+    },
+    "due_date": {
+     "type": "date",
+     "label": "Due"
+    },
+    "bill": {
+     "type": "string",
+     "label": "What to bill"
+    },
+    "line_items": {
+     "type": "list",
+     "items": {
+      "type": "pricebook_line"
+     },
+     "label": "Other charges"
+    },
+    "tax_percent": {
+     "type": "percent",
+     "label": "Tax %"
+    },
+    "notes": {
+     "type": "text",
+     "label": "Note to the customer"
+    },
+    "status": {
+     "type": "string"
+    },
+    "account": {
+     "type": "object",
+     "source": "project_account"
+    },
+    "billing": {
+     "type": "object"
+    },
+    "amount_due_cents": {
+     "type": "currency",
+     "label": "Amount due"
+    },
+    "tax_enabled": {
+     "type": "boolean",
+     "label": "Sales tax"
+    },
+    "sales_tax_available": {
+     "type": "boolean"
+    },
+    "render_paid_in_full": {
+     "type": "boolean",
+     "label": "Paid in full"
+    }
+   },
+   "outputs": {
+    "payment": {
+     "type": "payment",
+     "required_for": "completed"
+    }
+   }
+  },
+  "steps": [
+   {
+    "id": "invoice",
+    "title": "Invoice",
+    "description": "What to bill, any other charges, the dates and sales tax. The preview beside it is the invoice the customer gets.",
+    "audience": [
+     "internal"
+    ],
+    "sections": [
+     {
+      "id": "bill",
+      "title": "What to bill",
+      "items": [
+       {
+        "kind": "select",
+        "writes": "params.bill",
+        "label": "Bill the customer for",
+        "required": true,
+        "options_from": "params.account.bill_options",
+        "presentation": {
+         "style": "cards"
+        }
+       },
+       {
+        "kind": "line_item_editor",
+        "writes": "params.line_items",
+        "label": "Other charges",
+        "description": "Anything owed that is not in the agreement: a permit, a dump fee, extra material. Leave empty when there is nothing to add."
+       }
+      ]
+     },
+     {
+      "id": "details",
+      "title": "Dates & tax",
+      "items": [
+       {
+        "kind": "date",
+        "writes": "params.issue_date",
+        "label": "Issued",
+        "required": true
+       },
+       {
+        "kind": "date",
+        "writes": "params.due_date",
+        "label": "Due",
+        "required": true
+       },
+       {
+        "kind": "boolean",
+        "writes": "params.tax_enabled",
+        "label": "Sales tax",
+        "description": "Tax the other charges.",
+        "when": "params.sales_tax_available != false"
+       },
+       {
+        "kind": "percent",
+        "writes": "params.tax_percent",
+        "label": "Tax %",
+        "when": "params.sales_tax_available != false && params.tax_enabled != false"
+       },
+       {
+        "kind": "boolean",
+        "writes": "params.render_paid_in_full",
+        "label": "Paid in full",
+        "description": "The invoice reads paid in full, with nothing due."
+       },
+       {
+        "kind": "text",
+        "writes": "params.notes",
+        "label": "Note to the customer",
+        "presentation": {
+         "multiline": true
+        },
+        "placeholder": "Thank you for your business."
+       }
+      ],
+      "description": "Billed payments become due on the due date when the invoice is sent."
+     }
+    ],
+    "preview": {
+     "template_ref": "tpl_invoice_default",
+     "live": true
+    }
+   }
+  ],
+  "audiences": {
+   "internal": {},
+   "customer": {
+    "theme": "portal"
+   }
+  }
+ }
+}

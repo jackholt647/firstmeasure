@@ -9,7 +9,7 @@ import { envelope, id, label, leafBlockUnion, registerBlockKind, savesTo, type A
  */
 const text = (value: unknown) => String(value ?? "").trim();
 /** Input kinds match the form item kinds so website forms rebuild onto them (phase 3). */
-export const ASK_INPUTS = ["text", "paragraph", "number", "money", "select", "multi", "yes_no", "date", "phone", "email", "address"] as const;
+export const ASK_INPUTS = ["text", "paragraph", "number", "money", "percent", "select", "multi", "yes_no", "date", "phone", "email", "address"] as const;
 export const BUTTONS = ["open_project", "open_contact", "go_to", "restart", "start_flow", "close"] as const;
 export const optionSchema = z.object({ id, label: label(120), to: id.optional(), outcome: id.optional(),
   /** Drawn by `choice` `display: tiles` (the setups' choice row): an icon and a line under the label. */
@@ -22,11 +22,18 @@ export const noteBlock = z.object({ ...envelope, kind: z.literal("note"), text: 
 export const askBlock = z.object({ ...envelope, kind: z.literal("ask"), key: id, input: z.enum(ASK_INPUTS).default("text"), options: z.array(optionSchema).max(60).default([]),
   required: z.boolean().default(false), placeholder: label(200), saves_to: savesTo.optional(),
   /** number and money: the smallest and largest answer accepted. */
-  min: z.number().finite().optional(), max: z.number().finite().optional() }).strict();
-export const choiceBlock = z.object({ ...envelope, kind: z.literal("choice"), key: id, options: z.array(optionSchema).min(1).max(20), required: z.boolean().default(true),
+  min: z.number().finite().optional(), max: z.number().finite().optional(),
+  /** Options read when the block is drawn: a document model expression (a document flow's `options_from`). */
+  options_from: z.string().trim().max(500).optional() }).strict();
+export const choiceBlock = z.object({ ...envelope, kind: z.literal("choice"), key: id, options: z.array(optionSchema).max(20).default([]), required: z.boolean().default(true),
   saves_to: savesTo.optional(),
-  /** `tiles`: the setups' shared choice row (GP-46, `.gxs-choices`): tall tiles side by side, stacked on a phone. */
-  display: z.enum(["buttons", "tiles"]).optional() }).strict();
+  /**
+   * `tiles`: the setups' shared choice row (GP-46, `.gxs-choices`): tall tiles side by side, stacked on a phone.
+   * `cards`: a document's package cards (a document flow's `choice_group`), which do not route.
+   */
+  display: z.enum(["buttons", "tiles", "cards"]).optional(),
+  /** Options read when the block is drawn (a document model expression); then `options` may be empty. */
+  options_from: z.string().trim().max(500).optional() }).strict();
 export const buttonsBlock = z.object({ ...envelope, kind: z.literal("buttons"),
   buttons: z.array(z.object({ kind: z.enum(BUTTONS), label: label(80), target: z.string().trim().max(500).default("") }).strict()).min(1).max(6),
   auto: z.enum(BUTTONS).optional() }).strict();
@@ -46,6 +53,9 @@ export type GroupBlock = Omit<z.infer<typeof groupBlock>, "blocks"> & { blocks: 
 const options = (block: AnyBlock) => (Array.isArray(block.options) ? block.options : []) as Array<{ id: string }>;
 /** One answer coerced to its input; throws with the question's label when it does not fit. */
 function answerFor(block: AnyBlock, raw: unknown) {
+  // A document flow's answer fills the deliverable, which is the authority for it (flows.md, "Document flows"): the
+  // document's own writers and contract check it, so it is passed through as typed.
+  if (block.fills) return raw;
   const empty = raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length);
   const name = text(block.label) || text(block.key);
   if (empty) { if (block.required) throw badRequest("flow_answer_required", `${name} needs an answer.`); return undefined; }
@@ -77,7 +87,8 @@ registerBlockKind({ kind: "note", family: "core", title: "Note", description: "G
 registerBlockKind({ kind: "ask", family: "core", title: "Question", description: "One answer: text, a number, a date, a pick from options...", schema: askBlock, collects: true,
   value: (block) => ASK_VALUE[text(block.input)] || { type: "string" }, audiences: ANY, needs: {}, effects: "none", answer: answerFor });
 registerBlockKind({ kind: "choice", family: "core", title: "Choice", description: "Options that decide where the flow goes next or how it ends.", schema: choiceBlock, collects: true,
-  value: () => ({ type: "string" }), audiences: ANY, needs: {}, effects: "none", answer: answerFor });
+  value: () => ({ type: "string" }), audiences: ANY, needs: {}, effects: "none", answer: answerFor,
+  validate: (block) => !options(block).length && !text(block.options_from) ? [{ path: ["options"], message: "Add at least one option." }] : [] });
 registerBlockKind({ kind: "buttons", family: "core", title: "End buttons", description: "What the person may do when the run ends: open the project, start another flow, close.", schema: buttonsBlock, collects: false,
   value: () => null, audiences: ["staff", "customer"], needs: {}, effects: "none" });
 registerBlockKind({ kind: "outcome", family: "core", title: "Outcome", description: "Ends the run with an outcome; the outcome's effects are the organization's automations.", schema: outcomeBlock, collects: false, value: () => null, audiences: ["staff"], needs: {}, effects: "authored" });

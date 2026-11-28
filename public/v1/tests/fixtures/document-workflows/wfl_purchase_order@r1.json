@@ -1,0 +1,167 @@
+{
+ "id": "wfl_purchase_order",
+ "revision": 1,
+ "sha256": "edfb11c14ed32b15236dfd62e9beb0eaaf4ce93a13d791b3261aaf71bb90e3fa",
+ "name": "Purchase order",
+ "definition": {
+  "schema_version": 1,
+  "name": "Purchase order",
+  "contract": {
+   "params": {
+    "project": {
+     "type": "entity",
+     "entity": "project"
+    },
+    "po_number": {
+     "type": "string",
+     "label": "PO number"
+    },
+    "order_date": {
+     "type": "date",
+     "label": "Order date"
+    },
+    "delivery_label": {
+     "type": "string",
+     "label": "Requested delivery"
+    },
+    "supplier": {
+     "type": "object",
+     "label": "Supplier"
+    },
+    "ship_to": {
+     "type": "object",
+     "label": "Ship to"
+    },
+    "buyer": {
+     "type": "object",
+     "label": "Ordered by"
+    },
+    "intro": {
+     "type": "text",
+     "label": "Message to the supplier"
+    },
+    "lines": {
+     "type": "list",
+     "items": {
+      "type": "object"
+     },
+     "label": "Lines"
+    },
+    "notes": {
+     "type": "text",
+     "label": "Notes"
+    },
+    "terms": {
+     "type": "text",
+     "label": "Terms"
+    },
+    "list_ids": {
+     "type": "list",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "outputs": {}
+  },
+  "steps": [
+   {
+    "id": "purchase_order",
+    "title": "Purchase order",
+    "description": "The supplier, delivery dates, lines and prices come from the material lists in Materials › Order materials. To change how every purchase order is laid out, edit the Purchase Order template in Documents.",
+    "audience": [
+     "internal"
+    ],
+    "sections": [
+     {
+      "id": "supplier",
+      "when": "count(params.list_ids) == 0",
+      "presentation": {
+       "columns": 2,
+       "dense": true,
+       "hints": "tooltip"
+      },
+      "items": [
+       {
+        "kind": "text",
+        "writes": "params.supplier.name",
+        "label": "Supplier",
+        "placeholder": "Supplier name"
+       },
+       {
+        "kind": "text",
+        "writes": "params.supplier.email",
+        "label": "Supplier email",
+        "description": "Where Send delivers the purchase order, as a PDF."
+       },
+       {
+        "kind": "text",
+        "writes": "params.supplier.details",
+        "label": "Supplier address and phone",
+        "presentation": {
+         "multiline": true
+        }
+       },
+       {
+        "kind": "text",
+        "writes": "params.delivery_label",
+        "label": "Requested delivery",
+        "placeholder": "Tuesday morning"
+       }
+      ]
+     },
+     {
+      "id": "purchase_order",
+      "presentation": {
+       "columns": 1,
+       "dense": true,
+       "hints": "tooltip"
+      },
+      "items": [
+       {
+        "kind": "text",
+        "writes": "params.po_number",
+        "label": "PO number",
+        "placeholder": "Next number",
+        "description": "Given the next number the first time the purchase order is made. Type your own to use it instead."
+       },
+       {
+        "kind": "text",
+        "writes": "params.intro",
+        "label": "Message to the supplier",
+        "placeholder": "Shown above the lines",
+        "presentation": {
+         "multiline": true
+        }
+       },
+       {
+        "kind": "text",
+        "writes": "params.notes",
+        "label": "Notes",
+        "placeholder": "Gate code, where to drop it, who to call",
+        "presentation": {
+         "multiline": true
+        }
+       },
+       {
+        "kind": "text",
+        "writes": "params.terms",
+        "label": "Terms",
+        "presentation": {
+         "multiline": true
+        }
+       }
+      ]
+     }
+    ],
+    "preview": {
+     "template_ref": "tpl_purchase_order_default",
+     "live": true
+    }
+   }
+  ],
+  "audiences": {
+   "internal": {}
+  }
+ }
+}

@@ -121,7 +121,7 @@ test("choice tiles and the setup styles", () => {
   const choice = { id: "c", kind: "choice", key: "kind", display: "tiles", options: [{ id: "a", label: "A", icon: "fa-house", description: "One line" }, { id: "b", label: "B" }] };
   const flow = { schema_version: 2, name: "x", start: "a", steps: [{ id: "a", title: "A", blocks: [choice] }] };
   assert.equal(flowDefinitionSchema.safeParse(flow).success, true);
-  assert.equal(flowDefinitionSchema.safeParse({ ...flow, steps: [{ id: "a", title: "A", blocks: [{ ...choice, display: "cards" }] }] }).success, false);
+  assert.equal(flowDefinitionSchema.safeParse({ ...flow, steps: [{ id: "a", title: "A", blocks: [{ ...choice, display: "carousel" }] }] }).success, false);
   const styles = flowStyles();
   for (const id of ["setup_sheet", "setup_agentic"]) assert.deepEqual(styles.find((style) => style.id === id)?.offers.surfaces, ["setup"], id);
   assert.equal(styles.find((style) => style.id === "setup_agentic")?.offers.agent, true);

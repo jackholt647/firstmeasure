@@ -594,6 +594,51 @@ Each phase's tests and its meaning of "unchanged behaviour" are in the
 
 ---
 
+## What phase 4 built (2026-11-28, document workflows; in progress)
+
+**The decoder** (`v1/flows/decode/document-workflow-v1.ts`, `document_workflow@1`, decoder 1), as "The old-definition
+decoder" says, with these decisions:
+
+- Each stored item becomes a block by the mapping table and keeps the stored item **verbatim** in the block's `doc`
+  (an envelope field). The document renderers draw from it exactly as the stepper always did; the block's own fields
+  (`kind`, `key`, `fills`, `label`, `required`, `input`, `options_from`) are what the registry, runs and the editor
+  read. `writes` is `fills`; the answer `key` is the path after `params.`/`outputs.`, its dots joined by `__`.
+- `when` on a step, section or item is `when_expr` (an envelope and step field): a document model expression,
+  evaluated with `FMDocModel` exactly as the stepper does (`{{...}}` interpolation; empty or undefined is false; no
+  model shows everything). The one condition contract (`when`) is untouched.
+- Audiences: `internal` and `field` play to `staff`, `customer` to `customer`. The stored lists stay (a step's
+  `presentation.audience`, an item's or section's in its `doc`), because the renderers draw differently for field
+  staff; the style decides with them. A step's other settings (description, preview, navigation title, `kind`
+  sugar, `auto_skip_when_complete`) are its `presentation` (a new step field a style reads; runs never do).
+- Sections are `group` blocks (the section verbatim, less its items, in `doc`), then the step's own items (or its
+  `kind` sugar): the style shows the sections that show, or the step's items when none shows any, as before.
+- `audiences.<audience>` (`theme`, `hide_steps`) is the `document_stepper` style's `audiences` param.
+- `produces` is what the caller says (the document's module or template); a library entry decoded on its own gets
+  `{ module: { id: "document" } }`, the document the run is for.
+- Two blocks that fill the same path share its key (an internal and a customer step may show one value); the flow
+  contract refuses any other key asked twice. A block's `fills` follows its stored kind's write rule.
+- `choice` gains `display: cards` and `options_from` (then `options` may be empty); `ask` gains `percent` and
+  `options_from`; an answer to a block that fills a document is passed through as typed (the deliverable and the
+  document's contract are its authority).
+
+**The write rule moved.** Which side of a document's contract each of the 21 stored kinds may write
+(`DOCUMENT_ITEM_WRITES`, `validateDocumentWrite`) lives in `v1/flows/blocks/documents.ts`;
+`documents/workflows/kinds.ts` registers its kinds from that table and validates `writes` through it, unchanged.
+The ten document block kinds (`measurements`, `media`, `piece_select`, `line_items_review`, `line_item_editor`,
+`content_blocks`, `payment_schedule`, `review`, `signature`, `payment`) are registered there, staff and customer.
+
+**What a decoded flow shows** is decided by `libraries/flows/document-plan.js` (`FirstMateDocumentPlan`: steps,
+sections, items for an audience and the document's data), loadable in a page and in node.
+
+**Goldens** (`tests/document-workflow-decoder.test.ts`): the corpus is every config-library snapshot entry and every
+revision of every `document_workflow` library entry on dev (`tests/fixtures/document-workflows/`, 21 definitions,
+exported read-only: definitions only). Each decodes to a valid flow, purely (the stored bytes are unchanged, the
+same bytes give the same hash), with every stored item verbatim; the decoded corpus is pinned by hash
+(`fixtures/document-workflows.decoded.sha256.json`; a change is a new decoder version); and for every definition,
+audience (internal, field, customer) and two data states, the steps, sections and items the decoded flow shows equal
+what the stepper's own code (read from `firstmate-doc-workflow.js` at test time) shows for the stored definition. A
+production sample is not in the corpus yet: production was not read from this machine.
+
 ## What phase 2 built (2026-11-27, setups)
 
 Modal and agentic guided setups play through the flow player in the setup styles; guided experiences keep resolve,
