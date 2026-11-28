@@ -915,7 +915,10 @@ setup module, whichever page or app it plays on, uses the same contract:
   its widget id (`mountWidget(id, el, ctx)`) and carries what was chosen between them itself (by the run's
   `selections` object) and in `ctx.place`. A page with nothing to ask now exports `applies(id, ctx, direction)` false
   and the run passes it; a page with a second answer beside its primary ("Not now") returns `nav().skip` and `skip()`
-  ([flows](flows.md), "Steps that do not apply").
+  ([flows](flows.md), "Steps that do not apply"). A step asked once per row of a published read (one per chosen kind
+  of appointment) has `each`, and its code reads `ctx.item`; a step asked only while the selections say so has `when`
+  (the one condition contract, decided on the server with branches) ([flows](flows.md), "Repeated steps and step
+  conditions").
 - **`ctx.place.keep(() => ({ page, ... }))`**, called once in `mount`: a getter of a JSON-safe snapshot of where the
   setup is. `page` names the page (`'kind:1'`, `'units'`, `'workflow:2'`); anything else is what the setup needs to
   draw that page again (answers being typed, rows added, a flow it opened such as carrier registration). The player

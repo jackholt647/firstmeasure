@@ -647,6 +647,21 @@ assistant. Nothing a person sees changes except the lifted pages below.
   and moves on as Continue does, recording `step_skip`. `nav().next` names the primary, `nav().back: false` hides Back,
   `commit()` is what Continue does first.
 
+**Repeated steps and step conditions** (player features):
+- *A repeated step* plays once per row of a published read: the step's module block carries `each` (the block
+  envelope's shape, `{ read: "<provider>.<export>", args?, path?, row_key }`; a guided step's `each` decodes to it).
+  When the run enters the step from outside it, it reads the rows as the person and lays out one copy per row, in the
+  rows' order (at most 30); no rows passes the step, a read that fails gives one copy with no row so the step's code
+  says why. Each copy's code gets `ctx.item` (`{ key, row, at, count }`, `key` the row's `row_key`); its events keep the
+  step's own id and add `properties.item`, and a reload reopens on the copy its place names. Copies follow one another;
+  the last goes where the step goes. Back walks the copies. Entering again from outside lays them out again.
+- *A step condition* is the step's `when`, in the one condition contract (`work/conditions.ts`) over `{ selections }`.
+  It is decided on the server with branches: `nextStep` (guided-experiences/service.ts) passes a step whose condition
+  does not hold, as if its `next` were taken, and the browser waits for the server's answer before moving to a step that
+  has one, as it does for a branch. A condition is asked again each time the step before it is left; it is not kept as a
+  branch decision is. No other matcher is added: a fact only a step's code knows (whether texting is ready) is its
+  `applies`, above.
+
 **Lifted pages** (the one visible change: each page's own Back/Continue row is now the sheet's footer, right aligned
 with the Back ghost button and the primary; before, the module drew a split row inside the page):
 
@@ -655,11 +670,11 @@ with the Back ghost button and the primary; before, the module drew a split row 
 | `sales.team.setup` | `salespeople` (`sales-team-people`, primary "Save salespeople"), `salespeople_done` (`sales-team-done`, primary Done) | `tests/fixtures/sales-team-setup-library.json` |
 | `team.setup` | `members` (`team-people`, primary Save), `members_done` (`team-done`) | same file |
 | `equipment.setup` | `equipment` (`equipment-locations`), `equipment_kinds`, `equipment_units` (primary "Set up my equipment", applies), `equipment_done` (no Back) | `tests/fixtures/equipment-setup-library.json` |
+| `appointments.setup` | `types` (`appointments-kind`, repeated per chosen kind: `each` over `appointment-setup.status` `kinds`), `types_texting` (`appointments-texting`: passed unless a text is wanted and texting is offered and not ready; primary "Set up phone", which plays the business phone's own pages in the step while the footer steps aside, Skip "Skip for now"), `types_done` (`appointments-done`: primary "Book an appointment"; "Set up crews" as the footer Skip when the workforce setup can play) | `tests/fixtures/appointment-setup-library.json` |
 | `operations.workforce.setup` | `workforce` (`workforce-who`: passed going on once answered, reached going back), `workforce_count` (passed for "just me"), `workforce_work`, `workforce_pay` (passed without Operations), `workforce_invite` (primary "Yes, invite them", Skip "Not now"; passed when nobody can be invited), `workforce_see` (primary "Save and send invites"; passed unless Yes), `workforce_done`. The last page that applies before done saves (its primary says Save). | `tests/fixtures/workforce-setup-library.json` |
 
-The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`, `workforce-setup`) still draw every page themselves, so the
-entries on dev play as before until the new ones are written. Not lifted yet: `appointments-setup` (one step per chosen kind),
-`comms-setup` (its carrier registration is the inline wizard, whose own navigation is a design call first),
+The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`, `workforce-setup`, `appointments-setup`) still draw every page themselves, so the
+entries on dev play as before until the new ones are written. Not lifted yet: `comms-setup` (its carrier registration is the inline wizard, whose own navigation is a design call first),
 `operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
 `documents.setup`'s first-proposal page (FM-614).
 
