@@ -1139,8 +1139,9 @@
     // A workflow line may offer an upload: the file goes to the model in this conversation with the line's message.
     const upload = object(data.upload);
     if (clean(upload.label)) html += `<div class="fma-actions fma-upload${anim}"><button type="button" class="fma-action" data-fma-upload="${esc(clean(message.id))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(clean(upload.label))}</button></div>`;
-    // Suggested replies (GP-304): under the last message only; one tap sends it as the person's own message.
-    const replies = last ? array(data.suggested_replies).map(clean).filter(Boolean).slice(0, 4) : [];
+    // Suggested replies (GP-304): under the last message only; one tap sends it as the person's own message. A reply sets
+    // them with a `reply_options` render (GP-310).
+    const replies = last ? array(data.suggested_replies).concat(array(replyOptions(message).suggested_replies)).map(clean).filter(Boolean).slice(0, 4) : [];
     if (replies.length) html += `<div class="fma-actions fma-replies${anim}">${replies.map((reply) => `<button type="button" class="fma-action" data-fma-reply="${esc(reply)}">${esc(reply)}</button>`).join('')}</div>`;
     if (choices.length) html += `<div class="fma-actions fma-choices${anim}">${choices.map((choice) => `<button type="button" class="fma-action" data-fma-choice="${esc(choice.id)}" data-message-id="${esc(clean(message.id))}">${esc(choice.label)}</button>`).join('')}</div>`;
     const actions = array(data.actions);
@@ -1148,6 +1149,18 @@
       html += `<div class="fma-actions${anim}" data-message-id="${esc(clean(message.id))}">${actions.map((action, index) => actionChipHtml(object(action), index)).join('')}</div>`;
     }
     return html;
+  }
+
+  /** A message's `reply_options` render (GP-310): its suggested replies and the composer's placeholder. */
+  function replyOptions(message){
+    return object(array(object(message?.data).renders).filter((render) => clean(object(render).type) === 'reply_options').at(-1));
+  }
+
+  /** The placeholder the last assistant message asks for while it is the last one (GP-310), e.g. "Or type any other brand...". */
+  function messagePlaceholder(){
+    const message = state.messages.at(-1);
+    if (state.view === 'agent' || state.pending || state.scriptTyping || clean(message?.role) !== 'assistant') return '';
+    return clean(object(message.data).composer_placeholder) || clean(replyOptions(message).composer_placeholder);
   }
 
   function welcomeHtml(){
@@ -1927,13 +1940,16 @@
     if (!els?.input) return;
     const input = els.input;
     const style = getComputedStyle(input);
-    const candidates = state.view === 'agent' ? ['Tell this agent what to change…', 'Change this agent…', 'Ask…']
+    const hint = messagePlaceholder();
+    const candidates = hint ? [hint]
+      : state.view === 'agent' ? ['Tell this agent what to change…', 'Change this agent…', 'Ask…']
       : projectSurface() ? ['Ask about this project…', 'Ask anything…', 'Ask…']
       : [(globalThis.PlatformLanguage?.text("platform-assistant","m_2f18b7bd77b80f","Ask about anything in your workspace...") ?? "Ask about anything in your workspace..."), 'Ask anything…', 'Ask…'];
     const measure = document.createElement('canvas').getContext('2d');
     measure.font = style.font;
     const availableWidth = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 4;
-    input.placeholder = candidates.find(text => measure.measureText(text).width <= availableWidth) || '';
+    // A message's own placeholder is kept when it does not fit: it ends in an ellipsis.
+    input.placeholder = candidates.find(text => measure.measureText(text).width <= availableWidth) || hint;
 
     const lineHeight = parseFloat(style.lineHeight) || 22;
     const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
