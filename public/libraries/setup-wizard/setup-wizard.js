@@ -48,6 +48,9 @@
  *                 leaves it (closes with reason 'back') when `backOut` is set.
  *   onTitle       fn(label, ctx)  Inline: the step on screen (its label), each time a step is drawn.
  *   backOut       bool     Inline: Back on the first step closes the workflow (reason 'back'), back to the host.
+ *   footer        Element  Inline (flows phase 2, "Host footer"): the host's footer (a guided setup sheet's): the step's
+ *                 buttons (its default Back/Continue or its renderFooter's) are drawn there instead of a footer of
+ *                 the wizard's own, with their own listeners; the status note stays under the step. Emptied on close.
  *
  * controller: { id, el, ctx, goTo(stepId), refresh(), close(options),
  *               setLocked(value), getState(), back() -> bool, depth() }
@@ -111,6 +114,8 @@
       .fm-wizard-issues ul{margin:4px 0 0;padding-left:16px;display:grid;gap:3px}
       /* Inline (GP-138): more steps of the setup tray that holds it, in its look; the tray scrolls and names the step. */
       .fm-wizard-inline{display:flex;flex-direction:column;flex:1 0 auto;min-width:0}
+      .fm-wizard-inline .fm-wizard-host-note{margin:10px 0 0;color:#667085;font-size:12.5px;min-height:0}
+      .fm-wizard-inline .fm-wizard-host-note:empty{display:none}
       .fm-wizard-inline .fm-wizard.fm-wizard-embedded{display:flex;flex-direction:column;flex:1 0 auto;width:auto;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
       .fm-wizard-inline[data-fm-wizard] .fm-wizard-pane{height:auto;overflow:visible;padding:0 0 4px;background:transparent}
       .fm-wizard-inline[data-fm-wizard] .fm-wizard-foot{flex-wrap:nowrap;gap:8px;min-height:0;margin-top:auto;padding:14px 0 2px;border:0;background:transparent}
@@ -131,6 +136,9 @@
     const id = clean(config.id) || 'setup-wizard';
     const host = config.container instanceof Element ? config.container : null;
     const inline = !!host;
+    const hostFooter = inline && config.footer instanceof Element ? config.footer : null;
+    // Where the step's buttons go: the host's footer, or the wizard's own.
+    const actionsEl = () => hostFooter || overlay.querySelector('[data-fm-actions]');
     const workflowKey = inline ? '' : clean(config.workflowKey);
     const state = config.state && typeof config.state === 'object' ? config.state : {};
     const debounceMs = Number(config.autosave?.debounceMs) > 0 ? Number(config.autosave.debounceMs) : 900;
@@ -252,7 +260,7 @@
         const num = button.querySelector('.num');
         if (num) num.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>';
       });
-      const actions = overlay.querySelector('[data-fm-actions]');
+      const actions = actionsEl();
       actions?.querySelectorAll('button').forEach((button) => { button.disabled = true; });
       const trigger = pending.trigger ? actions?.querySelector(pending.trigger) : null;
       if (trigger) {
@@ -265,7 +273,7 @@
     // The footer button that asked for the step change, as a selector that
     // survives a re-render.
     const triggerSelector = (button) => {
-      if (!(button instanceof Element) || !button.closest('[data-fm-actions]')) return '';
+      if (!(button instanceof Element) || !(button.closest('[data-fm-actions]') || (hostFooter && hostFooter.contains(button)))) return '';
       if (button.id) return `#${CSS.escape(button.id)}`;
       if (button.hasAttribute('data-fm-next')) return '[data-fm-next]';
       if (button.hasAttribute('data-fm-back')) return '[data-fm-back]';
@@ -370,6 +378,7 @@
       try { modalHandle?.unregister?.(); } catch (error) {}
       removeFallbackListeners();
       overlay.remove();
+      if (hostFooter) hostFooter.innerHTML = '';
       if (options.fromRoute !== true) clearRoute();
       if (typeof config.onClose === 'function') {
         try { config.onClose({ reason, fromRoute: options.fromRoute === true }); } catch (error) { console.warn(`FirstMate setup wizard onClose failed: ${id}`, error); }
@@ -464,7 +473,7 @@
         overlay.innerHTML = `
         <div class="fm-wizard fm-wizard-embedded" role="group" aria-label="${String(esc(config.title || (globalThis.PlatformLanguage?.text("setup-wizard","m_b06faf127e1505","Setup") ?? "Setup")))}">
           <div class="fm-wizard-pane"><div data-fm-alerts>${String(issues.length ? `<div class="fm-wizard-issues" role="alert"><i class="fas fa-circle-exclamation"></i><div><strong>${(globalThis.PlatformLanguage?.htmlText("setup-wizard","m_db664f55e13784","Finish this step:") ?? "Finish this step:")}</strong><ul>${issues.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul></div></div>` : '')}</div><div data-fm-step-body></div></div>
-          <footer class="fm-wizard-foot"><span class="fm-wizard-foot-note" data-fm-note>${String(esc(statusText))}</span><div class="fm-wizard-foot-actions" data-fm-actions></div></footer>
+          ${hostFooter ? `<p class="fm-wizard-foot-note fm-wizard-host-note" data-fm-note>${String(esc(statusText))}</p>` : `<footer class="fm-wizard-foot"><span class="fm-wizard-foot-note" data-fm-note>${String(esc(statusText))}</span><div class="fm-wizard-foot-actions" data-fm-actions></div></footer>`}
         </div>`;
         try { config.onTitle?.(clean(step.label || step.id), ctx); } catch (error) { console.warn(`FirstMate setup wizard onTitle failed: ${id}`, error); }
       } else overlay.innerHTML = `
@@ -486,7 +495,8 @@
         console.warn(`FirstMate setup wizard step render failed: ${id}`, error);
         body.innerHTML = `<p style="color:#b42318;font-size:11px;font-weight:800">${esc(error?.message || 'This step could not be displayed.')}</p>`;
       }
-      const actions = overlay.querySelector('[data-fm-actions]');
+      const actions = actionsEl();
+      if (hostFooter) actions.innerHTML = '';
       if (typeof step.renderFooter === 'function') {
         try { step.renderFooter(actions, ctx); } catch (error) { console.warn(`FirstMate setup wizard footer render failed: ${id}`, error); }
       } else {

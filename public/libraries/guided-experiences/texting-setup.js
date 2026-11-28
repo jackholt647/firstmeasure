@@ -10,8 +10,8 @@
 // domain workflow is drawn in the Communications setup's step the same way (workflowHere loads it there).
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261124-gp187';
-const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261120-gp138';
+const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261128-footer';
+const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261128-footer';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 const CSS = `
@@ -84,7 +84,7 @@ export const textingReady = (status) => !!object(object(status).done).phone && i
  * fallback)` and `esc` are the setup's. `headline` and `lead` replace the title and the line under it (a library entry's
  * options); `onBack`, when given, adds a Back. The error line (`[data-gxt-error]`) is the setup's to fill.
  */
-export function drawRegistrationIntro(host, { L = (key, fallback) => fallback, esc = escapeHtml, status = {}, setTitle, headline = '', lead = '', onStart, onBack } = {}){
+export function drawRegistrationIntro(host, { L = (key, fallback) => fallback, esc = escapeHtml, status = {}, setTitle, headline = '', lead = '', onStart, onBack, footer = null } = {}){
   installStyle();
   setTitle?.(clean(headline) || L('gx_comms_register_title', 'Register your business for texting'));
   const state = object(object(status).done).phone ? registrationOf(status) : 'none';
@@ -101,8 +101,11 @@ export function drawRegistrationIntro(host, { L = (key, fallback) => fallback, e
       <p class="gxt-error" role="alert" data-gxt-error></p>
       <div class="gxt-actions">${onBack ? `<button type="button" class="gxt-btn" data-gxt-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>` : ''}<span class="gxt-spacer"></span><button type="button" class="gxt-btn primary" data-gxt-start>${esc(label)}</button></div>
     </div>`;
-  host.querySelector('[data-gxt-start]').addEventListener('click', (event) => onStart?.(event.currentTarget));
-  host.querySelector('[data-gxt-back]')?.addEventListener('click', () => onBack?.());
+  // A host footer (flows phase 2): the buttons go there, in place of the page's own row.
+  if (footer instanceof Element) { const row = host.querySelector('.gxt-actions'); footer.innerHTML = ''; [...row.querySelectorAll('button')].forEach((button) => footer.appendChild(button)); row.remove(); }
+  const scope = footer instanceof Element ? footer : host;
+  scope.querySelector('[data-gxt-start]').addEventListener('click', (event) => onStart?.(event.currentTarget));
+  scope.querySelector('[data-gxt-back]')?.addEventListener('click', () => onBack?.());
 }
 
 /**
@@ -114,12 +117,14 @@ export function drawRegistrationIntro(host, { L = (key, fallback) => fallback, e
  * `onStep()` follows each step change (the setup's phone back history, scroll to the top). `onStatus(status)` follows
  * every answer; `onRegistering(handle | false)` brackets the registration, `handle.back()` stepping back through it
  * (from its first step out of it) and `handle.depth()` saying how many steps that is. Returns
+ * `footer` (an element, flows phase 2 "Host footer"): the explanation's buttons and registration's are drawn there, the
+ * setup sheet's footer, instead of rows of their own; it is emptied when they are done.
  * `{ status, left }`: `left` is 'back' when the person went Back out of registration (nothing more was read), else how it
  * ended ('submitted', 'done', 'host', ...). Throws what failed. `resume: 'registration'` (a setup reopened where it was,
  * GP-203) goes straight into registration the first time round; its Back still returns to the explanation. The handle's
  * `at()` says which of the two is on screen.
  */
-export async function setUpTexting({ orgId, status = {}, host = null, setTitle, onStep, alive = () => true, onStatus, onRegistering, explain = true, resume = '', L, esc }){
+export async function setUpTexting({ orgId, status = {}, host = null, setTitle, onStep, alive = () => true, onStatus, onRegistering, explain = true, resume = '', L, esc, footer = null }){
   let current = status;
   const turnOn = async () => { current = await commsAction(orgId, 'comms.setup.start', { channel: 'phone' }); await onStatus?.(current); await syncSessions(orgId); };
   // Registered already, or nowhere to draw: on, and nothing more to ask.
@@ -137,7 +142,7 @@ export async function setUpTexting({ orgId, status = {}, host = null, setTitle, 
   const ask = () => new Promise((resolve) => {
     const settle = (how) => { if (intro) { intro = null; resolve(how); } return true; };
     intro = { back: () => settle('back'), close: () => settle('host') };
-    drawRegistrationIntro(host, { L, esc, status: current, setTitle, onStart: () => settle('start'), onBack: () => settle('back') });
+    drawRegistrationIntro(host, { L, esc, status: current, setTitle, footer, onStart: () => settle('start'), onBack: () => settle('back') });
     onStep?.();
   });
   onRegistering?.(handle);
@@ -146,7 +151,7 @@ export async function setUpTexting({ orgId, status = {}, host = null, setTitle, 
       if (explain && !skipIntro) {
         const answer = await ask();
         if (answer !== 'start' || !alive()) { left = answer === 'start' ? '' : answer; break; }
-        host.querySelector('[data-gxt-start]')?.setAttribute('disabled', '');
+        (footer || host).querySelector('[data-gxt-start]')?.setAttribute('disabled', '');
       }
       skipIntro = false;
       if (!object(current.done).phone) await turnOn();
@@ -155,7 +160,8 @@ export async function setUpTexting({ orgId, status = {}, host = null, setTitle, 
       if (!alive()) break;
       host.innerHTML = '<div class="gxs-module-loading" data-texting-loading><span class="gxs-spin" aria-hidden="true"></span></div>';
       ran = true;
-      const ended = await window.FirstMateSmsRegistration.open({ orgId, container: host, setTitle, onStep,
+      if (footer) footer.innerHTML = '';
+      const ended = await window.FirstMateSmsRegistration.open({ orgId, container: host, setTitle, onStep, ...(footer ? { footer } : {}),
         onOpen: (controller) => { workflow = controller; if (!alive()) { void controller?.close?.({ reason: 'host', force: true }); return; } host.querySelector('[data-texting-loading]')?.remove(); onStep?.(); } });
       workflow = null;
       left = clean(object(ended).reason);
@@ -163,7 +169,7 @@ export async function setUpTexting({ orgId, status = {}, host = null, setTitle, 
       if (left !== 'back' || !explain || !alive()) break;
       left = '';
     }
-  } finally { intro = null; workflow = null; onRegistering?.(false); }
+  } finally { intro = null; workflow = null; if (footer) footer.innerHTML = ''; onRegistering?.(false); }
   if (!ran || left === 'back' || !alive()) return { status: current, left };
   await turnOn();
   return { status: current, left };

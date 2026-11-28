@@ -18,7 +18,7 @@
 // GP-177: each kind also asks how it is booked: by the hour (at an exact time, or within an arrival window of a length
 // that starts at the kind's own, 4 hours for a repair) or by the day (how many days one takes). The answers start from
 // how its type is booked now (appointment-setup.status `timing`), so a change made in Settings is what it shows.
-import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261124-gp203';
+import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261128-footer';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
@@ -292,10 +292,11 @@ export function mount(el, ctx, lifted = ''){
   }
   async function startTexting(button){
     if (busy) return; busy = true; if (button) button.disabled = true;
-    // Lifted: its pages are this step's for now; the footer steps aside until it ends.
+    // Lifted: its pages are this step's for now, their buttons in the sheet's footer (ctx.footer) until it ends.
+    const own = lifted ? ctx.footer?.() || null : null;
     if (lifted) { textingActive = true; ctx.navChanged?.(); }
     try {
-      const { left } = await setUpTexting({ orgId, status: comms || {}, host: el, setTitle: title, alive: () => alive, L, esc,
+      const { left } = await setUpTexting({ orgId, status: comms || {}, host: el, setTitle: title, alive: () => alive, L, esc, footer: own,
         onStep: () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); },
         onStatus: (value) => { comms = value; },
         onRegistering: (handle) => {
@@ -304,14 +305,14 @@ export function mount(el, ctx, lifted = ''){
         } });
       // Back out of its explanation is back on the offer; anything else goes on to the finish.
       if (lifted) {
-        textingActive = false; busy = false;
+        textingActive = false; busy = false; ctx.footer?.(false);
         if (!alive) return;
         if (left === 'back') { draw(); ctx.syncBack?.(); ctx.navChanged?.(); }
         else { textingDone = true; ctx.advance?.(); }
         return;
       }
       if (alive) { if (left === 'back') { draw(); ctx.syncBack?.(); } else go(pages().indexOf('done')); }
-    } catch (error) { registration = null; textingActive = false; if (alive) { draw(); fail(error); ctx.navChanged?.(); } }
+    } catch (error) { registration = null; textingActive = false; if (lifted) ctx.footer?.(false); if (alive) { draw(); fail(error); ctx.navChanged?.(); } }
     finally { busy = false; if (button?.isConnected) button.disabled = false; }
   }
 
@@ -463,8 +464,7 @@ export function mount(el, ctx, lifted = ''){
     valid: () => !(lifted && loadFailed), hint: () => lifted ? loadFailed : '',
     escape: () => busy && !registration, back,
     backDepth: () => lifted ? (registration ? registration.depth() : 0) : page + (registration ? registration.depth() : 0),
-    // Lifted: the business phone's own pages are its navigation while they show.
-    get handlesNavigation(){ return lifted ? textingActive : undefined; },
+    // Lifted: while the business phone's pages show, their own buttons are the footer (ctx.footer), not this page's.
     // Lifted: the footer's primary and Skip are this page's.
     nav: () => !lifted ? null : pages()[page] === 'texting' ? { next: { key: 'gx_appt_phone_start', text: 'Set up phone' }, skip: { key: 'gx_appt_texting_skip', text: 'Skip for now' } }
       : pages()[page] === 'done' ? { next: { key: 'gx_appt_done', text: 'Book an appointment' }, ...(doneTeams ? { skip: { text: doneTeams } } : {}) } : null,

@@ -462,3 +462,110 @@ test('a step whose condition does not hold is passed: the run asks the server wh
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// The Communications setup (comms-setup.js) played as the widget `comms-hub` ("Host footer"): its pages are choices, so
+// it stays one step, and each page's buttons are drawn in the sheet's footer: the business phone's explanation (Back,
+// Register for texting), the registration workflow (given the footer), the done page's finish.
+const commsLibrary = JSON.parse(await readFile(new URL('./fixtures/comms-setup-library.json', import.meta.url), 'utf8'));
+const commsEntry = commsLibrary.guided_experience.find((experience) => experience.id === 'comms.setup');
+const commsResolved = { ...commsEntry, triggers: [], replayable: true, variant: { id: 'default', bucket: 0.1, unit: 'organization:o' },
+  steps: commsEntry.steps.map((step) => ({ ...step, next: null })), completion: { action: null, screen: 'none', say: [], then: [] }, progress: null };
+const COMMS_STUBS = `window.registration='none';window.PlatformAPI={baseUrl:()=>'/v1/platform',
+      request:async()=>({can_manage:true,payment_details:{has_payment_method:true},subscriptions:[],prices:[]}),
+      publication:{invoke:async(org,action,target,input)=>{window.calls.push({action,input:structuredClone(input||{})});
+        const s=window.commsStatus||(window.commsStatus={phone:{texts:false,calls:false,numbers:[],texting_numbers:[],registration:'none'},email:{on:false,address:''},done:{phone:false,email:false}});
+        if(action==='comms.setup.start'&&input.channel==='phone'){s.phone={texts:true,calls:registration==='approved',numbers:registration==='approved'?['+12025550100']:[],texting_numbers:[],registration};s.done.phone=true;}
+        return {value:structuredClone(s)};},
+      read:async()=>({status:'ready',value:{}})},
+      _unused:{`;
+const COMMS_SCRIPTS = `<script>window.FirstMatePlatformBilling={isEnabled:()=>false};window.FirstMateSetupWizard={open(){}};
+    window.FirstMateSmsRegistration={open:options=>new Promise(resolve=>{window.calls.push({action:'registration.open',footer:options.footer===document.querySelector('.gxs-foot [data-gxs-own]')});
+      options.footer.innerHTML='<button type="button" data-fm-back>Back</button><button type="button" class="primary" data-fm-next>Continue</button>';
+      window.submitRegistration=()=>{registration='approved';resolve({id:'profile'});};})};
+    window.DomainsAPI={config:async()=>({configured:false})};window.FirstMateDomainsSettings={openForEmail:async()=>{}};
+    window.outcome=null;`;
+const COMMS_PAGE = PAGE.replace("FirstMateGuides.play('sales.team.setup'", "FirstMateGuides.play('comms.setup'").replace('window.PlatformAPI={publication:{', COMMS_STUBS)
+  .replace('<script>window.outcome=null;', COMMS_SCRIPTS);
+
+const own = (page) => page.evaluate(() => {
+  const foot = document.querySelector('.gxs-foot'), slot = foot.querySelector('[data-gxs-own]');
+  return { own: foot.hasAttribute('data-own'), buttons: slot ? [...slot.querySelectorAll('button')].map((button) => button.textContent.trim()) : [], rows: document.querySelectorAll('.gxs-step .gxc-actions, .gxs-step .gxt-actions').length };
+});
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) test(`the Communications setup at ${viewport.width}: one step, every page's buttons in the sheet's footer`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport }), errors = [], events = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('https://fm.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+      if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: COMMS_PAGE });
+      if (url.pathname.endsWith('/experiences')) return json({ experiences: [commsResolved], reveals: [], faqs: null });
+      if (url.pathname.endsWith('/events')) { events.push(JSON.parse(route.request().postData() || '{}')); return json({ recorded: true }); }
+      if (url.pathname.endsWith('/complete')) { events.push({ type: 'complete' }); return json({ result: {}, progress: { status: 'completed' } }); }
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('https://fm.test/portal/');
+    await page.waitForSelector('.gxs-step [data-gxc-start="phone"]');
+    // The start: two choices and no row; the footer is the step's own, hidden while empty.
+    assert.deepEqual(await own(page), { own: true, buttons: [], rows: 0 });
+    assert.equal(await page.evaluate(() => document.querySelector('.gxs-foot').hidden), true);
+    // The business phone's explanation: Back and Register in the footer, none in the page.
+    await page.click('[data-gxc-start="phone"]');
+    await page.waitForSelector('.gxs-step [data-gxt-register]');
+    await page.waitForFunction(() => document.querySelectorAll('.gxs-foot [data-gxs-own] button').length === 2);
+    assert.deepEqual(await own(page), { own: true, buttons: ['Back', 'Register for texting'], rows: 0 });
+    assert.equal(await page.evaluate(() => document.querySelector('.gxs-foot').hidden), false);
+    if (viewport.width === 375) {
+      await page.waitForTimeout(800);
+      const layout = await page.evaluate(() => ({ bottom: Math.round(document.querySelector('.gxs-sheet').getBoundingClientRect().bottom), foot: Math.round(document.querySelector('.gxs-foot').getBoundingClientRect().bottom) }));
+      assert.deepEqual(layout, { bottom: 812, foot: 812 }, 'the footer is the bottom sheet\'s edge');
+    }
+    await page.click('.gxs-foot [data-gxt-back]');
+    await page.waitForSelector('.gxs-step [data-gxc-start="phone"]');
+    await page.waitForFunction(() => !document.querySelector('.gxs-foot [data-gxs-own] button'));
+    // Registration is given the footer and draws its buttons there.
+    await page.click('[data-gxc-start="phone"]');
+    await page.waitForSelector('.gxs-foot [data-gxt-start]');
+    await page.click('.gxs-foot [data-gxt-start]');
+    await page.waitForFunction(() => window.calls.some((call) => call.action === 'registration.open'));
+    assert.equal((await page.evaluate(() => window.calls.find((call) => call.action === 'registration.open'))).footer, true, 'registration draws in the sheet\'s footer');
+    assert.deepEqual((await own(page)).buttons, ['Back', 'Continue']);
+    await page.evaluate(() => window.submitRegistration());
+    // On to what is left (email), then Back to the done page, which finishes from the footer.
+    await page.waitForSelector('.gxs-step [data-gxc-email-way]');
+    await page.waitForSelector('.gxs-foot [data-gxs-own] [data-gxc-back]');
+    await page.click('.gxs-foot [data-gxs-own] [data-gxc-back]');
+    await page.waitForSelector('.gxs-foot [data-gxc-finish]');
+    assert.equal((await own(page)).rows, 0);
+    await page.click('.gxs-foot [data-gxc-finish]');
+    await page.waitForFunction(() => window.outcome);
+    assert.equal((await page.evaluate(() => window.outcome)).status, 'completed');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// The appointment setup's business phone step: setting up the phone draws texting's explanation in the step, its Back
+// and Register in the sheet's footer (texting-setup.js forwards ctx.footer); Back gives the footer back to the step.
+test('the appointment setup\'s business phone: its explanation\'s buttons are the footer, Back gives it back', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors, onKind, on } = await appointmentPage(browser, { width: 1280, height: 800 });
+    await onKind('sales');
+    await page.click('[data-gxs=next]');
+    await onKind('delivery');
+    await page.click('[data-gxa-toggle=reminder]');
+    await page.click('[data-gxs=next]');
+    await on('business phone');
+    await page.click('[data-gxs=next]');
+    await page.waitForSelector('.gxs-foot [data-gxs-own] [data-gxt-start]');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.gxs-foot [data-gxs-own] button')].map((button) => button.textContent.trim())), ['Back', 'Register for texting']);
+    assert.equal(await page.locator('.gxs-step .gxt-actions').count(), 0, 'no row of its own in the page');
+    await page.click('.gxs-foot [data-gxt-back]');
+    await page.waitForFunction(() => !document.querySelector('.gxs-foot[data-own]'));
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: true, next: 'Set up phone', disabled: false });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
