@@ -179,6 +179,10 @@ export function mount(el, ctx, hosted = false){
       onStart: (button) => { void startPhone(button, { explained: true }); } });
   }
 
+  // The Call center's done page with the business already registered: the explanation is passed going back (it only
+  // leads to registering, which is done), so Back leaves for the setup's step before, and shows only when there is one.
+  const passExplanation = () => only === 'phone' && !backTo && registered();
+
   function drawIntro(){
     if (only === 'phone') return drawRegister();
     title(text(options.headline));
@@ -291,12 +295,12 @@ export function mount(el, ctx, hosted = false){
       ${added}<div class="gxc-rows">${(only === 'email' ? [emailRow] : only === 'phone' ? [phoneRow] : done.phone || !done.email ? [phoneRow, emailRow] : [emailRow, phoneRow]).join('')}<div data-gxc-plan-row hidden></div></div>
       ${errorLine}
       <div class="gxc-actions">
-        ${only === 'email' && done.email ? '' : `<button type="button" class="gxc-btn" data-gxc-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>`}
+        ${(only === 'email' && done.email) || (passExplanation() && !ctx.canBack?.()) ? '' : `<button type="button" class="gxc-btn" data-gxc-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>`}
         <span class="gxc-spacer"></span>
         <button type="button" class="gxc-btn primary" data-gxc-finish>${esc(finishLabel())}</button>
       </div>
     </div>`;
-    el.querySelector('[data-gxc-back]')?.addEventListener('click', () => show(backTo || (only === 'email' ? 'email' : 'intro')));
+    el.querySelector('[data-gxc-back]')?.addEventListener('click', () => { if (passExplanation()) ctx.back?.(); else show(backTo || (only === 'email' ? 'email' : 'intro')); });
     el.querySelector('[data-gxc-phone]')?.addEventListener('click', (event) => startPhone(event.currentTarget));
     el.querySelector('[data-gxc-email]')?.addEventListener('click', () => show('email'));
     // The texting plan, where platform billing sells one and the organization has none yet.
