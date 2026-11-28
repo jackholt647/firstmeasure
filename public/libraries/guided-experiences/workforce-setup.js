@@ -1369,6 +1369,8 @@ export function mount(el, ctx, lifted = ''){
     else if (name === 'invite') drawInvite();
     else if (name === 'see') drawSee();
     else drawDone();
+    // Lifted: the footer reads this page's labels now that it is drawn (Save on the last page).
+    if (lifted) ctx.navChanged?.();
   }
   // A dropdown closes when someone clicks outside it.
   const outside = (event) => {
