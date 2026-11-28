@@ -34,15 +34,18 @@ function createSessionClient() {
   return { request, raw };
 }
 
-// Two steps, so a run has somewhere to go: the order, then its terms.
+// Three steps, so a run has somewhere to go: the order (which mints a copy, generate_document), its terms, a signature.
 const WORKFLOW = {
-  name: "Purchase order", description: "Two-step test copy of wfl_purchase_order.", status: "active", seeding: "with_template", metadata: {}, pricebook_defaults: [],
+  name: "Purchase order", description: "Three-step test copy of wfl_purchase_order.", status: "active", seeding: "with_template", metadata: {}, pricebook_defaults: [],
   definition: {
     schema_version: 1, name: "Purchase order",
-    contract: { params: { po_number: { type: "string" }, intro: { type: "text" }, notes: { type: "text" }, terms: { type: "text" }, list_ids: { type: "list" } }, outputs: {} },
+    contract: { params: { po_number: { type: "string" }, intro: { type: "text" }, notes: { type: "text" }, terms: { type: "text" }, list_ids: { type: "list" } },
+      outputs: { copy: { type: "object" }, sig_customer: { type: "signature" } } },
     steps: [
-      { id: "order", title: "Order", audience: ["internal"], items: [{ kind: "text", writes: "params.po_number", label: "PO number" }] },
-      { id: "terms", title: "Terms", audience: ["internal"], sections: [{ id: "terms", items: [{ kind: "text", writes: "params.terms", presentation: { multiline: true } }] }] }
+      { id: "order", title: "Order", audience: ["internal"], items: [{ kind: "text", writes: "params.po_number", label: "PO number" },
+        { kind: "generate_document", writes: "outputs.copy", label: "Office copy", config: { document_type: "purchase_order", template_id: "tpl_purchase_order_default", title: "Office copy", copy_params: false, workflow_id: "" } }] },
+      { id: "terms", title: "Terms", audience: ["internal"], sections: [{ id: "terms", items: [{ kind: "text", writes: "params.terms", presentation: { multiline: true } }] }] },
+      { id: "sign", title: "Sign", audience: ["internal"], items: [{ kind: "signature", writes: "outputs.sig_customer", required: true }] }
     ],
     audiences: { internal: {} }
   }
@@ -92,6 +95,8 @@ async function documentWithWorkflow(flowsDocuments: boolean) {
     lines: [{ name: "Architectural shingles", quantity: 32, unit: "bundle", unit_price_cents: 3995 }], list_ids: ["list_a"] });
   return { client, orgId, projectId, documentPath: `/v1/documents/organizations/${orgId}/documents/${prepared.document_id}`, documentId: prepared.document_id as string };
 }
+// What the switch-off run of the same workflow did, for the switch-on test to match.
+let offCopy: any = null;
 const revisions = async (client: any, documentPath: string) => (await client.request("GET", `${documentPath}/revisions`)).revisions.map((revision: any) => revision.cut);
 
 test("with the switch off, nothing changes: no run, and the state is saved as before", async () => {
@@ -99,6 +104,7 @@ test("with the switch off, nothing changes: no run, and the state is saved as be
   const before = await revisions(client, documentPath);
   const saved = await client.request("POST", `${documentPath}/workflow/state`, { complete_step: "order" });
   assert.deepEqual(saved.state, { current_step: "terms", completed_steps: ["order"] });
+  offCopy = saved.document.outputs.copy;
   const { listRuns } = await import("../flows/storage.js");
   assert.deepEqual(await listRuns(orgId, { projectId }), []);
   const after = await revisions(client, documentPath);
@@ -125,15 +131,31 @@ test("with the switch on, the document's run mirrors its workflow state in the s
   assert.deepEqual((await listRunEvents(orgId, runId)).map((event) => [event.type, event.step_id]), [["started", ""], ["left", "order"], ["entered", "terms"]]);
   // The document reads its run back with its state; the same run moves on and finishes with the last step.
   assert.equal((await client.request("GET", `${documentPath}/workflow`)).state.run_id, runId);
+  // generate_document made the same document as with the switch off: the same kind of record at the same output.
+  const copy = first.document.outputs.copy;
+  assert.ok(offCopy?.document_id && copy?.document_id, "a copy is made either way");
+  assert.deepEqual(Object.keys(copy).sort(), Object.keys(offCopy).sort());
+  assert.deepEqual([copy.document_type, copy.title], [offCopy.document_type, offCopy.title]);
   const last = await client.request("POST", `${documentPath}/workflow/state`, { complete_step: "terms" });
   assert.equal(last.state.run_id, runId);
-  const finished = (await readRun(orgId, runId))!;
-  assert.deepEqual([finished.status, finished.path], ["done", ["order", "terms"]]);
-  assert.ok(finished.finished_at);
-  assert.deepEqual((await listRunEvents(orgId, runId)).map((event) => event.type), ["started", "left", "entered", "left"]);
+  assert.deepEqual([(await readRun(orgId, runId))!.status, (await readRun(orgId, runId))!.step_id], ["open", "sign"]);
+  // The signature gate refuses as before, and the run does not move: it is kept in step only by a save that happens.
+  const refused = await client.raw("POST", `${documentPath}/workflow/state`, { complete_step: "sign" });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(JSON.parse(refused.body).error, "signature_step_incomplete");
+  assert.deepEqual([(await readRun(orgId, runId))!.status, (await readRun(orgId, runId))!.path], ["open", ["order", "terms"]]);
+  assert.deepEqual((await listRunEvents(orgId, runId)).map((event) => event.type), ["started", "left", "entered", "left", "entered"]);
   // Saving the same state again moves nothing and logs nothing.
-  await client.request("POST", `${documentPath}/workflow/state`, { current_step: "terms" });
-  assert.equal((await listRunEvents(orgId, runId)).length, 4);
+  await client.request("POST", `${documentPath}/workflow/state`, { current_step: "sign" });
+  assert.equal((await listRunEvents(orgId, runId)).length, 5);
+  // Every step done: the run is done (the same mirror, called as the state save calls it once a signature is accepted).
+  const { syncDocumentRun } = await import("../documents/flow-runs.js");
+  const { readDocumentInstance } = await import("../documents/service.js");
+  const stored = await readDocumentInstance(orgId, documentId);
+  assert.equal(await syncDocumentRun(orgId, stored, WORKFLOW.definition, { current_step: "sign", completed_steps: ["order", "terms", "sign"] }, "user_test"), runId);
+  const finished = (await readRun(orgId, runId))!;
+  assert.deepEqual([finished.status, finished.path], ["done", ["order", "terms", "sign"]]);
+  assert.ok(finished.finished_at);
   assert.equal((await listRuns(orgId, { projectId })).length, 1, "one run per document");
   // A fill keeps its write path: the params change on the document, and the run holds no answers.
   await client.request("PATCH", documentPath, { params: { po_number: "PO-42" } });
@@ -150,4 +172,9 @@ test("no customer-portal token route can start a run: only the workflow state sa
   assert.ok(saver.includes("syncDocumentRun("), "the state save keeps the run");
   const callers = [...api.matchAll(/app\.(get|post|put|patch|delete)\("([^"]+)"[\s\S]*?\n {2}\}\);/g)].filter((match) => match[0].includes("updateDocumentWorkflowState("));
   assert.deepEqual(callers.map((match) => match[2]), ["/organizations/:orgId/documents/:documentId/workflow/state"]);
+  // The customer's workflow payload carries the navigation state only, never the run's id, and the switch for the stepper.
+  const publicView = service.slice(service.indexOf("export async function publicDocumentWorkflowDefinition"), service.indexOf("export async function publicDocumentPaymentIntake") > 0 ? service.indexOf("export async function publicDocumentPaymentIntake") : undefined);
+  assert.match(publicView, /const \{ run_id: _runId, \.\.\.publicState \} = normalizedWorkflowState\(document\)/);
+  assert.match(publicView, /state: publicState,/);
+  assert.match(publicView, /flows_documents: await isAppFlagEnabled\(found\.orgId, "platform", "flows_documents"\)/);
 });

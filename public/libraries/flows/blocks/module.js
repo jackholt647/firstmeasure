@@ -46,12 +46,14 @@
    * The server keeps the same ids (v1/flows/blocks/module.ts FLOW_MODULE_IDS); tests/setup-modules-contract checks both.
    */
   const FLOW_MODULES = {
-    'operations-path': { path: './operations-setup.js?v=20261125-gp247', fill: false },
+    // Flows phase 4: the Operations pages draw their buttons in the sheet's footer (the workflow's Previous, Next and
+    // deliverables, the ready page's last row); none hides the footer.
+    'operations-path': { path: './operations-setup.js?v=20261128-lift', fill: false, pages: false },
     // Before a first proposal: the proposal setup the Docs tab plays too (proposal-setup.js, GP-221).
-    'operations-proposal-setup': { path: './operations-setup.js?v=20261125-gp247', pages: false },
-    'operations-document': { path: './operations-setup.js?v=20261125-gp247', fill: true },
+    'operations-proposal-setup': { path: './operations-setup.js?v=20261128-lift', pages: false },
+    'operations-document': { path: './operations-setup.js?v=20261128-lift', fill: true, pages: false },
     // The ready step is as tall as its cards (GP-247): filling the sheet left a gap above its button.
-    'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
+    'operations-ready': { path: './operations-setup.js?v=20261128-lift', fill: false, pages: false },
     'comms-setup': { path: './comms-setup.js?v=20261128-back' },
     // Flows phase 2, "Host footer": the same pages, every row of buttons (and registration's, the domain workflow's) in
     // the sheet's footer; its pages are choices, so they stay one step.

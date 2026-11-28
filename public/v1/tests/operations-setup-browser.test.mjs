@@ -663,7 +663,11 @@ test('phone: one title in the top bar, the step numbers along the bottom, the pr
     assert.deepEqual(box.visibleTitles,['What are we working on?'],'one title: the workflow step\'s, in the top bar; no second title row or field label');
     assert.ok(box.headTitle.left>=box.badge.right&&box.headTitle.right<=box.close.left,`the title sits between the agent and the X (${JSON.stringify([box.badge,box.headTitle,box.close])})`);
     assert.ok(box.folded&&!box.stage&&box.preview.height<70,`the preview starts folded to its bar (${JSON.stringify(box.preview)})`);
-    assert.ok(box.rail.top>=box.preview.bottom-1&&Math.abs(box.rail.bottom-box.sheet.bottom)<=2,`the step numbers are one row along the bottom (${JSON.stringify({rail:box.rail,preview:box.preview,sheet:box.sheet})})`);
+    // Flows phase 4 ("Host footer"): the workflow's Previous and Next are the sheet's footer, at its bottom edge, with the
+    // step numbers in one row right above it.
+    const foot=await page.evaluate(()=>{const r=document.querySelector('.gxs-foot').getBoundingClientRect();return {top:r.top,bottom:r.bottom,buttons:[...document.querySelectorAll('.gxs-foot [data-gxs-own] button')].filter(b=>b.offsetParent).map(b=>b.textContent.trim())};});
+    assert.ok(box.rail.top>=box.preview.bottom-1&&Math.abs(box.rail.bottom-foot.top)<=2&&Math.abs(foot.bottom-box.sheet.bottom)<=2,`the step numbers are one row along the bottom, above the footer (${JSON.stringify({rail:box.rail,preview:box.preview,foot,sheet:box.sheet})})`);
+    assert.deepEqual(foot.buttons,['Previous','Next'],'the workflow buttons are the sheet footer');
     assert.ok(box.rail.height<70,'one row of step numbers');
     const middle=(box.cards[0]+box.cards.at(-1))/2,itemsMiddle=(box.items.top+box.items.bottom)/2;
     assert.equal(box.cards.length,3);
@@ -735,16 +739,17 @@ test('the two path tiles are tall, and Back (the button and the phone\'s) return
       // Previous on the workflow's first step goes back to the choice.
       await page.click('[data-path=scope]');
       await page.waitForSelector('.gxs-step:not(.gxs-above) [data-fmdw-piece-type=roof_replacement]');
-      assert.equal(await page.locator('.gxs-step:not(.gxs-above) [data-fmdw-back]').isVisible(),true,`${width}px: the first workflow step has Previous`);
+      // Flows phase 4 ("Host footer"): the workflow's Previous and Next are the sheet's footer.
+      assert.equal(await page.locator('.gxs-foot [data-gxs-own] [data-fmdw-back]').isVisible(),true,`${width}px: the first workflow step has Previous`);
       assert.equal(await depth(),2,'one entry for the choice behind the workflow, one that leaves');
-      await page.click('.gxs-step:not(.gxs-above) [data-fmdw-back]');
+      await page.click('.gxs-foot [data-gxs-own] [data-fmdw-back]');
       await onPath();
       assert.equal(await depth(),1);
       // The phone's back walks the workflow's own step first, then goes back to the choice.
       await page.click('[data-path=scope]');
       await page.waitForSelector('.gxs-step:not(.gxs-above) [data-fmdw-piece-type=roof_replacement]');
       await page.locator('.gxs-step:not(.gxs-above) [data-fmdw-piece-type=roof_replacement]').click();
-      await page.locator('.gxs-step:not(.gxs-above) [data-fmdw-continue]').click();
+      await page.locator('.gxs-foot [data-gxs-own] [data-fmdw-continue]').click();
       await page.waitForFunction(()=>document.querySelector('.gxs-step:not(.gxs-above) .fmdw-field-label')?.textContent.trim()==='Notes');
       await page.waitForFunction(()=>depths.at(-1)===3);
       await page.evaluate(()=>pressBack(1));

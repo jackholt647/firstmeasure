@@ -36,6 +36,8 @@ export type BlockKind = {
   effects: BlockEffects;
   /** A capability the organization must have to publish a flow with this kind. */
   capability?: string;
+  /** Only in a document flow (one that `produces` a document): the editor offers it nowhere else (phase 4). */
+  documentOnly?: boolean;
   /** Rolling a run back past this block: `keep` lists its effect as kept (default); `never` refuses (signatures, payments). */
   rollback?: "keep" | "never";
   /** Cross-checks beyond the schema, each with a path relative to the block. */
@@ -65,6 +67,7 @@ export function listBlockKinds(filter: { audience?: Audience } = {}) {
 export function describeBlockKinds(filter: { audience?: Audience } = {}) {
   return listBlockKinds(filter).map((definition) => ({ kind: definition.kind, family: definition.family, title: definition.title, description: definition.description,
     audiences: [...definition.audiences], effects: definition.effects, needs: definition.needs, collects: definition.collects, ...(definition.capability ? { capability: definition.capability } : {}),
+    ...(definition.documentOnly ? { document_only: true } : {}),
     fields: kindFields(definition) }));
 }
 

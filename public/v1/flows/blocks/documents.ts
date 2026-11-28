@@ -80,7 +80,7 @@ export const DOCUMENT_ASK_INPUT: Record<string, string> = { text: "text", curren
 for (const entry of KINDS) {
   registerBlockKind({
     kind: entry.kind, family: "documents", title: entry.title, description: entry.description, schema: documentBlock(entry.kind, entry.collects),
-    collects: entry.collects, value: () => (entry.collects ? {} : null), audiences: STAFF_AND_CUSTOMER, needs: entry.needs || {}, effects: entry.effects || "none",
+    collects: entry.collects, value: () => (entry.collects ? {} : null), audiences: STAFF_AND_CUSTOMER, needs: entry.needs || {}, effects: entry.effects || "none", documentOnly: true,
     ...(entry.rollback ? { rollback: entry.rollback } : {}),
     validate: (block) => fillsIssues(block)
   });

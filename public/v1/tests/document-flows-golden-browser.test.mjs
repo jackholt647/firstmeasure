@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 // Flows phase 4, the golden comparison (build plan, "Golden comparisons before switching"; decision 18): the same stored
@@ -21,7 +21,9 @@ const SAMPLE = [
   { name: 'wfl_same_day_service_field@r1.json', audience: 'field' },
   { name: 'wfl_instant_roofing_options@r1.json', audience: 'customer', params: { customer_choice_count: 2 } },
   { name: 'wfl_roofing_completion_signoff@r1.json', audience: 'customer' },
-  { name: 'wfl_change_order@r2.json', audience: 'internal', preview: 'collapsible' }
+  { name: 'wfl_change_order@r2.json', audience: 'internal', preview: 'collapsible' },
+  // An existing document opens on the same step with the same steps done.
+  { name: 'wfl_kitchen_selections@r1.json', audience: 'field', state: { current_step: 'st_review', completed_steps: ['st_prepare', 'st_choose'] }, opens: true }
 ];
 const VIEWPORTS = [{ width: 1280, height: 800 }, { width: 375, height: 812 }];
 
@@ -39,13 +41,13 @@ async function page(browser, viewport){
   return { page, errors };
 }
 /** Mounts the stepper: `off` with the stored definition, `on` through the shim (the switch on). */
-async function mount(page, { definition, audience, params = {}, preview, mode }){
-  await page.evaluate(({ definition, audience, params, preview, mode }) => {
+async function mount(page, { definition, audience, params = {}, preview, mode, state = {} }){
+  await page.evaluate(({ definition, audience, params, preview, mode, state }) => {
     window.writes = [];
     const previewOptions = preview ? { resolve: async () => ({}), ...(preview === 'pinned' ? { pinned: true } : preview === 'collapsible' ? { pinned: true, collapsible: true } : {}) } : null;
-    window.handle = FMDocWorkflow.mount(document.getElementById('host'), { workflow: definition, audience, flows: mode === 'on', state: { params, outputs: {} }, scope: {},
+    window.handle = FMDocWorkflow.mount(document.getElementById('host'), { workflow: definition, audience, flows: mode === 'on', state: { params, outputs: {}, ...state }, scope: {},
       onWrite: (path, value) => window.writes.push([path, value]), ...(previewOptions ? { preview: previewOptions } : {}) });
-  }, { definition, audience, params, preview, mode });
+  }, { definition, audience, params, preview, mode, state });
   await page.waitForSelector('[data-fmdw-root]');
 }
 const railIds = (page) => page.evaluate(() => [...document.querySelectorAll('[data-fmdw-step]')].map((button) => [button.dataset.fmdwStep, button.textContent.replace(/\s+/g, ' ').trim()]));
@@ -65,12 +67,24 @@ for (const viewport of VIEWPORTS) test(`flag off and on draw the same document w
       assert.equal(await on.page.evaluate(() => handle.flow()?.metadata?.decoded_from?.key), 'document_workflow', `${where}: on plays the decoded flow`);
       const steps = await railIds(off.page);
       assert.deepEqual(await railIds(on.page), steps, `${where}: the step list`);
+      // Where it opens and what is done: the same step, the same steps marked done.
+      const opened = (side) => side.page.evaluate(() => ({ position: handle.position(), current: document.querySelector('[data-fmdw-step].current')?.dataset.fmdwStep || '', done: [...document.querySelectorAll('[data-fmdw-step].done')].map((button) => button.dataset.fmdwStep) }));
+      const openedOff = await opened(off);
+      assert.deepEqual(await opened(on), openedOff, `${where}: opens on the same step with the same steps done`);
+      if (sample.opens) assert.deepEqual([openedOff.current, openedOff.done], ['st_review', ['st_prepare', 'st_choose']]);
+      if (sample.opens) { await Promise.all([off.page.waitForTimeout(450), on.page.waitForTimeout(450)]); const [a, b] = [await off.page.screenshot(), await on.page.screenshot()]; assert.ok(a.equals(b), `${where}: the same pixels where it opens`); }
       const ids = steps.length ? steps.map(([id]) => id) : [null];
       for (const id of ids) {
         if (id) for (const side of [off, on]) await side.page.evaluate((id) => handle.goTo(id), id);
         for (const side of [off, on]) await side.page.waitForTimeout(450);
         assert.equal(await stepText(on.page), await stepText(off.page), `${where} ${id}: the step's text`);
         const [a, b] = [await off.page.screenshot(), await on.page.screenshot()];
+        // SHOTS_DIR: keep both sides of every comparison (the before/after evidence for review).
+        if (process.env.SHOTS_DIR) {
+          const base = `${process.env.SHOTS_DIR}/${viewport.width}/${sample.name.replace(/\.json$/, '')}-${sample.audience}${sample.opens ? '-reopened' : ''}-${String(id || 'only').replace(/[^A-Za-z0-9_-]/g, '_')}`;
+          await mkdir(`${process.env.SHOTS_DIR}/${viewport.width}`, { recursive: true });
+          await writeFile(`${base}-off.png`, a); await writeFile(`${base}-on.png`, b);
+        }
         assert.ok(a.equals(b), `${where} ${id}: the same pixels`);
         shots += 1;
       }

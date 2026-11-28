@@ -94,6 +94,8 @@ function setPath(target,path,value){
 function pathWidget(el,ctx){
   el.innerHTML=`<div class="ops-setup ops-path"><p>${esc(copy('gx_ops_path_lead','Your scope of work sets up your materials and work order.'))}</p><div class="gxs-choices" style="--gxs-n:2"><button class="ops-choice gxs-choice" data-path="proposal"><i class="fas fa-file-signature gxs-choice-icon" aria-hidden="true"></i><span class="gxs-choice-text"><strong>${esc(copy('gx_ops_create_proposal','Create a proposal'))}</strong><small>${esc(copy('gx_ops_proposal_short','Scope, payment terms and a proposal to sign.'))}</small></span></button><button class="ops-choice gxs-choice" data-path="scope"><i class="fas fa-list-check gxs-choice-icon" aria-hidden="true"></i><span class="gxs-choice-text"><strong>${esc(copy('gx_ops_quick_scope','Just build my scope of work'))}</strong><small>${esc(copy('gx_ops_quick_short','Just the work. Add a proposal later.'))}</small></span></button></div></div>`;
   const click=event=>{const path=event.target.closest('[data-path]')?.dataset.path;if(!path)return;ctx.change({operation_path:path,...(ctx.selections.operation_path&&ctx.selections.operation_path!==path?{operations_document_id:'',operations_scope_ready:false}:{})},path==='proposal'?copy('gx_ops_create_proposal','Create a proposal'):copy('gx_ops_quick_scope','Just build my scope of work'));ctx.advance();};
+  // Flows phase 4: the tiles are the page's only buttons; the sheet's footer is the step's own and hides while empty.
+  ctx.footer?.();
   el.addEventListener('click',click);return {destroy(){el.removeEventListener('click',click);}};
 }
 // Before a first proposal, the proposal setup (GP-221): the questions the Docs tab asks before one (which kinds, how
@@ -216,9 +218,11 @@ function documentWidget(el,ctx){
     const definition=prepared.workflow?.definition||prepared.workflow;
     const fields=prepared.measurement_fields_by_piece||{};
     host.innerHTML='';
+    // Flows phase 4 ("Host footer"): the workflow's Previous, Next and its deliverables (Send, Present) are the sheet's footer.
+    const footer=ctx.footer?.()||null;
     // On a phone the setup's top bar carries the workflow step's title, the step numbers sit at the bottom and the
     // proposal preview stays folded to its bar until the review step (or until the person opens it).
-    handle=runtime.mount(host,{workflow:definition,audience:'internal',showWorkflowTitle:false,phoneSteps:'bottom',onStepTitle:({title})=>{if(alive)ctx.setTitle?.(title);},contract:definition.contract,state:{...values,...object(documentRecord.workflow_state),...object(prepared.workflow?.state)},scope:{project:{id:env.projectId}},labels:{finish:copy('gx_ops_finish_scope','Finish scope of work')},
+    handle=runtime.mount(host,{workflow:definition,audience:'internal',showWorkflowTitle:false,phoneSteps:'bottom',...(footer?{footer}:{}),onStepTitle:({title})=>{if(alive)ctx.setTitle?.(title);},contract:definition.contract,state:{...values,...object(documentRecord.workflow_state),...object(prepared.workflow?.state)},scope:{project:{id:env.projectId}},labels:{finish:copy('gx_ops_finish_scope','Finish scope of work')},
       onWrite(name,value){setPath(values,name,value);changed++;clearTimeout(timer);timer=setTimeout(()=>flush().catch(fail),500);},
       onStepState(next){stepState={current_step:next.current_step,completed_steps:next.completed_steps};changed++;clearTimeout(timer);timer=setTimeout(()=>flush().catch(fail),500);ctx.syncBack?.();},
       // Previous on the first step goes back to the choice before it (FM-604).
@@ -270,11 +274,27 @@ function readyWidget(el,ctx){
     if(!alive)return;
     if(!state.scope_ready){
       el.innerHTML=`<div class="ops-setup"><p>${esc(copy('gx_ops_scope_missing','Let’s build the scope of work for this project first. Your other project’s scope stays with that project.'))}</p><button class="ops-btn primary" data-restart>${esc(copy('gx_ops_build_scope','Build this project’s scope'))}</button></div>`;
-      el.querySelector('[data-restart]').addEventListener('click',()=>{ctx.change({operations_document_id:'',operations_project_id:env.projectId,operations_scope_ready:false});ctx.restart();});return;
+      liftRow(el.querySelector('[data-restart]'));
+      scope().querySelector('[data-restart]').addEventListener('click',()=>{ctx.change({operations_document_id:'',operations_project_id:env.projectId,operations_scope_ready:false});ctx.restart();});return;
     }
     el.innerHTML=`<div class="ops-setup ops-ready"><div class="ops-ready-lead"><strong>${esc(copy('gx_ops_rest_title','Set up the rest of your ops system'))}</strong><p>${esc(copy('gx_ops_rest_body','Each takes a few minutes. You can come back to any of them later.'))}</p></div><div class="ops-cards">${cards.map(card=>{const value=state.setup?.[card.id];const complete=value===true||value?.complete===true||value?.completed===true;return `<button class="ops-card" data-setup="${card.id}"><div class="ops-card-head"><strong>${esc(card.label)}</strong>${complete?'<span class="ops-check" aria-label="'+esc(copy('gx_ops_done','Set up'))+'">✓</span>':'<span class="ops-minutes">'+card.minutes+' '+esc(copy('gx_ops_minutes','min'))+'</span>'}</div><span>${esc(card.body)}</span></button>`;}).join('')}</div><p class="ops-error" role="alert"></p><div class="ops-actions ops-skip"><span>${esc(copy('gx_ops_skip_body','Or skip it and go straight to your materials list.'))}</span><button class="ops-btn primary" data-generate>${esc(copy('gx_ops_skip','Go to my materials list'))}</button></div></div>`;
-    el.querySelector('[data-generate]').addEventListener('click',async()=>{if(busy)return;busy=true;el.querySelector('[data-generate]').disabled=true;try{await ctx.complete({generate:true});}catch(error){showError(error);busy=false;if(alive)el.querySelector('[data-generate]').disabled=false;}});
+    liftRow(el.querySelector('.ops-skip'));
+    const generate=scope().querySelector('[data-generate]');
+    generate.addEventListener('click',async()=>{if(busy)return;busy=true;generate.disabled=true;try{await ctx.complete({generate:true});}catch(error){showError(error);busy=false;if(alive)generate.disabled=false;}});
     el.querySelectorAll('[data-setup]').forEach(button=>button.addEventListener('click',()=>openSetup(button.dataset.setup)));
+  }
+  // Flows phase 4 ("Host footer"): the page's last row is the sheet's footer (its words beside its button); a page
+  // without one leaves the footer empty, so it hides.
+  let own=null;
+  const scope=()=>own||el;
+  function liftRow(node){
+    own=ctx.footer?.()||null;
+    if(!own)return;
+    own.innerHTML='';
+    if(!node)return;
+    const row=node.matches?.('button')?null:node;
+    if(row){[...row.children].forEach(child=>{if(child.tagName==='SPAN')child.classList.add('ops-foot-note');own.appendChild(child);});row.remove();}
+    else own.appendChild(node);
   }
   function showError(error){if(alive){const node=el.querySelector('.ops-error');if(node)node.textContent=error?.message||copy('gx_ops_setup_error','Could not open setup. Please try again.');}}
   async function openSetup(id){

@@ -53,7 +53,8 @@
     outcome: 'fa-flag-checkered', buttons: 'fa-hand-pointer', group: 'fa-layer-group', widget: 'fa-puzzle-piece', check: 'fa-clipboard-check', module: 'fa-cube' };
   const icon = (kind) => ICONS[kind] || 'fa-square-plus';
   const FAMILIES = { core: ['kit_family_core', 'Words and questions'], records: ['kit_family_records', 'Records'], actions: ['kit_family_actions', 'Actions'],
-    widget: ['kit_family_widget', 'Widgets'], check: ['kit_family_check', 'Checks'], module: ['kit_family_module', 'Modules'] };
+    widget: ['kit_family_widget', 'Widgets'], check: ['kit_family_check', 'Checks'], module: ['kit_family_module', 'Modules'],
+    documents: ['kit_family_documents', 'Document'] };
   const familyTitle = (family) => FAMILIES[family] ? L(FAMILIES[family][0].slice(4), FAMILIES[family][1]) : clean(family).replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   /** Who plays a step: its own audiences, else the flow's. */
   const audiencesOf = (flow, step) => array(step?.audience).length ? step.audience : [flow?.audience || 'staff'];
@@ -64,6 +65,8 @@
     const groups = new Map();
     for (const info of array(kinds)) {
       if (!allowed(info, flow, step) || (options.skip && options.skip.has(info.kind))) continue;
+      // Document kinds (phase 4) belong to a flow that produces a document; nothing else offers them.
+      if (info.document_only && !flow?.produces) continue;
       if (!groups.has(info.family)) groups.set(info.family, { family: info.family, title: familyTitle(info.family), kinds: [] });
       groups.get(info.family).kinds.push(info);
     }
