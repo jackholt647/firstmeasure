@@ -89,6 +89,7 @@
           options: object(step.options),
           required: step.required !== false,
           ...(step.skip_label ? { skip_label: copyOf(step.skip_label) } : {}),
+          ...(step.each && typeof step.each === 'object' ? { each: object(step.each) } : {}),
           ...(setup.id ? { setup_step: { id: clean(setup.id), ...(Number.isInteger(setup.version) ? { version: setup.version } : {}), injected_for: clean(setup.injected_for),
             ...(setup.skip_answer && typeof setup.skip_answer === 'object' ? { skip_answer: object(setup.skip_answer) } : {}), ...(setup.answered ? { answered: true } : {}) } } : {})
         };
@@ -98,7 +99,9 @@
         return {
           id: stepId, title: words(step.title).slice(0, 200) || stepId,
           ...(words(step.subtitle) ? { subtitle: words(step.subtitle).slice(0, 400) } : {}),
-          audience: ['staff'], blocks,
+          audience: ['staff'],
+          ...(step.when !== undefined && step.when !== null ? { when: step.when } : {}),
+          blocks,
           ...(say.length ? { agent: { say } } : {}),
           next: decodeNext(step.next, clean(steps[index + 1]?.id) || null, ids)
         };
@@ -157,6 +160,8 @@
     const flowStep = (at) => flow.steps.find((entry) => entry.id === steps[at]?.id) || null;
     /** The step after `at` as far as is known here: a decided branch, a fixed next, the first branch, else the next in order. */
     function after(at){
+      // A copy of a repeated step goes on to its next copy; the last goes where the step goes.
+      if (steps[at]?.__repeat && steps[at + 1]?.id === steps[at].id) return at + 1;
       const step = steps[at], n = flowStep(at)?.next;
       if (step && decided[step.id] !== undefined) return decided[step.id];
       const target = typeof n === 'string' ? n : n && typeof n === 'object' ? (array(n.branches)[0]?.to || n.otherwise) : '';
@@ -179,6 +184,40 @@
     }
     /** Whether the server decides where this step goes (its branches); a fixed target needs no answer from it. */
     const branches = (at) => { const n = flowStep(at)?.next; return !!n && typeof n === 'object' && array(n.branches).length > 0; };
+    /**
+     * A step with a condition (`when`, the one condition contract over `{ selections }`) is decided on the server, as a
+     * branch is (guided-experiences/service.ts `nextStep`): moving to one waits for the server's answer.
+     */
+    const conditional = (at) => { const when = flowStep(at)?.when; return when !== undefined && when !== null; };
+    /**
+     * Repeated steps (`each` on the step's module block, `{ read: 'provider.export', args?, path?, row_key }`): entered
+     * from outside, the step is played once per row of a published read, as the person; each copy hands its code
+     * `ctx.item` (`{ key, row, at, count }`) and its events say which (`properties.item`). No rows: the step is passed.
+     */
+    const eachOf = (at) => flowStep(at)?.blocks?.find((block) => block.kind === 'module' && block.each)?.each || null;
+    const itemOf = (at) => { const copy = steps[at]?.__repeat; return copy ? { key: copy.key, row: copy.row, at: copy.at, count: copy.count } : null; };
+    const itemProps = (at, more = {}) => { const item = itemOf(at); return item || Object.keys(more).length ? { properties: { ...more, ...(item ? { item: item.key } : {}) } } : {}; };
+    async function eachRows(each){
+      const [provider, exportName] = clean(each.read).split('.');
+      const value = await readData(provider, exportName, each.args && typeof each.args === 'object' ? { args: each.args } : {});
+      const list = clean(each.path) ? clean(each.path).split('.').reduce((node, key) => node && typeof node === 'object' ? node[key] : undefined, value) : value;
+      return array(list).slice(0, 30);
+    }
+    /** Replaces a repeated step (or its copies) with one copy per row; returns where the copies start. */
+    async function expandAt(at){
+      const id = steps[at].id, each = eachOf(at);
+      let start = at, end = at;
+      while (start > 0 && steps[start - 1].id === id) start -= 1;
+      while (end + 1 < steps.length && steps[end + 1].id === id) end += 1;
+      const original = steps[at].__repeat?.original || steps[at];
+      let rows;
+      // Rows that cannot be read: one copy with none, so the step's own code says why.
+      try { rows = await eachRows(each); } catch (error) { console.warn('A repeated setup step could not read its rows.', error); rows = [null]; }
+      const key = clean(each.row_key) || 'id';
+      const copies = rows.map((row, n) => ({ ...original, __repeat: { original, at: n, count: rows.length, key: clean(row && typeof row === 'object' ? row[key] : '') || String(n), row } }));
+      steps.splice(start, end - start + 1, ...copies);
+      return start;
+    }
     // Setup steps saved in this run: going back to one and on again does not ask the steps before it again.
     const answered = new Set();
     // A tab that started the setup may have it welcome the person first (GP-54); not on a replay or a nested start.
@@ -391,7 +430,9 @@
     function savePlace(){
       clearTimeout(placeTimer); placeTimer = 0;
       if (closed || !keeper || !frame.pane?.isConnected || ctx.options?.preview) return;
-      const value = sendable(placeNow()), key = placeKey(value);
+      // A copy of a repeated step says which one, so a reload reopens on it.
+      const copy = itemOf(index), kept = sendable(placeNow());
+      const value = kept && copy ? { ...kept, item: copy.key } : kept, key = placeKey(value);
       if (placeGuard) { if (key !== placeGuard) return; placeGuard = ''; }
       if (key === savedKey) return;
       savedKey = key;
@@ -417,7 +458,7 @@
       if (placeGuard) setTimeout(() => { if (frame.pane === el && placeGuard) { placeGuard = ''; placeSoon(); } }, 8000);
       const place = { restored: carried ?? null, keep(getter){ if (frame.pane === el && typeof getter === 'function') keeper = getter; } };
       // The setup-step module contract (docs/architecture/setup-steps.md): what every step's code is given.
-      const widgetCtx = { step, options: object(step.options), selections, answer: global ? answers[step.id] : null, place, L, H, esc, money, where:here, orgId, read: readData, actions: pane.actions, priceSheet: assistant ? supplierPriceSheet : null, paySheet: assistant || canAgent ? laborPaySheet : null,
+      const widgetCtx = { step, item: itemOf(to), options: object(step.options), selections, answer: global ? answers[step.id] : null, place, L, H, esc, money, where:here, orgId, read: readData, actions: pane.actions, priceSheet: assistant ? supplierPriceSheet : null, paySheet: assistant || canAgent ? laborPaySheet : null,
         legacyWidget: (id) => widgets.get(id),
         advance:()=>next(false), complete:completeDirectly, nested:!!ctx.options?.nested,
         // A step that hides the sheet's footer (handlesNavigation) has its own Back: to the step before this one; and
@@ -464,7 +505,7 @@
       setTimeout(() => { if (frame.pane === el && generation === pane.generation) el.querySelector('button,input')?.focus?.({ preventScroll: true }); }, reduced() ? 0 : 450);
       // A new step starts with no place of its own; a step reopened after a reload keeps the one it was handed back.
       const placed = sendable(carried ?? null); savedKey = placeKey(placed);
-      track('step_view', { step_id: step.id, selections, place: placed });
+      track('step_view', { step_id: step.id, selections, place: placed, ...itemProps(to) });
     }
     /** Redraws the step on screen in place after a live edit, handing the module back its place (ctx.place.restored). */
     function redraw(){
@@ -481,11 +522,17 @@
     async function reloadDefinition(){
       const fresh = await G()?.reloadExperience?.(experience.id).catch?.(() => null);
       if (closed || !fresh || !Array.isArray(fresh.steps) || !fresh.steps.length) return redraw();
-      const on = steps[index]?.id;
+      const on = steps[index]?.id, copy = itemOf(index)?.key;
       for (const key of ['title', 'intro', 'completion']) if (fresh[key] !== undefined) experience[key] = fresh[key];
       steps.splice(0, steps.length, ...fresh.steps);
       flow = decode({ ...experience, steps });
-      const at = indexOf(on);
+      let at = indexOf(on);
+      // On a copy of a repeated step: laid out again, and the same copy kept.
+      if (at >= 0 && copy !== undefined && eachOf(at)) {
+        const start = await expandAt(at);
+        const same = steps.findIndex((entry, n) => n >= start && entry.id === on && entry.__repeat?.key === copy);
+        at = same >= 0 ? same : start;
+      }
       index = at >= 0 ? at : Math.min(index, steps.length - 1);
       redraw();
     }
@@ -558,20 +605,23 @@
         }
         busy = false; saving = false;
       }
-      const sent = track(skip ? 'step_skip' : 'step_done', { step_id: step.id, selections });
+      const sent = track(skip ? 'step_skip' : 'step_done', { step_id: step.id, selections, ...itemProps(index) });
       let to = after(index);
-      if (branches(index)) {
+      const waits = branches(index) || (to < steps.length && steps[to].id !== step.id && conditional(to));
+      if (waits) {
         busy = true; footer();
         const answer = await sent, target = clean(answer?.next_step);
         busy = false;
         const found = indexOf(target);
-        if (found > index) { to = entryOf(found); decided[step.id] = to; }
+        // A branch is decided once; a condition is asked again whenever the step is left.
+        const keep = branches(index);
+        if (found > index) { to = entryOf(found); if (keep) decided[step.id] = to; }
         // The server says no step comes after this one (a branch to `$finish`, GP-275): the setup finishes here.
-        else if (answer && typeof answer === 'object' && 'next_step' in answer && answer.next_step === null) { to = steps.length; decided[step.id] = to; }
+        else if (answer && typeof answer === 'object' && 'next_step' in answer && answer.next_step === null) { to = steps.length; if (keep) decided[step.id] = to; }
       }
       // A step that says it does not apply (a page with nothing to ask now) is passed in the direction of travel: never
       // drawn, never recorded.
-      if (to < steps.length) { busy = true; to = await applicableFrom(to, 1); busy = false; }
+      if (to < steps.length) { busy = true; to = await applicableFrom(to, 1, step.id); busy = false; }
       if (closed) return;
       if (to >= steps.length) return finish(choice);
       visited.push(index); go(to, 1, choice);
@@ -584,13 +634,20 @@
       const block = flowStep(at)?.blocks?.find((entry) => entry.kind === 'module');
       if (!block || typeof moduleRenderer?.applies !== 'function') return true;
       const step = steps[at];
-      try { return (await moduleRenderer.applies(block, { step, options: object(step?.options), selections, read: readData, orgId, where: here, L, legacyWidget: (id) => widgets.get(id) }, direction)) !== false; }
+      try { return (await moduleRenderer.applies(block, { step, item: itemOf(at), options: object(step?.options), selections, read: readData, orgId, where: here, L, legacyWidget: (id) => widgets.get(id) }, direction)) !== false; }
       catch (error) { console.warn('A setup step could not say whether it applies; it is shown.', error); return true; }
     }
     /** The first step from `to` on that applies, going forward: past the last is the finish. */
-    async function applicableFrom(to, direction){
+    async function applicableFrom(to, direction, fromId = ''){
       let at = to;
-      while (at < steps.length && !(await appliesAt(at, direction))) at = after(at);
+      const expanded = new Set();
+      while (at < steps.length) {
+        // A repeated step entered from outside its copies is laid out again (its rows may have changed).
+        const id = steps[at].id;
+        if (eachOf(at) && id !== fromId && !expanded.has(id)) { expanded.add(id); at = await expandAt(at); continue; }
+        if (await appliesAt(at, direction)) break;
+        at = after(at);
+      }
       return at;
     }
     async function finish(choice){
@@ -806,9 +863,15 @@
     if (signal?.aborted) { abort(); return; }
     signal?.addEventListener?.('abort', abort, { once: true });
     // The first step that applies (a page with nothing to ask is passed); Back still reaches the ones before it.
-    const opening = await applicableFrom(index, 1);
+    let opening = await applicableFrom(index, 1);
     if (closed) return;
     if (opening >= steps.length) { await close('plain'); resolve({ status: 'satisfied' }); return; }
+    // Reopened on a copy of a repeated step (GP-203): the copy the place names.
+    if (resumePlace && steps[opening]?.__repeat && clean(savedPlace.item)) {
+      const copy = steps.findIndex((entry) => entry.id === steps[opening].id && entry.__repeat?.key === clean(savedPlace.item));
+      if (copy >= 0) opening = copy;
+      delete resumePlace.item;
+    }
     if (opening !== index) { index = opening; resumePlace = resumePlace && clean(savedPlace.step) === clean(steps[index]?.id) ? resumePlace : null; }
     if (welcome) showWelcome();
     else go(index, 1, '');

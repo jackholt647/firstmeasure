@@ -331,3 +331,134 @@ test('the workforce setup for "just me" opens on the work: who and how many are 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// The appointment setup (appointments-setup.js) lifted: the per-kind page is one step repeated per chosen kind (`each`
+// over appointment-setup.status kinds), the business phone offer is passed unless a text is wanted (its "Skip for now"
+// is the footer's Skip), and the finish books an appointment from the footer. Events name each copy's kind.
+const appointmentLibrary = JSON.parse(await readFile(new URL('./fixtures/appointment-setup-library.json', import.meta.url), 'utf8'));
+const appointmentEntry = appointmentLibrary.guided_experience.find((experience) => experience.id === 'appointments.setup');
+const appointmentResolved = { ...appointmentEntry, triggers: [], replayable: true, variant: { id: 'default', bucket: 0.1, unit: 'organization:o' },
+  steps: appointmentEntry.steps.map((step) => ({ ...step, next: null })), completion: { action: null, screen: 'none', say: [], then: [] }, progress: null };
+const APPOINTMENT_STUBS = `window.PlatformAPI={publication:{
+      read:async(org,source)=>{window.calls.push({read:source.provider+'.'+source.export});
+        const t=(key,text)=>({key,text});
+        const status={kinds:[{id:'sales',category:'sales',reminder:false,on_my_way:false,attendees:['me'],offered:['me','sales_team']},{id:'delivery',category:'production',reminder:false,on_my_way:false,attendees:[],offered:['crews']}],no_sales:false,workforce:'crews'};
+        const catalog={kinds:[{id:'sales',label:t('gx_k_sales','Sales appointment'),offer:['me','sales_team']},{id:'delivery',label:t('gx_k_delivery','Material delivery'),offer:['crews']}],
+          attendees:[{id:'me',label:t('gx_a_me','Me')},{id:'sales_team',label:t('gx_a_sales','A salesperson')},{id:'crews',label:t('gx_a_crews','Crews')}],categories:[{id:'sales',label:t('gx_c_sales','Sales')},{id:'production',label:t('gx_c_prod','Production')}]};
+        return {status:'ready',value:source.export==='catalog'?catalog:status};},
+      invoke:async(org,action,target,input)=>{window.calls.push({action,input:structuredClone(input)});return {value:{}};}},
+      _unused:{`;
+const APPOINTMENT_PAGE = PAGE.replace("FirstMateGuides.play('sales.team.setup'", "FirstMateGuides.play('appointments.setup'").replace('window.PlatformAPI={publication:{', APPOINTMENT_STUBS);
+
+async function appointmentPage(browser, viewport){
+  const page = await browser.newPage({ viewport }), errors = [], events = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('https://fm.test/**', async (route) => {
+    const url = new URL(route.request().url());
+    const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+    if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+    if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: APPOINTMENT_PAGE });
+    if (url.pathname.endsWith('/experiences')) return json({ experiences: [appointmentResolved], reveals: [], faqs: null });
+    if (url.pathname.endsWith('/events')) { events.push(JSON.parse(route.request().postData() || '{}')); return json({ recorded: true }); }
+    if (url.pathname.endsWith('/complete')) { events.push({ type: 'complete', body: JSON.parse(route.request().postData() || '{}') }); return json({ result: {}, progress: { status: 'completed' } }); }
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.goto('https://fm.test/portal/');
+  const onKind = async (id) => { await page.waitForSelector(`.gxs-step:not(.gxs-above):not(.gxs-below) [data-gxa-kind=${id}]`); await page.waitForFunction(() => document.querySelectorAll('.gxs-step').length === 1); };
+  const on = async (title) => { await page.waitForFunction((title) => { const s = document.querySelectorAll('.gxs-step'); return s.length === 1 && s[0].querySelector('.gxs-titlebar h2')?.textContent.includes(title); }, title); await page.waitForTimeout(150); };
+  return { page, errors, events, onKind, on };
+}
+
+test('the appointment setup: one step per kind, the phone offer only when a text is wanted, the finish from the footer', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors, events, onKind, on } = await appointmentPage(browser, { width: 1280, height: 800 });
+    await onKind('sales');
+    assert.equal(await page.locator('.gxs-step .gxa-actions').count(), 0, 'no button row of its own');
+    assert.deepEqual(await footer(page), { hidden: false, back: false, skip: false, next: 'Continue', disabled: false });
+    assert.equal((await page.textContent('.gxs-step .gxs-titlebar h2')).trim(), 'Sales appointment');
+    await page.click('[data-gxs=next]');
+    await onKind('delivery');
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Continue', disabled: false });
+    // A text for deliveries: the business phone is offered next.
+    await page.click('[data-gxa-toggle=reminder]');
+    await page.click('[data-gxs=next]');
+    await on('business phone');
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: true, next: 'Set up phone', disabled: false });
+    assert.equal((await page.textContent('.gxs-foot [data-gxs=skip]')).trim(), 'Skip for now');
+    await page.click('[data-gxs=skip]');
+    await on('appointment types are ready');
+    assert.deepEqual(await footer(page), { hidden: false, back: true, skip: false, next: 'Book an appointment', disabled: false });
+    // Back walks the copies: the offer, then deliveries with the reminder still on; turned off, the offer is passed.
+    await page.click('[data-gxs=back]');
+    await on('business phone');
+    await page.click('[data-gxs=back]');
+    await onKind('delivery');
+    assert.equal(await page.getAttribute('[data-gxa-toggle=reminder]', 'aria-checked'), 'true');
+    await page.click('[data-gxa-toggle=reminder]');
+    await page.click('[data-gxs=next]');
+    await on('appointment types are ready');
+    await page.click('[data-gxs=next]');
+    await page.waitForFunction(() => window.outcome);
+    assert.equal((await page.evaluate(() => window.outcome)).status, 'completed');
+    const done = events.find((event) => event.type === 'complete');
+    assert.deepEqual(done.body.selections.appointment_types.map((type) => [type.id, type.reminder]), [['sales', false], ['delivery', false]]);
+    // Each copy's events say which kind it was; the step is the definition's own.
+    const views = events.filter((event) => event.type === 'step_view' && event.step_id === 'types').map((event) => event.properties?.item);
+    assert.deepEqual(views, ['sales', 'delivery', 'delivery']);
+    assert.deepEqual((await page.evaluate(() => window.calls)).filter((call) => call.read === 'appointment-setup.status').length >= 1, true, 'the copies come from the published status');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('the appointment setup on a phone: the per-kind step is a bottom sheet with the footer at its edge', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors, onKind } = await appointmentPage(browser, { width: 375, height: 812 });
+    await onKind('sales');
+    await page.waitForTimeout(1000);
+    const layout = await page.evaluate(() => ({ bottom: Math.round(document.querySelector('.gxs-sheet').getBoundingClientRect().bottom), foot: Math.round(document.querySelector('.gxs-foot').getBoundingClientRect().bottom) }));
+    assert.deepEqual(layout, { bottom: 812, foot: 812 });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// A step condition (`when`, the one condition contract) is decided on the server with branches: moving on waits for the
+// server's next step, and a step whose condition does not hold is never shown.
+test('a step whose condition does not hold is passed: the run asks the server where to go', async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }), errors = [], events = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const t = (key, text) => ({ key, text });
+    const definition = { id: 'test.when', version: 1, kind: 'modal', scope: 'organization', title: t('gx_tw', 'When'), tab: '', replayable: true, triggers: [], variant: { id: 'default', bucket: 0.1, unit: 'organization:o' },
+      steps: [{ id: 'a', widget: 'test-pick', title: t('gx_a', 'A'), options: {}, say: [], selects: ['picked'], required: true, next: null },
+        { id: 'b', widget: 'test-pick', title: t('gx_b', 'B'), options: {}, say: [], selects: [], required: true, next: null, when: { field: 'selections.picked', operator: 'equals', value: 'yes' } },
+        { id: 'c', widget: 'test-pick', title: t('gx_c', 'C'), options: {}, say: [], selects: [], required: true, next: null }],
+      completion: { action: null, screen: 'none', say: [], then: [] }, progress: null };
+    const html = PAGE.replace("setTimeout(()=>{FirstMateGuides.play('sales.team.setup'", "FirstMateGuidedSetup.registerWidget('test-pick',{render(el,ctx){el.innerHTML='<p class=\"seen\">'+ctx.step.id+'</p>';ctx.change({picked:'no'});return {valid:()=>true};}});setTimeout(()=>{FirstMateGuides.play('test.when'");
+    await page.route('https://fm.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+      if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: html });
+      if (url.pathname.endsWith('/experiences')) return json({ experiences: [definition], reveals: [], faqs: null });
+      if (url.pathname.endsWith('/events')) {
+        const body = JSON.parse(route.request().postData() || '{}'); events.push(body);
+        // As the server (service.ts nextStep): b only when picked is yes.
+        return json({ recorded: true, ...(body.type === 'step_done' && body.step_id === 'a' ? { next_step: body.selections?.picked === 'yes' ? 'b' : 'c' } : {}) });
+      }
+      if (url.pathname.endsWith('/complete')) return json({ result: {}, progress: { status: 'completed' } });
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('https://fm.test/portal/');
+    await page.waitForSelector('.gxs-step .seen');
+    assert.equal(await page.textContent('.gxs-step .seen'), 'a');
+    await page.click('[data-gxs=next]');
+    await page.waitForFunction(() => document.querySelectorAll('.gxs-step').length === 1 && document.querySelector('.gxs-step .seen')?.textContent === 'c');
+    assert.deepEqual(events.filter((event) => event.type === 'step_view').map((event) => event.step_id), ['a', 'c'], 'b is never viewed');
+    await page.click('[data-gxs=back]');
+    await page.waitForFunction(() => document.querySelectorAll('.gxs-step').length === 1 && document.querySelector('.gxs-step .seen')?.textContent === 'a');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

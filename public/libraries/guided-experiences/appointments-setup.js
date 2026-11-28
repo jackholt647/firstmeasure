@@ -110,13 +110,34 @@ function installStyle(){
   const style = document.createElement('style'); style.id = 'gxa-css'; style.textContent = css; document.head.append(style);
 }
 
-export function mount(el, ctx){
+/** The page each lifted widget id draws (flows phase 2). */
+const LIFTED = { 'appointments-kind': 'kind', 'appointments-texting': 'texting', 'appointments-done': 'done' };
+/** What was answered so far, by the run (its selections object): carried from one lifted step to the next. */
+const drafts = new WeakMap();
+const runOf = (ctx) => ctx?.selections && typeof ctx.selections === 'object' ? ctx.selections : null;
+export function mountWidget(id, el, ctx){ return mount(el, ctx, LIFTED[id] || ''); }
+/**
+ * Whether a lifted page applies now (flows phase 2): the business phone offer only when a text was asked for and texting
+ * is offered and not ready yet, as the one-step setup decided. Nothing known yet: it applies.
+ */
+export function applies(id, ctx){
+  if (LIFTED[id] !== 'texting') return true;
+  const draft = runOf(ctx) ? drafts.get(runOf(ctx)) : null;
+  return draft ? draft.offerTexting === true : true;
+}
+
+export function mount(el, ctx, lifted = ''){
   installStyle();
   const { esc } = ctx;
+  const run = lifted ? runOf(ctx) : null;
+  // Lifted: the business phone's registration is drawn in this step with its own pages (the footer steps aside).
+  let textingActive = false, textingDone = false;
   const L = (key, fallback, values) => { let text = ctx.L(key, fallback); for (const [name, value] of Object.entries(values || {})) text = text.split(`{${name}}`).join(String(value)); return text; };
   const orgId = String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ctx.orgId || '');
   // Where this setup is, for a live redraw and for an issue filed from it (guided-setup.js ctx.place).
   ctx.place?.keep?.(() => ({ page: pages()[page], kinds }));
+  // The kind a lifted copy of the per-kind step is about (ctx.item, the step repeated per kind).
+  const itemKey = clean(ctx.item?.key);
   let alive = true, busy = false, page = 0, kinds = [], every = [], labels = {}, categories = {}, comms = null, textingOffered = false, noSales = false, registration = null, workforce = '';
   // Crews and subcontractors are named by the terminology system ("crew" is not a platform word).
   const word = (path, fallback) => clean(window.PlatformTerminology?.get?.(path, fallback) || window.Portal?.terminology?.get?.(path, fallback)) || fallback;
@@ -133,11 +154,14 @@ export function mount(el, ctx){
   const wantsTexts = () => kinds.some((kind) => kind.reminder || kind.on_my_way);
   // The pages: one per kind, then texting (only when a text was asked for and texting is not ready), then the finish.
   const pages = () => [...kinds.map((_, at) => `kind:${at}`), ...(wantsTexts() && textingOffered && !textingReady(comms) ? ['texting'] : []), 'done'];
-  function report(){ ctx.change({ appointment_types: kinds.map(({ id, reminder, on_my_way, attendees, timing }) => ({ id, reminder, on_my_way, attendees, ...(timing ? { timing: answerTiming(timing) } : {}) })) }, kinds.map((kind) => kind.label).join(', ')); }
+  function report(){
+    if (run) drafts.set(run, { kinds, every, labels, categories, comms, textingOffered, noSales, workforce, offerTexting: wantsTexts() && textingOffered && !textingReady(comms) });
+    ctx.change({ appointment_types: kinds.map(({ id, reminder, on_my_way, attendees, timing }) => ({ id, reminder, on_my_way, attendees, ...(timing ? { timing: answerTiming(timing) } : {}) })) }, kinds.map((kind) => kind.label).join(', ')); }
   function go(to){ page = Math.max(0, Math.min(to, pages().length - 1)); draw(); ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); }
   // Back on the first page leaves this step for the one before it (the kinds of appointments), as the sheet's Back would.
   const canLeaveBack = () => ctx.canBack?.() === true;
-  function back(){ if (registration) return registration.back(); if (busy) return true; if (page > 0) { go(page - 1); return true; } return false; }
+  function back(){ if (registration) return registration.back(); if (busy) return true; if (lifted) return false; if (page > 0) { go(page - 1); return true; } return false; }
+  let loadFailed = '';
   const texts = (kind) => kind.reminder && kind.on_my_way ? L('gx_appt_done_texts_both', 'Reminder and on-my-way texts') : kind.reminder ? L('gx_appt_done_texts_reminder', 'Reminder text') : kind.on_my_way ? L('gx_appt_done_texts_way', 'On-my-way text') : L('gx_appt_done_texts_none', 'No texts');
   const category = (id) => noSales ? '' : `<span class="gxa-cat" data-category="${esc(id)}">${esc(categories[id] || id)}</span>`;
   const who = (id) => id === 'crews' ? crewsWord : id === 'subcontractors' ? subsWord : labels[id] || id;
@@ -175,11 +199,11 @@ export function mount(el, ctx){
         <small class="gxa-who-hint">${esc(L('gx_appt_who_hint_none', 'Pick everyone who can go; any one of them goes. Leave them all off when nobody goes.'))}</small>
       </div>
       ${errorLine}
-      <div class="gxa-actions">
+      ${lifted ? '' : `<div class="gxa-actions">
         ${at > 0 || canLeaveBack() ? `<button type="button" class="gxa-btn" data-gxa-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>` : ''}
         <span class="gxa-spacer"></span>
         <button type="button" class="gxa-btn primary" data-gxa-next>${esc(L('gx_ui_continue', 'Continue'))}</button>
-      </div>
+      </div>`}
     </div>`;
     // A press changes its own state in place; nothing it landed on is drawn again.
     el.querySelectorAll('[data-gxa-toggle]').forEach((button) => button.addEventListener('click', () => {
@@ -208,7 +232,7 @@ export function mount(el, ctx){
       report();
     });
     el.querySelector('[data-gxa-back]')?.addEventListener('click', () => { if (!back()) ctx.back?.(); });
-    el.querySelector('[data-gxa-next]').addEventListener('click', () => go(page + 1));
+    el.querySelector('[data-gxa-next]')?.addEventListener('click', () => go(page + 1));
   }
 
   /** How the kind is booked (GP-177): by the hour or by the day; by the hour, at an exact time or within a window. */
@@ -255,19 +279,21 @@ export function mount(el, ctx){
         <div class="gxa-texts">${kinds.filter((kind) => kind.reminder || kind.on_my_way).map((kind) => `<div class="gxa-text"><strong>${esc(kind.label)}</strong><small>${esc(texts(kind))}</small></div>`).join('')}</div>
       </div>
       ${errorLine}
-      <div class="gxa-actions">
+      ${lifted ? '' : `<div class="gxa-actions">
         <button type="button" class="gxa-btn" data-gxa-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>
         <span class="gxa-spacer"></span>
         <button type="button" class="gxa-btn" data-gxa-skip>${esc(L('gx_appt_texting_skip', 'Skip for now'))}</button>
         <button type="button" class="gxa-btn primary" data-gxa-texting>${esc(L('gx_appt_phone_start', 'Set up phone'))}</button>
-      </div>
+      </div>`}
     </div>`;
-    el.querySelector('[data-gxa-back]').addEventListener('click', () => go(page - 1));
-    el.querySelector('[data-gxa-skip]').addEventListener('click', () => go(pages().indexOf('done')));
-    el.querySelector('[data-gxa-texting]').addEventListener('click', (event) => startTexting(event.currentTarget));
+    el.querySelector('[data-gxa-back]')?.addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxa-skip]')?.addEventListener('click', () => go(pages().indexOf('done')));
+    el.querySelector('[data-gxa-texting]')?.addEventListener('click', (event) => startTexting(event.currentTarget));
   }
   async function startTexting(button){
-    if (busy) return; busy = true; button.disabled = true;
+    if (busy) return; busy = true; if (button) button.disabled = true;
+    // Lifted: its pages are this step's for now; the footer steps aside until it ends.
+    if (lifted) { textingActive = true; ctx.navChanged?.(); }
     try {
       const { left } = await setUpTexting({ orgId, status: comms || {}, host: el, setTitle: title, alive: () => alive, L, esc,
         onStep: () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); },
@@ -277,9 +303,16 @@ export function mount(el, ctx){
           if (!handle && alive) { title(L('gx_comms_registering_title', 'Register your business')); el.innerHTML = `<div class="gxa"><div class="gxa-busy" role="status"><span class="gxs-spin" aria-hidden="true"></span><span>${esc(L('gx_comms_registering', 'Registering your business with the carriers…'))}</span></div>${errorLine}</div>`; }
         } });
       // Back out of its explanation is back on the offer; anything else goes on to the finish.
+      if (lifted) {
+        textingActive = false; busy = false;
+        if (!alive) return;
+        if (left === 'back') { draw(); ctx.syncBack?.(); ctx.navChanged?.(); }
+        else { textingDone = true; ctx.advance?.(); }
+        return;
+      }
       if (alive) { if (left === 'back') { draw(); ctx.syncBack?.(); } else go(pages().indexOf('done')); }
-    } catch (error) { registration = null; if (alive) { draw(); fail(error); } }
-    finally { busy = false; if (button.isConnected) button.disabled = false; }
+    } catch (error) { registration = null; textingActive = false; if (alive) { draw(); fail(error); ctx.navChanged?.(); } }
+    finally { busy = false; if (button?.isConnected) button.disabled = false; }
   }
 
   function drawDone(){
@@ -296,15 +329,17 @@ export function mount(el, ctx){
       <div class="gxa-rows">${kinds.map((kind) => `<div class="gxa-row" data-gxa-type="${esc(kind.id)}">${icon('fa-calendar-check')}<div><strong>${esc(kind.label)} ${category(kind.category)}</strong><small>${[goes(kind), timingText(kind.timing), texts(kind)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`).join('')}</div>
       ${textingNote}
       ${errorLine}
-      <div class="gxa-actions">
+      ${lifted ? '' : `<div class="gxa-actions">
         <button type="button" class="gxa-btn" data-gxa-back><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(L('gx_ui_back', 'Back'))}</button>
         <span class="gxa-spacer"></span>
         ${offerTeams ? `<button type="button" class="gxa-btn" data-gxa-teams><i class="fas fa-users" aria-hidden="true"></i>${esc(teamsLabel)}</button>` : ''}
         <button type="button" class="gxa-btn primary" data-gxa-finish>${esc(L('gx_appt_done', 'Book an appointment'))}</button>
-      </div>
+      </div>`}
     </div>`;
-    el.querySelector('[data-gxa-back]').addEventListener('click', () => go(page - 1));
-    el.querySelector('[data-gxa-finish]').addEventListener('click', (event) => finish(event.currentTarget));
+    // Lifted: the footer's primary books an appointment (the setup's finish); setting up the teams first is its Skip.
+    doneTeams = offerTeams ? teamsLabel : '';
+    el.querySelector('[data-gxa-back]')?.addEventListener('click', () => go(page - 1));
+    el.querySelector('[data-gxa-finish]')?.addEventListener('click', (event) => finish(event.currentTarget));
     fitColumns();
     el.querySelector('[data-gxa-teams]')?.addEventListener('click', (event) => finish(event.currentTarget, true));
   }
@@ -334,29 +369,33 @@ export function mount(el, ctx){
   // to scheduling as usual, whether or not that one was finished, without this page showing again; Back out of it
   // returns to this page instead.
   // The pressed button spins while the setup finishes (and while the workforce setup hands the sheet back, GP-173).
+  /** Finishes the setup (after the workforce setup, with `teams`); true when it finished. Lifted, the footer spins. */
   async function finish(button, teams = false){
-    if (busy) return; busy = true;
+    if (busy) return false; busy = true;
     const row = [...el.querySelectorAll('.gxa-actions button')].filter((each) => !each.disabled);
-    row.forEach((each) => { each.disabled = true; }); button.disabled = true;
+    row.forEach((each) => { each.disabled = true; }); if (button) button.disabled = true;
     const spin = document.createElement('span'); spin.className = 'gxs-spin'; spin.setAttribute('aria-hidden', 'true');
-    const icon = button.querySelector('i'); if (icon) icon.hidden = true; button.prepend(spin); button.setAttribute('aria-busy', 'true');
+    const icon = button?.querySelector('i'); if (icon) icon.hidden = true; if (button) { button.prepend(spin); button.setAttribute('aria-busy', 'true'); }
     report();
+    let finished = false;
     try {
       // Back from its first page (GP-173) is back here, on this page, and nothing finishes.
       // Finished or closed, it goes straight on: this page is not shown again (onward).
       const played = teams ? await ctx.runGuide?.('operations.workforce.setup', { replay: true, onward: true }) : null;
-      if (played?.status === 'back') return;
-      if (alive) await ctx.complete?.();
+      if (played?.status === 'back') return false;
+      if (alive) { await ctx.complete?.(); finished = true; }
     } catch (error) { fail(error); } finally {
       // Not gone on after all (it failed, or did not finish): this page shows again. Nothing once the sheet closed.
       ctx.reveal?.();
-      busy = false; spin.remove(); if (icon) icon.hidden = false; button.removeAttribute('aria-busy');
-      row.forEach((each) => { if (each.isConnected) each.disabled = false; }); if (button.isConnected) button.disabled = false;
+      busy = false; spin.remove(); if (icon) icon.hidden = false; button?.removeAttribute('aria-busy');
+      row.forEach((each) => { if (each.isConnected) each.disabled = false; }); if (button?.isConnected) button.disabled = false;
     }
+    return finished;
   }
 
   // The setup's intro (why it asks) leads the first page only.
   const intro = el.closest('.gxs-step')?.querySelector('.gxs-intro');
+  let doneTeams = '';
   function draw(){
     if (!alive) return;
     if (intro) intro.hidden = page > 0;
@@ -364,6 +403,13 @@ export function mount(el, ctx){
     if (name.startsWith('kind:')) drawKind(Number(name.slice(5)));
     else if (name === 'texting') drawTexting();
     else drawDone();
+    // Lifted: the footer reads this page's labels now that it is drawn.
+    if (lifted) ctx.navChanged?.();
+  }
+  /** Lifted: the page this step draws (a copy of the per-kind step draws its kind). */
+  function liftedPage(){
+    if (lifted === 'kind') { const at = kinds.findIndex((kind) => kind.id === itemKey); return `kind:${at >= 0 ? at : Math.max(0, Math.min(Number(ctx.item?.at) || 0, kinds.length - 1))}`; }
+    return lifted;
   }
 
   // How a kind is booked now, from the status (GP-177); none from a server that does not say, and then it is not asked.
@@ -373,6 +419,15 @@ export function mount(el, ctx){
     const duration = minutes(timing.duration_minutes, 60);
     return { mode: timing.mode, exact: timing.exact === true, duration_minutes: duration, window_minutes: Math.max(minutes(timing.window_minutes, duration), duration), duration_days: Math.min(31, minutes(timing.duration_days, 1)) };
   }
+  // Lifted, a step after the first carries on from what the steps before it answered: drawn at once, nothing read again.
+  const carried = run ? drafts.get(run) : null;
+  if (carried) {
+    ({ kinds, every, labels, categories, comms, textingOffered, noSales, workforce } = carried);
+    const was = object(ctx.place?.restored);
+    if (was.page === liftedPage() && array(was.kinds).length === kinds.length && was.kinds.every((kind, at) => kind?.id === kinds[at].id)) kinds = was.kinds.map((kind) => ({ ...kind }));
+    page = Math.max(0, pages().indexOf(liftedPage()));
+    report(); draw();
+  } else {
   el.innerHTML = '<div class="gxa"><div class="gxa-busy"><span class="gxs-spin" aria-hidden="true"></span></div></div>';
   // Where texting stands is read once; where the Communications app is off the setup simply does not offer it.
   const commsRead = commsAction(orgId, 'comms.setup.status').then((value) => { comms = value; textingOffered = true; }).catch(() => { textingOffered = false; });
@@ -394,13 +449,28 @@ export function mount(el, ctx){
       const offered = array(kind.offered).length ? array(kind.offered) : offerOf.get(kind.id) || [];
       return { id: kind.id, label: kind.custom ? clean(kind.label) : names.get(kind.id) || clean(kind.label), category: kind.category, reminder: !!kind.reminder, on_my_way: !!kind.on_my_way, offered: offered.filter((id) => every.includes(id)), attendees: picked, more: false, timing: timingOf(kind.timing) };
     });
-    if (!kinds.length) { el.innerHTML = `<div class="gxa"><p class="gxa-error" role="alert">${esc(L('gx_appt_no_kinds', 'Choose the kinds of appointments you schedule first. Close the setup and try again.'))}</p></div>`; return; }
+    if (!kinds.length) { el.innerHTML = `<div class="gxa"><p class="gxa-error" role="alert">${esc(L('gx_appt_no_kinds', 'Choose the kinds of appointments you schedule first. Close the setup and try again.'))}</p></div>`; loadFailed = L('gx_appt_no_kinds', 'Choose the kinds of appointments you schedule first. Close the setup and try again.'); ctx.change?.({}); return; }
     // Redrawn after a live edit (guided-setup.js ctx.place): the answers so far and the page it was on.
     const was = object(ctx.place?.restored);
     if (array(was.kinds).length === kinds.length && was.kinds.every((kind, at) => kind?.id === kinds[at].id)) kinds = was.kinds.map((kind) => ({ ...kind }));
-    if (pages().includes(was.page)) page = pages().indexOf(was.page);
+    if (lifted) page = Math.max(0, pages().indexOf(liftedPage()));
+    else if (pages().includes(was.page)) page = pages().indexOf(was.page);
     report(); draw();
-  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxa">${errorLine}</div>`; fail(error); } });
-  return { valid: () => true, escape: () => busy && !registration, back, backDepth: () => page + (registration ? registration.depth() : 0), destroy(){ alive = false; fitting?.disconnect(); registration?.close?.(); } };
+  // Lifted, a page whose data did not load cannot go on: the footer's primary is off and says why.
+  }).catch((error) => { if (alive) { el.innerHTML = `<div class="gxa">${errorLine}</div>`; fail(error); loadFailed = clean(error?.message) || L('gx_appt_error', 'That didn’t work. Try again.'); ctx.change?.({}); } });
+  }
+  return {
+    valid: () => !(lifted && loadFailed), hint: () => lifted ? loadFailed : '',
+    escape: () => busy && !registration, back,
+    backDepth: () => lifted ? (registration ? registration.depth() : 0) : page + (registration ? registration.depth() : 0),
+    // Lifted: the business phone's own pages are its navigation while they show.
+    get handlesNavigation(){ return lifted ? textingActive : undefined; },
+    // Lifted: the footer's primary and Skip are this page's.
+    nav: () => !lifted ? null : pages()[page] === 'texting' ? { next: { key: 'gx_appt_phone_start', text: 'Set up phone' }, skip: { key: 'gx_appt_texting_skip', text: 'Skip for now' } }
+      : pages()[page] === 'done' ? { next: { key: 'gx_appt_done', text: 'Book an appointment' }, ...(doneTeams ? { skip: { text: doneTeams } } : {}) } : null,
+    // The offer's "Set up phone" plays the business phone here; once it is over the step goes on.
+    commit: () => { if (!lifted || pages()[page] !== 'texting' || textingDone) return true; startTexting(null); return false; },
+    skip: () => !lifted ? true : pages()[page] === 'done' ? finish(null, true) : true,
+    destroy(){ alive = false; fitting?.disconnect(); registration?.close?.(); } };
 }
 export default mount;

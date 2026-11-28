@@ -8,6 +8,7 @@
  *   id); its `options` are the block's, its `selects` the selections it fills.
  * - An injected setup step's block collects its answer under the setup step's id, and a second block, `action via:
  *   action` with `input_from` that answer, is its own save (`writes.action`), run as the person when it is left.
+ * - `each` (a step played once per row of a published read) → the module block's `each`; `when` → the step's `when`.
  * - `say` → the step's `agent.say`; `next`, `branches` and `$finish` are unchanged, with "the next step in order"
  *   written out (a target the variant left out goes on in order, as `nextStep` does on the server).
  * - The completion (its action, screen and lines) stays the experience's: guided experiences finish it
@@ -64,6 +65,7 @@ export function decodeGuidedSteps(resolved: unknown): Json {
         options: object(step.options),
         required: step.required !== false,
         ...(step.skip_label ? { skip_label: copyOf(step.skip_label) } : {}),
+        ...(step.each && typeof step.each === "object" ? { each: object(step.each) } : {}),
         ...(setup.id ? { setup_step: { id: text(setup.id), ...(Number.isInteger(setup.version) ? { version: setup.version } : {}), injected_for: text(setup.injected_for),
           ...(setup.skip_answer && typeof setup.skip_answer === "object" ? { skip_answer: object(setup.skip_answer) } : {}), ...(setup.answered ? { answered: true } : {}) } } : {})
       };
@@ -73,7 +75,9 @@ export function decodeGuidedSteps(resolved: unknown): Json {
       return {
         id: stepId, title: words(step.title).slice(0, 200) || stepId,
         ...(words(step.subtitle) ? { subtitle: words(step.subtitle).slice(0, 400) } : {}),
-        audience: ["staff"], blocks,
+        audience: ["staff"],
+        ...(step.when !== undefined && step.when !== null ? { when: step.when } : {}),
+        blocks,
         ...(say.length ? { agent: { say } } : {}),
         next: decodeNext(step.next, text(steps[index + 1]?.id) || null, ids)
       };

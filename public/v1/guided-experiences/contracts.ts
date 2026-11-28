@@ -116,6 +116,14 @@ const setupStep = z.object({
   /** An upload offered inside one of the step's agent lines (`line` names its copy key); the file goes to the real assistant. */
   upload: z.object({ line: z.string().regex(/^gx_[a-z0-9_]{2,90}$/), button: copySchema, message: copySchema, accept: z.string().max(200).default("") }).strict().optional(),
   eligibility: stepEligibility,
+  /**
+   * Flows phase 2. `when`: the step plays only while its conditions hold over `{ selections }` (the one condition
+   * contract, decided on the server with branches, `nextStep`). `each`: the step plays once per row of a published read
+   * as the person (`provider.export`, `path` into its value, `row_key` naming each row; the flow block envelope's `each`).
+   */
+  when: conditions.optional(),
+  each: z.object({ read: z.string().trim().regex(/^[a-z0-9-]+\.[a-z0-9_-]+$/i, "Name a published read as provider.export."), args: z.record(z.unknown()).default({}),
+    path: z.string().trim().max(200).optional(), row_key: z.string().trim().min(1).max(80).default("id") }).strict().optional(),
   next: next.optional()
 }).strict();
 

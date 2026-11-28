@@ -113,6 +113,16 @@ function nextOf(step: ExperienceStep) { return step.next ?? null; }
  * `$finish` (the setup finishes there).
  */
 export function nextStep(definition: ExperienceDefinition, variant: ExperienceDefinition["variants"][number], stepId: string, selections: Record<string, unknown>): string | null {
+  // A step whose condition (`when`) does not hold is passed, as if its `next` were taken (flows phase 2).
+  let to = nextStepOnce(definition, variant, stepId, selections);
+  for (let guard = 0; to && guard < definition.steps.length; guard += 1) {
+    const step = definition.steps.find((entry) => entry.id === to) as { when?: unknown } | undefined;
+    if (step?.when === undefined || step.when === null || evaluateConditions(step.when, { selections })) break;
+    to = nextStepOnce(definition, variant, to, selections);
+  }
+  return to;
+}
+function nextStepOnce(definition: ExperienceDefinition, variant: ExperienceDefinition["variants"][number], stepId: string, selections: Record<string, unknown>): string | null {
   const order = variant.steps?.length ? variant.steps : definition.steps.map((step) => step.id);
   const step = definition.steps.find((entry) => entry.id === stepId);
   const sequential = order[order.indexOf(stepId) + 1] || null;
