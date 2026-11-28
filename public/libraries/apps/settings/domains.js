@@ -922,7 +922,7 @@
       workflowKey:forEmail?'':'domain_onboarding',
       title:forEmail?'Email domain':(globalThis.PlatformLanguage?.text("settings","m_7e6427ce4061f4","Domains & Hosting") ?? "Domains & Hosting"),
       icon:'fa-globe',
-      ...(inline ? { container:inline.container, backOut:true } : {}),
+      ...(inline ? { container:inline.container, backOut:true, ...(inline.footer ? { footer:inline.footer } : {}) } : {}),
       initialStepId:state.step,
       state,
       steps:() => stepsFor(state.path).map((entry) => ({
@@ -975,7 +975,7 @@
     const registration = (Array.isArray(list?.domains) ? list.domains : []).find((entry) => clean(entry.domain) === clean(options.domain).toLowerCase()) || null;
     const verified = !!(registration?.verified_at || ['ready_to_connect','active'].includes(clean(registration?.status)));
     const resumePath = registration ? (clean(registration.acquisition_type) === 'existing' ? 'existing' : clean(registration.acquisition_type) === 'transfer' ? 'transfer' : 'register') : path;
-    const inline = options.container instanceof Element ? { container:options.container, setTitle:options.setTitle, onStep:options.onStep, onOpen:options.onOpen } : null;
+    const inline = options.container instanceof Element ? { container:options.container, setTitle:options.setTitle, onStep:options.onStep, onOpen:options.onOpen, footer:options.footer instanceof Element ? options.footer : null } : null;
     return new Promise((resolve) => openWizard({ orgId, config:config || {}, registrantDefaults, purpose:'email', domain:registration?.domain || '', registration, inline, onClose:resolve }, resumePath, registration ? (verified ? 'resources' : 'verify') : ''));
   }
 

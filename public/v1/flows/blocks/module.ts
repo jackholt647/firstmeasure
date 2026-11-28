@@ -15,7 +15,7 @@ import { envelope, id, label, registerBlockKind, type AnyBlock } from "./registr
 /** The FLOW_MODULES ids (libraries/flows/blocks/module.js); tests/setup-modules-contract.test.mjs keeps the two equal. */
 export const FLOW_MODULE_IDS = [
   "operations-path", "operations-proposal-setup", "operations-document", "operations-ready",
-  "comms-setup", "appointments-setup", "equipment-setup", "workforce-setup", "sales-team-setup", "team-setup",
+  "comms-setup", "comms-hub", "appointments-setup", "equipment-setup", "workforce-setup", "sales-team-setup", "team-setup",
   "sales-team-people", "sales-team-done", "team-people", "team-done",
   "equipment-locations", "equipment-kinds", "equipment-units", "equipment-done",
   "appointments-kind", "appointments-texting", "appointments-done",

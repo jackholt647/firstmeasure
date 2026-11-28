@@ -52,13 +52,16 @@
     'operations-document': { path: './operations-setup.js?v=20261125-gp247', fill: true },
     // The ready step is as tall as its cards (GP-247): filling the sheet left a gap above its button.
     'operations-ready': { path: './operations-setup.js?v=20261125-gp247', fill: false },
-    'comms-setup': { path: './comms-setup.js?v=20261125-gp253' },
-    'appointments-setup': { path: './appointments-setup.js?v=20261127-lift' },
+    'comms-setup': { path: './comms-setup.js?v=20261128-footer' },
+    // Flows phase 2, "Host footer": the same pages, every row of buttons (and registration's, the domain workflow's) in
+    // the sheet's footer; its pages are choices, so they stay one step.
+    'comms-hub': { path: './comms-setup.js?v=20261128-footer', pages: false },
+    'appointments-setup': { path: './appointments-setup.js?v=20261128-footer' },
     // Lifted into flow steps (flows phase 2): one step per chosen kind (`each`), the business phone offer (passed when no
     // text is wanted or texting is ready), the finish; Back, Continue and their second buttons in the sheet's footer.
-    'appointments-kind': { path: './appointments-setup.js?v=20261127-lift', pages: false },
-    'appointments-texting': { path: './appointments-setup.js?v=20261127-lift', pages: false },
-    'appointments-done': { path: './appointments-setup.js?v=20261127-lift', pages: false },
+    'appointments-kind': { path: './appointments-setup.js?v=20261128-footer', pages: false },
+    'appointments-texting': { path: './appointments-setup.js?v=20261128-footer', pages: false },
+    'appointments-done': { path: './appointments-setup.js?v=20261128-footer', pages: false },
     'equipment-setup': { path: './equipment-setup.js?v=20261127-lift2' },
     // Lifted into flow steps (flows phase 2): each page a step, its Back and Continue in the sheet's footer.
     'equipment-locations': { path: './equipment-setup.js?v=20261127-lift2', pages: false },

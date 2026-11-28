@@ -97,6 +97,19 @@
     .gxs.gxs-float-foot .gxs-foot>*{pointer-events:auto}
     .gxs-foot .gxs-status{margin-right:auto;color:#667085;font-size:12.5px;min-height:18px}
     .gxs-foot .gxs-status.err{color:#b42318}
+    /* A page's own footer (a step's code that draws more than Back and Continue, or a workflow drawn in the step): its
+       buttons take the places of Back, Skip and the primary, with the sheet's look (flows phase 2, "Host footer"). */
+    .gxs-foot-own{display:none}
+    .gxs-foot[data-own]>[data-gxs],.gxs-foot[data-own]>.gxs-next-wrap{display:none}
+    .gxs-foot[data-own]>.gxs-foot-own{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
+    .gxs-foot-own>button,.gxs-foot-own>a{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;box-shadow:none;transition:transform .12s,background .15s,opacity .2s}
+    .gxs-foot-own>button:hover{background:#f9fafb}.gxs-foot-own>button:active{transform:scale(.98)}
+    .gxs-foot-own>button.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
+    .gxs-foot-own>button.primary:hover{filter:brightness(1.05)}
+    .gxs-foot-own>button:is([data-fm-back],[data-back],[data-gxc-back],[data-gxt-back],[data-gxa-back],[data-sms-dev-back],#smsPrev){border-color:transparent;color:#667085;background:transparent}
+    .gxs-foot-own>button:disabled{opacity:.45;cursor:default;transform:none}
+    .gxs-foot-own>button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+    .gxs-foot-own>button>i.fa-arrow-left{display:none}
     .gxs-btn{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,background .15s,opacity .2s}
     .gxs-btn:hover{background:#f9fafb}.gxs-btn:active{transform:scale(.98)}
     .gxs-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
@@ -183,6 +196,18 @@
       .gxs-info:hover .gxs-info-tip,.gxs-info:focus-visible .gxs-info-tip,.gxs-info:focus-within .gxs-info-tip{transform:none}
       .gxs-badge span{display:none}
       .gxs-foot{padding:10px 12px}
+      /* A page's own second button beside Back and the primary (Not now, Set up crews): the two side by side, the primary
+         under them across the sheet, as the pages' own rows were (their 3-button rule). */
+      .gxs-foot[data-own-skip]{flex-wrap:wrap}
+      .gxs-foot[data-own-skip]>.gxs-status:empty{display:none}
+      .gxs-foot[data-own-skip]>.gxs-btn{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap}
+      .gxs-foot[data-own-skip]>.gxs-next-wrap{order:1;flex:1 0 100%}
+      .gxs-foot[data-own-skip]>.gxs-next-wrap>.gxs-btn{width:100%;justify-content:center}
+      .gxs-foot[data-own]{flex-wrap:wrap}
+      .gxs-foot[data-own]>.gxs-status:empty{display:none}
+      .gxs-foot-own>button{flex:1 1 0;min-width:0;padding:0 12px}
+      .gxs-foot-own>button.primary{flex-grow:2}
+      .gxs-foot-own:has(>button:nth-of-type(3))>button.primary{order:1;flex-basis:100%}
       /* One title, in the top bar between the agent and the X: the step's own (or one the step published with
          setTitle, such as a workflow's current step). The step keeps only its title actions. */
       .gxs-head{min-height:52px;padding:8px 52px 8px 10px;gap:10px}
@@ -390,6 +415,7 @@
       if ('canBack' in state) back.hidden = !state.canBack;
       if (state.backHtml !== undefined) back.innerHTML = state.backHtml;
       if ('canSkip' in state) skip.hidden = !state.canSkip;
+      if ('ownSkip' in state) foot.toggleAttribute('data-own-skip', !!state.ownSkip);
       if (state.skipHtml !== undefined) skip.innerHTML = state.skipHtml;
       if (state.nextHtml !== undefined) next.innerHTML = state.nextHtml;
       if ('disabled' in state) next.disabled = !!state.disabled;
@@ -399,6 +425,18 @@
       }
     }
     function setStatus(text, error = false){ status.textContent = text || ''; status.classList.toggle('err', !!error); }
+    /**
+     * A page's own footer (flows phase 2, "Host footer"): `ownFooter(true)` hands the step an element in the footer, in
+     * place of Back, Skip and the primary, to draw its own buttons into (a workflow drawn in the step draws its buttons
+     * there); `ownFooter(false)` gives the places back. The footer is measured again as its buttons change.
+     */
+    let own = null;
+    const ownWatch = root.MutationObserver ? new root.MutationObserver(() => { refit(); ctx.handlers?.ownChanged?.(); }) : null;
+    function ownFooter(on){
+      if (!on) { if (own) { ownWatch?.disconnect(); own.remove(); own = null; foot.removeAttribute('data-own'); refit(); } return null; }
+      if (!own) { own = document.createElement('div'); own.className = 'gxs-foot-own'; own.setAttribute('data-gxs-own', ''); foot.appendChild(own); foot.setAttribute('data-own', ''); ownWatch?.observe(own, { childList: true, subtree: true, attributes: true }); }
+      return own;
+    }
 
     // The working spinner beside the X while an agent edits this setup live; "Updated" for a moment after each change.
     const hotBadge = $('[data-gxs-hot]');
@@ -548,7 +586,7 @@
       host, sheet, stage, chat, foot, status,
       get pane(){ return currentPane; },
       get closed(){ return closed; },
-      newPane: pane, enter, screen, nav, setStatus, title, fitTo, refit, bringIntoView, resumeFrom,
+      newPane: pane, enter, screen, nav, setStatus, ownFooter, title, fitTo, refit, bringIntoView, resumeFrom,
       hotFlash, hotSignal, ask, keepGoing, asking, setKind,
       agent: () => $('.gxs-assistant'),
       openAgent(){ chat.dataset.open = 'true'; },

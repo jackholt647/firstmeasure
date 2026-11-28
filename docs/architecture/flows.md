@@ -212,8 +212,8 @@ setup-step modules); and the platform widgets closeout uses.
 | closeout check rows a–g | closeout | **`check`** | Shows one step of a published checks read (`project-closeout.checks`): status, why, what is missing. Warns, never blocks. Staff only. |
 
 New kinds are added the same way; nothing else adds capability. A setup module that draws its own
-pages (`handlesNavigation`, today `operations-path`, `operations-document`, `comms-setup`,
-`appointments-setup`, `equipment-setup`, `workforce-setup`, `sales-team-setup`, `team-setup`) is
+pages (`handlesNavigation`, today `operations-path`, `operations-document`, and the older one-step widgets
+`comms-setup`, `appointments-setup`, `equipment-setup`, `workforce-setup`, `sales-team-setup`, `team-setup`) is
 a violation of rule 2 that the migration removes: its pages become steps of the setup's flow, and
 the module keeps only the page's content (build plan, phase 2).
 
@@ -662,6 +662,27 @@ assistant. Nothing a person sees changes except the lifted pages below.
   branch decision is. No other matcher is added: a fact only a step's code knows (whether texting is ready) is its
   `applies`, above.
 
+**Host footer** (2026-11-28): a step whose own pages are choices rather than a sequence, or that draws a workflow
+inside itself, keeps its pages in the step and draws its buttons in the sheet's footer instead of a row of its own.
+- `ctx.footer()` (the player, for a step's code) hands the step an element in the footer in place of Back, Skip and
+  the primary (`frame.ownFooter(true)` in the setup styles); `ctx.footer(false)` gives the places back, and moving to
+  another step always does. The buttons keep the sheet's look (a `primary` class is the filled button, a back control
+  is the ghost one); while the element is empty the footer is hidden, and it is measured again as buttons change.
+- The inline setup wizard (`setup-wizard.js`) takes `footer` (an element): each step's buttons, its default
+  Back/Continue or its `renderFooter`'s, are drawn there with their own listeners, the status note stays under the
+  step, and the element is emptied on close. SMS registration (`sms-registration.js` `open({ footer })`) and the
+  domains workflow (`domains.js` `openForEmail({ footer })`) pass it on.
+- `texting-setup.js` takes `footer` in `setUpTexting` and `drawRegistrationIntro`: the explanation's Back and
+  "Register for texting" move there, and registration is given it.
+- On a phone a footer with Back, a page's own Skip and the primary puts Back and Skip side by side with the primary
+  across the sheet under them, as the pages' three-button rows did; an own footer of three buttons does the same.
+
+The Communications setup (`comms.setup`, `comms.call_center_setup`, `documents.send_email_setup`) is the widget
+`comms-hub`: one step, because its pages (the start, the business phone, email, the done page, the texting plan) are
+choices with returns, not a sequence; every page's row, the business phone's explanation and registration, and the
+domain workflow draw in the footer. The older widget `comms-setup` keeps its rows. The appointment setup's business
+phone step (`appointments-texting`) plays texting with the footer the same way.
+
 **Lifted pages** (the one visible change: each page's own Back/Continue row is now the sheet's footer, right aligned
 with the Back ghost button and the primary; before, the module drew a split row inside the page):
 
@@ -670,11 +691,12 @@ with the Back ghost button and the primary; before, the module drew a split row 
 | `sales.team.setup` | `salespeople` (`sales-team-people`, primary "Save salespeople"), `salespeople_done` (`sales-team-done`, primary Done) | `tests/fixtures/sales-team-setup-library.json` |
 | `team.setup` | `members` (`team-people`, primary Save), `members_done` (`team-done`) | same file |
 | `equipment.setup` | `equipment` (`equipment-locations`), `equipment_kinds`, `equipment_units` (primary "Set up my equipment", applies), `equipment_done` (no Back) | `tests/fixtures/equipment-setup-library.json` |
-| `appointments.setup` | `types` (`appointments-kind`, repeated per chosen kind: `each` over `appointment-setup.status` `kinds`), `types_texting` (`appointments-texting`: passed unless a text is wanted and texting is offered and not ready; primary "Set up phone", which plays the business phone's own pages in the step while the footer steps aside, Skip "Skip for now"), `types_done` (`appointments-done`: primary "Book an appointment"; "Set up crews" as the footer Skip when the workforce setup can play) | `tests/fixtures/appointment-setup-library.json` |
+| `appointments.setup` | `types` (`appointments-kind`, repeated per chosen kind: `each` over `appointment-setup.status` `kinds`), `types_texting` (`appointments-texting`: passed unless a text is wanted and texting is offered and not ready; primary "Set up phone", which plays the business phone's own pages in the step with their buttons in the footer, Skip "Skip for now"), `types_done` (`appointments-done`: primary "Book an appointment"; "Set up crews" as the footer Skip when the workforce setup can play) | `tests/fixtures/appointment-setup-library.json` |
+| `comms.setup`, `comms.call_center_setup`, `documents.send_email_setup` | `channels` / `phone` / `email` (`comms-hub`, one step; its pages' buttons in the footer: Host footer, above) | `tests/fixtures/comms-setup-library.json` |
 | `operations.workforce.setup` | `workforce` (`workforce-who`: passed going on once answered, reached going back), `workforce_count` (passed for "just me"), `workforce_work`, `workforce_pay` (passed without Operations), `workforce_invite` (primary "Yes, invite them", Skip "Not now"; passed when nobody can be invited), `workforce_see` (primary "Save and send invites"; passed unless Yes), `workforce_done`. The last page that applies before done saves (its primary says Save). | `tests/fixtures/workforce-setup-library.json` |
 
-The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`, `workforce-setup`, `appointments-setup`) still draw every page themselves, so the
-entries on dev play as before until the new ones are written. Not lifted yet: `comms-setup` (its carrier registration is the inline wizard, whose own navigation is a design call first),
+The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`, `workforce-setup`, `appointments-setup`, `comms-setup`) still draw every page themselves, so the
+entries on dev play as before until the new ones are written. Not lifted yet:
 `operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
 `documents.setup`'s first-proposal page (FM-614).
 
@@ -685,7 +707,8 @@ inline schema-2 `flow` yet; they are still `steps`, read through `guided_steps@1
 
 **Tests:** `tests/guided-steps-decoder.test.ts` (decoder validity, parity with the browser, purity and hash, the
 module kind's allow list, tiles and the setup styles), `tests/setup-lift-browser.test.mjs` (the lifted salespeople
-and equipment setups through the real player and style), every setup suite in the build plan.
+equipment, workforce, appointment and Communications setups through the real player and style, the host footer),
+`tests/setup-wizard-navigation-browser.test.mjs` (the wizard's host footer), every setup suite in the build plan.
 
 ## What phase 0 built (2026-11-27)
 

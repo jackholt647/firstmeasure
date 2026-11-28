@@ -21,11 +21,11 @@
 // also when the Call center asked for the phone (GP-189); it finishes once registration is submitted. Where the
 // business phone is already set up (there, in Phone Settings or another setup) and email is not, Communications opens on
 // "Your phones are already set up": set up email, or skip it and use Communications with texts and calls.
-import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowHere } from './texting-setup.js?v=20261124-gp207';
+import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowHere } from './texting-setup.js?v=20261128-footer';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const DOMAINS_SRCS = ['/libraries/domains-api/domains-api.js?v=20261118-fm590', '/libraries/apps/settings/domains.js?v=20261124-gp217b'];
+const DOMAINS_SRCS = ['/libraries/domains-api/domains-api.js?v=20261118-fm590', '/libraries/apps/settings/domains.js?v=20261128-footer'];
 
 const css = `
 .gxc{display:flex;flex-direction:column;gap:18px;min-width:0;padding:2px 0 8px;color:#101828}
@@ -117,9 +117,23 @@ function installStyle(){
 const domainsHere = () => workflowHere(DOMAINS_SRCS, (win) => !!(win.DomainsAPI && win.FirstMateDomainsSettings?.inline));
 // An email address as two pieces that each keep together: the name, and the @ with the domain.
 const addressHtml = (value, esc) => { const text = clean(value), at = text.lastIndexOf('@'); return at > 0 ? `<span class="gxc-addr"><span>${esc(text.slice(0, at))}</span><span>${esc(text.slice(at))}</span></span>` : esc(text); };
-export function mount(el, ctx){
+// Played as the widget `comms-hub` (flows phase 2, "Host footer"): its pages are choices, not a sequence, so they stay one
+// step, and every page's own row of buttons, the business phone's explanation and registration, and the email domain
+// workflow draw their buttons in the setup sheet's footer (ctx.footer). The older widget `comms-setup` keeps its rows.
+export function mountWidget(id, el, ctx){ return mount(el, ctx, id === 'comms-hub'); }
+export function mount(el, ctx, hosted = false){
   installStyle();
   const { esc } = ctx;
+  // The sheet's footer slot, while the step has one (hosted).
+  const slot = () => hosted ? ctx.footer?.() || null : null;
+  /** Hosted: the page's own row moves into the footer (its buttons keep their listeners); no row, an empty footer. */
+  function liftRow(){
+    const own = slot(); if (!own) return;
+    own.innerHTML = '';
+    const row = el.querySelector(':scope > .gxc > .gxc-actions');
+    if (row) { [...row.querySelectorAll('button')].forEach((button) => own.appendChild(button)); row.remove(); }
+    ctx.navChanged?.();
+  }
   const L = (key, fallback, values) => { let text = ctx.L(key, fallback); for (const [name, value] of Object.entries(values || {})) text = text.split(`{${name}}`).join(String(value)); return text; };
   const text = (copy, fallback = '') => { const value = object(copy); return value.key ? ctx.L(value.key, clean(value.text) || fallback) : clean(copy) || fallback; };
   const orgId = String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ctx.orgId || '');
@@ -161,7 +175,7 @@ export function mount(el, ctx){
   // page that says what that is and how it goes (the same page every phone route starts with, GP-189), and its button
   // starts it (or picks up a draft, or fixes what the carriers turned down) without showing that page again.
   function drawRegister(){
-    drawRegistrationIntro(el, { L, esc, status, setTitle: title, headline: text(options.headline), lead: text(options.subtitle || options.body),
+    drawRegistrationIntro(el, { L, esc, status, setTitle: title, footer: slot(), headline: text(options.headline), lead: text(options.subtitle || options.body),
       onStart: (button) => { void startPhone(button, { explained: true }); } });
   }
 
@@ -207,6 +221,7 @@ export function mount(el, ctx){
       if (id === 'email') return show('email');
       void startPhone(button);
     }));
+    liftRow();
   }
 
   // A channel's tooltip goes over its card, or under it where the step's scroll area has no room above, and moves
@@ -238,10 +253,12 @@ export function mount(el, ctx){
     </div>`;
     el.querySelector('[data-gxc-start="email"]').addEventListener('click', () => show('email'));
     el.querySelector('[data-gxc-skip-email]').addEventListener('click', () => finish());
+    liftRow();
   }
 
   function drawBusy(message){
     el.innerHTML = `<div class="gxc"><div class="gxc-busy" role="status"><span class="gxs-spin" aria-hidden="true"></span><span>${esc(message)}</span></div>${errorLine}</div>`;
+    liftRow();
   }
 
   // Where each channel stands, and the other one offered right here.
@@ -289,6 +306,7 @@ export function mount(el, ctx){
       slot.outerHTML = row('offer', 'fa-credit-card', L('gx_comms_plan_row', 'Texting plan'), L('gx_comms_plan_row_body', 'Pick a monthly plan now, or later in Settings › Billing.'), button('data-gxc-plans', L('gx_comms_plan_choose', 'Choose a plan')));
       el.querySelector('[data-gxc-plans]')?.addEventListener('click', () => show('billing'));
     });
+    liftRow();
   }
 
   // How email starts (FM-590): FirstMate Mail, the default, on at once; the company's own domain; or a domain bought
@@ -331,6 +349,7 @@ export function mount(el, ctx){
       void (way === 'firstmate' || (way === 'existing' && domain.address) ? startEmail(button) : startDomain(way, button));
     }));
     if (!domains) void domainsOffered().then(() => { if (alive && page === 'email' && !busy) drawEmail(); });
+    liftRow();
   }
   // The domain workflow, drawn here as more pages of this step (GP-207): Back on its first page returns to the choices.
   // When it closes, email turns on once the domain has its address (mail sends from FirstMate Mail until the domain's
@@ -341,11 +360,12 @@ export function mount(el, ctx){
       const win = await domainsHere();
       if (!alive) return;
       el.innerHTML = '<div class="gxs-module-loading" data-gxc-loading><span class="gxs-spin" aria-hidden="true"></span></div>';
+      liftRow();
       const onStep = () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); };
       // "Use my domain" picks up a domain already started; "Buy a domain" always starts a new one.
       try {
         await win.FirstMateDomainsSettings.openForEmail({ orgId, path, domain: path === 'existing' ? object(object(status.email).domain).name || '' : '',
-          container: el, setTitle: title, onStep,
+          container: el, setTitle: title, onStep, ...(slot() ? { footer: slot() } : {}),
           onOpen: (controller) => { domainFlow = controller; el.querySelector('[data-gxc-loading]')?.remove(); if (!alive) void controller.close?.({ reason: 'host', force: true }); else onStep(); } });
       } finally { domainFlow = null; ctx.syncBack?.(); }
       if (!alive) return;
@@ -423,6 +443,7 @@ export function mount(el, ctx){
     </div>`;
     el.querySelector('[data-gxc-back]').addEventListener('click', () => show('done', backTo));
     el.querySelector('[data-gxc-continue]').addEventListener('click', () => show('done', backTo));
+    liftRow();
     el.querySelectorAll('[data-gxc-plan]').forEach((button) => button.addEventListener('click', async () => {
       if (busy) return; busy = true; button.disabled = true;
       try {
@@ -460,7 +481,7 @@ export function mount(el, ctx){
     const wasRegistered = registered(), from = page;
     let next = '';
     try {
-      const result = await setUpTexting({ orgId, status, host: el, setTitle: title, alive: () => alive, explain: !explained, resume, L, esc,
+      const result = await setUpTexting({ orgId, status, host: el, setTitle: title, alive: () => alive, explain: !explained, resume, L, esc, footer: slot(),
         onStep: () => { ctx.syncBack?.(); el.closest('.gxs-step')?.scrollTo?.({ top: 0 }); },
         onStatus: (value) => { status = value; report('phone'); },
         onRegistering: (handle) => {
@@ -489,10 +510,11 @@ export function mount(el, ctx){
     else if (page === 'billing') drawBilling();
     else if (page === 'phones') drawPhones();
     else drawIntro();
-    el.querySelector('[data-gxc-finish]')?.addEventListener('click', () => finish());
+    (el.querySelector('[data-gxc-finish]') || slot()?.querySelector('[data-gxc-finish]'))?.addEventListener('click', () => finish());
   }
 
   el.innerHTML = '<div class="gxs-module-loading"><span class="gxs-spin" aria-hidden="true"></span></div>';
+  if (hosted) liftRow();
   // Where the setup was asked for a channel (an Overview button), it starts that channel at once.
   const top = (() => { try { return window.top.__fmCommsSetupStart !== undefined ? window.top : window; } catch { return window; } })();
   const asked = (only === 'email' ? only : '') || window.__fmCommsSetupStart || top.__fmCommsSetupStart;
