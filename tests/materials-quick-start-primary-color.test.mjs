@@ -15,3 +15,11 @@ test('the quick start primary button follows --primary and --on-primary', () => 
   assert.match(rule[1], /background:var\(--primary,#d93025\)/);
   assert.match(rule[1], /color:var\(--on-primary,#fff\)/);
 });
+
+// GP-309: the quick start's buttons (Add labor items / Add equipment manually) stack in one column at every width, not side by side.
+test('the quick start buttons stack in one column', () => {
+  const rule = source.match(/\.mt-quick-start-actions\{([^}]*)\}/);
+  assert.ok(rule, 'quick start actions rule');
+  assert.match(rule[1], /display:grid/);
+  assert.doesNotMatch(rule[1], /flex-wrap|grid-template-columns|grid-auto-flow:column/);
+});
