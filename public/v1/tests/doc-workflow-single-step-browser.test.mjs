@@ -114,3 +114,42 @@ test('a dense section in three columns with its hints as tooltips, and clearable
   assert.equal(await page.evaluate(()=>handle.validate()),true,'nothing to bill but the charges is an answer');
  }finally{await browser.close();}
 });
+
+// Flows phase 2, "Host footer": footer as an element (a guided setup sheet's footer) draws the bar's controls there:
+// Previous, the note and Next/finish work from it, the runtime's own bar is hidden, and destroy empties it.
+test('a host footer element: the bar\'s controls are drawn there and work',async()=>{
+ const browser=await launch();
+ try{
+  const page=await browser.newPage();
+  await page.route('https://single.test/**',async route=>{const url=new URL(route.request().url());
+   if(url.pathname.startsWith('/libraries/'))return route.fulfill({contentType:'application/javascript; charset=utf-8',body:await readFile(new URL(url.pathname.slice('/libraries/'.length),libraries))});
+   return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><div id="host" style="height:600px;display:flex"></div><div id="foot"></div>'});
+  });
+  await page.goto('https://single.test/');
+  await page.addScriptTag({url:'/libraries/doc-model/firstmate-doc-model.js'});
+  await page.addScriptTag({url:'/libraries/doc-workflow/firstmate-doc-workflow.js'});
+  await page.evaluate((workflow)=>{
+   window.completed=0;
+   window.handle=FMDocWorkflow.mount(document.getElementById('host'),{workflow,audience:'internal',state:{params:{}},scope:{},onWrite(){},onComplete:()=>{window.completed+=1;},
+    labels:{finish:'Send'},footer:document.getElementById('foot')});
+  },{...TWO_STEPS,steps:TWO_STEPS.steps.map((step,at)=>at===0?{...step,items:[{...step.items[0],required:true}]}:step)});
+  await page.waitForSelector('[data-fmdw-root]');
+  assert.equal(await page.locator('#host .fmdw-foot').isVisible(),false,'the runtime\'s own bar is hidden');
+  assert.equal(await page.locator('#foot [data-fmdw-continue]').count(),1);
+  assert.equal(await page.locator('#foot [data-fmdw-back]').isVisible(),false,'no Previous on the first step');
+  await page.click('#foot [data-fmdw-continue]');
+  assert.match(await page.textContent('#foot [data-fmdw-foot-note]'),/highlighted/,'the note is in the host footer');
+  await page.fill('#host input','x');
+  await page.click('#foot [data-fmdw-continue]');
+  await page.waitForFunction(()=>/Send/.test(document.querySelector('#foot [data-fmdw-continue]').textContent));
+  assert.equal(await page.locator('#foot [data-fmdw-back]').isVisible(),true);
+  await page.click('#foot [data-fmdw-back]');
+  await page.waitForFunction(()=>handle.position().index===0);
+  await page.click('#foot [data-fmdw-continue]');
+  await page.waitForFunction(()=>handle.position().index===1);
+  await page.click('#foot [data-fmdw-continue]');
+  await page.waitForFunction(()=>window.completed===1);
+  await page.evaluate(()=>handle.destroy());
+  assert.equal(await page.locator('#foot').innerHTML(),'','destroy empties the host footer');
+ }finally{await browser.close();}
+});

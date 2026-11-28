@@ -674,6 +674,14 @@ inside itself, keeps its pages in the step and draws its buttons in the sheet's 
   domains workflow (`domains.js` `openForEmail({ footer })`) pass it on.
 - `texting-setup.js` takes `footer` in `setUpTexting` and `drawRegistrationIntro`: the explanation's Back and
   "Register for texting" move there, and registration is given it.
+- The document workflow runtime (`FMDocWorkflow.mount`) takes `footer` as an element too: its bar's controls
+  (Previous, the note, the deliverables, Next and the finish) are drawn there with their own listeners and the bar of
+  its own is hidden; destroy empties it (`footer: false` still means the host draws its own buttons). The Docs embed
+  passes it through `embed.workflowOptions`. The document setup's first proposal (`documents.setup` step `first`,
+  FM-614) gives it the sheet's footer: the workflow's Previous (back a step of the setup on its first step), Next and
+  Send are the footer, and the step no longer hides the footer with `handlesNavigation`; Back and the phone's back
+  still walk the workflow's steps first. A workflow that could not start gives the footer back (Back, or Continue to
+  finish the setup and make the proposal in Docs).
 - On a phone a footer with Back, a page's own Skip and the primary puts Back and Skip side by side with the primary
   across the sheet under them, as the pages' three-button rows did; an own footer of three buttons does the same.
 
@@ -693,10 +701,12 @@ with the Back ghost button and the primary; before, the module drew a split row 
 | `equipment.setup` | `equipment` (`equipment-locations`), `equipment_kinds`, `equipment_units` (primary "Set up my equipment", applies), `equipment_done` (no Back) | `tests/fixtures/equipment-setup-library.json` |
 | `appointments.setup` | `types` (`appointments-kind`, repeated per chosen kind: `each` over `appointment-setup.status` `kinds`), `types_texting` (`appointments-texting`: passed unless a text is wanted and texting is offered and not ready; primary "Set up phone", which plays the business phone's own pages in the step with their buttons in the footer, Skip "Skip for now"), `types_done` (`appointments-done`: primary "Book an appointment"; "Set up crews" as the footer Skip when the workforce setup can play) | `tests/fixtures/appointment-setup-library.json` |
 | `comms.setup`, `comms.call_center_setup`, `documents.send_email_setup` | `channels` / `phone` / `email` (`comms-hub`, one step; its pages' buttons in the footer: Host footer, above) | `tests/fixtures/comms-setup-library.json` |
+| `documents.setup` | `first` only (the other steps were already steps): the first proposal's workflow draws Previous, Next and Send in the footer; the entry's `module` `?v=` changes so the new module loads | the entry file in the coordinator's notes (dev r39 plus the `?v=`) |
 | `operations.workforce.setup` | `workforce` (`workforce-who`: passed going on once answered, reached going back), `workforce_count` (passed for "just me"), `workforce_work`, `workforce_pay` (passed without Operations), `workforce_invite` (primary "Yes, invite them", Skip "Not now"; passed when nobody can be invited), `workforce_see` (primary "Save and send invites"; passed unless Yes), `workforce_done`. The last page that applies before done saves (its primary says Save). | `tests/fixtures/workforce-setup-library.json` |
 
 The old one-step widgets (`sales-team-setup`, `team-setup`, `equipment-setup`, `workforce-setup`, `appointments-setup`, `comms-setup`) still draw every page themselves, so the
-entries on dev play as before until the new ones are written. Not lifted yet:
+entries on dev play as before until the new ones are written. Not lifted yet: the document setup's price step while its uploads show (`handlesNavigation` in its `uploads`
+phase),
 `operations-path`/`operations-document` (which embeds `FMDocWorkflow` and waits for phase 4), and
 `documents.setup`'s first-proposal page (FM-614).
 

@@ -102,14 +102,20 @@
     .gxs-foot-own{display:none}
     .gxs-foot[data-own]>[data-gxs],.gxs-foot[data-own]>.gxs-next-wrap{display:none}
     .gxs-foot[data-own]>.gxs-foot-own{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
-    .gxs-foot-own>button,.gxs-foot-own>a{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;box-shadow:none;transition:transform .12s,background .15s,opacity .2s}
-    .gxs-foot-own>button:hover{background:#f9fafb}.gxs-foot-own>button:active{transform:scale(.98)}
+    .gxs-foot-own>button,.gxs-foot-own>a,.gxs-foot-own>.fmdw-foot-deliver>button{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;box-shadow:none;transition:transform .12s,background .15s,opacity .2s}
+    .gxs-foot-own>button:hover,.gxs-foot-own>.fmdw-foot-deliver>button:hover{background:#f9fafb}.gxs-foot-own>button:active{transform:scale(.98)}
     .gxs-foot-own>button.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
     .gxs-foot-own>button.primary:hover{filter:brightness(1.05)}
-    .gxs-foot-own>button:is([data-fm-back],[data-back],[data-gxc-back],[data-gxt-back],[data-gxa-back],[data-sms-dev-back],#smsPrev){border-color:transparent;color:#667085;background:transparent}
+    .gxs-foot-own>button:is([data-fmdw-back],[data-fm-back],[data-back],[data-gxc-back],[data-gxt-back],[data-gxa-back],[data-sms-dev-back],#smsPrev){border-color:transparent;color:#667085;background:transparent}
     .gxs-foot-own>button:disabled{opacity:.45;cursor:default;transform:none}
     .gxs-foot-own>button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     .gxs-foot-own>button>i.fa-arrow-left{display:none}
+    .gxs-foot-own>[hidden],.gxs-foot-own>.fmdw-foot-deliver>[hidden]{display:none!important}
+    /* A document workflow's bar (doc-workflow footer: Element): its note on the left, its deliverables beside the primary. */
+    .gxs-foot-own>.fmdw-foot-note{margin-right:auto;color:#b42318;font-size:12.5px;font-weight:650;min-width:0}
+    .gxs-foot-own>.fmdw-foot-note:empty{display:none}
+    .gxs-foot-own>.fmdw-foot-deliver{display:inline-flex;gap:10px}
+    .gxs-foot-own>.fmdw-foot-deliver:empty{display:none}
     .gxs-btn{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,background .15s,opacity .2s}
     .gxs-btn:hover{background:#f9fafb}.gxs-btn:active{transform:scale(.98)}
     .gxs-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
@@ -206,6 +212,10 @@
       .gxs-foot[data-own]{flex-wrap:wrap}
       .gxs-foot[data-own]>.gxs-status:empty{display:none}
       .gxs-foot-own>button{flex:1 1 0;min-width:0;padding:0 12px}
+      .gxs-foot-own>.fmdw-foot-note{flex:1 0 100%;order:-1}
+      .gxs-foot-own>.fmdw-foot-deliver{flex:1 0 100%;order:1}
+      .gxs-foot-own>.fmdw-foot-deliver>button{flex:1 1 0;min-width:0}
+      .gxs-foot-own:has(>.fmdw-foot-deliver:not(:empty))>button.primary{order:2;flex-basis:100%}
       .gxs-foot-own>button.primary{flex-grow:2}
       .gxs-foot-own:has(>button:nth-of-type(3))>button.primary{order:1;flex-basis:100%}
       /* One title, in the top bar between the agent and the X: the step's own (or one the step published with

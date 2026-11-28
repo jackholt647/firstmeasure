@@ -27,6 +27,9 @@
  *       shows Previous too, and it calls this
  *     footer: false?  the host has its own buttons (the Finances invoice dialog, GP-104): no Previous/Next bar; the host
  *       checks the step with handle.validate() and finishes it itself
+ *     footer: Element?  the host's footer (a guided setup sheet's; flows phase 2, "Host footer"): the bar's controls
+ *       (Previous, the note, the deliverables, Next/finish) are drawn there instead, with their own listeners; it is
+ *       emptied on destroy
  *   A workflow of one step has no step list (GP-104): the step is the whole page beside its preview.
  *     services:{ pricebook, pieceCatalog, generateScopeItems, media }, scope:{...extra}, theme,
  *     document:{ id, type }?  the document this fills; announced with `fm:doc-workflow:opened` (guided experiences)
@@ -4361,6 +4364,7 @@
     const theme = firstText(opts.theme, obj(obj(workflow.audiences)[audience]).theme);
     const showWorkflowTitle = opts.showWorkflowTitle !== false;
     const ownFooter = opts.footer === false;
+    const hostFooter = typeof Element !== 'undefined' && opts.footer instanceof Element ? opts.footer : null;
 
     const st = {
       params: obj(clone(obj(opts.state).params)),
@@ -4506,7 +4510,7 @@
       ? `<button type="button" class="fmdw-btn ghost fmdw-preview-reopen" data-fmdw-preview-reopen title="Show the live preview"><i class="fas fa-eye"></i><span> Preview</span></button>`
       : '';
     container.innerHTML = `
-      <div class="fmdw ${String(theme === 'portal' ? 'fmdw-portal' : '')} ${String(preview ? 'has-preview' : '')} ${String(pinnedPreview ? 'preview-pinned' : '')} ${String(collapsiblePreview ? 'preview-collapsible' : '')} ${String(hostTitle ? 'fmdw-host-title' : '')} ${String(cleanText(opts.phoneSteps) === 'bottom' ? 'fmdw-steps-bottom' : '')} ${String(ownFooter ? 'fmdw-host-foot' : '')}" data-fmdw-root>
+      <div class="fmdw ${String(theme === 'portal' ? 'fmdw-portal' : '')} ${String(preview ? 'has-preview' : '')} ${String(pinnedPreview ? 'preview-pinned' : '')} ${String(collapsiblePreview ? 'preview-collapsible' : '')} ${String(hostTitle ? 'fmdw-host-title' : '')} ${String(cleanText(opts.phoneSteps) === 'bottom' ? 'fmdw-steps-bottom' : '')} ${String(ownFooter || hostFooter ? 'fmdw-host-foot' : '')}" data-fmdw-root>
         <aside class="fmdw-rail">
           <div class="fmdw-rail-head ${String(showWorkflowTitle ? '' : 'titleless')}">
             ${String(showWorkflowTitle ? `<strong>${esc(firstText(workflow.name, 'Workflow'))}</strong>` : '')}
@@ -4555,9 +4559,17 @@
       back: container.querySelector('[data-fmdw-back]'),
       cont: container.querySelector('[data-fmdw-continue]'),
       footNote: container.querySelector('[data-fmdw-foot-note]'),
+      deliver: container.querySelector('[data-fmdw-foot-deliver]'),
+      previewToggle: container.querySelector('[data-fmdw-preview-toggle]'),
       preview: container.querySelector('[data-fmdw-preview]'),
       previewStage: container.querySelector('[data-fmdw-preview-stage]')
     };
+    // A host footer: the bar's controls move there (their listeners and references go with them); the bar stays hidden.
+    if (hostFooter) {
+      const bar = container.querySelector('.fmdw-foot');
+      hostFooter.innerHTML = '';
+      while (bar?.firstChild) hostFooter.appendChild(bar.firstChild);
+    }
 
     // ---------------------------------------------------------------- rail
     function updateRail(){
@@ -4704,7 +4716,7 @@
       // On the last step the host says what else the workflow hands over
       // (present, share...): [{ label, icon, title?, disabled?, run }]. They
       // sit beside the finish button; a workflow that declares none has none.
-      const deliver = el.root.querySelector('[data-fmdw-foot-deliver]');
+      const deliver = el.deliver;
       if (deliver) {
         deliver.innerHTML = '';
         const forStep = st.currentId;
@@ -5054,7 +5066,7 @@
         const max = Math.max(280, width - (el.root.querySelector('.fmdw-rail')?.offsetWidth || 0) - 340);
         el.root.style.setProperty('--fmdw-preview-w', `${Math.round(Math.min(Math.max(280, Number(previewPref.width)), max))}px`);
       }
-      const toggle = el.root.querySelector('[data-fmdw-preview-toggle]');
+      const toggle = el.previewToggle;
       if (toggle) {
         toggle.classList.toggle('active', visible);
         toggle.disabled = el.root.classList.contains('narrow');
@@ -5064,7 +5076,7 @@
       if (visible && !wasVisible) { if (st.lastResolved) renderPreview(st.lastResolved); else refreshPreview(); }
       else if (visible && !(st.previewZoom > 0)) applyPreviewZoom();
     }
-    el.root.querySelector('[data-fmdw-preview-toggle]')?.addEventListener('click', () => {
+    el.previewToggle?.addEventListener('click', () => {
       previewPref.hidden = previewPref.hidden !== true;
       savePreviewPref();
       applyPreviewLayout();
@@ -5147,6 +5159,7 @@
         dropPendingPreview();
         try { st.previewHandle?.destroy?.(); } catch (e) {}
         container.innerHTML = '';
+        if (hostFooter) hostFooter.innerHTML = '';
       },
       goTo,
       next: goNext,
