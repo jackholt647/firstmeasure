@@ -305,3 +305,29 @@ test('the workforce setup: pages are steps, a page with nothing to ask is passed
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// "Just me" answered: nothing to count; the setup opens on naming the work, as the one-step setup did (verified on dev
+// 2026-11-27: before this, the lifted setup asked how many).
+test('the workforce setup for "just me" opens on the work: who and how many are passed', async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }), errors = [], events = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('https://fm.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+      if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: WORKFORCE_PAGE.split("workforce:'crews'").join("workforce:'just_me'") });
+      if (url.pathname.endsWith('/experiences')) return json({ experiences: [workforceResolved], reveals: [], faqs: null });
+      if (url.pathname.endsWith('/events')) { events.push(JSON.parse(route.request().postData() || '{}')); return json({ recorded: true }); }
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('https://fm.test/portal/');
+    await page.waitForSelector('.gxs-step [data-gxw-page=work]');
+    assert.deepEqual(events.filter((event) => event.type === 'step_view').map((event) => event.step_id), ['workforce_work']);
+    // Back goes to the question (how many is passed going back too).
+    await page.click('[data-gxs=back]');
+    await page.waitForSelector('.gxs-step:not(.gxs-above):not(.gxs-below) [data-gxw-page=who]');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

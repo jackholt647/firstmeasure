@@ -476,15 +476,22 @@ export function mountWidget(id, el, ctx){ return mount(el, ctx, LIFTED[id] || ''
  */
 export async function applies(id, ctx, direction = 1){
   const name = LIFTED[id], run = runOf(ctx);
-  if (!name || name === 'done') return true;
+  if (!name || name === 'done' || (name === 'who' && direction < 0)) return true;
   const draft = run ? drafts.get(run) : null;
-  if (name === 'who') {
-    if (direction < 0) return true;
-    if (draft) return !clean(draft.savedWorkforce);
-    try { const value = object(await ctx.read('workforce-setup', 'status')); if (run) prefetched.set(run, value); return !clean(object(value.profile).workforce); }
+  if (draft) return name === 'who' ? !clean(draft.savedWorkforce) : !draft.skips?.[name];
+  // No page drawn yet in this run: decided from the status (read once, kept for the first page's own mount), as the
+  // one-step setup decides where it starts: answered, who is passed; "just me" has nothing to count; without
+  // Operations there is no pay page. The invite pages come after a page that keeps the draft.
+  let value = run ? prefetched.get(run) : null;
+  if (!value) {
+    try { value = object(await ctx.read('workforce-setup', 'status')); if (run) prefetched.set(run, value); }
     catch (_) { return true; }
   }
-  return !draft?.skips?.[name];
+  const workforce = clean(object(value.profile).workforce);
+  if (name === 'who') return !workforce;
+  if (name === 'count') return workforce !== 'just_me';
+  if (name === 'pay') return object(value.can).pay !== false;
+  return true;
 }
 
 export function mount(el, ctx, lifted = ''){
