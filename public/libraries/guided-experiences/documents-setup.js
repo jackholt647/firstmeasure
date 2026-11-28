@@ -1888,12 +1888,14 @@ export function mount(el, ctx){
       const project = { ...object(object(record?.document).data), id: projectId, organization_id: ctx.orgId };
       if (!live()) return;
       app.innerHTML = '';
+      // The workflow's Previous, Next and Send are drawn in the sheet's footer (flows phase 2, "Host footer").
+      const footer = ctx.footer?.() || null;
       engine = await window.FirstMateEmbeddableApps.mount(app, 'project.documents', { orgId: ctx.orgId, projectId, project, surface: 'project_modal', active: true, params: { embed: {
         enabled: true, history: false, focus: false,
         onReady: (api) => { service = api; },
         onWorkflowStep: () => { leaveLead(); ctx.syncBack?.(); },
         workflowOptions: {
-          showWorkflowTitle: false, phoneSteps: 'bottom',
+          showWorkflowTitle: false, phoneSteps: 'bottom', ...(footer ? { footer } : {}),
           onStepTitle: ({ title } = {}) => { if (live()) ctx.setTitle?.(title); },
           // Previous on the workflow's first step goes back to the choice of which to make, else to the wording.
           onBackFromFirst: () => { if (!live()) return; if (choosing) backToChoice(); else ctx.back?.(); }
@@ -1929,6 +1931,8 @@ export function mount(el, ctx){
       }
       open().catch((failure) => {
         if (!alive || !app) return;
+        // The sheet's Back and Continue are the way on again (Continue finishes the setup; the proposal is made in Docs).
+        ctx.footer?.(false); ctx.change({});
         drop(lifted); lifted = null;
         app.innerHTML = `<div class="gxd-busy"><button type="button" class="gxd-advanced" data-retry>${esc(t('first_retry', 'Try again'))}</button></div>`;
         error.textContent = clean(failure?.message) || t('first_failed', 'Your first proposal didn’t start.');
@@ -1943,6 +1947,7 @@ export function mount(el, ctx){
     }
     function backToChoice(){
       stopWorkflow();
+      ctx.footer?.(false);
       which = '';
       drawChoice();
       ctx.setTitle?.('');
@@ -1969,8 +1974,8 @@ export function mount(el, ctx){
       // While the choice is on screen the sheet's Back is the way back; Continue waits for a pick (which starts it).
       valid: () => !choosing || !!which,
       hint: () => t('first_choose_hint', 'Choose which to make first.'),
-      // The workflow is the step's navigation: Previous on its first step, Send on its last (the sheet's footer hides).
-      get handlesNavigation(){ return !!which; },
+      // The workflow's own Previous, Next and Send are the sheet's footer while it shows (ctx.footer); Back and the
+      // phone's back walk its steps first.
       backDepth: () => stepsBehind() + (choosing && which ? 1 : 0),
       back: () => {
         if (stepsBehind()) return service.workflowBack() === true;
@@ -1979,6 +1984,7 @@ export function mount(el, ctx){
       },
       destroy(){
         alive = false; stopWorkflow();
+        ctx.footer?.(false);
         el.removeEventListener('click', onChoose);
         if (!wasWide) sheet?.classList.remove('gxs-wide');
       }

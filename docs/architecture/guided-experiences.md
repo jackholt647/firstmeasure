@@ -1364,9 +1364,9 @@ step is the module `guided-experiences/documents-setup.js` with its own `part`:
   saved (`documents.setup.apply`), a draft is made from it for the project's customer and its own workflow runs in the
   sheet: the Docs app (`project.documents`, embed `startFromTemplate`, with `history: false`, `focus: false` and
   `workflowOptions`) with its top bar hidden, the wording's document gliding into the workflow's preview. It is how every
-  proposal starts from now on. The step is its own navigation (a module step may return `handlesNavigation`, `back`
-  and `backDepth`, like the Operations workflow): Previous on the workflow's first step goes back to the wording, a
-  phone's back walks its steps, and Send's Done finishes the setup with `resume: false`, so New document does not open
+  proposal starts from now on. The workflow's Previous, Next and Send are drawn in the sheet's footer (`ctx.footer()`,
+  passed as `workflowOptions.footer`; flows.md, "Host footer"), and the step answers `back` and `backDepth`: Previous
+  on the workflow's first step goes back to the wording, a phone's back walks its steps, and Send's Done finishes the setup with `resume: false`, so New document does not open
   over the proposal. Going back and on again reopens the same draft (`first_document_id`). Anywhere else (another kind,
   no project, the setup Operations' Proposals card starts) the step finishes the setup at once. Operations' own
   `operations-document` step builds Operations' fixed proposal through the `operations.*` actions and is not this one.

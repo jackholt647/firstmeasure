@@ -569,3 +569,71 @@ test('the appointment setup\'s business phone: its explanation\'s buttons are th
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// The document setup's first proposal (documents-setup.js `first`, FM-614) with a host footer: the Docs app's workflow
+// (here the real doc workflow runtime, mounted by a stand-in for the Docs embed with the workflowOptions it is given)
+// draws Previous, Next and Send in the sheet's footer; Previous on its first step goes back a step of the setup; the
+// workflow's finish ends the setup.
+const FIRST_WORKFLOW = { schema_version: 1, steps: [{ id: 'customer', title: 'Customer', items: [{ kind: 'text', writes: 'params.name', label: 'Name' }] }, { id: 'review', title: 'Review', items: [{ kind: 'text', writes: 'params.note', label: 'Note' }] }] };
+const firstExperience = { id: 'test.first', version: 1, kind: 'modal', scope: 'organization', title: { key: 'gx_tf', text: 'Documents' }, tab: '', replayable: true, triggers: [],
+  variant: { id: 'default', bucket: 0.1, unit: 'organization:o' }, completion: { action: null, screen: 'none', say: [], then: [] }, progress: null,
+  steps: [{ id: 'before', widget: 'test-before', title: { key: 'gx_tb', text: 'Before' }, options: {}, say: [], selects: [], required: false, next: null },
+    { id: 'first', widget: 'module', module: '/libraries/guided-experiences/documents-setup.js', title: { key: 'gx_tff', text: 'Your first proposal' }, options: { part: 'first' }, say: [], selects: ['first_document_id', 'first_kind'], required: false, next: null }] };
+const FIRST_PAGE = PAGE.replace('<script>window.outcome=null;', `<script>
+    window.Portal={navigation:{read:()=>({project:'p1',projectTab:'documents'})}};
+    PlatformAPI.projects={get:async()=>({document:{data:{name:'Acme'}}})};
+    const invoke=PlatformAPI.publication.invoke;PlatformAPI.publication.invoke=async(org,action,target,input)=>{window.calls.push({action});return action==='documents.setup.apply'?{value:{template_id:'tpl_x'}}:invoke(org,action,target,input);};
+    window.FirstMateEmbeddableApps={mount:async(el,id,options)=>{const embed=options.params.embed;let handle=null;
+      embed.onReady({
+        startFromTemplate:async(template,{onFinish})=>{window.calls.push({start:template});handle=FMDocWorkflow.mount(el,{workflow:${JSON.stringify(FIRST_WORKFLOW)},audience:'internal',state:{params:{}},scope:{},onWrite(){},onComplete:()=>onFinish({id:'doc1'}),labels:{finish:'Send'},...embed.workflowOptions});return {id:'doc1'};},
+        openDocument:async()=>null,workflowPosition:()=>handle?.position(),workflowBack:()=>handle?.back()});
+      return {destroy(){handle?.destroy();}};}};
+    FirstMateGuidedSetup.registerWidget('test-before',{render(el){el.innerHTML='<p class="before">before</p>';return {valid:()=>true};}});
+    window.outcome=null;`).replace("FirstMateGuides.play('sales.team.setup'", "FirstMateGuides.play('test.first'");
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) test(`the document setup's first proposal at ${viewport.width}: the workflow's buttons in the sheet's footer`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport }), errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('https://fm.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...data }) });
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'text/javascript', body: await lib(url.pathname.slice(11)) });
+      if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: FIRST_PAGE.replace('</head>', '<script src="/libraries/doc-model/firstmate-doc-model.js"></script><script src="/libraries/doc-workflow/firstmate-doc-workflow.js"></script></head>') });
+      if (url.pathname.endsWith('/experiences')) return json({ experiences: [firstExperience], reveals: [], faqs: null });
+      if (url.pathname.endsWith('/events')) return json({ recorded: true });
+      if (url.pathname.endsWith('/complete')) return json({ result: {}, progress: { status: 'completed' } });
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('https://fm.test/portal/');
+    await page.waitForSelector('.gxs-step .before');
+    await page.click('[data-gxs=next]');
+    await page.waitForSelector('.gxs-foot [data-gxs-own] [data-fmdw-continue]');
+    const own = () => page.evaluate(() => [...document.querySelectorAll('.gxs-foot [data-gxs-own] button')].filter((button) => button.offsetParent).map((button) => button.textContent.trim()));
+    assert.deepEqual(await own(), ['Previous', 'Next'], 'Previous (back to the setup) and Next in the footer');
+    assert.equal(await page.locator('.gxs-step .fmdw-foot').isVisible(), false, 'no bar of the workflow\'s own');
+    if (viewport.width === 375) {
+      await page.waitForTimeout(800);
+      const layout = await page.evaluate(() => ({ bottom: Math.round(document.querySelector('.gxs-sheet').getBoundingClientRect().bottom), foot: Math.round(document.querySelector('.gxs-foot').getBoundingClientRect().bottom) }));
+      assert.deepEqual(layout, { bottom: 812, foot: 812 });
+    }
+    await page.click('.gxs-foot [data-fmdw-continue]');
+    await page.waitForFunction(() => /Send/.test(document.querySelector('.gxs-foot [data-fmdw-continue]')?.textContent || ''));
+    // Previous walks the workflow, then leaves it for the step before.
+    await page.click('.gxs-foot [data-fmdw-back]');
+    await page.waitForFunction(() => /Next/.test(document.querySelector('.gxs-foot [data-fmdw-continue]')?.textContent || ''));
+    await page.click('.gxs-foot [data-fmdw-back]');
+    await page.waitForSelector('.gxs-step .before');
+    await page.waitForFunction(() => !document.querySelector('.gxs-foot[data-own]') && document.querySelectorAll('.gxs-step').length === 1);
+    // On again, through to Send: the setup ends on the proposal.
+    await page.click('[data-gxs=next]');
+    await page.waitForSelector('.gxs-foot [data-gxs-own] [data-fmdw-continue]');
+    await page.click('.gxs-foot [data-fmdw-continue]');
+    await page.waitForFunction(() => /Send/.test(document.querySelector('.gxs-foot [data-fmdw-continue]')?.textContent || ''));
+    await page.click('.gxs-foot [data-fmdw-continue]');
+    await page.waitForFunction(() => window.outcome);
+    assert.equal((await page.evaluate(() => window.outcome)).status, 'completed');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
