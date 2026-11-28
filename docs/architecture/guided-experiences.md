@@ -1154,8 +1154,8 @@ terminology system. Operations settings (`apps/materials/settings.js`) shows the
 
 `comms.setup` (modal, organization, replayable; library entry with its copy) plays the first time someone who manages
 company settings opens a project's Comms tab (`project.comms`) or the Communications page (`portal.chat`, whose variant
-starts with texts and calls). One step, widget `comms-setup` (`guided-experiences/comms-setup.js`, its own pages and
-buttons like Operations): what Communications does (texts, calls, email), where to start, then a simple page per
+starts with texts and calls). One step, widget `comms-hub` (`guided-experiences/comms-setup.js`, its own pages with
+their buttons in the sheet's footer: flows.md, "Host footer"; the older widget `comms-setup` keeps its own rows): what Communications does (texts, calls, email), where to start, then a simple page per
 channel. **Business phone** (texts and calls are one phone: one 10DLC registration, GP-138) runs `comms.setup.start { channel: phone }`: Texts (`comms.sms`) and SMS settings
 (`apps.messaging`, `platform.sms_settings`) on; carrier registration and the number stay the 10DLC workflow of Phone
 Settings (`settings/sms-registration.js`), drawn **inline as more pages of the setup's step** (`FirstMateSmsRegistration.open({ container })`

@@ -1,0 +1,243 @@
+{
+  "guided_experience": [
+    {
+      "id": "comms.setup",
+      "version": 1,
+      "kind": "modal",
+      "scope": "organization",
+      "salt": "comms-v1",
+      "title": {
+        "key": "gx_comms_setup_title",
+        "text": "Set up Communications"
+      },
+      "description": {
+        "key": "gx_comms_setup_description_phone",
+        "text": "Set up your business phone (texts and calls), email, or both."
+      },
+      "eligibility": {
+        "capabilities": [
+          "apps.comms"
+        ],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "triggers": [
+        {
+          "kind": "tab_opened",
+          "tab": "project.comms",
+          "once": true,
+          "delay_ms": 600
+        },
+        {
+          "kind": "tab_opened",
+          "tab": "portal.chat",
+          "once": true,
+          "delay_ms": 600
+        },
+        {
+          "kind": "manual"
+        }
+      ],
+      "variants": [
+        {
+          "id": "default",
+          "weight": 1,
+          "content": {}
+        }
+      ],
+      "requires": [],
+      "steps": [
+        {
+          "id": "channels",
+          "widget": "comms-hub",
+          "requires": [],
+          "title": {
+            "key": "gx_comms_channels_title",
+            "text": "Talk to your customers from FirstMate"
+          },
+          "say": [],
+          "options": {
+            "first": "phone",
+            "subtitle": {
+              "key": "gx_comms_subtitle",
+              "text": "Every conversation with your customers in one place."
+            }
+          },
+          "selects": [
+            "comms_setup"
+          ],
+          "required": true
+        }
+      ],
+      "completion": {
+        "action": {
+          "id": "comms.setup.complete",
+          "target": "organization",
+          "input": {}
+        },
+        "screen": "none",
+        "say": [],
+        "then": [
+          {
+            "play": "comms.tab_tutorial"
+          }
+        ]
+      },
+      "replayable": true,
+      "reveal": []
+    },
+    {
+      "id": "comms.call_center_setup",
+      "version": 1,
+      "kind": "modal",
+      "scope": "organization",
+      "salt": "cc-v1",
+      "title": {
+        "key": "gx_cc_setup_title",
+        "text": "Set up the Call center"
+      },
+      "description": {
+        "key": "gx_cc_setup_description",
+        "text": "Set up your business phone (texts and calls, one carrier registration) for the Call center. The same steps as the Communications setup's business phone, without email; email is set up in Communications (GP-147)."
+      },
+      "eligibility": {
+        "capabilities": [
+          "apps.comms"
+        ],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "triggers": [
+        {
+          "kind": "tab_opened",
+          "tab": "portal.chat.center",
+          "once": true,
+          "delay_ms": 600
+        },
+        {
+          "kind": "manual"
+        }
+      ],
+      "variants": [
+        {
+          "id": "default",
+          "weight": 1,
+          "content": {}
+        }
+      ],
+      "requires": [],
+      "steps": [
+        {
+          "id": "phone",
+          "widget": "comms-hub",
+          "requires": [],
+          "title": {
+            "key": "gx_comms_register_title",
+            "text": "Register your business for texting"
+          },
+          "say": [],
+          "options": {
+            "only": "phone",
+            "finish": {
+              "key": "gx_cc_finish",
+              "text": "Go to the Call center"
+            }
+          },
+          "selects": [
+            "comms_setup"
+          ],
+          "required": true
+        }
+      ],
+      "completion": {
+        "action": {
+          "id": "comms.setup.complete",
+          "target": "organization",
+          "input": {}
+        },
+        "screen": "none",
+        "say": [],
+        "then": []
+      },
+      "replayable": true,
+      "reveal": []
+    },
+    {
+      "id": "documents.send_email_setup",
+      "version": 1,
+      "kind": "modal",
+      "scope": "person",
+      "salt": "gp27-v1",
+      "title": {
+        "key": "gx_dse_title",
+        "text": "Set up your company email"
+      },
+      "description": {
+        "key": "gx_dse_description",
+        "text": "The first time someone who manages company settings sends a document while the company's email is not set up: the Communications email setup (FirstMate Mail, your own domain, or one bought through FirstMate), on its own. Played by the document Send dialog (GP-27)."
+      },
+      "skip_note": {
+        "key": "gx_dse_skip_note",
+        "text": "Your document still goes out, from your FirstMate Mail address. You can set up email any time from the Send dialog or in Communications."
+      },
+      "eligibility": {
+        "capabilities": [
+          "apps.comms"
+        ],
+        "permissions": [
+          "manage_company_settings"
+        ]
+      },
+      "triggers": [
+        {
+          "kind": "manual"
+        }
+      ],
+      "variants": [
+        {
+          "id": "default",
+          "weight": 1,
+          "content": {}
+        }
+      ],
+      "requires": [],
+      "steps": [
+        {
+          "id": "email",
+          "widget": "comms-hub",
+          "requires": [],
+          "title": {
+            "key": "gx_dse_step_title",
+            "text": "Send from your company’s email"
+          },
+          "say": [],
+          "options": {
+            "only": "email",
+            "finish": {
+              "key": "gx_dse_finish",
+              "text": "Back to sending"
+            }
+          },
+          "selects": [
+            "comms_setup"
+          ],
+          "required": true
+        }
+      ],
+      "completion": {
+        "action": {
+          "id": "comms.setup.complete",
+          "target": "organization",
+          "input": {}
+        },
+        "screen": "none",
+        "say": [],
+        "then": []
+      },
+      "replayable": true,
+      "reveal": []
+    }
+  ]
+}

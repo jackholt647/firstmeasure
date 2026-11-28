@@ -250,7 +250,7 @@
         kind: agentic ? 'agentic' : 'modal', embedded: container, continues, experienceId: experience.id,
         labels: { aria: esc(L(experience.title)), closeAttr: esc(L('gx_ui_close_setup', 'Close setup')), badge: H(experience.title), back: H('gx_ui_back', 'Back'),
           skip: H('gx_ui_skip_step', 'Skip step'), agentAttr: esc(L('gx_ui_agent', 'Agent')), agent: H('gx_ui_agent', 'Agent') },
-        handlers: { click: onAction, back: (count) => { for (let n = 0; n < count && !closed; n += 1) pressBack(); syncBack(); } }
+        handlers: { click: onAction, back: (count) => { for (let n = 0; n < count && !closed; n += 1) pressBack(); syncBack(); }, ownChanged: () => { if (!closed) footer(); } }
       }
     });
     const frame = played.frame, host = frame.host, stage = frame.stage, chat = frame.chat;
@@ -390,7 +390,9 @@
       // A page lifted into the footer (flows phase 2) may name its own primary (a page that saves says Save).
       const own = object(mounted?.nav?.());
       frame.nav({
-        hidden: !!stepInfo(index).pages || mounted?.handlesNavigation?.() === true,
+        // A page drawing its own footer (ctx.footer) with nothing in it yet shows none, as its old row was not drawn.
+        hidden: !!stepInfo(index).pages || mounted?.handlesNavigation?.() === true || (!!ownFooterEl && !ownFooterEl.childElementCount),
+        ownSkip: !!own.skip,
         // A lifted page may say there is nothing to go back to (the equipment is written): `nav().back === false`.
         canBack: own.back !== false && !(!visited.length && index <= first && !continues),
         // An optional last page (labor prices) can be skipped too; skipping it finishes without its part.
@@ -409,7 +411,7 @@
     // Every setup says where it is through ctx.place (one contract, no per-setup state): `keep(getter)` names a getter
     // of a JSON-safe snapshot ({ page, ... }); a live redraw hands that snapshot back as `restored`, and an issue filed
     // from the dev tray names its page (FirstMateGuidedSetup.where).
-    let hotCarry, keeper = null;
+    let hotCarry, keeper = null, ownFooterEl = null;
     const placeNow = () => { try { const value = keeper?.(); return value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : null; } catch (_) { return null; } };
     /**
      * The place goes to the server with progress (GP-203) so a reload reopens on the same page: with each step view, and
@@ -442,6 +444,8 @@
     function show(to, direction = 1, hot = false){
       const step = steps[to];
       mounted?.destroy?.(); mounted = null;
+      // A step's own footer is its own: the next step starts with Back, Skip and the primary.
+      if (ownFooterEl) { ownFooterEl = null; frame.ownFooter(false); }
       // A compact header: the title, and its explanation in a tooltip. A copy editor edits it in the tooltip, which
       // stays open while it has focus. The setup's intro (why it asks) leads its first page, whichever step that is (FM-553).
       const intro = to === 0 && experience.intro ? `<p class="gxs-intro">${H(experience.intro)}</p>` : '';
@@ -476,6 +480,17 @@
         setTitle(text){ if (frame.pane !== el || closed) return; const value = clean(text); if (value) setHeadTitle(esc(value)); else setHeadTitle(H(step.title), infoHtml(step)); }, checkpoint:()=>track('step_view',{step_id:step.id,selections}), restart(){visited.length=0;show(0,-1);},
         // A page lifted into the style's footer says when its own Back, Continue or labels change.
         navChanged(){ if (frame.pane === el && !closed) footer(); },
+        /**
+         * The footer's own buttons (flows phase 2, "Host footer"): an element in the sheet's footer, in place of Back,
+         * Skip and the primary, for a page (or a workflow drawn in the step) with buttons of its own; `footer(false)`
+         * gives them back. Its buttons keep their own listeners; empty, the footer is not shown.
+         */
+        footer(on = true){
+          if (frame.pane !== el || closed) return null;
+          ownFooterEl = on ? frame.ownFooter(true) : (frame.ownFooter(false), null);
+          footer();
+          return ownFooterEl;
+        },
         // Another guide from this step: this sheet goes while it plays (not with keepVisible). A setup in a modal of its own
         // carries on in this one's place (`continues`, GP-173): this sheet goes only once that one is drawn, and comes back
         // at the size that one had, so the two read as one modal; an embedded one plays in the same container.

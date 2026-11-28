@@ -2456,7 +2456,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         subtitle: 'Texts and calls · carrier registration',
         icon: 'fa-phone',
         // GP-138: inline, more steps of the setup that opened it; Back on the first step goes back to that setup.
-        ...(options.inline ? { container: options.inline.container, backOut: true, onStepChange: () => options.inline.onStep?.() } : {}),
+        ...(options.inline ? { container: options.inline.container, backOut: true, onStepChange: () => options.inline.onStep?.(), ...(options.inline.footer ? { footer: options.inline.footer } : {}) } : {}),
         initialStepId: requestedStep || smsResumeStep(profile),
         statusNote: 'Draft autosaves as you move through the workflow.',
         locked: () => developmentStatus?.onboarded || smsRegistrationLocked(profile),
@@ -2547,7 +2547,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
    * `container` (GP-138) it is drawn there as more steps of a setup and resolves { profile, reason }.
    */
   function open(options = {}){
-    const inline = options.container ? { container: options.container, setTitle: options.setTitle, onStep: options.onStep, onOpen: options.onOpen } : null;
+    const inline = options.container ? { container: options.container, setTitle: options.setTitle, onStep: options.onStep, onOpen: options.onOpen, footer: options.footer instanceof Element ? options.footer : null } : null;
     return create(outsideSettings(options)).openRegistration(inline);
   }
 
