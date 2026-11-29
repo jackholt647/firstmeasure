@@ -3183,13 +3183,15 @@ window.PlatformCommerce.onReady(async function(){
     tabs.__headerFit = true;
     let pending = 0;
     // Labels at their natural width, independent of the current fit state; with short, every tab that has a
-    // short name (FM-371) uses it. The tab strip's actual width already excludes every header action.
-    const naturalWidth = short => {
+    // short name (FM-371) uses it, and with compact, every "New"/"Setup" pill is its star dot (GP-340). The tab
+    // strip's actual width already excludes every header action.
+    const naturalWidth = (short, compact) => {
       const probe = tabs.cloneNode(true);
       probe.removeAttribute('id');
       probe.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-      probe.classList.remove('r-header-icons', 'r-header-short');
+      probe.classList.remove('r-header-icons', 'r-header-short', 'r-header-badges-compact');
       probe.classList.toggle('r-header-short', short);
+      probe.classList.toggle('r-header-badges-compact', compact);
       probe.classList.add('r-tabbar-fit-probe');
       probe.setAttribute('aria-hidden', 'true');
       probe.inert = true;
@@ -3203,9 +3205,11 @@ window.PlatformCommerce.onReady(async function(){
       if (!tabs.isConnected || !tabs.clientWidth) return;
       const room = tabs.clientWidth + 1;
       const hasShort = !!tabs.querySelector('.pv-tab-short');
-      // Three steps: full labels, then short labels, then icons only.
-      let short = hasShort && naturalWidth(false) > room;
-      const icons = naturalWidth(short) > room;
+      const hasPills = !!tabs.querySelector('.pv-tab-badge:is(.pv-tab-badge--new,.pv-tab-badge--setup)');
+      // Four steps: full labels, then pills as stars (GP-340), then short labels, then icons only.
+      const compact = hasPills && naturalWidth(false, false) > room;
+      let short = hasShort && naturalWidth(false, compact) > room;
+      const icons = naturalWidth(short, compact) > room;
       if (hasShort && tabs.closest('[data-window-mobile=true]')) {
         // A phone gives every tab an equal column with its label under the icon: short labels once a full one is cut off.
         // Measured in fractional pixels: the ellipsis shows for any overflow, which rounded scrollWidth misses (FM-371).
@@ -3216,6 +3220,7 @@ window.PlatformCommerce.onReady(async function(){
           return range.getBoundingClientRect().width > label.getBoundingClientRect().width + 0.01;
         });
       }
+      tabs.classList.toggle('r-header-badges-compact', compact);
       tabs.classList.toggle('r-header-short', short);
       tabs.classList.toggle('r-header-icons', icons);
     };
