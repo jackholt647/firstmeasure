@@ -468,6 +468,10 @@ successor in `agent.next`; when its work is done the agent calls `agentic_flow_n
 the next flow's record (`{ document_id? , project_id? }`, or null to stay); the workspace then opens the next flow in
 place (its header, widgets and conversation) and its opening plays on. Without `onNext`, a next flow whose subject is
 `none` or the same record opens in place by itself.
+The prompt names the next flow and offers the tool only while `agent.next` names an agentic flow; a domain's canned
+answer hands off the same way (`pushNextRender`). A flow that names itself is refused on save; a next flow that is not
+an agentic flow (yet) is a save warning. The old flow's widgets are destroyed, the dev console hears
+`fm:agentic-flow:close` then `open`, and `onClose` still means only that the person closed the workspace.
 
 **Launch points everywhere** (Jack, 2026-11-29): anything that launches a flow with more than one candidate asks its
 launch point (`FirstMateFlowLaunch.choose`, "Launch points"); on development the selector shows. A guided setup is a

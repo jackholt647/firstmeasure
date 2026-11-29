@@ -230,3 +230,101 @@ test('the opener\'s header actions run, and the workspace announces itself to th
     assert.equal(await page.evaluate(() => window.__events.at(-1)[0]), 'fm:agentic-flow:close');
   });
 });
+
+// GP-323 (GP-317, flows.md "Chaining"): a reply's agentic_flow_next render hands off to the next flow in the same
+// workspace: the host's onNext gives its record and widgets, the old widgets are destroyed, the next flow's header,
+// widgets and conversation come in place, the dev console hears close then open, and onClose is not called.
+const SETUP = {
+  id: 'documents_setup', version: 1, name: 'Set up documents', icon: 'fa-gears',
+  agent: { title: 'Set up your documents', icon: 'fa-gears', instructions: 'Set up the documents.', open: 'company', subject: 'none', next: { flow: 'proposal_generate', label: 'Your first proposal' },
+    opening: [{ content: 'Tell me about your company.' }], widgets: [{ id: 'company', label: 'Company', source: 'host' }] },
+  steps: [{ id: 'company', title: 'Your company' }]
+};
+const SETUP_THREAD = { id: 'thr_setup', title: 'Set up your documents', updated_at: '2026-11-29T00:00:00Z' };
+const chained = (page, onNext) => page.evaluate((withNext) => {
+  window.__events = [];
+  for (const name of ['fm:agentic-flow:open', 'fm:agentic-flow:close']) window.addEventListener(name, (event) => window.__events.push([name.split(':').pop(), event.detail.flowId]));
+  const proposalThread = window.AssistantAPI.thread;
+  window.__setupMessages = [{ id: 's1', role: 'assistant', content: 'Tell me about your company.', created_at: '2026-11-29T00:00:00Z', data: { source: 'agentic_flow_opening', flow_id: 'documents_setup' } }];
+  window.AssistantAPI.thread = (org, id) => id === 'thr_setup' ? Promise.resolve({ thread: { id: 'thr_setup' }, messages: JSON.parse(JSON.stringify(window.__setupMessages)) }) : proposalThread(org, id);
+  window.__nextAsked = [];
+  window.__flow = window.FirstMateAgenticFlow.open(document.getElementById('host'), {
+    orgId: 'org_1', flowId: 'documents_setup', subject: { project_id: 'prj_1' },
+    widgets: { company: { mount: (el) => { el.innerHTML = '<div class="stub-company">Roofing Co</div>'; return { destroy: () => { window.__log.destroys.push('company'); } }; } } },
+    ...(withNext ? { onNext: async (asked) => { window.__nextAsked.push({ flow: asked.flow, from: asked.from, render: asked.render.type }); return { subject: { document_id: 'doc_new', project_id: 'prj_1' }, widgets: window.__widgets }; } } : {}),
+    onClose: () => { window.__log.closed++; } });
+}, onNext);
+async function withChain(viewport, run){
+  await withPage(viewport, async (page, conversations) => {
+    const asked = [];
+    await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/*/conversation`, (route) => {
+      const flowId = new URL(route.request().url()).pathname.split('/').at(-2);
+      asked.push([flowId, route.request().postDataJSON()]);
+      const body = flowId === 'documents_setup' ? { ok: true, thread: SETUP_THREAD, flow: SETUP } : { ok: true, thread: THREAD, flow: FLOW };
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await run(page, asked);
+  });
+}
+const handOff = async (page) => {
+  await reply(page, { id: 's2', role: 'assistant', content: 'Your documents are set up. Now your first proposal.', data: { renders: [{ type: 'agentic_flow_next', flow: 'proposal_generate', label: 'Your first proposal' }] } });
+  await send(page, 'We are a roofing company.');
+};
+
+test('chaining: agentic_flow_next opens the next flow in place with the record the host gives', async () => {
+  await withChain({ width: 1400, height: 820 }, async (page, asked) => {
+    await chained(page, true);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="company"] .stub-company');
+    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Set up your documents');
+    const frame = await page.evaluateHandle(() => document.querySelector('#host > .fmaf'));
+    await handOff(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    assert.deepEqual(await page.evaluate(() => window.__nextAsked), [{ flow: 'proposal_generate', from: 'documents_setup', render: 'agentic_flow_next' }]);
+    assert.deepEqual(asked, [['documents_setup', { project_id: 'prj_1' }], ['proposal_generate', { document_id: 'doc_new', project_id: 'prj_1' }]], 'the next conversation is for the record the host gave');
+    assert.equal(await page.evaluate((el) => el === document.querySelector('#host > .fmaf') && document.querySelectorAll('.fmaf').length === 1, frame), true, 'the same workspace, in place');
+    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Generate Proposal');
+    assert.equal(await page.evaluate(() => window.__flow.flowId), 'proposal_generate');
+    assert.deepEqual(await chips(page), ['Measurements*'], 'the next flow\'s widgets only');
+    assert.equal(await page.locator('.fmaf-pane[data-fmaf-pane="company"]').count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.__log.destroys), ['company'], 'the old flow\'s widgets are destroyed');
+    // Its conversation: the next flow's opening, with its card; the setup's messages are gone.
+    await page.locator('.fma-wcard[data-fma-widget-open="measurements"]').waitFor();
+    assert.equal(await page.locator('.fmaf-ws .fma-msgs').innerText().then((value) => value.includes('Tell me about your company')), false);
+    assert.equal(await page.locator('.fmaf-ws .fma-msgs').innerText().then((value) => value.includes('I pulled in the measurements for your project')), true);
+    assert.deepEqual(await page.evaluate(() => window.__events), [['open', 'documents_setup'], ['close', 'documents_setup'], ['open', 'proposal_generate']]);
+    assert.equal(await page.evaluate(() => window.__log.closed), 0, 'a handoff is not a close');
+    // The person goes on in the next flow's conversation; its context names it.
+    await reply(page, { id: 'msg_9', role: 'assistant', content: 'Here is the preview.', data: { renders: [{ type: 'agentic_widget', widget: 'preview', open: true }] } });
+    await send(page, 'Make it.');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="preview"] .stub-preview');
+    const context = await page.evaluate(() => window.__log.sent.at(-1).ui_context);
+    assert.equal(context.flow_id, 'proposal_generate');
+    assert.equal(context.document_id, 'doc_new');
+    await page.click('[data-fmaf-close]');
+    assert.equal(await page.evaluate(() => window.__log.closed), 1);
+  });
+});
+
+test('chaining: without onNext the next flow gets the same record; a host that answers null stays', async () => {
+  await withChain({ width: 420, height: 820 }, async (page, asked) => {
+    await chained(page, false);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="company"] .stub-company', { state: 'attached' });
+    await handOff(page);
+    // The opener's widgets only (none of the proposal's): its pane says so.
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .fmaf-state', { state: 'attached' });
+    assert.deepEqual(asked.at(-1), ['proposal_generate', { project_id: 'prj_1' }]);
+    assert.equal(await page.locator('.fmaf-ws > .fma-ws-chat').isVisible(), true, 'on a phone the next flow\'s conversation shows first');
+  });
+  await withChain({ width: 1400, height: 820 }, async (page, asked) => {
+    await page.evaluate(() => {
+      window.__flow = window.FirstMateAgenticFlow.open(document.getElementById('host'), { orgId: 'org_1', flowId: 'documents_setup', widgets: { company: { mount: (el) => { el.innerHTML = '<div class="stub-company">Roofing Co</div>'; } } },
+        onNext: async () => null });
+    });
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="company"] .stub-company');
+    await handOff(page);
+    await page.waitForFunction(() => document.querySelector('.fmaf-ws .fma-msgs')?.innerText.includes('Your documents are set up'));
+    await page.waitForTimeout(150);
+    assert.equal(asked.length, 1, 'no second conversation');
+    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Set up your documents');
+  });
+});

@@ -170,6 +170,10 @@ export const agentSchema = z.object({
   subject: z.enum(["document", "project", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;
+/** A flow cannot chain into itself (`agent.next`); the definition has no id of its own, so its save checks this. */
+export function chainIssue(id: string, definition: { agent?: { next?: { flow: string } } }) {
+  return definition.agent?.next && definition.agent.next.flow === id ? `This flow goes on to itself: "next" must name another agentic flow.` : "";
+}
 
 const entry = z.object({ enabled: z.boolean().default(false), label: label(60), icon: z.string().trim().max(60).default(""), role_ids: z.array(z.string().trim().max(120)).max(40).default([]), sort_order: z.number().int().default(0) }).strict();
 export const flowSchemaV2 = z.object({
