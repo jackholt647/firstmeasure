@@ -1,7 +1,8 @@
 /* public/libraries/apps/stats/app.js
  * The Stats tab: configurable dashboard views rendered from cached warehouse
- * metrics, plus the conversational stats agent (ask questions, get inline
- * charts, edit dashboards by talking).
+ * metrics, with the core assistant beside them in its standard workspace
+ * (GP-311): ask questions, get charts in the conversation, edit dashboards by
+ * talking. Each view has the person's own conversation (stats/assistant.ts).
  */
 (function(){
   'use strict';
@@ -14,7 +15,6 @@
   const array = (value) => Array.isArray(value) ? value : [];
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
 
-  const AGENT_TIMEOUT_MS = 150000;
   // The tab's tour (config library guided_experience/stats.tab_tutorial): plays the first time Stats opens.
   const STATS_TOUR = 'stats.tab_tutorial';
   const SERIES_COLORS = ['#2e90fa', '#12b76a', '#7f56d9', '#f79009', '#f04438', '#0e7090', '#c11574', '#344054'];
@@ -146,20 +146,13 @@
       .st-empty{color:#98a2b3;text-align:center;padding:22px 8px;font-weight:600;}
       .st-empty-view{background:#fff;border:1px dashed #d0d5dd;border-radius:14px;padding:44px 20px;text-align:center;color:#667085;}
       .st-empty-view h3{margin:0 0 6px;color:#344054;}
-      /* Chat drawer: width is user-resizable (inline flex-basis) and the
-         open/close slide animates on flex-basis. */
-      .st-chat{flex:0 0 460px;max-width:70%;display:flex;flex-direction:column;border-left:1px solid #e4e7ec;background:#fff;color:#101828;font-size:14px;min-height:0;position:relative;overflow:hidden;transition:flex-basis .32s cubic-bezier(.4,0,.2,1),opacity .24s ease,border-color .32s ease;}
-      .st-chat.st-closed{flex-basis:0 !important;opacity:0;pointer-events:none;border-left-color:transparent;}
-      .st-chat.st-resizing{transition:none;}
-      .st-chat-grip{position:absolute;left:0;top:0;bottom:0;width:7px;cursor:col-resize;z-index:30;touch-action:none;}
-      .st-chat-grip::after{content:'';position:absolute;left:2px;top:0;bottom:0;width:3px;border-radius:2px;background:transparent;transition:background .15s ease;}
-      .st-chat-grip:hover::after,.st-chat-grip.dragging::after{background:var(--primary-readable, var(--primary, #175cd3));opacity:.55;}
-      /* The chat itself wears the FirstMate assistant's fma- classes and stylesheet (PlatformAssistant.injectStyles,
-         GP-191); only what the assistant has no counterpart for is styled here. */
-      .st-chat-id{flex:1;min-width:0;display:flex;align-items:center;gap:8px;}
-      .st-chat-id .fma-logo{flex:0 0 auto;width:20px;height:20px;}
-      .st-chat-id .title{min-width:0;font-weight:700;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-      .st-chat-id .sub{display:block;font-size:11.5px;color:#98a2b3;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      /* The assistant: the core assistant in its standard workspace, conversation left, dashboard right (GP-311). */
+      .st-ws{--fma-ws-gap:14px;--fma-ws-chat-min:320px;--fma-ws-chat-max:55%;}
+      .st-ws>.fma-ws-chat{background:#fff;}
+      .st-ws .fma-ws-compose{padding:0 12px 14px;}
+      .st-ws>.fma-ws-content{display:flex;flex-direction:column;overflow:hidden;}
+      .st-ws>.fma-ws-content>.st-main{flex:1;min-height:0;}
+      .st-agent-off{padding:24px;color:#667085;font-size:13px;line-height:1.5;}
       .st-menu{position:relative;flex:0 0 auto;}
       .st-menu-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:#fff;border:1px solid #e4e7ec;border-radius:10px;box-shadow:0 8px 24px rgba(16,24,40,.14);min-width:210px;padding:6px;display:flex;flex-direction:column;animation:stPop .16s ease both;transform-origin:top right;}
       .st-menu-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;cursor:pointer;font-weight:600;color:#344054;border:none;background:none;text-align:left;font:inherit;font-size:13px;}
@@ -167,24 +160,10 @@
       .st-menu-item.disabled{opacity:.45;cursor:default;}
       .st-menu-item.disabled:hover{background:none;}
       .st-menu-item i{width:16px;text-align:center;color:#667085;}
-      .fma-msg.assistant.failed code{background:#fdead7;}
-      .st-msg-note{margin-top:7px;font-size:11.5px;color:#93370d;font-weight:700;}
-      .st-msg-render{align-self:stretch;max-width:100%;background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:10px 12px;overflow:hidden;box-sizing:border-box;}
       @keyframes stRise{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
       .st-anim{animation:stRise .28s cubic-bezier(.4,0,.2,1) both;}
       @keyframes stPop{from{opacity:0;transform:scale(.95) translateY(-4px);}to{opacity:1;transform:none;}}
       @keyframes stFadeIn{from{opacity:0;}to{opacity:1;}}
-      .st-history-head{font-size:12px;font-weight:800;color:#667085;text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px;}
-      .st-history-item{border:1px solid #e4e7ec;border-radius:10px;padding:9px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;transition:background .15s ease,border-color .15s ease,transform .15s ease;}
-      .st-history-item:hover{background:#f9fafb;border-color:#98a2b3;transform:translateX(2px);}
-      .st-history-item .name{font-weight:700;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-      .st-history-item .meta{font-size:11.5px;color:#98a2b3;font-weight:600;display:flex;gap:6px;flex-wrap:wrap;}
-      .st-history-item .meta .view-badge{color:#475467;}
-      /* No dictation or voice here, so Send always shows (the tour's last step waits on it), faint until there is text. */
-      .st-composer .fma-compose-shell{padding-left:12px;}
-      .st-composer .fma-compose-shell textarea{max-height:160px;}
-      .st-composer textarea:placeholder-shown ~ .fma-send{opacity:.45;}
-      .st-chat .fma-stage{flex:1;min-height:0;display:flex;flex-direction:column;}
       /* Modal */
       .st-overlay{position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:1200;display:flex;align-items:center;justify-content:center;padding:18px;animation:stFadeIn .18s ease both;}
       .st-modal{background:#fff;border-radius:14px;width:min(480px,100%);max-height:92vh;overflow:auto;padding:20px;animation:stPop .2s ease both;transform-origin:center;}
@@ -208,7 +187,6 @@
       .st-preset-item > i{flex:0 0 20px;text-align:center;}
       .st-preset-item .name{font-weight:700;color:#101828;}
       .st-preset-item .desc{font-size:12px;color:#667085;}
-      @media (max-width:900px){.st-body{flex-direction:column;}.st-chat{flex:1;flex-basis:auto !important;max-width:none;border-left:none;border-top:1px solid #e4e7ec;transition:none;}.st-chat.st-closed{display:none;}.st-chat-grip{display:none;}}
       @media (max-width:640px){.st-row-sm{grid-template-columns:repeat(2,1fr);}.st-row-sm > .st-card:only-child{max-width:none;}}
       /* Phone: the dropdown takes what the controls leave; the assistant is just its icon; the list spans the row. */
       @media (max-width:640px){
@@ -225,14 +203,6 @@
         .st-menu-pop.st-views-pop .st-menu-item{min-height:44px;font-size:15px;}
       }
       @media (max-width:380px){.st-pick-icon{display:none;}.st-view-pick{padding-left:11px;}}
-      /* Phone (GP-289): the assistant is the project window's agent bar (FirstMateAgentBar), its head and composer at
-         the bottom with the conversation folded above, so the header and the dashboard stay in view. */
-      .st-body[data-agent-compact=true]{position:relative;}
-      .st-body[data-agent-compact=true][data-tray-open=true] > .st-main{padding-bottom:calc(136px + var(--fm-safe-bottom, env(safe-area-inset-bottom, 0px)));}
-      .st-body[data-agent-compact=true] > .st-chat.st-closed{display:flex;}
-      .st-chat[data-agent-compact=true] .st-chat-grip{display:none;}
-      .st-chat[data-agent-compact=true]:not([data-agent-history=open]) :is([data-c="history"],.st-menu,[data-c="new"],.st-chat-id .sub){display:none;}
-      ${window.FirstMateAgentBar?.css ? window.FirstMateAgentBar.css({ host: '.st-body', bar: '.st-chat', panel: '.st-chat-panel' }) : ''}
     `;
     document.head.appendChild(style);
   }
@@ -494,7 +464,6 @@
       const fromContext = object(context.params)[key];
       return typeof fromContext === 'string' ? clean(fromContext) : '';
     };
-    const routeThreadId = routeValue('statsThread');
     const state = {
       destroyed: false,
       orgId: clean(context.orgId),
@@ -508,33 +477,14 @@
       sync: null,
       loading: false,
       loadToken: 0,
-      // Open until the person closes it, so Stats starts with its assistant (GP-191).
-      chatOpen: localStorage.getItem('fm_stats_chat') !== '0',
-      chatWidth: Math.min(760, Math.max(360, Number(localStorage.getItem('fm_stats_chat_width')) || 460)),
-      chat: { mode: 'chat', menuOpen: false, threadId: '', messages: [], sending: false, viewId: null, threads: [] },
+      // Open until the person closes it, so Stats starts with its assistant (GP-191); on a phone, where the conversation
+      // takes the screen, it starts on the dashboard.
+      chatOpen: !window.matchMedia?.('(max-width: 900px)')?.matches && localStorage.getItem('fm_stats_chat') !== '0',
       faqs: null,
-      pendingThreadId: routeThreadId.startsWith('stats_thread_') ? routeThreadId : '',
       modal: null,
       viewsOpen: false,
       syncPollTimer: null
     };
-
-    // On a phone the open assistant is the shared agent bar (GP-289): head and composer at the bottom, the
-    // conversation folded above until the person unfolds it or an answer arrives; never focused by itself.
-    const phoneQuery = window.matchMedia?.('(max-width: 760px)');
-    const agentBar = window.FirstMateAgentBar?.create ? window.FirstMateAgentBar.create({ drawer: () => root.querySelector('[data-st="chat"]'), sync: syncAgentBar }) : null;
-    const chatCompact = () => !!agentBar && !!phoneQuery?.matches;
-    function syncAgentBar(){
-      const body = root.querySelector('.st-body');
-      const chat = root.querySelector('[data-st="chat"]');
-      if (!body || !chat) return;
-      const compact = chatCompact();
-      body.dataset.agentCompact = chat.dataset.agentCompact = String(compact);
-      body.dataset.trayOpen = String(state.chatOpen);
-      if (compact) agentBar.update(chat, { open: state.chatOpen, voice: false });
-      else chat.querySelector('.fm-project-agent-history')?.remove();
-    }
-    phoneQuery?.addEventListener?.('change', syncAgentBar);
 
     function activeView(){
       return state.views.find((view) => view.id === state.activeViewId) || state.views[0] || null;
@@ -617,6 +567,7 @@
 
     function renderShell(){
       if (state.destroyed) return;
+      if (root.querySelector('.st-shell')) { renderViewPicker(); renderRangeSelect(); renderMain(); return; }
       root.innerHTML = `
         <div class="st-shell">
           <div class="st-top">
@@ -630,15 +581,12 @@
           </div>
           <div class="st-body">
             <div class="st-main" data-st="main"></div>
-            <div class="st-chat ${String(state.chatOpen ? '' : 'st-closed')}" data-st="chat" style="flex-basis:${String(state.chatWidth)}px;"></div>
           </div>
         </div>`;
       renderViewPicker();
       renderRangeSelect();
       renderMain();
-      renderChat();
-      // Toggling animates the drawer via class, without rebuilding the shell.
-      root.querySelector('[data-st="chat-toggle"]')?.addEventListener('click', () => setChatOpen(!state.chatOpen));
+      buildAssistant();
       root.querySelector('[data-st="edit-view"]')?.addEventListener('click', () => openViewModal(activeView()));
       root.querySelector('[data-st="range"]')?.addEventListener('change', (event) => {
         state.range = clean(event.target.value);
@@ -654,7 +602,7 @@
       try { host.setRoute && host.setRoute({ statsView: state.activeViewId }); } catch (_) {}
       renderShell();
       loadWidgetData();
-      if (state.chatOpen) ensureChatThread(true);
+      mountAssistant();
     }
 
     // The views dropdown (GP-132, as the CRM's view picker): the active view's icon and name; its list holds every
@@ -740,12 +688,7 @@
         await loadViews();
         renderShell();
         await loadWidgetData();
-        if (!presetId) {
-          state.chatOpen = true;
-          localStorage.setItem('fm_stats_chat', '1');
-          renderShell();
-          ensureChatThread(true);
-        }
+        if (!presetId) setChatOpen(true);
         return true;
       } catch (error) {
         showToast(clean(error && error.message) || 'Could not create the view.', (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
@@ -936,434 +879,71 @@
       }
     }
 
-    // ── Chat ───────────────────────────────────────────────────────────────
+    // ── The assistant ──────────────────────────────────────────────────────
+    // The core assistant in its standard workspace (GP-311): the conversation on the left, the dashboard on the right.
+    // Each view has the person's own conversation (POST /v1/stats/.../conversation, subject stats:<view id>,
+    // stats/assistant.ts); it answers with charts and changes the views, which are read again after each turn.
+    let workspace = null;
+    let mountedViewId = null;
+    const assistantOn = () => {
+      const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+      return !flags?.current?.() || flags.has?.('apps', 'assistant') === true;
+    };
 
-    function setChatOpen(open){
-      state.chatOpen = open;
-      localStorage.setItem('fm_stats_chat', open ? '1' : '0');
-      root.querySelector('[data-st="chat"]')?.classList.toggle('st-closed', !open);
+    function buildAssistant(){
+      const body = root.querySelector('.st-body'), main = root.querySelector('[data-st="main"]');
+      if (typeof window.PlatformAssistant?.workspace !== 'function') { root.querySelector('[data-st="chat-toggle"]')?.remove(); return; }
+      workspace = window.PlatformAssistant.workspace(body, { side: 'left', content: main, chatWidth: 32, widthKey: 'stats', className: 'st-ws', label: (globalThis.PlatformLanguage?.text("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant") });
+      // The tour points at the conversation and its composer.
+      workspace.element.querySelector('.fma-ws-chat').dataset.st = 'chat';
+      workspace.compose.dataset.st = 'chat-send';
+      root.querySelector('[data-st="chat-toggle"]')?.addEventListener('click', () => setChatOpen(!state.chatOpen));
+      setChatOpen(state.chatOpen, { remember: false });
+    }
+
+    function setChatOpen(open, { remember = true } = {}){
+      state.chatOpen = !!open;
+      if (remember) localStorage.setItem('fm_stats_chat', open ? '1' : '0');
+      workspace?.setChatHidden(!open);
+      workspace?.showChat(!!open);
       const toggle = root.querySelector('[data-st="chat-toggle"]');
       toggle?.classList.toggle('primary', !open);
-      toggle?.setAttribute('aria-pressed', String(open));
-      syncAgentBar();
-      if (open) ensureChatThread();
-      else if (state.chat.menuOpen) { state.chat.menuOpen = false; renderChat(); }
+      toggle?.setAttribute('aria-pressed', String(!!open));
+      if (open) mountAssistant();
     }
 
-    function welcomeMessage(){
+    /** The open view's conversation, mounted the first time the assistant shows and again when the view changes. */
+    function mountAssistant(){
+      if (!workspace || !state.chatOpen || state.destroyed) return;
       const view = activeView();
-      const hi = `Hi! I'm your stats assistant.`;
-      const hint = view
-        ? `Ask me anything about your numbers, or tell me to change the “${view.title}” view and I'll do it.`
-        : `Ask me anything about your numbers, or ask me to build you a dashboard.`;
-      return { role: 'assistant', content: `${hi} ${hint}`, data: { welcome: true, hi, hint } };
-    }
-
-    // Sample questions under the welcome, like the FirstMate assistant's; one sends it.
-    function sampleQuestions(){
-      const view = activeView();
-      return [
-        'How many leads did we get last month?',
-        'Who sold the most this quarter?',
-        'Show revenue by salesperson this year as a chart',
-        view ? `Add a close rate card to “${clean(view.title)}”` : 'Build me a dashboard for my sales team'
-      ];
-    }
-
-    // The welcome is the FirstMate assistant's: until the first question, the opener and the samples; then the conversation.
-    function welcomeHtml(message){
-      const data = object(message.data);
-      return `<div class="fma-welcome fma-anim" data-c="welcome">
-        <span class="fma-logo" aria-hidden="true"></span>
-        <div class="hi">${esc(data.hi)}</div>
-        <div class="hint">${esc(data.hint)}</div>
-        <div class="fma-suggests">${sampleQuestions().map((entry) => `<button type="button" class="fma-suggest" data-c="sample">${esc(entry)}</button>`).join('')}</div>
-      </div>`;
-    }
-
-    function mapThreadMessages(messages){
-      return array(messages).map((message) => ({
-        role: clean(object(message).role), content: String(object(message).content || ''), data: object(object(message).data)
-      }));
-    }
-
-    async function ensureChatThread(force){
-      const view = activeView();
-      const viewId = view ? view.id : '';
-      if (!force && state.chat.viewId === viewId && state.chat.threadId) return;
-      state.chat = { ...state.chat, mode: 'chat', menuOpen: false, threadId: '', messages: [welcomeMessage()], sending: false, viewId };
-      renderChat();
-      try {
-        const result = await api.agent.threads(state.orgId, { view_id: viewId });
-        if (state.destroyed) return;
-        const threads = array(result.threads);
-        if (threads.length) {
-          state.chat.threadId = clean(object(threads[0]).id);
-          const detail = await api.agent.thread(state.orgId, state.chat.threadId);
-          if (state.destroyed) return;
-          state.chat.messages = [welcomeMessage(), ...mapThreadMessages(detail.messages)];
-        }
-      } catch (_) {}
-      setThreadRoute(state.chat.threadId);
-      renderChat();
-    }
-
-    // Keeps the URL in sync with the open conversation so refreshes and
-    // copied links restore it.
-    function setThreadRoute(threadId){
-      try { host.setRoute && host.setRoute({ statsThread: clean(threadId) }); } catch (_) {}
-    }
-
-    // Opens one specific past conversation (from the history list or a shared
-    // ?statsThread= deep link), regardless of which view it belonged to.
-    async function openThread(threadId){
-      try {
-        const detail = await api.agent.thread(state.orgId, threadId);
-        if (state.destroyed) return;
-        const thread = object(detail.thread);
-        state.chat = {
-          ...state.chat,
-          mode: 'chat',
-          menuOpen: false,
-          threadId: clean(thread.id),
-          viewId: clean(thread.view_id),
-          messages: mapThreadMessages(detail.messages),
-          sending: false
-        };
-        setThreadRoute(thread.id);
-        renderChat();
-      } catch (error) {
-        setThreadRoute('');
-        showToast(clean(error && error.message) || 'Could not open that conversation.', (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
+      const viewId = view ? clean(view.id) : '';
+      if (mountedViewId === viewId && workspace.surface) return;
+      try { workspace.surface?.destroy?.(); } catch (_) {}
+      workspace.surface = null;
+      workspace.chat.replaceChildren();
+      mountedViewId = viewId;
+      if (!assistantOn()) {
+        workspace.chat.innerHTML = `<p class="st-agent-off">${esc('The assistant is off for your company. Turn it on in Settings to ask about your numbers and build stats by asking.')}</p>`;
+        return;
       }
-    }
-
-    async function openHistory(){
-      state.chat.mode = 'history';
-      renderChat();
-      try {
-        const result = await api.agent.threads(state.orgId, {});
-        if (state.destroyed) return;
-        state.chat.threads = array(result.threads);
-      } catch (_) {
-        state.chat.threads = [];
-      }
-      renderChat();
-    }
-
-    function viewTitleFor(viewId){
-      const view = state.views.find((item) => item.id === clean(viewId));
-      return view ? clean(view.title) : '';
-    }
-
-    function threadDate(value){
-      const date = new Date(clean(value));
-      return Number.isFinite(date.getTime())
-        ? `${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
-        : '';
-    }
-
-    function threadLink(threadId){
-      const params = new URLSearchParams({ tab: 'stats', statsThread: clean(threadId) });
-      return `${location.origin}${location.pathname}?${params.toString()}`;
-    }
-
-    async function copyThreadLink(){
-      if (!state.chat.threadId) return;
-      const url = threadLink(state.chat.threadId);
-      try {
-        await navigator.clipboard.writeText(url);
-        showToast((globalThis.PlatformLanguage?.text("stats","m_8af3af0fe0d467","Link copied — teammates with Stats access can open this conversation.") ?? "Link copied — teammates with Stats access can open this conversation."), (globalThis.PlatformLanguage?.text("stats","m_b4e54589824dc5","success") ?? "success"));
-      } catch (_) {
-        window.prompt((globalThis.PlatformLanguage?.text("stats","m_9cb90a16e71917","Copy this conversation link:") ?? "Copy this conversation link:"), url);
-      }
-    }
-
-    function renderRowsMarkdown(widget, data){
-      const lines = [];
-      const format = clean(widget.format) || 'number';
-      Object.entries(object(data)).forEach(([seriesKey, rows]) => {
-        const list = array(rows);
-        if (!list.length) return;
-        if (Object.keys(object(data)).length > 1) lines.push(`_${seriesKey}_`, '');
-        const hasBucket = list.some((row) => object(row).bucket !== undefined);
-        const hasGroup = list.some((row) => object(row).group !== undefined);
-        const header = [...(hasBucket ? ['Period'] : []), ...(hasGroup ? ['Group'] : []), 'Value'];
-        lines.push(`| ${header.join(' | ')} |`, `| ${header.map(() => '---').join(' | ')} |`);
-        list.slice(0, 50).forEach((raw) => {
-          const row = object(raw);
-          const cells = [
-            ...(hasBucket ? [clean(row.bucket)] : []),
-            ...(hasGroup ? [labelForRow(row, object(widget.metric), state.labels)] : []),
-            formatValue(row.value, format)
-          ];
-          lines.push(`| ${cells.map((cell) => String(cell).replace(/\|/g, '\\|')).join(' | ')} |`);
-        });
-        lines.push('');
-      });
-      return lines;
-    }
-
-    function exportThread(){
-      const view = viewTitleFor(state.chat.viewId);
-      const lines = [
-        '# Stats assistant conversation',
-        '',
-        `- Exported: ${new Date().toLocaleString(globalThis.PlatformLanguage?.formatLocale?.())}`,
-        ...(view ? [`- Dashboard: ${view}`] : []),
-        ''
-      ];
-      state.chat.messages.forEach((message) => {
-        const data = object(message.data);
-        if (data.welcome) return;
-        lines.push(`## ${message.role === 'user' ? 'You' : 'Stats assistant'}`, '', String(message.content || ''), '');
-        if (clean(data.status) === 'failed') lines.push('_This run failed; any dashboard changes were rolled back._', '');
-        array(data.changes).forEach((change) => lines.push(`- Changed: ${change}`));
-        if (array(data.changes).length) lines.push('');
-        array(data.renders).forEach((render) => {
-          const widget = object(object(render).widget);
-          lines.push(`### ${clean(widget.title) || 'Chart'}`, '');
-          lines.push(...renderRowsMarkdown(widget, object(object(render).data)));
-        });
-      });
-      const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
-      const anchor = document.createElement('a');
-      anchor.href = URL.createObjectURL(blob);
-      anchor.download = `stats-conversation-${new Date().toISOString().slice(0, 10)}.md`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(anchor.href), 5000);
-    }
-
-    function messageHtml(message, animate){
-      const anim = animate ? ' fma-anim' : '';
-      if (message.role === 'user') return `<div class="fma-msg user${anim}">${esc(message.content)}</div>`;
-      const data = object(message.data);
-      const failed = clean(data.status) === 'failed';
-      const reverted = array(data.reverted_views).length > 0;
-      const changes = array(data.changes);
-      let html = `<div class="fma-msg assistant${anim}${failed ? ' failed' : ''}">${renderMarkdown(message.content)}`;
-      if (failed && reverted) html += `<div class="st-msg-note"><i class="fas fa-rotate-left"></i>${(globalThis.PlatformLanguage?.htmlText("stats","m_949b863139b69d"," Changes were rolled back") ?? " Changes were rolled back")}</div>`;
-      if (!failed && changes.length) {
-        html += `<div class="fma-msg-changes"><div class="label">${(globalThis.PlatformLanguage?.htmlText("stats","m_c46a636ed38aee","What changed") ?? "What changed")}</div>${String(changes.map((change) => `<div class="row"><i class="fas fa-check" style="color:#12b76a;font-size:10px;"></i><span>${esc(change)}</span></div>`).join(''))}</div>`;
-      }
-      html += `</div>`;
-      html += window.FirstMateWidgets?.presentationHtml?.(data.renders) || '';
-      array(data.renders).filter(render => !['panel','platform_widget'].includes(render.type)).slice(0, 8).forEach((render) => {
-        const widget = object(object(render).widget);
-        const renderData = object(object(render).data);
-        html += `<div class="st-msg-render${anim}"><div class="st-card-title"><span>${esc(widget.title || '')}</span></div>${renderWidgetBody(widget, renderData, state.labels)}</div>`;
-      });
-      return html;
-    }
-
-    function renderChat(){
-      const chat = root.querySelector('[data-st="chat"]');
-      if (!chat) return;
-      const typing = !!document.activeElement?.matches?.('[data-st="chat"] [data-c="input"]');
-      window.PlatformAssistant?.injectStyles?.();
-      const view = activeView();
-      const history = state.chat.mode === 'history';
-      const focusTitle = viewTitleFor(state.chat.viewId) || (view ? clean(view.title) : '');
-      const asked = state.chat.messages.some((message) => message.role === 'user');
-      const hasConversation = state.chat.threadId && asked;
-      const shown = state.chat.messages.filter((message) => asked ? !object(message.data).welcome : true);
-      const body = history
-        ? `<div class="fma-stage"><div class="fma-msgs" data-c="msgs" data-fma="msgs" style="gap:8px;">
-            <div class="st-history-head">${(globalThis.PlatformLanguage?.htmlText("stats","m_6cd0ffdbdacd6f","Past conversations") ?? "Past conversations")}</div>
-            ${String(state.chat.threads.length ? state.chat.threads.map((thread) => {
-              const item = object(thread);
-              const badge = viewTitleFor(item.view_id);
-              return `<div class="st-history-item" data-thread="${esc(item.id)}">
-                <span class="name">${esc(clean(item.title) || 'Untitled conversation')}</span>
-                <span class="meta"><span>${esc(threadDate(item.updated_at))}</span>${badge ? `<span class="view-badge"><i class="fas fa-table-columns"></i> ${esc(badge)}</span>` : `<span class="view-badge">${(globalThis.PlatformLanguage?.htmlText("stats","m_df7920138f71f7","General") ?? "General")}</span>`}</span>
-              </div>`;
-            }).join('') : `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_872b5ed945ab78","No conversations yet") ?? "No conversations yet")}</div>`)}
-          </div></div>`
-        : `<div class="fma-stage"><div class="fma-msgs" data-c="msgs" data-fma="msgs">
-            ${String(shown.map((message, index) => object(message.data).welcome ? welcomeHtml(message) : messageHtml(message, index === shown.length - 1)).join(''))}
-            ${String(state.chat.sending ? `<div class="fma-pending fma-anim"><i class="fas fa-wand-magic-sparkles"></i><span>${(globalThis.PlatformLanguage?.htmlText("stats","m_d8d206799cb842","Working on it") ?? "Working on it")}<span class="dots"><span>.</span><span>.</span><span>.</span></span></span></div>` : '')}
-          </div></div>
-          <div class="fma-composer st-composer" data-fma="composer" data-can-send="true">
-            <div class="fma-compose-shell">
-              <textarea data-c="input" rows="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" placeholder="Ask about your stats…" ${String(state.chat.sending ? 'disabled' : '')}></textarea>
-              <button type="button" class="fma-send" data-c="send" data-st="chat-send" title="Send" aria-label="Send" ${String(state.chat.sending ? 'disabled' : '')}><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
-            </div>
-          </div>`;
-      const menuItem = (action, icon, label, enabled) =>
-        `<button class="st-menu-item ${enabled ? '' : 'disabled'}" data-c="${action}" ${enabled ? '' : `title="Start a conversation first"`}><i class="fas ${icon}"></i>${label}</button>`;
-      chat.innerHTML = `
-        <div class="st-chat-grip" data-c="grip" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_262ffc4610efbc","Drag to resize") ?? "Drag to resize")}"></div>
-        <div class="fma-head">
-          ${String(history
-            ? `<button type="button" class="fma-icon-btn" data-c="back" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_74d08a454b2676","Back to conversation") ?? "Back to conversation")}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>`
-            : `<button type="button" class="fma-icon-btn" data-c="history" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_6cd0ffdbdacd6f","Past conversations") ?? "Past conversations")}"><i class="fas fa-bars-staggered" aria-hidden="true"></i></button>`)}
-          <div class="st-chat-id"><span class="fma-logo" aria-hidden="true"></span><span class="title">${(globalThis.PlatformLanguage?.htmlText("stats","m_f5ffc0afa0f574","Stats assistant") ?? "Stats assistant")}<span class="sub">${String(history ? 'Conversation history' : focusTitle ? `Focused on “${esc(focusTitle)}”` : 'General questions')}</span></span></div>
-          ${String(history ? '' : `<span class="st-menu">
-                <button type="button" class="fma-icon-btn ghost" data-c="menu" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_a2d1808c7ed0ea","More options") ?? "More options")}"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>
-                ${state.chat.menuOpen ? `<div class="st-menu-pop">
-                  ${menuItem('share', 'fa-link', 'Copy share link', hasConversation)}
-                  ${menuItem('export', 'fa-download', 'Export as Markdown', hasConversation)}
-                </div>` : ''}
-              </span>
-              <button type="button" class="fma-icon-btn ghost" data-c="new" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_84e4d3109d655d","New conversation") ?? "New conversation")}"><i class="fas fa-plus" aria-hidden="true"></i></button>`)}
-          <button type="button" class="fma-icon-btn ghost" data-c="close" data-fma="closeSurface" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
-        </div>
-        ${String(body)}`;
-      // The tab's suggested questions above the composer, as on the FirstMate assistant: attached once, the same strip
-      // put back after every redraw (the history list has no composer).
-      const shell = chat.querySelector('.fma-compose-shell');
-      if (shell && state.faqs) shell.before(state.faqs.el);
-      else if (shell && window.FirstMateGuides?.attachAssistant) {
-        const handle = window.FirstMateGuides.attachAssistant(chat, { ask: (text) => askSample(text) });
-        if (handle) state.faqs = { handle, el: chat.querySelector('.gx-faqs-wrap') };
-      }
-      const msgs = chat.querySelector('[data-c="msgs"]');
-      if (msgs && !history) msgs.scrollTop = msgs.scrollHeight;
-      const grip = chat.querySelector('[data-c="grip"]');
-      grip?.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        const startX = event.clientX;
-        const startWidth = chat.getBoundingClientRect().width;
-        chat.classList.add('st-resizing');
-        grip.classList.add('dragging');
-        const bodyWidth = root.querySelector('.st-body')?.getBoundingClientRect().width || 1200;
-        const maxWidth = Math.min(760, Math.round(bodyWidth * 0.7));
-        const move = (moveEvent) => {
-          state.chatWidth = Math.round(Math.min(Math.max(startWidth + (startX - moveEvent.clientX), 360), maxWidth));
-          chat.style.flexBasis = `${state.chatWidth}px`;
-        };
-        const up = () => {
-          document.removeEventListener('pointermove', move);
-          document.removeEventListener('pointerup', up);
-          chat.classList.remove('st-resizing');
-          grip.classList.remove('dragging');
-          localStorage.setItem('fm_stats_chat_width', String(state.chatWidth));
-        };
-        document.addEventListener('pointermove', move);
-        document.addEventListener('pointerup', up);
-      });
-      chat.querySelector('[data-c="close"]')?.addEventListener('click', () => {
-        state.chatOpen = false;
-        localStorage.setItem('fm_stats_chat', '0');
-        renderShell();
-      });
-      chat.querySelector('[data-c="menu"]')?.addEventListener('click', () => {
-        state.chat.menuOpen = !state.chat.menuOpen;
-        renderChat();
-      });
-      chat.querySelector('[data-c="history"]')?.addEventListener('click', () => {
-        state.chat.menuOpen = false;
-        openHistory();
-      });
-      chat.querySelector('[data-c="back"]')?.addEventListener('click', () => {
-        state.chat.mode = 'chat';
-        renderChat();
-      });
-      chat.querySelector('[data-c="share"]')?.addEventListener('click', () => {
-        if (!hasConversation) return;
-        state.chat.menuOpen = false;
-        renderChat();
-        copyThreadLink();
-      });
-      chat.querySelector('[data-c="export"]')?.addEventListener('click', () => {
-        if (!hasConversation) return;
-        state.chat.menuOpen = false;
-        renderChat();
-        exportThread();
-      });
-      chat.querySelectorAll('[data-thread]').forEach((el) => el.addEventListener('click', () => {
-        openThread(clean(el.getAttribute('data-thread')));
-      }));
-      chat.querySelector('[data-c="new"]')?.addEventListener('click', async () => {
-        state.chat = { ...state.chat, mode: 'chat', menuOpen: false, threadId: '', messages: [welcomeMessage()], sending: false, viewId: activeView() ? activeView().id : '' };
-        setThreadRoute('');
-        renderChat();
-      });
-      const input = chat.querySelector('[data-c="input"]');
-      // Every way of asking presses Send, so the tour's "Try it out" step (which waits on Send) sees it.
-      const send = chat.querySelector('[data-c="send"]');
-      input?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && !event.shiftKey) {
-          event.preventDefault();
-          send?.click();
+      const surface = workspace.mount({
+        orgId: state.orgId,
+        conversations: false,
+        intro: true,
+        getContext: () => ({ surface: 'stats', view_id: mountedViewId || undefined }),
+        loadContext: async () => {
+          const { thread } = await api.conversation(state.orgId, { view_id: viewId });
+          return { main_thread: thread, threads: [thread], agents: [], dashboard: [] };
+        },
+        // A turn may have changed the views: read them and their numbers again.
+        onTurn: (phase) => {
+          if (phase !== 'done' || state.destroyed) return;
+          void loadViews().then(() => { renderShell(); return loadWidgetData(); }).catch(() => {});
         }
       });
-      input?.addEventListener('input', () => {
-        input.style.height = '';
-        input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
-        input.style.overflowY = input.scrollHeight > 160 ? 'auto' : 'hidden';
+      Promise.resolve(surface?.ready).then(() => null, (error) => error).then((error) => {
+        if (error && !state.destroyed && workspace.surface === surface) workspace.chat.innerHTML = `<p class="st-agent-off">${esc(clean(error.message) || 'The assistant is unavailable.')}</p>`;
       });
-      chat.querySelectorAll('[data-c="sample"]').forEach((button) => button.addEventListener('click', () => askSample(button.textContent)));
-      send?.addEventListener('click', sendMessage);
-      syncAgentBar();
-      // A phone keeps its keyboard down unless the person was typing.
-      if (!state.chat.sending && (!chatCompact() || typing)) input?.focus();
-    }
-
-    function askSample(text){
-      const chat = root.querySelector('[data-st="chat"]');
-      const input = chat?.querySelector('[data-c="input"]');
-      if (!input || state.chat.sending) return;
-      input.value = clean(text);
-      chat.querySelector('[data-c="send"]')?.click();
-    }
-
-    async function sendMessage(){
-      const chat = root.querySelector('[data-st="chat"]');
-      const input = chat?.querySelector('[data-c="input"]');
-      const value = clean(input?.value);
-      if (!value || state.chat.sending) return;
-      let failedText = '';
-      state.chat.sending = true;
-      state.chat.messages = [...state.chat.messages, { role: 'user', content: value, data: {} }];
-      renderChat();
-      // Asked from the folded bar: it says Working, then unfolds to the answer.
-      if (chatCompact()) agentBar.turn('sent');
-      try {
-        if (!state.chat.threadId) {
-          const view = activeView();
-          const created = await api.agent.createThread(state.orgId, { view_id: view ? view.id : '', branch_id: state.branchId });
-          state.chat.threadId = clean(object(created.thread).id);
-          setThreadRoute(state.chat.threadId);
-        }
-        const result = await api.agent.send(state.orgId, state.chat.threadId,
-          { message: value, branch_id: state.branchId },
-          { signal: AbortSignal.timeout(AGENT_TIMEOUT_MS) });
-        const assistant = object(result.assistant_message);
-        state.chat.messages = [...state.chat.messages, {
-          role: 'assistant',
-          content: String(assistant.content || (clean(result.status) === 'failed' ? "I couldn't finish that." : 'Done.')),
-          data: { ...object(assistant.data), status: clean(result.status), changes: array(result.changes), renders: array(result.renders), reverted_views: array(result.reverted_views) }
-        }];
-        if (array(result.changes).length || array(result.reverted_views).length) {
-          await loadViews();
-          renderShell();
-          await loadWidgetData();
-        }
-      } catch (error) {
-        const timedOut = error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-        const offline = error && (error.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(clean(error.message)));
-        state.chat.messages = [...state.chat.messages, {
-          role: 'assistant',
-          content: timedOut
-            ? 'That took longer than expected — the change may still be applying. Give it a moment and refresh.'
-            : offline
-              ? "I couldn't reach the server just now — it may be restarting. Your question is still in the box below; try again in a few seconds."
-              : (clean(error && error.message) || 'Something went wrong talking to the stats assistant.'),
-          data: { status: 'failed' }
-        }];
-        if (offline) failedText = value;
-      } finally {
-        state.chat.sending = false;
-        renderChat();
-        agentBar?.turn('done');
-        if (failedText) {
-          const retryInput = root.querySelector('[data-st="chat"] [data-c="input"]');
-          if (retryInput) retryInput.value = failedText;
-        }
-      }
     }
 
     // ── Boot / lifecycle ───────────────────────────────────────────────────
@@ -1380,10 +960,6 @@
     const onDocumentClick = (event) => {
       // The path as dispatched: the picker redraws on its own click, which detaches the target.
       if (state.viewsOpen && !event.composedPath().some((el) => el?.dataset?.st === 'views')) setViewsOpen(false);
-      if (!state.chat.menuOpen) return;
-      if (event.target && typeof event.target.closest === 'function' && event.target.closest('.st-menu')) return;
-      state.chat.menuOpen = false;
-      renderChat();
     };
     document.addEventListener('click', onDocumentClick);
     const onKeyDown = (event) => {
@@ -1398,18 +974,7 @@
     window.addEventListener('fm:guides:playing', onGuidePlaying);
 
     state.active = true;
-    reloadAll().then(() => {
-      if (state.pendingThreadId) {
-        // Shared conversation link: open the drawer straight to that thread.
-        state.chatOpen = true;
-        localStorage.setItem('fm_stats_chat', '1');
-        renderShell();
-        openThread(state.pendingThreadId);
-        state.pendingThreadId = '';
-      } else if (state.chatOpen) {
-        ensureChatThread();
-      }
-    });
+    reloadAll().then(() => mountAssistant());
 
     return {
       destroy(){
@@ -1420,7 +985,7 @@
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onKeyDown, true);
         window.removeEventListener('fm:guides:playing', onGuidePlaying);
-        phoneQuery?.removeEventListener?.('change', syncAgentBar);
+        workspace?.destroy();
         closeModal();
         state.faqs?.handle?.destroy?.();
         root.innerHTML = '';
