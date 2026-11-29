@@ -119,13 +119,25 @@ test("values, text and layout are document saves; totals follow the lines", asyn
 
 test("document_check notices a price 10x off the price book and a line with no price", async () => {
   const { call } = await organization();
+  // Back to the price book's prices (the test before typed $1,000).
+  const priced = (await call("document_read", {})).lines.filter((entry: Line) => entry.price_book_unit_price !== undefined);
+  if (priced.length) await call("document_set_values", { writes: priced.map((entry: Line) => ({ path: `${entry.path}.unit_price_cents`, text: String(entry.price_book_unit_price) })) });
   const read = await call("document_read", {});
-  const line = read.lines.find((entry: Line) => entry.depth > 0 && entry.unit_price > 0 && entry.unit_price !== 1000 && entry.price_book_unit_price === undefined);
+  assert.ok(!(await call("document_check", {})).findings.length, "a priced proposal has nothing to point out");
+  const line = read.lines.find((entry: Line) => entry.depth > 0 && entry.unit_price > 0);
   await call("document_set_values", { writes: [{ path: `${line.path}.unit_price_cents`, text: String(line.unit_price / 10) }] });
   const check = await call("document_check", {});
   assert.ok(check.findings.some((finding: Line) => finding.kind === "price" && finding.line === line.name), JSON.stringify(check.findings));
+  // Generate Proposal's canned send asks about it first, and offers to send it as it is.
+  const { presendQuestion } = await import("../documents/editing-assistant.js");
+  const { ctx, id } = await organization();
+  const run = { ctx, orgId: ctx.orgId, scratch: { threadSubjectId: `agentic-flow:proposal_generate:${id}` }, subjectId: "", changeLog: [], renders: [] as Line[] } as any;
+  const asked = await presendQuestion(run, "send");
+  assert.match(String(asked?.content), new RegExp(`Just checking first: ${line.name} is .*Did you mean that\\?`, "s"));
+  assert.deepEqual(run.renders.find((render: Line) => render.type === "reply_options").suggested_replies, ["Send it as it is", "Fix it for me"]);
   await call("document_set_values", { writes: [{ path: `${line.path}.unit_price_cents`, text: String(line.unit_price) }] });
   assert.ok(!(await call("document_check", {})).findings.some((finding: Line) => finding.line === line.name), "fixed, it is quiet");
+  assert.equal(await presendQuestion({ ...run, renders: [] }, "present"), null, "nothing to ask: it goes on");
 });
 
 const chrome = process.env.FIRSTMEASURE_PDF_BROWSER || process.env.CHROME_PATH || "";
