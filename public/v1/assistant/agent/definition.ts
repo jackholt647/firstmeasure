@@ -6,7 +6,7 @@ import { flowsTools, flowsInstructions, flowConversationContext } from '../../fl
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
-import { agenticFlowConversationContext, agenticFlowPresetReply, agenticFlowTools } from '../../flows/agentic.js';
+import { agenticFlowConversationContext, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 // The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
 import '../../firstmeasure/order-agent.js';
@@ -712,7 +712,8 @@ registerAgent({
     effort: env.openaiAssistantAgentEffort,
     timeoutMs: env.openaiAssistantAgentTimeoutMs
   }),
-  loop: { maxRounds: 16 },
+  // An agentic flow's turn is a conversation of short questions: a plain reply without report_result is the answer (GP-352).
+  loop: { maxRounds: 16, textAnswers: (run) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId)) },
   settings: {
     defaults: () => defaultAssistantSettings() as unknown as JsonObject,
     normalize: (raw) => {

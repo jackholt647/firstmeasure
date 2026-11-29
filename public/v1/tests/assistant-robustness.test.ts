@@ -72,7 +72,7 @@ async function setup() {
     name: "Owner User", company: "Robustness Co", organization_id: `org_robust_${suffix}`
   });
   const orgId = data.organization.id as string;
-  await enableExpandedPlatformFixture(orgId);
+  await enableExpandedPlatformFixture(orgId, { "apps.assistant": true });
   const base = `/v1/assistant/organizations/${orgId}`;
   const thread = (await client.request("POST", `${base}/threads`, {})).thread.id as string;
   return { client, orgId, base, thread };
@@ -201,6 +201,22 @@ test("an empty model reply and a reply without report_result fail clearly", asyn
       assert.ok(body.assistant_message.content.trim().length > 0);
     } finally { mock.restore(); }
   }
+});
+
+test("GP-352: in an agentic flow's conversation a plain reply without report_result is the answer", async () => {
+  const ctx = await setup();
+  const { updateAgentThread } = await import("../agents/storage.js");
+  await updateAgentThread("assistant", ctx.orgId, ctx.thread, { subject_id: "agentic-flow:appointments_setup" });
+  const mock = mockOpenAI([{ output: [say("Great. What kind of company are you?")] }]);
+  try {
+    const body = JSON.parse((await send(ctx, "Let's start")).body);
+    assert.notEqual(body.status, "failed");
+    assert.equal(body.assistant_message.content, "Great. What kind of company are you?");
+  } finally { mock.restore(); }
+  const empty = mockOpenAI([{ output: [] }]);
+  try {
+    assert.equal(JSON.parse((await send(ctx, "Next")).body).status, "failed", "no reply at all still fails");
+  } finally { empty.restore(); }
 });
 
 test("a second message while the thread is working is refused without wedging it", async () => {
