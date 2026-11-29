@@ -125,6 +125,16 @@ html.fm-em-editing .fm-tooltip { display: none !important; }
   background: var(--em-paper); border: 1px solid var(--em-line); border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); z-index: 1;
 }
 .fm-em-flowsheet { position: absolute; top: 0; min-width: 260px; }
+/* The parameters past the first three, and the phone sheet: an aligned grid, a label and its control per row. */
+.fm-em-more { display: grid; grid-template-columns: max-content minmax(150px, max-content); gap: 6px 12px; align-items: center; max-height: min(60vh, 420px); overflow: auto; }
+.fm-em-more .fm-em-field, .fm-em-flowsheet .fm-em-field { display: contents; }
+.fm-em-more .fm-em-flabel, .fm-em-flowsheet .fm-em-flabel { font-size: 12px; }
+.fm-em-more select, .fm-em-flowsheet select { width: 100%; }
+.fm-em-flowsheet { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
+.fm-em-flowsheet > .fm-em-sheet-head, .fm-em-flowsheet > .fm-em-sep, .fm-em-flowsheet > .fm-em-hot-edit, .fm-em-flowsheet > .fm-em-ibtn { grid-column: 1 / -1; }
+.fm-em-flowsheet > .fm-em-sep { width: auto; height: 1px; margin: 2px 0; }
+.fm-em-fixedval { font-weight: 600; padding: 0 4px; }
+.fm-em-morebtn { width: auto !important; padding: 0 8px !important; gap: 4px; border-radius: 999px !important; }
 .fm-em-sheet-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; width: 100%; }
 .fm-em-hot-edit { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 2px 6px; }
 .fm-em-seg { border-color: var(--em-line); height: 26px; padding: 0 8px; border-radius: 0; margin-left: -1px; }
