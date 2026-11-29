@@ -43,16 +43,21 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     offers: { width: [280, 520], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["call"] } },
   /**
    * A large window with the steps in a rail on the left (a strip on a narrow window). Presets: `closeout` (B2: lettered
-   * markers with status icons, icon and title header with a divider, "Step x of y", tinted footer, 1080 wide, free
-   * navigation) and `wizard` (B1: numbered markers, a pill header with no title line, 1180 wide; not played yet).
+   * markers with status icons, a window with the flow's icon, title and subtitle over a divider, "Step x of y", a tinted
+   * footer with a status note and compact buttons, 1080 wide, any step any time) and `wizard` (the guided setups' look,
+   * A1: numbered markers, a sheet with a badge in its header, a bottom sheet on a phone, the setups' footer with no note,
+   * 1180 wide, Back and Next). Every other parameter follows the preset unless set, and each one changes what is drawn.
    */
   rail: { id: "rail", label: ["flows_style_rail", "Steps in a rail"], params: [
     { key: "preset", label: ["flows_param_preset", "Preset"], type: "choice", default: "closeout", options: [opt("closeout", "flows_param_preset_closeout", "Closeout"), opt("wizard", "flows_param_preset_wizard", "Setup wizard")] },
-    railChoice("markers", "Step markers", [["letters", "Letters"], ["numbers", "Numbers"]]),
+    railChoice("markers", "Step markers", [["letters", "Letters"], ["numbers", "Numbers"], ["none", "None"]]),
+    railChoice("step_list", "Step list", [["shown", "Shown"], ["hidden", "Hidden"]]),
     railChoice("status", "Step status", [["icon", "Icon"], ["line", "A line under the name"], ["none", "None"]]),
-    railChoice("head", "Header", [["title", "Icon, title and divider"], ["pill", "The step's name only"]]),
+    railChoice("frame", "Window", [["window", "A window with a title bar"], ["sheet", "A sheet, as setups"]]),
+    railChoice("head", "Header", [["title", "Icon, title and subtitle"], ["badge", "A badge, as setups"]]),
     railChoice("eyebrow", "Step x of y", [["on", "Shown"], ["off", "Hidden"]]),
-    railChoice("footer_rule", "Footer", [["tint", "Tinted"], ["border", "A line above"]]),
+    railChoice("footer", "Footer", [["tint", "Tinted, compact buttons"], ["sheet", "As setups"]]),
+    railChoice("foot_note", "Footer note", [["shown", "Shown"], ["hidden", "Hidden"]]),
     railChoice("size", "Size", [["wide_1080", "1080 wide"], ["wide_1180", "1180 wide"]]),
     railChoice("navigation", "Moving between steps", [["free", "Any step, any time"], ["history", "Back and Next"]])],
     offers: { width: [320, 830], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },

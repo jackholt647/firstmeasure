@@ -545,7 +545,9 @@
     async function describe(){
       const lib = await flowLibrary();
       const chosen = presentation(lib.styles);
-      const offered = lib.styles.filter((style) => style.offers?.surfaces?.includes(surface));
+      // A host that chose the style (closeout opens in the rail's own window) plays only that one: the picker lists
+      // only styles that would draw here, never one a choice would not change.
+      const offered = lib.styles.filter((style) => options.style ? style.id === options.style : style.offers?.surfaces?.includes(surface));
       const style = lib.styles.find((entry) => entry.id === chosen.style);
       return {
         kind: 'flow', flow_id: flowId(), flow_kind: flowOf().kind || 'workflow', surface,

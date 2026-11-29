@@ -269,7 +269,77 @@ test('closeout plays as a flow: free navigation, partial and whole payouts, Canc
 });
 
 /** Today's dialog and the flow, in the same state, at each width: before-<name>.png and after-<name>.png. */
-test('screenshots: the closeout dialog and the closeout flow in every step and state', { skip: !SHOTS }, async () => {
+test('the rail\'s presentation: the picker offers only the rail, and every preset and parameter changes what is drawn', async () => {
+  const project = await fixtureProject('p_rail_params', '14 Elm St');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 1280, height: 900 });
+    await page.addScriptTag({ url: '/libraries/edit-mode/registry.js' });
+    await mountHost(page, project);
+    await page.evaluate(async () => { window.__holder = await window.closeout.openCloseoutFlow(window.host); });
+    const dialog = page.locator('dialog.fmfr-dialog');
+    await dialog.locator('.fmfr-rail').waitFor();
+    // Edit mode's description: the host opened the rail's own window, so the rail is the only style offered.
+    const described = await page.evaluate(async () => { const entry = window.FirstMateEditables.list().find((e) => e.kind === 'flow'); return entry.def.describe(); });
+    assert.deepEqual(described.parameters[0].options.map((option) => option.value), ['rail']);
+    assert.deepEqual(described.parameters.find((param) => param.key === 'markers').options.map((option) => option.value), ['preset', 'letters', 'numbers', 'none']);
+    assert.ok(described.parameters.some((param) => param.key === 'step_list'), 'the step list can be hidden');
+
+    const restyle = async (params) => { await page.evaluate((value) => window.__holder.player.restyle({ style: 'rail', ...value }), params); await dialog.locator('.fmfr-layout').waitFor(); };
+    const shell = () => dialog.locator('.fmfr-shell').evaluate((el) => ({ ...el.dataset }));
+    const visible = (selector) => dialog.locator(selector).first().isVisible();
+    const box = (selector) => dialog.locator(selector).first().boundingBox();
+    // The closeout preset is what plays with nothing set.
+    assert.deepEqual(await shell(), { size: 'wide_1080', markers: 'letters', steps: 'shown', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'tint', note: 'shown', fmFlowSurface: '', fmEditable: 'flow:project_closeout' });
+
+    // Markers: numbers, then none (no marker drawn; "Step x of y" counts in numbers).
+    await restyle({ markers: 'numbers' });
+    assert.deepEqual((await dialog.locator('.fmfr-rail .fmfr-letter').allInnerTexts()).slice(0, 3), ['1', '2', '3']);
+    await restyle({ markers: 'none' });
+    assert.equal(await visible('.fmfr-rail .fmfr-letter'), false);
+    assert.match(await dialog.locator('.fmfr-step-head small').innerText(), /Step 1 of 7/i);
+    // The step list hidden: no rail, the step as wide as the window.
+    await restyle({ step_list: 'hidden' });
+    assert.equal(await visible('.fmfr-rail'), false);
+    assert.ok(Math.abs((await box('.fmfr-main')).width - (await box('.fmfr-body')).width) < 2, 'the step fills the window');
+    // Step status: a line under the name replaces the icon; none drops both.
+    await restyle({ status: 'line' });
+    assert.equal(await visible('.fmfr-rail .fmfr-state'), false);
+    assert.notEqual(await dialog.locator('.fmfr-rail .fmfr-name').first().evaluate((el) => getComputedStyle(el).boxShadow), 'none');
+    await restyle({ status: 'none' });
+    assert.equal(await visible('.fmfr-rail .fmfr-state'), false);
+    assert.equal(await dialog.locator('.fmfr-rail .fmfr-name').first().evaluate((el) => getComputedStyle(el).boxShadow), 'none');
+    // The footer note hidden; Step x of y hidden; 1180 wide.
+    await restyle({ foot_note: 'hidden', eyebrow: 'off', size: 'wide_1180' });
+    assert.equal(await visible('[data-fmfr-status]'), false);
+    assert.equal(await visible('.fmfr-step-head small'), false);
+    assert.ok(Math.abs((await box('.fmfr-shell')).width - 1181) <= 1, '1180 wide, with its border');
+    // Back and Next only: the rail's steps cannot be pressed.
+    await restyle({ navigation: 'history' });
+    assert.equal(await dialog.locator('[data-fmfr-step="expenses"]').isDisabled(), true);
+
+    // The setup wizard: the setups' sheet, badge, title and footer, numbered markers, no footer note.
+    await restyle({ preset: 'wizard' });
+    assert.deepEqual(await shell(), { size: 'wide_1180', markers: 'numbers', steps: 'shown', status: 'line', frame: 'sheet', head: 'badge', eyebrow: 'off', footer: 'sheet', note: 'hidden', fmFlowSurface: '', fmEditable: 'flow:project_closeout' });
+    assert.equal(await dialog.locator('.fmfr-shell').evaluate((el) => getComputedStyle(el).borderTopLeftRadius), '20px');
+    assert.equal(await dialog.locator('.fmfr-head').evaluate((el) => getComputedStyle(el).borderBottomStyle), 'none', 'no title line (GP-223)');
+    assert.equal(await visible('.fmfr-title span'), false, 'the badge has no subtitle');
+    assert.equal(await visible('.fmfr-step-head > i'), false, 'the step title stands alone, as in a setup');
+    assert.equal(await dialog.locator('[data-fmfr-nav="next"]').evaluate((el) => getComputedStyle(el).height), '40px');
+    assert.equal(await visible('[data-fmfr-status]'), false);
+    // Each part of the wizard can differ from it too.
+    await restyle({ preset: 'wizard', markers: 'none', step_list: 'hidden' });
+    assert.equal(await visible('.fmfr-rail'), false);
+
+    // Back to the closeout preset: exactly as it opened.
+    await restyle({});
+    assert.deepEqual(await dialog.locator('.fmfr-rail .fmfr-letter').allInnerTexts(), ['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+    assert.equal(await dialog.locator('.fmfr-title span').innerText(), '14 Elm St');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('screenshots: the closeout dialog and the closeout flow in every step and state',{ skip: !SHOTS }, async () => {
   await mkdir(SHOTS, { recursive: true });
   const open = await fixtureProject('p_open', '12 Oak St');
   const part = await fixtureProject('p_part', '48 Elm Ave');
