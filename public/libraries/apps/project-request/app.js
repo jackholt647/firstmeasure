@@ -8717,6 +8717,7 @@ window.PlatformCommerce.onReady(async function(){
     applyProjectModalPresentation();
     renderOpeningReportTabs();
     projectMeasurementsModule()?.renderReportNavigation?.();
+    syncProjectViewEditor();
   }
 
   function validPreviewTabs(){
@@ -8748,7 +8749,83 @@ window.PlatformCommerce.onReady(async function(){
 
   // App experience's "Project window tab" option (show_as_tab). Off, the person still has the view, and the window
   // uses it where it is needed (Overview's map is where a report order's pins are placed), but it is not a tab.
-  function projectModalAppIsTab(app){ return app?.params?.show_as_tab !== false; }
+  // A person's own pin or unpin in the window view editor (GP-336) is laid over it.
+  function projectModalAppIsTab(app){
+    const fallback = app?.params?.show_as_tab !== false;
+    return window.FirstMateWindowViewEditor?.pinned?.('project', app?.appId || '', fallback) ?? fallback;
+  }
+
+  // The window view editor (GP-336, docs/architecture/window-view-editor.md): the "+" at the end of the tabs. It lists
+  // this window's apps (tabs, unpinned ones, offered ones not started) and its top-right buttons, and closes the
+  // project details tray while it is open.
+  let projectViewEditor = null, projectViewEditorTrayWasOpen = false, projectViewEditorLoading = null;
+  const PROJECT_VIEW_EDITOR_SRC = '../libraries/window-view-editor/window-view-editor.js?v=20261129-gp336';
+  function ensureProjectViewEditorLibrary(){
+    if (window.FirstMateWindowViewEditor) return Promise.resolve(window.FirstMateWindowViewEditor);
+    return projectViewEditorLoading ||= new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = new URL(PROJECT_VIEW_EDITOR_SRC, location.href).href;
+      script.onload = () => resolve(window.FirstMateWindowViewEditor || null);
+      script.onerror = () => { projectViewEditorLoading = null; resolve(null); };
+      document.head.append(script);
+    });
+  }
+  function projectViewEditorApps(){
+    if (docWorkflowStandaloneActive()) return [];
+    const apps = projectModalApps();
+    return (window.FirstMateTabGuides?.order?.(apps) || apps).map((app) => {
+      const pill = window.FirstMateTabGuides?.pill?.(app.appId) || null;
+      return {
+        appId: app.appId,
+        tabId: app.id,
+        label: app.id === 'map' ? projectOverviewTabLabel() : (app.label || app.title || app.id),
+        icon: app.id === 'map' ? 'fa-map-location-dot' : (app.icon || ''),
+        pinned: projectModalAppIsTab(app),
+        defaultPinned: app.params?.show_as_tab !== false,
+        offered: app.entitlement?.offered === true,
+        pill: pill?.label ? { label:pill.label, kind:pill.kind } : (app.app?.promoBadge ? { label:app.app.promoBadge, kind:'coming_soon' } : null),
+        active: app.id === activePreviewTab
+      };
+    });
+  }
+  function projectViewEditorHeader(){
+    const editor = window.FirstMateWindowViewEditor;
+    if (!projectTrays || !editor) return [];
+    const available = new Set(projectTrays.available());
+    return (window.FirstMateProjectTrays?.definitions?.() || []).filter((item) => available.has(item.id)).map((item) => ({
+      id: item.id,
+      label: item.label,
+      icon: item.icon,
+      shown: editor.headerShown('project', item.id, true),
+      defaultShown: true
+    }));
+  }
+  function syncProjectViewEditor(){
+    const overlay = $('#rOverlay');
+    if (!overlay?.querySelector('#rProjectViewerTabs')) return;
+    if (projectViewEditor) { projectViewEditor.sync(); return; }
+    void ensureProjectViewEditorLibrary().then((library) => {
+      if (!library || projectViewEditor) { projectViewEditor?.sync(); return; }
+      projectViewEditor = library.create({
+        kind: 'project',
+        title: window.Portal?.terminology?.get?.('projects.view_editor', 'Edit project view') || 'Edit project view',
+        strip: () => document.getElementById('rProjectViewerTabs'),
+        cover: () => document.querySelector('#rOverlay .fm-project-content') || document.querySelector('#rOverlay .r-preview'),
+        apps: projectViewEditorApps,
+        header: projectViewEditorHeader,
+        onOpenApp: (app) => setActivePreviewTab(app.tabId, { history:'push', source:'view-editor' }),
+        onChange: () => { syncProjectViewerTabs(); projectTrays?.update?.(); },
+        onToggle: (open) => {
+          if (detailsTraySheet()) return;
+          if (open) { projectViewEditorTrayWasOpen = detailsTrayOpen; if (detailsTrayOpen) setDetailsTrayOpen(false); }
+          else if (projectViewEditorTrayWasOpen) { projectViewEditorTrayWasOpen = false; setDetailsTrayOpen(true); }
+        }
+      });
+      syncProjectViewerTabs();
+    });
+  }
+  // A choice made here or in another window redraws the tabs.
+  window.addEventListener('fm:window-views:updated', () => { if ($('#rOverlay')?.classList.contains('active')) syncProjectViewerTabs(); });
   // Reports was asked for while it is not a tab: the project details tray opens even when the window is still applying
   // the newly shown project's tray default.
   let detailsTrayAsked = false;
@@ -8758,7 +8835,8 @@ window.PlatformCommerce.onReady(async function(){
     // Not in this window yet (Reports appears once a project has a report): the person's App experience still says.
     const entitlements = window.Portal?.currentUser?.appEntitlements;
     const entitlement = Array.isArray(entitlements) ? entitlements.find((entry) => entry?.id === `project.${tabId}`) : null;
-    return entitlement?.params?.show_as_tab !== false;
+    const fallback = entitlement?.params?.show_as_tab !== false;
+    return window.FirstMateWindowViewEditor?.pinned?.('project', `project.${tabId}`, fallback) ?? fallback;
   }
   function projectOrderWorkspaceActive(){
     return !hasReportOrdered() && (!!window.Portal.ExteriorOrder?.active() || shouldLockReportOrderingWorkflow() || overviewWorkflowMode === 'report');
@@ -11006,6 +11084,7 @@ window.PlatformCommerce.onReady(async function(){
       tabsEl: $('#rProjectViewerTabs'),
       panelSelector: '.r-preview-panel',
       tabClass: 'r-tab',
+      onRender: () => projectViewEditor?.sync(),
       onTabChange: (tab) => {
         if (tab === 'proposal') {
           showProposalWorkspace({ history:'push', source:'project-tab' });
@@ -12550,6 +12629,7 @@ window.PlatformCommerce.onReady(async function(){
     ensureUI();
     ensureProjectWindow();
     projectTrays?.close();
+    projectViewEditor?.close({ restoreFocus:false });
     projectLayout?.clear();
     projectWindowShell?.reset();
     setMobileProjectNotesOpen(false, { fromRoute:true });
@@ -12682,6 +12762,7 @@ window.PlatformCommerce.onReady(async function(){
     detailsTrayProjectKey = null;
     projectLayout?.clear();
     projectTrays?.close();
+    projectViewEditor?.close({ restoreFocus:false });
     projectWindowRevealPending = false;
     projectModalWindow?.setVisible(false);
     projectPresenceStop?.(); projectPresenceStop = null;
