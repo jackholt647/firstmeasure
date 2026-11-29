@@ -333,7 +333,8 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     actions: [],
     trace: [],
     renders: [],
-    scratch: { threadSubjectId: cleanText(thread.subject_id) }
+    // The person's own words this turn: tools that act only on an explicit yes (test mode's publish) read them here.
+    scratch: { threadSubjectId: cleanText(thread.subject_id), userMessage: cleanText(turn.message) }
   };
 
   if (definition.prepare) await definition.prepare(run);

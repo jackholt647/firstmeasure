@@ -6,13 +6,15 @@ import type { HowToEntry, HowToStep } from "./types.js";
 import { payForProjectRole } from "./entries/pay_for_project_role.js";
 import { improveGenerationFromHistory } from "./entries/improve_generation_from_history.js";
 import { setCompanyProfile } from "./entries/set_company_profile.js";
+import { buildWorkflowWithButton } from "./entries/build_workflow_with_button.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
 export const HOW_TO_ENTRIES: HowToEntry[] = [
   payForProjectRole,
   improveGenerationFromHistory,
-  setCompanyProfile
+  setCompanyProfile,
+  buildWorkflowWithButton
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

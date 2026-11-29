@@ -198,5 +198,7 @@ export const runSourceSchema = z.object({
   /** `slot`: the button that started it (docs/architecture/slots.md). */
   slot: z.string().trim().max(120).optional(),
   item: z.string().trim().max(120).optional(),
+  /** A test run (test mode): started from a draft button, every effect a dry run (runs.ts). */
+  test: z.boolean().optional(),
   experience_id: z.string().trim().max(160).optional()
 }).strict();

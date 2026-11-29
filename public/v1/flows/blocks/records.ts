@@ -60,6 +60,19 @@ registerBlockServer("contact", { async onLeave(ctx: LeaveContext) {
   loaded.contact = object(await records.createContact(auth.orgId, { ...fields, branch_ids: [auth.branchId || "default"] }));
   loaded.run.contact_id = text(loaded.contact.id);
   ctx.record(key, { record_id: loaded.run.contact_id, action: "created", made: true });
+}, async preview(ctx: LeaveContext) {
+  // Test run: an exact match is looked up (a read), nothing is made or changed.
+  const block = ctx.block as unknown as ContactBlock, { auth, loaded } = ctx;
+  const fields = fromAnswers(block.from, ctx.context());
+  const key = ctx.key({ mode: block.mode, fields });
+  if (ctx.ran(key)) return;
+  const named = text(fields.name || fields.email || fields.phone) || "the answers";
+  if (loaded.contact.id) { ctx.record(key, { dry_run: true, would: "use_contact", record_id: text(loaded.contact.id), summary: `Would use ${text(loaded.contact.name) || "this run's contact"}.` }); return; }
+  const records = await import("../../contacts/records.js");
+  const match = block.mode === "create" ? null : (await records.findExactMatches(auth.orgId, fields).catch(() => []))[0] as Record<string, unknown> | undefined;
+  if (match) { ctx.record(key, { dry_run: true, would: "use_contact", record_id: text(match.id), summary: `Would use the existing contact ${text(match.name) || named}.` }); return; }
+  ctx.record(key, { dry_run: true, would: block.mode === "find" ? "find_contact" : "create_contact", fields: Object.keys(fields),
+    summary: block.mode === "find" ? `Would look for a contact matching ${named} (none matches now).` : `Would create a contact for ${named}.` });
 } });
 
 registerBlockServer("project", { async onLeave(ctx: LeaveContext) {
@@ -101,4 +114,14 @@ registerBlockServer("project", { async onLeave(ctx: LeaveContext) {
   }
   loaded.run.project_id = text(loaded.project.id);
   ctx.record(key, { record_id: loaded.run.project_id, action: "created", made: true });
+}, async preview(ctx: LeaveContext) {
+  const block = ctx.block as unknown as ProjectBlock, { loaded } = ctx;
+  const fields = fromAnswers(block.from, ctx.context());
+  const key = ctx.key({ mode: block.mode, fields, template_id: block.template_id || "" });
+  if (ctx.ran(key)) return;
+  const where = text(fields.address || fields.title);
+  const creates = block.mode === "create_project" || block.mode === "create_lead";
+  if (loaded.project.id && !creates) { ctx.record(key, { dry_run: true, would: "use_project", record_id: text(loaded.project.id), summary: `Would work on ${text(loaded.project.title || loaded.project.address) || "this project"}.` }); return; }
+  const summary = block.mode === "create_lead" ? `Would create a new lead${where ? ` at ${where}` : ""}.` : block.mode === "create_project" ? `Would create a project${where ? ` at ${where}` : ""}.` : "Would look for this run's project.";
+  ctx.record(key, { dry_run: true, would: block.mode, fields: Object.keys(fields), summary });
 } });

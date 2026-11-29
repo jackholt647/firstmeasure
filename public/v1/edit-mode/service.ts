@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound, PlatformError } from "../platform/errors.js";
-import { editModeAccess, requireEditMode, type EditModeDestination } from "./access.js";
+import { editModeAccess, requireEditMode, type EditModeDestination, type EditModeVia } from "./access.js";
 import { applyOps, findConflicts, opsBetween, targetsOf, TARGET_PATTERN, validPath, type Conflict, type EditOp, type Json, type JsonObject } from "./ops.js";
 import { listChangesets, readChangeset, readDraft, recordChangeset, writeDraft, type ChangesetTarget, type DraftBase } from "./store.js";
 import { editTarget, type EditTargetAdapter, type TargetRead } from "./targets.js";
@@ -76,17 +76,17 @@ export async function getAccess(ctx: PlatformAuthContext) {
 }
 
 /** The caller's own draft, and the published value of each target it touches (so a page can preview at once). */
-export async function getDraft(ctx: PlatformAuthContext) {
-  await requireEditMode(ctx);
+export async function getDraft(ctx: PlatformAuthContext, via: EditModeVia = {}) {
+  await requireEditMode(ctx, "organization", via);
   const draft = await readDraft(ctx.orgId, ctx.userId);
-  const published = await readTargets(ctx, targetsOf(draft.ops), draft.destination);
+  const published = await readTargets(ctx, targetsOf(draft.ops), draft.destination, via);
   return { ok: true, draft, published: published.targets };
 }
 
-export async function putDraft(ctx: PlatformAuthContext, body: unknown) {
+export async function putDraft(ctx: PlatformAuthContext, body: unknown, via: EditModeVia = {}) {
   const input = isObject(body) ? body : {};
   const destination: EditModeDestination = input.destination === "library" ? "library" : "organization";
-  await requireEditMode(ctx, destination);
+  await requireEditMode(ctx, destination, via);
   const ops = parseOps(input.ops ?? []);
   const targets = targetsOf(ops);
   const bases = parseBases(input.bases ?? input.base_revisions, targets);
@@ -108,9 +108,9 @@ export async function putDraft(ctx: PlatformAuthContext, body: unknown) {
  * has no library defaults, is listed in `unavailable` (the page may show editables before their library's adapter is
  * on the server); the editor shows those read-only.
  */
-export async function readTargets(ctx: PlatformAuthContext, targets: string[], destination: EditModeDestination = "organization") {
+export async function readTargets(ctx: PlatformAuthContext, targets: string[], destination: EditModeDestination = "organization", via: EditModeVia = {}) {
   if (targets.length > 100) throw badRequest("edit_mode_too_many_targets", "Ask for at most 100 targets at once.");
-  await requireEditMode(ctx, destination);
+  await requireEditMode(ctx, destination, via);
   const out: Record<string, TargetRead & { label: string }> = {};
   const unavailable: string[] = [];
   for (const target of targets) {
@@ -134,6 +134,8 @@ type Prepared = { target: string; adapter: EditTargetAdapter; id: string; label:
 async function publishOps(ctx: PlatformAuthContext, input: { destination: EditModeDestination; ops: EditOp[]; bases: Record<string, DraftBase>; note: string; reverts?: string }) {
   const { destination, ops, bases } = input;
   const prepared: Prepared[] = [];
+  // Everything this publish writes, so a check can count what the same changeset publishes (a button's new flow).
+  const publishing = { targets: targetsOf(ops) };
   for (const target of targetsOf(ops)) {
     const { adapter, id } = requireTarget(target);
     if (!(await adapter.exists(ctx, id))) {
@@ -146,7 +148,7 @@ async function publishOps(ctx: PlatformAuthContext, input: { destination: EditMo
     const applied = applyOps(current.value, ops, target);
     const value = isEmpty(applied) ? null : applied;
     const check = destination === "library" ? adapter.library?.check ?? adapter.check : adapter.check;
-    const errors = value ? await check(ctx, id, value) : [];
+    const errors = value ? await check(ctx, id, value, publishing) : [];
     prepared.push({ target, adapter, id, label: adapter.label?.(id) || id, current, value, conflicts, errors });
   }
   const conflicts = prepared.flatMap((entry) => entry.conflicts);
@@ -158,7 +160,10 @@ async function publishOps(ctx: PlatformAuthContext, input: { destination: EditMo
   const errors = prepared.flatMap((entry) => entry.errors.map((message) => ({ target: entry.target, message })));
   if (errors.length) throw badRequest("edit_mode_invalid", `Not published: ${errors.slice(0, 3).map((e) => e.message).join(" ")}`, { errors });
 
-  const changed = prepared.filter((entry) => !same(entry.value, isEmpty(entry.current.value) ? null : entry.current.value));
+  // Targets that publish something others depend on (a flow version) are written first, so a failure part way never
+  // leaves a published button pointing at an unpublished flow.
+  const changed = prepared.filter((entry) => !same(entry.value, isEmpty(entry.current.value) ? null : entry.current.value))
+    .sort((a, b) => (a.adapter.order ?? 100) - (b.adapter.order ?? 100));
   const changesetId = "emc_" + randomUUID().replace(/-/g, "").slice(0, 20);
   const by = authorOf(ctx);
   const written: Array<{ entry: Prepared; revision: number }> = [];
@@ -190,10 +195,10 @@ async function publishOps(ctx: PlatformAuthContext, input: { destination: EditMo
 }
 
 /** Publishes the caller's draft as one changeset; what was published leaves the draft. */
-export async function publishDraft(ctx: PlatformAuthContext, body: unknown) {
+export async function publishDraft(ctx: PlatformAuthContext, body: unknown, via: EditModeVia = {}) {
   const input = isObject(body) ? body : {};
   const draft = await readDraft(ctx.orgId, ctx.userId);
-  await requireEditMode(ctx, draft.destination);
+  await requireEditMode(ctx, draft.destination, via);
   if (input.draft_revision !== undefined && Number(input.draft_revision) !== draft.revision) {
     throw conflict("edit_mode_draft_conflict", "Your draft changed in another tab. Check it and publish again.", { revision: draft.revision });
   }

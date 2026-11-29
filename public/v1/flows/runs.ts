@@ -25,6 +25,9 @@ import { appendRunEvents, insertRun, listRunEvents, listRuns, readRun, readVersi
  *   are listed as kept, unless the block declares `undo`, which runs. Never past an outcome (the run has ended).
  * - **Events** (`flow_run_events`) are append-only; the run row is the projection.
  * - **Push** moves open runs to the newest published version where their step and answers still exist.
+ * - **Test runs** (`run.test`, test mode): the newest version, for someone who may edit flows. Every effect is a dry
+ *   run: a block's `preview` (or a plain description) is recorded instead of its effect, answers are not written, no
+ *   work event is emitted, nothing is told to a call or a call list. The run is left out of every list that counts.
  */
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -256,7 +259,7 @@ export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
   return {
     run: { id: run.id, flow_id: run.flow_id, flow_version: run.flow_version, status: run.status, step_id: run.step_id, path: run.path, answers: run.answers,
       contact_id: run.contact_id, project_id: run.project_id, call_id: run.call_id, outcome_id: run.outcome_id, revision: run.revision, started_at: run.started_at, finished_at: run.finished_at,
-      forward: run.forward, schema_version: run.schema_version },
+      forward: run.forward, schema_version: run.schema_version, ...(run.test ? { test: true } : {}) },
     flow: { id: run.flow_id, name: definition.name, kind: definition.kind, icon: definition.icon, color: definition.color, audience: definition.audience, style: definition.style || null,
       ...(definition.resume === false ? { resume: false } : {}) },
     step: await withViews(auth, loaded, stepView(current, context), current, context),
@@ -265,7 +268,9 @@ export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
     can_forward: run.status === "open" && run.forward.length > 0,
     contact: loaded.contact.id ? { id: loaded.contact.id, name: text(loaded.contact.name) } : null,
     project: loaded.project.id ? { id: loaded.project.id, title: text(loaded.project.title || loaded.project.address) } : null,
-    outcome: outcome ? { id: outcome.id, label: outcome.label, color: outcome.color } : null
+    outcome: outcome ? { id: outcome.id, label: outcome.label, color: outcome.color } : null,
+    // A test run lists what it would have done, newest last (the player shows them; nothing here happened).
+    ...(run.test ? { test: { would: run.effects.filter((effect) => effect.result.dry_run === true).map((effect) => ({ step_id: effect.step_id, block_id: effect.block_id, kind: effect.kind, summary: text(effect.result.summary) || `Would run ${effect.kind}.`, at: effect.at })) } } : {})
   };
 }
 
@@ -276,11 +281,21 @@ async function log(auth: PlatformAuthContext, run: FlowRun, events: PendingEvent
   return appendRunEvents(auth.orgId, run.id, events.map((event) => ({ type: event.type, at, actor_id: auth.userId, step_id: event.step_id || "", block_id: event.block_id || "", data: event.data || {}, state })));
 }
 
-export async function startRun(auth: PlatformAuthContext, input: { flow_id: string; source?: unknown }) {
+export async function startRun(auth: PlatformAuthContext, input: { flow_id: string; source?: unknown; test?: boolean }) {
   requirePlayer(auth);
-  const { readFlow } = await service();
-  const flow = await readFlow(auth.orgId, text(input.flow_id));
+  const { readFlow, canEditFlows } = await service();
   const source = runSourceSchema.parse(input.source || {});
+  const test = input.test === true || source.test === true;
+  if (test) {
+    // A test run plays the newest version, published or not, so only someone who may edit flows starts one.
+    if (!canEditFlows(auth)) throw forbidden("flows_test_denied", "Testing a flow needs company settings or communications access.");
+    if (source.call_id) throw badRequest("flows_test_call", "A call's script is never a test run.");
+  }
+  const flow = await readFlow(auth.orgId, text(input.flow_id), test ? { latest: true } : {}).catch(async (error) => {
+    // A flow with no saved version of its own (a platform template) still tests as the template.
+    if (test && (error as { code?: string }).code === "flow_not_found") return readFlow(auth.orgId, text(input.flow_id));
+    throw error;
+  });
   if (source.project_id) await readDocument(auth.orgId, "projects", source.project_id);
   // A run on a call is the call's script: only someone who may change the call starts one, and the call keeps its id.
   const calls = source.call_id ? await import("../comms/calls/flow-runs.js") : null;
@@ -291,7 +306,7 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
     started_at: time, updated_at: time, finished_at: "", revision: 1,
     schema_version: flow.stored_schema, definition_hash: definitionHash(flow.definition), forward: [], style: {}, audience: flow.definition.audience, deliverable: {},
     subject: Object.fromEntries(Object.entries({ project_id: source.project_id, contact_id: source.contact_id, call_id: source.call_id, experience_id: source.experience_id }).filter(([, value]) => value)),
-    effects: [] };
+    effects: [], test };
   if ("template_revision" in flow) run.subject = { ...run.subject, template_revision: flow.template_revision };
   const loaded: Loaded = { run, definition: flow.definition, contact: await contactRecord(auth.orgId, run.contact_id), project: await projectRecord(auth.orgId, run.project_id) };
   await refreshReads(auth, loaded);
@@ -301,7 +316,7 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
   const branch = (flow.definition.start_branches || []).find((entry) => evaluateConditions(entry.when, contextOf(auth, loaded)));
   if (branch) placeOn(auth, loaded, branch.to);
   await insertRun(auth.orgId, run);
-  await log(auth, run, [{ type: "started", data: { flow_version: flow.version, definition_hash: run.definition_hash, schema_version: run.schema_version, ...(flow.decoded_from ? { decoded_from: flow.decoded_from } : {}), source } }, { type: "entered", step_id: run.step_id }]);
+  await log(auth, run, [{ type: "started", data: { flow_version: flow.version, definition_hash: run.definition_hash, schema_version: run.schema_version, ...(flow.decoded_from ? { decoded_from: flow.decoded_from } : {}), source, ...(test ? { test: true } : {}) } }, { type: "entered", step_id: run.step_id }]);
   if (calls) await calls.linkCallRun(auth.orgId, run.call_id, { id: run.id, flow_id: flow.id, flow_version: flow.version, name: flow.definition.name });
   return runView(auth, loaded);
 }
@@ -333,6 +348,16 @@ function effectsFor(auth: PlatformAuthContext, loaded: Loaded, step: FlowStep, f
   });
 }
 
+/**
+ * A test run's leave: the kind's `preview` says what it would do (reads allowed, no writes); a kind without one is
+ * described by its kind. Recorded like an effect, keyed by its input, so leaving again records nothing new.
+ */
+async function dryLeave(server: NonNullable<ReturnType<typeof blockServer>>, ctx: LeaveContext) {
+  if (server.preview) { await server.preview(ctx); return; }
+  const key = ctx.key({ dry: ctx.block.kind, block: ctx.block.id });
+  if (!ctx.ran(key)) ctx.record(key, { dry_run: true, would: ctx.block.kind, summary: `Would run the ${ctx.block.kind} block.` });
+}
+
 /** Answers with `saves_to` are written through the contact and project writers when their step is left, once per input. */
 async function writeAnswers(auth: PlatformAuthContext, loaded: Loaded, step: FlowStep, leave: (block: AnyBlock) => LeaveContext) {
   const contact: JsonObject = {}, contactFields: JsonObject = {}, projectFields: JsonObject = {}, projectPatch: JsonObject = {};
@@ -349,6 +374,11 @@ async function writeAnswers(auth: PlatformAuthContext, loaded: Loaded, step: Flo
   const ctx = leave({ id: "saves_to", kind: "saves_to" });
   const key = ctx.key(writes);
   if (ctx.ran(key)) return;
+  if (loaded.run.test) {
+    const fields = Object.keys({ ...contact, ...contactFields, ...projectPatch, ...projectFields });
+    ctx.record(key, { dry_run: true, would: "save_answers", fields, summary: `Would save ${fields.join(", ")} to the ${Object.keys(contact).length || Object.keys(contactFields).length ? "contact" : "project"}.` });
+    return;
+  }
   if ((Object.keys(contact).length || Object.keys(contactFields).length) && loaded.contact.id) {
     const { updateContact } = await import("../contacts/records.js");
     const existing = object(loaded.contact.custom_field_values);
@@ -369,6 +399,8 @@ async function writeAnswers(auth: PlatformAuthContext, loaded: Loaded, step: Flo
 }
 
 async function emit(auth: PlatformAuthContext, loaded: Loaded, type: string, payload: JsonObject, key: string) {
+  // A test run tells the work engine nothing: its automations were recorded as dry runs where they were queued.
+  if (loaded.run.test) return;
   await emitWorkEvent({ organization_id: auth.orgId, branch_id: text(loaded.project.branch_id) || auth.branchId || "default", project_id: text(loaded.project.id) || undefined, type,
     payload: { flow_id: loaded.run.flow_id, flow_version: loaded.run.flow_version, run_id: loaded.run.id, contact_id: loaded.run.contact_id, started_by: loaded.run.started_by, ...payload },
     idempotency_key: key });
@@ -402,7 +434,7 @@ export async function advanceRun(auth: PlatformAuthContext, runId: string, input
     for (const { block } of stepBlocks(step)) {
       if (!shown(block, contextOf(auth, loaded))) continue;
       const server = blockServer(block.kind);
-      if (server) await server.onLeave(leave(block as unknown as AnyBlock));
+      if (server) await (run.test ? dryLeave(server, leave(block as unknown as AnyBlock)) : server.onLeave(leave(block as unknown as AnyBlock)));
     }
     await writeAnswers(auth, loaded, step, leave);
   } catch (error) {
@@ -442,7 +474,8 @@ export async function advanceRun(auth: PlatformAuthContext, runId: string, input
   if (run.status === "done") {
     await emit(auth, loaded, "flow.run.completed", { outcome_id: run.outcome_id, answers: run.answers }, `flow:${run.id}:flow.run.completed:${run.outcome_id}:${run.path.length}`);
     // The run's outcome is its call's result: the wrap-up is pre-filled from it (comms/calls/flow-runs.ts).
-    if (run.call_id) await (await import("../comms/calls/flow-runs.js")).callRunFinished(auth.orgId, run, definition);
+    if (run.test) { /* a test run's outcome is only shown */ }
+    else if (run.call_id) await (await import("../comms/calls/flow-runs.js")).callRunFinished(auth.orgId, run, definition);
     // Played from a call list entry without a call (the CRM worklist): the run is how the entry was worked.
     else if (text(object(run.source).entry_id)) await (await import("../comms/calls/flow-runs.js")).entryRunFinished(auth.orgId, run);
   }
@@ -537,7 +570,9 @@ export async function runButtonAction(auth: PlatformAuthContext, runId: string, 
   if (block.enabled_when !== undefined && !evaluateConditions(block.enabled_when, base)) throw conflict("flow_action_unavailable", "This is not available now.");
   const fresh: EffectRecord[] = [], automations: Array<{ key: string; block_id: string; automation: string }> = [];
   const leave = effectsFor(auth, loaded, step, fresh, automations)(block as unknown as AnyBlock);
-  const { runPublishedAction } = await import("./blocks/actions.js");
+  const actions = await import("./blocks/actions.js");
+  // A test run records what the button would do; the action is never invoked.
+  const runPublishedAction = run.test ? actions.previewPublishedAction : actions.runPublishedAction;
   const failed: string[] = [];
   let count = 0;
   if (block.rows_from) {
@@ -632,7 +667,7 @@ export async function rollbackRun(auth: PlatformAuthContext, runId: string, inpu
   for (const effect of [...affected].reverse()) {
     const block = blockOf(effect.step_id, effect.block_id);
     const describe = { key: effect.key, step_id: effect.step_id, block_id: effect.block_id, kind: effect.kind, label: text(block?.label) || effect.kind, result: effect.result };
-    const undo = block && (block as { undo?: unknown }).undo ? blockUndo(effect.kind) : null;
+    const undo = block && (block as { undo?: unknown }).undo && effect.result.dry_run !== true ? blockUndo(effect.kind) : null;
     if (!undo) { kept.push(describe); continue; }
     const result = await undo({ auth, loaded, block: block as unknown as AnyBlock, effect, reason: text(input.reason) });
     if (!result) { kept.push(describe); continue; }

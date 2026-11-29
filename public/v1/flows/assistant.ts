@@ -10,29 +10,51 @@ import type { AgentRun, AgentTool } from "../agents/types.js";
 import { cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
 import { requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
-import { ASK_INPUTS, BUTTONS, flowDefinitionSchema } from "./contracts.js";
+import { flowDefinitionSchema } from "./contracts.js";
+import { authoringInstructions, authoringTools } from "./authoring.js";
+import { describeBlockKinds } from "./blocks/index.js";
 import { canEditFlows, flowActions, listFlows, readFlow, saveFlow } from "./service.js";
+import { flowStyles } from "./styles.js";
 
 const SUBJECT = "flow:";
 
-const GUIDE = `A flow is a call script or a workflow: steps a person goes through to say things, ask things and do things, with branches.
-Definition: { name, description, icon, color, kind: "call"|"workflow", audience: "staff", start: <step id>, steps, outcomes, entry: { new_menu?: { enabled, label, icon, role_ids, sort_order } }, metadata }.
-- steps: [{ id, title, blocks, next }]. next is a step id, null (the flow ends there), or { branches: [{ when, to }], otherwise }.
-- blocks (each has a unique id within its step):
-  - { kind: "say", text }: words to read out (a call) or show (a workflow). Templates: {{contact.first_name}}, {{contact.name}}, {{user.first_name}}, {{organization.name}}, {{answers.<key>}}.
-  - { kind: "note", text }: guidance for the person, never said to the customer.
-  - { kind: "ask", key, label, input: ${ASK_INPUTS.join("|")}, options: [{ id, label }], required, placeholder, saves_to?, min?, max? }: an input. key is the variable the answer is stored as (lowercase snake_case, unique in the flow). saves_to writes it to a field: contact.<name|first_name|last_name|email|phone|address|cf.path> or project.<title|summary|notes|address|cf.path>.
-  - { kind: "choice", key, label, options: [{ id, label, to?: <step id>, outcome?: <outcome id> }] }: the buttons that decide where the flow goes. At most one per step. A step with no choice uses its next.
-  - { kind: "contact", mode: find|create|find_or_create, from: { name: "answers.name", phone: "answers.phone", email: "answers.email" } }
-  - { kind: "project", mode: find|create_lead|create_project, from: { address: "answers.address" } }
-  - { kind: "action", label, automation, input, preview, explainer, when? }: runs when the step is left. preview is what the person sees (a text message's words).
-  - { kind: "outcome", outcome }: ends the flow with that outcome.
-  - { kind: "buttons", buttons: [{ kind: ${BUTTONS.join("|")}, label, target }] }: the end screen.
-- outcomes: [{ id, label, color, effects: [{ automation, input }] }]. scopes.activateTemplate.v1 { template_id } starts a board; sales.markLost.v1 { reason } marks the lead lost.
+/**
+ * The flow format for the model. The parts that change with the code (block kinds and their fields, styles and their
+ * parameters, automations) come from the registries each time, so the guide is never stale; this text is only the
+ * frame around them.
+ */
+const GUIDE = `A flow is steps a person goes through to say, ask and do things, with branches. One runtime plays every flow; how it looks is a style.
+Definition (schema_version 2): { schema_version: 2, name, description, icon: "fa-...", color, kind: "workflow"|"call" (call: a call script the call surface may play), audience: "staff", style?: { id, params }, start: <step id>, steps, outcomes, reads? }.
+- steps: [{ id, title, subtitle?, icon?, when?, blocks, next }]. next: a step id, null (the flow ends there; an outcome block or the choice decides how), or { branches: [{ when, to }], otherwise }. to may be "$finish".
+- when (a step, a block, a branch) is the one condition contract: { "answers.roof_age": ["10_20", "20_plus"] } (a list is any of), or { match: "all"|"any", rules: [{ field, operator, value }] }. Fields read answers.<key>, project.<field>, contact.<field>, reads.<name>, user.*, organization.*.
+- Every block has an id unique in its step and a kind from block_kinds (call flows_guide with kind for one kind's full fields). Blocks never draw navigation: Back, Next and the step display belong to the style.
+- Blocks that collect an answer store it under key (lowercase snake_case, unique in the flow); saves_to writes it to contact.<field|cf.path> or project.<field|cf.path> when the step is left.
+- Effects (records, actions, outcome effects) run when their step is left, once per input. In a test run every effect is a dry run: the person sees what would happen and nothing is written.
+- Templates in text: {{contact.first_name}}, {{answers.<key>}}, {{user.first_name}}, {{organization.name}}, {{project.title}}.
+- outcomes: [{ id, label, color, effects: [{ automation, input }] }]; scopes.activateTemplate.v1 { template_id } starts a board, sales.markLost.v1 { reason } marks a lead lost.
+- Where it is opened is NOT in the definition: it is a button in a slot (slots_list, slots_draft_item). Never use entry.new_menu: the New menu is a slot too.
 Keep step ids, block ids and answer keys stable when editing; add new ones for new things. Prefer short steps: a few lines and one or two inputs each.`;
 
+function guide(kind?: string) {
+  const kinds = describeBlockKinds({ audience: "staff" }).filter((entry) => !entry.document_only);
+  if (kind) {
+    const found = kinds.find((entry) => entry.kind === kind);
+    return found ? { kind: found } : { error: `There is no block kind ${kind}.`, kinds: kinds.map((entry) => entry.kind) };
+  }
+  const fieldNames = (fields: unknown) => Object.keys(((fields as { properties?: Record<string, unknown> })?.properties) || {});
+  return {
+    guide: GUIDE,
+    block_kinds: kinds.map((entry) => ({ kind: entry.kind, title: entry.title, description: entry.description, collects: entry.collects, effects: entry.effects, fields: fieldNames(entry.fields), ...(entry.capability ? { capability: entry.capability } : {}) })),
+    styles: flowStyles().map((style) => ({ id: style.id, label: style.label?.[1] || style.id, surfaces: style.offers?.surfaces,
+      params: (style.params || []).map((param) => ({ key: param.key, type: param.type, ...(param.options ? { options: param.options.map((option) => option.value) } : {}), default: param.default })) })),
+    automations: flowActions().map((action) => ({ automation: action.id, title: action.title, description: action.description }))
+  };
+}
+
 export const flowsInstructions = `## Flows (call scripts and workflows)
-A flow is a call script or a step-by-step workflow (the new lead call, New > Lead, any custom one). Use flows_list to find one and flows_get to read it; call flows_guide before your first edit. Change a flow with flows_save, always submitting the COMPLETE definition built from the current one, keeping existing ids and answer keys. Saving publishes it: new runs use it at once; runs already started keep their version. Describe changes in plain language, never as JSON or ids.`;
+A flow is any step-by-step thing people go through: a call script, a workflow, closeout, a setup. Use flows_list to find one and flows_get to read it; call flows_guide before your first edit (it lists today's block kinds and styles). Always submit the COMPLETE definition built from the current one, keeping existing ids and answer keys.
+New flows, and any change the person has not tried yet, go into test mode with flows_save_draft (see "Building a workflow and its button"). flows_save publishes at once (new runs use it; started runs keep their version): use it only when the person asks to change a live flow directly. Describe changes in plain language, never as JSON or ids.
+${authoringInstructions}`;
 
 function auth(run: AgentRun): PlatformAuthContext {
   if (!run.ctx) throw forbidden("flows_user", "A signed-in user is required to work with flows.");
@@ -53,27 +75,26 @@ function tool(name: string, description: string, properties: JsonObject, require
 const string = { type: "string" };
 
 export const flowsTools: AgentTool[] = [
-  tool("flows_list", "List this company's flows (call scripts and workflows) with their kind and whether they are in the New menu.", {}, [], false, async (run) => ({
-    flows: (await listFlows(auth(run))).map((flow) => ({ flow_id: flow.id, name: flow.name, kind: flow.kind, description: flow.description, version: flow.latest_version, in_new_menu: (flow.entry as JsonObject)?.new_menu ? ((flow.entry as JsonObject).new_menu as JsonObject).enabled === true : false }))
+  tool("flows_list", "List this company's flows (call scripts and workflows) with their kind, newest version and published version (0: never published, only a test draft plays it).", {}, [], false, async (run) => ({
+    flows: (await listFlows(auth(run))).map((flow) => ({ flow_id: flow.id, name: flow.name, kind: flow.kind, description: flow.description, version: flow.latest_version, published_version: flow.published_version }))
   })),
-  tool("flows_guide", "The flow definition format, every block kind, and the automations an action block or outcome may run. Call before building or editing a flow.", {}, [], false, async () => ({
-    guide: GUIDE, automations: flowActions().map((action) => ({ automation: action.id, title: action.title, description: action.description }))
-  })),
+  tool("flows_guide", "The flow definition format, today's block kinds (with kind: one kind's full fields), styles and their parameters, and the automations an action block or outcome may run. Call before building or editing a flow.", { kind: { type: "string", description: "Optional: one block kind for its full field schema." } }, [], false, async (_run, args) => guide(cleanText(args.kind) || undefined) as unknown as JsonObject),
   tool("flows_get", "Read one flow: its newest definition and version.", { flow_id: string }, ["flow_id"], false, async (run, args) => {
     const flow = await readFlow(auth(run).orgId, cleanText(args.flow_id), { latest: true });
     return { flow_id: flow.id, name: flow.name, kind: flow.kind, version: flow.version, definition: flow.definition };
   }),
-  tool("flows_save", "Validate and save a COMPLETE replacement definition for a flow (new id to create one). Start from flows_get and submit the whole definition, never a fragment. Returns validation errors to fix.", { flow_id: string, definition: { type: "string", description: "The full flow definition as a JSON string." }, change_note: { type: "string", description: "One plain-language sentence describing the change." } }, ["flow_id", "definition"], true, async (run, args) => {
+  tool("flows_save", "Validate, save AND PUBLISH a COMPLETE replacement definition for a live flow: new runs use it at once. Only when the person asked to change the live flow directly; otherwise use flows_save_draft (test mode). Start from flows_get and submit the whole definition, never a fragment. Returns validation errors to fix.", { flow_id: string, definition: { type: "string", description: "The full flow definition as a JSON string." }, change_note: { type: "string", description: "One plain-language sentence describing the change." } }, ["flow_id", "definition"], true, async (run, args) => {
     const ctx = auth(run);
     if (!canEditFlows(ctx)) return toolError("Editing flows needs company settings or communications access.");
     const parsed = flowDefinitionSchema.safeParse(parseJsonArg(args.definition, "definition"));
     if (!parsed.success) return { ok: false, errors: parsed.error.issues.slice(0, 14).map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`) };
     const id = cleanText(args.flow_id);
     const current = await readFlow(ctx.orgId, id, { latest: true }).catch(() => null);
-    const saved = await saveFlow(ctx, { id, definition: parsed.data, ...(current ? { expected_version: current.version } : {}) });
+    const saved = await saveFlow(ctx, { id, definition: parsed.data, ...(current && current.version ? { expected_version: current.version } : {}) });
     run.changeLog.push(cleanText(args.change_note) || `Updated the flow "${saved.name}".`);
     return { ok: true, flow_id: saved.id, version: saved.version };
-  })
+  }),
+  ...authoringTools
 ];
 
 /** One private assistant conversation per user and flow, like the form editor's. */

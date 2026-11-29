@@ -13,7 +13,7 @@ import type { EffectRecord } from "./effects.js";
  */
 let database: SqlStore | undefined;
 export function flowStore() {
-  return database ??= openSqlStore({ id: "flows", filename: path.resolve(env.platformStorageRoot, "flows.sqlite"), schemaVersion: 2, initialize: async (db) => {
+  return database ??= openSqlStore({ id: "flows", filename: path.resolve(env.platformStorageRoot, "flows.sqlite"), schemaVersion: 3, initialize: async (db) => {
     await db.exec(`CREATE TABLE IF NOT EXISTS flow_versions (organization_id TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, status TEXT NOT NULL,
       name TEXT NOT NULL, kind TEXT NOT NULL, data_json TEXT NOT NULL, author_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, PRIMARY KEY (organization_id, id, version));
     CREATE TABLE IF NOT EXISTS flow_heads (organization_id TEXT NOT NULL, id TEXT NOT NULL, latest_version INTEGER NOT NULL, published_version INTEGER NOT NULL DEFAULT 0,
@@ -31,6 +31,8 @@ export function flowStore() {
     for (const [column, declaration] of [["schema_version", "INTEGER NOT NULL DEFAULT 1"], ["definition_hash", "TEXT NOT NULL DEFAULT ''"], ["forward_json", "TEXT NOT NULL DEFAULT '[]'"],
       ["style_json", "TEXT NOT NULL DEFAULT '{}'"], ["audience", "TEXT NOT NULL DEFAULT 'staff'"], ["deliverable_json", "TEXT NOT NULL DEFAULT '{}'"], ["subject_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["effects_json", "TEXT NOT NULL DEFAULT '[]'"]] as const) await ensureSqlColumn(db, "flow_runs", column, declaration);
+    // Test runs (schemaVersion 3): a run of a draft played from test mode. Its effects are dry runs; it never counts.
+    await ensureSqlColumn(db, "flow_runs", "test", "INTEGER NOT NULL DEFAULT 0");
   } });
 }
 
@@ -44,6 +46,8 @@ export type FlowRun = {
   /** Runs v2. A v1 run read back has the defaults (schema 1, no hash, nothing forward, no effects). */
   schema_version: number; definition_hash: string; forward: string[]; style: JsonObject; audience: string; deliverable: JsonObject; subject: JsonObject;
   effects: EffectRecord[];
+  /** A test run (test mode, docs/architecture/flows.md "Test runs"): every effect is a dry run and the run never counts. */
+  test?: boolean;
 };
 
 const versionOf = (row: JsonObject): FlowVersion => ({ id: String(row.id), version: Number(row.version), status: row.status === "published" ? "published" : "draft", name: String(row.name),
@@ -55,7 +59,8 @@ const runOf = (row: JsonObject): FlowRun => ({
   outcome_id: String(row.outcome_id || ""), source: json(row.source_json, {}), started_by: String(row.started_by), started_at: String(row.started_at), updated_at: String(row.updated_at),
   finished_at: String(row.finished_at || ""), revision: Number(row.revision || 1),
   schema_version: Number(row.schema_version || 1), definition_hash: String(row.definition_hash || ""), forward: json(row.forward_json, []), style: json(row.style_json, {}),
-  audience: String(row.audience || "staff"), deliverable: json(row.deliverable_json, {}), subject: json(row.subject_json, {}), effects: json(row.effects_json, [])
+  audience: String(row.audience || "staff"), deliverable: json(row.deliverable_json, {}), subject: json(row.subject_json, {}), effects: json(row.effects_json, []),
+  test: Number(row.test || 0) === 1
 });
 
 export async function listHeads(org: string) {
@@ -85,16 +90,36 @@ export async function writeVersion(org: string, id: string, input: { name: strin
     return { conflict: false as const, version };
   }, `flow:${org}:${id}`);
 }
+/**
+ * Makes an existing version the one new runs play (test mode's publish, `flowdef:` targets in edit mode). The head's
+ * published version is the revision: refused (conflict) unless it is still `expected`. Version 0 unpublishes.
+ */
+export async function publishFlowVersion(org: string, id: string, version: number, expected: number) {
+  const db = flowStore();
+  return db.transaction(async (tx) => {
+    const head = await tx.prepare("SELECT * FROM flow_heads WHERE organization_id=? AND id=?").get(org, id) as JsonObject | undefined;
+    if (!head) return { conflict: true as const, published: 0, missing: true };
+    const published = Number(head.published_version || 0);
+    if (published !== expected) return { conflict: true as const, published, missing: false };
+    if (version) {
+      const row = await tx.prepare("SELECT version FROM flow_versions WHERE organization_id=? AND id=? AND version=?").get(org, id, version);
+      if (!row) return { conflict: true as const, published, missing: true };
+      await tx.prepare("UPDATE flow_versions SET status='published' WHERE organization_id=? AND id=? AND version=?").run(org, id, version);
+    }
+    await tx.prepare("UPDATE flow_heads SET published_version=?,archived=0,updated_at=? WHERE organization_id=? AND id=?").run(version, new Date().toISOString(), org, id);
+    return { conflict: false as const, published: version, missing: false };
+  }, `flow:${org}:${id}`);
+}
 export async function archiveHead(org: string, id: string, archived: boolean) {
   await flowStore().prepare("UPDATE flow_heads SET archived=?,updated_at=? WHERE organization_id=? AND id=?").run(archived ? 1 : 0, new Date().toISOString(), org, id);
 }
 
 export async function insertRun(org: string, run: FlowRun) {
   await flowStore().prepare(`INSERT INTO flow_runs(id,organization_id,flow_id,flow_version,status,step_id,path_json,answers_json,contact_id,project_id,call_id,outcome_id,source_json,started_by,started_at,updated_at,finished_at,revision,
-    schema_version,definition_hash,forward_json,style_json,audience,deliverable_json,subject_json,effects_json)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(run.id, org, run.flow_id, run.flow_version, run.status, run.step_id, JSON.stringify(run.path), JSON.stringify(run.answers), run.contact_id,
+    schema_version,definition_hash,forward_json,style_json,audience,deliverable_json,subject_json,effects_json,test)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(run.id, org, run.flow_id, run.flow_version, run.status, run.step_id, JSON.stringify(run.path), JSON.stringify(run.answers), run.contact_id,
     run.project_id, run.call_id, run.outcome_id, JSON.stringify(run.source), run.started_by, run.started_at, run.updated_at, run.finished_at, run.revision,
-    run.schema_version, run.definition_hash, JSON.stringify(run.forward), JSON.stringify(run.style), run.audience, JSON.stringify(run.deliverable), JSON.stringify(run.subject), JSON.stringify(run.effects));
+    run.schema_version, run.definition_hash, JSON.stringify(run.forward), JSON.stringify(run.style), run.audience, JSON.stringify(run.deliverable), JSON.stringify(run.subject), JSON.stringify(run.effects), run.test ? 1 : 0);
 }
 export async function readRun(org: string, id: string) {
   const row = await flowStore().prepare("SELECT * FROM flow_runs WHERE organization_id=? AND id=?").get(org, id);
@@ -108,9 +133,10 @@ export async function updateRun(org: string, run: FlowRun, revision: number) {
     run.updated_at, run.finished_at, revision + 1, run.flow_version, run.definition_hash, run.schema_version, JSON.stringify(run.forward), JSON.stringify(run.effects), JSON.stringify(run.subject), org, run.id, revision);
   return Number(result.changes || 0) > 0;
 }
-export async function listRuns(org: string, filter: { flowId?: string; projectId?: string; status?: string; limit?: number }) {
-  const rows = await flowStore().prepare(`SELECT * FROM flow_runs WHERE organization_id=? AND (?='' OR flow_id=?) AND (?='' OR project_id=?) AND (?='' OR status=?) ORDER BY started_at DESC LIMIT ?`)
-    .all(org, filter.flowId || "", filter.flowId || "", filter.projectId || "", filter.projectId || "", filter.status || "", filter.status || "", Math.min(500, Math.max(1, filter.limit || 50)));
+/** Runs that count: test runs are left out unless `includeTest` (a test run is never a run of the flow). */
+export async function listRuns(org: string, filter: { flowId?: string; projectId?: string; status?: string; limit?: number; includeTest?: boolean }) {
+  const rows = await flowStore().prepare(`SELECT * FROM flow_runs WHERE organization_id=? AND (?=1 OR test=0) AND (?='' OR flow_id=?) AND (?='' OR project_id=?) AND (?='' OR status=?) ORDER BY started_at DESC LIMIT ?`)
+    .all(org, filter.includeTest ? 1 : 0, filter.flowId || "", filter.flowId || "", filter.projectId || "", filter.projectId || "", filter.status || "", filter.status || "", Math.min(500, Math.max(1, filter.limit || 50)));
   return rows.map((row) => runOf(row as JsonObject));
 }
 /** Moves an open run onto a call (a run waiting on a lead is played on the call that reaches them). */

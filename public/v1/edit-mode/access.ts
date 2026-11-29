@@ -1,5 +1,6 @@
-import type { PlatformAuthContext } from "../platform/auth.js";
+import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden, notFound } from "../platform/errors.js";
+import { canEditFlows } from "../flows/service.js";
 import { guidedDevAccess, guidedDevEnvironment } from "../guided-experiences/dev.js";
 
 /**
@@ -24,8 +25,27 @@ export async function editModeAccess(ctx: PlatformAuthContext): Promise<EditMode
   return { allowed: true, destinations: access.admin ? ["organization", "library"] : ["organization"] };
 }
 
-/** Every edit-mode read of a draft and every write: 404 outside development, 403 for anyone else. */
-export async function requireEditMode(ctx: PlatformAuthContext, destination: EditModeDestination = "organization") {
+/**
+ * Test mode through the assistant (flows-slots-decisions.md 14a): the same draft, for anyone who may edit flows and
+ * change company settings, in any environment, to this organization only. It is how the assistant builds a flow and
+ * its button in the person's own draft and publishes it on their yes; the visual editor stays edit mode's audience.
+ */
+export function authoringAccess(ctx: PlatformAuthContext): EditModeAccess {
+  if (!canEditFlows(ctx) || !hasPermission(ctx, "manage_company_settings")) return { allowed: false, destinations: [], reason: "no_permission" };
+  return { allowed: true, destinations: ["organization"] };
+}
+
+export type EditModeVia = { authoring?: boolean };
+
+/**
+ * Every edit-mode read of a draft and every write: 404 outside development, 403 for anyone else. `authoring` (the
+ * assistant's test-mode tools and the owner's own Test buttons) also admits `authoringAccess`, organization only.
+ */
+export async function requireEditMode(ctx: PlatformAuthContext, destination: EditModeDestination = "organization", via: EditModeVia = {}) {
+  if (via.authoring && destination === "organization") {
+    const authoring = authoringAccess(ctx);
+    if (authoring.allowed) return authoring;
+  }
   const access = await editModeAccess(ctx);
   if (access.reason === "not_development") throw notFound("not_found", "Not found.");
   if (!access.allowed) throw forbidden("edit_mode_denied", "Edit mode is for platform administrators and the development tools audience, in development.");
