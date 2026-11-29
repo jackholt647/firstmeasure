@@ -47,7 +47,7 @@
 
   // ── Modules on demand ────────────────────────────────────────────────────
   // Blocks and styles sit beside this file; they load with this file's own version so a release refreshes them together.
-  const ASSET_REV = '20261127-flows-round2';
+  const ASSET_REV = '20261129-gp325';
   const here = (() => { try { const src = document.currentScript?.src; return src ? new URL(src) : null; } catch { return null; } })();
   const moduleBase = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
   const moduleVersion = `${here?.searchParams.get('v') || ''}${here?.searchParams.get('v') ? '-' : ''}${ASSET_REV}`;
@@ -56,7 +56,7 @@
     // Document flows (phase 4): the stepper's renderers under the block contract.
     measurements: 'documents', media: 'documents', piece_select: 'documents', line_items_review: 'documents', line_item_editor: 'documents',
     content_blocks: 'documents', payment_schedule: 'documents', review: 'documents', signature: 'documents', payment: 'documents' };
-  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper', booking_dialog: 'booking-dialog' };
   /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
   const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet', document: 'document_stepper' };
   const loading = new Map();

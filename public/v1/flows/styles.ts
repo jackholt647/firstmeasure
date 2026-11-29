@@ -94,6 +94,16 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
   document_stepper: { id: "document_stepper", label: ["flows_style_document_stepper", "Document steps"], params: [],
     offers: { width: [320, 1600], fill: true, agent: false, preview: true, audiences: ["staff", "customer"], surfaces: ["document"] } },
   /**
+   * The New appointment pop-up (GP-325, flows.md "The New appointment pop-up"): a dialog with the flow's name, × and the
+   * head actions its blocks ask for (Advanced); on a phone the progress, one step at a time sliding in and a footer with
+   * Previous, the step's own actions and Next / its submit / Done; on a wider screen the steps on the page in one form.
+   */
+  booking_dialog: { id: "booking_dialog", label: ["flows_style_booking_dialog", "Booking dialog"], params: [
+    { key: "layout", label: ["flows_param_layout", "Layout"], type: "choice", default: "auto", options: [opt("auto", "flows_param_layout_auto", "Steps on a phone, one page on a wider screen"), opt("steps", "flows_param_layout_steps", "One step at a time"), opt("page", "flows_param_layout_page", "Every step on one page")] },
+    { key: "progress", label: ["flows_param_progress", "Progress"], type: "choice", default: "shown", options: [opt("shown", "flows_param_progress_shown", "Shown"), opt("hidden", "flows_param_progress_hidden", "Hidden")] },
+    { key: "transition", label: ["flows_param_transition", "Moving between steps"], type: "choice", default: "slide", options: [opt("slide", "flows_param_transition_slide", "Slide"), opt("none", "flows_param_transition_none", "None")] }],
+    offers: { width: [320, 920], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
+  /**
    * Agentic flows (GP-317, flows.md "Agentic flows"): the assistant's workspace (PlatformAssistant.workspace), the
    * conversation on one side and one widget at a time on the other, a header with the flow's title and the widgets
    * opened so far. Full screen in its host (the documents tab), or a window over the page.

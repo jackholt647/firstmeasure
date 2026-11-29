@@ -23,12 +23,15 @@ export const FLOW_MODULE_IDS = [
   "roof-types", "brand-cards", "material-defaults", "default-material", "supplier-columns", "labor-assignees",
   "supplier-pick", "supplier-products", "supplier-ordering"
 ] as const;
-/** Where module code may live: our setups and setup steps, as an ES module, with an optional version query. */
-export const MODULE_SRC = /^\/libraries\/(guided-experiences|setup-steps)\/[a-z0-9][a-z0-9_-]*\.js(\?v=[A-Za-z0-9._-]{1,60})?$/;
+/**
+ * Where module code may live: our setups and setup steps, and the New appointment pop-up's pieces (GP-325,
+ * appointment-booking/booking-blocks.js), as an ES module, with an optional version query.
+ */
+export const MODULE_SRC = /^\/libraries\/(guided-experiences|setup-steps|appointment-booking)\/[a-z0-9][a-z0-9_-]*\.js(\?v=[A-Za-z0-9._-]{1,60})?$/;
 
 const copy = z.object({ key: z.string().trim().max(120).optional(), text: z.string().max(2000).default("") }).strict();
 export const moduleBlock = z.object({ ...envelope, kind: z.literal("module"),
-  src: z.string().trim().max(300).regex(MODULE_SRC, "A module is one of the setups' own files under /libraries/guided-experiences/ or /libraries/setup-steps/.").optional(),
+  src: z.string().trim().max(300).regex(MODULE_SRC, "A module is one of our own files under /libraries/guided-experiences/, /libraries/setup-steps/ or /libraries/appointment-booking/.").optional(),
   /** A registered setup widget: an entry in FLOW_MODULES, or (played by an older definition) a widget the page registered. */
   legacy_widget: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_-]*$/).optional(),
   /** A setup step's answer, saved by the step's own action (`action.input_from`). */
