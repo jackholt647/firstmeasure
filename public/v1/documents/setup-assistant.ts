@@ -5,11 +5,12 @@
 // into Generate Proposal (`agent.next`) for the first proposal. The opening's answers are canned (GP-315).
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
-import { cleanText, errorMessage, toolError } from "../agents/util.js";
+import { cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { userPublicationContext } from "../platform/publication/context.js";
-import { pushNextRender, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
+import { pushNextRender, pushWidgetRender, registerAgenticFollowUps, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
+import { readCompanyProfile } from "../company-profile/profile.js";
 import { applyDocumentSetup, readDocumentSetup } from "./setup.js";
 
 export const DOCUMENTS_SETUP_FLOW_ID = "documents_setup";
@@ -81,4 +82,33 @@ registerAgenticPresets(DOCUMENTS_SETUP_FLOW_ID, async (run, said) => {
   }
   await pushNextRender(run);
   return { content: "Done: your proposals are set up that way, and every new proposal starts from them. Now let's make your first one." };
+});
+
+/*
+ * One question at a time (Jack, GP-317): the company's type, then its work, each asked with its widget; when the person
+ * has finished one (its widget says the answer as their message), the agent says it got it and asks the next. A typed
+ * answer instead goes to the model, which saves it with platform_invoke (company-profile.save) and goes on.
+ */
+const PROPOSAL_QUESTION = { replies: ["One estimate, line by line", "Good, better, best options", "A broad estimate"], placeholder: "Or tell me how you write proposals..." };
+function widgetAsked(previous: JsonObject) {
+  const renders = Array.isArray((previous.data as JsonObject | undefined)?.renders) ? (previous.data as JsonObject).renders as JsonObject[] : [];
+  return cleanText(renders.filter((render) => render?.type === "agentic_widget").at(-1)?.widget);
+}
+registerAgenticFollowUps(DOCUMENTS_SETUP_FLOW_ID, async (run, _said, { previous }) => {
+  const asked = widgetAsked(previous);
+  if (asked !== "company_type" && asked !== "company_services") return null;
+  const profile = await readCompanyProfile(auth(run).orgId);
+  const answered = profile.answered as { type?: boolean; services?: boolean };
+  if (asked === "company_type" && !answered.type) return null;
+  if (asked === "company_services" && !answered.services) return null;
+  const got = asked === "company_type"
+    ? `Got it: you're ${/^[aeiou]/i.test(cleanText(profile.company_type_label)) ? "an" : "a"} ${cleanText(profile.company_type_label).toLowerCase() || "contractor"}.`
+    : `Got it: ${(profile.services as { label: string }[]).map((entry) => entry.label.toLowerCase()).slice(0, 4).join(", ") || "noted"}.`;
+  if (asked === "company_type" && !answered.services) {
+    pushWidgetRender(run, { widget: "company_services", open: true, inline: true });
+    replyOptions(run, [], "Or type the work you do...");
+    return { content: `${got}\n\nNext, what kinds of work do you do?` };
+  }
+  replyOptions(run, PROPOSAL_QUESTION.replies, PROPOSAL_QUESTION.placeholder);
+  return { content: `${got}\n\nNow, how do you present a proposal to a customer?` };
 });

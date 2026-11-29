@@ -327,9 +327,20 @@ export function replyOptions(run: AgentRun, replies: string[], placeholder: stri
 type AgenticPreset = (run: AgentRun, said: string, context: { flowId: string; record: string; previous: JsonObject }) => Promise<{ content: string } | null>;
 const PRESETS = new Map<string, AgenticPreset>();
 export function registerAgenticPresets(flowId: string, preset: AgenticPreset) { PRESETS.set(flowId, preset); }
+/**
+ * A domain's answer to any message, tried first (GP-317): what a widget the person just finished leads to (it says the
+ * answer as their message), e.g. "Got it" and the next question. Null hands the message on.
+ */
+const FOLLOW_UPS = new Map<string, AgenticPreset>();
+export function registerAgenticFollowUps(flowId: string, followUp: AgenticPreset) { FOLLOW_UPS.set(flowId, followUp); }
 export async function agenticFlowPresetReply(run: AgentRun, message: string, previous: JsonObject | null) {
   const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
   if (!parsed || !previous) return null;
+  const followUp = FOLLOW_UPS.get(parsed.flowId);
+  if (followUp) {
+    const answered = await followUp(run, cleanText(message), { flowId: parsed.flowId, record: parsed.record, previous }).catch(() => null);
+    if (answered) return answered;
+  }
   // Every message of the conversation is the flow's: the opening's, the model's or a canned answer's.
   const data = asObject(previous.data);
   const said = cleanText(message).replace(/[.!]+$/, "");

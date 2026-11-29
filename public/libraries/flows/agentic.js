@@ -239,7 +239,9 @@
     // ---- Drawing a widget in its pane.
     const mountCtx = (ref, render, pane) => ({
       orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
-      open:(id) => show(id), say:(message) => say(message), close:() => close()
+      open:(id) => show(id), say:(message) => say(message), close:() => close(),
+      // The widget's work is done (a question answered): it leaves the header and the side it was on.
+      done:() => dismiss(ref.id)
     });
     const mountWidget = (ref, render, pane) => {
       const entry = { handle:null, ref, render };
@@ -299,6 +301,18 @@
       if (reveal) workspace?.showChat(false);
       return true;
     }
+    /** Takes a widget away once its work is done; the one opened before it shows, else the waiting note. */
+    function dismiss(id){
+      id = text(id);
+      const entry = state.panes.get(id);
+      if (entry) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); state.panes.delete(id); }
+      state.opened = state.opened.filter((other) => other !== id);
+      if (state.current === id) {
+        state.current = '';
+        const previous = state.opened.at(-1);
+        if (previous) show(previous); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+      } else drawChips();
+    }
     /** Draws a widget again with what it shows now (the agent changed it): the one shown, or the one named. */
     function refresh(id = state.current){
       const entry = state.panes.get(text(id));
@@ -347,10 +361,15 @@
       if (!messages && text(state.thread?.id) && root.AssistantAPI?.thread) messages = await root.AssistantAPI.thread(orgId, state.thread.id).then((data) => data?.messages || [], () => []);
       if (state.closed || chained !== state.chained) return;
       const opening = text(agent.open);
-      if (opening && refOf(opening)) state.opened.push(opening);
+      // A new conversation plays its opening lines in first (the assistant's intro): the widget it opens on comes up
+      // once they have been said, not before the question is asked (Jack, GP-317).
+      const fresh = (messages || []).length > 0 && (messages || []).every((message) => text(message?.role) === 'assistant' && text(message?.data?.source) === 'agentic_flow_opening');
+      const introMs = fresh && !reduced() ? 500 + (messages || []).reduce((sum, message) => sum + Math.min(1500, 600 + text(message?.content).length * 8) + 650, 0) : 0;
       for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
+      if (opening && refOf(opening) && !introMs) state.opened.push(opening);
       const last = state.opened.at(-1);
       if (last) show(last); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+      if (opening && refOf(opening) && introMs) setTimeout(() => { if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:true }); }, introMs);
       announce();
     }).catch((error) => {
       if (state.closed || chained !== state.chained) return;
