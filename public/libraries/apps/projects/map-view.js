@@ -96,7 +96,7 @@
     .pm-open:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(var(--primary-rgb,217,48,37),.28)}
     @keyframes pm-pop{from{opacity:0;transform:translateY(8px) scale(.92)}to{opacity:1;transform:none}}
 
-    .pm-controls{position:absolute;right:12px;top:calc(var(--pm-top,0px) + 12px);z-index:3;display:flex;flex-direction:column;gap:8px}
+    .pm-controls{position:absolute;right:calc(12px + var(--fma-dock-inset-right,0px));transition:right .34s cubic-bezier(.22,1,.36,1);top:calc(var(--pm-top,0px) + 12px);z-index:3;display:flex;flex-direction:column;gap:8px}
     .pm-ctl-group{display:flex;flex-direction:column;border-radius:12px;background:var(--pm-glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);box-shadow:0 8px 22px rgba(15,23,42,.16),0 0 0 1px rgba(15,23,42,.07);overflow:hidden}
     .pm-ctl{width:38px;height:38px;border:0;background:transparent;color:#475467;font-size:13px;cursor:pointer;transition:background .16s ease,color .16s ease}
     .pm-ctl+.pm-ctl{border-top:1px solid rgba(15,23,42,.07)}
@@ -104,7 +104,7 @@
     .pm-ctl[aria-pressed="true"]{color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.08)}
     .pm-ctl:focus-visible{outline:2px solid rgba(var(--primary-rgb,217,48,37),.45);outline-offset:-2px}
 
-    .pm-tray{position:absolute;left:12px;top:calc(var(--pm-top,0px) + 12px);bottom:12px;z-index:4;width:var(--pm-tray-w);max-width:calc(100% - 90px);box-sizing:border-box;display:flex;flex-direction:column;border-radius:16px;background:var(--pm-glass);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 18px 44px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.07);overflow:hidden;transition:transform .34s cubic-bezier(.2,.8,.2,1),opacity .26s ease}
+    .pm-tray{position:absolute;left:calc(12px + var(--fma-dock-inset-left,0px));top:calc(var(--pm-top,0px) + 12px);bottom:12px;z-index:4;width:var(--pm-tray-w);max-width:calc(100% - 90px - var(--fma-dock-inset-left,0px) - var(--fma-dock-inset-right,0px));box-sizing:border-box;display:flex;flex-direction:column;border-radius:16px;background:var(--pm-glass);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 18px 44px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.07);overflow:hidden;transition:transform .34s cubic-bezier(.2,.8,.2,1),opacity .26s ease,left .34s cubic-bezier(.22,1,.36,1)}
     .pm-root:not(.is-tray-open) .pm-tray{transform:translateX(calc(-100% - 20px));opacity:0;pointer-events:none}
     .pm-tray-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:12px 10px 10px 14px;border-bottom:1px solid rgba(15,23,42,.07);cursor:default}
     .pm-tray-grip{display:none}
@@ -156,7 +156,7 @@
     .pm-empty-create:active{transform:translateY(1px)}
     .pm-empty-create i{display:inline;width:auto;height:auto;margin:0;font-size:11px;color:inherit}
 
-    .pm-reopen{position:absolute;left:12px;top:calc(var(--pm-top,0px) + 12px);z-index:3;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 13px;border:0;border-radius:12px;background:var(--pm-glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);box-shadow:0 8px 22px rgba(15,23,42,.16),0 0 0 1px rgba(15,23,42,.07);color:#344054;font:900 12px/1 inherit;cursor:pointer;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .24s ease}
+    .pm-reopen{position:absolute;left:calc(12px + var(--fma-dock-inset-left,0px));top:calc(var(--pm-top,0px) + 12px);z-index:3;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 13px;border:0;border-radius:12px;background:var(--pm-glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);box-shadow:0 8px 22px rgba(15,23,42,.16),0 0 0 1px rgba(15,23,42,.07);color:#344054;font:900 12px/1 inherit;cursor:pointer;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .24s ease,left .34s cubic-bezier(.22,1,.36,1)}
     .pm-reopen:hover{color:var(--primary-readable,var(--primary,#d93025))}
     .pm-reopen-count{padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.8);color:#667085;font-size:10px}
     .pm-root.is-tray-open .pm-reopen{opacity:0;transform:translateX(-12px);pointer-events:none}
@@ -517,8 +517,9 @@
   function createRoot(){
     const root = document.createElement('div');
     root.className = 'pm-root' + (state.trayOpen ? ' is-tray-open' : '');
-    // The docked assistant beside the map fades into it instead of drawing an edge (GP-338).
-    root.dataset.fmaDockEdge = 'fade';
+    // The docked assistant floats over the map as a panel like the tray, beside it (GP-348); it sets
+    // --fma-dock-inset-left/right on the root so the tray and the controls move over.
+    root.dataset.fmaDockEdge = 'float';
     root.innerHTML = `
       <div class="pm-canvas" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_ac497e7c719b1a","Projects map") ?? "Projects map")}"></div>
       <div class="pm-status" hidden><div class="pm-status-card"></div></div>
@@ -529,7 +530,7 @@
           <button type="button" class="pm-ctl" data-pm-satellite aria-pressed="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_ec6e882a073b75","Satellite view") ?? "Satellite view")}" title="${(globalThis.PlatformLanguage?.htmlText("projects","m_ec6e882a073b75","Satellite view") ?? "Satellite view")}"><i class="fas fa-satellite" aria-hidden="true"></i></button>
         </div>
       </div>
-      <section class="pm-tray" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_860325016c9c17","Projects on the map") ?? "Projects on the map")}">
+      <section class="pm-tray" data-fma-dock-match aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_860325016c9c17","Projects on the map") ?? "Projects on the map")}">
         <div class="pm-tray-head">
           <span class="pm-tray-grip" aria-hidden="true"></span>
           <div class="pm-tray-title"><strong></strong><div class="pm-tray-sub"></div></div>
