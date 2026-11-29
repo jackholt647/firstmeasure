@@ -3432,6 +3432,8 @@
     const list = array(lines).map((line) => typeof line === 'string' ? { content:line } : object(line)).filter((line) => clean(line.content));
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     sayChain = sayChain.then(async () => {
+      // The conversation's opening (surface.intro) is typed in first: a host's lines follow it, never under it (GP-326).
+      while (introPlaying && !disposed) await new Promise((resolve) => setTimeout(resolve, 120));
       for (const line of list) {
         if (disposed) return;
         // A line already in the conversation (said before, or stored and reloaded) is not "typed" again.
