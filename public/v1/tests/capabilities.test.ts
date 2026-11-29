@@ -361,6 +361,8 @@ test("window view editor choices are personal preferences, kept per window kind 
   const views = (await client.request("GET", "/v1/platform/me/preferences")).preferences.window_views;
   assert.deepEqual(views.project, { pinned: ["project.customer_portal"], header_off: ["activity"] }, "a patch replaces only the lists it names");
   assert.deepEqual(views.contact, { header_on: ["agent"] });
+  const ordered = await client.request("PATCH", "/v1/platform/me/preferences", { window_views: { project: { order: ["project.photos", "project.map", "project.photos"] } } });
+  assert.deepEqual(ordered.preferences.window_views.project.order, ["project.photos", "project.map"], "the tab order is kept, once each");
   await client.request("PATCH", "/v1/platform/me/preferences", { left_column_behavior: "tooltip" });
   assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.window_views.contact, { header_on: ["agent"] }, "other preference writes keep them");
   assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { window_views: { project: { pinned: ["not an id"] } } })).statusCode, 400);
