@@ -2625,7 +2625,7 @@
     transferring=true;transferBarrier=new Promise(resolve=>releaseTransfer=resolve);
     try {await window.AssistantAPI.transferProject(orgId(),state.threadId);} catch(error){transferring=false;releaseTransfer();throw error;}
     promoted=true; projectId=''; embedded=false;
-    surface.getContext=()=>({surface:'global',transferredFromProject:previousProjectId,projectOpen:false});
+    surface.getContext=()=>({surface:'global',transferredFromProject:previousProjectId,projectOpen:false,...portalPlace()});
     surface.onState=null; surface.onPin=null; surface.onClose=null; surface.openTray=null; surface.onTurn=null; surface.holdReply=null;
     document=window.document; injectCss();
     els.drawer.classList.remove('fma-embedded','fma-pinned');
@@ -2801,7 +2801,10 @@
   return instanceApi;
   }
 
-  const globalAssistant = createAssistant();
+  // Where the person is in the portal (GP-313, Portal.assistantContext in portal/scripts/core.js): the top-bar tray's
+  // default context, sent with every message as ui_context.
+  function portalPlace(){ try { return window.Portal?.assistantContext?.read?.() || { surface:'global' }; } catch (_) { return { surface:'global' }; } }
+  const globalAssistant = createAssistant({ getContext:portalPlace });
   let adoptedAssistant=null;
   const publicApi={...globalAssistant,adopt(instance){globalAssistant.close();if(adoptedAssistant && adoptedAssistant!==instance){adoptedAssistant.close();adoptedAssistant.destroy();}adoptedAssistant=instance;},mountProject(container, options = {}) {
     if (!container || (!String(options.projectId || '').trim() && typeof options.ensureProject !== 'function')) throw new Error('A project is required.');

@@ -480,6 +480,8 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     if (!agent.surface) {
       agent.surface = window.PlatformAssistant.mountSurface(agent.panel, {
         orgId:orgId(),
+        // The same place the desktop tray sends (GP-313).
+        getContext:() => window.Portal?.assistantContext?.read?.() || { surface:'global' },
         onClose:closePhoneAgent,
         onTurn:(phase) => agent.controller.turn(phase),
         onState:(state) => { agent.voice = !!state?.voice; agent.sync(); }
