@@ -2498,6 +2498,7 @@ session_write_close();
   <script src="../libraries/platform-assistant/platform-assistant.js?v=<?= portalAssetVersion('../libraries/platform-assistant/platform-assistant.js') ?>"></script>
   <?php endif; ?>
   <script src="scripts/project_viewer.js?v=<?= portalAssetVersion('scripts/project_viewer.js') ?>"></script>
+  <script src="../libraries/window-view-editor/window-view-editor.js?v=<?= portalAssetVersion('../libraries/window-view-editor/window-view-editor.js') ?>"></script>
   <script src="../libraries/apps/tab-promos/project.js?v=<?= portalAssetVersion('../libraries/apps/tab-promos/project.js') ?>"></script>
   <script src="../libraries/tab-guides/tab-guides.js?v=<?= portalAssetVersion('../libraries/tab-guides/tab-guides.js') ?>"></script>
   <script src="../libraries/guided-experiences/guided-experiences.js?v=<?= portalAssetVersion('../libraries/guided-experiences/guided-experiences.js') ?>"></script>

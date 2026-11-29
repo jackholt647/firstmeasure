@@ -23686,5 +23686,9 @@
     "reason_navigation_failed": "Something went wrong on the way.",
     "reason_unknown": "I could not get there.",
     "reason_project_in_the_way": "The open project could not be put away."
+  },
+  "window-view-editor": {
+    "m_b549b0348f526c": "Your view could not be saved.",
+    "m_9ad60b9d23ff2b": "Edit view"
   }
 }

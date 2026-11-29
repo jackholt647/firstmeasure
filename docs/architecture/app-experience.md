@@ -35,7 +35,9 @@ for itself.
   and Reports have a "Project window tab" option (`tab`, passed as
   `show_as_tab`): off, the person keeps the app (its routes, Overview's map as a
   report order's pin canvas) but it is not a tab; anything asking for it lands
-  on the first tab, with Reports' measurements in the project details tray. Whether
+  on the first tab, with Reports' measurements in the project details tray. A person
+  can pin or unpin any project or contact window app for themselves in the
+  [window view editor](window-view-editor.md); the option is the default under it. Whether
   someone clocks in is about how they are paid, not about what they are
   allowed to do.
 - `parameter_permissions`: app parameters that carry one of the viewer's

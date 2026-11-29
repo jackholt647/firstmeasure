@@ -1,0 +1,49 @@
+# Window view editor
+
+How a person arranges an entity window (the project window, the contact window): which of its apps are tabs, and
+which buttons show in its top right (GP-336). One library, `public/libraries/window-view-editor/window-view-editor.js`
+(`window.FirstMateWindowViewEditor`, loaded by `portal/index.php`), draws it for every window; a window only says
+which apps and buttons it has. It is never an access decision: a window lists only the apps the person has
+([app experience](app-experience.md)).
+
+## What the person sees
+
+- A thin `+` tab at the end of the tab strip, its name only in its tooltip ("Edit view"). It shows only when
+  something is not shown: an app that is not a tab (unpinned, or offered and not started) or a top-right button
+  that is off. With nothing to add there is no `+`.
+- Choosing it opens the editor over the open tab, under a grey translucent scrim, as the portal's More apps does.
+  The tab stays where it was. Escape, the close button or a click on the scrim closes it; Escape never closes the
+  window.
+- **Apps**: one tile per app of the window, in the window's tab order (tiles keep their places while it is open).
+  A tile's pin makes the app a tab or takes it off the strip. Choosing a tile opens the app: an unpinned app shows
+  as a tab while it is open; an offered app shows its welcome, whose Get Started starts it and its setup, as on its
+  tab ([app experience](app-experience.md#offered-apps)). Pills are the tabs' own ("New", "Setup required",
+  [project tab guides](project-tab-guides.md)).
+- **Top right**: the window's header buttons, each with a switch. The project window's are its trays (Notes, To
+  Do, Messages, Activity, Agent, ...), all on by default. A button turned off is not drawn; its tray still opens
+  when something asks for it (the agent, a tour). The contact window has none yet.
+- While it is open each tab carries a pin as well, and the window's left column (the project details tray, the
+  contact's details) closes for the width; it opens again when the editor closes, if it was open.
+
+## Where the choices live
+
+Personal, in the person's preferences: `window_views` on `/v1/platform/me/preferences`,
+`{ project: { pinned, unpinned, header_on, header_off }, contact: { ... } }`, lists of ids. Only differences from
+the window's defaults are kept: an app's default is App experience's "Project window tab" option (`show_as_tab`;
+every other app is a tab), a button's default is the window's (project trays on; the contact Agent will be off).
+A PATCH replaces only the lists it names. The editor shows a choice at once, saves it, and puts it back if the save
+fails; other frames (the project window is its own frame) hear it on the `fm-window-views` broadcast channel and
+redraw.
+
+## A window's part
+
+`FirstMateWindowViewEditor.create({ kind, strip, cover, apps, header, onOpenApp, onChange, onToggle, title })`:
+`strip()` is the tab strip (tabs are `[data-tab]` buttons), `cover()` the content the editor covers, `apps()` and
+`header()` the lists, `onToggle(open)` closes and reopens the left column. The window asks
+`FirstMateWindowViewEditor.pinned(kind, appId, default)` when it draws its tabs and calls `sync()` after drawing them
+(the project window through `ProjectViewer`'s `onRender`). Project: `projectModalAppIsTab` and
+`syncProjectViewEditor` in `apps/project-request/app.js`, buttons in `project-trays/project-trays.js` `renderTabs`.
+Contact: `contactViewPinned` and `ensureContactViewEditor` in `apps/contacts/modal.js`.
+
+Run `node --test tests/window-view-editor.test.mjs` and the `window view editor` test in
+`public/v1/tests/capabilities.test.ts` for changes here.

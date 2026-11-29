@@ -1,0 +1,69 @@
+// The window view editor (GP-336): pins and top-right buttons are the person's own choices over each window's defaults,
+// saved as only the differences, shown at once and put back when the save fails. Runs window-view-editor.js in a stub
+// window.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const root = path.resolve(import.meta.dirname, '..');
+const source = fs.readFileSync(path.join(root, 'public/libraries/window-view-editor/window-view-editor.js'), 'utf8');
+
+function editor({ views = {}, fail = false } = {}){
+  const patches = [];
+  const events = [];
+  const toasts = [];
+  const window = {
+    Portal: { currentUser: { identity: { preferences: { window_views: views } } } },
+    PlatformAPI: { preferences: { patch: async (body) => {
+      patches.push(JSON.parse(JSON.stringify(body)));
+      if (fail) throw new Error('offline');
+      const current = window.Portal.currentUser.identity.preferences.window_views;
+      return { preferences: { window_views: current } };
+    } } },
+    PlatformUI: { showToast: (text) => toasts.push(text) },
+    dispatchEvent: (event) => events.push(event.type),
+    addEventListener(){}, removeEventListener(){},
+    matchMedia: () => ({ matches: false })
+  };
+  vm.runInNewContext(source, { window, console, CustomEvent: class { constructor(type, init){ this.type = type; this.detail = init?.detail; } }, globalThis: {} });
+  return { api: window.FirstMateWindowViewEditor, window, patches, events, toasts };
+}
+
+test('an app is a tab by its default until the person pins or unpins it', () => {
+  const { api } = editor({ views: { project: { pinned: ['project.map'], unpinned: ['project.docs'] } } });
+  assert.equal(api.pinned('project', 'project.map', false), true, 'pinned over a default that is not a tab');
+  assert.equal(api.pinned('project', 'project.docs', true), false, 'unpinned over a default tab');
+  assert.equal(api.pinned('project', 'project.photos', true), true);
+  assert.equal(api.pinned('project', 'project.measurements', false), false);
+  assert.equal(api.pinned('contact', 'project.docs', true), true, 'each window kind keeps its own');
+});
+
+test('top-right buttons follow their defaults until switched', () => {
+  const { api } = editor({ views: { project: { header_off: ['activity'] }, contact: { header_on: ['agent'] } } });
+  assert.equal(api.headerShown('project', 'activity', true), false);
+  assert.equal(api.headerShown('project', 'notes', true), true);
+  assert.equal(api.headerShown('contact', 'agent', false), true);
+  assert.equal(api.headerShown('project', 'agent', false), false);
+});
+
+test('a choice is shown at once and saved as only the difference from the default', async () => {
+  const { api, window, patches, events } = editor();
+  const saved = api.setPinned('project', 'project.docs', false, true);
+  assert.equal(api.pinned('project', 'project.docs', true), false, 'shown before the save answers');
+  assert.ok(events.includes('fm:window-views:updated'));
+  await saved;
+  assert.deepEqual(patches.at(-1), { window_views: { project: { pinned: [], unpinned: ['project.docs'] } } });
+  await api.setPinned('project', 'project.docs', true, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(window.Portal.currentUser.identity.preferences.window_views.project)), {}, 'back to the default is no entry');
+  await api.setHeaderShown('contact', 'agent', true, false);
+  assert.deepEqual(patches.at(-1), { window_views: { contact: { header_on: ['agent'], header_off: [] } } });
+});
+
+test('a failed save puts the view back', async () => {
+  const { api, toasts } = editor({ fail: true });
+  await assert.rejects(api.setHeaderShown('project', 'activity', false, true));
+  assert.equal(api.headerShown('project', 'activity', true), true);
+  assert.equal(toasts.length, 1);
+});
