@@ -405,13 +405,18 @@
       let messages = Array.isArray(answer?.messages) ? answer.messages : null;
       if (!messages && text(state.thread?.id) && root.AssistantAPI?.thread) messages = await root.AssistantAPI.thread(orgId, state.thread.id).then((data) => data?.messages || [], () => []);
       if (state.closed || chained !== state.chained) return;
-      const opening = text(agent.open);
+      // The widget it opens on: the last one its opening lines name (the company's question while that is unanswered,
+      // the measurements once the flow reaches the roof, GP-341), else the flow's `agent.open`.
+      const openingLines = (messages || []).filter((message) => text(message?.data?.source) === 'agentic_flow_opening');
+      const named = openingLines.flatMap((message) => Array.isArray(message?.data?.renders) ? message.data.renders : []).filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget))).map((render) => text(render.widget)).at(-1);
+      const opening = named || text(agent.open);
       // A new conversation plays its opening lines in first (the assistant's intro): the widget it opens on comes up
       // once they have been said, not before the question is asked (Jack, GP-317).
-      const fresh = (messages || []).length > 0 && (messages || []).every((message) => text(message?.role) === 'assistant' && text(message?.data?.source) === 'agentic_flow_opening');
+      const fresh = (messages || []).length > 0 && openingLines.length === messages.length && messages.every((message) => text(message?.role) === 'assistant');
       const introMs = fresh && !reduced() ? 500 + (messages || []).reduce((sum, message) => sum + Math.min(1500, 600 + text(message?.content).length * 8) + 650, 0) : 0;
       for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
-      if (opening && refOf(opening) && !introMs) state.opened.push(opening);
+      // Opened again, the opening's widget comes first in the header, so the last one the replies opened is what shows.
+      if (opening && refOf(opening) && !introMs && !state.opened.includes(opening)) state.opened.unshift(opening);
       const last = state.opened.at(-1);
       if (last) show(last); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
       if (opening && refOf(opening) && introMs) setTimeout(() => { if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:true }); }, introMs);

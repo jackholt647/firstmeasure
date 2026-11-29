@@ -162,6 +162,22 @@ test('opened again, the widgets its replies opened are back in the header', asyn
   });
 });
 
+test('a fresh conversation opens on the widget its opening names, not agent.open (GP-341)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/proposal_generate/conversation`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, thread: THREAD,
+      flow: { ...FLOW, agent: { ...FLOW.agent, widgets: [{ id: 'company_type', label: 'Your company', source: 'host' }, ...FLOW.agent.widgets] } } }) }));
+    await page.evaluate(() => {
+      window.__messages = [{ id: 'msg_1', role: 'assistant', content: 'Let\'s get set up.', data: { source: 'agentic_flow_opening' } },
+        { id: 'msg_2', role: 'assistant', content: 'What kind of company are you?', data: { source: 'agentic_flow_opening', renders: [{ type: 'agentic_widget', widget: 'company_type', inline: true }] } }];
+      window.__widgets.company_type = { mount: (el) => { el.innerHTML = '<div class="stub-company">company type</div>'; return {}; } };
+    });
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="company_type"] .stub-company');
+    assert.deepEqual(await chips(page), ['Your company*'], 'the measurements wait until the flow reaches them');
+    assert.equal(await page.evaluate(() => window.__log.mounts.length), 0, 'measurements not drawn');
+  });
+});
+
 test('a registered widget source draws its widgets and cards, with the conversation in ctx (GP-321)', async () => {
   await withPage({ width: 1400, height: 820 }, async (page) => {
     await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/proposal_generate/conversation`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, thread: THREAD, run: { id: 'run_1' },
