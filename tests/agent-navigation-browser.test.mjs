@@ -109,6 +109,9 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
   document.querySelectorAll('[data-slot-item]').forEach((b) => b.addEventListener('click', () => window.__clicks.push({ what: 'slot:' + b.dataset.slotItem, at: performance.now() })));
   window.AppSlots = { declaration: (id) => id === 'projects.header.end' ? { id, app: 'portal.viewer' } : null, items: (slot) => slot === 'projects.header.end' ? [{ id: 'manage_view', label: 'Manage view' }, { id: 'views', label: 'Views' }] : [], text: (v) => String(v || '') };
 
+  // Guided experiences (stand-in): the navigator holds triggered tours while it drives.
+  window.__guides = { held: 0, released: [] };
+  window.FirstMateGuides = { defer(){ window.__guides.held += 1; return { release(options){ window.__guides.released.push(options); } }; } };
   window.__presses = [];
   addEventListener('fm:navigator:press', (event) => window.__presses.push({ id: event.detail.id, phase: event.detail.phase, hint: event.detail.hint, at: event.detail.at, reduced: !!event.detail.reducedMotion, what: event.detail.element.dataset.tab || event.detail.element.dataset.id || event.detail.element.dataset.windowAction || event.detail.element.className }));
 </script>
@@ -149,6 +152,8 @@ test('opens an app from the left column, highlighting the link before it is clic
   // The real click comes after the highlight has played (a 'covers' press waits for the whole ring).
   assert.ok(act.at - highlight.at >= 300, `acted ${act.at - highlight.at} ms after the highlight`);
   assert.ok(click.at >= act.at, 'the link was clicked only once the highlight had played');
+  // Tours that the arrival would trigger were held for the drive and released quietly on arrival.
+  assert.deepEqual(await page.evaluate(() => window.__guides), { held: 1, released: [{ quiet: true }] });
 });
 
 test('an app the person does not have is not opened, and says why', async (t) => {

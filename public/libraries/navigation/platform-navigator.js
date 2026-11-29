@@ -658,6 +658,11 @@
     clearSpotlight();
     running = true; interrupted = false;
     const stopped = () => interrupted;
+    // Tours and onboarding that the arrival would trigger wait (guided-experiences.md): they would cover the way and
+    // what is pointed at. Released quietly on arrival, so the tab arrived on keeps quiet until the person moves on.
+    let guides = null;
+    try { guides = root.FirstMateGuides?.defer?.() || null; } catch (_) { guides = null; }
+    let arrivedHere = false;
     try {
       // Let the person watch: a full-screen assistant steps aside to its dock.
       try { if (root.PlatformAssistant?.isFull?.() && lower(target.app) !== 'assistant') { root.PlatformAssistant.dockIfFull(); steps.push({ step: 'dock_assistant' }); await sleep(reducedMotion() ? 20 : 260); } } catch (_) {}
@@ -711,14 +716,17 @@
         const shown = await spotlight(target.focus, { label: opts.label || target.focus.label });
         steps.push({ step: 'spotlight', ...(target.focus.slot ? { slot: target.focus.slot } : {}), ok: shown.shown });
         if (!shown.shown) return finish(false, shown.reason, { focus: shown });
+        arrivedHere = true;
         return finish(true, '', { focus: shown });
       }
+      arrivedHere = true;
       return finish(true);
     } catch (error) {
       console.warn('[navigator] could not finish', error);
       return finish(false, 'navigation_failed');
     } finally {
       running = false;
+      try { guides?.release({ quiet: arrivedHere || !interrupted }); } catch (_) {}
     }
   }
 

@@ -505,6 +505,36 @@ test("a tab's tour waits under a window the page opened, and plays when it close
   } finally { await page.close(); }
 });
 
+// The agent navigator (docs/architecture/agent-navigation.md) holds triggered experiences while it drives: a tab it
+// arrives on stays quiet until the person goes to another tab themselves, and then plays as usual.
+test("a tab's tour waits while the navigator drives, stays quiet on the tab it arrived on, and plays on the person's next visit", async () => {
+  const userId = "user_navigator_defers";
+  const { page, errors } = await open(TABS.photos, userId);
+  try {
+    const hold = () => page.evaluate(() => { (window as any).held = (window as any).FirstMateGuides.defer(); });
+    const release = () => page.evaluate(() => (window as any).held.release());
+    await hold();
+    assert.equal(await page.evaluate(() => (window as any).FirstMateGuides.isDeferred()), true);
+    await opened(page, TABS.photos.app);
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator(".gx-pop").count(), 0, "no tour while the navigator drives");
+    await release();
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator(".gx-pop").count(), 0, "the tab the navigator arrived on stays quiet");
+    // The person moves on and comes back: the tour plays.
+    await opened(page, "project.docs");
+    await opened(page, TABS.photos.app);
+    await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
+    assert.equal(await heading(page), "This is the Photos tab");
+    // A tour on screen when the navigator starts driving ends quietly (it is still to play).
+    await hold();
+    await page.waitForFunction(() => !document.querySelector(".gx-pop"), null, { timeout: 4000 });
+    await page.evaluate(() => (window as any).held.release({ quiet: false }));
+    await page.waitForSelector(".gx-pop h3", { timeout: 8000 });
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
 async function waitUntilAsync(check: () => Promise<boolean>, message: string, timeout = 8000) {
   const started = Date.now();
   while (!(await check())) {
