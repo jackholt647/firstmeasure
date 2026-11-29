@@ -453,6 +453,13 @@
     catch (error) { return window.matchMedia('(max-width: 760px)').matches; }
   }
   function openModal(contentHtml, options = {}){
+    // Drawn in a host's element instead (the proposal builder's widgets, GP-317): the same dialog without its scrim.
+    if (options.host) {
+      ensureInlineStyles();
+      options.host.innerHTML = `<div class="fmdx-inline-wrap"><div class="fmdx-modal ${String(esc(options.className || ''))}">${String(contentHtml)}</div></div>`;
+      const wrap = options.host.querySelector('.fmdx-inline-wrap');
+      return { el: wrap, body: wrap.querySelector('.fmdx-modal'), close(){ if (!wrap.isConnected) return; wrap.remove(); options.onClose?.(); }, shape: (_on, change) => change?.() };
+    }
     const back = document.createElement('div');
     back.className = 'fmdx-modal-back';
     back.innerHTML = `<div class="fmdx-modal ${String(esc(options.className || ''))}" role="dialog" aria-modal="true">${String(contentHtml)}<button type="button" class="fmdx-modal-close" aria-label="${(globalThis.PlatformLanguage?.htmlText("documents","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>`;
@@ -1394,6 +1401,7 @@
     // The layout editor goes back to the steps when "Back to steps" would (updateModeToggle).
     const stepsBehindEditor = () => !!state.docWorkflow && !isReadOnlyStatus(state.doc?.status);
     function docBackDepth(){
+      if (state.view === 'proposal_builder') return 1;
       if (state.view !== 'editor') return 0;
       const steps = state.workflowHandle?.position?.();
       const onSteps = steps ? steps.index + 1 : 1;
@@ -1409,6 +1417,7 @@
       const modal = openModals[openModals.length - 1];
       if (modal) { modal.dismiss(); return true; }
       if (state.previewCleanup) { state.previewCleanup(); return true; }
+      if (state.view === 'proposal_builder') { closeProposalBuilder(); return true; }
       if (state.view !== 'editor') return false;
       if (state.docView === 'editor' && stepsBehindEditor()) { setDocView('workflow'); return true; }
       if (state.docView === 'workflow' && state.workflowHandle?.position?.().index > 0) { state.workflowHandle.back(); return true; }
@@ -1614,6 +1623,8 @@
       if (state.destroyed) return;
       // A background refresh must not take the opening screen away.
       if (state.openingDoc && state.view !== 'editor' && root.querySelector('[data-fmdx-opening]')) return;
+      // The proposal builder draws itself (GP-317).
+      if (state.view === 'proposal_builder') return;
       if (state.view === 'editor') {
         renderDocScreen();
         return;
@@ -2886,6 +2897,278 @@
       return openDocScreen(docRecord, { view: 'workflow', workflow: workflowRecord || state.docWorkflow });
     }
 
+    // ================================================== the proposal builder
+    /**
+     * Generate Proposal (GP-317): the agentic flow `proposal_generate` (docs/architecture/flows.md, "Agentic flows")
+     * full screen in this tab, played by FirstMateAgenticFlow (libraries/flows/agentic.js): the assistant on the left,
+     * one widget at a time on the right. The widgets are this app's own: the draft's measurements (pulled in from the
+     * project's report as the stepped workflow's Roof step does), the document in the real viewer, the Send dialog drawn
+     * in place and the presentation's launch. The agent writes the draft with its proposal_builder_* tools
+     * (documents/proposal-assistant.ts); every widget reads the draft again when it is shown or refreshed.
+     */
+    const PROPOSAL_FLOW_ID = 'proposal_generate';
+    const PROPOSAL_FIELDS = [
+      ['roof', 'Roof', [['roofSquares', 'Roof area', 'sq'], ['wastePercent', 'Waste', '%', 10]]],
+      ['edges', 'Edges', [['eavesLf', 'Eaves', 'ft'], ['rakesLf', 'Rakes', 'ft'], ['ridgesLf', 'Ridges', 'ft'], ['hipsLf', 'Hips', 'ft'], ['valleyLf', 'Valleys', 'ft']]],
+      ['walls', 'Walls', [['sideWallLf', 'Sidewalls', 'ft'], ['headWallLf', 'Headwalls', 'ft']]],
+      ['penetrations', 'Penetrations', [['pipeBootsEa', 'Pipe boots', 'ea', 0], ['skylightsEa', 'Skylights', 'ea', 0], ['chimneysEa', 'Chimneys', 'ea', 0]]],
+      ['gutters', 'Gutters', [['gutterLf', 'Gutters', 'ft', 0], ['downspoutLf', 'Downspouts', 'ft', 0]]]
+    ];
+    const pbText = (key, fallback, values) => { const value = String(fallback).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match)); return globalThis.PlatformLanguage?.text?.('documents', key, value, values) ?? value; };
+
+    /** Which flow a new proposal starts in: the launch point's pick (GP-320's selector on development), else agentic. */
+    async function chooseProposalFlow(){
+      const candidates = [
+        { id: 'agentic', kind: 'agentic', flow_id: PROPOSAL_FLOW_ID, label: pbText('pb_candidate_agentic', 'Generate Proposal'), description: pbText('pb_candidate_agentic_note', 'The agent builds it with you from the measurements and your default configuration, then sends or presents it.'), attributes: { agentic: true, style: 'agentic_workspace' } },
+        { id: 'stepped', kind: 'document_workflow', label: pbText('pb_candidate_stepped', 'Step by step'), description: pbText('pb_candidate_stepped_note', "The template's own steps: roof, photos, line items, payment terms, review and send."), attributes: { agentic: false, style: 'document_stepper' } }
+      ];
+      const agentic = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open);
+      const launch = await loadLibraryScript('flows/launch.js', () => !!window.FirstMateFlowLaunch?.choose);
+      const offered = agentic ? candidates : candidates.filter((entry) => entry.id !== 'agentic');
+      if (!launch) return agentic ? 'agentic' : 'stepped';
+      try {
+        const picked = await window.FirstMateFlowLaunch.choose('documents.new_proposal', { orgId: orgId(), candidates: offered, context: { project_id: projectId() } });
+        if (!picked) return null;
+        const id = cleanText(objectValue(picked).id || picked);
+        return id === 'agentic' && agentic ? 'agentic' : 'stepped';
+      } catch (error) {
+        console.warn('The proposal flow could not be chosen; using the default', error);
+        return agentic ? 'agentic' : 'stepped';
+      }
+    }
+
+    function ensureProposalBuilderStyles(){
+      if (document.getElementById('fmdx-pb-css')) return;
+      const style = document.createElement('style');
+      style.id = 'fmdx-pb-css';
+      style.textContent = `
+        .fmdx-pb-host{position:relative;height:100%;min-height:0;display:flex;flex-direction:column;background:#fff}
+        .fmdx-pb-host>*{flex:1;min-height:0}
+        .fmdx-pb-pane{height:100%;box-sizing:border-box;overflow:auto;padding:20px 40px 48px 12px}
+        .fmdx-pb-pane.flush{padding:0;overflow:hidden}
+        .fmdx-pb-note{margin:0 6px 16px;color:#667085;font-size:12.5px;line-height:1.45}
+        .fmdx-pb-cats{columns:300px 2;column-gap:24px}
+        .fmdx-pb-cat{break-inside:avoid;margin:0 0 20px;padding:14px 14px 10px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
+        .fmdx-pb-cat h3{margin:2px 6px 10px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+        .fmdx-pb-row{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:9px}
+        .fmdx-pb-row:hover{background:#fff}
+        .fmdx-pb-row span{flex:1;font-weight:600;color:#101828;font-size:13px}
+        .fmdx-pb-row input{width:96px;height:30px;box-sizing:border-box;padding:0 9px;border:0;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.12);font:inherit;font-size:13px;text-align:right;color:#101828}
+        .fmdx-pb-row input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--primary,#d93025)}
+        .fmdx-pb-row small{width:22px;color:#98a2b3;font-size:11.5px}
+        .fmdx-pb-saved{margin-left:6px;color:#12b76a;font-size:12px;opacity:0;transition:opacity .3s ease}
+        .fmdx-pb-saved.on{opacity:1}
+        .fmdx-pb-present{max-width:560px;margin:8px auto 0;display:grid;gap:14px}
+        .fmdx-pb-present h3{margin:0;font-size:17px;color:#101828}
+        .fmdx-pb-facts{display:grid;gap:4px;padding:14px 16px;background:#f9fafb;border-radius:14px}
+        .fmdx-pb-facts div{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#344054}
+        .fmdx-pb-facts strong{color:#101828}
+        .fmdx-pb-launch{justify-self:start;height:40px;padding:0 18px;font-size:14px}
+        .fmdx-pb-card{display:grid;gap:3px;min-width:220px}
+        .fmdx-pb-card div{display:flex;justify-content:space-between;gap:16px;font-size:12.5px;color:#475467}
+        .fmdx-pb-card strong{color:#101828;font-weight:650}
+        @media(max-width:900px){.fmdx-pb-pane{padding:12px 16px 32px}}
+      `;
+      document.head.appendChild(style);
+    }
+
+    /** The draft as it is on the server now (the agent's tools write it). */
+    async function freshDoc(id){
+      const res = await api().documents.get(orgId(), id);
+      const doc = objectValue(res.document || res.doc || res);
+      if (doc.id && cleanText(state.doc?.id) === cleanText(doc.id)) state.doc = { ...state.doc, ...doc };
+      return doc.id ? doc : objectValue(state.doc);
+    }
+    const proposalMeasurements = (doc) => objectValue(objectValue(objectValue(doc).params).measurements);
+    const measuredNumber = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) / 100 : 0);
+
+    /** The project's measurements into the draft when it has none yet, as the Roof step's prefill does. */
+    async function pullProposalMeasurements(doc){
+      const have = proposalMeasurements(doc);
+      if (Number(have.roofSquares) > 0) return doc;
+      let pulled = {};
+      try { pulled = objectValue(objectValue(await workflowServices().projectMeasurements()).values); } catch (error) { console.warn('The project measurements could not be read', error); }
+      const next = { ...have };
+      PROPOSAL_FIELDS.forEach(([, , fields]) => fields.forEach(([key, , , fallback]) => {
+        if (Number.isFinite(Number(pulled[key]))) next[key] = Number(pulled[key]);
+        else if (next[key] === undefined && fallback !== undefined) next[key] = fallback;
+      }));
+      Object.entries(pulled).forEach(([key, value]) => { if (next[key] === undefined && Number.isFinite(Number(value))) next[key] = Number(value); });
+      if (JSON.stringify(next) === JSON.stringify(have)) return doc;
+      try {
+        const res = await api().documents.patch(orgId(), doc.id, { params: { measurements: next } });
+        return objectValue(res.document || res.doc || res).id ? objectValue(res.document || res.doc || res) : { ...doc, params: { ...objectValue(doc.params), measurements: next } };
+      } catch (error) {
+        console.warn('The measurements could not be saved on the proposal', error);
+        return doc;
+      }
+    }
+
+    function proposalWidgets(docId){
+      const measurementsWidget = {
+        card(){
+          const values = proposalMeasurements(state.doc);
+          const rows = PROPOSAL_FIELDS.flatMap(([, , fields]) => fields).filter(([key]) => Number(values[key]) > 0).slice(0, 6);
+          if (!rows.length) return '';
+          return `<div class="fmdx-pb-card">${rows.map(([key, label, unit]) => `<div><span>${esc(pbText(`pb_field_${key}`, label))}</span><strong>${esc(measuredNumber(values[key]))} ${esc(unit)}</strong></div>`).join('')}</div>`;
+        },
+        mount(el){
+          ensureProposalBuilderStyles();
+          let doc = objectValue(state.doc), timer = 0, gone = false;
+          const draw = () => {
+            const values = proposalMeasurements(doc);
+            const measured = Number(values.roofSquares) > 0;
+            el.innerHTML = `<div class="fmdx-pb-pane">
+              <p class="fmdx-pb-note">${esc(measured ? pbText('pb_measure_note', "From this project's measurement report. Change any number here, or tell the agent.") : pbText('pb_measure_none', 'This project has no measurement report yet. Enter the measurements here, or tell the agent.'))}<span class="fmdx-pb-saved" data-pb-saved>${esc(pbText('pb_saved', 'Saved'))}</span></p>
+              <div class="fmdx-pb-cats">${PROPOSAL_FIELDS.map(([id, title, fields]) => `<section class="fmdx-pb-cat" data-pb-cat="${esc(id)}"><h3>${esc(pbText(`pb_group_${id}`, title))}</h3>${fields.map(([key, label, unit]) => `<label class="fmdx-pb-row"><span>${esc(pbText(`pb_field_${key}`, label))}</span><input type="number" inputmode="decimal" min="0" step="any" data-pb-measure="${esc(key)}" value="${values[key] === undefined || values[key] === null ? '' : esc(measuredNumber(values[key]))}"><small>${esc(unit)}</small></label>`).join('')}</section>`).join('')}</div>
+            </div>`;
+          };
+          const save = async () => {
+            const next = { ...proposalMeasurements(doc) };
+            el.querySelectorAll('[data-pb-measure]').forEach((input) => { if (cleanText(input.value) !== '' && Number.isFinite(Number(input.value))) next[input.dataset.pbMeasure] = Number(input.value); });
+            try {
+              const res = await api().documents.patch(orgId(), docId, { params: { measurements: next } });
+              doc = objectValue(res.document || res.doc || res).id ? objectValue(res.document || res.doc || res) : { ...doc, params: { ...objectValue(doc.params), measurements: next } };
+              if (cleanText(state.doc?.id) === docId) state.doc = { ...state.doc, ...doc };
+              const mark = el.querySelector('[data-pb-saved]');
+              if (mark && !gone) { mark.classList.add('on'); setTimeout(() => mark.classList.remove('on'), 1400); }
+            } catch (error) { showToast(pbText('pb_title', 'Generate Proposal'), errorMessage(error, 'The measurements could not be saved.'), false); }
+          };
+          el.addEventListener('input', (event) => { if (!event.target.closest('[data-pb-measure]')) return; clearTimeout(timer); timer = setTimeout(save, 600); });
+          draw();
+          return {
+            async refresh(){ doc = await freshDoc(docId).catch(() => doc); if (!gone && !el.contains(document.activeElement)) draw(); },
+            destroy(){ gone = true; clearTimeout(timer); if (timer) void save(); }
+          };
+        }
+      };
+      const previewWidget = {
+        mount(el){
+          ensureProposalBuilderStyles();
+          let viewer = null, gone = false;
+          const show = async () => {
+            const doc = await freshDoc(docId).catch(() => objectValue(state.doc));
+            if (gone) return;
+            try { viewer?.destroy?.(); } catch (e) {}
+            el.innerHTML = '<div class="fmdx-pb-pane flush" data-pb-viewer></div>';
+            viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc);
+          };
+          void show();
+          return { refresh: show, destroy(){ gone = true; try { viewer?.destroy?.(); } catch (e) {} } };
+        }
+      };
+      const sendWidget = {
+        mount(el, ctx){
+          ensureProposalBuilderStyles();
+          let gone = false;
+          const show = async () => {
+            const doc = await freshDoc(docId).catch(() => objectValue(state.doc));
+            if (gone) return;
+            el.innerHTML = '<div class="fmdx-pb-pane flush" data-pb-send></div>';
+            // The same Send dialog, drawn here; Cancel goes back to the preview.
+            await openSendModal(doc, { host: el.querySelector('[data-pb-send]'), onClose: () => { if (!gone) ctx?.open?.('preview'); } });
+          };
+          void show();
+          return { refresh: show, destroy(){ gone = true; } };
+        }
+      };
+      const presentWidget = {
+        mount(el){
+          ensureProposalBuilderStyles();
+          let gone = false;
+          const show = async () => {
+            el.innerHTML = `<div class="fmdx-pb-pane"><div class="fmdx-state" style="margin:48px auto"><div class="fmdx-spinner"></div></div></div>`;
+            const [doc, options] = await Promise.all([freshDoc(docId).catch(() => objectValue(state.doc)), presentationOptions(docId)]);
+            if (gone) return;
+            state.presentOptions = options;
+            const can = canPresent(options);
+            const total = docTotalCents(doc);
+            el.innerHTML = `<div class="fmdx-pb-pane"><div class="fmdx-pb-present">
+              <h3>${esc(firstText(doc.title, pbText('pb_proposal', 'Proposal')))}</h3>
+              <div class="fmdx-pb-facts">
+                <div><span>${esc(pbText('pb_present_customer', 'For'))}</span><strong>${esc(firstText(project().customer_name, project().name, project().title, pbText('pb_present_customer_none', 'This project\'s customer')))}</strong></div>
+                ${total ? `<div><span>${esc(pbText('pb_present_total', 'Total'))}</span><strong>${esc(moneyFromCents(total))}</strong></div>` : ''}
+                <div><span>${esc(pbText('pb_present_choices', 'Customer choices'))}</span><strong>${esc(String(Number(objectValue(doc.params).customer_choice_count) || 0))}</strong></div>
+              </div>
+              <p class="fmdx-pb-note" style="margin:0">${esc(can ? pbText('pb_present_note', 'The presentation opens full screen on the live prices of this draft. The customer can pick their options, sign and pay at the end.') : pbText('pb_present_unavailable', "This proposal's template has no presentation. Send it instead, or ask the agent."))}</p>
+              <button type="button" class="fmdx-btn primary fmdx-pb-launch" data-pb-launch ${can ? '' : 'disabled'}><i class="fas fa-chalkboard-user"></i> ${esc(pbText('pb_present_launch', 'Launch presentation'))}</button>
+            </div></div>`;
+            el.querySelector('[data-pb-launch]')?.addEventListener('click', () => { void openPresentation(); });
+          };
+          void show();
+          return { refresh: show, destroy(){ gone = true; } };
+        }
+      };
+      return { measurements: measurementsWidget, preview: previewWidget, send: sendWidget, present: presentWidget };
+    }
+
+    /** Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. */
+    async function openProposalBuilder(docRecord, workflowRecord){
+      destroyWorkflowView();
+      destroyEditor();
+      setEditorFocus(true);
+      state.openingDoc = false;
+      state.view = 'proposal_builder';
+      state.doc = objectValue(docRecord);
+      state.docWorkflow = arrayValue(objectValue(objectValue(workflowRecord).definition).steps).length ? workflowRecord : null;
+      syncDetailsTrayHold();
+      if (state.returnTo?.armed && !state.returnTo.docId) state.returnTo.docId = cleanText(state.doc.id);
+      ensureProposalBuilderStyles();
+      root.innerHTML = `<div class="fmdx-pb-host" data-fmdx-proposal-builder><div class="fmdx-state" style="margin:64px auto"><div class="fmdx-spinner"></div><strong>${esc(pbText('pb_opening', 'Pulling in your measurements…'))}</strong></div></div>`;
+      if (embedded) embed.onDocScreen?.();
+      syncBack();
+      const docId = cleanText(state.doc.id);
+      const ready = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open);
+      if (state.destroyed || state.view !== 'proposal_builder' || cleanText(state.doc?.id) !== docId) return;
+      if (!ready) { state.view = 'editor'; openWorkflowView(state.doc, workflowRecord); return; }
+      state.doc = await pullProposalMeasurements(state.doc);
+      if (state.destroyed || state.view !== 'proposal_builder' || cleanText(state.doc?.id) !== docId) return;
+      const host = root.querySelector('[data-fmdx-proposal-builder]');
+      host.innerHTML = '';
+      try {
+        state.proposalBuilder = window.FirstMateAgenticFlow.open(host, {
+          orgId: orgId(),
+          flowId: PROPOSAL_FLOW_ID,
+          subject: { document_id: docId },
+          widgets: proposalWidgets(docId),
+          // The same draft, step by step or in the editor.
+          actions: [
+            ...(state.docWorkflow ? [{ id: 'stepped', label: pbText('pb_action_stepped', 'Step by step'), icon: 'fa-list-ol', run: () => { const doc = state.doc, record = state.docWorkflow; leaveProposalBuilder(); openWorkflowView(doc, record); } }] : []),
+            { id: 'edit_manually', label: pbText('pb_action_edit', 'Edit manually'), icon: 'fa-pen-ruler', run: () => { const doc = state.doc; leaveProposalBuilder(); openDocScreen(doc, { view: 'editor', manual: true }); } }
+          ],
+          getContext: () => ({ surface: 'proposal_builder', ...(projectId() ? { projectId: projectId() } : {}), detail: { document_id: docId } }),
+          onClose: () => closeProposalBuilder()
+        });
+      } catch (error) {
+        console.warn('The proposal builder could not open; opening the steps', error);
+        state.view = 'editor';
+        openWorkflowView(state.doc, workflowRecord);
+      }
+    }
+    /** Ends the builder without leaving the document (to its steps or the editor). */
+    function leaveProposalBuilder(){
+      const handle = state.proposalBuilder;
+      state.proposalBuilder = null;
+      try { handle?.close?.({ quiet: true }); } catch (e) {}
+      state.view = 'editor';
+    }
+    function closeProposalBuilder(){
+      if (state.view !== 'proposal_builder') return;
+      const closing = state.doc, handle = state.proposalBuilder;
+      state.proposalBuilder = null;
+      try { handle?.close?.({ quiet: true }); } catch (e) {}
+      setEditorFocus(false);
+      state.view = 'list';
+      state.doc = null;
+      if (closing?.id) state.newDocIds.delete(cleanText(closing.id));
+      syncDetailsTrayHold();
+      state.docWorkflow = null;
+      render();
+      syncBack();
+      loadDocs({ silent: true });
+      if (closing?.id && cleanText(state.returnTo?.docId) === cleanText(closing.id)) finishDocumentReturn(closing);
+    }
+
     /**
      * A new draft from one template, opened on its workflow, as New document starts one (its parameters' defaults, its
      * workflow, the kind's name as its title, GP-106): for a host that has already chosen the template (the document setup's
@@ -3330,6 +3613,10 @@
         const workflowHint = createWorkflowHint();
         if (workflowHint) {
           if (proceeding) return;
+          // A proposal starts in the flow its launch point picks (GP-317): the agentic Generate Proposal, or its
+          // template's own steps. On development a selector asks; closing it stays in the dialog.
+          const flow = wizard.type === 'proposal' ? await chooseProposalFlow() : 'stepped';
+          if (!flow || !modal.el.isConnected) return;
           proceeding = true;
           const label = button ? button.innerHTML : '';
           body.querySelectorAll('button').forEach((entry) => { entry.disabled = true; });
@@ -3338,7 +3625,7 @@
           let stepBack = null;
           if (opening && modal.away) stepBack = modal.away();
           else if (opening) modal.el.style.display = 'none';
-          const started = await tryWorkflowFirstCreate(workflowHint);
+          const started = await tryWorkflowFirstCreate(workflowHint, { agentic: flow === 'agentic' });
           proceeding = false;
           if (started || !modal.el.isConnected) return;
           // Nothing was created: back to the dialog, on its details form.
@@ -3368,7 +3655,7 @@
 
       /** Load runtime + definition, create the draft, open the stepper.
        *  Returns false (nothing created) when any prerequisite is missing. */
-      async function tryWorkflowFirstCreate(workflowId){
+      async function tryWorkflowFirstCreate(workflowId, how = {}){
         try {
           // The runtime, the workflow and the template's defaults load together.
           const [runtime, record, templateDef] = await Promise.all([
@@ -3403,7 +3690,7 @@
           rememberStandaloneDoc(doc);
           loadDocs({ silent: true });
           // A draft made a moment ago has no saved step state to fetch: open on the workflow in hand.
-          openWorkflowView(doc, record);
+          if (how.agentic) openProposalBuilder(doc, record); else openWorkflowView(doc, record);
           return true;
         } catch (error) {
           console.warn('Workflow-first create failed — using the params form', error);
@@ -3550,7 +3837,7 @@
     function syncDetailsTrayHold(){
       const docId = cleanText(state.doc?.id);
       const runs = !state.destroyed && state.active && !(embedded && embed.focus === false)
-        && (state.openingDoc || (state.view === 'editor' && !!docId && state.newDocIds.has(docId)));
+        && (state.openingDoc || (['editor', 'proposal_builder'].includes(state.view) && !!docId && state.newDocIds.has(docId)));
       if (runs && !state.trayRelease) {
         const release = context.host?.holdDetailsTray?.('documents.new');
         state.trayRelease = typeof release === 'function' ? release : null;
@@ -6134,7 +6421,9 @@
      * Email and Preview tabs). The contact for paper copies an agreement's signers are given is the company's own
      * (signing/service.ts companyConsentContact), so the dialog does not ask for it.
      */
-    async function openSendModal(docRecord){
+    // options.host: the dialog drawn in that element instead of over the page (the proposal builder's Send widget,
+    // GP-317), the same dialog; options.onClose when it closes there.
+    async function openSendModal(docRecord, options = {}){
       const doc = objectValue(docRecord);
       if (!doc.id) return;
       const branchId = firstText(doc.branch_id, project().branch_id, window.Portal?.branchModules?.currentBranchId?.(), 'default');
@@ -6216,7 +6505,7 @@
           <span class="fmdx-send-error" data-send-error role="alert" hidden></span>
           <button type="button" class="fmdx-btn fmdx-desk-only" data-send-cancel>${esc('Cancel')}</button>
           <button type="button" class="fmdx-btn primary" data-send-go><i class="fas fa-paper-plane"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_c66c415b0e5570"," Send") ?? " Send")}</button>
-        </div>`, { className: 'fmdx-send-modal' });
+        </div>`, { className: 'fmdx-send-modal', host: options.host, onClose: options.onClose });
       const $ = (selector) => modal.el.querySelector(selector);
       const tabs = $('.fmdx-send');
       const showTab = (tab) => {
