@@ -22,9 +22,17 @@ const target = z.union([id, z.literal(FINISH_STEP)]);
 /** A step's next step: one id, or the first branch whose conditions match the selections so far, then `otherwise`. */
 const next = z.union([target, z.object({ branches: z.array(z.object({ when: conditions, to: target }).strict()).min(1).max(12), otherwise: target.optional() }).strict()]);
 
-/** `announcement`: one step, a billboard the person closes or acts on. Played once; never a per-app modal of its own. */
-export const KINDS = ["overlay", "modal", "agentic", "announcement"] as const;
+/**
+ * `announcement`: one step, a billboard the person closes or acts on. Played once; never a per-app modal of its own.
+ * `agentic_tutorial` (GP-326): a tour told in the conversation already open beside what it explains: each step is a
+ * scripted assistant message that highlights its target without dimming the page, and the person may ask questions
+ * between steps. Its steps are a tour's; where no conversation is there it plays as the overlay.
+ */
+export const KINDS = ["overlay", "modal", "agentic", "announcement", "agentic_tutorial"] as const;
 export type ExperienceKind = (typeof KINDS)[number];
+/** The kinds whose steps are a tour's (targets, placement, advance): the overlay and the agentic tutorial. */
+export const TOUR_KINDS: readonly ExperienceKind[] = ["overlay", "agentic_tutorial"];
+export const isTourKind = (kind: string) => (TOUR_KINDS as readonly string[]).includes(kind);
 
 /**
  * Who gets a step, like an experience's eligibility, checked on the server when the experience is resolved: a person
@@ -270,8 +278,9 @@ export const experienceSchema = z.object({
 }).strict().superRefine((value, context) => {
   const ids = new Set<string>();
   if (!value.steps.length && !value.requires.length) context.addIssue({ code: z.ZodIssueCode.custom, message: "An experience needs a step, or a setup step it requires." });
-  if (value.requires.length && value.kind === "overlay") context.addIssue({ code: z.ZodIssueCode.custom, message: "A tour cannot require setup steps." });
-  if (value.launch_point && (value.kind === "overlay" || value.kind === "announcement")) context.addIssue({ code: z.ZodIssueCode.custom, message: "Only a setup names a launch point, not a tour or an announcement." });
+  const tour = isTourKind(value.kind);
+  if (value.requires.length && tour) context.addIssue({ code: z.ZodIssueCode.custom, message: "A tour cannot require setup steps." });
+  if (value.launch_point && (tour || value.kind === "announcement")) context.addIssue({ code: z.ZodIssueCode.custom, message: "Only a setup names a launch point, not a tour or an announcement." });
   if (value.kind === "announcement" && (value.steps.length !== 1 || value.requires.length || value.completion.action)) context.addIssue({ code: z.ZodIssueCode.custom, message: "An announcement is one step that requires and runs nothing." });
   // Introducing a flag tells each person in the organization once (feature-flags.md, "Introducing a flag"), not whoever loads the app first.
   if (value.introduces && value.scope !== "person") context.addIssue({ code: z.ZodIssueCode.custom, message: "An experience that introduces a flag is shown once to each person: its scope must be person." });
@@ -281,7 +290,9 @@ export const experienceSchema = z.object({
     ids.add(step.id);
     const overlay = "targets" in step;
     if (overlay && step.cases && step.targets.length) context.addIssue({ code: z.ZodIssueCode.custom, message: `Step ${step.id} has targets and cases: name its targets in its cases.` });
-    if ((value.kind === "overlay") !== overlay) context.addIssue({ code: z.ZodIssueCode.custom, message: `Step ${step.id} does not suit a ${value.kind} experience.` });
+    if (tour !== overlay) context.addIssue({ code: z.ZodIssueCode.custom, message: `Step ${step.id} does not suit a ${value.kind} experience.` });
+    // A message in the conversation offers Next and End, not an app's setup or a page event.
+    if (overlay && value.kind === "agentic_tutorial" && step.action) context.addIssue({ code: z.ZodIssueCode.custom, message: `Step ${step.id}: an agentic tutorial's steps have no action.` });
   }
   const refs = (step: { next?: unknown }) => {
     const n = step.next as string | { branches: { to: string }[]; otherwise?: string } | undefined;
@@ -296,7 +307,7 @@ export const experienceSchema = z.object({
     for (const stepId of entry.steps || []) if (!ids.has(stepId)) context.addIssue({ code: z.ZodIssueCode.custom, message: `Variant ${entry.id} names step ${stepId}, which is not a step.` });
     for (const stepId of Object.keys(entry.content)) if (!ids.has(stepId)) context.addIssue({ code: z.ZodIssueCode.custom, message: `Variant ${entry.id} has content for ${stepId}, which is not a step.` });
     const kind = entry.kind || value.kind;
-    if ((kind === "overlay") !== (value.kind === "overlay")) context.addIssue({ code: z.ZodIssueCode.custom, message: `Variant ${entry.id} cannot turn a ${value.kind} into a ${kind}.` });
+    if (isTourKind(kind) !== tour) context.addIssue({ code: z.ZodIssueCode.custom, message: `Variant ${entry.id} cannot turn a ${value.kind} into a ${kind}.` });
   }
   if (!value.variants.some((entry) => entry.weight > 0)) context.addIssue({ code: z.ZodIssueCode.custom, message: "At least one variant needs a weight above 0." });
 });

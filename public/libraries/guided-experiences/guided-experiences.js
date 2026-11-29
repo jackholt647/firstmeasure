@@ -1,6 +1,7 @@
 /* public/libraries/guided-experiences/guided-experiences.js
  * Guided experiences in the browser (docs/architecture/guided-experiences.md): the runtime that plays in-app
- * setups, overlay tutorials and the assistant's suggested questions, all defined as data on the server.
+ * setups, overlay tutorials, agentic tutorials (a tour told in the open conversation, GP-326) and the assistant's
+ * suggested questions, all defined as data on the server.
  *
  *   window.FirstMateGuides
  *     refresh()                     reload what this person may play for the current page
@@ -17,6 +18,9 @@
  *     attachAssistant(drawer, api)  draws those questions above an assistant composer (platform-assistant.js)
  *     overlay                       the overlay tutorial engine, run(steps, options)
  *     registerKind(kind, player)    a player for a kind of experience (guided-setup.js registers modal and agentic)
+ *     registerChat(tab, open)       the conversation a tab's agentic tutorial is told in (GP-326): `open()` shows it and
+ *                                   returns its assistant surface; returns the unregister
+ *     tutorialNote()                what the agentic tutorial shows now, for the assistant's context ('' when none)
  *     holdPage(cover)               while a player's cover is up, the page does not scroll and the cover is the visible
  *                                   screen (--gx-vh): one scroller on a phone, even with its keyboard open; returns release
  *
@@ -286,7 +290,7 @@
     // `over`: a tour of something inside the setup playing in this frame (the document workflow it embeds) plays over
     // that setup now, as its sub-guide, instead of waiting for the setup to end.
     // `signal`: whoever started it can end it (the script editor ends its tour when it goes away: Back, a closed window).
-    if (options.over && shared.active?.frame === root && state.current && state.current.experience?.kind !== 'overlay') return playChild(id, { replay: false, ...(options.signal ? { signal: options.signal } : {}), ...(options.showing ? { showing: options.showing } : {}) });
+    if (options.over && shared.active?.frame === root && state.current && !isTour(state.current.experience?.kind)) return playChild(id, { replay: false, ...(options.signal ? { signal: options.signal } : {}), ...(options.showing ? { showing: options.showing } : {}) });
     let ran = null;
     const outcome = await playOne(id, options, (experience) => { ran = experience; });
     if (ran || options.held) await follow(ran || { completion: {} }, outcome || {}, options.held, options.selector);
@@ -1568,6 +1572,162 @@
     return !options.replay && !options.preview && !options.nested && !!options.bound && !!clean(experience.tab) && options.trigger?.skip !== 'later';
   }
 
+  // ── Agentic tutorial (GP-326) ──────────────────────────────────────────
+  // A tour told in the conversation already open beside what it explains. A page with a conversation registers it for
+  // its tab (registerChat); each step is a scripted assistant message there (its copy, never a model call) with Next
+  // and End tour, and the step's target is ringed with nothing dimmed. The person may type at any time: the real
+  // assistant answers as always, told which step is showing (tutorialNote), and the tour offers to go on under the
+  // answer. A message sent on the last step is the person trying it out: the tour is done. Where no conversation is
+  // registered, or it cannot open (the assistant is off), the same steps play as the overlay.
+  const chats = new Map();
+  /** `open()` shows the tab's conversation and returns its assistant surface ({ say, post, dropChoices, watchTurns }), or null. */
+  function registerChat(tab, open){
+    const key = clean(tab);
+    if (!key || typeof open !== 'function') return () => {};
+    const entry = { open };
+    chats.set(key, entry);
+    return () => { if (chats.get(key) === entry) chats.delete(key); };
+  }
+  async function openChat(experience){
+    const entry = chats.get(clean(experience?.tab));
+    if (!entry) return null;
+    try {
+      const chat = await entry.open();
+      return chat && typeof chat.say === 'function' && typeof chat.post === 'function' ? chat : null;
+    } catch (error) { console.warn('[guides] the conversation for the tutorial could not open; playing the tour', error); return null; }
+  }
+  const tutorialCss = `
+    .gx-at-ring{position:fixed;z-index:2147483300;border-radius:12px;pointer-events:none;box-shadow:0 0 0 3px var(--primary,#d93025),0 0 0 9px rgba(var(--primary-rgb,217,48,37),.22);transition:left .35s cubic-bezier(.22,1,.36,1),top .35s cubic-bezier(.22,1,.36,1),width .35s cubic-bezier(.22,1,.36,1),height .35s cubic-bezier(.22,1,.36,1),opacity .2s;animation:gxPulse 1.8s ease-in-out infinite}
+    .gx-at-ring[hidden]{display:none}
+    @media(prefers-reduced-motion:reduce){.gx-at-ring{transition:none;animation:none}}
+  `;
+  /** What the person sees in the tutorial now, for the real assistant's context: '' when none plays. */
+  let tutorialNow = null;
+  function tutorialNote(){
+    if (!tutorialNow) return '';
+    const { experience, step, at, count } = tutorialNow;
+    return `${L(experience.title, experience.id)}, step ${at + 1} of ${count}: ${L(step.title, '')}. ${L(step.body, '')}`.slice(0, 200);
+  }
+  const tutorialCopy = {
+    next: () => L('gx_at_next', 'Next'),
+    done: () => L('gx_at_done', 'Got it'),
+    end: () => L('gx_at_end', 'End tour'),
+    resume: () => L('gx_at_resume', 'Shall we carry on with the tour?')
+  };
+  async function runTutorial(chat, { experience, track: record, control, options = {} }){
+    injectCss('gx-overlay-css', overlayCss);
+    injectCss('gx-tutorial-css', tutorialCss);
+    const list = array(experience.steps);
+    const run = Math.random().toString(36).slice(2, 8);
+    const ring = document.createElement('div');
+    ring.className = 'gx-at-ring'; ring.hidden = true;
+    ring.setAttribute('data-gx-overlay', ''); ring.setAttribute('data-fmr-ignore', ''); ring.setAttribute('aria-hidden', 'true');
+    document.body.append(ring);
+    let ended = false, shown = 0, index = -1, target = null, frame = 0, offered = '', answer = null, clickTarget = null;
+    const announce = (step, targets) => {
+      try { root.dispatchEvent?.(new CustomEvent('fm:guides:step', { detail: { experienceId: experience.id, step: clean(step), targets: array(targets).map(String) } })); } catch (_) {}
+    };
+    // The ring follows its target (the page scrolls, the divider is dragged, a row redraws) until the step changes.
+    const follow = () => {
+      if (ended) return;
+      const r = target?.isConnected ? target.getBoundingClientRect() : null;
+      if (!r || !r.width || !r.height) ring.hidden = true;
+      else { ring.hidden = false; Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` }); }
+      frame = requestAnimationFrame(follow);
+    };
+    const onTargetClick = () => answer?.('next');
+    const point = (el, step) => {
+      clickTarget?.removeEventListener('click', onTargetClick, true); clickTarget = null;
+      target = el;
+      if (!el) { ring.hidden = true; return; }
+      try { el.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (_) {}
+      if (step.advance === 'click') { clickTarget = el; el.addEventListener('click', onTargetClick, true); }
+    };
+    const unwatch = typeof chat.watchTurns === 'function' ? chat.watchTurns((phase) => {
+      if (ended) return;
+      // The conversation went (another view's opened in its place): the tour stops, to play again on a later visit.
+      if (phase === 'closed') { finish('ended'); return; }
+      if (index < 0) return;
+      if (phase === 'sent') {
+        record('question', { step_id: list[index]?.id || '' });
+        // Trying it out on the last step is what it asks for.
+        if (index === list.length - 1) answer?.('next');
+        return;
+      }
+      // Answered between steps: the tour offers to go on under the answer, where the person is reading.
+      if (phase === 'done' && answer) void offer(tutorialCopy.resume(), index === list.length - 1);
+    }) : () => {};
+    // One line at a time carries the tour's buttons: the newest. Typed like the assistant's other scripted lines.
+    let lines = 0;
+    const offer = async (content, last, data = {}) => {
+      if (offered) chat.dropChoices?.(offered);
+      const id = `script_gx_${run}_${++lines}`;
+      offered = id;
+      const choices = last ? [{ id: 'next', label: tutorialCopy.done() }] : [{ id: 'next', label: tutorialCopy.next() }, { id: 'end', label: tutorialCopy.end() }];
+      await chat.say([{ id, content, data: { source: 'guided_experience', choices, ...data }, onChoice: (picked) => answer?.(picked) }]);
+      if (ended || offered !== id) chat.dropChoices?.(id);
+    };
+    const finish = (status) => {
+      if (ended) return;
+      ended = true;
+      control.status = status;
+      cancelAnimationFrame(frame);
+      clickTarget?.removeEventListener('click', onTargetClick, true);
+      ring.remove(); unwatch(); announce('', []);
+      if (offered) chat.dropChoices?.(offered);
+      if (tutorialNow?.run === run) tutorialNow = null;
+      const settle = answer; answer = null; settle?.('ended');
+    };
+    control.end = () => finish('ended');
+    control.withdraw = () => finish('withdrawn');
+    control.pause = () => finish('ended');
+    control.step = () => clean(list[index]?.id);
+    frame = requestAnimationFrame(follow);
+    let status = 'completed';
+    try {
+      for (index = 0; index < list.length && !ended; index++) {
+        const step = list[index];
+        const cases = array(step.cases);
+        const selectors = cases.length ? cases.flatMap((entry) => array(entry.targets)) : array(step.targets);
+        announce(step.id, selectors);
+        let el = null, said = step;
+        if (selectors.length) {
+          el = await waitFor(selectors, Number(step.wait_ms ?? 1500));
+          if (ended) break;
+          // A step whose target is not on the page is passed, as the overlay passes it.
+          if (!el) { record('step_skip', { step_id: step.id, properties: { missing: true } }); continue; }
+          const chosen = cases.find((entry) => array(entry.targets).some(visible));
+          if (chosen) said = { title: chosen.title || step.title, body: chosen.body || step.body };
+        }
+        point(el, step);
+        tutorialNow = { run, experience, step: said, at: index, count: list.length };
+        record('step_view', { step_id: step.id });
+        shown++;
+        const choice = new Promise((resolve) => { answer = (id) => { answer = null; resolve(id); }; });
+        await offer(`**${L(said.title, '')}**\n\n${L(said.body, '')}`, index === list.length - 1, { copy_key: clean(said.body?.key), line_key: `${experience.id}:${run}:${step.id}` });
+        const picked = await choice;
+        if (ended || picked === 'ended') break;
+        if (picked === 'end') { status = 'dismissed'; record('step_done', { step_id: step.id }); break; }
+        record('step_done', { step_id: step.id });
+      }
+    } finally {
+      const last = clean(list[Math.min(index, list.length - 1)]?.id);
+      const stopped = ended;
+      finish(stopped ? control.status : status);
+      if (stopped) return { status: control.status === 'withdrawn' ? 'withdrawn' : 'ended', shown, last };
+      if (status === 'completed') await record('complete', { step_id: last, properties: { shown, agentic: true } });
+      else await record('dismiss', { step_id: last, properties: { shown, agentic: true } });
+      return { status, shown, last };
+    }
+  }
+  kinds.set('agentic_tutorial', async (context) => {
+    const chat = await openChat(context.experience);
+    if (context.control.status) return { status: 'ended' };
+    if (!chat) return kinds.get('overlay')(context);
+    return runTutorial(chat, context);
+  });
+  const isTour = (kind) => kind === 'overlay' || kind === 'agentic_tutorial';
+
   // ── Assistant suggestions (FAQs) ───────────────────────────────────────
   const faqCss = `
     .gx-faqs-wrap{padding:0 2px 5px}
@@ -1909,7 +2069,7 @@
     try { if (root.__gxLastCopyKey) lastKey = root.__gxLastCopyKey; } catch (_) {}
     if (lastKey) history = array((await devApi.history(lastKey).catch(() => ({}))).history);
     panel.innerHTML = `<h4>${esc(L('gx_dev_field', 'Last edited copy'))}</h4>${lastKey ? `<div class="gx-dev-history">${history.map((entry) => `<div class="gx-dev-row"><span>${esc(entry.text || L('gx_dev_builtin_text', '(built-in text)'))}<small>${esc(entry.author)} · ${esc(new Date(entry.created_at).toLocaleString())} · r${entry.revision}</small></span><button type="button" data-gxd="revert" data-gxd-key="${esc(lastKey)}" data-gxd-revision="${entry.revision}">${esc(L('gx_dev_use', 'Use'))}</button></div>`).join('')}<div class="gx-dev-row"><span>${esc(lastKey)}</span><button type="button" data-gxd="revert" data-gxd-key="${esc(lastKey)}" data-gxd-revision="0">${esc(L('gx_dev_first_text', 'Use the first text'))}</button></div></div>` : `<div class="gx-dev-empty">${esc(L('gx_dev_no_field', 'Edit any copy to see its history here.'))}</div>`}
-      <div class="gx-dev-head"><h4>${esc(L('gx_dev_experiences', 'Experiences'))}</h4>${list.length ? `<button type="button" data-gxd="reset-all"${resettingAll || !list.some((entry) => entry.status && entry.status !== 'not_started') ? ' disabled' : ''}>${esc(L('gx_dev_reset_all', 'Reset all'))}</button>` : ''}</div>${list.map((entry) => `<div class="gx-dev-row"><span title="${esc(entry.id)}">${progressBadge(entry)}${esc(L(entry.title))}</span>${entry.kind === 'overlay' ? `<button type="button" data-gxd="replay" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_replay', 'Replay'))}</button>` : `<button type="button" data-gxd="restart" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_restart', 'Restart'))}</button>`}<button type="button" data-gxd="reset-me" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_reset_me', 'Reset me'))}</button><button type="button" data-gxd="reset-org" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_reset_org', 'Reset org'))}</button></div>`).join('') || `<div class="gx-dev-empty">${esc(L('gx_dev_none', 'No experiences.'))}</div>`}`;
+      <div class="gx-dev-head"><h4>${esc(L('gx_dev_experiences', 'Experiences'))}</h4>${list.length ? `<button type="button" data-gxd="reset-all"${resettingAll || !list.some((entry) => entry.status && entry.status !== 'not_started') ? ' disabled' : ''}>${esc(L('gx_dev_reset_all', 'Reset all'))}</button>` : ''}</div>${list.map((entry) => `<div class="gx-dev-row"><span title="${esc(entry.id)}">${progressBadge(entry)}${esc(L(entry.title))}</span>${isTour(entry.kind) ? `<button type="button" data-gxd="replay" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_replay', 'Replay'))}</button>` : `<button type="button" data-gxd="restart" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_restart', 'Restart'))}</button>`}<button type="button" data-gxd="reset-me" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_reset_me', 'Reset me'))}</button><button type="button" data-gxd="reset-org" data-gxd-id="${esc(entry.id)}">${esc(L('gx_dev_reset_org', 'Reset org'))}</button></div>`).join('') || `<div class="gx-dev-empty">${esc(L('gx_dev_none', 'No experiences.'))}</div>`}`;
   }
   root.FirstMateGuides = {
     /** Development: re-reads the editing switch (the dev console on the page above calls it on project frames). */
@@ -1931,6 +2091,7 @@
     /** Reads what may play on a project's tabs once (in memory); resolves when this frame knows it. */
     preload: (projectId) => preload(clean(projectId) || where().projectId),
     registerKind(kind, player){ kinds.set(kind, player); },
+    registerChat, tutorialNote,
     experience: (id) => state.experiences.get(id) || null,
     experiences: () => [...state.experiences.values()],
     /**

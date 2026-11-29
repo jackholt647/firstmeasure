@@ -7,7 +7,7 @@ import { evaluateConditions } from "../work/conditions.js";
 import { createHash } from "node:crypto";
 import { appendAgentMessage, listAgentMessages } from "../agents/storage.js";
 import { chooseVariant, regionForState, sizeTierFor, unitIdFor, type ChooserContext } from "./chooser.js";
-import { EVENT_TYPES, FINISH_STEP, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
+import { EVENT_TYPES, FINISH_STEP, isTourKind, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
 import { experience, guidedSource, listExperiences, tabFaqs } from "./registry.js";
 import { lastEvent, listProgress, readProgress, recordEvent, wasExposed, writeProgress, type Progress } from "./store.js";
 import { ensureGuidedSources } from "./sources.js";
@@ -342,12 +342,12 @@ export async function recordGuidedEvent(ctx: PlatformAuthContext, experienceId: 
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started" });
   } else if (type === "start" || type === "replay") {
     // A tour starting again has carried on from where it was paused (GP-204): that place is used up.
-    const paused = definition.kind === "overlay" && (await readProgress(ctx.orgId, subject, definition.id))?.place?.paused === true;
+    const paused = isTourKind(definition.kind) && (await readProgress(ctx.orgId, subject, definition.id))?.place?.paused === true;
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started", restart: true, step_id: stepId, ...(paused ? { place: null } : {}) });
   }
   else if (type === "pause") {
     // A tour whose surface went away mid-step (GP-204): it stays to do and carries on from this step next time.
-    if (definition.kind !== "overlay") throw badRequest("guided_pause_unavailable", "Only a tour pauses at a step.");
+    if (!isTourKind(definition.kind)) throw badRequest("guided_pause_unavailable", "Only a tour pauses at a step.");
     if (!own) throw badRequest("guided_pause_step", "A paused tour names the step it was on.");
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, step_id: stepId, place: { step: stepId, paused: true } });
   }

@@ -33,7 +33,7 @@ step change, the phone's back, `flyToTray`, hot editing) is what the styles must
 | `public/v1/guided-experiences/store.ts` | SQL store `guided-experiences`: `guided_progress`, `guided_events`. |
 | `public/v1/guided-experiences/service.ts` | Eligibility, resolving for a person, events, completion, the scripted conversation, the assistant hook. |
 | `public/v1/guided-experiences/api.ts` | Routes under `/v1/guided-experiences`. |
-| `public/libraries/guided-experiences/guided-experiences.js` | `window.FirstMateGuides`: API client, triggers, the overlay engine, assistant FAQs. |
+| `public/libraries/guided-experiences/guided-experiences.js` | `window.FirstMateGuides`: API client, triggers, the overlay engine, the agentic tutorial player, assistant FAQs. |
 | `public/libraries/guided-experiences/guided-setup.js` | `window.FirstMateGuidedSetup`: the `modal` and `agentic` players. Since flows phase 2 a player is the run (steps, Back along the way taken, branches, setup-step saves, progress, the assistant, the finish) over the flow player: it decodes the steps (`guided_steps@1`, `decode`) and plays them with `FirstMateFlows.host` ([flows](flows.md), "Setups are flows"). |
 | `public/libraries/flows/styles/setup-sheet.js` | The `setup_sheet` and `setup_agentic` styles: the sheet, its fit, header, footer, vertical transitions, the X that asks first, the phone's bottom sheet and back, the agent's column and handle, `flyToTray`. |
 | `public/libraries/flows/blocks/module.js` | The `module` block: a step's own code, the module loader and `FLOW_MODULES`, and the live swap of a changed module. |
@@ -49,7 +49,7 @@ are part of this runtime: see [setup steps](setup-steps.md).
 
 An **experience** (`experienceSchema`):
 
-- `id`, `version`, `kind` (`overlay` | `modal` | `agentic` | `announcement`), `scope`
+- `id`, `version`, `kind` (`overlay` | `modal` | `agentic` | `announcement` | `agentic_tutorial`), `scope`
   (`organization`: done once for the company, such as a setup; `person`: once per
   person, such as a tour), optional `unit` (what the A/B bucket is keyed on;
   defaults to the scope) and `salt`.
@@ -234,6 +234,24 @@ with it at once; when it goes away and its selectors match nothing, the step sta
 as a centred card instead of pointing at whatever took its place.
 The highlighted element can still be pressed; everything else is blocked. Above
 the project window (`z-index` 2147483300) and `data-fmr-ignore`.
+
+**Agentic tutorial** (`agentic_tutorial`, GP-326; `guided-experiences.js`, `runTutorial`): a tour told in the
+conversation that is already open beside what it explains, rather than over the page. Its steps are a tour's (the
+overlay's step shape: `targets` or `cases`, `advance`, `wait_ms`; no `action`), and a variant may play it as the
+overlay or the overlay as it. The page that holds the conversation registers it for its tab,
+`FirstMateGuides.registerChat(tab, open)`, where `open()` shows the conversation and returns its assistant surface
+(`PlatformAssistant` `say`, `post`, `dropChoices`, `watchTurns`). Each step is then a scripted assistant message (the
+step's title in bold and its body: copy, never a model call), typed in like the assistant's other scripted lines and
+carrying **Next** and **End tour** (**Got it** on the last step) as the line's own choices (`post({ onChoice })`, one
+answer, then they go). Its target gets the overlay's pulsing ring and nothing is dimmed or blocked; an `advance:
+'click'` step also goes on when its target is pressed, and a step whose target never appears is passed. The person may
+type at any time: the real assistant answers as always, with the step on screen in its context
+(`FirstMateGuides.tutorialNote()`, which the page adds to `getContext` as `tutorial`), and the tour asks to carry on under
+the answer with its buttons there. A message sent on the last step is the person trying it out: the tour is complete.
+Events are the tour's (`step_view`, `step_done`, `step_skip`, `question`, `complete`, `dismiss`); a tab change or the
+conversation going (another view's conversation mounted) ends it with nothing recorded, so it plays on a later visit.
+Where no conversation is registered for its tab, or `open()` gives none (the assistant is off), it plays as the overlay.
+The Stats tour (`stats.tab_tutorial`) is the one agentic tutorial for now; every other tour stays an overlay.
 
 **Modal / agentic** (`guided-setup.js`, played in the `setup_sheet` and `setup_agentic` flow styles): a sheet in front of a blurred dim, with
 one close (X) at its top right that asks before skipping the setup. The step

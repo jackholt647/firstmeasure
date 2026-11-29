@@ -74,9 +74,19 @@
     style.textContent = `
       /* One white surface, told apart only by room, like the material calculations editor (GP-316). */
       .st-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#fff;color:#101828;font-size:14px;}
-      /* One row (GP-132): the assistant on the side its conversation is on (GP-316), the views dropdown, then the period and the view's settings. */
+      /* One row (GP-132, GP-326): the app's icon and title as every app's (My Contacts), the assistant's toggle just right
+         of it, then on the right the views dropdown, the period and the view's settings. */
       .st-top{position:relative;z-index:20;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:16px 40px 8px 32px;background:#fff;}
+      .st-title{flex:none;min-width:0;display:flex;align-items:center;gap:11px;}
+      .st-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+      .st-title h2{margin:0;color:#101828;font-size:18px;font-weight:1000;letter-spacing:0;line-height:1.2;white-space:nowrap;}
+      .st-break{display:none;}
+      .st-tools{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;}
       .st-views{position:relative;flex:0 1 auto;min-width:0;display:flex;}
+      /* View settings: the gear turns on hover, as the other settings buttons do (Materials). */
+      .st-gear i{transition:transform .45s cubic-bezier(.2,.8,.25,1);}
+      .st-gear:hover i,.st-gear:focus-visible i{transform:rotate(60deg);}
+      @media (prefers-reduced-motion:reduce){.st-gear i{transition:none;}}
       .st-view-pick{flex:1 1 auto;min-width:0;max-width:360px;height:40px;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:0 11px 0 4px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#101828;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s ease,border-color .15s ease;}
       .st-view-pick:hover{border-color:#98a2b3;background:#f9fafb;}
       .st-pick-icon{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;}
@@ -91,7 +101,6 @@
       .st-menu-item .st-mi-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       .st-menu-item[aria-current="true"]{background:#f2f4f7;color:#101828;}
       .st-menu-item .st-mi-check{margin-left:auto;color:var(--primary-readable, var(--primary, #175cd3));}
-      .st-spacer{flex:1;}
       .st-controls{flex:none;display:flex;align-items:center;gap:8px;}
       .st-select{padding:7px 10px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease;}
       .st-select:hover{border-color:#98a2b3;}
@@ -197,9 +206,13 @@
       .st-preset-item .desc{font-size:12px;color:#667085;}
       @media (max-width:900px){.st-top{padding:12px 16px;}.st-main{padding:14px 16px 28px;}.st-ws .fma-ws-agent{padding:0 8px;}.st-ws .fma-ws-compose{padding:8px 12px 14px;}}
       @media (max-width:640px){.st-row-sm{grid-template-columns:repeat(2,1fr);}.st-row-sm > .st-card:only-child{max-width:none;}}
-      /* Phone: the dropdown takes what the controls leave; the assistant is just its icon; the list spans the row. */
+      /* Phone: the title and the assistant on the first row; the dropdown takes what the controls leave on the second; the list spans the row. */
       @media (max-width:640px){
-        .st-top{position:relative;gap:6px;padding:10px 12px;}
+        .st-top{position:relative;flex-wrap:wrap;gap:8px 6px;padding:10px 12px;}
+        .st-title{gap:8px;}
+        .st-title>i{width:28px;height:28px;font-size:14px;border-radius:8px;}
+        .st-break{display:block;flex-basis:100%;height:0;}
+        .st-tools{flex:1 1 100%;gap:6px;}
         .st-views{position:static;flex:1 1 auto;}
         .st-view-pick{max-width:none;height:44px;border-radius:12px;padding:0 10px 0 4px;}
         .st-pick-icon{width:34px;height:34px;border-radius:9px;font-size:14px;}
@@ -588,15 +601,18 @@
       if (root.querySelector('.st-shell')) { renderViewPicker(); renderRangeSelect(); renderMain(); return; }
       root.innerHTML = `
         <div class="st-shell">
-          <div class="st-top">
-            <div class="st-controls">
+          <div class="st-top" data-app-header>
+            <div class="st-title"><i class="fas fa-chart-column" aria-hidden="true"></i><h2>${(globalThis.PlatformLanguage?.htmlText("stats","m_bd451534def6c4","Stats") ?? "Stats")}</h2></div>
+            <div class="st-controls st-assist">
               <button class="st-btn icon ${String(state.chatOpen ? '' : 'primary')}" data-st="chat-toggle" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" aria-pressed="${String(state.chatOpen)}"><i class="fas fa-wand-magic-sparkles"></i></button>
             </div>
-            <div class="st-views" data-st="views"></div>
-            <span class="st-spacer"></span>
-            <div class="st-controls">
-              <select class="st-select" data-st="range" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"></select>
-              <button class="st-btn icon" data-st="edit-view" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}"><i class="fas fa-pen"></i></button>
+            <span class="st-break" aria-hidden="true"></span>
+            <div class="st-tools">
+              <div class="st-views" data-st="views"></div>
+              <div class="st-controls">
+                <select class="st-select" data-st="range" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"></select>
+                <button class="st-btn icon st-gear" data-st="edit-view" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}"><i class="fas fa-gear"></i></button>
+              </div>
             </div>
           </div>
           <div class="st-body">
@@ -970,7 +986,8 @@
         orgId: state.orgId,
         conversations: false,
         intro: true,
-        getContext: () => ({ surface: 'stats', view_id: mountedViewId || undefined }),
+        // While the Stats tour plays here (an agentic tutorial, GP-326), the assistant is told the step the person sees.
+        getContext: () => { const tutorial = window.FirstMateGuides?.tutorialNote?.() || ''; return { surface: 'stats', view_id: mountedViewId || undefined, ...(tutorial ? { tutorial } : {}) }; },
         loadContext: async () => {
           const { thread } = await api.conversation(state.orgId, { view_id: viewId });
           return { main_thread: thread, threads: [thread], agents: [], dashboard: [] };
@@ -1014,7 +1031,18 @@
     window.addEventListener('fm:guides:playing', onGuidePlaying);
 
     state.active = true;
-    reloadAll().then(() => mountAssistant());
+    const booted = reloadAll().then(() => mountAssistant());
+    // The tour is told in this conversation (an agentic tutorial, GP-326): once the views are in, the open view's
+    // conversation shows and the tour speaks there. With the assistant off there is none, and the tour plays as the overlay.
+    const releaseChat = window.FirstMateGuides?.registerChat?.('portal.stats', async () => {
+      await booted.catch(() => null);
+      if (state.destroyed || !workspace || !assistantOn()) return null;
+      setChatOpen(true);
+      const surface = workspace.surface;
+      if (!surface) return null;
+      await surface.ready;
+      return !state.destroyed && workspace.surface === surface ? surface : null;
+    }) || (() => {});
 
     return {
       destroy(){
@@ -1027,6 +1055,7 @@
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onKeyDown, true);
         window.removeEventListener('fm:guides:playing', onGuidePlaying);
+        releaseChat();
         workspace?.destroy();
         closeModal();
         state.faqs?.handle?.destroy?.();
