@@ -1579,8 +1579,8 @@
   // its context (ui_context.tutorial: the steps, what each points at, the step on screen). It points at anything on
   // screen (platform_navigate focus; the step's ring makes way for its spotlight), and moves the tour with tutorial_go
   // (back, ahead, again); the buttons move under its reply. A message sent on the last step is the person trying it
-  // out: the tour is done. Where no conversation is registered, or it cannot open (the assistant is off), the same
-  // steps play as the overlay.
+  // out: the tour is done. The conversation's opening lines wait until the tour ends (holdIntro). Where no conversation
+  // is registered, or it cannot open (the assistant is off), the same steps play as the overlay.
   const chats = new Map();
   /** `open()` shows the tab's conversation and returns its assistant surface (say, post, offerChoices, ...), or null. */
   function registerChat(tab, open){
@@ -1621,6 +1621,8 @@
     ring.className = 'gx-at-ring'; ring.hidden = true;
     ring.setAttribute('data-gx-overlay', ''); ring.setAttribute('data-fmr-ignore', ''); ring.setAttribute('aria-hidden', 'true');
     document.body.append(ring);
+    // The conversation's own opening lines (its greeting question) wait until the tour ends (GP-351).
+    const releaseIntro = typeof chat.holdIntro === 'function' ? chat.holdIntro() : () => {};
     let ended = false, shown = 0, index = -1, target = null, frame = 0, offered = '', answer = null, clickTarget = null, spotted = false;
     const announce = (step, targets) => {
       try { root.dispatchEvent?.(new CustomEvent('fm:guides:step', { detail: { experienceId: experience.id, step: clean(step), targets: array(targets).map(String) } })); } catch (_) {}
@@ -1690,7 +1692,7 @@
       cancelAnimationFrame(frame);
       clickTarget?.removeEventListener('click', onTargetClick, true);
       top.removeEventListener('fm:navigator:spotlight', onSpotlight);
-      ring.remove(); unwatch(); unprovide(); announce('', []);
+      ring.remove(); unwatch(); unprovide(); announce('', []); releaseIntro();
       if (offered) chat.dropChoices?.(offered);
       const settle = answer; answer = null; settle?.('ended');
     };
