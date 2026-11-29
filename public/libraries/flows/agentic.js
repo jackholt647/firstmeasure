@@ -120,12 +120,16 @@
     style.textContent = `
       .fmaf-overlay{position:fixed;inset:0;z-index:2147483540;display:flex;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease}
       .fmaf-overlay.is-open{opacity:1}.fmaf-overlay.is-closing{opacity:0}
-      .fmaf{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;color:#1d2939;font-size:13px;overflow:hidden}
+      .fmaf{position:relative;flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;color:#1d2939;font-size:13px;overflow:hidden}
       .fmaf-overlay>.fmaf{border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
       .fmaf-overlay.is-open>.fmaf{transform:none}
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
       .fmaf-action{color:#667085}
+      .fmaf-edit-agent{color:#7a5af8}
+      .fmaf-editor{position:absolute;top:0;right:0;bottom:0;width:min(760px,62%);z-index:5;display:flex;flex-direction:column;background:#fff;box-shadow:-24px 0 60px rgba(15,23,42,.18);border-left:1px solid #eaecf0}
+      .fmaf-editor-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eaecf0}
+      .fmaf-editor-body{flex:1;min-height:0;overflow:auto}
       .fmaf-choices{display:grid;gap:8px;max-width:520px;margin:8px auto 0}
       .fmaf-choices-q{margin:0 0 6px;font-size:15px;font-weight:650;color:#101828}
       .fmaf-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:10px 16px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;font:inherit;font-size:14px;font-weight:600;color:#101828;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
@@ -201,6 +205,7 @@
         <span class="fmaf-break" aria-hidden="true"></span>
         ${actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-action="${index}"${action.title ? ` data-fm-tooltip="${esc(action.title)}"` : ''}>${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(text(action.label))}</button>`).join('')}
         <div class="fmaf-chips" role="tablist" aria-label="${esc(t('agentic_widgets', 'Widgets'))}" data-fmaf-chips></div>
+        <button type="button" class="fmaf-tool fmaf-edit-agent" data-fmaf-edit-agent hidden><i class="fas fa-robot" aria-hidden="true"></i>${esc(t('agentic_edit_agent', 'Edit agent'))}</button>
         <button type="button" class="fmaf-tool fmaf-agent-toggle" data-fmaf-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button>
         <button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       </header>
@@ -478,6 +483,7 @@
       if (overlay && event.target === overlay) return close();
       if (event.target.closest('[data-fmaf-close]')) return close();
       if (event.target.closest('[data-fmaf-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
+      if (event.target.closest('[data-fmaf-edit-agent]')) { void openAgentEditor(); return; }
       const action = event.target.closest('[data-fmaf-action]');
       if (action) { try { actions[Number(action.dataset.fmafAction)]?.run(); } catch (error) { console.warn('[agentic-flow] action failed', error); } return; }
       const chip = event.target.closest('[data-fmaf-widget]');
@@ -507,6 +513,37 @@
       drawChips();
     }
     root.addEventListener('fm:agentic-flow:query', announce);
+
+    // ---- Edit mode (Ctrl+Shift+E, GP-317): "Edit agent" opens the flow's agent (instructions, opening, steps, widgets,
+    // the files behind them) in the agentic flow editor (GP-319) over the right side; saving reloads the header here.
+    const editButton = frame.querySelector('[data-fmaf-edit-agent]');
+    const syncEdit = () => { editButton.hidden = !root.FirstMateEditables?.active; };
+    syncEdit();
+    const offEdit = root.FirstMateEditables?.on?.('change', syncEdit);
+    let agentEditor = null;
+    async function openAgentEditor(){
+      if (agentEditor) return;
+      const panel = document.createElement('div');
+      panel.className = 'fmaf-editor';
+      panel.innerHTML = `<div class="fmaf-editor-head"><strong>${esc(t('agentic_edit_agent', 'Edit agent'))}</strong><button type="button" class="fmaf-tool fmaf-close" data-fmaf-editor-close aria-label="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="fmaf-editor-body"></div>`;
+      frame.append(panel);
+      const done = () => { try { agentEditor?.destroy?.(); } catch (_) {} agentEditor = null; panel.remove(); };
+      panel.querySelector('[data-fmaf-editor-close]').addEventListener('click', done);
+      agentEditor = { destroy(){} };
+      try {
+        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
+        const csrf = () => { const name = text(root.__APP?.platformSessionCookieName) || 'fm_platform_session'; const prefix = `${encodeURIComponent(`${name}_csrf`)}=`; let jar = ''; try { jar = document.cookie; } catch (_) {} const cookie = jar.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix)); try { return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : ''; } catch (_) { return ''; } };
+        const api = async (path, opts = {}) => {
+          const method = (opts.method || 'GET').toUpperCase();
+          const response = await fetch(location.origin + path, { method, credentials:'include', cache:'no-store', headers:{ Accept:'application/json', ...(opts.body !== undefined ? { 'Content-Type':'application/json' } : {}), ...(method !== 'GET' && csrf() ? { 'X-Platform-CSRF':csrf() } : {}) }, body:opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+          const raw = await response.text(); let data = null; try { data = raw ? JSON.parse(raw) : null; } catch (_) {}
+          if (!response.ok || data?.ok === false) throw Object.assign(new Error(String(data?.message || data?.error || `Request failed (${response.status})`)), { status:response.status, body:data });
+          return data || {};
+        };
+        const host = { widgets:Object.entries(hostWidgets).map(([id, definition]) => ({ id, ...(Array.isArray(definition?.files) ? { files:definition.files } : {}) })), files:Array.isArray(options.files) ? options.files : [], reload };
+        agentEditor = mountAgenticFlowEditor(panel.querySelector('.fmaf-editor-body'), { api, orgId:() => orgId, flowId, host, T:(key, fallback) => t(key, fallback), toast:(message, tone) => (root.Portal?.ui?.showToast || ((m) => console.info(m)))(message, tone), onBack:done }) || agentEditor;
+      } catch (error) { panel.querySelector('.fmaf-editor-body').innerHTML = `<p class="fmaf-state">${esc(error?.message || t('agentic_load_failed', 'This could not be opened.'))}</p>`; }
+    }
 
     // ---- Chaining: the next flow in this same workspace. Its conversation is asked for first, so a record it refuses (or
     // a host that says stay) leaves the person where they are.
@@ -552,6 +589,7 @@
       if (state.closed) return;
       state.closed = true;
       root.removeEventListener('fm:agentic-flow:query', announce);
+      try { (typeof offEdit === 'function' ? offEdit : offEdit?.off)?.call?.(null); } catch (_) {}
       root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} }
       state.panes.clear();

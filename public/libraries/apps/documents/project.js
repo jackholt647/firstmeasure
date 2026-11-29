@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp317e';
+  const FLOWS_VERSION = '20261129-gp317f';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
@@ -2950,6 +2950,8 @@
         .fmdx-pb-host>*{flex:1;min-height:0}
         .fmdx-pb-pane{height:100%;box-sizing:border-box;overflow:auto;padding:20px 40px 48px 12px}
         .fmdx-pb-pane.flush{padding:0;overflow:hidden}
+        .fmdx-pb-docbar{display:flex;justify-content:flex-end;padding:0 12px 8px}
+        .fmdx-pb-docbar+.fmdx-pb-pane.flush{height:calc(100% - 44px)}
         .fmdx-pb-note{margin:0 6px 16px;color:#667085;font-size:12.5px;line-height:1.45}
         .fmdx-pb-cats{columns:300px 2;column-gap:24px}
         .fmdx-pb-cat{break-inside:avoid;margin:0 0 20px;padding:14px 14px 10px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
@@ -3066,7 +3068,15 @@
             const doc = await freshDoc(docId).catch(() => objectValue(state.doc));
             if (gone) return;
             try { viewer?.destroy?.(); } catch (e) {}
-            el.innerHTML = '<div class="fmdx-pb-pane flush" data-pb-viewer></div>';
+            el.innerHTML = `<div class="fmdx-pb-docbar"><button type="button" class="fmdx-btn" data-pb-edit><i class="fas fa-pen-ruler"></i> ${esc(pbText('pb_edit_manually', 'Edit manually'))}</button></div><div class="fmdx-pb-pane flush" data-pb-viewer></div>`;
+            // The document editor takes the whole space, the agent set aside; leaving it comes back to this conversation.
+            el.querySelector('[data-pb-edit]').addEventListener('click', () => {
+              const record = state.docWorkflow, flowId = state.builderFlowId || PROPOSAL_FLOW_ID;
+              state.backToBuilder = { docId, workflow: record, flowId };
+              const current = state.doc;
+              leaveProposalBuilder();
+              openDocScreen(current, { view: 'editor', manual: true });
+            });
             viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc);
           };
           void show();
@@ -3123,6 +3133,7 @@
 
     /** Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. */
     async function openProposalBuilder(docRecord, workflowRecord, flowId = PROPOSAL_FLOW_ID){
+      state.builderFlowId = cleanText(flowId) || PROPOSAL_FLOW_ID;
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(true);
@@ -3153,11 +3164,7 @@
           flowId: cleanText(flowId) || PROPOSAL_FLOW_ID,
           subject: { document_id: docId },
           widgets: proposalWidgets(docId),
-          // The same draft, step by step or in the editor.
-          actions: [
-            ...(state.docWorkflow ? [{ id: 'stepped', label: pbText('pb_action_stepped', 'Step by step'), icon: 'fa-list-ol', run: () => { const doc = state.doc, record = state.docWorkflow; leaveProposalBuilder(); openWorkflowView(doc, record); } }] : []),
-            { id: 'edit_manually', label: pbText('pb_action_edit', 'Edit manually'), icon: 'fa-pen-ruler', run: () => { const doc = state.doc; leaveProposalBuilder(); openDocScreen(doc, { view: 'editor', manual: true }); } }
-          ],
+          // No header buttons (Jack): editing the document by hand is the Document tab's own Edit manually.
           getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
           files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
           onClose: () => closeProposalBuilder()
@@ -4064,6 +4071,16 @@
     }
 
     function closeDocScreen(){
+      // Edit manually from Generate Proposal (GP-317): leaving the editor goes back to that conversation.
+      const back = state.backToBuilder;
+      if (back && cleanText(state.doc?.id) === back.docId) {
+        state.backToBuilder = null;
+        flushAutosave();
+        flushWorkflowWrites();
+        destroyEditor();
+        openProposalBuilder(state.doc, back.workflow, back.flowId);
+        return;
+      }
       const closing = state.doc;
       flushAutosave();
       flushWorkflowWrites();

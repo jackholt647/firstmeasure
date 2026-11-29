@@ -141,13 +141,20 @@ function runSummary(flow: AgenticFlow, run: FlowRun | null) {
  * The person's conversation for an agentic flow and its record, made with the opening lines the first time (or again,
  * while the person has not written in it, when the flow's opening changed). Returns the thread and the flow's view.
  */
+type OpeningLine = NonNullable<FlowDefinition["agent"]>["opening"][number];
+/** A flow's opening written from its record (the data's lines are the default, passed in). */
+const OPENINGS = new Map<string, (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>>();
+export function registerAgenticOpening(flowId: string, opening: (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>) { OPENINGS.set(flowId, opening); }
+
 export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string } = {}) {
   await requireCapability(ctx, "apps.assistant");
   const flow = await agenticFlow(ctx.orgId, flowId);
   const agent = flow.definition.agent!;
   const subjectId = agenticSubject(flow.definition, flow.id, subject);
   const title = (agent.title || flow.definition.name).slice(0, 80);
-  const opening = agent.opening.map((line) => ({ content: line.content, data: {
+  // A domain may write the opening from what it knows (GP-317: the proposal asks about the roof the measurements show).
+  const lines = await (OPENINGS.get(flow.id)?.(ctx, subject, agent.opening) ?? Promise.resolve(agent.opening)).catch(() => agent.opening);
+  const opening = lines.map((line) => ({ content: line.content, data: {
     source: "agentic_flow_opening", flow_id: flow.id, flow_version: flow.version,
     ...(line.suggested_replies?.length ? { suggested_replies: line.suggested_replies } : {}),
     ...(line.composer_placeholder ? { composer_placeholder: line.composer_placeholder } : {}),
