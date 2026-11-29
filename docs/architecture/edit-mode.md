@@ -347,10 +347,11 @@ phone it sits just above the edit bar instead, clear of the flow's title:
   view as a compact pill the height of a dropdown, the chosen one filled in the primary
   colour with contrast-picked text, the same look in the bar, the menus and the phone
   sheet; arrow keys step through it. More options than that is a dropdown.
-- **A button its own app hides** (Operations' Reserve Equipment with no equipment: the
-  handler's `state` says `hidden`) is not drawn outside edit mode, as before. In edit
-  mode it is drawn faded like any hidden item, with its own icon and label when the app
-  has nothing of its own to draw for it, never as an empty box.
+- **A button its own app hides** (Operations' Reserve Equipment unless Scheduling,
+  Equipment and equipment assignment are all on: the handler's `state` says `hidden`)
+  is not drawn, in edit mode either (GP-333): Show could not bring it back, so drawing it
+  only showed editors a button nobody else sees. Only what the organization hid (the
+  overlay's `hidden`) is drawn faded in edit mode, to be shown again.
 - **Concrete values; the preset sets them all.** No control offers "As the preset": each
   shows the value in force, the flow's own or else what its preset gives (the style
   passes its preset table to edit mode: `registerStyle(id, { presets })`, read through
