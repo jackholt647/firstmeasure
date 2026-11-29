@@ -3175,6 +3175,56 @@
       try { handle?.close?.({ quiet: true }); } catch (e) {}
       state.view = 'editor';
     }
+    /**
+     * The agentic documents setup (GP-317, `documents_setup`, launch point `documents.setup`): full screen here like the
+     * builder, chained (agent.next) into Generate Proposal on a new draft of the proposal template it set up.
+     */
+    async function openAgenticSetup(flowId = 'documents_setup'){
+      destroyWorkflowView();
+      destroyEditor();
+      setEditorFocus(true);
+      state.openingDoc = false;
+      state.view = 'proposal_builder';
+      state.doc = null;
+      state.docWorkflow = null;
+      ensureProposalBuilderStyles();
+      root.innerHTML = `<div class="fmdx-pb-host" data-fmdx-proposal-builder></div>`;
+      if (embedded) embed.onDocScreen?.();
+      syncBack();
+      if (!await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION)) { closeProposalBuilder(); return false; }
+      if (state.destroyed || state.view !== 'proposal_builder') return false;
+      const host = root.querySelector('[data-fmdx-proposal-builder]');
+      state.proposalBuilder = window.FirstMateAgenticFlow.open(host, {
+        orgId: orgId(),
+        flowId: cleanText(flowId) || 'documents_setup',
+        subject: {},
+        widgets: {},
+        // The first proposal: a draft of the template the setup made (the library proposal when it made none), with the
+        // project's measurements, opened in Generate Proposal in the same workspace.
+        onNext: async () => {
+          let made = null;
+          for (const templateId of ['tpl_setup_proposal', firstText(objectValue(libraryProposalTemplate()).id)].filter(Boolean)) {
+            try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); break; } catch (error) { console.warn('The first proposal could not be made from', templateId, error); }
+          }
+          if (!made?.doc?.id) return null;
+          state.newDocIds.add(cleanText(made.doc.id));
+          state.doc = await pullProposalMeasurements(made.doc);
+          state.docWorkflow = made.workflow || null;
+          syncDetailsTrayHold();
+          return { subject: { document_id: cleanText(made.doc.id) }, widgets: proposalWidgets(cleanText(made.doc.id)) };
+        },
+        getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
+        files: [{ label: 'Documents setup tool (server)', path: 'public/v1/documents/setup-assistant.ts' }],
+        onClose: () => closeProposalBuilder()
+      });
+      return true;
+    }
+    /** The library's default proposal template, from the picker's data (the setup's fallback). */
+    function libraryProposalTemplate(){
+      const templates = arrayValue(objectValue(state.pickerData).templates);
+      const proposals = templates.filter((tpl) => cleanText(tpl.document_type) === 'proposal');
+      return proposals.find((tpl) => objectValue(tpl.metadata).default === true) || proposals.find((tpl) => cleanText(tpl.id) === 'tpl_instant_roofing_detailed') || proposals[0] || null;
+    }
     function closeProposalBuilder(){
       if (state.view !== 'proposal_builder') return;
       const closing = state.doc, handle = state.proposalBuilder;
@@ -3211,7 +3261,8 @@
       const type = cleanText(template.document_type) || 'generic';
       // A proposal opens in the flow its launch point picks (GP-317), as New › Proposal does: the documents setup's
       // first proposal included. The selector closed here keeps the steps.
-      const chosen = type === 'proposal' && record ? await chooseProposalFlow() : '';
+      // options.open false: only made (a chained agentic flow opens it, GP-317), handed back through options.onCreated.
+      const chosen = type === 'proposal' && record && options.open !== false ? await chooseProposalFlow() : '';
       const agenticFlow = cleanText(chosen).startsWith('agentic:') ? cleanText(chosen).slice('agentic:'.length) : '';
       const catalogType = arrayValue(state.catalog?.types).find((t) => firstText(t.id, t.type) === type) || {};
       const defs = { ...objectValue(catalogType.param_schema), ...objectValue(definition?.params) };
@@ -3229,6 +3280,8 @@
       if (typeof options.onFinish === 'function') state.returnTo = { onFinish: options.onFinish, docId: cleanText(doc.id), armed: true };
       rememberStandaloneDoc(doc);
       loadDocs({ silent: true });
+      try { options.onCreated?.({ doc, workflow: record }); } catch (error) { console.warn('onCreated failed', error); }
+      if (options.open === false) return doc;
       if (record && agenticFlow) openProposalBuilder(doc, record, agenticFlow);
       else if (record) openWorkflowView(doc, record); else openEditor(doc);
       return doc;
@@ -6820,6 +6873,13 @@
     }
 
     // ---------------------------------------------------------------- boot
+    // The first New document's setup can be the agentic one (launch point documents.setup, GP-317): this tab opens it.
+    // Registered whether or not the launch library has loaded yet (it takes the queue when it does).
+    if (!(embedded && embed.focus === false)) {
+      const opener = (candidate = {}) => !state.destroyed && cleanText(candidate.kind) === 'agentic' && cleanText(candidate.flow_id) ? openAgenticSetup(cleanText(candidate.flow_id)) : false;
+      if (typeof window.FirstMateFlowLaunch?.registerOpener === 'function') window.FirstMateFlowLaunch.registerOpener('documents.setup', opener);
+      else (window.__fmFlowLaunchOpeners ||= []).push(['documents.setup', opener]);
+    }
     loadCatalog();
     // Once the tab has its documents, warm New document's first step so its tray paints at once (FM-572).
     loadDocs().finally(() => setTimeout(() => { if (!state.destroyed && api()) loadPickerData().catch(() => {}); }, 300));
@@ -6840,6 +6900,8 @@
           return openEditor(objectValue(doc));
         },
         startFromTemplate: (templateId, opts = {}) => startFromTemplate(cleanText(templateId), objectValue(opts)),
+        // The agentic documents setup, chained into Generate Proposal (GP-317).
+        openAgenticSetup: (opts = {}) => openAgenticSetup(cleanText(objectValue(opts).flowId) || 'documents_setup'),
         // A draft proposal in Generate Proposal (GP-317), or another agentic flow offered for proposals (opts.flowId).
         openProposalBuilder: async (doc, opts = {}) => {
           const record = objectValue(doc);

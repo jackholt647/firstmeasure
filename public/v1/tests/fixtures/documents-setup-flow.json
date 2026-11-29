@@ -1,0 +1,48 @@
+{
+  "name": "Set up documents (agent)",
+  "description": "The agent sets up your documents with you: what it knows about your company first, then how you write proposals, then your first proposal with Generate Proposal.",
+  "category": "Workflows",
+  "sort_order": 51,
+  "plays": true,
+  "definition": {
+    "schema_version": 2,
+    "name": "Set up documents (agent)",
+    "description": "The agent sets up your documents with you: your company first, then how you write proposals, then your first proposal.",
+    "icon": "fa-wand-magic-sparkles",
+    "color": "#d93025",
+    "kind": "agentic",
+    "audience": "staff",
+    "style": { "id": "agentic_workspace", "params": { "container": "host", "chat_side": "left", "chat_width": 32 } },
+    "start": "company",
+    "steps": [
+      { "id": "company", "title": "Know the company", "blocks": [], "next": "proposals",
+        "agent": { "say": [], "widgets": ["company_type", "company_services"], "instructions": "Make sure you know what kind of company this is and what work they do (the ensured setup steps). Ask each one that is not answered by showing its widget, one at a time, with a one-line question; never ask them in a form of your own." } },
+      { "id": "proposals", "title": "Set up proposals", "blocks": [], "next": "first",
+        "agent": { "say": [], "widgets": [], "instructions": "Ask how they present a proposal (one estimate or good / better / best options) and how much detail (every line priced, or a broad estimate), with reply options. Then call documents_setup_proposals once." } },
+      { "id": "first", "title": "Make the first proposal", "blocks": [], "next": null,
+        "agent": { "say": [], "widgets": [], "instructions": "Once the proposals are set up, say so in one sentence and call agentic_flow_next to go on to their first proposal." } }
+    ],
+    "outcomes": [],
+    "entry": {},
+    "metadata": { "launch_points": ["documents.setup"], "code_files": [{ "label": "Documents setup tool (server)", "path": "public/v1/documents/setup-assistant.ts" }] },
+    "agent": {
+      "title": "Set up your documents",
+      "icon": "fa-wand-magic-sparkles",
+      "subject": "none",
+      "open": "company_type",
+      "instructions": "You set up the company's documents with the person, then make their first proposal with them in the next workspace. Keep it quick: their company first (what kind of company, what work they do), then how they write proposals, then on to the first proposal. Use what is already known and do not ask it again. Replies are one or two short sentences, in plain words.",
+      "opening": [
+        { "content": "Let's set up your documents. I'll start from what I know about your company.", "widgets": ["company_type"] },
+        { "content": "How do you present a proposal to a customer?",
+          "suggested_replies": ["One estimate, line by line", "Good, better, best options", "A broad estimate"],
+          "composer_placeholder": "Or tell me how you write proposals..." }
+      ],
+      "widgets": [
+        { "id": "company_type", "label": "Your company", "icon": "fa-building", "source": "setup_step", "setup_step": "company.type", "show_title": false, "description": "What kind of company they are (roofer, general contractor, ...)." },
+        { "id": "company_services", "label": "Your work", "icon": "fa-list-check", "source": "setup_step", "setup_step": "company.services", "show_title": false, "description": "The kinds of work they do." }
+      ],
+      "ensure": ["company.type", "company.services"],
+      "next": { "flow": "proposal_generate", "label": "your first proposal" }
+    }
+  }
+}
