@@ -280,8 +280,8 @@
         else platformWidgets(ref.widget, ref.version || '1').then(draw).catch((error) => { if (!state.closed) unavailable(pane, error?.message); });
       } else {
         const definition = hostWidgets[ref.id] || (ref.source !== 'host' ? SOURCES.get(text(ref.source)) : null);
-        // A step or setup step widget (GP-321): its sources and the flow player load the first time one is shown.
-        if (!definition && ['step', 'setup_step'].includes(text(ref.source))) {
+        // A step, setup step or guided step widget (GP-321, GP-327): its sources and the flow player load the first time one is shown.
+        if (!definition && ['step', 'setup_step', 'guided_step'].includes(text(ref.source))) {
           pane.innerHTML = `<div class="fmaf-state">${esc(t('agentic_loading', 'Opening…'))}</div>`;
           loadSources().then(() => { if (state.closed || !pane.isConnected) return; const again = mountWidget(ref, render, pane); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
           return entry;
@@ -332,7 +332,7 @@
       let dragged = null; try { dragged = localStorage.getItem(`fma:ws:agentic-flow:${flowId}`); } catch (_) {}
       if (dragged) return;
       const width = workspace.element.getBoundingClientRect().width || root.innerWidth || 1200;
-      const size = text(ref?.size) || (['setup_step', 'step', '__choices'].includes(text(ref?.source)) ? 'narrow' : 'wide');
+      const size = text(ref?.size) || (['setup_step', 'guided_step', 'step', '__choices'].includes(text(ref?.source)) ? 'narrow' : 'wide');
       const share = size === 'narrow' ? (width < 1500 ? 50 : 40) : (width < 1100 ? 40 : width < 1500 ? 36 : 32);
       workspace.element.style.setProperty('--fma-ws-chat', `${share}%`);
     }

@@ -211,7 +211,8 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   const setupSteps = await agenticSetupSteps(ctx, flow).catch(() => [] as AgenticSetupStep[]);
   const run = hasStepWidgets(flow) ? runSummary(flow, await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, subject)).catch(() => null)) : null;
   const asks = (widget: WidgetRef) => widget.source === "step" ? ` (asks the step "${flow.definition.steps.find((step) => step.id === widget.step)?.title || widget.step}"${run?.answered[widget.step || ""] ? ", answered" : ""})`
-    : widget.source === "setup_step" ? ` (asks the setup step ${widget.setup_step}${setupSteps.find((step) => step.id === widget.setup_step)?.answered ? ", answered" : ""})` : "";
+    : widget.source === "setup_step" ? ` (asks the setup step ${widget.setup_step}${setupSteps.find((step) => step.id === widget.setup_step)?.answered ? ", answered" : ""})`
+    : widget.source === "guided_step" ? ` (a page of the setup ${String(widget.config?.experience)}${widget.config?.complete === true ? "; its Done finishes the setup" : ""})` : "";
   const widgets = widgetsOf(flow, setupSteps).map((widget) => `- ${widget.id}: ${widget.label}${widget.description ? `: ${widget.description}` : ""}${asks(widget)}`).join("\n");
   const steps = flow.definition.steps.map((step, index) => `${index + 1}. ${step.title}${step.agent?.instructions ? `: ${step.agent.instructions}` : ""}${step.agent?.widgets?.length ? ` (widgets: ${step.agent.widgets.join(", ")})` : ""}`).join("\n");
   const value = (answer: unknown) => { const json = JSON.stringify(answer); return json.length > 160 ? `${json.slice(0, 157)}...` : json; };

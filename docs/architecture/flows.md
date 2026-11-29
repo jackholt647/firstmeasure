@@ -411,7 +411,7 @@ agent: {
   instructions,                  // what the agent is doing and how it guides the person (its prompt in this conversation)
   open?: WidgetId,               // the default open state: the widget shown first
   opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
-  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step", widget?, version?, config?,
+  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step" | "guided_step", widget?, version?, config?,
              step?, setup_step?, show_title?, description? }],
   ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
   next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
@@ -455,6 +455,20 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
     tap) and `setup_step` (the step's module through the `module` block, the setup-step module contract) with
     `FirstMateAgenticFlow.registerSource`. Tests: `public/v1/tests/agentic-flows.test.ts`,
     `tests/agentic-flow-widgets-browser.test.mjs`.
+  - **Pages of a guided setup** (GP-327): `guided_step` shows one step of a guided setup as the widget, drawn by that
+    step's own module (`FLOW_MODULES`, the setup-step module contract) as the setup draws it: `config: { experience,
+    step, complete?, skip? }` names the experience and step, so the module, its `each` rows and options stay the setup's
+    data. A step repeated per row (`each`) shows its rows one after the other (Next, Back); the answers are the setup's
+    selections, one object per setup in the page, carried from one guided step widget to the next as the setup carries
+    them. The page's own primary runs first (`commit()`: the business phone offer plays its registration in the widget);
+    its `nav().skip` is the second button unless `skip: false`; a page whose `applies()` says no is passed. `complete:
+    true` finishes the setup through the guided runtime (`FirstMateGuides.api.complete`: its completion action with the
+    selections, and the setup marked done), so the agent never calls the action itself. The first is the **agentic
+    appointments setup**, `flow_template/appointments_setup` (config library): the company's type, work, sales team,
+    workforce and appointment kinds ensured as `setup_step` widgets, then `appointment_types` (`appointments.setup` step
+    `types`, one page per kind: its texts, how it is booked, who goes), `business_phone` (`types_texting`, only when a
+    text was asked for and texting is not ready: the kinds' widget says so in its answer) and `appointments_finish`
+    (`types_done`, `complete: true`, which runs `appointments.setup.apply`).
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
@@ -591,7 +605,10 @@ development tools audience gets a **flow selector** instead; everyone else launc
 - **Guided setups are candidates** (GP-324): an experience's `launch_point` ([guided
   experiences](guided-experiences.md), "Data model"); the runtime offers `{ id: "guided", kind: "guided_setup",
   experience_id, label, steps }` and plays the setup only when that is the pick. `documents.setup` ("Set up documents:
-  the first New document") is declared for the documents setup.
+  the first New document") is declared for the documents setup, and `appointments.setup` (GP-327: Scheduling's first
+  visit or first New appointment) for the appointments setup, whose platform default is the agentic
+  `flow:appointments_setup` (config `flow_launch_default/appointments.setup`; with no opener registered it opens over
+  the page, style param `container: modal`).
 - **Opening the pick**: `FirstMateFlowLaunch.registerOpener(pointId, (candidate, context) => boolean | Promise)` (returns
   an unregister; a page that may run before `launch.js` loads queues `(window.__fmFlowLaunchOpeners ||= []).push([pointId,
   fn])`) lets the app that owns a point open a pick its own way (true: opened; resolve once open, not when closed).

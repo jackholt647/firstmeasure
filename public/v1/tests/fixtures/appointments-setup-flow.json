@@ -1,0 +1,211 @@
+{
+  "name": "Set up appointments (agent)",
+  "description": "The agent sets up your appointments with you: what it knows about your company first, the kinds of appointments you book, then for each kind the texts your customer gets, how it is booked and who goes, the business phone when texts need it, and the finish.",
+  "category": "Workflows",
+  "sort_order": 52,
+  "plays": true,
+  "definition": {
+    "schema_version": 2,
+    "name": "Set up appointments (agent)",
+    "description": "The agent sets up your appointments with you: your company and the kinds of appointments you book, then each kind's texts, timing and who goes, then the finish.",
+    "icon": "fa-calendar-check",
+    "color": "#d93025",
+    "kind": "agentic",
+    "audience": "staff",
+    "style": {
+      "id": "agentic_workspace",
+      "params": {
+        "container": "modal",
+        "chat_side": "left",
+        "chat_width": 36
+      }
+    },
+    "start": "company",
+    "steps": [
+      {
+        "id": "company",
+        "title": "Know the company",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Ask each setup step this flow must know that is not answered yet, one at a time, each with its widget (agentic_flow_show), in the order the prompt lists them: what kind of company, the work they do, who sells, who does the work, the kinds of appointments they book. When they pick in the widget and press Done, it saves and closes by itself, and their answer arrives as their message. Never ask two questions at once. When every one is answered, go on to the kinds of appointments.",
+          "widgets": [
+            "company_type",
+            "company_services",
+            "company_sales_team",
+            "company_workforce",
+            "appointment_kinds"
+          ]
+        },
+        "next": "types"
+      },
+      {
+        "id": "types",
+        "title": "Each kind of appointment",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Say in one sentence that you have a few questions about each kind of appointment (the texts the customer gets, how it is booked, who goes), and show appointment_types. It shows one page per kind; when they press Done on the last one, their message names the kinds. If that message says texts need the business phone, go on to the business phone; otherwise go straight to the finish.",
+          "widgets": [
+            "appointment_types"
+          ]
+        },
+        "next": "phone"
+      },
+      {
+        "id": "phone",
+        "title": "The business phone",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Only when their answer said texts need the business phone: say in one sentence that texting customers needs a business number registered with the carriers (it also makes and takes calls), and show business_phone. They can set it up there or skip it for now; either way go on to the finish.",
+          "widgets": [
+            "business_phone"
+          ]
+        },
+        "next": "finish"
+      },
+      {
+        "id": "finish",
+        "title": "Finish",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Show appointments_finish: their appointment types with what each does. Its Finish setup saves everything. When their message says it is done, say in one or two sentences that their appointments are set up and they can book one with New appointment.",
+          "widgets": [
+            "appointments_finish"
+          ]
+        },
+        "next": null
+      }
+    ],
+    "outcomes": [],
+    "entry": {},
+    "agent": {
+      "title": "Set up your appointments",
+      "icon": "fa-calendar-check",
+      "instructions": "You set up the company's appointments with the person, one question at a time: first what the flow must know about the company and the kinds of appointments they book (each unanswered one by its widget), then a few questions about each kind (the appointment_types widget), then the business phone only when texts need it, then the finish, which saves everything. Acknowledge each answer in a few words before the next question. Use what is already known and do not ask it again. Replies are one or two short sentences, in plain words. Never save appointment types yourself and never call appointments.setup.apply: the finish widget does it with their answers.",
+      "opening": [
+        {
+          "content": "Let's set up your appointments."
+        },
+        {
+          "content": "So we can set up scheduling properly, I'll ask a couple of things about the appointments you book: the texts your customers get, how each is booked, and who goes. It takes a minute or two.",
+          "suggested_replies": [
+            "Let's start"
+          ],
+          "composer_placeholder": "Or tell me how you book appointments..."
+        }
+      ],
+      "widgets": [
+        {
+          "id": "company_type",
+          "label": "Your company",
+          "icon": "fa-building",
+          "source": "setup_step",
+          "setup_step": "company.type",
+          "show_title": false,
+          "description": "What kind of company they are (roofer, general contractor, ...)."
+        },
+        {
+          "id": "company_services",
+          "label": "Your work",
+          "icon": "fa-list-check",
+          "source": "setup_step",
+          "setup_step": "company.services",
+          "show_title": false,
+          "description": "The kinds of work they do."
+        },
+        {
+          "id": "company_sales_team",
+          "label": "Who sells",
+          "icon": "fa-handshake",
+          "source": "setup_step",
+          "setup_step": "company.sales_team",
+          "show_title": false,
+          "description": "Who goes to sales appointments: the owner, salespeople, or no sales appointments."
+        },
+        {
+          "id": "company_workforce",
+          "label": "Who does the work",
+          "icon": "fa-people-group",
+          "source": "setup_step",
+          "setup_step": "company.workforce",
+          "show_title": false,
+          "description": "Whether their own crews, subcontractors or both do the work."
+        },
+        {
+          "id": "appointment_kinds",
+          "label": "Appointment kinds",
+          "icon": "fa-calendar-days",
+          "source": "setup_step",
+          "setup_step": "appointments.kinds",
+          "show_title": false,
+          "description": "The kinds of appointments they book (sales visits, installs, repairs, ...)."
+        },
+        {
+          "id": "appointment_types",
+          "label": "Each kind",
+          "icon": "fa-calendar-check",
+          "source": "guided_step",
+          "config": {
+            "experience": "appointments.setup",
+            "step": "types"
+          },
+          "description": "One page per kind of appointment they book: a text before it starts, a text when someone is on the way, how it is booked (by the hour or by the day) and who goes. The answers are kept for the finish."
+        },
+        {
+          "id": "business_phone",
+          "label": "Business phone",
+          "icon": "fa-phone",
+          "source": "guided_step",
+          "config": {
+            "experience": "appointments.setup",
+            "step": "types_texting"
+          },
+          "description": "The business phone offer: set up a registered business number for texts and calls, or skip it for now. Only when a text was asked for and texting is not ready."
+        },
+        {
+          "id": "appointments_finish",
+          "label": "Finish",
+          "icon": "fa-circle-check",
+          "source": "guided_step",
+          "config": {
+            "experience": "appointments.setup",
+            "step": "types_done",
+            "complete": true,
+            "skip": false
+          },
+          "description": "Their appointment types with what each does; Finish setup saves them (appointments.setup.apply) and marks the setup done."
+        }
+      ],
+      "ensure": [
+        "company.type",
+        "company.services",
+        "company.sales_team",
+        "company.workforce",
+        "appointments.kinds"
+      ],
+      "subject": "none"
+    },
+    "metadata": {
+      "launch_points": [
+        "appointments.setup"
+      ],
+      "code_files": [
+        {
+          "label": "Appointment setup pages (browser)",
+          "path": "public/libraries/guided-experiences/appointments-setup.js"
+        },
+        {
+          "label": "Guided step widgets (browser)",
+          "path": "public/libraries/flows/agentic-widgets.js"
+        },
+        {
+          "label": "Appointment setup actions (server)",
+          "path": "public/v1/appointments/setup.ts"
+        }
+      ]
+    }
+  }
+}

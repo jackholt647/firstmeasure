@@ -35,6 +35,39 @@ test("the agentic flow contract: an agent only on kind agentic, and only widgets
   assert.ok((flowDefinitionSchema.safeParse(agentless) as any).error.issues.some((issue: any) => /needs its agent/.test(issue.message)));
 });
 
+test("GP-327: the agentic appointments setup: guided step widgets name their setup and step, and the prompt says what each is", async () => {
+  await import("../src/app.js").catch(() => null);
+  const { flowDefinitionSchema } = await import("../flows/contracts.js");
+  // The library entry's data (flow_template/appointments_setup), as saved on dev.
+  const entry = JSON.parse(await readFile(new URL("./fixtures/appointments-setup-flow.json", import.meta.url), "utf8"));
+  const parsed = flowDefinitionSchema.safeParse(entry.definition);
+  assert.ok(parsed.success, JSON.stringify((parsed as any).error?.issues));
+  assert.deepEqual((parsed as any).data.metadata.launch_points, ["appointments.setup"]);
+  const guided = (parsed as any).data.agent.widgets.filter((widget: any) => widget.source === "guided_step");
+  assert.deepEqual(guided.map((widget: any) => widget.config.step), ["types", "types_texting", "types_done"]);
+  assert.equal(guided.at(-1).config.complete, true, "the finish completes the setup");
+  const broken = structuredClone(entry.definition);
+  delete broken.agent.widgets.find((widget: any) => widget.id === "appointment_types").config.step;
+  const issues = (flowDefinitionSchema.safeParse(broken) as any).error.issues.map((issue: any) => issue.message);
+  assert.ok(issues.includes('Widget "appointment_types" needs the guided setup and its step it shows (config.experience, config.step).'));
+
+  const platform = await import("../platform/storage.js");
+  const org = "org_agentic_appointments";
+  await platform.createOrganization({ id: org, name: "Agentic appointments" });
+  const owner = { ...person("owner"), orgId: org, capabilities: { effectiveByKey: { "apps.assistant": true, "platform.scheduling": true } } } as any;
+  const { saveFlow } = await import("../flows/service.js");
+  await saveFlow(owner, { id: "appointments_setup", definition: entry.definition, publish: true });
+  const agentic = await import("../flows/agentic.js");
+  const { thread, flow, run: flowRun } = await agentic.ensureAgenticFlowConversation(owner, "appointments_setup", {});
+  assert.equal(thread.subject_id, "agentic-flow:appointments_setup");
+  assert.equal(flowRun, null, "no step widgets: no flow run");
+  assert.ok(flow.agent.widgets.some((widget: any) => widget.id === "appointments_finish" && widget.source === "guided_step"));
+  const prompt = await agentic.agenticFlowConversationContext(owner, String(thread.subject_id));
+  assert.match(prompt, /- appointment_types: Each kind: .*\(a page of the setup appointments\.setup\)/);
+  assert.match(prompt, /- appointments_finish: Finish: .*\(a page of the setup appointments\.setup; its Done finishes the setup\)/);
+  assert.match(prompt, /Never save appointment types yourself/);
+});
+
 test("Generate Proposal: its conversation, its prompt, the shingle roof answered at once, send and present", async () => {
   await import("../assistant/capabilities.js");
   const platform = await import("../platform/storage.js");
