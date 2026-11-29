@@ -1,5 +1,6 @@
 // HTTP surface for the stats warehouse: schema catalog, cached metric
-// queries, dashboard views, presets, sync controls, and the stats agent.
+// queries, dashboard views, presets, sync controls, the Stats tab's assistant
+// conversation (assistant.ts), and the old stats agent.
 // Mounted at /v1/stats. The agent endpoints are thin aliases over the
 // centralized agent framework (agents/runtime.ts); the agent itself is
 // declared in agent/definition.ts. Thread `subject_id` is surfaced to the
@@ -10,6 +11,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { ZodError, z } from "zod";
 
 import "./agent/definition.js";
+import { registerStatsAssistantApi } from "./assistant.js";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { notFound, PlatformError } from "../platform/errors.js";
 import {
@@ -115,6 +117,7 @@ export const registerStatsApi: FastifyPluginAsync = async (app) => {
       views: "/organizations/:orgId/views",
       presets: "/organizations/:orgId/presets",
       sync: "/organizations/:orgId/sync",
+      conversation: "POST /organizations/:orgId/conversation",
       agent_threads: "/organizations/:orgId/agent/threads"
     }
   }));
@@ -194,7 +197,11 @@ export const registerStatsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, result, sync: (await statsSyncStatus(orgId)) };
   });
 
-  // ── Agent (framework-backed; URLs and response shapes unchanged) ────────
+  // The Stats tab's conversation with the global assistant (GP-312): `{ view_id }` → `{ thread }`, subject `stats:<viewId>`.
+  registerStatsAssistantApi(app);
+
+  // ── Old stats agent (framework-backed; URLs and response shapes unchanged) ──
+  // Kept for `stats_thread_*` conversations until the Stats tab front end has moved onto the global assistant.
 
   app.get("/organizations/:orgId/agent/threads", async (request) => {
     const orgId = getParam(request.params, "orgId");

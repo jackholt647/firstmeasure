@@ -405,6 +405,36 @@ message's `ui_context.crm` carries the open view and its definition. The `crm_*`
 `crm_show` changes the tab only from the `crm` conversation, through a `crm_view` render the
 tab applies with the surface's `onReply` hook. See [CRM](crm.md#the-assistant).
 
+## Stats
+
+Stats is part of the global assistant (GP-312); there is no separate stats agent to hand over to. Every conversation
+has the stats tools (`stats/assistant.ts`): `run_stats_queries`, `get_stats_schema`, `render_widget`, `list_views`,
+`read_view`, `save_view`, `add_widget_to_view`, `create_view_from_preset` and `delete_view`. Reads need `view_stats`, dashboard
+edits `manage_stats`; all of them are off when the company turns off the assistant's stats access
+(`data_scope.stats`), and all but `run_stats_queries` are off with the Stats Agent feature (`platform.stats_agent`). A
+failed run puts every dashboard it changed back. So from any page "build me a stat and send it to the stats page" is
+`render_widget` (the chart in the chat), `add_widget_to_view` (onto a dashboard) and a `suggest_navigation` button to
+the Stats tab.
+
+`render_widget` runs the dashboard widget's metrics on the server and adds an ordinary panel to the reply
+(`data.renders[]`: `{ type: "panel", title, widgets: [{ type: "visualization", kind, ...,
+stats_widget: { widget, data } }] }`): a `kpi` becomes `metrics`, `line`/`bar`/`donut` keep their kind (`funnel` draws as
+`bar`), and `table`/`leaderboard` become `table`, with money in dollars. The chat, the full-screen board and the Stats
+page all draw it. `stats_widget` is the dashboard widget and its rows, for the Stats page's own renderer and for
+adding the same widget to a view.
+
+The Stats tab's conversation is the person's private `stats:<viewId>` conversation (`stats` with no view open):
+`POST /v1/stats/organizations/:orgId/conversation { view_id }` gives `{ thread, subject }` (`view_stats`, and the
+assistant app), opened with a question asking which stat they want, with suggested replies. Its prompt section is
+what the old analyst's system prompt said: the analyst role, the view in focus and its widgets, the warehouse's sync
+state and the stats manifest (`stats/agent/manifest.ts`). Elsewhere the assistant has only a short stats section; the
+metric DSL and the fields are in its manifest. The tab sends `ui_context` `{ surface: "stats", view_id,
+highlighted_widgets: "<id>,<id>" }` for the widgets the person highlighted.
+
+The old `stats` agent (`stats/agent/definition.ts`) stays registered, with the same tools and its own
+`{ widget, data }` render shape, so `stats_thread_*` conversations and `/v1/stats/.../agent/threads` keep working
+until the Stats tab front end has moved onto the assistant (GP-311). Retire it then.
+
 ## Materials settings
 
 Materials settings (the gear on a project's Materials tab, and Settings › Materials;
