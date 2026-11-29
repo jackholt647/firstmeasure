@@ -1302,7 +1302,8 @@
     if (clean(upload.label)) html += `<div class="fma-actions fma-upload${anim}"><button type="button" class="fma-action" data-fma-upload="${esc(clean(message.id))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(clean(upload.label))}</button></div>`;
     // Suggested replies (GP-304): under the last message only; one tap sends it as the person's own message. A reply sets
     // them with a `reply_options` render (GP-310).
-    const replies = last ? array(data.suggested_replies).concat(array(replyOptions(message).suggested_replies)).map(clean).filter(Boolean).slice(0, 4) : [];
+    // Options a host shows as a widget of its own (an agentic flow's question, GP-317) are not chips here too.
+    const replies = last ? array(data.suggested_replies).concat(clean(replyOptions(message).display) === 'widget' ? [] : array(replyOptions(message).suggested_replies)).map(clean).filter(Boolean).slice(0, 4) : [];
     if (replies.length) html += `<div class="fma-actions fma-replies${anim}">${replies.map((reply) => `<button type="button" class="fma-action" data-fma-reply="${esc(reply)}">${esc(reply)}</button>`).join('')}</div>`;
     if (choices.length) html += `<div class="fma-actions fma-choices${anim}">${choices.map((choice) => `<button type="button" class="fma-action" data-fma-choice="${esc(choice.id)}" data-message-id="${esc(clean(message.id))}">${esc(choice.label)}</button>`).join('')}</div>`;
     const actions = array(data.actions);

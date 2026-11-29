@@ -279,18 +279,24 @@ export const agenticFlowTools: AgentTool[] = [
     description: "In an agentic flow's workspace: with a question, offer short answers to tap (just above the message box) and set the message box's placeholder to say they can type their own.",
     parameters: { type: "object", properties: {
       placeholder: { type: "string", description: "At most 60 characters, e.g. \"Or tell me what to change...\"." },
-      suggested_replies: { type: "array", items: { type: "string" }, description: "Up to 4 short answers, a few words each." }
+      suggested_replies: { type: "array", items: { type: "string" }, description: "Up to 4 short answers, a few words each." },
+      on_right: { type: "boolean", description: "Show the answers as options on the right (the widget side) instead of above the message box: for a question with a few set answers in a setup. Default false." },
+      title: { type: "string", description: "With on_right: the options' tab name, a word or two (e.g. \"Proposals\")." }
     }, required: ["placeholder"], additionalProperties: false },
     publication: { effect: "read" },
     gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
     async execute(run, args) {
-      replyOptions(run, (Array.isArray(args.suggested_replies) ? args.suggested_replies : []).map(cleanText), cleanText(args.placeholder));
+      replyOptions(run, (Array.isArray(args.suggested_replies) ? args.suggested_replies : []).map(cleanText), cleanText(args.placeholder), args.on_right === true ? { onRight: true, title: cleanText(args.title) } : {});
       return { ok: true, shown_with_your_reply: true };
     }
   }
 ];
 
 /** A widget render (docs: "Renders"), replacing an earlier one for the same widget in this reply. */
+/** Takes a finished widget away (GP-317): a form the person answered closes when the agent moves on. */
+export function closeWidgetRender(run: AgentRun, widget: string) {
+  run.renders.push({ type: "agentic_widget", widget, close: true });
+}
 export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string }) {
   const earlier = run.renders.findIndex((entry) => entry.type === "agentic_widget" && entry.widget === render.widget);
   if (earlier >= 0) run.renders.splice(earlier, 1);
@@ -313,11 +319,13 @@ export async function pushNextRender(run: AgentRun) {
   return next;
 }
 /** The reply's suggested replies and the composer's placeholder (the `reply_options` render, GP-310). */
-export function replyOptions(run: AgentRun, replies: string[], placeholder: string) {
+export function replyOptions(run: AgentRun, replies: string[], placeholder: string, options: { onRight?: boolean; title?: string; prompt?: string } = {}) {
   const earlier = run.renders.findIndex((render) => render.type === "reply_options");
   if (earlier >= 0) run.renders.splice(earlier, 1);
   const suggested = replies.map((entry) => entry.slice(0, 60)).filter(Boolean).slice(0, 4);
-  run.renders.push({ type: "reply_options", ...(placeholder ? { composer_placeholder: placeholder.slice(0, 80) } : {}), ...(suggested.length ? { suggested_replies: suggested } : {}) });
+  // `onRight`: the workspace shows them as options on the widget side instead of chips (GP-317); a tap still says them.
+  run.renders.push({ type: "reply_options", ...(placeholder ? { composer_placeholder: placeholder.slice(0, 80) } : {}), ...(suggested.length ? { suggested_replies: suggested } : {}),
+    ...(options.onRight && suggested.length ? { display: "widget", ...(options.title ? { title: options.title.slice(0, 40) } : {}), ...(options.prompt ? { prompt: options.prompt.slice(0, 200) } : {}) } : {}) });
 }
 
 /*

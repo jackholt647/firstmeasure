@@ -9,7 +9,7 @@ import { cleanText, errorMessage, toolError, type JsonObject } from "../agents/u
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { userPublicationContext } from "../platform/publication/context.js";
-import { pushNextRender, pushWidgetRender, registerAgenticFollowUps, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
+import { closeWidgetRender, pushNextRender, pushWidgetRender, registerAgenticFollowUps, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { applyDocumentSetup, readDocumentSetup } from "./setup.js";
 
@@ -104,11 +104,14 @@ registerAgenticFollowUps(DOCUMENTS_SETUP_FLOW_ID, async (run, _said, { previous 
   const got = asked === "company_type"
     ? `Got it: you're ${/^[aeiou]/i.test(cleanText(profile.company_type_label)) ? "an" : "a"} ${cleanText(profile.company_type_label).toLowerCase() || "contractor"}.`
     : `Got it: ${(profile.services as { label: string }[]).map((entry) => entry.label.toLowerCase()).slice(0, 4).join(", ") || "noted"}.`;
+  // The answered forms close as the next question comes (Jack: every earlier form, not only the last).
+  closeWidgetRender(run, "company_type");
   if (asked === "company_type" && !answered.services) {
     pushWidgetRender(run, { widget: "company_services", open: true, inline: true });
     replyOptions(run, [], "Or type the work you do...");
     return { content: `${got}\n\nNext, what kinds of work do you do?` };
   }
-  replyOptions(run, PROPOSAL_QUESTION.replies, PROPOSAL_QUESTION.placeholder);
+  closeWidgetRender(run, "company_services");
+  replyOptions(run, PROPOSAL_QUESTION.replies, PROPOSAL_QUESTION.placeholder, { onRight: true, title: "Proposals", prompt: "How do you present a proposal to a customer?" });
   return { content: `${got}\n\nNow, how do you present a proposal to a customer?` };
 });
