@@ -187,6 +187,20 @@ test('agentic flow editor: list, edit, widget picker, contract issues, save the 
     await pane.locator('[data-af-save-org]').click();
     await tab.waitForFunction(() => window.saved.length === 2);
     assert.equal(calls.filter((call) => call.method === 'PUT' && call.path.endsWith('/flows/proposal_generate'))[1].body.expected_version, 1);
+
+    // GP-343: outside the console (the workspace's Edit agent) the editor loads the console's stylesheet once and wears
+    // its scope, so fields and buttons are drawn as in the console rather than as raw browser controls.
+    assert.equal(await tab.locator('link[data-fm-dc-editor]').count(), 0, 'inside the console it adds nothing');
+    const outside = await tab.evaluate(async () => {
+      const { mountAgenticFlowEditor } = await import('/libraries/flows/agentic-flow-editor.js');
+      const api = async (path) => (await fetch(path, { headers: { Accept: 'application/json' } })).json();
+      const mounts = [1, 2].map(() => { const body = document.createElement('div'); document.querySelector('main').append(body); mountAgenticFlowEditor(body, { api, orgId: 'org_dev', flowId: 'proposal_generate' }); return body; });
+      await new Promise((resolve) => { const wait = () => mounts[0].querySelector('.fm-dc-field') ? resolve() : setTimeout(wait, 50); wait(); });
+      const style = (selector) => getComputedStyle(mounts[0].querySelector(selector));
+      await new Promise((resolve) => { const wait = () => style('.fm-dc-field').display === 'grid' ? resolve() : setTimeout(wait, 50); setTimeout(resolve, 3000); wait(); });
+      return { scoped: mounts.every((body) => body.classList.contains('fm-dc-scope')), links: document.querySelectorAll('link[data-fm-dc-editor]').length, field: style('.fm-dc-field').display, radius: style('.fm-dc-btn').borderRadius, accent: style('.fm-dc-tabs button[aria-pressed=true]').color };
+    });
+    assert.deepEqual(outside, { scoped: true, links: 1, field: 'grid', radius: '7px', accent: 'rgb(105, 65, 198)' });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
