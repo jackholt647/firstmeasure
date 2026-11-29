@@ -1,5 +1,6 @@
 import { env } from "../src/config/env.js";
 import { PlatformError, badRequest } from "../platform/errors.js";
+import { openAIUsageCounts, recordAiUsage } from "../ai-usage/ledger.js";
 
 export const AUDIO_NOTE_MAX_BYTES = 25 * 1024 * 1024;
 export const AUDIO_NOTE_MIME_TYPES = new Set([
@@ -83,6 +84,12 @@ export async function transcribeAudio(
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? env.openaiTranscriptionTimeoutMs);
+  const startedAt = Date.now();
+  // One internal usage row per call, failed ones included (docs/architecture/ai-usage.md).
+  const record = (ok: boolean, status: number, usage: unknown) => recordAiUsage({
+    provider: "openai", endpoint: "transcription", model, ok, status, duration_ms: Date.now() - startedAt,
+    audio_clips: 1, ...openAIUsageCounts(usage), attribution: { purpose: "audio_transcription" }
+  });
   let response: Response;
   try {
     response = await (options.fetchImpl ?? fetch)("https://api.openai.com/v1/audio/transcriptions", {
@@ -92,6 +99,7 @@ export async function transcribeAudio(
       signal: controller.signal
     });
   } catch (error) {
+    record(false, 0, null);
     if ((error as Error)?.name === "AbortError") {
       throw new PlatformError("transcription_timeout", 504, "Audio transcription timed out.");
     }
@@ -107,6 +115,7 @@ export async function transcribeAudio(
   } catch {
     payload = {};
   }
+  record(response.ok, response.status, payload.usage);
   if (!response.ok) {
     const providerError = payload.error && typeof payload.error === "object"
       ? clean((payload.error as Record<string, unknown>).message)

@@ -95,7 +95,7 @@ export async function readEstimate(orgId: string, input: unknown) {
       input: [{ role: "system", content: system }, { role: "user", content: [{ type: "input_text", text: "List the priced lines of this estimate." }, ...parts] }]
     };
     if (/^gpt-5\.6(?:-|$)/i.test(env.openaiDocumentModel)) body.reasoning = { effort: "low" };
-    const result = await requestOpenAIResponse(body, { timeoutMs: Math.max(env.openaiDocumentTimeoutMs, 120_000) });
+    const result = await requestOpenAIResponse(body, { timeoutMs: Math.max(env.openaiDocumentTimeoutMs, 120_000), usage: { organization_id: orgId, purpose: "estimate_reading" } });
     if (!result.ok) {
       lastError = openAIErrorMessage(result, lastError);
       if (attempt < 2 && isRetryableOpenAIStatus(result.status)) continue;

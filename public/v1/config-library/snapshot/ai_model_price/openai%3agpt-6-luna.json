@@ -1,0 +1,30 @@
+{
+  "kind": "ai_model_price",
+  "id": "openai:gpt-6-luna",
+  "revision": 1,
+  "sha256": "86910fd4a77eac878313b25df1acb6b681bbbbb7f4d0de8314d9b55ae4f68b2e",
+  "title": "gpt-6-luna (openai)",
+  "updated_at": "2026-11-29T20:00:00.000Z",
+  "updated_by": "agent:router-gp-322",
+  "data": {
+    "provider": "openai",
+    "models": [
+      "gpt-6-luna"
+    ],
+    "usd_per_million_tokens": {
+      "input": 0.1,
+      "cached_input": 0.01,
+      "output": 0.5
+    },
+    "long_context": {
+      "above_input_tokens": 272000,
+      "usd_per_million_tokens": {
+        "input": 0.2,
+        "cached_input": 0.02,
+        "output": 0.75
+      }
+    },
+    "source": "https://developers.openai.com/api/docs/pricing (Standard)",
+    "checked_on": "2026-11-29"
+  }
+}

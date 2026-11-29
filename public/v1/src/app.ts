@@ -2,6 +2,8 @@ import { installCommerceContext } from "../commerce/profile.js";
 import { registerCollaborationApi } from "../collaboration/api.js";
 import { registerWorkforceApi } from "../workforce/api.js";
 import { registerPlatformBillingApi } from "../platform-billing/api.js";
+import { installAiUsageContext } from "../ai-usage/context.js";
+import { registerAiUsageApi } from "../ai-usage/api.js";
 import { registerPublicationApi } from "../platform/publication/api.js";
 import { registerDocumentModuleRoutes } from "../documents/modules/api.js";
 import { registerWorkApi } from "../work/api.js";
@@ -115,6 +117,8 @@ export async function buildApp() {
   });
   // First, so every covered route registered below is checked (docs/architecture/request-security.md).
   installRouteAccess(app);
+  // Every request's AI provider calls are attributed to it (docs/architecture/ai-usage.md).
+  installAiUsageContext(app);
   installBrowserProtections(app);
   setServiceApp(app);
   // After the route gate, before every plugin: a queued offline change that is sent twice runs once (docs/architecture/offline.md#server).
@@ -212,6 +216,7 @@ export async function buildApp() {
     }
     void app.register(registerCommunicationsApi, { prefix: "/v1/communications" });
     void app.register(registerCrmApi, { prefix: "/v1/internal/crm" });
+    void app.register(registerAiUsageApi, { prefix: "/v1/internal/ai-usage" });
     void app.register(registerFlagConsoleApi, { prefix: "/v1/internal/flags" });
     void app.register(registerFlagEnrollApi, { prefix: "/v1/internal/flags" });
     void app.register(registerInternalApi, { prefix: "/v1/internal" });

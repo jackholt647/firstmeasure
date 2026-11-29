@@ -34,6 +34,7 @@ import { presentationDeckKind } from "./presentation-deck.js";
 import { smsPolicyPageKind } from "./sms_policy_page.js";
 import { slotDefaultsKind } from "./slot_defaults.js";
 import { slotOverlayKind } from "./slot_overlay.js";
+import { aiModelPriceKind } from "./ai_model_price.js";
 
 /**
  * Every config library kind, registered once. One import and one call per kind file; a kind's file belongs to the
@@ -78,4 +79,5 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(smsPolicyPageKind);
   registerLibraryKind(slotDefaultsKind);
   registerLibraryKind(slotOverlayKind);
+  registerLibraryKind(aiModelPriceKind);
 }

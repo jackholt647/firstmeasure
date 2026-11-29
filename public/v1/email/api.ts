@@ -20,6 +20,7 @@ import {
 } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
 import { parseOpenAIJsonOutput, requestOpenAIResponse } from "../src/openai/responses.js";
+import { withAiUsage } from "../ai-usage/context.js";
 
 const objectBodySchema = z.object({}).passthrough();
 const LEAD_IMPORT_MODULE_ID = "lead_import";
@@ -568,7 +569,7 @@ async function extractLead(payload: JsonObject) {
           },
           { role: "user", content: text }
         ]
-      }, { timeoutMs: 45_000 });
+      }, { timeoutMs: 45_000, usage: { purpose: "lead_email_extraction" } });
     if (!result.ok) return fallbackLeadExtraction(payload);
     const fallback = fallbackLeadExtraction(payload);
     const parsed = parseOpenAIJsonOutput(result.json);
@@ -631,7 +632,7 @@ async function processLeadPayload(payload: JsonObject) {
   if (!assignment) return null;
   const externalId = cleanText(payload.MessageID || payload.MessageId) || createHash("sha256").update(JSON.stringify([payload.From,payload.Subject,payload.TextBody,payload.HtmlBody])).digest("hex");
   const identity = {source_id:`email:${assignment.branchId}`,external_id:externalId,branch_id:assignment.branchId};
-  const extracted = asObject(await extractLead(payload));
+  const extracted = asObject(await withAiUsage({ organization_id: assignment.orgId, app: "email" }, () => extractLead(payload)));
   if (extracted.is_lead === false) {
     return { ...await recordLeadRejection(assignment.orgId,identity,"not_a_lead"), assignment: { org_id: assignment.orgId, branch_id: assignment.branchId } };
   }

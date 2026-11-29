@@ -168,7 +168,7 @@ export async function readSupplierPriceSheet(orgId: string, supplierId: string, 
     ]
   };
   if (/^gpt-5\.6(?:-|$)/i.test(env.openaiReceiptModel)) request.reasoning = { effort: "none" };
-  const result = await requestOpenAIResponse(request, { timeoutMs: Math.max(env.openaiReceiptTimeoutMs, 150_000) });
+  const result = await requestOpenAIResponse(request, { timeoutMs: Math.max(env.openaiReceiptTimeoutMs, 150_000), usage: { organization_id: orgId, purpose: "supplier_price_sheet" } });
   if (!result.ok) throw badRequest("price_sheet_read_failed", openAIErrorMessage(result, "The price sheet could not be read."));
   const parsed = parseOpenAIJsonOutput(result.json);
   if (!parsed) throw badRequest("price_sheet_read_invalid", "The price sheet could not be read. Try a clearer copy.");

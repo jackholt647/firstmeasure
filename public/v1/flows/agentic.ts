@@ -4,14 +4,21 @@
 // while that conversation is open, and the two tools every agentic flow uses: showing one of its widgets and offering
 // replies. The agent has every other assistant tool as anywhere; a domain (the proposal builder) adds its own tools and
 // may answer an opening reply itself (registerAgenticPresets).
+//
+// Steps as widgets (GP-321): a widget can be one of the flow's own steps (`source: step`), its answers kept on the
+// conversation's flow run (one per person and conversation, started here) and checked by runs.ts as in any flow, or a
+// setup step (`source: setup_step`), answered through its published action. `agent.ensure` names setup steps the flow
+// needs: while one is unanswered the prompt says so and the agent asks it as a widget, never by leaving the flow.
 
+import { createHash } from "node:crypto";
 import { appendAgentMessage, createAgentThread, getAgentsDatabase } from "../agents/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
 import { requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
-import type { FlowDefinition } from "./contracts.js";
+import { collectingBlocks, type FlowDefinition } from "./contracts.js";
 import { readFlow } from "./service.js";
+import { readRun, type FlowRun } from "./storage.js";
 
 export const AGENTIC_SUBJECT = "agentic-flow:";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
@@ -37,11 +44,87 @@ async function agenticFlow(orgId: string, flowId: string) {
   if (flow.definition.kind !== "agentic" || !flow.definition.agent) throw badRequest("agentic_flow_not_agentic", "This flow is not an agentic flow.");
   return flow;
 }
-/** What the workspace draws: the flow's agent and its steps (titles, the agent's part). */
-export function agenticFlowView(flow: Awaited<ReturnType<typeof agenticFlow>>) {
+type AgenticFlow = Awaited<ReturnType<typeof agenticFlow>>;
+type WidgetRef = NonNullable<FlowDefinition["agent"]>["widgets"][number];
+/** What the workspace draws: the flow's agent (with a widget for each setup step it ensures) and its steps (titles, the agent's part). */
+export function agenticFlowView(flow: AgenticFlow, setupSteps: AgenticSetupStep[] = []) {
   const definition = flow.definition;
-  return { id: flow.id, version: flow.version, name: definition.name, icon: definition.icon, color: definition.color, style: definition.style || { id: "agentic_workspace", params: {} }, agent: definition.agent,
+  const agent = { ...definition.agent!, widgets: widgetsOf(flow, setupSteps) };
+  return { id: flow.id, version: flow.version, name: definition.name, icon: definition.icon, color: definition.color, style: definition.style || { id: "agentic_workspace", params: {} }, agent,
     steps: definition.steps.map((step) => ({ id: step.id, title: step.title, ...(step.subtitle ? { subtitle: step.subtitle } : {}), ...(step.agent ? { agent: step.agent } : {}) })) };
+}
+
+/**
+ * The flow's widgets for this person, and one for each setup step it ensures (or needs first) that no widget of its own
+ * asks. A setup step widget the person may not answer is left out: they are never asked it.
+ */
+function widgetsOf(flow: AgenticFlow, setupSteps: AgenticSetupStep[]): WidgetRef[] {
+  const answers = new Set(setupSteps.map((step) => step.id));
+  const declared = flow.definition.agent!.widgets.filter((widget) => widget.source !== "setup_step" || answers.has(widget.setup_step || ""));
+  const asked = new Set(declared.filter((widget) => widget.source === "setup_step").map((widget) => widget.setup_step));
+  const added = setupSteps.filter((step) => !asked.has(step.id)).map((step): WidgetRef => ({
+    id: step.widget, label: step.title.text.slice(0, 80), icon: "fa-circle-question", source: "setup_step", setup_step: step.id, show_title: false,
+    description: `Asks the setup step "${step.title.text}".` }));
+  return [...declared, ...added];
+}
+
+/**
+ * The setup steps an agentic flow asks (its `setup_step` widgets) and ensures (`agent.ensure`), with the steps each needs
+ * first, in the order to ask them; each says whether it is answered (a published read as the person, as a setup reads
+ * it). A step the person may not answer is left out: they are never asked it, as in a setup.
+ */
+export type AgenticSetupStep = { id: string; version: number; widget: string; title: { key: string; text: string }; subtitle?: { key: string; text: string };
+  ui: { widget: string; module?: string }; options: Record<string, unknown>; writes: { action: string; target: string }; answered: boolean; ensured: boolean };
+export async function agenticSetupSteps(ctx: PlatformAuthContext, flow: AgenticFlow): Promise<AgenticSetupStep[]> {
+  const agent = flow.definition.agent!;
+  const widgetOf = new Map(agent.widgets.filter((widget) => widget.source === "setup_step" && widget.setup_step).map((widget) => [widget.setup_step!, widget.id]));
+  const wanted = [...new Set([...agent.ensure, ...widgetOf.keys()])];
+  if (!wanted.length) return [];
+  const [{ missingSetupSteps }, { allowed, ensureGuidedDefinitions }] = await Promise.all([import("../guided-experiences/setup-steps.js"), import("../guided-experiences/service.js")]);
+  ensureGuidedDefinitions();
+  const may = (rules: Parameters<typeof allowed>[1]) => allowed(ctx, rules), cache = new Map<string, Promise<boolean>>(), answered = new Set<string>();
+  // What ensure needs (and what that needs first), then the rest the widgets ask.
+  const ensured = new Set((await missingSetupSteps(ctx, agent.ensure, may, new Set(), cache, { includeAnswered: true, answered })).map((step) => step.id));
+  const steps = await missingSetupSteps(ctx, wanted, may, new Set(), cache, { includeAnswered: true, answered });
+  return steps.map((step) => ({ id: step.id, version: step.version, widget: widgetOf.get(step.id) || `setup_step.${step.id}`, title: step.title, ...(step.subtitle ? { subtitle: step.subtitle } : {}),
+    ui: { widget: step.ui.widget, ...(step.ui.module ? { module: step.ui.module } : {}) }, options: { ...step.options }, writes: { action: step.writes.action, target: step.writes.target },
+    answered: answered.has(step.id), ensured: ensured.has(step.id) }));
+}
+
+/**
+ * The conversation's flow run (flows.md, "Steps as widgets"): one per person and conversation, started the first time a
+ * flow with `step` widgets opens, with an id made from the conversation so every request finds the same one. Its answers
+ * are checked and saved by runs.ts as in any flow; an agentic run goes to any step and ends only with an outcome. Someone
+ * who may not play flows gets none (the flow's step widgets say they are unavailable).
+ */
+export const agenticRunId = (orgId: string, userId: string, subjectId: string) => `flowrun_${createHash("sha256").update(`agentic:${orgId}:${userId}:${subjectId}`).digest("hex").slice(0, 32)}`;
+const hasStepWidgets = (flow: AgenticFlow) => flow.definition.agent!.widgets.some((widget) => widget.source === "step");
+async function ensureAgenticRun(ctx: PlatformAuthContext, flow: AgenticFlow, subjectId: string, threadId: string, subject: Subject) {
+  if (!hasStepWidgets(flow)) return null;
+  const { canPlayFlows, startRun } = await import("./runs.js");
+  if (!canPlayFlows(ctx)) return null;
+  const id = agenticRunId(ctx.orgId, ctx.userId, subjectId);
+  const existing = await readRun(ctx.orgId, id);
+  if (existing) return existing;
+  const projectId = cleanText(subject.project_id), documentId = cleanText(subject.document_id);
+  try {
+    await startRun(ctx, { flow_id: flow.id, source: { kind: "agentic", ...(projectId ? { project_id: projectId } : {}) } },
+      { id, subject: { thread_id: threadId, conversation: subjectId, ...(documentId ? { document_id: documentId } : {}) } });
+  } catch (error) {
+    // Two windows opening it at once: the other one started it.
+    if (!(await readRun(ctx.orgId, id))) throw error;
+  }
+  return readRun(ctx.orgId, id);
+}
+/** What the workspace and the agent are told of the run: where it is and the answers, by step. */
+function runSummary(flow: AgenticFlow, run: FlowRun | null) {
+  if (!run) return null;
+  const answered: Record<string, Record<string, unknown>> = {};
+  for (const step of flow.definition.steps) {
+    const given = Object.fromEntries(collectingBlocks(step).filter((block) => run.answers[block.key] !== undefined).map((block) => [block.key, run.answers[block.key]]));
+    if (Object.keys(given).length) answered[step.id] = given;
+  }
+  return { id: run.id, revision: run.revision, status: run.status, step_id: run.step_id, flow_version: run.flow_version, answered };
 }
 
 /**
@@ -83,7 +166,9 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     const at = Date.now();
     for (const [index, line] of opening.entries()) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: line.content, created_at: new Date(at + index).toISOString(), data: line.data });
   }
-  return { thread, flow: agenticFlowView(flow) };
+  const setupSteps = await agenticSetupSteps(ctx, flow);
+  const run = await ensureAgenticRun(ctx, flow, subjectId, cleanText(thread.id), subject);
+  return { thread, flow: agenticFlowView(flow, setupSteps), run: runSummary(flow, run), setup_steps: setupSteps };
 }
 const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "{}")); } catch { return {}; } };
 
@@ -96,8 +181,22 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   try { flow = await agenticFlow(ctx.orgId, parsed.flowId); } catch { return ""; }
   const agent = flow.definition.agent!;
   const record = parsed.record ? `\nThis conversation is about ${agent.subject === "document" ? "the document" : "the project"} ${parsed.record}: pass that id (${agent.subject === "document" ? "document_id" : "project_id"}) to tools that need it.` : "";
-  const widgets = agent.widgets.map((widget) => `- ${widget.id}: ${widget.label}${widget.description ? `: ${widget.description}` : ""}`).join("\n");
+  const setupSteps = await agenticSetupSteps(ctx, flow).catch(() => [] as AgenticSetupStep[]);
+  const run = hasStepWidgets(flow) ? runSummary(flow, await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, subject)).catch(() => null)) : null;
+  const asks = (widget: WidgetRef) => widget.source === "step" ? ` (asks the step "${flow.definition.steps.find((step) => step.id === widget.step)?.title || widget.step}"${run?.answered[widget.step || ""] ? ", answered" : ""})`
+    : widget.source === "setup_step" ? ` (asks the setup step ${widget.setup_step}${setupSteps.find((step) => step.id === widget.setup_step)?.answered ? ", answered" : ""})` : "";
+  const widgets = widgetsOf(flow, setupSteps).map((widget) => `- ${widget.id}: ${widget.label}${widget.description ? `: ${widget.description}` : ""}${asks(widget)}`).join("\n");
   const steps = flow.definition.steps.map((step, index) => `${index + 1}. ${step.title}${step.agent?.instructions ? `: ${step.agent.instructions}` : ""}${step.agent?.widgets?.length ? ` (widgets: ${step.agent.widgets.join(", ")})` : ""}`).join("\n");
+  const value = (answer: unknown) => { const json = JSON.stringify(answer); return json.length > 160 ? `${json.slice(0, 157)}...` : json; };
+  const answeredSteps = run ? Object.entries(run.answered).map(([stepId, answers]) => `- ${flow.definition.steps.find((step) => step.id === stepId)?.title || stepId}: ${Object.entries(answers).map(([key, answer]) => `${key} = ${value(answer)}`).join("; ")}`) : [];
+  const ensured = setupSteps.filter((step) => step.ensured);
+  const questions = setupSteps.length || run ? `
+
+Questions as widgets: a step or setup step widget draws the question's own form on the right. Ask the question in your own words in your reply and show its widget with agentic_flow_show in the same reply; the person answers in the widget and their answer comes to you as their next message. Never ask them to type what a widget asks, and do not repeat a question that is answered unless they want to change it (show its widget again).${ensured.length ? `
+This flow must know these before the work that needs them (ask each unanswered one by its widget, in this order, before anything else; never send the person to another setup):
+${ensured.map((step) => `- ${step.title.text} (${step.id}): ${step.answered ? "answered" : `NOT ANSWERED: ask it now with agentic_flow_show widget "${step.widget}"`}`).join("\n")}` : ""}${answeredSteps.length ? `
+Answered so far in this flow:
+${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
 You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing.${record}
 ${agent.instructions}
@@ -107,14 +206,14 @@ ${steps}
 
 Widgets (show one on the right with agentic_flow_show; it can also be a small card in your reply):
 ${widgets || "- none"}
-Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.`;
+Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.${questions}`;
 }
 
 const isAgentic = (run: AgentRun) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
 export const agenticFlowTools: AgentTool[] = [
   {
     name: "agentic_flow_show",
-    description: "In an agentic flow's workspace: show one of its widgets on the right (open: true) and/or as a small card in your reply (inline: true), e.g. the proposal preview once it is generated, or the send widget when the person wants to send it.",
+    description: "In an agentic flow's workspace: show one of its widgets on the right (open: true) and/or as a small card in your reply (inline: true), e.g. the proposal preview once it is generated, or the send widget when the person wants to send it. A step or setup step widget asks its question: ask it in your reply and show the widget; the answer comes back as the person's next message.",
     parameters: { type: "object", properties: {
       widget: { type: "string", description: "The widget id, from the flow's widgets." },
       open: { type: "boolean", description: "Show it on the right. Default true." },
@@ -128,10 +227,26 @@ export const agenticFlowTools: AgentTool[] = [
       const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
       if (!parsed || !run.ctx) return toolError("This is only for an agentic flow's workspace.");
       const flow = await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null);
+      if (!flow) return toolError("This flow is not available.");
       const widget = cleanText(args.widget);
-      if (!flow?.definition.agent?.widgets.some((entry) => entry.id === widget)) return toolError(`"${widget}" is not one of this flow's widgets: ${(flow?.definition.agent?.widgets || []).map((entry) => entry.id).join(", ")}.`);
+      const setupSteps = await agenticSetupSteps(run.ctx, flow).catch(() => [] as AgenticSetupStep[]);
+      const ref = widgetsOf(flow, setupSteps).find((entry) => entry.id === widget);
+      const declared = flow.definition.agent!.widgets.find((entry) => entry.id === widget);
+      if (!ref && declared?.source === "setup_step") return toolError(`The person does not answer "${declared.setup_step}" (or it does not exist): do not ask it.`);
+      if (!ref) return toolError(`"${widget}" is not one of this flow's widgets: ${widgetsOf(flow, setupSteps).map((entry) => entry.id).join(", ")}.`);
+      // A question as a widget: the run must be there to keep a step's answers; a setup step must be one this person answers.
+      let said: JsonObject = {};
+      if (ref.source === "step") {
+        const subjectId = cleanText(run.scratch.threadSubjectId || run.subjectId);
+        if (!(await readRun(run.ctx.orgId, agenticRunId(run.ctx.orgId, run.ctx.userId, subjectId)).catch(() => null))) return toolError("This step cannot be asked here: the person may not play flows. Ask it in words instead.");
+        said = { asks_step: ref.step };
+      } else if (ref.source === "setup_step") {
+        const step = setupSteps.find((entry) => entry.id === ref.setup_step);
+        if (!step) return toolError(`The person does not answer "${ref.setup_step}" (or it does not exist): do not ask it.`);
+        said = { asks_setup_step: step.id, answered: step.answered };
+      }
       pushWidgetRender(run, { widget, open: args.open !== false, inline: args.inline === true, title: cleanText(args.title), rows: Array.isArray(args.rows) ? args.rows as JsonObject[] : [] });
-      return { ok: true, shown: widget };
+      return { ok: true, shown: widget, ...said };
     }
   },
   {

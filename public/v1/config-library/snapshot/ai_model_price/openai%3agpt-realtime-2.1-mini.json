@@ -1,0 +1,26 @@
+{
+  "kind": "ai_model_price",
+  "id": "openai:gpt-realtime-2.1-mini",
+  "revision": 1,
+  "sha256": "765c6a77efb366acf52bb4254632c989cec25de586b83a03835a323244e73417",
+  "title": "gpt-realtime-2.1-mini (openai)",
+  "updated_at": "2026-11-29T20:00:00.000Z",
+  "updated_by": "agent:router-gp-322",
+  "data": {
+    "provider": "openai",
+    "models": [
+      "gpt-realtime-2.1-mini"
+    ],
+    "usd_per_million_tokens": {
+      "input": 0.6,
+      "cached_input": 0.06,
+      "output": 2.4,
+      "audio_input": 10,
+      "audio_output": 20,
+      "image_input": 0.8
+    },
+    "source": "https://developers.openai.com/api/docs/pricing (Standard)",
+    "checked_on": "2026-11-29",
+    "note": "Cached audio input ($0.30) is priced as cached text here."
+  }
+}

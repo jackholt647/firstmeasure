@@ -370,7 +370,8 @@
           getContext:() => {
             let extra = {};
             try { extra = options.getContext?.() || {}; } catch (_) {}
-            return { surface:'agentic_flow', flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...extra };
+            // `tab`: the flow is where the person is, so the frame's project tab offers none of its questions here.
+            return { surface:'agentic_flow', tab:`agentic.${flowId}`.slice(0, 80), flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...extra };
           },
           // The first read is the conversation the header already asked for; later ones find it again (new messages).
           loadContext:async () => {

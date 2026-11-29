@@ -62,6 +62,7 @@ export async function loginPlatformVerifiedIdentity(input: VerifiedLoginInput) {
   return await buildAuthContext(sessionId, session);
 }
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { noteAiUsageActor } from "../ai-usage/context.js";
 
 import bcrypt from "bcryptjs";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -718,7 +719,10 @@ export async function authContextFromRequest(request: FastifyRequest) {
   const session = Number.isFinite(lastSeen) && Date.now() - lastSeen < SESSION_TOUCH_INTERVAL_MS
     ? selected.session
     : await touchAuthSession(selected.sessionId);
-  return await buildAuthContext(selected.sessionId, session);
+  const ctx = await buildAuthContext(selected.sessionId, session);
+  // The request's AI provider calls are this organization's and person's (docs/architecture/ai-usage.md).
+  noteAiUsageActor(ctx.orgId, ctx.userId);
+  return ctx;
 }
 
 export function hasPermission(ctx: PlatformAuthContext, permission?: string) {

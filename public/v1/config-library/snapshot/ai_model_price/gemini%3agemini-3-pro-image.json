@@ -1,0 +1,24 @@
+{
+  "kind": "ai_model_price",
+  "id": "gemini:gemini-3-pro-image",
+  "revision": 1,
+  "sha256": "c4cf76406f83b045c562266df8d958b3e98bbc00ef31eca4f07ab3d6d7e04cfa",
+  "title": "gemini-3-pro-image (gemini)",
+  "updated_at": "2026-11-29T20:00:00.000Z",
+  "updated_by": "agent:router-gp-322",
+  "data": {
+    "provider": "gemini",
+    "models": [
+      "gemini-3-pro-image",
+      "gemini-3-pro-image-preview"
+    ],
+    "usd_per_million_tokens": {
+      "input": 2,
+      "output": 12,
+      "image_output": 120
+    },
+    "source": "https://aistudio.google.com/docs/pricing (Paid tier, Standard)",
+    "checked_on": "2026-11-29",
+    "note": "The page lists gemini-3-pro-image; the preview id the editor requests is taken to cost the same."
+  }
+}

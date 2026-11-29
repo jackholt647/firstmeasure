@@ -774,6 +774,15 @@ reports is `firstmeasure.exteriors`, not the `FIRSTMEASURE_FULL_HOUSE_*` env,
 which gates staff drafts and training. Run `tests/feature-flags.test.ts` for
 changes here.
 
+## AI usage
+
+Read [AI usage](docs/architecture/ai-usage.md) before adding a call to an AI provider or changing what is recorded.
+Every provider call is a row in the internal AI usage ledger: call OpenAI through `requestOpenAIResponse`
+(`src/openai/responses.ts`) and name the `purpose` in its `usage` option, or record a direct call with
+`recordAiUsage`. Work with no request names its organization with `withAiUsage`. Prices are config library
+entries (`ai_model_price`), never code. The report (`/v1/internal/ai-usage`) is for staff administrators only and is
+never shown to an organization or used for its billing. Run `tests/ai-usage.test.ts` for changes here.
+
 ## Session replay
 
 Read [session replay](docs/architecture/session-replay.md) before changing what

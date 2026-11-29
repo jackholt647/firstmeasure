@@ -23,6 +23,7 @@ import { isRetryableOpenAIStatus, openAIErrorMessage, parseOpenAIJsonOutput, req
 import { isReceiptMedia } from "./media_access.js";
 import { mediaVariantEntry } from "./media_variants.js";
 import { mutateMediaDescriptionMetadata, readMediaFile, readMediaMetadata, type JsonObject } from "./storage.js";
+import { withAiUsage } from "../ai-usage/context.js";
 
 export const MEDIA_DESCRIPTION_VERSION = 1;
 const MAX_ATTEMPTS = 3;
@@ -135,7 +136,7 @@ async function modelDescribe(image: { bytes: Buffer; contentType: string; fileNa
   if (/^gpt-5\.6(?:-|$)/i.test(env.openaiMediaDescriptionModel)) body.reasoning = { effort: "none" };
   let lastError = "Photo description failed.";
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiMediaDescriptionTimeoutMs });
+    const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiMediaDescriptionTimeoutMs, usage: { purpose: "media_description" } });
     if (!result.ok) {
       lastError = openAIErrorMessage(result, "Photo description failed.");
       if (attempt < 2 && isRetryableOpenAIStatus(result.status)) { await new Promise((resolve) => setTimeout(resolve, 1000)); continue; }
@@ -189,7 +190,7 @@ export async function describeMedia(orgId: string, mediaId: string): Promise<"de
     return "unsupported";
   }
   try {
-    const described = normalizeMediaDescription(await (describerOverride || modelDescribe)(image));
+    const described = normalizeMediaDescription(await withAiUsage({ organization_id: orgId, app: "photos" }, () => (describerOverride || modelDescribe)(image)));
     if (!described.description && !described.keywords.length) throw new Error("The model returned an empty description.");
     await release({
       ai_description: described.description,
