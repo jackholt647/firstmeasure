@@ -72,6 +72,10 @@ Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`,
   realtime event announces) makes every open document fetch its slots again (`AppSlots.reload()`) before the
   navigator gives up. A slot that redraws while spotlighted puts a new element in the button's place; the ring and
   label follow it.
+- **Tours wait.** For the whole drive the navigator holds `FirstMateGuides.defer()` (guided experiences): a tab's tour
+  on screen ends quietly, and tab, panel, surface, app and `before_action` triggers do not play, so no tour or
+  onboarding card covers the way or the place pointed at. On arrival it releases quietly: the tabs shown then stay
+  unarmed until the person goes to another tab themselves, and play as usual from then on.
 - A full-screen assistant docks first, so the person can watch. On a phone the global assistant covers the page,
   so it closes (the conversation is kept) before playing, unless a voice call is on; it opens again to say why when
   the path did not arrive.
