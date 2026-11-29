@@ -204,22 +204,25 @@ an action asks first).
 
 | Pointer | What happens |
 |---|---|
-| Over a slot | Dashed outline round the slot, a small chip at its top-left corner: "Project header buttons". A ghost **+** at the slot's end. |
-| Over a button in it | Solid outline round the button; after 150 ms the **item popup** appears above it (below if no room), like the document markup hover controls. Moving into the popup keeps it. |
+| Over a slot | The slot's outline turns solid and thicker on a faint wash, a small chip at its top-left corner: "Project header buttons". A **+** at the slot's end, centred on its last button. |
+| Over a button in it | Solid outline round the button; after 150 ms the **item popup** appears above the slot's chip, never over it (below the button if no room). Moving into the popup keeps it. |
 | Click a button | Selects it: the popup stays (pinned) until Esc, a click elsewhere or another selection. |
 | Drag a button | Reorders (below). |
 | Over a flow | The flow's surface gets the **parameter bar** (below), not an outline. Buttons inside a flow (its end buttons) are the flow's, edited in the flow editor, not slots. |
 
-**The item popup** is one row of small controls and a second row that opens for the
-one being changed:
+**The item popup** is one compact row of icon buttons, each named by its tooltip and
+`aria-label` (on a phone, a bottom sheet of icon-over-word tiles, four to a row), and a
+second row that opens for the one being changed:
 
-`⠿ drag · Label · Icon · Emphasis · Action · 👁 Hide · ⋯`
+`⠿ drag | Label · Icon · Tooltip · Emphasis · Action · Hide | ↺ · ⋯`
 
 - **Label**: edited in place on the button itself (the popup's field mirrors it). A
   label is organization text: stored as typed, drawn as text, never markup; a label
   left blank means "icon only" and requires an icon.
 - **Icon**: a searchable picker of the platform icon set (the names the app already
   draws; no uploads, no SVG).
+- **Tooltip**: the item's tooltip (`changes.<id>.tooltip`, at most 200 characters);
+  clearing it drops this organization's tooltip.
 - **Emphasis**: the slot's `accepts.emphasis`, drawn as the slot would draw each.
 - **Action** (below).
 - **Hide / Show**: a hidden button stays in the overlay so code changes never bring it
@@ -228,8 +231,29 @@ one being changed:
   organization's changes to it; for an added button, delete it), and where it came from
   ("Built in", "Library default", "Added by this organization").
 
-A button an organization changed shows a small dot on its outline corner (blue:
-organization; violet: library default) so the editor sees what is not built in.
+A button this organization changed (or added) gets a **↺** in its popup (a bin for an
+added one), named by its tooltip: "Changed by this organization: reset to the default".
+There are no marks on the page itself.
+
+**How it looks.** Edit mode's chrome takes the organization's primary colour (`--primary`),
+with black or white text on it, whichever has more contrast. A slot's outline is dashed
+at rest and solid, thicker and washed when hovered or selected; a drop target is double.
+A white halo keeps outlines readable on any background.
+
+**Only what the page shows.** A slot is outlined only where it is on top: a slot under a
+modal, its backdrop or a frame over it draws nothing (its popup closes), and the topmost
+surface's slots are the ones outlined. This is read with `elementsFromPoint` at each
+button, again whenever the pointer moves (at most four times a second), on scroll and
+resize, and every two seconds. A slot scrolled out of view is not "covered": a selection
+in it stays.
+
+**An empty slot** is drawn as one small labelled drop zone ("+ Footer extras") at the
+end the slot fills from, not as an outlined box; clicking it adds a button, and a drag
+can drop there.
+
+**The page's own tooltips are quiet** while editing (not in Preview): the platform
+tooltip is hidden in the page and its frames (`html.fm-em-editing`), and a native `title`
+under the pointer is set aside and put back when edit mode ends.
 
 ### Drag reorder
 
@@ -277,10 +301,11 @@ flow too**).
 ## The flow parameter bar
 
 When a flow is open (a modal, a panel, the call surface, a public page in preview) and
-edit mode is on, a slim bar (32 px) attaches **outside** the top edge of the flow's
-surface, the width of the surface, never covering the flow:
+edit mode is on, a floating bar (36 px, the edit bar's look) is centred over the flow's
+surface, 8 px above its top edge, or 8 px inside it when there is no room above. On a
+phone it sits just above the edit bar instead, clear of the flow's title:
 
-`Style [Cards ▾] · Size [S M L Full] · Steps [One at a time ▾] · ⋯ · For [This flow ▾] · ↺ · Edit flow ↗`
+`✦ · Style [Cards ▾] · Size [S M L Full] · Steps [One at a time ▾] · ⋯ | For [This flow ▾] · ↺ · ✎`
 
 - Each control is drawn from `describe().parameters`; a change calls
   `handle.preview(presentation)` at once, so the flow redraws in place, at the same step
@@ -291,13 +316,13 @@ surface, the width of the surface, never covering the flow:
 - **For**: whom the change is for. **This flow** (`flow:<id>`, default) or **All
   workflows** / **All call scripts** in this organization (`flows:<kind>`), and, for a
   platform administrator with the library destination chosen, **Library default** for
-  this flow template or kind. The bar shows which one is in force now ("from All
-  workflows") so a per-flow override is visible as one.
+  this flow template or kind. Which one is in force now ("from All workflows") is the
+  tooltip of For and of ↺, so a per-flow override is visible as one.
 - **Surface preview**: the ⋯ menu also offers **Show as: modal / panel / page / phone**,
   which mounts the same run in the chosen surface in a preview frame beside it.
   Presentation is per flow, not per surface (see open questions).
 - **↺** resets to what this flow would have without its own override.
-- **Edit flow ↗** opens the flow editor on this flow (read-only for someone who may not
+- **✎ Edit flow** opens the flow editor on this flow (read-only for someone who may not
   edit flows; `describe().editable.flow`) through `FirstMateFlowEditor.edit`, which picks the
   script editor or the map (flows.md, "What both editors share"); saving there redraws the
   flow on the page at its step (`FirstMateFlows.reloadFlow`); the handle it returns says `which` editor opened. A preview that was never saved
@@ -483,8 +508,9 @@ There is no hover. Edit mode on a phone (or any coarse pointer):
 - The popup is a non-modal dialog with a label naming the button and the slot; every
   control has a visible label or `aria-label`; hidden items are marked "hidden" in
   text, not only by fading.
-- Outlines are at least 3:1 against both light and dark backgrounds and differ by line
-  style (slot dashed, button solid, drop target double), not only by colour.
+- Outlines differ by line style and weight (slot dashed, hovered slot and button solid,
+  drop target double), not only by colour, and carry a white halo so they read on light
+  and dark pages in any primary colour.
 - `prefers-reduced-motion` turns off the lift and slide animations.
 - Copy is `PlatformLanguage.text('edit-mode', 'em_…', English)`; reworded copy gets a
   new key.

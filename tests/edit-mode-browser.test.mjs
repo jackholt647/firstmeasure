@@ -269,6 +269,64 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
   } finally { await context.close(); }
 });
 
+test('desktop: only what the page shows is outlined; an empty slot is a small drop zone; tooltips are edited, the page tooltips stay quiet', async () => {
+  const { page, context, errors } = await open();
+  try {
+    await on(page);
+    // The page's own tooltips are quiet while editing: the platform tooltip is hidden and a native title set aside.
+    assert.equal(await page.$eval('#fmTooltip', (el) => getComputedStyle(el).display), 'none');
+    const archive = await center(page, '#slot-actions [data-fm-slot-item="archive"]');
+    await page.mouse.move(archive.x, archive.y); await frames(page);
+    assert.equal(await page.$eval('#slot-actions [data-fm-slot-item="archive"]', (el) => el.getAttribute('title')), null, 'no native tooltip while editing');
+
+    // A compact toolbar: icon buttons named by their tooltips; Tooltip edits the item's tooltip.
+    await select(page, SLOT, 'archive'); await frames(page);
+    const toolbar = await (await page.$('.fm-em-popup')).boundingBox();
+    assert.ok(toolbar.height <= 40 && toolbar.width <= 340, `one compact row (${Math.round(toolbar.width)}x${Math.round(toolbar.height)})`);
+    assert.equal(await page.$eval('.fm-em-popup [data-em-open="label"]', (el) => el.getAttribute('aria-label')), 'Label');
+    const chip = await (await page.$('.fm-em-chip')).boundingBox();
+    assert.ok(toolbar.y + toolbar.height <= chip.y + 1, 'the toolbar sits above the slot label, not over it');
+    await page.click('.fm-em-popup [data-em-open="tooltip"]');
+    assert.equal(await page.inputValue('.fm-em-popup [data-em-tooltip]'), 'Archive this project');
+    await page.fill('.fm-em-popup [data-em-tooltip]', 'Put this project away');
+    await page.waitForFunction(() => window.FirstMateEditMode.state().draft.ops.some((op) => op.path.join('.') === 'changes.archive.tooltip' && op.value === 'Put this project away'));
+    await page.fill('.fm-em-popup [data-em-tooltip]', '');
+    await page.waitForFunction(() => window.FirstMateEditMode.state().draft.ops.some((op) => op.path.join('.') === 'changes.archive.tooltip' && op.op === 'unset'), null, { timeout: 3000 });
+    assert.equal(await page.$$eval('.fm-em-dot', (els) => els.length), 0, 'no unexplained dots');
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    if (!(await page.evaluate(() => !!window.FirstMateEditMode))) await on(page);
+
+    // An empty slot: one small labelled drop zone at the end it fills from, not an outlined box.
+    await page.evaluate(() => document.getElementById('slot-empty').scrollIntoView({ block: 'center' })); await frames(page);
+    await page.waitForSelector('.fm-em-empty[data-em-add="slot:project.footer.extra"]');
+    const zone = await (await page.$('.fm-em-empty')).boundingBox();
+    const row = await (await page.$('#slot-empty')).boundingBox();
+    assert.ok(zone.height <= 26 && zone.width < row.width / 2, 'compact');
+    assert.ok(Math.abs(zone.x + zone.width - (row.x + row.width)) <= 2, 'at the end the slot fills from (its right)');
+    assert.match(await page.textContent('.fm-em-empty'), /Footer extras/);
+
+    // A modal over the slots: nothing of theirs shows through it; the topmost surface's slots still do.
+    await page.evaluate(() => window.scrollTo(0, 0)); await frames(page);
+    await page.mouse.move(archive.x, archive.y); await frames(page);
+    assert.ok(await page.$$eval('.fm-em-slot', (els) => els.length) >= 2);
+    await page.evaluate(() => { const veil = document.createElement('div'); veil.id = 'veil'; veil.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50'; const top = document.createElement('div'); top.className = 'row'; top.id = 'veil-slot'; top.style.cssText = 'position:fixed;left:40px;top:300px;z-index:51;background:#fff;padding:8px'; veil.append(top); document.body.append(veil); window.mountTestSlot(top, 'project.header.menu'); });
+    await page.mouse.move(5, 5); await page.waitForTimeout(250); await frames(page);
+    const shown = await page.$$eval('.fm-em-slot, .fm-em-add, .fm-em-chip, .fm-em-item', (els) => els.map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left)]; }));
+    const covered = await (await page.$('#slot-actions')).boundingBox();
+    assert.ok(shown.every(([top]) => top > covered.y + covered.height + 20), `no chrome over the covered header (${JSON.stringify(shown)})`);
+    assert.equal(await page.$$eval('.fm-em-slot', (els) => els.length), 1, 'only the slot on the modal is outlined');
+    await page.evaluate(() => document.getElementById('veil').remove());
+    await page.mouse.move(8, 8); await page.waitForTimeout(300); await page.mouse.move(12, 12); await frames(page); await frames(page);
+    assert.ok(await page.$$eval('.fm-em-slot', (els) => els.length) >= 2, 'back when the modal closes');
+
+    await page.evaluate(() => window.FirstMateEditMode.discard()); await frames(page);
+    await page.evaluate(() => window.FirstMateEditMode.stop()); await frames(page);
+    assert.equal(await page.$eval('#slot-actions [data-fm-slot-item="archive"]', (el) => el.getAttribute('title')), 'Archive this project', 'titles come back');
+    assert.notEqual(await page.$eval('#fmTooltip', (el) => getComputedStyle(el).display), 'none', 'page tooltips come back');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
 test('phone: taps select into a bottom sheet, every slot shows its +, the bar hides under the sheet', async () => {
   const { page, context, errors } = await open(375, 812);
   try {
