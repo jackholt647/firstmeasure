@@ -3187,6 +3187,8 @@
       state.view = 'proposal_builder';
       state.doc = null;
       state.docWorkflow = null;
+      // The workflow takes the window: the project details tray slides away until it ends.
+      syncDetailsTrayHold();
       ensureProposalBuilderStyles();
       root.innerHTML = `<div class="fmdx-pb-host" data-fmdx-proposal-builder></div>`;
       if (embedded) embed.onDocScreen?.();
@@ -3919,7 +3921,7 @@
     function syncDetailsTrayHold(){
       const docId = cleanText(state.doc?.id);
       const runs = !state.destroyed && state.active && !(embedded && embed.focus === false)
-        && (state.openingDoc || (['editor', 'proposal_builder'].includes(state.view) && !!docId && state.newDocIds.has(docId)));
+        && (state.openingDoc || state.view === 'proposal_builder' || (state.view === 'editor' && !!docId && state.newDocIds.has(docId)));
       if (runs && !state.trayRelease) {
         const release = context.host?.holdDetailsTray?.('documents.new');
         state.trayRelease = typeof release === 'function' ? release : null;

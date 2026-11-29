@@ -126,6 +126,12 @@
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
       .fmaf-action{color:#667085}
+      .fmaf-choices{display:grid;gap:8px;max-width:520px;margin:8px auto 0}
+      .fmaf-choices-q{margin:0 0 6px;font-size:15px;font-weight:650;color:#101828}
+      .fmaf-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:10px 16px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;font:inherit;font-size:14px;font-weight:600;color:#101828;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+      .fmaf-choice:hover{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.04)}
+      .fmaf-choice i{color:#98a2b3;font-size:12px}
+      .fmaf-choices-note{margin:6px 0 0;color:#98a2b3;font-size:12.5px;text-align:center}
       .fmaf-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px;flex:none}
       .fmaf-titles{min-width:0;flex:1}
       .fmaf-titles h2{margin:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -219,7 +225,9 @@
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
     const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), chained:0, handing:false };
-    const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || null;
+    // Built-in widgets the flow does not declare: `__choices`, a question's options on the right (GP-317).
+    const extraRefs = new Map();
+    const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || extraRefs.get(id) || null;
     const labelOf = (ref) => text(ref?.label) || text(ref?.id);
 
     const drawChips = () => {
@@ -245,6 +253,13 @@
     });
     const mountWidget = (ref, render, pane) => {
       const entry = { handle:null, ref, render };
+      if (ref.source === '__choices') {
+        // A question's options as tiles; a tap says the answer (as typing it would) and the options go away.
+        const options = (Array.isArray(ref.options) ? ref.options : []).map(text).filter(Boolean);
+        pane.innerHTML = `<div class="fmaf-choices">${ref.prompt ? `<p class="fmaf-choices-q">${esc(ref.prompt)}</p>` : ''}${options.map((option, index) => `<button type="button" class="fmaf-choice" data-fmaf-choice="${index}"><span>${esc(option)}</span><i class="fas fa-arrow-right" aria-hidden="true"></i></button>`).join('')}<p class="fmaf-choices-note">${esc(t('agentic_choices_note', 'Or type your own answer in the chat.'))}</p></div>`;
+        pane.addEventListener('click', (event) => { const button = event.target.closest('[data-fmaf-choice]'); if (!button) return; say(options[Number(button.dataset.fmafChoice)]); dismiss(ref.id); });
+        return entry;
+      }
       if (ref.source === 'platform') {
         const target = subject.project_id ? { scope:'project', organizationId:orgId, projectId:subject.project_id } : { scope:'organization', organizationId:orgId };
         const surface = text(ref.config?.surface) || (subject.project_id ? 'project' : 'dashboard');
@@ -295,11 +310,26 @@
         state.panes.set(id, entry);
       }
       for (const [key, other] of state.panes) other.pane.hidden = key !== id;
+      fitWidth(ref);
       if (before !== id && before && !reduced()) { entry.pane.classList.remove('is-entering'); void entry.pane.offsetWidth; entry.pane.classList.add('is-entering'); }
       drawChips();
       // On a phone a widget the person or the agent opens shows at once (not the one the workspace opens on).
       if (reveal) workspace?.showChat(false);
       return true;
+    }
+    /**
+     * The conversation's share of the width for the widget shown (Jack, GP-317): half on a small screen, a third on a
+     * wide one, and less for a widget that needs room (a document, a list); `size` on the widget's ref says which
+     * (`narrow`: questions and options; `wide`: documents and lists; default by source). Dragging the divider wins.
+     */
+    function fitWidth(ref){
+      if (!workspace || style.chat_width) return;
+      let dragged = null; try { dragged = localStorage.getItem(`fma:ws:agentic-flow:${flowId}`); } catch (_) {}
+      if (dragged) return;
+      const width = workspace.element.getBoundingClientRect().width || root.innerWidth || 1200;
+      const size = text(ref?.size) || (['setup_step', 'step', '__choices'].includes(text(ref?.source)) ? 'narrow' : 'wide');
+      const share = size === 'narrow' ? (width < 1500 ? 50 : 40) : (width < 1100 ? 40 : width < 1500 ? 36 : 32);
+      workspace.element.style.setProperty('--fma-ws-chat', `${share}%`);
     }
     /** Takes a widget away once its work is done; the one opened before it shows, else the waiting note. */
     function dismiss(id){
@@ -329,6 +359,15 @@
     // A reply's renders: `open` shows the widget, and one already open is drawn again with what changed.
     const applyRenders = (renders, { restoring = false } = {}) => {
       for (const render of Array.isArray(renders) ? renders : []) {
+        // A finished form is taken away (`close`); a question's options shown on the right (`reply_options` as a widget).
+        if (!restoring && render?.type === 'agentic_widget' && render.close) { dismiss(text(render.widget)); continue; }
+        if (render?.type === 'reply_options' && render.display === 'widget' && Array.isArray(render.suggested_replies) && render.suggested_replies.length) {
+          if (restoring) continue;
+          dismiss('__choices');
+          extraRefs.set('__choices', { id:'__choices', label:text(render.title) || t('agentic_choices', 'Your answer'), icon:'fa-list-ul', source:'__choices', size:'narrow', options:render.suggested_replies, prompt:text(render.prompt) });
+          show('__choices', render, { reveal:true });
+          continue;
+        }
         if (render?.type !== 'agentic_widget' || !render.open || !refOf(text(render.widget))) continue;
         const id = text(render.widget);
         if (restoring) { if (!state.opened.includes(id)) state.opened.push(id); continue; }

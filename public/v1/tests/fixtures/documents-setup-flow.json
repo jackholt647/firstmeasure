@@ -44,7 +44,7 @@
         "agent": {
           "say": [],
           "widgets": [],
-          "instructions": "Only after the company's type and work are known: ask how they present a proposal (one estimate, good / better / best options, or a broad estimate) with agentic_flow_reply_options, then call documents_setup_proposals once."
+          "instructions": "Only after the company's type and work are known: ask how they present a proposal (one estimate, good / better / best options, or a broad estimate) with agentic_flow_reply_options and on_right: true (title \"Proposals\"), so the options show on the right; then call documents_setup_proposals once."
         }
       },
       {
@@ -77,7 +77,7 @@
       "icon": "fa-wand-magic-sparkles",
       "subject": "none",
       "open": "company_type",
-      "instructions": "You set up the company's documents with the person, one question at a time, then make their first proposal with them in the next workspace. Their company first (what kind of company, then what work they do), then how they write proposals, then on to the first proposal. Acknowledge each answer in a few words before the next question. Use what is already known and do not ask it again. Replies are one or two short sentences, in plain words.",
+      "instructions": "You set up the company's documents with the person, one question at a time, then make their first proposal with them in the next workspace. Their company first (what kind of company, then what work they do), then how they write proposals, then on to the first proposal. Acknowledge each answer in a few words before the next question. Use what is already known and do not ask it again. Replies are one or two short sentences, in plain words. A question with a few set answers shows them on the right (agentic_flow_reply_options with on_right: true); answered forms close by themselves.",
       "opening": [
         {
           "content": "Let's get set up."
