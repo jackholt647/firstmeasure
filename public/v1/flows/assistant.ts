@@ -90,7 +90,7 @@ export const flowsTools: AgentTool[] = [
     if (!parsed.success) return { ok: false, errors: parsed.error.issues.slice(0, 14).map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`) };
     const id = cleanText(args.flow_id);
     const current = await readFlow(ctx.orgId, id, { latest: true }).catch(() => null);
-    const saved = await saveFlow(ctx, { id, definition: parsed.data, ...(current && current.version ? { expected_version: current.version } : {}) });
+    const saved = await saveFlow(ctx, { id, definition: parsed.data, newFlowStyle: true, ...(current && current.version ? { expected_version: current.version } : {}) });
     run.changeLog.push(cleanText(args.change_note) || `Updated the flow "${saved.name}".`);
     return { ok: true, flow_id: saved.id, version: saved.version };
   }),

@@ -20,13 +20,21 @@ import type { Audience } from "./blocks/registry.js";
 export const FLOW_STYLE_KIND = "flow_style";
 export type StyleParamType = "choice" | "boolean" | "number" | "color";
 /** A parameter as edit mode draws it (docs/architecture/edit-mode.md, "What a flow describes"). `label` is [language key, English]. */
-export type StyleParam = { key: string; label: [string, string]; type: StyleParamType; options?: Array<{ value: string; label: [string, string] }>; min?: number; max?: number; default: unknown };
+/** `group`: where edit mode lists it ("steps": how the steps show and move; "window": the frame around them). */
+export type StyleParamGroup = "steps" | "window";
+export type StyleParam = { key: string; label: [string, string]; type: StyleParamType; options?: Array<{ value: string; label: [string, string] }>; min?: number; max?: number; default: unknown; group?: StyleParamGroup };
 export type StyleOffers = { width: [number, number]; fill: boolean; agent: boolean; preview: boolean; audiences: Audience[]; surfaces: FlowSurface[] };
-export type StyleFrame = { id: string; label: [string, string]; params: StyleParam[]; offers: StyleOffers };
+/**
+ * A style with presets (the rail) declares each preset's full value set here: what every parameter is when it says
+ * "preset". Edit mode shows these values and writes all of them when a preset is chosen; an explicit value equal to
+ * the preset's draws exactly as the preset (the frame resolves "preset" to these same values).
+ */
+export type StylePresets = Record<string, Record<string, string>>;
+export type StyleFrame = { id: string; label: [string, string]; params: StyleParam[]; offers: StyleOffers; presets?: StylePresets };
 
 const opt = (value: string, key: string, english: string) => ({ value, label: [key, english] as [string, string] });
 /** A rail parameter that follows the preset unless set (`preset`), so a preset is one value and each part can differ from it. */
-const railChoice = (key: string, english: string, options: Array<[string, string]>): StyleParam => ({ key, label: [`flows_param_${key}`, english], type: "choice", default: "preset",
+const railChoice = (key: string, english: string, group: StyleParamGroup, options: Array<[string, string]>): StyleParam => ({ key, label: [`flows_param_${key}`, english], type: "choice", default: "preset", group,
   options: [opt("preset", "flows_param_from_preset", "As the preset"), ...options.map(([value, label]) => opt(value, `flows_param_${key}_${value}`, label))] });
 const header: StyleParam = { key: "header", label: ["flows_param_header", "Header"], type: "choice", default: "title",
   options: [{ value: "title", label: ["flows_param_header_title", "Icon and title"] }, { value: "none", label: ["flows_param_header_none", "None"] }] };
@@ -42,25 +50,37 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     { key: "say_label", label: ["flows_param_say_label", "Mark lines to say"], type: "boolean", default: true }],
     offers: { width: [280, 520], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["call"] } },
   /**
-   * A large window with the steps in a rail on the left (a strip on a narrow window). Presets: `closeout` (B2: lettered
-   * markers with status icons, a window with the flow's icon, title and subtitle over a divider, "Step x of y", a tinted
-   * footer with a status note and compact buttons, 1080 wide, any step any time) and `wizard` (the guided setups' look,
-   * A1: numbered markers, a sheet with a badge in its header, a bottom sheet on a phone, the setups' footer with no note,
-   * 1180 wide, Back and Next). Every other parameter follows the preset unless set, and each one changes what is drawn.
+   * A large window of steps. Presets are named by how they look, not where they are used; their ids stay as first
+   * stored (decision 20 in flows-slots-decisions.md):
+   *   `closeout` "Checklist": lettered steps in a rail with a status icon each, a window with the flow's icon, title and
+   *              subtitle over a divider, "Step x of y", a tinted footer with a status note and compact buttons, 1080
+   *              wide, any step any time (closeout, inventory B2).
+   *   `wizard`   "Sheet": numbered steps in a rail with a status line, a sheet with a badge and the step's title large,
+   *              a bottom sheet on a phone, roomy buttons and no note, 1180 wide, Back and Next (the guided setups' look,
+   *              A1). New workflows play it (NEW_FLOW_STYLE).
+   *   `stepper`  "Stepper": numbered steps along the top, a window with a title bar, "Step x of y", roomy buttons and no
+   *              note, 1080 wide, Back and Next: a staff task done in order.
+   * Every parameter follows the preset unless set, and each one changes what is drawn.
    */
   rail: { id: "rail", label: ["flows_style_rail", "Steps in a rail"], params: [
-    { key: "preset", label: ["flows_param_preset", "Preset"], type: "choice", default: "closeout", options: [opt("closeout", "flows_param_preset_closeout", "Closeout"), opt("wizard", "flows_param_preset_wizard", "Setup wizard")] },
-    railChoice("markers", "Step markers", [["letters", "Letters"], ["numbers", "Numbers"], ["none", "None"]]),
-    railChoice("step_list", "Step list", [["shown", "Shown"], ["hidden", "Hidden"]]),
-    railChoice("status", "Step status", [["icon", "Icon"], ["line", "A line under the name"], ["none", "None"]]),
-    railChoice("frame", "Window", [["window", "A window with a title bar"], ["sheet", "A sheet, as setups"]]),
-    railChoice("head", "Header", [["title", "Icon, title and subtitle"], ["badge", "A badge, as setups"]]),
-    railChoice("eyebrow", "Step x of y", [["on", "Shown"], ["off", "Hidden"]]),
-    railChoice("footer", "Footer", [["tint", "Tinted, compact buttons"], ["sheet", "As setups"]]),
-    railChoice("foot_note", "Footer note", [["shown", "Shown"], ["hidden", "Hidden"]]),
-    railChoice("size", "Size", [["wide_1080", "1080 wide"], ["wide_1180", "1180 wide"]]),
-    railChoice("navigation", "Moving between steps", [["free", "Any step, any time"], ["history", "Back and Next"]])],
-    offers: { width: [320, 830], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
+    { key: "preset", label: ["flows_param_preset", "Preset"], type: "choice", default: "closeout", options: [opt("closeout", "flows_param_preset_checklist", "Checklist"), opt("wizard", "flows_param_preset_sheet", "Sheet"), opt("stepper", "flows_param_preset_stepper", "Stepper")] },
+    railChoice("step_list", "Steps", "steps", [["left", "On the left"], ["top", "Along the top"], ["bottom", "Along the bottom"], ["hidden", "Hidden"]]),
+    railChoice("markers", "Step markers", "steps", [["letters", "Letters"], ["numbers", "Numbers"], ["none", "None"]]),
+    railChoice("status", "Step status", "steps", [["icon", "Icon"], ["line", "A line under the name"], ["none", "None"]]),
+    railChoice("eyebrow", "Step x of y", "steps", [["on", "Shown"], ["off", "Hidden"]]),
+    railChoice("navigation", "Moving between steps", "steps", [["free", "Any step, any time"], ["history", "Back and Next"]]),
+    railChoice("frame", "Window", "window", [["window", "A window with a title bar"], ["sheet", "A sheet"]]),
+    railChoice("head", "Header", "window", [["title", "Icon, title and subtitle"], ["badge", "A badge"]]),
+    railChoice("footer", "Footer", "window", [["tint", "Tinted, compact buttons"], ["sheet", "White, roomy buttons"]]),
+    railChoice("foot_note", "Footer note", "window", [["shown", "Shown"], ["hidden", "Hidden"]]),
+    railChoice("size", "Size", "window", [["wide_1080", "1080 wide"], ["wide_1180", "1180 wide"]])],
+    offers: { width: [320, 830], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] },
+    // The same values as PRESETS in libraries/flows/styles/rail.js (tests/flows.test.ts checks they match).
+    presets: {
+      closeout: { markers: "letters", step_list: "left", status: "icon", frame: "window", head: "title", eyebrow: "on", footer: "tint", foot_note: "shown", size: "wide_1080", navigation: "free" },
+      wizard: { markers: "numbers", step_list: "left", status: "line", frame: "sheet", head: "badge", eyebrow: "off", footer: "sheet", foot_note: "hidden", size: "wide_1180", navigation: "history" },
+      stepper: { markers: "numbers", step_list: "top", status: "icon", frame: "window", head: "title", eyebrow: "on", footer: "sheet", foot_note: "hidden", size: "wide_1080", navigation: "history" }
+    } },
   /** Guided setups (phase 2, style inventory A1): the sheet as tall as its step, a bottom sheet on a phone, vertical steps, the X that asks first. */
   setup_sheet: { id: "setup_sheet", label: ["flows_style_setup_sheet", "Setup sheet"], params: [],
     offers: { width: [320, 960], fill: true, agent: false, preview: false, audiences: ["staff"], surfaces: ["setup"] } },
@@ -74,6 +94,11 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
   document_stepper: { id: "document_stepper", label: ["flows_style_document_stepper", "Document steps"], params: [],
     offers: { width: [320, 1600], fill: true, agent: false, preview: true, audiences: ["staff", "customer"], surfaces: ["document"] } }
 };
+/**
+ * What a new workflow is saved with (decision 20, flows-slots-decisions.md): the rail's Sheet preset. It plays where the
+ * rail is offered (a flow opened in its own window); every other surface plays its own default as before.
+ */
+export const NEW_FLOW_STYLE = { id: "rail", params: { preset: "wizard" } } as const;
 /** What each surface plays when nothing else says (v1: the surface chose the wrapper). */
 export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel", setup: "setup_sheet", document: "document_stepper" };
 
@@ -126,6 +151,29 @@ export function resolvePresentation(surface: FlowSurface, layers: Array<Presenta
   else if (!style || !byId.get(style)!.offers.surfaces.includes(surface)) { style = SURFACE_DEFAULT_STYLE[surface]; from = "default"; }
   const chosen = byId.get(style) || byId.get(SURFACE_DEFAULT_STYLE[surface])!;
   return { style: chosen.id, from, params: Object.fromEntries(chosen.params.map((param) => [param.key, paramAccepts(param, params[param.key]) ? params[param.key] : param.default])) };
+}
+
+/**
+ * Every parameter as a concrete value: "preset" (or a value missing) becomes what the chosen preset says, so edit mode
+ * can show and write it. A style without presets returns its parameters as they are.
+ */
+export function concreteParams(style: Pick<StyleFrame, "params" | "presets">, params: JsonObject): JsonObject {
+  if (!style.presets) return { ...params };
+  const chosen = String(params.preset ?? style.params.find((param) => param.key === "preset")?.default ?? "");
+  const preset = style.presets[chosen] || Object.values(style.presets)[0] || {};
+  return Object.fromEntries(style.params.map((param) => {
+    const value = params[param.key];
+    return [param.key, param.key !== "preset" && (value === undefined || value === "preset") && preset[param.key] !== undefined ? preset[param.key] : value ?? param.default];
+  }));
+}
+
+/** Each preset's values split by group (`{ preset: { steps: {...}, window: {...} } }`): "Reset to preset" for one group. */
+export function presetGroups(style: Pick<StyleFrame, "params" | "presets">): Record<string, Partial<Record<StyleParamGroup, Record<string, string>>>> {
+  return Object.fromEntries(Object.entries(style.presets || {}).map(([name, values]) => {
+    const groups: Partial<Record<StyleParamGroup, Record<string, string>>> = {};
+    for (const param of style.params) { const value = values[param.key]; if (param.group && value !== undefined) (groups[param.group] ||= {})[param.key] = value; }
+    return [name, groups];
+  }));
 }
 
 /** Publish checks for a presentation override (edit mode): known styles, accepted values. Each issue names its path. */

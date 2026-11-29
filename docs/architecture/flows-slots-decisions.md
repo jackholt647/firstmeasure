@@ -62,3 +62,20 @@ Jack's answers (2026-11-27) to the open questions in [flows](flows.md),
     existing write path through `saveDocumentInstance`, so document revisions are unchanged. Signature and
     payment stay declared effects with `rollback: never`. A customer-portal token route never creates a run
     before the moment it writes today; today those routes write no workflow state, so they create none.
+
+## Presentation presets
+
+20. **Presets are named by how they look, and new workflows play the Sheet.** The rail's presets are
+    "Checklist" (stored id `closeout`: lettered steps in a rail with a status icon each, a titled window,
+    a tinted footer with a status note), "Sheet" (stored id `wizard`: the guided setups' look, a sheet
+    with a badge, numbered steps, roomy buttons, a bottom sheet on a phone) and "Stepper" (`stepper`:
+    numbered steps along the top of a titled window, Back and Next). Ids stay as first stored; only
+    labels say the look. A new workflow starts in `NEW_FLOW_STYLE`, the rail's Sheet preset: the flow
+    editor's New flow (`FirstMateFlowEditor.blankFlow`, used by the CRM and edit mode) starts with it,
+    and the assistant's `flows_save` and `flows_save_draft` add it to a new workflow that names no style
+    (`saveFlow`'s `newFlowStyle`). Setup code's own flows and saved flows keep what they have. Call
+    scripts keep the call style. `FirstMateFlows.open` opens a flow in the window of the style it
+    resolves to. Forms (phase 3) build to the same default. Each preset declares every parameter's value
+    (`presets` in `flows/styles.ts`), split by group (`steps`, `window`), so edit mode shows concrete
+    values, writes a whole preset when one is chosen and resets one group to its preset; an explicit
+    value equal to the preset's draws the same as an unset one.

@@ -241,7 +241,7 @@ export const authoringTools: AgentTool[] = [
     const id = cleanText(args.flow_id).toLowerCase() || `flow_${slug(parsed.data.name)}_${random()}`;
     if (!/^[a-z0-9_.-]{1,80}$/.test(id)) return toolError("flow_id uses lowercase letters, numbers, dots, dashes and underscores.");
     const current = await readFlow(ctx.orgId, id, { latest: true }).catch(() => null);
-    const saved = await saveFlow(ctx, { id, definition: parsed.data, publish: false, ...(current && current.version ? { expected_version: current.version } : {}) });
+    const saved = await saveFlow(ctx, { id, definition: parsed.data, publish: false, newFlowStyle: true, ...(current && current.version ? { expected_version: current.version } : {}) });
     await (await testMode()).changeTestDraft(ctx, [{ target: `flowdef:${id}`, op: "set", path: ["version"], value: saved.version }]);
     run.scratch.testDraftChanged = true;
     run.changeLog.push(cleanText(args.change_note) || `In test mode: saved the workflow "${saved.name}".`);
