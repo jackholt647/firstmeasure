@@ -72,6 +72,18 @@
   // ---- Platform widgets on demand: the runtime, the entry (from a fresh catalog when the page cached an older one) and
   // a renderer that lives in its own file (blocks/widget.js does the same).
   const RENDERERS = { 'work.completion':'completion-widgets.js', 'project.photos.review':'completion-widgets.js' };
+  // The step and setup step widget sources (agentic-widgets.js, GP-321) and the flow player they draw blocks with.
+  let sourcesLoading = null;
+  const script = (file, ready) => new Promise((resolve, reject) => {
+    if (ready()) return resolve();
+    const element = document.createElement('script');
+    try { element.src = new URL(file, SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href; } catch (_) { element.src = `/libraries/flows/${file}`; }
+    element.onload = () => resolve(); element.onerror = () => reject(new Error(`Could not load ${file}`));
+    document.head.appendChild(element);
+  });
+  const loadSources = () => sourcesLoading ||= script('flow-player.js', () => !!root.FirstMateFlows)
+    .then(() => script('agentic-widgets.js', () => !!root.FirstMateAgenticWidgets))
+    .catch((error) => { sourcesLoading = null; throw error; });
   const widgetsBase = () => { try { return new URL('../platform-widgets/', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`); } catch (_) { return new URL('/libraries/platform-widgets/', location.href); } };
   const loaded = new Map();
   const loadScript = (url) => {
@@ -237,6 +249,12 @@
         else platformWidgets(ref.widget, ref.version || '1').then(draw).catch((error) => { if (!state.closed) unavailable(pane, error?.message); });
       } else {
         const definition = hostWidgets[ref.id] || (ref.source !== 'host' ? SOURCES.get(text(ref.source)) : null);
+        // A step or setup step widget (GP-321): its sources and the flow player load the first time one is shown.
+        if (!definition && ['step', 'setup_step'].includes(text(ref.source))) {
+          pane.innerHTML = `<div class="fmaf-state">${esc(t('agentic_loading', 'Opening…'))}</div>`;
+          loadSources().then(() => { if (state.closed || !pane.isConnected) return; const again = mountWidget(ref, render, pane); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
+          return entry;
+        }
         if (typeof definition?.mount !== 'function') unavailable(pane);
         else {
           try { entry.handle = definition.mount(pane, mountCtx(ref, render, pane)) || null; }
