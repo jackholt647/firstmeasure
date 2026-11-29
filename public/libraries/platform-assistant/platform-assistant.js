@@ -32,6 +32,30 @@
     }));
   }
 
+  // The agent navigator (docs/architecture/agent-navigation.md) lives in the portal's top window; a project window's
+  // assistant uses that one. Loaded on first use where the page did not include it.
+  const navigatorScriptUrl = new URL('../navigation/platform-navigator.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  let navigatorLoading;
+  function navigatorNow(){
+    if (window.PlatformNavigator) return window.PlatformNavigator;
+    try { if (window.top !== window && window.top.PlatformNavigator) return window.top.PlatformNavigator; } catch (_) {}
+    return null;
+  }
+  async function ensureNavigator(){
+    const ready = navigatorNow();
+    if (ready) return ready;
+    let host = window;
+    try { if (window.top !== window && window.top.Portal) host = window.top; } catch (_) {}
+    await (navigatorLoading ||= new Promise((resolve, reject) => {
+      const script = host.document.createElement('script'); script.src = navigatorScriptUrl;
+      script.onload = resolve;
+      script.onerror = () => { navigatorLoading = null; script.remove(); reject(new Error('Could not load navigation.')); };
+      host.document.head.append(script);
+    }));
+    return navigatorNow();
+  }
+  if (!navigatorNow()) setTimeout(() => { void ensureNavigator().catch(() => {}); }, 0);
+
   let stopActiveVoice = null;
   // A soft pop when a message pops in (surface.intro, GP-304): one short rising tone, quiet.
   let popAudio = null;
@@ -873,7 +897,7 @@
     const host = surface.container || document.querySelector('main.main') || document.querySelector('.main');
     if (!host || (!embedded && !window.FirstMateWindows)) return;
     host.appendChild(drawer);
-    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); if (event.target.closest('[data-appointment-booking]')) openAppointmentBooking(); });
+    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); if (event.target.closest('[data-appointment-booking]')) openAppointmentBooking(); const go=event.target.closest('[data-platform-navigate]'); if (go) { let target=null; try { target=JSON.parse(go.dataset.platformNavigate); } catch (_) {} if (target) void playNavigation([{type:'platform_navigate',target,label:go.dataset.platformNavigateLabel||''}], {silent:true}); } });
     const tooltip = document.createElement('div');
     tooltip.className = 'fma-tooltip';
     tooltip.hidden = true;
@@ -1050,7 +1074,8 @@
 
   function widgetUiContext(){
     const displayed_widgets=window.FirstMateWidgets?.visibleInstances?.()||[];
-    return {...surface.getContext?.(),displayed_widgets:displayed_widgets.slice(0,32)};
+    let navigation=null;try{navigation=navigatorNow()?.context?.()||null;}catch(_){}
+    return {...surface.getContext?.(),displayed_widgets:displayed_widgets.slice(0,32),...(navigation?{navigation}:{})};
   }
   const refreshedWidgets=new Set();
   function refreshPresentedWidgets(){
@@ -1242,6 +1267,8 @@
     if (array(data.renders).some(render => render.type === 'appointment_booking')) html += '<button type="button" class="fma-action" data-appointment-booking>Book an appointment</button>';
     if (array(data.renders).some(render => render.type === 'payment_setup')) html += '<button type="button" class="fma-action" data-payment-setup>Open payment setup</button>';
     for (const render of array(data.renders).filter(r => r.type === 'connection_credentials')) html += `<div data-connection-credential="${esc(render.requestId)}"></div>`;
+    // platform_navigate already played when the reply arrived; the chip goes there again (docs/architecture/agent-navigation.md).
+    for (const render of array(data.renders).filter(r => r.type === 'platform_navigate' && r.target)) html += `<button type="button" class="fma-action" data-platform-navigate="${esc(JSON.stringify(render.target))}" data-platform-navigate-label="${esc(clean(render.label))}"><i class="fas fa-location-arrow" aria-hidden="true"></i> ${esc(clean(render.title) || (globalThis.PlatformLanguage?.text("platform-assistant","navigate_again","Go there") ?? "Go there"))}</button>`;
     html += widgetsHtml(data.renders);
     const panels = panelsOf(message);
     if (panels.length) {
@@ -1467,6 +1494,31 @@
       const action = object(array(object(object(message).data).actions)[Number(chip.getAttribute('data-action-index'))]);
       runNavigationAction(action);
     }
+  }
+
+  /**
+   * Plays a reply's platform_navigate renders with the agent navigator. Its outcome goes back with the next turn
+   * (ui_context.navigation.last); one that could not arrive also says why under the reply.
+   */
+  async function playNavigation(renders, options = {}){
+    const list = array(renders).filter(render => render?.type === 'platform_navigate' && render.target);
+    if (!list.length) return [];
+    let results = [];
+    // On a phone the assistant covers the page: it steps aside (the conversation is kept) so the person sees the way.
+    // Not during a voice call, which closing would end.
+    let stepped = false;
+    try { if (!embedded && state.open && !voiceCall && window.matchMedia('(max-width: 760px)').matches) { close(); stepped = true; } } catch (_) {}
+    try { const navigator = await ensureNavigator(); results = navigator ? await navigator.playRenders(list) : []; }
+    catch (error) { console.warn('[assistant] navigation failed', error); return []; }
+    const failed = results.find(result => !result.arrived);
+    if (failed && !options.silent && !disposed) {
+      const words = navigatorNow()?.describe?.(failed.reason) || 'I could not get there.';
+      state.messages.push({ id:`local_${Date.now()}_nav`, role:'assistant', content:words, data:{ status:'needs_input', local:true } });
+      renderMessages({ animateLast:true });
+      // It stepped aside to show the way; it comes back to say why it could not get there.
+      if (stepped) open();
+    }
+    return results;
   }
 
   function runNavigationAction(action){
@@ -1934,6 +1986,7 @@
         for (const file of typed?.files || []) attachments.push((await window.AssistantAPI.upload(call.orgId,call.threadId,file)).attachment.media_id);
         const result = await window.AssistantAPI.send(call.orgId, call.threadId, {message,intent:'voice',attachments,ui_context:widgetUiContext()}, {signal:AbortSignal.timeout(AGENT_TIMEOUT_MS)});
         for(const action of array(result.actions))if(action.kind==='project_tray')runNavigationAction(action);
+        void playNavigation(result.assistant_message?.data?.renders);
         if (state.threadId === call.threadId) {
           const data = await window.AssistantAPI.thread(call.orgId, call.threadId);
           if (state.threadId !== call.threadId) return;
@@ -2560,6 +2613,7 @@
       updateComposer();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'appointment_booking')) openAppointmentBooking();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'payment_setup')) openPaymentSetup();
+      if (clean(state.messages.at(-1)?.role) === 'assistant') void playNavigation(object(state.messages.at(-1)?.data).renders);
       // A host that acts on the reply (the CRM tab applies the view the assistant shows); nothing else passes it.
       if (surface.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] reply hook failed', error); } }
       if (surface.workflow?.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.workflow.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] workflow reply hook failed', error); } }

@@ -9,6 +9,7 @@ import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/s
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
+import { navigationTools, navigationInstructions } from '../navigation.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
 // The global FirstMate assistant, declared as a framework agent. The tool
@@ -171,6 +172,7 @@ const TOOLS: AgentTool[] = [
   ...scopeVariantsTools,
   // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
   ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
+  ...navigationTools,
   {
     name:'open_scheduling_widget',
     description:'Open the shared appointment booking calendar so the user can choose a project, available day and time, and confirm a new appointment.',
@@ -749,6 +751,7 @@ registerAgent({
     return `You are ${current.assistant_name || "the FirstMate Assistant"}, the company-wide AI assistant for "${orgName || "this company"}" on the FirstMate platform. You are talking to ${run.userName || "a team member"} — a business owner, manager, or crew member, not a developer.
 
 ${buildAssistantManifest()}
+${navigationInstructions}
 ${connectionInstructions}
 ${run.scratch.connectionContext || ''}
 ${formsInstructions}
@@ -786,7 +789,7 @@ ${abilities}
 - Look things up with tools — NEVER invent projects, numbers, names, or dates. If a question needs ids or names, call get_workspace_context or search_platform first, and translate ids to names in your reply.
 - Answer stats questions by RUNNING QUERIES (run_stats_queries); money comes back in integer cents — divide by 100 and speak in dollars.
 - Before any action that is hard to undo (sending a customer message, firing an automation event, canceling work), restate exactly what you are about to do and get an explicit "yes" in the conversation FIRST. Creating a to-do or posting a note does not need confirmation when the customer asked for it.
-- When you reference a project, dashboard, or app surface the customer will want to open, attach a button with suggest_navigation.
+- When you reference a project, dashboard, or app surface the customer will want to open, attach a button with suggest_navigation. When they asked to be taken there, use platform_navigate instead.
 - If a tool says a permission, capability, or setting blocks an action, say so plainly. Do not try to work around it.
 - All published data and actions are available through platform_search, platform_describe, platform_read, platform_list, platform_invoke and platform_resolve_binding. Search the registry when a local tool does not cover the request; do not infer that an app is unavailable from the local tool list.
 - Search your conversation history when the user refers to older context absent from the current window.
