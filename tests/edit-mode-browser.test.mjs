@@ -510,3 +510,18 @@ test('labels are read in their own catalogs: a flows_ key in the flows namespace
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+test('the organization colour holds when edit mode is turned on again without a reload', async () => {
+  const { page, context, errors } = await open();
+  try {
+    await page.evaluate(() => document.documentElement.style.setProperty('--primary', '#d93025'));
+    const accent = () => page.evaluate(() => getComputedStyle(document.querySelector('.fm-em')).getPropertyValue('--em-accent').trim());
+    for (let i = 1; i <= 3; i += 1) {
+      await on(page);
+      assert.equal(await accent(), 'rgb(217, 48, 37)', `the primary colour, time ${i}`);
+      await page.evaluate(() => window.FirstMateEditMode.stop());
+      await page.waitForFunction(() => !window.FirstMateEditMode);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
