@@ -37,7 +37,16 @@ const SHIPPED: Record<string, Record<string, string>> = {
   "project.comms.header": { icon: "control", channels: "control", spacer: "control", send: "control", search: "control", settings: "button" },
   "project.customer_portal.header.end": { sync: "control", preview: "control" },
   "project.checklists.header.end": { settings: "button", department: "control", new_checklist: "button", new_audio: "button" },
-  "contacts.header.end": { count: "control", views: "control", type_filter: "control", import: "button", manage_view: "control", new_contact: "button" }
+  "contacts.header.end": { count: "control", views: "control", type_filter: "control", import: "button", manage_view: "control", new_contact: "button" },
+  // Wave 1c: the shared media gallery. Host actions come from the source photos.gallery.toolbar_actions.
+  "photos.gallery.toolbar": { search: "control", density: "control", tags: "control", upload: "button",
+    shown: "button", new_document: "button", new_folder: "button" },
+  "photos.gallery.dock": { selection: "control", actions_separator: "control", more: "control", primary_separator: "control", download: "control",
+    restore: "button", delete_separator: "control", delete: "button", delete_forever: "button",
+    // From the source photos.gallery.selection_actions.
+    move: "button", trash: "button", pin_top: "button", share_customer_portal: "button", unshare_customer_portal: "button" },
+  // Host actions come from the source documents.viewer.host_actions (Invoices' own ids are its to list when it ships them).
+  "documents.viewer.rail": { host_heading: "control", document_heading: "control", edit: "button", send: "button", pdf: "button", project: "button", void: "button" }
 };
 
 test("every declared slot has a defaults entry the running code accepts", () => {

@@ -129,6 +129,63 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     overlay: "organization",
     overflow: "none",
     legacy: { container_class: "ct-tools" }
+  },
+  // ---- Wave 1c (2026-11-29): the shared media gallery (photos/feed.js mountProjectGallery) -----------------------
+  {
+    // The shared media gallery's toolbar tools (P30 Docs, P34 Photos, C13 contact media, C15 contact docs; also Trash,
+    // a person's uploaded media, receipts, company Documents and a channel's Files): the search, the density switch,
+    // Tags (or Filter) with its menu (the gallery's, adopted), the host's toolbarActions (a source) and Upload. Its app
+    // is the project's Photos, the first of the apps that draw it. The gallery's own phone and narrow rules stay
+    // (`overflow: "none"`).
+    id: "photos.gallery.toolbar",
+    style: "app_header",
+    side: "end",
+    app: "project.photos",
+    label: { key: "photos.slot_gallery_toolbar", fallback: "Media gallery tools" },
+    context: ["app"],
+    sources: ["photos.gallery.toolbar_actions"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "pf-tools" }
+  },
+  {
+    // The shared gallery's selection dock (P31, C14), floating over the gallery while media is ticked: the count with
+    // Clear and Select all; the host's selectionActions (a source: Docs' Move and Move to trash, Photos' Pin to top and
+    // the portal's Share / Remove) with More, in their own group element as today; Download with its menu (or Restore
+    // in Trash); Delete (or Delete forever). An action the host puts in More (`menu: 'more'`) is `overflow_priority: 0`
+    // and listed in that menu. Hidden by the host's options today (deleteEnabled, downloadEnabled, trashMode), which the
+    // template still decides. The dock's own compact rule (under 560 px of gallery) stays (`overflow: "none"`).
+    id: "photos.gallery.dock",
+    style: "selection_dock",
+    app: "project.photos",
+    label: { key: "photos.slot_gallery_dock", fallback: "Selected media actions" },
+    context: ["app"],
+    groups: [{ id: "status", overlay_add: false }, { id: "host" }, { id: "primary" }, { id: "danger" }],
+    sources: ["photos.gallery.selection_actions"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "pf-seldock", group_wrappers: { host: { tag: "div", class: "pf-seldock-group", role: "group" } } }
+  },
+  // ---- Wave 1c: the document viewer's rail (libraries/doc-viewer/firstmate-doc-viewer.js; C19) --------------------
+  {
+    // The rail's buttons: the host's own actions (a source: Invoices' record a payment, send, void...) under the host's
+    // actionsTitle, then the Document group under its heading: Edit (Open when the document is signed or closed), Send,
+    // PDF, Open project and Void. Each group is drawn in its section as before (group wrappers); the slot itself is a
+    // column with the rail's own gap. Which document actions show (the host's documentActions, the document's
+    // status, the engine being ready to enable them) is the viewer's decision, as today.
+    id: "documents.viewer.rail",
+    style: "detail_actions",
+    variant: "column",
+    app: "portal.documents",
+    label: { key: "doc-viewer.slot_rail_document", fallback: "Document actions" },
+    context: ["app"],
+    groups: [{ id: "host" }, { id: "document" }],
+    // The style's kinds plus `control`: the groups' headings (and a host's link) are the viewer's parts, adopted.
+    accepts: ["button", "menu", "popover", "status", "control"],
+    sources: ["documents.viewer.host_actions"],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "fmdv-rail-actions", group_wrappers: { host: { tag: "section", class: "fmdv-group" }, document: { tag: "section", class: "fmdv-group", attributes: { "data-fmdv-document-actions": "" } } } }
   }
 ]);
 

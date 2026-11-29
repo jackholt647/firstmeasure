@@ -1,0 +1,14 @@
+{
+  "slot": "photos.gallery.dock",
+  "items": [
+    {"id": "selection", "kind": "control", "group": "status", "priority": 100, "label": {"key": "photos.slot_dock_selection", "fallback": "Selection"}, "control": "photos.gallery_part"},
+    {"id": "actions_separator", "kind": "control", "group": "status", "priority": 900, "label": {"key": "photos.slot_dock_actions_separator", "fallback": "Separator"}, "control": "photos.gallery_part"},
+    {"id": "more", "kind": "control", "group": "host", "priority": 900, "label": {"key": "photos.slot_dock_more", "fallback": "More"}, "control": "photos.gallery_part"},
+    {"id": "primary_separator", "kind": "control", "group": "primary", "priority": 100, "label": {"key": "photos.slot_dock_primary_separator", "fallback": "Separator"}, "control": "photos.gallery_part"},
+    {"id": "download", "kind": "control", "group": "primary", "priority": 200, "label": {"key": "photos.slot_dock_download", "fallback": "Download"}, "control": "photos.gallery_part"},
+    {"id": "restore", "kind": "button", "group": "primary", "priority": 210, "emphasis": "primary", "label": {"key": "photos.slot_dock_restore", "fallback": "Restore"}, "icon": "fa-rotate-left", "action": {"type": "handler", "id": "photos.gallery_restore"}},
+    {"id": "delete_separator", "kind": "control", "group": "danger", "priority": 100, "label": {"key": "photos.slot_dock_delete_separator", "fallback": "Separator"}, "control": "photos.gallery_part"},
+    {"id": "delete", "kind": "button", "group": "danger", "priority": 200, "emphasis": "danger", "label": {"key": "photos.slot_dock_delete", "fallback": "Delete"}, "icon": "fa-trash", "action": {"type": "handler", "id": "photos.gallery_delete"}},
+    {"id": "delete_forever", "kind": "button", "group": "danger", "priority": 210, "emphasis": "danger", "label": {"key": "photos.slot_dock_delete_forever", "fallback": "Delete forever"}, "icon": "fa-trash", "action": {"type": "handler", "id": "photos.gallery_delete_forever"}}
+  ]
+}
