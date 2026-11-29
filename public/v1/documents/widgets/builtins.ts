@@ -443,10 +443,18 @@ registerDocumentWidgetResolver("doc.photo", async (ctx, config) => {
   };
 }, { title: "Photo", category: "media" });
 
+/** A reference to a stored photo: not a video, not an outside picture without media of its own. */
+export function isPhotoRef(ref: JsonObject) {
+  if (!cleanText(ref.media_id || ref.mediaId || ref.id) || cleanText(ref.kind) === "external_image") return false;
+  return !/video/i.test(`${cleanText(ref.source)} ${cleanText(ref.mime_type || ref.content_type || ref.type)} ${cleanText(ref.media_type || asObject(ref.metadata).media_type)}`);
+}
+
 registerDocumentWidgetResolver("doc.photo_grid", async (ctx, config) => {
   let refs = asArray(config.items).map(asObject);
   if (!refs.length) refs = asArray(paramsPathValue(ctx, config.source, "params.photos")).map(asObject);
   if (!refs.length) refs = asArray(asObject(ctx.project).photos).map(asObject);
+  // Photos only: a project's media list also holds its videos and the satellite map (an outside picture with no media).
+  refs = refs.filter(isPhotoRef);
   const limit = Math.max(1, Math.round(Number(config.limit ?? 8)) || 8);
   const items = await Promise.all(refs.slice(0, limit).map(async (ref) => {
     const variantRef = { ...ref, variant: cleanText(ref.variant) || "thumb_640" };
@@ -461,7 +469,8 @@ registerDocumentWidgetResolver("doc.photo_grid", async (ctx, config) => {
     };
   }));
   const usable = items.filter((item) => item.url);
-  return usable.length ? { items: usable, columns: Math.max(1, Math.round(Number(config.columns ?? 2)) || 2) } : null;
+  // The widget draws `media` (doc-widgets doc.photo_grid); a static render (the PDF) can only show what is inlined.
+  return usable.length ? { items: usable, media: usable.map((item) => ({ ...item, url: item.data_uri || item.url })), columns: Math.max(1, Math.round(Number(config.columns ?? 2)) || 2) } : null;
 }, { title: "Photo grid", category: "media" });
 
 // ---------------------------------------------------------------------------

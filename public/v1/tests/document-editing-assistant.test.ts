@@ -29,7 +29,7 @@ function organization() {
     const signup = await import("../signup-sandbox/service.js");
     await signup.ensureSeedData();
     const { authContext: ctx } = await signup.createTestInstance("swf_instant_full_org");
-    const project = await (await import("./helpers/project-contacts.js")).upsertProjectWithContacts(ctx.orgId, { id: "project_editing", data: { title: "Whitfield residence", branch_id: "default", address: "68 Northfield Rd", contacts: [{ name: "Dana Whitfield", email: "dana@example.test", primary: true }], photos: [{ id: "media_front", caption: "Front of the house" }, { id: "media_back", caption: "Back slope" }] } });
+    const project = await (await import("./helpers/project-contacts.js")).upsertProjectWithContacts(ctx.orgId, { id: "project_editing", data: { title: "Whitfield residence", branch_id: "default", address: "68 Northfield Rd", contacts: [{ name: "Dana Whitfield", email: "dana@example.test", primary: true }], photos: [{ id: "top_down_thumbnail", kind: "external_image", source: "google_static_map" }, { id: "media_front", caption: "Front of the house" }, { id: "media_clip", media_id: "media_clip", kind: "media_reference", source: "project_video_upload" }, { id: "media_back", caption: "Back slope" }] } });
     const publication = await import("../platform/publication/context.js");
     (await import("../platform/publication/bootstrap.js")).initializePublication();
     const pctx = publication.userPublicationContext(ctx, { executionKind: "api" });
@@ -149,4 +149,14 @@ test("document_view shows the pages as pictures for the model", { skip: !chrome 
   assert.ok(view.pages >= 2, "the page break made a second page");
   assert.deepEqual(view.shown, [1]);
   assert.match(view.model_images[0], /^data:image\/jpeg;base64,/);
+});
+
+test("photos are the project's stored photos: not its videos or the satellite map; the photo grid draws them", async () => {
+  const { call } = await organization();
+  const photos = await call("document_photos", {});
+  assert.deepEqual(photos.project_photos.map((photo: Line) => photo.media_id), ["media_front", "media_back"]);
+  const { documentWidgetResolver } = await import("../documents/widgets/registry.js");
+  const media = { fileUrl: (_org: string, id: string, variant: string) => `/media/${id}/${variant}`, readMediaFile: async () => { throw new Error("none"); } };
+  const grid = await documentWidgetResolver("doc.photo_grid")!({ organizationId: "org", document: {}, params: {}, project: { photos: [{ id: "top_down_thumbnail", kind: "external_image" }, { id: "media_front" }, { media_id: "media_clip", source: "project_video_upload" }] }, target: "interactive", services: { media } as any }, {}) as Line;
+  assert.deepEqual(grid.media.map((item: Line) => item.url), ["/media/media_front/thumb_640"], "the browser widget reads media");
 });
