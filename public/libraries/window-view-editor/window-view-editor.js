@@ -76,7 +76,7 @@
       channel?.postMessage({ views:allViews() });
     }).catch((error) => {
       adopt(before);
-      root.PlatformUI?.showToast?.('Your view could not be saved.');
+      root.PlatformUI?.showToast?.((globalThis.PlatformLanguage?.text("window-view-editor","m_b549b0348f526c","Your view could not be saved.") ?? "Your view could not be saved."));
       throw error;
     });
     return saving;
@@ -254,8 +254,8 @@
         : focused.dataset.wveOpen ? `[data-wve-open="${CSS.escape(focused.dataset.wveOpen)}"]`
         : focused.dataset.wveHeaderToggle ? `.fm-wve-switch[data-wve-header-toggle="${CSS.escape(focused.dataset.wveHeaderToggle)}"]`
         : focused.hasAttribute('data-wve-close') ? '[data-wve-close]' : '';
-      overlay.innerHTML = `<section class="fm-wve-panel" role="dialog" aria-modal="false" aria-label="${esc(options.title || 'Edit view')}">
-        <header class="fm-wve-head"><strong>${esc(options.title || 'Edit view')}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+      overlay.innerHTML = `<section class="fm-wve-panel" role="dialog" aria-modal="false" aria-label="${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}">
+        <header class="fm-wve-head"><strong>${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
         <div class="fm-wve-section"><h3>${esc('Apps')}</h3>${sorted.length ? `<nav class="fm-wve-grid" aria-label="${esc('Apps')}">${sorted.map(appTile).join('')}</nav>` : `<p class="fm-wve-hint">${esc('There are no apps for this window.')}</p>`}
           <p class="fm-wve-hint" style="margin-top:10px">${esc('Pinned apps are tabs. Open any app from here.')}</p></div>
         ${items.length ? `<div class="fm-wve-section"><h3>${esc('Top right')}</h3><nav class="fm-wve-grid" aria-label="${esc('Top right')}">${items.map(headerTile).join('')}</nav></div>` : ''}

@@ -36,7 +36,8 @@ app switched on without an offer, as in an instant full org) it shows "New"
 launches it.
 
 Whether a view is a tab at all is App experience (the "Project window tab"
-option, `show_as_tab`). The window opens on the first tab in this order unless
+option, `show_as_tab`), under the person's own pins from the
+[window view editor](window-view-editor.md) (the `+` at the end of the tabs). The window opens on the first tab in this order unless
 Overview is a tab or the person has a default home view.
 
 A configuration sets it as data (`settings.project_tabs`); see
