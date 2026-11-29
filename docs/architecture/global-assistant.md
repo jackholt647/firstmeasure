@@ -555,3 +555,12 @@ The shared platform tools include `platform_how_to_search` and
 `platform_how_to_read`. They serve source-controlled recipes for multi-step
 business tasks; the shared prompt lists only their ids and titles. A how-to is
 not an instruction layer and grants nothing. See [agent how-to index](agent-how-to-index.md).
+
+## Driving the screen
+
+`platform_navigate` takes the person somewhere, visibly: an app from the left column, a project, its tab or tray,
+or a button pointed out with a spotlight. The page plays it with `window.PlatformNavigator` when the reply
+arrives, highlighting each click before it happens and minimizing (never closing) a project window in the way.
+Each turn carries `ui_context.navigation` (where the person is, their apps, the open project's tabs and trays, and
+how the last navigation ended). The shared prompt says when to answer directly, show a widget or drive the UI. See
+[agent navigation](agent-navigation.md).

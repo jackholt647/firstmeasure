@@ -713,6 +713,15 @@ connections per site across all tabs, and each extra stream silently starves
 ordinary requests. Run `tests/realtime-single-stream.test.ts` and
 `tests/view-presence-client.test.mjs` for changes here.
 
+## Agent navigation
+
+Read [agent navigation](docs/architecture/agent-navigation.md) before changing how the assistant moves the person
+around the UI (`platform_navigate`, `public/libraries/navigation/platform-navigator.js`). Every click the navigator
+makes is highlighted first and then is the page's own control (a link, row, tab, tray or minimize button); it never
+owns history (`Portal.navigation` does) and never closes a project window to make room, it minimizes it. It only
+goes to apps the person has (`Portal.tabs.list()`); navigating grants nothing. Respect `prefers-reduced-motion`.
+Run `tests/agent-navigation-browser.test.mjs` and `public/v1/tests/assistant-navigation.test.ts` for changes here.
+
 ## App Studio: an organization's own apps
 
 Read [App Studio](docs/architecture/app-studio.md) before changing `public/v1/app-studio/`,

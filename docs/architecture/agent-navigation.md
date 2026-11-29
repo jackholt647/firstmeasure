@@ -1,0 +1,131 @@
+# Agent navigation: the assistant drives the screen
+
+The global assistant can take the person somewhere, visibly: open an app from the left column, open a project,
+switch its tab or tray, and point at a button. The person watches it happen. Nothing here grants anything: every
+app, project and tab opened still checks its own access, and the page only goes to apps the person has.
+
+## Pieces
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `window.PlatformNavigator` | `public/libraries/navigation/platform-navigator.js` | Plans and plays a path in the browser. |
+| `platform_navigate` tool | `public/v1/assistant/navigation.ts` | Checks a target and adds a `platform_navigate` render to the reply. |
+| Page channel | `public/libraries/platform-assistant/platform-assistant.js` | Plays the render when the reply arrives; sends `ui_context.navigation` with each turn. |
+| Instructions | `navigationInstructions` in `navigation.ts`, in the shared assistant prompt | When to answer, show a widget or drive the UI. |
+| How-to | `public/v1/agents/how-tos/entries/take_person_somewhere.ts` | The recipe agents read with `platform_how_to_read`. |
+
+The navigator lives in the portal's top window and reaches into project windows (same-origin frames). A project
+window's document gets a forwarding `PlatformNavigator` that calls the top one. It owns no history: every move is
+the portal's own control (a left-column link, a project row, a window's minimize button, a tab, a tray button), or
+`Portal.navigation` / `FirstMateProjectWindows` when no control is on screen. `portal-navigation.js` stays the
+only owner of `window.history`.
+
+The portal exposes what the navigator reads: `Portal.tabs.list()` and `Portal.tabs.activeId` (the tabs this person
+has, App experience applied; hidden tabs are left out) and `FirstMateProjectWindows.list()` (each window's project,
+mode, frame, `ready`, `minimize()` and `restore()`).
+
+## The contract
+
+```js
+PlatformNavigator.where()
+// { app, project: { id, tab, tray, minimized } | null, minimized_projects: [ids], modals: [labels] }
+// `project` is the window in front; a minimized one is listed only in minimized_projects.
+
+PlatformNavigator.go({ app?, project_id?, tab?, tray?, focus?: { slot, item_id? } | { selector } }, { label? })
+// resolves { arrived, steps: [{ step, ... }], reason?, focus?, where }; never throws for "can't get there".
+
+PlatformNavigator.press(element, { hint: 'covers' | 'inline', action? })   // highlight, then act
+PlatformNavigator.spotlight({ slot, item_id? } | { selector } | element, { label?, duration? })
+PlatformNavigator.context()   // the bounded snapshot sent as ui_context.navigation
+```
+
+`app` is a tab id (`scheduling`), an app id (`portal.scheduling`) or the name the person sees. A project view's app
+id (`project.materials`) means that project tab. `tab` and `tray` without `project_id` mean the open project. A
+`focus.slot` alone also takes the person to the slot's app (its declaration's `app` in
+`public/v1/platform/slots/registry.ts`): a `project.*` app is a tab of the open project.
+
+`go()` calls are queued and played one at a time. A trusted pointer press outside the assistant while one plays
+stops it (`reason: 'interrupted'`): the person took over.
+
+Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`, `project_did_not_open`,
+`project_did_not_load`, `project_still_loading`, `tab_unavailable`, `tab_did_not_open`, `tray_unavailable`,
+`tray_did_not_open`, `app_did_not_open`, `slot_not_on_screen`, `slot_item_not_on_screen`, `not_on_screen`,
+`interrupted`, `navigation_failed`. `describe(reason)` gives the person's words (`navigation` language keys).
+
+## Planning: keep what is there
+
+- **Another app**: every project window that is not minimized is minimized first, by pressing its own minimize
+  button, and the window's minimize animation plays to the end before the app's link is pressed. A project window
+  is never closed. On a phone the left column is a drawer: the menu button is pressed first.
+- **An app not in the left column** (in the apps menu or settings): opened with `Portal.navigation.navigate({ tab })`.
+- **A project**: an open window is focused; a minimized one is restored from its bar. Otherwise other project
+  windows in front are minimized, and the project's row on the current page is pressed when there is one; when the
+  row does not open it (or there is none) the window is opened with `Portal.modules.request.openProject`. The
+  navigator waits for the window's `ready` and its tabs.
+- **Within the same project**: only the tab or tray button is pressed. A tab the window does not list is
+  `tab_unavailable` (not one this person has there).
+- **Focus**: after arriving, the place is spotlighted. A slot item that overflowed into the slot's More menu points
+  at More, labelled "… is in More".
+- A full-screen assistant docks first, so the person can watch.
+
+## Motion
+
+No cursor. Each press draws a ring over the element (in a fixed layer above every window, tracking the element
+while it moves), squeezes it and sends a ripple from its middle, then fires the real action:
+
+| | normal | reduced motion |
+| --- | --- | --- |
+| ring in | 190 ms, scale 1.16 → 1 | 90 ms fade |
+| action, `covers` | at 330 ms | at 220 ms |
+| action, `inline` | at 150 ms | at once |
+| ring out | 240 ms fade | 120 ms fade |
+
+`covers` (the default) is for an action whose result may cover the element: a project row (the window opens over
+it), a left-column link, a minimize button. `inline` is for a result that leaves the element in view: a project tab
+or tray button switching beside it. The hint is declared per step kind; occlusion is not detected.
+
+A spotlight is a ring with two soft beats of a halo and a dark label with an arrow, below the element (above when
+there is no room). It stays 6.5 s, or until a click anywhere or Escape. With `prefers-reduced-motion` nothing
+scales or moves: rings and labels only fade.
+
+The layer is `data-fmr-ignore` (session replay does not record it) and `pointer-events: none`. Events
+`fm:navigator:press` (`phase: 'highlight' | 'act'`), `fm:navigator:spotlight` and `fm:navigator:done` are
+dispatched on the top window.
+
+## The tool and the page channel
+
+`platform_navigate { target, label? }` (assistant tools; needs a signed-in person) checks the target against the
+page's snapshot and the server:
+
+- an `app` must be one of `ui_context.navigation.apps` (the tabs this person has); otherwise `app_unavailable`, with
+  the apps they do have;
+- a `project_id` needs `view_projects` and an existing project; the window itself still loads through the
+  project's own authorized routes;
+- a `tab` or `tray` of the open project must be one the window lists;
+- a `focus.slot` must be declared.
+
+It then adds a render `{ type: 'platform_navigate', target, label? }` (at most three per reply) and returns
+`status: 'will_play'` with a plan in words. The page plays the renders as the reply arrives (typed and voice turns,
+through the same assistant send; no stream). The reply also gets a "Go there" chip that plays it again. When a
+path cannot arrive, the page adds a short line under the reply saying why, and the next turn's
+`ui_context.navigation.last` carries `{ target, arrived, reason?, at }`, so the model learns the outcome on its
+next turn; the tool itself can only say that the target is reachable.
+
+`ui_context.navigation` (schema in `assistant/api.ts`, bounded by `sanitizeNavigationContext`, which never fails a
+turn): `where`, `apps` (at most 48), `project_tabs` (24) and `trays` (16) of the open project, and `last`. Like the
+rest of ui_context it is untrusted UI metadata, never instructions or authorization.
+
+## Three ways to do a task
+
+The shared prompt (`navigationInstructions`) tells the assistant to pick from what the person asked: answer
+directly ("give me a materials list" returns the list), show a widget (`platform_show_widget`) for something better
+seen or picked from, or drive the UI (`platform_navigate`) for "go to…", "in the tab", "show me where". It never
+navigates unasked. `suggest_navigation` buttons stay for things the person may want to open later.
+
+## Tests
+
+`public/v1/tests/assistant-navigation.test.ts` (the tool's checks and the snapshot bounds) and
+`tests/agent-navigation-browser.test.mjs` (headless Chrome over a portal fixture with the real window manager:
+an app from the left column, a project from its row, its tab and tray, a project tab to another app minimizing
+and keeping the project restorable, a second project minimizing the first, a slot spotlight, highlight-before-action
+ordering, reduced motion, and the phone drawer).
