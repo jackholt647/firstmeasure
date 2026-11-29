@@ -76,7 +76,7 @@
       channel?.postMessage({ views:allViews() });
     }).catch((error) => {
       adopt(before);
-      root.PlatformUI?.showToast?.('Your view could not be saved.');
+      root.PlatformUI?.showToast?.((globalThis.PlatformLanguage?.text("window-view-editor","m_b549b0348f526c","Your view could not be saved.") ?? "Your view could not be saved."));
       throw error;
     });
     return saving;
@@ -93,7 +93,7 @@
 .fm-wve-add{flex:0 0 auto!important;align-self:stretch;display:inline-flex!important;align-items:center;justify-content:center;width:26px!important;min-width:26px!important;max-width:26px!important;margin:0 0 0 2px!important;padding:0!important;border:0!important;border-radius:6px 6px 0 0;background:transparent!important;color:#98a2b3!important;font-size:11px;cursor:pointer;box-shadow:none!important;transition:color .15s ease,background .15s ease}
 .fm-wve-add:hover,.fm-wve-add:focus-visible{color:var(--primary-readable,var(--primary,#d93025))!important;background:#f2f4f7!important;outline:none}
 .fm-wve-add[aria-expanded=true]{color:#fff!important;background:#344054!important}
-.fm-wve-add i{transition:transform .2s cubic-bezier(.2,.9,.2,1)}.fm-wve-add[aria-expanded=true] i{transform:rotate(45deg)}
+.fm-wve-add i{color:inherit!important;font-size:11px!important;transition:transform .2s cubic-bezier(.2,.9,.2,1)}.fm-wve-add[aria-expanded=true] i{transform:rotate(45deg)}
 .fm-wve-add[hidden]{display:none!important}
 .fm-wve-tab-pin{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:5px;background:#fff;color:#667085;box-shadow:inset 0 0 0 1.5px #d0d5dd;font-size:9px;line-height:1;cursor:pointer;transform:rotate(-12deg);flex:none;animation:fmWvePinIn .18s cubic-bezier(.2,.9,.2,1) both}
 .fm-wve-tab-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 3px 8px rgba(15,23,42,.22)}
@@ -254,8 +254,8 @@
         : focused.dataset.wveOpen ? `[data-wve-open="${CSS.escape(focused.dataset.wveOpen)}"]`
         : focused.dataset.wveHeaderToggle ? `.fm-wve-switch[data-wve-header-toggle="${CSS.escape(focused.dataset.wveHeaderToggle)}"]`
         : focused.hasAttribute('data-wve-close') ? '[data-wve-close]' : '';
-      overlay.innerHTML = `<section class="fm-wve-panel" role="dialog" aria-modal="false" aria-label="${esc(options.title || 'Edit view')}">
-        <header class="fm-wve-head"><strong>${esc(options.title || 'Edit view')}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+      overlay.innerHTML = `<section class="fm-wve-panel" role="dialog" aria-modal="false" aria-label="${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}">
+        <header class="fm-wve-head"><strong>${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
         <div class="fm-wve-section"><h3>${esc('Apps')}</h3>${sorted.length ? `<nav class="fm-wve-grid" aria-label="${esc('Apps')}">${sorted.map(appTile).join('')}</nav>` : `<p class="fm-wve-hint">${esc('There are no apps for this window.')}</p>`}
           <p class="fm-wve-hint" style="margin-top:10px">${esc('Pinned apps are tabs. Open any app from here.')}</p></div>
         ${items.length ? `<div class="fm-wve-section"><h3>${esc('Top right')}</h3><nav class="fm-wve-grid" aria-label="${esc('Top right')}">${items.map(headerTile).join('')}</nav></div>` : ''}
