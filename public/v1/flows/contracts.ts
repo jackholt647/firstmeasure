@@ -160,10 +160,20 @@ export const agentSchema = z.object({
    * as a widget (`setup_step`), never by switching to another flow.
    */
   ensure: z.array(z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i)).max(12).default([]),
+  /**
+   * Chaining (Jack, 2026-11-29): the agentic flow that follows this one in the same workspace. When the agent has done
+   * this flow's work it hands off (`agentic_flow_next`); the host gives the next flow its record (the new draft for
+   * Generate Proposal) and its opening plays on. The documents setup chains into Generate Proposal this way.
+   */
+  next: z.object({ flow: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_.-]*$/i), label: z.string().trim().max(120).optional() }).strict().optional(),
   /** The conversation is one per person per subject (`document`: one per document, `project`, or `none`: one only). */
   subject: z.enum(["document", "project", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;
+/** A flow cannot chain into itself (`agent.next`); the definition has no id of its own, so its save checks this. */
+export function chainIssue(id: string, definition: { agent?: { next?: { flow: string } } }) {
+  return definition.agent?.next && definition.agent.next.flow === id ? `This flow goes on to itself: "next" must name another agentic flow.` : "";
+}
 
 const entry = z.object({ enabled: z.boolean().default(false), label: label(60), icon: z.string().trim().max(60).default(""), role_ids: z.array(z.string().trim().max(120)).max(40).default([]), sort_order: z.number().int().default(0) }).strict();
 export const flowSchemaV2 = z.object({

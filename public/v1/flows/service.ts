@@ -5,7 +5,7 @@ import type { JsonObject } from "../platform/storage.js";
 import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { automationCatalog } from "../work/catalog.js";
 import { describeBlockKinds } from "./blocks/index.js";
-import { flowDefinitionSchema, type FlowDefinition, type FlowSurface } from "./contracts.js";
+import { chainIssue, flowDefinitionSchema, type FlowDefinition, type FlowSurface } from "./contracts.js";
 import { decodedFrom, storedFlowVersion } from "./decode/index.js";
 import { styleFitIssues } from "./fit.js";
 import { previewStep as previewRunStep } from "./runs.js";
@@ -79,13 +79,22 @@ export async function saveFlow(auth: PlatformAuthContext, input: { id?: string; 
   const definition = parseFlow(input.definition);
   const id = text(input.id) || `flow_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) throw badRequest("flow_id_invalid", "A flow id uses letters, numbers, dots, dashes and underscores.");
+  const chain = chainIssue(id, definition);
+  if (chain) throw badRequest("flow_invalid", chain, { issues: [{ path: "agent.next.flow", message: chain }] });
   // A new workflow the assistant makes (flows_save, flows_save_draft) that names no style plays the default (decision 20),
   // as the editor's New flow starts with it; setup code's own flows and saved flows keep what they have.
   if (input.newFlowStyle && definition.kind === "workflow" && !definition.style && !(await readHead(auth.orgId, id))) definition.style = { id: NEW_FLOW_STYLE.id, params: { ...NEW_FLOW_STYLE.params } };
   const saved = await writeVersion(auth.orgId, id, { name: definition.name, kind: definition.kind, definition: definition as unknown as JsonObject, publish: input.publish !== false, authorId: auth.userId,
     ...(input.expected_version !== undefined ? { expectedVersion: Number(input.expected_version) } : {}) });
   if (saved.conflict) throw conflict("flow_changed", "This flow changed since you opened it. Reload it before saving.", { latest_version: saved.latest });
-  return { ...(await readFlow(auth.orgId, id, { version: saved.version })), fit: flowFit(definition) };
+  return { ...(await readFlow(auth.orgId, id, { version: saved.version })), fit: flowFit(definition), ...(await chainWarnings(auth.orgId, definition)) };
+}
+/** A next flow (`agent.next`) that is not an agentic flow here yet: a warning, since it may be saved after this one. */
+async function chainWarnings(org: string, definition: FlowDefinition) {
+  const next = definition.agent?.next?.flow;
+  if (!next) return {};
+  const found = await readFlow(org, next).catch(() => null);
+  return found?.definition.kind === "agentic" ? {} : { warnings: [`"${next}" is not an agentic flow${found ? "" : " here yet"}: the agent cannot go on to it.`] };
 }
 
 /** Where the flow's blocks need more than the styles its surfaces may use offer (warnings, never refusals). */

@@ -245,6 +245,13 @@ export const experienceSchema = z.object({
       z.object({ play: id, held: z.boolean().optional() }).strict()
     ])).max(6).default([])
   }).strict().default({}),
+  /**
+   * The flow launch point it is a candidate at (docs/architecture/flows.md, "Launch points"; GP-324): before it plays,
+   * the runtime asks the point, offering itself (`guided`) beside the flows tagged for it (`documents.setup`: the
+   * guided setup, or a flow that sets documents up). Picked, or the only candidate, it plays as always; another pick
+   * opens instead and the held click is dropped. A setup only, not a tour or an announcement.
+   */
+  launch_point: z.string().trim().max(120).regex(/^[a-z0-9_.:-]+$/i).optional(),
   /** Whether "show me again" may play it after it was completed. */
   replayable: z.boolean().default(false),
   /**
@@ -264,6 +271,7 @@ export const experienceSchema = z.object({
   const ids = new Set<string>();
   if (!value.steps.length && !value.requires.length) context.addIssue({ code: z.ZodIssueCode.custom, message: "An experience needs a step, or a setup step it requires." });
   if (value.requires.length && value.kind === "overlay") context.addIssue({ code: z.ZodIssueCode.custom, message: "A tour cannot require setup steps." });
+  if (value.launch_point && (value.kind === "overlay" || value.kind === "announcement")) context.addIssue({ code: z.ZodIssueCode.custom, message: "Only a setup names a launch point, not a tour or an announcement." });
   if (value.kind === "announcement" && (value.steps.length !== 1 || value.requires.length || value.completion.action)) context.addIssue({ code: z.ZodIssueCode.custom, message: "An announcement is one step that requires and runs nothing." });
   // Introducing a flag tells each person in the organization once (feature-flags.md, "Introducing a flag"), not whoever loads the app first.
   if (value.introduces && value.scope !== "person") context.addIssue({ code: z.ZodIssueCode.custom, message: "An experience that introduces a flag is shown once to each person: its scope must be person." });

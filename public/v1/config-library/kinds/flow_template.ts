@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { flowDefinitionSchema, stepBlocks } from "../../flows/contracts.js";
+import { chainIssue, flowDefinitionSchema, stepBlocks } from "../../flows/contracts.js";
 import { ACTION_CATALOG } from "../../work/automations/catalog.js";
 import type { LibraryKind } from "../contracts.js";
 
@@ -30,8 +30,10 @@ export const flowTemplateKind: LibraryKind<FlowTemplateEntry> = {
   description: "Starting points for call scripts and workflows: steps of blocks with branches and outcomes. An organization copies one and edits its own flow after that.",
   schema: flowTemplateEntrySchema as unknown as z.ZodType<FlowTemplateEntry>,
   titleOf: (data) => data.name,
-  validate(data) {
+  validate(data, ctx) {
     const problems: string[] = [];
+    const chain = chainIssue(ctx.id, data.definition);
+    if (chain) problems.push(chain);
     const named = [
       ...data.definition.steps.flatMap((step) => stepBlocks(step).flatMap(({ block }) => block.kind === "action" && block.via !== "action" && block.automation ? [block.automation] : [])),
       ...data.definition.outcomes.flatMap((outcome) => outcome.effects.map((effect) => effect.automation))

@@ -8,6 +8,7 @@ import { materialCalculationsTools, materialCalculationsInstructions, materialCa
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
 import { agenticFlowConversationContext, agenticFlowPresetReply, agenticFlowTools } from '../../flows/agentic.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
+import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
@@ -175,6 +176,7 @@ const TOOLS: AgentTool[] = [
   // Agentic flows (GP-317): showing a widget and offering replies in the flow's workspace; the proposal builder's tools.
   ...agenticFlowTools,
   ...proposalBuilderTools,
+  ...documentsSetupTools,
   // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
   ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
   ...navigationTools,
@@ -770,6 +772,7 @@ ${materialCalculationsInstructions}
 ${scopeVariantsInstructions}
 ${run.scratch.materialCalculationsContext || ''}
 ${proposalBuilderInstructions}
+${documentsSetupInstructions}
 ${run.scratch.agenticFlowContext || ''}
 ${crmInstructions}
 ${run.scratch.crmContext || ''}

@@ -1153,8 +1153,30 @@
           if (open) return { runId: open.id };
         }
         const flowId = text(row.flow_id);
-        if (flowId && (await flows.api(`/flows/${encodeURIComponent(flowId)}`)).flow) return { flowId };
+        if (flowId && (await flows.api(`/flows/${encodeURIComponent(flowId)}`)).flow) return await launchWorklistFlow(flowId, projectId);
       } catch { /* no flow to play: the fixed form */ }
+      return null;
+    }
+    /**
+     * The flow's own launch point (`flow:<flow id>`, docs/architecture/flows.md "Launch points", GP-324): alone it plays
+     * as it always did; with a flow tagged for it another may be picked (the selector on development). An agentic pick
+     * opens over the page and the row keeps the fixed form; a closed selector leaves the fixed form too.
+     */
+    let launchLoading = null;
+    async function launchWorklistFlow(flowId, projectId){
+      if (!launchLoading) launchLoading = new Promise((resolve) => {
+        if (window.FirstMateFlowLaunch?.chooseFlow) return resolve(window.FirstMateFlowLaunch);
+        const tag = document.createElement('script');
+        tag.src = '/libraries/flows/launch.js?v=20261129-gp324'; tag.async = true;
+        tag.onload = () => resolve(window.FirstMateFlowLaunch?.chooseFlow ? window.FirstMateFlowLaunch : null);
+        tag.onerror = () => { launchLoading = null; resolve(null); };
+        document.head.appendChild(tag);
+      });
+      const launch = await launchLoading;
+      const pick = launch ? await launch.chooseFlow(flowId).catch(() => undefined) : undefined;
+      if (!pick || !text(pick.flow_id) || text(pick.flow_id) === flowId) return pick === null ? null : { flowId };
+      if (text(pick.kind) !== 'agentic') return { flowId: text(pick.flow_id) };
+      await launch.open(`flow:${flowId}`, pick, projectId ? { projectId } : {}).catch(() => false);
       return null;
     }
     function mountWorklistFlow(slot, row, project, contact, flow, options = {}){

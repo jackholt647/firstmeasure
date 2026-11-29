@@ -215,6 +215,7 @@ async function resolve(definition: ExperienceDefinition, ctx: PlatformAuthContex
     id: definition.id, version: definition.version, kind, scope: definition.scope, title: definition.title, description: definition.description || null,
     ...(definition.intro ? { intro: definition.intro } : {}), ...(definition.skip_note ? { skip_note: definition.skip_note } : {}),
     tab: definition.tab || "", replayable: definition.replayable, variant: { id: variant.id, bucket, unit },
+    ...(definition.launch_point ? { launch_point: definition.launch_point } : {}),
     triggers: armed, steps: withRequired, ...(flow ? { flow } : {}),
     completion: { action: definition.completion.action ? { id: definition.completion.action.id, target: definition.completion.action.target, input: definition.completion.action.input || {} } : null, screen: definition.completion.screen, say: definition.completion.say, then: definition.completion.then },
     progress: progress ? { status: progress.status, step_id: progress.step_id, data: progress.data, variant_id: progress.variant_id, finished_at: progress.finished_at, ...(progress.status === "started" && progress.place ? { place: progress.place } : {}) } : null
@@ -388,6 +389,19 @@ export async function completeGuided(ctx: PlatformAuthContext, experienceId: str
   const saved = await writeProgress(ctx.orgId, subjectFor(definition, ctx), definition.id, { ...base, status: "completed", data: selections, userId: ctx.userId });
   await recordEvent(ctx.orgId, { ...base, experience_id: definition.id, unit_id: choice.unit, user_id: ctx.userId, type: "complete", properties: { selections: Object.keys(selections), ...(surface.tab ? { tab: surface.tab } : {}) } });
   return { progress: saved, result, then: definition.completion.then };
+}
+
+/**
+ * Marks a setup done for the person without running its completion action: an agentic flow did its work instead
+ * (GP-317, the agentic documents setup chosen at the `documents.setup` launch point), so its trigger stops asking.
+ */
+export async function markGuidedCompleted(ctx: PlatformAuthContext, experienceId: string, data: Record<string, unknown> = {}) {
+  const { definition, choice, progress } = await load(ctx, experienceId, {});
+  if (progress && progress.status === "completed") return progress;
+  const base = { experience_version: definition.version, variant_id: choice.variant.id, bucket: choice.bucket };
+  const saved = await writeProgress(ctx.orgId, subjectFor(definition, ctx), definition.id, { ...base, status: "completed", data: data as never, userId: ctx.userId });
+  await recordEvent(ctx.orgId, { ...base, experience_id: definition.id, unit_id: choice.unit, user_id: ctx.userId, type: "complete", properties: { via: "agentic_flow" } });
+  return saved;
 }
 
 /**
