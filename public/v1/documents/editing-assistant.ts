@@ -19,6 +19,7 @@ import { env } from "../src/config/env.js";
 import { openAIResponseText, requestOpenAIResponse } from "../src/openai/responses.js";
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
 import { renderDocumentPageImages } from "./pdf.js";
+import { isPhotoRef } from "./widgets/builtins.js";
 import { buildRenderHarnessHtml, renderHarnessPayload } from "./render.js";
 import { FMDocModel } from "./schemas.js";
 import { applyDocumentInput, documentInputKind, touchedParamKeys, tracedBindings } from "./inputs.js";
@@ -187,7 +188,7 @@ function stylesInUse(working: JsonObject) {
 async function projectPhotos(orgId: string, projectId: string) {
   if (!projectId) return [];
   const project = asObject(asObject(await readDocument(orgId, "projects", projectId).catch(() => null)).data);
-  return asArray(project.photos).map(asObject).filter((photo) => cleanText(photo.media_id || photo.id) && !photo.deleted_at && !photo.trashed_at).map((photo) => ({
+  return asArray(project.photos).map(asObject).filter((photo) => isPhotoRef(photo) && !photo.deleted_at && !photo.trashed_at).map((photo) => ({
     media_id: cleanText(photo.media_id || photo.id),
     ...(cleanText(photo.caption || photo.title || photo.name) ? { caption: short(cleanText(photo.caption || photo.title || photo.name), 80) } : {}),
     ...(cleanText(photo.description || asObject(photo.metadata).description) ? { description: short(cleanText(photo.description || asObject(photo.metadata).description), 160) } : {}),
