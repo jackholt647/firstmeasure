@@ -185,8 +185,9 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual(styles.map((style) => style.id).sort(), ["call_script", "document_stepper", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
   assert.equal(resolvePresentation("modal", [{ id: "rail", params: { preset: "closeout" } }]).style, "rail", "the rail plays in its own window");
   assert.equal(resolvePresentation("panel", [{ id: "rail" }]).style, "panel", "the rail does not play inline");
-  assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", status: "preset", head: "preset", eyebrow: "preset", footer_rule: "preset", size: "preset", navigation: "preset" },
+  assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", step_list: "preset", status: "preset", frame: "preset", head: "preset", eyebrow: "preset", footer: "preset", foot_note: "preset", size: "preset", navigation: "preset" },
     "every rail part follows its preset unless set; the wizard preset is expressible");
+  assert.deepEqual(resolvePresentation("modal", [{ id: "rail", params: { markers: "none", step_list: "hidden" } }]).params.markers, "none", "the markers can be turned off and the step list hidden");
   assert.deepEqual(resolvePresentation("call", [{ id: "call_script" }]), { style: "call_script", from: "presentation", params: { header: "title", say_label: true } });
   assert.equal(resolvePresentation("panel", [{ id: "call_script" }]).style, "panel", "a call script in the CRM panel plays in the panel, as v1");
   assert.deepEqual(resolvePresentation("modal", [null, { id: "modal", params: { size: "l" }, surfaces: { modal: { params: { header: "none" } } } }]).params, { size: "l", header: "none" });
