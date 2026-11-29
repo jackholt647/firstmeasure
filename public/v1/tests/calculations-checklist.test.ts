@@ -13,7 +13,7 @@ const ORG = "org_calculations_checklist";
 const person = (userId: string) => ({ orgId: ORG, userId, role: "owner", permissions: { "*": true }, branchId: "default", capabilities: { effectiveByKey: { "apps.assistant": true, "platform.materials": true } }, applicationAccess: { management: { enabled: true, permissions: { "*": true } } } }) as any;
 const run = (ctx: any, subject = "material-calculations"): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: ctx.userId, ctx, subjectId: subject, input: {}, scratch: { threadSubjectId: subject }, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
 
-test("the calculations conversation keeps a hidden setup checklist: seeded, in the prompt, kept by its tool, the person's own (GP-308)", async () => {
+test("the calculations conversation keeps a hidden setup checklist: seeded, in the prompt, kept by its tool, the organization's (GP-308, GP-331)", async () => {
   await import("../assistant/capabilities.js"); // registers apps.assistant
   const { ensureMaterialCalculationsConversation, materialCalculationsConversationContext, materialCalculationsTools } = await import("../materials/calculations-assistant.js");
   const c = await import("../materials/calculations-checklist.js"), storage = await import("../agents/storage.js");
@@ -53,16 +53,20 @@ test("the calculations conversation keeps a hidden setup checklist: seeded, in t
   const unknown: any = await tool.execute(run(owner), { done: ["gutters"] }, "k3");
   assert.equal(unknown.ok, false);
 
-  // Another person's conversation is their own: seeded fresh, untouched by the owner's changes, and the owner's
-  // tool never reaches it.
-  await ensureMaterialCalculationsConversation(other, "materials");
+  // The defaults are the organization's, so is the conversation (GP-331): another person opens the same one, with its
+  // checklist where the owner left it, and what they settle is settled for everyone.
+  const shared: any = await ensureMaterialCalculationsConversation(other, "materials");
+  assert.equal(shared.id, checklist.thread_id);
+  assert.equal(shared.created_by_user_id, null, "nobody's own");
   const theirs = (await c.readCalculationsChecklist(other, "material-calculations"))!;
-  assert.notEqual(theirs.thread_id, checklist.thread_id);
-  assert.ok(theirs.items.every((item) => item.status === "pending"));
-  await tool.execute(run(other), { done: ["shingles", "starter"] }, "k4");
-  assert.equal((await c.readCalculationsChecklist(owner, "material-calculations"))!.items.find((item) => item.id === "starter")!.status, "skipped");
+  assert.equal(theirs.thread_id, checklist.thread_id);
+  assert.equal(theirs.items.find((item) => item.id === "shingles")!.status, "done");
+  await tool.execute(run(other), { done: ["starter"] }, "k4");
+  assert.equal((await c.readCalculationsChecklist(owner, "material-calculations"))!.items.find((item) => item.id === "starter")!.status, "done");
+  assert.equal((await storage.listAgentThreads("assistant", ORG, { created_by_user_id: "other" })).some((thread: any) => thread.subject_id === "material-calculations"), false, "not in anyone's side chats");
 
-  // A conversation that existed before the checklist gets one on first use; launched topics and other conversations have none.
+  // A conversation that existed before the checklist (and before GP-331, one person's) becomes the organization's, with
+  // a checklist, on first use; launched topics and other conversations have none.
   await storage.createAgentThread({ agent_id: "assistant", organization_id: ORG, subject_id: "equipment-calculations", title: "Ops configuration", created_by_user_id: "late" });
   assert.match(await materialCalculationsConversationContext(person("late"), "equipment-calculations"), /- Next: equipment_dumpster \[equipment\]/);
   assert.doesNotMatch(await materialCalculationsConversationContext(owner, "material-calculations:roof_type_variants"), /setup checklist/);

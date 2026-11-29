@@ -2,14 +2,15 @@
 //
 // The calculations editor (libraries/apps/materials/calculations-editor.js) is the organization's measurement defaults
 // (materials/measurement-defaults.ts) as an artifact on the right and the shared global assistant on the left, in the
-// person's private `material-calculations` conversation. There is no calculations agent: the `material_calculations_*`
+// organization's `material-calculations` conversation (one for everyone, GP-331: the defaults are the organization's). There is no calculations agent: the `material_calculations_*`
 // tools are the assistant's everywhere, under the person's own `manage_company_settings`. Each edit is one save of the
 // defaults with its revision checked, so the editor, which reads the defaults while a turn runs, shows every change as it
 // lands; the reply's `material_calculation` renders name the lines changed.
 
 import type { FastifyInstance } from "fastify";
 import { ZodError } from "zod";
-import { appendAgentMessage, createAgentThread, getAgentsDatabase } from "../agents/storage.js";
+import { appendAgentMessage, getAgentsDatabase } from "../agents/storage.js";
+import { createSharedThread, findSharedThread, sharedThreadLock } from "../assistant/shared-conversations.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, errorMessage, parseJsonArg, parseJsonValue, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
@@ -260,7 +261,7 @@ export const materialCalculationsTools: AgentTool[] = [
     run.renders.push({ type: "reply_options", ...(placeholder ? { composer_placeholder: placeholder } : {}), ...(replies.length ? { suggested_replies: replies } : {}) });
     return { ok: true, shown_with_your_reply: true };
   }),
-  // GP-308: the hidden setup checklist of the person's own calculations conversation (calculations-checklist.ts).
+  // GP-308: the hidden setup checklist of the calculations conversation (the organization's since GP-331, calculations-checklist.ts).
   tool("material_calculations_checklist", "Update your own setup checklist in the calculations editor's conversation (it is in your context, never shown to the user): mark items done or skipped, reopen them, note what the user said, add items and reorder what is left. Call it in the same turn as each change, then ask about the next remaining item.", {
     done: { type: "array", items: { type: "string" }, description: "Ids of items now set up or settled." },
     skipped: { type: "array", items: { type: "string" }, description: "Ids of items the user does not use or wants to leave." },
@@ -281,7 +282,7 @@ export const materialCalculationsTools: AgentTool[] = [
   })
 ];
 
-/** The person's private calculations conversation for the list the editor starts on, opened with what it is for. A
+/** The organization's calculations conversation for the list the editor starts on (GP-331), opened with what it is for. A
  * conversation the person never wrote in gets the current opening (GP-304 shortened it). */
 export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthContext, focus: Focus = "materials") {
   if (!hasPermission(ctx, PERMISSION)) throw forbidden("material_calculations_permission", "Material calculations need permission to manage company settings.");
@@ -290,9 +291,8 @@ export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthCo
   const opening = OPENINGS[focus] || OPENINGS.materials;
   let fresh = false;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
-    const existing = await database
-      .prepare("SELECT * FROM agent_threads WHERE agent_id=? AND organization_id=? AND created_by_user_id=? AND subject_id=? ORDER BY created_at LIMIT 1")
-      .get("assistant", ctx.orgId, ctx.userId, subject);
+    // The organization's calculations, so the organization's conversation (GP-331, shared-conversations.ts).
+    const existing = await findSharedThread(database, ctx.orgId, ctx.userId, subject);
     if (existing) {
       const id = cleanText(asObject(existing).id);
       const messages = (await database.prepare("SELECT role, content, data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at, id").all(id)).map(asObject);
@@ -306,8 +306,8 @@ export async function ensureMaterialCalculationsConversation(ctx: PlatformAuthCo
       return { ...asObject(existing), title: THREAD_TITLE };
     }
     fresh = true;
-    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subject, title: THREAD_TITLE, created_by_user_id: ctx.userId });
-  }, `${subject}-thread:${ctx.orgId}:${ctx.userId}`));
+    return createSharedThread({ orgId: ctx.orgId, branchId: ctx.branchId, subjectId: subject, title: THREAD_TITLE });
+  }, sharedThreadLock(ctx.orgId, subject)));
   if (fresh) {
     // A conversation opened afresh starts its setup checklist over (GP-308).
     await seedCalculationsChecklist(cleanText(thread.id), focus in CALCULATIONS_SUBJECTS ? focus : "materials");
@@ -330,7 +330,7 @@ export async function materialCalculationsConversationContext(ctx: PlatformAuthC
   // The editor's own conversations keep a setup checklist (GP-308); a launched one has its own purpose.
   const checklist = await readCalculationsChecklist(ctx, subject);
   return `## Calculations editor
-You are the left side of the calculations editor, in the user's private conversation about its ${focus === "materials" ? "materials" : focus}. The right side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
+You are the left side of the calculations editor, in the organization's conversation about its ${focus === "materials" ? "materials" : focus}. The right side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
 - Talking about a line: use its plain text's wording ("roof squares with the roof's waste, not counting flat roof squares; 3 bundles a square"), never operators or formula notation (no "-", "+", "×") unless the user asks for the math.
 - Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up ${checklist ? "their defaults: the next item on your setup checklist (below)" : "this list (for materials: shingles, then starter and ridge cap, underlayment, ice and water, ventilation, waste)"}, one at a time, until the user says they are done. Ask each question with calculations_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type ("Or type any other brand...").
 - Shingles: the opening asks for the brand. Put that maker's usual architectural line on the shingles line, its label and its product both (${Object.values(SHINGLE_LINES).map((line) => `${line.label}: ${line.product_id}`).join("; ")}; another maker's from material_calculations_products), so the line reads e.g. "GAF Timberline HDZ", never still "Architectural shingles". Then go on to the next item; do not ask whether they use a different line on some roofs (they bring that up themselves).

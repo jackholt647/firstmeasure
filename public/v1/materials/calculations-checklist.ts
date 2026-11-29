@@ -1,14 +1,15 @@
 // The calculations editor assistant's setup checklist (GP-308, docs/architecture/global-assistant.md, "Material
 // calculations").
 //
-// Each of the person's own calculations conversations (`material-calculations`, `labor-calculations`,
+// Each of the organization's calculations conversations (GP-331: one for everyone, as the defaults are; `material-calculations`, `labor-calculations`,
 // `equipment-calculations`) keeps a hidden list of what is left to set up: materials, then labor, then equipment, in
 // that order unless the person's answers change it. It is the assistant's, never shown in the editor: the per-turn
 // prompt lists the next item, the remaining ones in order and those done or skipped, and the
 // `material_calculations_checklist` tool marks, reorders and adds items. The state lives in the agents database beside
-// the conversation (agent_meta, keyed by the thread), found only through the caller's own thread.
+// the conversation (agent_meta, keyed by the thread), found only through the organization's thread.
 
 import { getAgentsDatabase, readAgentMeta, writeAgentMeta } from "../agents/storage.js";
+import { findSharedThread, sharedThreadLock } from "../assistant/shared-conversations.js";
 import { asObject, cleanText } from "../agents/util.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 
@@ -51,11 +52,9 @@ export function defaultCalculationsChecklist(first: ChecklistList = "materials")
   return order.flatMap((list) => DEFAULT_CALCULATIONS_CHECKLIST.filter((item) => item.list === list).map((item) => ({ ...item, status: "pending" as const })));
 }
 
-/** The caller's own conversation for a subject: theirs in their organization, never anyone else's. */
+/** The organization's conversation for a subject (GP-331, shared-conversations.ts), never another organization's. */
 async function ownThreadId(ctx: PlatformAuthContext, subject: string) {
-  const row = await getAgentsDatabase()
-    .prepare("SELECT id FROM agent_threads WHERE agent_id=? AND organization_id=? AND created_by_user_id=? AND subject_id=? ORDER BY created_at LIMIT 1")
-    .get("assistant", ctx.orgId, ctx.userId, subject);
+  const row = await getAgentsDatabase().transaction((database) => findSharedThread(database, ctx.orgId, ctx.userId, subject), sharedThreadLock(ctx.orgId, subject));
   return cleanText(asObject(row).id);
 }
 

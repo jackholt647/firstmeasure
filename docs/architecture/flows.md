@@ -416,7 +416,7 @@ agent: {
              step?, setup_step?, show_title?, description? }],
   ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
   next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
-  subject: "document" | "project" | "none"   // one conversation per person per document, per project, or one only
+  subject: "document" | "project" | "none"   // one conversation per document, per project, or for the organization (GP-331)
 }
 Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agent is told about the step, and its widgets
 ```
@@ -499,10 +499,16 @@ launch point (`FirstMateFlowLaunch.choose`, "Launch points"); on development the
 candidate like any flow: an experience that names a `launch_point` is asked before it plays (`documents.setup` for the
 first New document: the guided setup, or the agentic `documents_setup` flow).
 
-**The conversation** is the shared assistant's, in the person's private thread with subject
-`agentic-flow:<flow id>[:<document or project id>]` (`flow:<id>` is the flow editor's conversation).
+**The conversation** is the shared assistant's, in the thread with subject
+`agentic-flow:<flow id>[:<document or project id>]` (`flow:<id>` is the flow editor's conversation). It is kept at the
+scope of what the flow sets (GP-331, [global assistant](global-assistant.md#conversation-scope-gp-331)): the
+document's or project's, or the organization's for a flow about neither, shared by everyone who may open it; its run
+stays each person's. A document a flow opens on remembers it (`metadata.agentic_flow_id`, the last flow to open it
+while it is a draft), and opening that draft again from Documents opens the flow and its conversation instead of the
+editor (`documents/project.js` `openEditor`; Edit manually still opens the editor). Opened again after someone wrote
+in it, the agent asks how it can help, once (`agentic_flow_reopen`, never stacked).
 
-- `POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id? }` makes it (or
+- `POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id?, reopen? }` makes it (or
   finds it) and answers `{ thread, flow: { id, version, name, agent, steps }, run, setup_steps }`: `run` is the
   conversation's flow run (`{ id, revision, status, step_id, flow_version, answered: { <step id>: { <key>: answer } } }`,
   or null), `setup_steps` the setup steps it asks or ensures (`{ id, version, widget, title, subtitle?, ui, options,

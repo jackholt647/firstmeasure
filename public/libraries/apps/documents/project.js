@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp317f';
+  const FLOWS_VERSION = '20261129-gp331';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
@@ -4007,6 +4007,9 @@
     }
 
     function openEditor(docRecord){
+      // A draft an agentic flow made or edited opens in that flow, in its conversation (GP-331, metadata.agentic_flow_id).
+      const doc = objectValue(docRecord), flowId = cleanText(objectValue(doc.metadata).agentic_flow_id);
+      if (flowId && doc.id && !isReadOnlyStatus(doc.status) && window.Portal?.can?.('apps.assistant') !== false) return openProposalBuilder(doc, null, flowId);
       return openDocScreen(docRecord, { view: 'editor' });
     }
 

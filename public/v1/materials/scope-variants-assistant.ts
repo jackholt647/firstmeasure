@@ -5,7 +5,8 @@
 // organization's measurement defaults with its revision checked.
 
 import { z, ZodError } from "zod";
-import { appendAgentMessage, createAgentThread, getAgentsDatabase } from "../agents/storage.js";
+import { appendAgentMessage, getAgentsDatabase } from "../agents/storage.js";
+import { createSharedThread, findSharedThread, sharedThreadLock } from "../assistant/shared-conversations.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
@@ -193,13 +194,13 @@ export const scopeVariantsTools: AgentTool[] = [
 
 /** The launch a conversation was opened with, kept on its opening message. */
 async function launchOf(ctx: PlatformAuthContext, subject: string) {
-  const row = await getAgentsDatabase().prepare(`SELECT m.data_json FROM agent_messages m JOIN agent_threads t ON t.id = m.thread_id
-    WHERE t.agent_id='assistant' AND t.organization_id=? AND t.created_by_user_id=? AND t.subject_id=? ORDER BY m.created_at LIMIT 1`).get(ctx.orgId, ctx.userId, subject);
+  const thread = await getAgentsDatabase().transaction((database) => findSharedThread(database, ctx.orgId, ctx.userId, subject), sharedThreadLock(ctx.orgId, subject));
+  const row = thread ? await getAgentsDatabase().prepare("SELECT data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at LIMIT 1").get(cleanText(thread.id)) : null;
   try { return calculationsLaunchSchema.parse(asObject(JSON.parse(String(asObject(row).data_json || "{}"))).launch ?? {}); } catch { return {}; }
 }
 
 /**
- * The conversation a launch opens: the person's own calculations conversation, or with a `topic`, the person's
+ * The conversation a launch opens: the organization's calculations conversation, or with a `topic`, the organization's
  * conversation for that topic, opened with the launch's message and keeping its context. `ensureDefault` is the
  * editor's own conversation (calculations-assistant.ts), used when the launch names no topic.
  */
@@ -210,13 +211,12 @@ export async function ensureLaunchedCalculationsConversation(ctx: PlatformAuthCo
   const subject = `${SUBJECT}:${launch.topic}`;
   let created = false;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
-    const existing = await database
-      .prepare("SELECT * FROM agent_threads WHERE agent_id=? AND organization_id=? AND created_by_user_id=? AND subject_id=? ORDER BY created_at LIMIT 1")
-      .get("assistant", ctx.orgId, ctx.userId, subject);
+    // The organization's calculations, so the organization's conversation for the topic (GP-331).
+    const existing = await findSharedThread(database, ctx.orgId, ctx.userId, subject);
     if (existing) return existing;
     created = true;
-    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subject, title: "Material calculations", created_by_user_id: ctx.userId });
-  }, `material-calculations-thread:${ctx.orgId}:${ctx.userId}:${launch.topic}`));
+    return createSharedThread({ orgId: ctx.orgId, branchId: ctx.branchId, subjectId: subject, title: "Material calculations" });
+  }, sharedThreadLock(ctx.orgId, subject)));
   if (created) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: launch.opening || opening, data: { source: "material_calculations_opening", launch } });
   return thread;
 }
