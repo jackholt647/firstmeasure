@@ -14,7 +14,7 @@
  */
 import { dock, windowWidth } from './dock.js?v=20261112-tray3';
 
-const VERSION = '20261127-edit';
+const VERSION = '20261129-agentic';
 const NS = 'dev-console';
 const STORE = 'fm-dev-console';
 // The page keeps at least APP_MIN px beside the console.
@@ -63,6 +63,7 @@ const SECTIONS = [
   { id: 'leads', icon: 'fa-user-plus', label: ['dc_section_leads', 'Leads'], when: (s) => s.synthetic_leads, load: () => import(`./sections/leads.js?v=${VERSION}`) },
   { id: 'org-state', icon: 'fa-toggle-on', label: ['dc_section_org_state', 'Flags and settings'], load: () => import(`./sections/org-state.js?v=${VERSION}`) },
   { id: 'guided', icon: 'fa-route', label: ['dc_section_guided', 'Guided experiences'], when: (s) => s.guided && !!window.FirstMateGuides?.devPanel, load: () => import(`./sections/guided.js?v=${VERSION}`) },
+  { id: 'agentic-flows', icon: 'fa-robot', label: ['dc_section_agentic_flows', 'Agentic flows'], load: () => import(`./sections/agentic-flows.js?v=${VERSION}`) },
   { id: 'config', icon: 'fa-book', label: ['dc_section_config', 'Config library'], load: () => import(`./sections/config-library.js?v=${VERSION}`) },
   { id: 'synthetic', icon: 'fa-wand-magic-sparkles', label: ['dc_section_synthetic', 'Synthetic data'], when: (s) => s.synthetic_data, load: () => import(`./sections/synthetic-data.js?v=${VERSION}`) },
   { id: 'users', icon: 'fa-users', label: ['dc_section_users', 'Test users'], when: () => !!window.PlatformAPI?.users?.list, load: () => import(`./sections/test-users.js?v=${VERSION}`) },
