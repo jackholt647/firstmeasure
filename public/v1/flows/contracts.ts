@@ -123,9 +123,12 @@ const widgetRef = z.object({
    * guided setup (`config.experience`, `config.step`), drawn by that step's own module with the setup's `each` rows,
    * its answers the setup's selections; `config.complete: true` finishes the setup with them (its completion action);
    * `automations` (GP-337): a mini Automations hub, the organization's boards, where new leads go and the flows that
-   * start them, with the hub's setup, built in place.
+   * start them, with the hub's setup, built in place. The report order (GP-342): `project_picker` (search, recent projects
+   * and New project, for a flow that ensures a project), `report_order` (a part of FirstMeasure's report order,
+   * `config.section`: type, location, options, review; drawn by the order workflow itself) and `report_status` (the
+   * project's measurement report: pending, expedite, the 3D model).
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */
@@ -163,7 +166,8 @@ export const agentSchema = z.object({
   widgets: z.array(widgetRef).max(24).default([]),
   /**
    * Setup steps the flow needs answered (a setup's `requires`): while one is unanswered the agent asks it by showing it
-   * as a widget (`setup_step`), never by switching to another flow.
+   * as a widget (`setup_step`), never by switching to another flow. `"project"` (GP-342, a flow about a project): the
+   * project itself, so the flow also opens without one (the global assistant, a contact) and the agent finds it first.
    */
   ensure: z.array(z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i)).max(12).default([]),
   /**
@@ -239,6 +243,7 @@ export const flowSchemaV2 = z.object({
         issue(`Widget "${widget.id}" needs the guided setup and its step it shows (config.experience, config.step).`, ["agent", "widgets", w, "config"]);
     });
     const named = (value: string | undefined, path: Array<string | number>) => { if (value && !widgets.has(value)) issue(`"${value}" is not one of this flow's widgets.`, path); };
+    if (flow.agent.ensure.includes("project") && flow.agent.subject !== "project") issue(`Only a flow about a project ensures "project": set subject to project.`, ["agent", "ensure"]);
     named(flow.agent.open, ["agent", "open"]);
     flow.agent.opening.forEach((line, l) => (line.widgets || []).forEach((widget, w) => named(widget, ["agent", "opening", l, "widgets", w])));
     flow.steps.forEach((step, s) => (step.agent?.widgets || []).forEach((widget, w) => named(widget, ["steps", s, "agent", "widgets", w])));

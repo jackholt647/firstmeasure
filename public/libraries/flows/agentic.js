@@ -13,7 +13,8 @@
  *     onClose?()             // the person closed the workspace (never a handoff to the next flow)
  *   }) -> { show(widgetId), refresh(widgetId?), close(), assistant, flow, flowId, element }
  *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
- *     answer), open(id), say(text), close() }
+ *     answer), open(id), say(text), close(), setProject(projectId) }; a widget's refresh(render) gets the render that showed
+ *     it again (its `set` values, GP-342)
  *   FirstMateAgenticFlow.registerSource(name, { mount(el, ctx), card?(render, ctx) })   widgets of another source (GP-321:
  *     'step', 'setup_step'), drawn as host widgets are; a host widget with the same id still wins. A file that loads
  *     first queues its sources in `window.__fmAgenticSources = [[name, def], ...]`.
@@ -35,11 +36,15 @@
  * about none ignores it). The workspace then opens that flow in place (same container or window): its header, widgets
  * (the opener's, plus any `onNext` returns) and conversation, whose opening plays on. The old flow's widgets are
  * destroyed; the dev console hears fm:agentic-flow:close, then :open.
+ *
+ * A flow that ensures a project (GP-342, `agent.ensure: ["project"]`) opens without one from the global assistant or a
+ * contact (`subject.contact_id`). Once the project picker picks one (ctx.setProject) or the agent finds it (a render
+ * { type: "agentic_flow_project", project_id }), the same flow opens about that project in place, the conversation going on.
  */
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261129-gp337';
+  const VERSION = '20261129-gp342';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -91,6 +96,12 @@
   const loadSources = () => sourcesLoading ||= script('flow-player.js', () => !!root.FirstMateFlows)
     .then(() => script('agentic-widgets.js', () => !!root.FirstMateAgenticWidgets))
     .catch((error) => { sourcesLoading = null; throw error; });
+  // The report order's widgets (GP-342): the report workflow's own order and the project's report status, in a file of their own.
+  let orderLoading = null;
+  const loadOrderSources = () => orderLoading ||= script(`agentic-order-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticOrderWidgets)
+    .catch((error) => { orderLoading = null; throw error; });
+  // Which file draws each on-demand source.
+  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, report_order:loadOrderSources, report_status:loadOrderSources };
   const widgetsBase = () => { try { return new URL('../platform-widgets/', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`); } catch (_) { return new URL('/libraries/platform-widgets/', location.href); } };
   const loaded = new Map();
   const loadScript = (url) => {
@@ -183,7 +194,8 @@
     let flowId = text(options.flowId);
     if (!orgId) throw new Error('An organization is required.');
     if (!flowId) throw new Error('A flow is required.');
-    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
+    // `contact_id` (GP-342): a flow that ensures a project, opened from a contact, asks about that contact's projects.
+    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id', 'contact_id'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
     let subject = subjectOf(options.subject);
     const baseWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
     let hostWidgets = baseWidgets;
@@ -256,6 +268,8 @@
     const mountCtx = (ref, render, pane) => ({
       orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
       open:(id) => show(id), say:(message) => say(message), close:() => close(),
+      // A flow that ensures a project (GP-342): the project picker's pick, the conversation going on about it.
+      setProject:(projectId) => setProject(projectId),
       // The widget's work is done (a question answered): it leaves the header and the side it was on.
       done:() => dismiss(ref.id)
     });
@@ -283,10 +297,12 @@
         else platformWidgets(ref.widget, ref.version || '1').then(draw).catch((error) => { if (!state.closed) unavailable(pane, error?.message); });
       } else {
         const definition = hostWidgets[ref.id] || (ref.source !== 'host' ? SOURCES.get(text(ref.source)) : null);
-        // A step, setup step, guided step or automations widget (GP-321, GP-327, GP-337): its sources and the flow player load the first time one is shown.
-        if (!definition && ['step', 'setup_step', 'guided_step', 'automations'].includes(text(ref.source))) {
+        // A step, setup step, guided step, automations, project picker or report order widget (GP-321, GP-327, GP-337,
+        // GP-342): its sources (and the flow player) load the first time one is shown.
+        const loader = SOURCE_FILES[text(ref.source)];
+        if (!definition && loader) {
           pane.innerHTML = `<div class="fmaf-state">${esc(t('agentic_loading', 'Opening…'))}</div>`;
-          loadSources().then(() => { if (state.closed || !pane.isConnected) return; const again = mountWidget(ref, render, pane); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
+          loader().then(() => { if (state.closed || !pane.isConnected) return; const again = mountWidget(ref, render, pane); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
           return entry;
         }
         if (typeof definition?.mount !== 'function') unavailable(pane);
@@ -352,10 +368,11 @@
         if (previous) show(previous); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
       } else drawChips();
     }
-    /** Draws a widget again with what it shows now (the agent changed it): the one shown, or the one named. */
-    function refresh(id = state.current){
+    /** Draws a widget again with what it shows now (the agent changed it): the one shown, or the one named, given the render that asked (its `set` values, GP-342). */
+    function refresh(id = state.current, render = null){
       const entry = state.panes.get(text(id));
-      try { return entry?.handle?.refresh?.(); } catch (error) { console.warn('[agentic-flow] refresh failed', id, error); return undefined; }
+      if (render && entry) entry.render = render;
+      try { return entry?.handle?.refresh?.(render); } catch (error) { console.warn('[agentic-flow] refresh failed', id, error); return undefined; }
     }
     /** The person says something to the agent (a widget's own button: "Generate it"). */
     function say(message){
@@ -382,7 +399,7 @@
         if (restoring) { if (!state.opened.includes(id)) state.opened.push(id); continue; }
         const was = state.panes.has(id);
         show(id, render, { reveal:true });
-        if (was) void refresh(id);
+        if (was) void refresh(id, render);
       }
     };
 
@@ -468,6 +485,9 @@
             applyRenders(message?.data?.renders);
             const handoff = (Array.isArray(message?.data?.renders) ? message.data.renders : []).find((render) => render?.type === 'agentic_flow_next' && text(render.flow));
             if (handoff) setTimeout(() => { void next(handoff); }, 0);
+            // The agent found the project (GP-342, agentic_flow_set_project): the conversation goes on about it.
+            const picked = (Array.isArray(message?.data?.renders) ? message.data.renders : []).find((render) => render?.type === 'agentic_flow_project' && text(render.project_id));
+            if (picked && !handoff) setTimeout(() => { void setProject(picked.project_id); }, 0);
             try { options.onReply?.(message); } catch (error) { console.warn('[agentic-flow] reply hook failed', error); }
           },
           ...(typeof options.holdReply === 'function' ? { holdReply:options.holdReply } : {}),
@@ -580,6 +600,26 @@
         return false;
       } finally { state.handing = false; }
     }
+    /**
+     * A flow that ensures a project (GP-342) got one: the project picker's pick, or the agent's (agentic_flow_set_project).
+     * The same flow opens about it in place and the conversation goes on (carried to the project's), its opening asking on.
+     */
+    async function setProject(projectId){
+      projectId = text(projectId);
+      if (state.closed || state.handing || !projectId || subject.project_id === projectId) return false;
+      state.handing = true;
+      try {
+        const about = { project_id:projectId };
+        const answer = await conversationOf(flowId, { ...about, ...(text(state.thread?.id) ? { continue_thread:text(state.thread.id) } : {}) });
+        if (state.closed) return false;
+        switchTo(flowId, about, hostWidgets, answer);
+        try { options.onProject?.(projectId); } catch (_) {}
+        return true;
+      } catch (error) {
+        console.warn('[agentic-flow] could not go on with the project', projectId, error);
+        return false;
+      } finally { state.handing = false; }
+    }
     function switchTo(to, about, widgets, answer){
       root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); }
@@ -610,7 +650,7 @@
       try { options.onClose?.(); } catch (_) {}
     }
     const api = {
-      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say,
+      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say, setProject,
       get assistant(){ return state.assistant; },
       get flow(){ return state.flow; },
       get flowId(){ return flowId; },

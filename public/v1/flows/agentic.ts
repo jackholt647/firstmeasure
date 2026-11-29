@@ -12,12 +12,18 @@
 //
 // Chaining (flows.md, "Chaining"): a flow names the agentic flow that follows it (`agent.next`); when its work is done the
 // agent calls `agentic_flow_next`, whose render the workspace hands to its host and then opens the next flow in place.
+//
+// Ensuring a project (GP-342): a flow about a project that names `"project"` in `agent.ensure` (the report order) also
+// opens without one, from the global assistant or a contact. Until it has one its conversation is the person's own
+// (`agentic-flow:<flow>:~<user id>`), the prompt says to find the project first (the project picker widget, a search, or
+// a new project), and agentic_flow_set_project / agentic_flow_new_project carry the conversation to the project's. The
+// global assistant starts any agentic flow over the page with agentic_flow_start.
 
 import { createHash } from "node:crypto";
 import { appendAgentMessage, getAgentsDatabase } from "../agents/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
-import { requireCapability, type PlatformAuthContext } from "../platform/auth.js";
+import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { collectingBlocks, type FlowDefinition } from "./contracts.js";
 import { readFlow } from "./service.js";
@@ -27,13 +33,32 @@ import { createSharedThread, findSharedThread, sharedThreadLock } from "../assis
 export const AGENTIC_SUBJECT = "agentic-flow:";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
-type Subject = { document_id?: string; project_id?: string };
-/** `agentic-flow:<flow id>[:<document or project id>]`: one conversation per flow and record (per organization without one, GP-331). */
-export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: string, subject: Subject) {
+type Subject = { document_id?: string; project_id?: string; contact_id?: string };
+/** The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project. */
+export const ENSURE_PROJECT = "project";
+export const ensuresProject = (flow: FlowDefinition) => flow.agent?.subject === "project" && (flow.agent?.ensure || []).includes(ENSURE_PROJECT);
+/**
+ * The record of a project flow's conversation before it has a project: the person's own, and about the contact it was
+ * opened from, if any: `~<user id>[~<contact id>]` (GP-342).
+ */
+const PERSONAL = "~";
+export const isPersonalRecord = (record: string) => record.startsWith(PERSONAL);
+const personalRecord = (userId: string, contactId = "") => `${PERSONAL}${userId}${contactId && ID.test(contactId) ? `${PERSONAL}${contactId}` : ""}`;
+export function personalParts(record: string) {
+  if (!isPersonalRecord(record)) return null;
+  const [userId = "", contactId = ""] = record.slice(PERSONAL.length).split(PERSONAL);
+  return { userId, contactId };
+}
+/**
+ * `agentic-flow:<flow id>[:<document or project id>]`: one conversation per flow and record (per organization without one,
+ * GP-331). A flow that ensures a project and has none yet keeps the person's own, `:~<user id>` (GP-342).
+ */
+export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: string, subject: Subject, userId = "") {
   const kind = flow.agent?.subject || "none";
-  const record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : "";
-  if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
+  let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : "";
   if (record && !ID.test(record)) throw badRequest("agentic_flow_subject_invalid", "That record id is not valid.");
+  if (!record && ensuresProject(flow) && cleanText(userId)) record = personalRecord(cleanText(userId), cleanText(subject.contact_id));
+  if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
   return `${AGENTIC_SUBJECT}${flowId}${record ? `:${record}` : ""}`;
 }
 /** The flow id and record of an agentic conversation's subject; null for any other conversation. */
@@ -89,13 +114,15 @@ export type AgenticSetupStep = { id: string; version: number; widget: string; ti
 export async function agenticSetupSteps(ctx: PlatformAuthContext, flow: AgenticFlow): Promise<AgenticSetupStep[]> {
   const agent = flow.definition.agent!;
   const widgetOf = new Map(agent.widgets.filter((widget) => widget.source === "setup_step" && widget.setup_step).map((widget) => [widget.setup_step!, widget.id]));
-  const wanted = [...new Set([...agent.ensure, ...widgetOf.keys()])];
+  // `"project"` is not a setup step (GP-342): the flow's project, ensured by the prompt and the project tools.
+  const ensure = agent.ensure.filter((entry) => entry !== ENSURE_PROJECT);
+  const wanted = [...new Set([...ensure, ...widgetOf.keys()])];
   if (!wanted.length) return [];
   const [{ missingSetupSteps }, { allowed, ensureGuidedDefinitions }] = await Promise.all([import("../guided-experiences/setup-steps.js"), import("../guided-experiences/service.js")]);
   ensureGuidedDefinitions();
   const may = (rules: Parameters<typeof allowed>[1]) => allowed(ctx, rules), cache = new Map<string, Promise<boolean>>(), answered = new Set<string>();
   // What ensure needs (and what that needs first), then the rest the widgets ask.
-  const ensured = new Set((await missingSetupSteps(ctx, agent.ensure, may, new Set(), cache, { includeAnswered: true, answered })).map((step) => step.id));
+  const ensured = new Set((await missingSetupSteps(ctx, ensure, may, new Set(), cache, { includeAnswered: true, answered })).map((step) => step.id));
   const steps = await missingSetupSteps(ctx, wanted, may, new Set(), cache, { includeAnswered: true, answered });
   return steps.map((step) => ({ id: step.id, version: step.version, widget: widgetOf.get(step.id) || `setup_step.${step.id}`, title: step.title, ...(step.subtitle ? { subtitle: step.subtitle } : {}),
     ui: { widget: step.ui.widget, ...(step.ui.module ? { module: step.ui.module } : {}) }, options: { ...step.options }, writes: { action: step.writes.action, target: step.writes.target },
@@ -154,6 +181,19 @@ type OpeningLine = NonNullable<FlowDefinition["agent"]>["opening"][number];
 /** A flow's opening written from its record (the data's lines are the default, passed in). */
 const OPENINGS = new Map<string, (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>>();
 export function registerAgenticOpening(flowId: string, opening: (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>) { OPENINGS.set(flowId, opening); }
+/**
+ * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
+ * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
+ */
+type About = { project_id?: string; contact_id?: string };
+const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
+export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
+/** What a conversation's record is about: its project, or (before it has one) the contact it was opened from (GP-342). */
+export function agenticAbout(flow: FlowDefinition, record: string): About {
+  const personal = personalParts(record);
+  if (personal) return personal.contactId ? { contact_id: personal.contactId } : {};
+  return flow.agent?.subject === "project" && record ? { project_id: record } : {};
+}
 export const AGENTIC_REOPEN_SOURCE = "agentic_flow_reopen";
 const reopenLine = (kind: string) => kind === "document" ? "How can I help you edit this?" : "How can I help you with this?";
 
@@ -161,7 +201,7 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
   await requireCapability(ctx, "apps.assistant");
   const flow = await agenticFlow(ctx.orgId, flowId);
   const agent = flow.definition.agent!;
-  const subjectId = agenticSubject(flow.definition, flow.id, subject);
+  const subjectId = agenticSubject(flow.definition, flow.id, subject, ctx.userId);
   const title = (agent.title || flow.definition.name).slice(0, 80);
   // A domain may write the opening from what it knows (GP-317: the proposal asks about the roof the measurements show).
   const lines = await (OPENINGS.get(flow.id)?.(ctx, subject, agent.opening) ?? Promise.resolve(agent.opening)).catch(() => agent.opening);
@@ -175,7 +215,17 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
   const signature = JSON.stringify(opening.map((line) => [line.content, line.data.suggested_replies || [], line.data.composer_placeholder || "", line.data.renders || []]));
   let fresh = false, reopened = false;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
-    const existing = await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
+    let existing = await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
+    // Carried here (a project just picked, GP-342; a chain) while this record's own conversation is only its opening:
+    // that one goes, so the conversation the person is in goes on.
+    if (existing && cleanText(subject.continue_thread) && cleanText(subject.continue_thread) !== cleanText(existing.id)) {
+      const roles = (await database.prepare("SELECT role, data_json FROM agent_messages WHERE thread_id=?").all(cleanText(existing.id))).map(asObject);
+      if (roles.every((message) => cleanText(message.role) === "assistant" && cleanText(asObject(safeJson(message.data_json)).source) === "agentic_flow_opening")) {
+        await database.prepare("DELETE FROM agent_messages WHERE thread_id=?").run(cleanText(existing.id));
+        await database.prepare("DELETE FROM agent_threads WHERE id=?").run(cleanText(existing.id));
+        existing = null;
+      }
+    }
     if (existing) {
       const id = cleanText(existing.id);
       const messages = (await database.prepare("SELECT id, role, content, data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at, id").all(id)).map(asObject);
@@ -202,7 +252,9 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     const carried = cleanText(subject.continue_thread);
     if (carried) {
       const before = asObject(await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND (created_by_user_id=? OR COALESCE(created_by_user_id,'')='')").get(carried, "assistant", ctx.orgId, ctx.userId));
-      if (cleanText(before.id) && parseAgenticSubject(cleanText(before.subject_id))) {
+      // A conversation that is someone's own until it has a project (GP-342) is carried only by that person.
+      const from = parseAgenticSubject(cleanText(before.subject_id));
+      if (cleanText(before.id) && from && (!isPersonalRecord(from.record) || personalParts(from.record)?.userId === ctx.userId)) {
         await database.prepare("UPDATE agent_threads SET subject_id=?, title=?, created_by_user_id=NULL WHERE id=?").run(subjectId, title, carried);
         return { ...before, subject_id: subjectId, title, created_by_user_id: null };
       }
@@ -254,13 +306,26 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
     const document = await readDocumentInstance(ctx.orgId, parsed.record).catch(() => null);
     if (document) requireDocumentDepartmentAccess(ctx, document, "view_projects");
   }
-  const record = parsed.record ? `\nThis conversation is about ${agent.subject === "document" ? "the document" : "the project"} ${parsed.record}: pass that id (${agent.subject === "document" ? "document_id" : "project_id"}) to tools that need it.` : "";
+  const personal = isPersonalRecord(parsed.record);
+  const record = parsed.record && !personal ? `\nThis conversation is about ${agent.subject === "document" ? "the document" : "the project"} ${parsed.record}: pass that id (${agent.subject === "document" ? "document_id" : "project_id"}) to tools that need it.` : "";
+  // Ensuring a project (GP-342): before it has one, finding it is the first thing to do.
+  const projectFirst = ensuresProject(flow.definition) && (personal || !parsed.record) ? `
+
+This flow works on a project and does not have one yet. Before anything else, find out which project it is for, and say they can pick it on the right or just tell you:
+- If the conversation names a contact (their projects are listed above, or ask), and they have one project, ask whether it is that one; with several, ask which, or whether it is a new project.
+- Otherwise ask whether it is for an existing project or a new one, and show the project picker (agentic_flow_show widget "${flow.definition.agent!.widgets.find((widget) => widget.source === "project_picker")?.id || "project_picker"}") with suggested replies such as "It's a new one".
+- When they name it in words ("the Smith job", an address), find it yourself with search_platform or list_projects, and confirm when more than one matches.
+- When you know it, call agentic_flow_set_project with its id; for a new project, ask its address (and name, if they want one) and call agentic_flow_new_project. The workspace then goes on about that project and asks the next question itself, so say only one short line with it.` : "";
+  const domain = await (CONTEXTS.get(flow.id)?.(ctx, agenticAbout(flow.definition, parsed.record)) ?? Promise.resolve("")).catch(() => "");
   const setupSteps = await agenticSetupSteps(ctx, flow).catch(() => [] as AgenticSetupStep[]);
   const run = hasStepWidgets(flow) ? runSummary(flow, await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, subject)).catch(() => null)) : null;
   const asks = (widget: WidgetRef) => widget.source === "step" ? ` (asks the step "${flow.definition.steps.find((step) => step.id === widget.step)?.title || widget.step}"${run?.answered[widget.step || ""] ? ", answered" : ""})`
     : widget.source === "setup_step" ? ` (asks the setup step ${widget.setup_step}${setupSteps.find((step) => step.id === widget.setup_step)?.answered ? ", answered" : ""})`
     : widget.source === "guided_step" ? ` (a page of the setup ${String(widget.config?.experience)}${widget.config?.complete === true ? "; its Done finishes the setup" : ""})`
-    : widget.source === "automations" ? " (the Automations hub's chart: their boards, where new leads go and the flows that start them; its setup builds them, and they can split leads and connect boards in it; its Done tells you what it shows)" : "";
+    : widget.source === "automations" ? " (the Automations hub's chart: their boards, where new leads go and the flows that start them; its setup builds them, and they can split leads and connect boards in it; its Done tells you what it shows)"
+    : widget.source === "project_picker" ? " (the project picker: search, recent projects and New project; a pick goes on about that project by itself, New project tells you it is a new one)"
+    : widget.source === "report_order" ? ` (the report order's ${String(widget.config?.section || "order")}: what the person picks there comes back as their message; when they answer in words instead, show it again with set)`
+    : widget.source === "report_status" ? " (the project's measurement report: pending with expedite and cancel, or the 3D model once it is ready)" : "";
   const widgets = widgetsOf(flow, setupSteps).map((widget) => `- ${widget.id}: ${widget.label}${widget.description ? `: ${widget.description}` : ""}${asks(widget)}`).join("\n");
   const steps = flow.definition.steps.map((step, index) => `${index + 1}. ${step.title}${step.agent?.instructions ? `: ${step.agent.instructions}` : ""}${step.agent?.widgets?.length ? ` (widgets: ${step.agent.widgets.join(", ")})` : ""}`).join("\n");
   const value = (answer: unknown) => { const json = JSON.stringify(answer); return json.length > 160 ? `${json.slice(0, 157)}...` : json; };
@@ -275,7 +340,7 @@ ${ensured.map((step) => `- ${step.title.text} (${step.id}): ${step.answered ? "a
 Answered so far in this flow:
 ${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
-You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing.${record}
+You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing.${record}${domain ? `\n${domain}` : ""}${projectFirst}
 This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line means it was opened again, so pick up from what was done.
 ${agent.instructions}
 
@@ -290,6 +355,28 @@ When this flow's work is done, call agentic_flow_next to go on to ${next.title}:
 }
 
 const isAgentic = (run: AgentRun) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+/** The conversation's flow when it ensures a project (GP-342), else null. */
+async function projectFlowOf(run: AgentRun) {
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  if (!parsed || !run.ctx) return null;
+  const flow = await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null);
+  return flow && ensuresProject(flow.definition) ? { flow, record: isPersonalRecord(parsed.record) ? "" : parsed.record, contactId: personalParts(parsed.record)?.contactId || "" } : null;
+}
+/** A project the person may see, as the agent names it (title and address), or null. */
+async function visibleProject(ctx: PlatformAuthContext, projectId: string) {
+  const id = cleanText(projectId);
+  if (!id || !ID.test(id) || !hasPermission(ctx, "view_projects|manage_projects")) return null;
+  const { readDocument } = await import("../platform/storage.js");
+  const document = asObject(await readDocument(ctx.orgId, "projects", id).catch(() => null));
+  if (!cleanText(document.id)) return null;
+  const data = asObject(document.data);
+  return { id: cleanText(document.id), title: cleanText(data.title || data.project_title || data.customer_name || data.address) || "Untitled project", address: cleanText(data.address || data.project_address) };
+}
+/** The render that carries the workspace on to a project (GP-342), once per reply; a domain's canned answer may push it too. */
+export function projectRender(run: AgentRun, project: { id: string; title: string }) {
+  run.renders = run.renders.filter((render) => render.type !== "agentic_flow_project");
+  run.renders.push({ type: "agentic_flow_project", project_id: project.id, title: project.title.slice(0, 120) });
+}
 export const agenticFlowTools: AgentTool[] = [
   {
     name: "agentic_flow_show",
@@ -299,7 +386,9 @@ export const agenticFlowTools: AgentTool[] = [
       open: { type: "boolean", description: "Show it on the right. Default true." },
       inline: { type: "boolean", description: "Also show a small card of it in your reply. Default false." },
       title: { type: "string", description: "Optional: the card's title." },
-      rows: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"], additionalProperties: false }, description: "Optional: up to 6 label/value rows for the card." }
+      rows: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"], additionalProperties: false }, description: "Optional: up to 6 label/value rows for the card." },
+      set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), confirm_location (true).",
+        properties: { property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, confirm_location: { type: "boolean" } }, additionalProperties: false }
     }, required: ["widget"], additionalProperties: false },
     publication: { effect: "read" },
     gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
@@ -325,20 +414,95 @@ export const agenticFlowTools: AgentTool[] = [
         if (!step) return toolError(`The person does not answer "${ref.setup_step}" (or it does not exist): do not ask it.`);
         said = { asks_setup_step: step.id, answered: step.answered };
       }
-      pushWidgetRender(run, { widget, open: args.open !== false, inline: args.inline === true, title: cleanText(args.title), rows: Array.isArray(args.rows) ? args.rows as JsonObject[] : [] });
+      pushWidgetRender(run, { widget, open: args.open !== false, inline: args.inline === true, title: cleanText(args.title), rows: Array.isArray(args.rows) ? args.rows as JsonObject[] : [], set: asObject(args.set) });
       return { ok: true, shown: widget, ...said };
     }
   },
   {
     name: "agentic_flow_next",
-    description: "In an agentic flow's workspace whose flow names a next flow: when this flow's work is done, go on to the next flow. The same workspace opens it in place and its opening plays; say in your reply what you did and that you are going on.",
-    parameters: { type: "object", properties: {}, additionalProperties: false },
+    description: "In an agentic flow's workspace whose flow names a next flow: when this flow's work is done, go on to the next flow. The same workspace opens it in place and its opening plays; say in your reply what you did and that you are going on. `flow` goes on to another agentic flow instead, when the person wants that work now (from a proposal with no measurements: measurement_order, to order the report; after ordering one from a proposal: proposal_generate, back to it).",
+    parameters: { type: "object", properties: { flow: { type: "string", description: "Optional: the agentic flow to go on to, when it is not this flow's next one." } }, additionalProperties: false },
     publication: { effect: "read" },
     gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
-    async execute(run) {
-      const next = await pushNextRender(run);
+    async execute(run, args) {
+      const next = await pushNextRender(run, cleanText(args?.flow));
       if (!next) return toolError("This flow does not go on to another flow: finish here.");
       return { ok: true, next_flow: next.id, title: next.title };
+    }
+  },
+  {
+    name: "agentic_flow_set_project",
+    description: "In an agentic flow that needs a project and has none yet (the report order): the project it is for, once you know it (the person named it, you found it with search_platform or list_projects, or they confirmed a contact's project). The workspace goes on about that project and asks the next question itself: say one short line.",
+    parameters: { type: "object", properties: { project_id: { type: "string", description: "The project's id." } }, required: ["project_id"], additionalProperties: false },
+    permission: "view_projects|manage_projects",
+    publication: { effect: "read" },
+    gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
+    async execute(run, args) {
+      const found = await projectFlowOf(run);
+      if (!found || !run.ctx) return toolError("This flow does not need a project picked.");
+      const project = await visibleProject(run.ctx, cleanText(args.project_id));
+      if (!project) return toolError("That project was not found, or you may not see it. Search again with search_platform.");
+      if (found.record === project.id) return { ok: true, already: true, project };
+      projectRender(run, project);
+      return { ok: true, project, next: "The workspace goes on about this project and asks its next question." };
+    }
+  },
+  {
+    name: "agentic_flow_new_project",
+    description: "In an agentic flow that needs a project and has none yet (the report order): make a new project when the person says it is a new one, with its address (ask for it first) and, if they gave one, its name. It is linked to the contact when the conversation is about one. The workspace then goes on about it: say one short line.",
+    parameters: { type: "object", properties: {
+      address: { type: "string", description: "The property's full street address." },
+      title: { type: "string", description: "Optional: the project's name (default: the address)." },
+      contact_id: { type: "string", description: "Optional: the contact the project is for (default: the one this conversation was opened from)." }
+    }, required: ["address"], additionalProperties: false },
+    permission: "manage_projects",
+    gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
+    async execute(run, args) {
+      const found = await projectFlowOf(run);
+      if (!found || !run.ctx) return toolError("This flow does not need a new project.");
+      if (found.record) return toolError("This conversation already has its project.");
+      const address = cleanText(args.address).slice(0, 300), title = cleanText(args.title).slice(0, 160) || address;
+      if (address.length < 5) return toolError("Ask for the property's address first.");
+      const ctx = run.ctx, contactId = cleanText(args.contact_id) || found.contactId;
+      const { createProject } = await import("../projects/create.js");
+      const document = asObject(await createProject(ctx.orgId, { data: { branch_id: ctx.branchId || "default", title, address } }));
+      const id = cleanText(document.id);
+      if (contactId && hasPermission(ctx, "view_contacts|manage_contacts")) {
+        const { readContact, setProjectContactLinks, refreshProjections } = await import("../contacts/records.js");
+        if (await readContact(ctx.orgId, contactId).catch(() => null)) {
+          await setProjectContactLinks(ctx.orgId, id, [{ contact_id: contactId, role: "", primary: true }]);
+          await refreshProjections(ctx.orgId, [id]);
+        }
+      }
+      run.changeLog.push(`Made the project ${title}.`);
+      projectRender(run, { id, title });
+      return { ok: true, project: { id, title, address }, next: "The workspace goes on about this project and asks its next question." };
+    }
+  },
+  {
+    name: "agentic_flow_start",
+    description: "Open an agentic flow's workspace over the page: e.g. measurement_order when the person wants to order a FirstMeasure measurement report (\"order a report\"). Give project_id when you know the project (the one open, or one you found), or contact_id when it is about a contact; with neither, the flow asks which project itself. Say one short line that you are opening it.",
+    parameters: { type: "object", properties: {
+      flow: { type: "string", description: "The agentic flow's id, e.g. measurement_order." },
+      project_id: { type: "string", description: "Optional: the project it is for." },
+      contact_id: { type: "string", description: "Optional: the contact it is for, when there is no project yet." }
+    }, required: ["flow"], additionalProperties: false },
+    publication: { effect: "read" },
+    gate: (run) => !run.ctx ? "This needs a signed-in person." : isAgentic(run) ? "In an agentic flow's workspace, go on with agentic_flow_next instead." : true,
+    async execute(run, args) {
+      if (!run.ctx) return toolError("This needs a signed-in person.");
+      const flow = await agenticFlow(run.ctx.orgId, cleanText(args.flow)).catch(() => null);
+      if (!flow) return toolError(`"${cleanText(args.flow)}" is not an agentic flow here.`);
+      const kind = flow.definition.agent!.subject || "none";
+      if (kind === "document") return toolError("This flow works on a document: open it from that document.");
+      const project = kind === "project" && cleanText(args.project_id) ? await visibleProject(run.ctx, cleanText(args.project_id)) : null;
+      if (cleanText(args.project_id) && kind === "project" && !project) return toolError("That project was not found, or you may not see it.");
+      if (kind === "project" && !project && !ensuresProject(flow.definition)) return toolError("This flow needs a project: find it first (search_platform) and pass project_id.");
+      const contactId = !project && kind === "project" && hasPermission(run.ctx, "view_contacts|manage_contacts") ? cleanText(args.contact_id) : "";
+      const title = flow.definition.agent!.title || flow.definition.name;
+      run.renders = run.renders.filter((render) => render.type !== "agentic_flow_open");
+      run.renders.push({ type: "agentic_flow_open", flow: flow.id, title: title.slice(0, 80), ...(project ? { project_id: project.id } : {}), ...(contactId && ID.test(contactId) ? { contact_id: contactId } : {}) });
+      return { ok: true, opening: title, ...(project ? { project } : {}) };
     }
   },
   {
@@ -368,21 +532,27 @@ export function uploadOfferRender(run: AgentRun, offer: { label: string; accept?
 export function closeWidgetRender(run: AgentRun, widget: string) {
   run.renders.push({ type: "agentic_widget", widget, close: true });
 }
-export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string }) {
+/** `set` (GP-342): the values a widget takes (the report order's property type, scope, expedite), short strings and booleans only. */
+const widgetValues = (set: JsonObject | undefined) => Object.fromEntries(Object.entries(set || {}).filter(([key, value]) => /^[a-z_]{1,40}$/.test(key) && (typeof value === "boolean" || (typeof value === "string" && value.trim()))).slice(0, 8)
+  .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, 80) : value]));
+export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string; set?: JsonObject }) {
   const earlier = run.renders.findIndex((entry) => entry.type === "agentic_widget" && entry.widget === render.widget);
   if (earlier >= 0) run.renders.splice(earlier, 1);
   const rows = (render.rows || []).map((row) => ({ label: cleanText(row.label).slice(0, 60), value: cleanText(row.value).slice(0, 80) })).filter((row) => row.label).slice(0, 6);
-  run.renders.push({ type: "agentic_widget", widget: render.widget, ...(render.open ? { open: true } : {}), ...(render.inline ? { inline: true } : {}), ...(render.title ? { title: render.title.slice(0, 80) } : {}), ...(rows.length ? { rows } : {}), ...(render.note ? { note: render.note.slice(0, 200) } : {}) });
+  const set = widgetValues(render.set);
+  run.renders.push({ type: "agentic_widget", widget: render.widget, ...(render.open ? { open: true } : {}), ...(render.inline ? { inline: true } : {}), ...(render.title ? { title: render.title.slice(0, 80) } : {}), ...(rows.length ? { rows } : {}), ...(render.note ? { note: render.note.slice(0, 200) } : {}), ...(Object.keys(set).length ? { set } : {}) });
 }
 /**
  * The handoff to the flow this conversation's flow chains into (`agent.next`): the render `{ type: "agentic_flow_next",
  * flow, label? }`, once per reply. A domain's canned answer may push it too. Returns the next flow, or null when there is none.
  */
-export async function pushNextRender(run: AgentRun) {
+export async function pushNextRender(run: AgentRun, to = "") {
   const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
   if (!parsed || !run.ctx) return null;
   const flow = await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null);
-  const next = flow ? await nextFlow(run.ctx.orgId, flow) : null;
+  // A named flow (GP-342): any other agentic flow of this organization.
+  const named = to && to !== parsed.flowId ? await agenticFlow(run.ctx.orgId, to).catch(() => null) : null;
+  const next = named ? { id: named.id, title: named.definition.agent!.title || named.definition.name, label: "" } : to ? null : flow ? await nextFlow(run.ctx.orgId, flow) : null;
   if (!next) return null;
   const earlier = run.renders.findIndex((entry) => entry.type === "agentic_flow_next");
   if (earlier >= 0) run.renders.splice(earlier, 1);

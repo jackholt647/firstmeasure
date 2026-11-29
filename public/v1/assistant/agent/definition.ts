@@ -8,6 +8,8 @@ import { materialCalculationsTools, materialCalculationsInstructions, materialCa
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
 import { agenticFlowConversationContext, agenticFlowPresetReply, agenticFlowTools } from '../../flows/agentic.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
+// The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
+import '../../firstmeasure/order-agent.js';
 import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';

@@ -76,12 +76,12 @@ test('every source registers with the agentic player, or wait in its queue when 
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   try {
     let { page, errors } = await load(browser);
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.registered).sort()), ['guided_step', 'setup_step', 'step']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.registered).sort()), ['automations', 'guided_step', 'project_picker', 'setup_step', 'step']);
     assert.equal(await page.evaluate(() => typeof window.FirstMateFlows.prepareStep), 'function', 'the flow player lets a host draw a step');
     assert.deepEqual(errors, []);
     await page.close();
     ({ page, errors } = await load(browser, { player: false }));
-    assert.deepEqual(await page.evaluate(() => (window.__fmAgenticSources || []).map(([name]) => name)), ['step', 'setup_step', 'guided_step']);
+    assert.deepEqual(await page.evaluate(() => (window.__fmAgenticSources || []).map(([name]) => name)), ['step', 'setup_step', 'guided_step', 'automations', 'project_picker']);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

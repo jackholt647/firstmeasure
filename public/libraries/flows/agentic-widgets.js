@@ -19,6 +19,9 @@
  *               them, drawn by the hub itself (apps/automations-hub, mounted embedded) with its setup beside or under the
  *               chart, so any agentic flow can show and build them in place. Done (or the hub's setup finishing) says
  *               what the chart shows now.
+ *   project_picker the project a flow that ensures one is for (GP-342): search, recent projects and New project. A pick
+ *               goes on about that project in place (ctx.setProject); New project says "It's a new one." so the agent
+ *               asks its address.
  *
  * `show_title: false` leaves the step's title out, so the agent's message is the question. When the answer is saved the
  * person "says" it (ctx.say), so the agent reads it as their next message and goes on.
@@ -31,7 +34,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticWidgets) return;
-  const VERSION = '20261129-gp337';
+  const VERSION = '20261129-gp342';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -65,7 +68,18 @@
     .fmafw.is-wide{max-width:none;height:100%;min-height:460px;padding:4px 0 0}
     .fmafw.is-wide .fmafw-body{flex:1}
     .fmafw-hub{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-    .fmafw-hub>.fmah{flex:1;min-height:0}`;
+    .fmafw-hub>.fmah{flex:1;min-height:0}
+    .fmafw-projects .fmafw-head{display:flex;align-items:flex-start;gap:12px}
+    .fmafw-projects .fmafw-head>div{flex:1;min-width:0}
+    .fmafw-new{display:inline-flex;align-items:center;gap:7px;flex:none;border:0;border-radius:9px;padding:9px 14px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:#fff}
+    .fmafw-new:hover{filter:brightness(.95)}
+    .fmafw-projects .fm-project-selector input{padding:12px 14px;border-radius:10px;font-size:14px}
+    .fmafw-projects .fm-project-selector-inline .fm-project-results{display:grid;gap:6px;padding:0;border:0;margin-top:12px}
+    .fmafw-projects .fm-project-results [role=status]{padding:2px 2px 4px;font-size:12px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--text-secondary,#667085)}
+    .fmafw-projects .fm-project-results button{padding:12px 14px;border:1px solid var(--border,#e4e7ec);border-radius:12px;font-weight:600;color:var(--text-primary,#101828)}
+    .fmafw-projects .fm-project-results button:hover,.fmafw-projects .fm-project-results button:focus-visible{border-color:var(--primary,#1570ef);background:rgba(var(--primary-rgb,21,112,239),.04)}
+    .fmafw-projects .fm-project-results button[data-project-id=""]:not([data-extra-row]){display:none}
+    .fmafw-projects .fm-project-results small{margin-top:2px;font-weight:500}`;
   function injectStyles(){
     if (document.getElementById('fmafw-css')) return;
     const style = document.createElement('style'); style.id = 'fmafw-css'; style.textContent = CSS; document.head.appendChild(style);
@@ -435,7 +449,49 @@
     }
   };
 
-  const SOURCES = { step: stepSource, setup_step: setupStepSource, guided_step: guidedStepSource, automations: automationsSource };
+  // ---- source: project_picker (GP-342). The shared project selector (libraries/project-selector) inline: search, the
+  // recent projects under it, and New project. A pick is the flow's project at once; New project is said, so the agent asks
+  // its address (agentic_flow_new_project).
+  const SCRIPT_BASE = document.currentScript?.src || `${location.origin}/libraries/flows/agentic-widgets.js`;
+  let selectorLoading = null;
+  const loadSelector = () => root.FirstMateProjectSelector?.mount ? Promise.resolve() : (selectorLoading ||= new Promise((resolve, reject) => {
+    const tag = document.createElement('script');
+    tag.src = new URL('../project-selector/project-selector.js?v=20261118-fm556-new-project', SCRIPT_BASE).href;
+    tag.onload = () => resolve(); tag.onerror = () => { selectorLoading = null; reject(new Error(t('agentic_projects_unavailable', 'Projects could not load.'))); };
+    document.head.append(tag);
+  }));
+  const projectPickerSource = {
+    mount(el, ctx){
+      injectStyles();
+      const ref = object(ctx.widget), orgId = text(ctx.orgId);
+      let alive = true, selector = null, picking = false;
+      el.innerHTML = `<section class="fmafw fmafw-projects" data-fmafw="${esc(ref.id)}">
+        <header class="fmafw-head"><div><h3>${esc(text(ref.config?.title) || t('agentic_projects_title', 'Which project?'))}</h3><p>${esc(t('agentic_projects_sub', 'Search for it, pick a recent one, or start a new project. You can also just tell me.'))}</p></div>
+          <button type="button" class="fmafw-new" data-fmafw-new><i class="fas fa-plus" aria-hidden="true"></i>${esc(t('agentic_projects_new', 'New project'))}</button></header>
+        <div class="fmafw-body" data-fmafw-body><div class="fmafw-state">${esc(t('agentic_loading', 'Opening…'))}</div></div>
+        <footer class="fmafw-foot"><span class="fmafw-note" data-fmafw-note role="status"></span></footer></section>`;
+      const body = el.querySelector('[data-fmafw-body]'), note = el.querySelector('[data-fmafw-note]');
+      const say = (message, tone = '') => { note.textContent = message || ''; note.className = `fmafw-note${tone ? ` is-${tone}` : ''}`; };
+      el.querySelector('[data-fmafw-new]').addEventListener('click', () => { if (picking) return; ctx.say?.(t('agentic_projects_new_said', 'It’s a new one.')); });
+      loadSelector().then(() => {
+        if (!alive) return;
+        body.innerHTML = '';
+        const host = document.createElement('div'); body.append(host);
+        selector = root.FirstMateProjectSelector.mount(host, { orgId, inline: true, onSelect: async (id) => {
+          id = text(id);
+          if (!id || picking || !alive) return;
+          picking = true; selector?.setDisabled?.(true); say(t('agentic_projects_opening', 'Opening the project…'));
+          const done = await Promise.resolve(ctx.setProject?.(id)).catch(() => false);
+          if (!alive) return;
+          if (!done) { picking = false; selector?.setDisabled?.(false); say(t('agentic_projects_failed', 'That project could not be opened here. Pick another, or tell me which.'), 'error'); }
+        } });
+        setTimeout(() => { if (alive) selector?.input?.focus?.({ preventScroll:true }); }, 60);
+      }).catch((error) => { if (alive) body.innerHTML = `<div class="fmafw-state">${esc(error?.message || t('agentic_projects_unavailable', 'Projects could not load.'))}</div>`; });
+      return { refresh(){ selector?.refresh?.(); }, destroy(){ alive = false; try { selector?.destroy?.(); } catch (_) {} } };
+    }
+  };
+
+  const SOURCES = { step: stepSource, setup_step: setupStepSource, guided_step: guidedStepSource, automations: automationsSource, project_picker: projectPickerSource };
   const A = root.FirstMateAgenticFlow;
   if (typeof A?.registerSource === 'function') for (const [name, definition] of Object.entries(SOURCES)) A.registerSource(name, definition);
   else { const queue = root.__fmAgenticSources = root.__fmAgenticSources || []; for (const entry of Object.entries(SOURCES)) queue.push(entry); }
