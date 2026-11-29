@@ -127,11 +127,11 @@ function onTop(entry, el, x, y) {
   return !!hit && el.contains(hit);
 }
 /** The organization's primary colour and a text colour that reads on it (black or white, by contrast). */
-let accentCache = '';
 function applyAccent() {
   const raw = (getComputedStyle(document.documentElement).getPropertyValue('--primary') || getComputedStyle(document.body).getPropertyValue('--primary') || '').trim() || '#2563eb';
-  if (raw === accentCache) return;
-  accentCache = raw;
+  // Kept on this session's layer: a new layer (edit mode on again without a reload) gets the colour too.
+  if (S.layer.dataset.emAccent === raw) return;
+  S.layer.dataset.emAccent = raw;
   const probe = document.createElement('span');
   probe.style.color = raw; probe.style.display = 'none';
   document.documentElement.append(probe);
