@@ -1,0 +1,39 @@
+# The docked assistant (GP-338)
+
+The top bar's assistant can be the classic **tray** (a window at the top right) or
+**docked**: a column of the page itself, on the left or the right. Which one is the
+organization setting `platform.assistant_side` (`platform/capability_defs.ts`, a select:
+`tray`, the default and first option, `left`, `right`). Set it with
+`node tools/feature-flags/cli.mjs` like any value capability, or ask the assistant:
+`platform_move_assistant` (`assistant/placement.ts`) moves a docked assistant between
+left and right for the company (needs `manage_company_settings`; it does not turn the
+tray into a dock). The system prompt says where the assistant is. The tool saves through
+`saveCapabilityValues` and adds an `assistant_side` render; the page plays it as the reply
+arrives, and the column, the content and the top bar button slide across.
+
+## How a docked assistant sits on a page
+
+`public/libraries/platform-assistant/platform-assistant.js` (`createDockWindow`, the
+`PlatformAssistant.dock` API). Desktop only (wider than 900px, top window); phones keep
+the phone agent bar.
+
+- The column starts under the open app's header (`[data-app-header]`, the same marker the
+  app header slot uses) and runs to the bottom. The header stays where it is: everything
+  after it, at every level up to the tab panel, gets a margin on the docked side (a panel
+  with no header gets padding). Apps change nothing for this.
+- No edge: the column takes the background it covers (grey or white), with a resize bar
+  that shows on hover in the gap. Over a map, an element marked
+  `data-fma-dock-edge="fade"` (the projects map does), the column fades into it over 40px
+  instead.
+- Whether it opens with an app: closed unless the app says
+  `PlatformAssistant.dock.setDefault(tabId, true)`; a person's own open or close is kept
+  per app (`fma:dock:open:<tab>` in local storage).
+- An app that draws the assistant in its own workspace registers as a host,
+  `PlatformAssistant.dock.host(element, { isOpen, toggle, setSide })`. While it is open the
+  top bar button opens and closes that conversation and the column stays out of the way.
+  Stats does this: under a docked setting it has no toggle of its own, its conversation goes
+  on the docked side, and it opens with Stats until the person closes it.
+- The top bar button (`portal/scripts/topbar.js`, `placeAssistantButton`): docked left it
+  sits just right of the app's title, and the other icons stay on the right.
+
+Run `tests/assistant-placement.test.ts` for changes here.

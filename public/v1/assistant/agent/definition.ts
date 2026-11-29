@@ -14,6 +14,7 @@ import { crmTools, crmInstructions, crmConversationContext } from '../../crm/ass
 import { revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
+import { placementInstructions, placementTools } from '../placement.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
 // The global FirstMate assistant, declared as a framework agent. The tool
@@ -183,6 +184,8 @@ const TOOLS: AgentTool[] = [
   // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
   ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
   ...navigationTools,
+  // The docked assistant moves itself left or right (GP-338).
+  ...placementTools,
   {
     name:'open_scheduling_widget',
     description:'Open the shared appointment booking calendar so the user can choose a project, available day and time, and confirm a new appointment.',
@@ -760,10 +763,12 @@ registerAgent({
     const memories = profile?.memory_enabled ? await listAssistantMemories(run.orgId, run.userId) : [];
     const memoryText = memories.map((entry) => `- [${entry.id}] ${entry.content}`).join("\n");
     const clock = await currentLocalTime(run);
+    const placement = await placementInstructions(run).catch(() => "");
     return `You are ${current.assistant_name || "the FirstMate Assistant"}, the company-wide AI assistant for "${orgName || "this company"}" on the FirstMate platform. You are talking to ${run.userName || "a team member"} — a business owner, manager, or crew member, not a developer.
 
 ${buildAssistantManifest()}
 ${navigationInstructions}
+${placement}
 ${connectionInstructions}
 ${run.scratch.connectionContext || ''}
 ${formsInstructions}
