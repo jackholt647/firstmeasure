@@ -672,7 +672,7 @@ function layout() {
       const fromEnd = /end|right/.test(style.justifyContent) || style.flexDirection === 'row-reverse' || style.direction === 'rtl';
       const x = fromEnd ? r.right : r.left, y = r.top + r.height / 2;
       if (!onTop(entry, entry.el.parentElement || entry.el, Math.min(window.innerWidth - 1, Math.max(0, fromEnd ? x - 4 : x + 4)), y)) { S.covered.add(entry.target); continue; }
-      parts.push(`<button type="button" class="fm-em-empty${hovered ? ' fm-em-hot' : ''}${dropTarget ? ' fm-em-drop' : ''}" data-em-add="${esc(entry.target)}" style="${fromEnd ? `right:${Math.max(0, window.innerWidth - r.right)}px` : `left:${r.left}px`};top:${y - 12}px" aria-label="${esc(F('em_add_to', 'Add a button to {slot}', { slot: label }))}" title="${esc(F('em_empty_slot', '{slot}: empty. Add a button, or drop one here.', { slot: label }))}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(label)}</span></button>`);
+      parts.push(`<button type="button" class="fm-em-empty${hovered ? ' fm-em-hot' : ''}${dropTarget ? ' fm-em-drop' : ''}" data-em-add="${esc(entry.target)}" style="${fromEnd ? `right:${Math.max(0, document.documentElement.clientWidth - r.right)}px` : `left:${r.left}px`};top:${y - 12}px" aria-label="${esc(F('em_add_to', 'Add a button to {slot}', { slot: label }))}" title="${esc(F('em_empty_slot', '{slot}: empty. Add a button, or drop one here.', { slot: label }))}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(label)}</span></button>`);
       continue;
     }
     parts.push(`<div class="fm-em-slot${hovered ? ' fm-em-hot' : ''}${dropTarget ? ' fm-em-drop' : ''}${info.locked ? ' fm-em-locked' : ''}" style="left:${r.left - 3}px;top:${r.top - 3}px;width:${r.width + 6}px;height:${r.height + 6}px"></div>`);
@@ -727,8 +727,11 @@ function layoutBars(list) {
     bar.classList.toggle('fm-em-narrow', narrow);
     bar.classList.toggle('fm-em-inside', !outside);
     bar.style.width = 'auto'; bar.style.maxWidth = `${window.innerWidth - 8}px`; bar.style.minWidth = '';
-    bar.style.top = `${Math.round(outside ? r.top - H - GAP : Math.max(4, r.top) + GAP)}px`;
-    const centre = r.left + r.width / 2;
+    // On a phone the pill (and its sheet, which opens from the bottom) sits just above the edit bar, clear of the title.
+    const dock = isPhone() && S.bar.offsetHeight ? S.bar.getBoundingClientRect() : null;
+    bar.classList.toggle('fm-em-docked', !!dock);
+    bar.style.top = `${Math.round(dock ? dock.top - H - GAP : outside ? r.top - H - GAP : Math.max(4, r.top) + GAP)}px`;
+    const centre = dock ? dock.left + dock.width / 2 : r.left + r.width / 2;
     bar.style.left = `${Math.round(Math.max(4, Math.min(centre - bar.offsetWidth / 2, window.innerWidth - bar.offsetWidth - 4)))}px`;
   }
   for (const bar of [...S.bars.children]) if (!seen.has(bar.getAttribute('data-em-flow'))) bar.remove();
