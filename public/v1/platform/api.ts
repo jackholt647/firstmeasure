@@ -258,6 +258,35 @@ function seenIds(value: unknown): string[] {
   const ids = Array.isArray(value) ? value.map((id) => String(id ?? "").trim().toLowerCase()).filter((id) => SEEN_ID_PATTERN.test(id)) : [];
   return [...new Set(ids)].slice(-SEEN_ID_LIMIT);
 }
+// The window view editor (GP-336, docs/architecture/window-view-editor.md): per window kind, the apps a person pinned
+// to or unpinned from its tab strip and the header buttons they turned on or off. Personal, over App experience's
+// defaults; ids only, never what an app may do.
+const WINDOW_VIEW_KINDS = ["project", "contact"] as const;
+const WINDOW_VIEW_ID_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,119}$/;
+const WINDOW_VIEW_LIST_LIMIT = 60;
+const WINDOW_VIEW_LISTS = ["pinned", "unpinned", "header_on", "header_off"] as const;
+const windowViewIdsSchema = z.array(z.string().trim().toLowerCase().regex(WINDOW_VIEW_ID_PATTERN)).max(WINDOW_VIEW_LIST_LIMIT).optional();
+const windowViewSchema = z.object({ pinned: windowViewIdsSchema, unpinned: windowViewIdsSchema, header_on: windowViewIdsSchema, header_off: windowViewIdsSchema }).strict();
+const windowViewsSchema = z.object({ project: windowViewSchema.optional(), contact: windowViewSchema.optional() }).strict();
+function windowViewIds(value: unknown): string[] {
+  const ids = Array.isArray(value) ? value.map((id) => String(id ?? "").trim().toLowerCase()).filter((id) => WINDOW_VIEW_ID_PATTERN.test(id)) : [];
+  return [...new Set(ids)].slice(0, WINDOW_VIEW_LIST_LIMIT);
+}
+/** A patch replaces the lists it names, per window kind; the rest are kept. */
+function windowViews(current: unknown, patch?: unknown): JsonObject {
+  const base = asObject(current), next = asObject(patch);
+  const out: JsonObject = {};
+  for (const kind of WINDOW_VIEW_KINDS) {
+    const was = asObject(base[kind]), change = asObject(next[kind]);
+    const view: JsonObject = {};
+    for (const list of WINDOW_VIEW_LISTS) {
+      const ids = windowViewIds(change[list] ?? was[list]);
+      if (ids.length) view[list] = ids;
+    }
+    out[kind] = view;
+  }
+  return out;
+}
 const userPreferencesSchema = z.object({
   interface_locale: localeSchema.nullable().optional(),
   language: z.union([z.enum(TRANSLATION_CODES), z.literal("en")]).nullable().optional(),
@@ -276,6 +305,7 @@ const userPreferencesSchema = z.object({
   left_column_pins: z.array(z.string().trim().toLowerCase().regex(LEFT_COLUMN_PIN_PATTERN)).max(LEFT_COLUMN_PIN_LIMIT).optional(),
   seen_tabs: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   seen_tutorials: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
+  window_views: windowViewsSchema.optional(),
   resizable_left_column: z.boolean().optional()
 }).strict();
 const pricebookGenerationSchema = z.object({
@@ -1037,6 +1067,7 @@ app.get("/auth/google/config", async () => ({
         left_column_pins: leftColumnPins(preferences.left_column_pins),
         seen_tabs: seenIds(preferences.seen_tabs),
         seen_tutorials: seenIds(preferences.seen_tutorials),
+        window_views: windowViews(preferences.window_views),
         resizable_left_column: preferences.resizable_left_column !== false
       }
     };
@@ -1066,6 +1097,7 @@ app.get("/auth/google/config", async () => ({
       left_column_pins: leftColumnPins(patch.left_column_pins ?? current.left_column_pins),
       seen_tabs: seenIds(patch.seen_tabs ?? current.seen_tabs),
       seen_tutorials: seenIds(patch.seen_tutorials ?? current.seen_tutorials),
+      window_views: windowViews(current.window_views, patch.window_views),
       resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false)
     };
     await patchIdentity(ctx.identityId, { preferences });
