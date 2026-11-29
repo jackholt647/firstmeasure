@@ -793,6 +793,37 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return true;
   }
 
+  // The docked assistant (GP-338, platform.assistant_side): docked left, its button sits just right of the app's title
+  // and the other icons stay on the right; docked right or the classic tray, it is beside them as before. It slides.
+  function injectAssistantSideCss(){
+    if (document.getElementById('ptb-assistant-side-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ptb-assistant-side-css';
+    style.textContent = `
+      #platformTopbar[data-assistant-side=left] .platform-topbar-app-left{flex:0 1 auto;}
+      #platformTopbar[data-assistant-side=left] #platformAssistantSlot{margin-right:auto;}
+      #platformAssistantBtn[aria-pressed=true]{background:rgba(var(--primary-rgb,23,92,211),.12);color:var(--primary,#175cd3);}
+    `;
+    document.head.appendChild(style);
+  }
+  function placeAssistantButton(animate){
+    const topbar = $('#platformTopbar'), slot = $('#platformAssistantSlot'), left = $('#platformTopbarAppLeft'), search = topbar?.querySelector(':scope > .platform-search');
+    if (!topbar || !slot || !left || !search) return;
+    injectAssistantSideCss();
+    const side = window.PlatformAssistant?.dock?.side?.() || 'tray';
+    const wantLeft = side === 'left';
+    topbar.dataset.assistantSide = side;
+    if (wantLeft === (slot.previousElementSibling === left)) return;
+    const before = slot.getBoundingClientRect();
+    if (wantLeft) left.after(slot); else search.after(slot);
+    const after = slot.getBoundingClientRect();
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (animate && !reduce && before.width && after.width && slot.animate) {
+      slot.animate([{ transform:`translateX(${before.left - after.left}px)` }, { transform:'none' }], { duration:420, easing:'cubic-bezier(.22,1,.36,1)' });
+    }
+    window.PlatformAssistant?.dock?.syncButton?.();
+  }
+
   function updateAssistantVisibility(topbarVisible){
     if (topbarVisible !== undefined) lastTopbarVisible = topbarVisible !== false;
     const allowed = lastTopbarVisible && assistantAllowed();
@@ -1865,11 +1896,15 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
         closeMessagesMenus();
         closeNotificationMenus();
         if (selector === '#mobilePlatformAssistantBtn') toggleAssistant();
+        else if (window.PlatformAssistant?.dock?.toggle) window.PlatformAssistant.dock.toggle();
         else window.PlatformAssistant?.toggle?.();
       });
     });
     updateAssistantVisibility(true);
-    const refreshMessagesAccess = () => { updateAssistantVisibility(); updateMessagesVisibility(); loadMessagesInbox().catch(() => null); };
+    placeAssistantButton(false);
+    window.addEventListener('fm:assistant:dock', () => placeAssistantButton(true));
+    window.addEventListener('fm:assistant:ready', () => placeAssistantButton(false));
+    const refreshMessagesAccess = () => { updateAssistantVisibility(); placeAssistantButton(true); updateMessagesVisibility(); loadMessagesInbox().catch(() => null); };
     window.addEventListener('fm:capabilities:updated', refreshMessagesAccess);
     window.addEventListener('fm:app-flags:updated', refreshMessagesAccess);
     window.PlatformNotifications?.subscribe(renderNotifications);

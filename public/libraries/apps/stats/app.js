@@ -160,6 +160,10 @@
       /* The assistant: the core assistant in its standard workspace, conversation left, dashboard right (GP-311). */
       .st-ws{--fma-ws-gap:8px;--fma-ws-chat-min:340px;--fma-ws-chat-max:55%;}
       .st-ws>.fma-ws-chat{background:#fff;}
+      /* Docked (GP-338): the top bar's button opens this conversation, so Stats has no toggle of its own. */
+      .st-shell[data-docked] .st-assist{display:none;}
+      .st-ws[data-side=right] .fma-ws-agent{padding:6px 18px 0 0;}
+      .st-ws[data-side=right] .fma-ws-compose{padding:0 32px 22px 0;}
       /* Laid out as the material calculations editor's (GP-316): the conversation and its composer inset from the edge. */
       .st-ws .fma-ws-agent{padding:6px 0 0 18px;}
       .st-ws .fma-ws-compose{padding:0 0 22px 32px;}
@@ -954,7 +958,24 @@
       workspace.element.querySelector('.fma-ws-chat').dataset.st = 'chat';
       workspace.compose.dataset.st = 'chat-send';
       root.querySelector('[data-st="chat-toggle"]')?.addEventListener('click', () => setChatOpen(!state.chatOpen));
+      // With the assistant docked beside the page (GP-338), the top bar's button is this one: Stats drops its own toggle,
+      // the conversation goes on the docked side, and it still opens with Stats until the person closes it.
+      releaseDock = window.PlatformAssistant.dock?.host?.(root, {
+        isOpen: () => state.chatOpen,
+        toggle: () => setChatOpen(!state.chatOpen),
+        setSide: () => syncDock()
+      }) || null;
+      window.addEventListener('fm:assistant:dock', syncDock);
+      syncDock();
       setChatOpen(state.chatOpen, { remember: false });
+    }
+
+    let releaseDock = null;
+    function syncDock(){
+      const side = window.PlatformAssistant?.dock?.side?.() || 'tray';
+      const docked = side === 'left' || side === 'right';
+      root.querySelector('.st-shell')?.toggleAttribute('data-docked', docked);
+      workspace?.setSide(side === 'right' ? 'right' : 'left');
     }
 
     function setChatOpen(open, { remember = true } = {}){
@@ -965,6 +986,7 @@
       const toggle = root.querySelector('[data-st="chat-toggle"]');
       toggle?.classList.toggle('primary', !open);
       toggle?.setAttribute('aria-pressed', String(!!open));
+      window.PlatformAssistant?.dock?.syncButton?.();
       if (open) mountAssistant();
     }
 
@@ -1056,6 +1078,8 @@
         document.removeEventListener('keydown', onKeyDown, true);
         window.removeEventListener('fm:guides:playing', onGuidePlaying);
         releaseChat();
+        releaseDock?.();
+        window.removeEventListener('fm:assistant:dock', syncDock);
         workspace?.destroy();
         closeModal();
         state.faqs?.handle?.destroy?.();
