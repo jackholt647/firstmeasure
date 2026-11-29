@@ -37,6 +37,7 @@ test('the Financials header has the period controls, filters and its own setting
   assert.match(header, /filterButtonHtml\(\)/);
   assert.match(header, /data-fn-settings/);
   assert.doesNotMatch(header, /data-app-layout-open/);
+  assert.doesNotMatch(header, /subtitle:/, 'no date line under the title: the period controls already show it (GP-355)');
 });
 
 test('a project row names the customer or project and its address, never the record id', () => {

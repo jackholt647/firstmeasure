@@ -800,10 +800,8 @@
     function headerHtml(){
       if (isPhone()) return phoneHeaderHtml();
       const standalone = context.params?.standalone;
-      const dated = DATED_VIEWS.includes(state.view);
       const settings = `<button type="button" class="fn-btn" data-fn-settings aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_44392902abcd78","Financials settings") ?? "Financials settings")}" data-fm-tooltip="Financials settings"><i class="fas fa-gear"></i></button>`;
       return `${window.AppChrome.header({ title:standalone ? viewTitle(state.view) : 'Financials', icon:'fa-chart-line',
-        subtitle:dated ? rangeTitle(state.grain, range()) : '',
         tabs:`${dateControlsHtml()}${standalone ? '' : window.AppChrome.tabs('financials', state.view, 'data-fn-view', context)}`,
         actions:`${filterButtonHtml()}${settings}` }).replace('</header>', `${filterPanelHtml()}</header>`)}<div class="fn-content${state.view === 'cashflow' ? ' fn-content-cash' : ''}">${activeFiltersHtml()}`;
     }
