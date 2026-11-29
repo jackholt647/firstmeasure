@@ -47,7 +47,7 @@
 
   // ── Modules on demand ────────────────────────────────────────────────────
   // Blocks and styles sit beside this file; they load with this file's own version so a release refreshes them together.
-  const ASSET_REV = '20261127-flows-round2';
+  const ASSET_REV = '20261129-gp332';
   const here = (() => { try { const src = document.currentScript?.src; return src ? new URL(src) : null; } catch { return null; } })();
   const moduleBase = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
   const moduleVersion = `${here?.searchParams.get('v') || ''}${here?.searchParams.get('v') ? '-' : ''}${ASSET_REV}`;
@@ -157,7 +157,11 @@
     if (instance?.style && (byId.has(instance.style) || !byId.size)) { style = instance.style; params = { ...params, ...(instance.params || {}) }; }
     else if (!style || !byId.get(style)?.offers?.surfaces?.includes(surface)) style = SURFACE_STYLE[surface] || 'panel';
     const chosen = byId.get(style);
-    const accepts = (param, value) => param.type === 'choice' ? (param.options || []).some((option) => option.value === value) : param.type === 'boolean' ? typeof value === 'boolean'
+    // `size` (GP-332): an option, or a custom size of lengths (flows/styles.ts paramAccepts, SIZE_PARTS).
+    const length = (v) => { const m = typeof v === 'string' && /^(\d{1,4}(?:\.\d{1,2})?)(px|%)$/.exec(v); return !!m && (m[2] === '%' ? m[1] >= 5 && m[1] <= 100 : m[1] >= 120 && m[1] <= 4000); };
+    const customSize = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.entries(v).every(([part, l]) => ['width', 'height', 'min_width', 'max_width', 'min_height', 'max_height'].includes(part) && length(l));
+    const accepts = (param, value) => param.type === 'choice' ? (param.options || []).some((option) => option.value === value)
+      : param.type === 'size' ? (param.options || []).some((option) => option.value === value) || customSize(value) : param.type === 'boolean' ? typeof value === 'boolean'
       : param.type === 'number' ? typeof value === 'number' && (param.min === undefined || value >= param.min) && (param.max === undefined || value <= param.max) : typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
     return { style, params: chosen ? Object.fromEntries((chosen.params || []).map((param) => [param.key, accepts(param, params[param.key]) ? params[param.key] : param.default])) : params };
   }
