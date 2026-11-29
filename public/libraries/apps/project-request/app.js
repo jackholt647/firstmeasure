@@ -7772,7 +7772,8 @@ window.PlatformCommerce.onReady(async function(){
     // A view that is not a tab here (App experience's "Project window tab" option) is opened only as a report order's
     // workspace; anything else asking for it (a link, a search result, a tour, the end of an order) lands on the
     // default tab, and Reports' measurements are in the project details tray.
-    if (!projectModalTabShown(tab) && !projectOrderWorkspaceActive()) {
+    // The person opening it from the window view editor (GP-336) opens it: it is a tab while it is open.
+    if (!projectModalTabShown(tab) && !projectOrderWorkspaceActive() && options.source !== 'view-editor') {
       if (tab === 'measurements' && !options.keepTrayClosed) { detailsTrayAsked = true; setDetailsTrayOpen(true); }
       tab = projectDefaultPreviewTab();
     }
