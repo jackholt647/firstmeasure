@@ -275,7 +275,7 @@ export type FlowDefinitionInput = Omit<FlowDefinition, "schema_version"> & { sch
 /** A flow in any stored schema version, read as schema 2 (decoders in `decode/`). What every save and every run parses. */
 export const flowDefinitionSchema = z.preprocess((value) => decodeFlow(value), flowSchemaV2) as unknown as z.ZodType<FlowDefinition, z.ZodTypeDef, unknown>;
 
-export const RUN_SOURCE_KINDS = ["new_menu", "project", "contact", "crm", "call", "call_list_entry", "automation", "setup_preview", "manual", "slot", "experience", "document"] as const;
+export const RUN_SOURCE_KINDS = ["new_menu", "project", "contact", "crm", "call", "call_list_entry", "automation", "setup_preview", "manual", "slot", "experience", "document", "agentic"] as const;
 export const runSourceSchema = z.object({
   kind: z.enum(RUN_SOURCE_KINDS).default("manual"),
   project_id: z.string().trim().max(160).optional(),

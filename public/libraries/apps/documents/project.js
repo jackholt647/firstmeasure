@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp317b';
+  const FLOWS_VERSION = '20261129-gp317c';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
@@ -3023,6 +3023,8 @@
         card(){
           const values = proposalMeasurements(state.doc);
           const rows = PROPOSAL_FIELDS.flatMap(([, , fields]) => fields).filter(([key]) => Number(values[key]) > 0).slice(0, 6);
+          // No roof report yet: the card says so instead of the defaults (waste, zero counts).
+          if (!(Number(values.roofSquares) > 0)) return `<div class="fmdx-pb-card"><div><span>${esc(pbText('pb_card_unmeasured', 'No roof measurements yet: enter them on the right.'))}</span></div></div>`;
           if (!rows.length) return '';
           return `<div class="fmdx-pb-card">${rows.map(([key, label, unit]) => `<div><span>${esc(pbText(`pb_field_${key}`, label))}</span><strong>${esc(measuredNumber(values[key]))} ${esc(unit)}</strong></div>`).join('')}</div>`;
         },
