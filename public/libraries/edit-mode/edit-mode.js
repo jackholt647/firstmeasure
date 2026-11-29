@@ -649,6 +649,7 @@ function layout() {
   S.layer.classList.toggle('fm-em-paused', !!S.paused);
   for (const win of [window, ...S.installed.keys()]) { try { win.document.documentElement.classList.toggle('fm-em-editing', !S.preview && !S.paused); } catch (_) {} }
   if (S.preview || S.paused) { S.outlines.innerHTML = ''; S.bars.innerHTML = ''; S.popup.hidden = true; return; }
+  S.lastLayoutAt = performance.now();
   applyAccent();
   const parts = [];
   const list = editables();
@@ -662,11 +663,13 @@ function layout() {
     const dropTarget = S.drag?.lifted && S.drag.dropTargets.includes(entry.target);
     const label = labelOf(entry.label, info.slot_id || entry.target);
     // Only what the page shows: a slot under a modal (or its backdrop) draws nothing; the topmost surface's slots do.
-    const shown = itemEls(entry).map((el) => ({ el, r: rectOf(el, entry.offset) })).filter(({ r: ir }) => ir.width || ir.height)
-      .filter(({ el, r: ir }) => onTop(entry, el, ir.left + ir.width / 2, ir.top + ir.height / 2));
+    const inView = itemEls(entry).map((el) => ({ el, r: rectOf(el, entry.offset) })).filter(({ r: ir }) => (ir.width || ir.height)
+      && ir.left + ir.width / 2 >= 0 && ir.top + ir.height / 2 >= 0 && ir.left + ir.width / 2 < window.innerWidth && ir.top + ir.height / 2 < window.innerHeight);
+    const shown = inView.filter(({ el, r: ir }) => onTop(entry, el, ir.left + ir.width / 2, ir.top + ir.height / 2));
     if (!shown.length) {
+      if (inView.length) { S.covered.add(entry.target); continue; } // its buttons are under something
+      if (itemEls(entry).some((el) => el.getClientRects().length)) continue; // scrolled out of view
       // An empty slot: one compact, labelled drop zone at the end the slot fills from, not a big empty box.
-      if (itemEls(entry).some((el) => el.getClientRects().length)) { S.covered.add(entry.target); continue; } // its buttons are covered
       if (info.locked) continue;
       const style = getComputedStyle(entry.el);
       const fromEnd = /end|right/.test(style.justifyContent) || style.flexDirection === 'row-reverse' || style.direction === 'rtl';
@@ -1068,7 +1071,8 @@ function makeHover(win) {
       if (node.hasAttribute?.('title')) { node.setAttribute('data-fm-em-title', node.getAttribute('title')); node.removeAttribute('title'); S.titled.add(node); }
     }
     const next = hit ? { target: hit.entry.target, id: hit.item ? itemIdOf(hit.item) : '' } : null;
-    if (same(next, S.hover)) return;
+    // What covers what changes without telling anyone (a modal closing): the pointer moving re-reads it, 4 times a second.
+    if (same(next, S.hover)) { if (performance.now() - (S.lastLayoutAt || 0) > 250) scheduleLayout(); return; }
     S.hover = next; S.hoverReady = false;
     clearTimeout(S.hoverTimer);
     if (next?.id) S.hoverTimer = setTimeout(() => { if (S && same(S.hover, next)) { S.hoverReady = true; scheduleLayout(); } }, HOVER_MS);
@@ -1334,7 +1338,7 @@ function watchPage() {
   for (const source of registries()) listen(source.registry);
   const frameHello = () => setTimeout(() => { if (!S) return; for (const source of registries()) listen(source.registry); refresh(); }, 0);
   window.addEventListener('fm:editables-frame', frameHello);
-  const timer = setInterval(() => { if (S && !document.hidden) { for (const source of registries()) listen(source.registry); refresh(); } }, 2000);
+  const timer = setInterval(() => { if (S && !document.hidden) { for (const source of registries()) listen(source.registry); refresh(); scheduleLayout(); } }, 2000);
   refresh();
   return () => { resize.disconnect(); window.removeEventListener('fm:editables-frame', frameHello); clearInterval(timer); };
 }
