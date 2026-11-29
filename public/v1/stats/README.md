@@ -2,9 +2,9 @@
 
 The Stats tab's backend: a per-organization **fact warehouse** in SQLite
 (`storage/platform/stats.sqlite`) plus a safe **metric DSL** that compiles to
-indexed SQL, a version-keyed **query cache**, dashboard **views**, and the
-conversational **stats agent** (GPT-5.6 Sol, same loop shape as the scope
-agent).
+indexed SQL, a version-keyed **query cache**, dashboard **views**, and the stats tools of the
+global assistant (`assistant.ts`, GP-312: stats is part of the one assistant,
+see docs/architecture/global-assistant.md, "Stats").
 
 ## Why a warehouse
 
@@ -65,9 +65,14 @@ parameterized SQL. No caller-supplied SQL ever runs.
 - `GET/POST/PUT/DELETE /organizations/:orgId/views[/:viewId]` — dashboard
   views (`presets.ts` ships ready-made ones; two are seeded on first list).
 - `GET  /organizations/:orgId/presets`, `GET/POST .../sync`.
-- `GET/POST /organizations/:orgId/agent/threads[...]` — the stats agent
-  (threads/messages in `stats.sqlite`; tools: run queries, render widgets
-  inline, view CRUD; failed runs revert view edits).
+- `POST /organizations/:orgId/conversation` — `{view_id}` → `{thread, subject}`:
+  the person's global assistant conversation for that view (`stats:<viewId>`,
+  or `stats` with none), whose prompt carries the stats analyst's role, the
+  view in focus, sync state and the manifest.
+- `GET/POST /organizations/:orgId/agent/threads[...]` — the old stats agent
+  (`stats_thread_*` conversations, kept until the Stats tab has moved onto the
+  assistant; same tools as the assistant, `{widget, data}` renders; failed runs
+  revert view edits).
 
 Reads need `view_projects|manage_projects|manage_company_settings`; writes
 need `manage_projects|manage_company_settings`. Org gate: capability
