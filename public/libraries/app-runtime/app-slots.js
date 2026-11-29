@@ -110,6 +110,9 @@
     }).catch((error) => { devWarn('could not load slots', error?.message || error); loading = null; return false; });
     return loading;
   }
+  /** Fetches the slots answer again, as for a change no realtime event announces (the person's own test-mode draft,
+      which the agent navigator is about to point at: docs/architecture/agent-navigation.md). */
+  function reload(){ loading = null; return load(); }
   // ---- looks: each declared slot's style (and variant) as custom properties, read by the zero-specificity rules ------
   /* styles.ts holds the measured parameters; a legacy class still wins over every one of these (slots.md, "Keeping
      today's exact look"). */
@@ -1067,7 +1070,7 @@
 
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
-  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, receive, ready, text, registered, isTest, testDraft,
+  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, reload, receive, ready, text, registered, isTest, testDraft,
     chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();
