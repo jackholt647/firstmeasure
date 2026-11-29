@@ -243,8 +243,11 @@ test('the map fills the content area under a floating header and frames pins bel
   assert.match(viewer, /panelEl\.classList\.toggle\('v-map-bleed', map\)/);
   assert.match(viewer, /wrap\.style\.setProperty\('--pm-top'/);
   // The tray, the controls and the camera framing start below the header.
-  assert.match(mapView, /\.pm-tray\{position:absolute;left:12px;top:calc\(var\(--pm-top,0px\) \+ 12px\)/);
-  assert.match(mapView, /\.pm-controls\{position:absolute;right:12px;top:calc\(var\(--pm-top,0px\) \+ 12px\)/);
+  // The docked assistant floats over the map beside the tray (GP-348): the tray and the controls move over by its inset.
+  assert.match(mapView, /\.pm-tray\{position:absolute;left:calc\(12px \+ var\(--fma-dock-inset-left,0px\)\);top:calc\(var\(--pm-top,0px\) \+ 12px\)/);
+  assert.match(mapView, /\.pm-controls\{position:absolute;right:calc\(12px \+ var\(--fma-dock-inset-right,0px\)\);[^}]*top:calc\(var\(--pm-top,0px\) \+ 12px\)/);
+  assert.match(mapView, /root\.dataset\.fmaDockEdge = 'float'/);
+  assert.match(mapView, /<section class="pm-tray" data-fma-dock-match/);
   assert.match(mapView, /const insets = \{ top:56 \+ headerInset\(\)/);
   // On a phone Open project is an icon and the camera sits beside it; on a desktop neither changes.
   assert.match(mapView, /\.pm-camera\{display:none\}/);

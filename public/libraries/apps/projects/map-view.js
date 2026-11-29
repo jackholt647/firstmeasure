@@ -958,14 +958,16 @@
     return Number.isFinite(value) && value > 0 ? value : 0;
   }
   function trayInsets(){
-    const insets = { top:56 + headerInset(), right:64, bottom:56, left:56 };
+    // The docked assistant floating over the map (GP-348) covers a side too.
+    const dock = (side) => (state.root && parseFloat(getComputedStyle(state.root).getPropertyValue(`--fma-dock-inset-${side}`))) || 0;
+    const insets = { top:56 + headerInset(), right:64 + dock('right'), bottom:56, left:56 + dock('left') };
     if (!state.trayOpen || !state.root) return insets;
     const tray = state.root.querySelector('.pm-tray');
     const rootRect = state.root.getBoundingClientRect();
     const rect = tray?.getBoundingClientRect();
     if (!rect || !rect.width) return insets;
     if (isSheet()) insets.bottom = Math.min(rootRect.height * 0.6, rect.height + 24);
-    else insets.left = Math.min(rootRect.width * 0.6, rect.width + 36);
+    else insets.left = Math.min(rootRect.width * 0.7, rect.right - rootRect.left + 24);
     return insets;
   }
 
