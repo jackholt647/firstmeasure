@@ -281,7 +281,9 @@
       const hooks = code || stateCode;
       let state = {};
       try { state = stateCode?.state ? (stateCode.state(context, item) || {}) : {}; } catch (error) { devWarn(`state of ${stateId} failed`, error); }
-      if (state.hidden === true && !this.editing()) { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
+      // Hidden by the app's own state (its part is not drawn, the feature behind it is off): not drawn, in edit mode
+      // too, since Show could not bring it back (GP-333). Only what the organization hid is drawn there, faded.
+      if (state.hidden === true) { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
       const signature = JSON.stringify([item, state, this.editing(), isTest(this.declaration.id, item.id)]);
       const existing = this.nodes.get(item.id);
       if (item.kind === 'control') {
@@ -420,10 +422,7 @@
         if (item.kind === 'menu') { button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false'); }
         if (item.kind === 'popover') { button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', state.open ? 'true' : 'false'); }
         const content = code?.content?.(context, item, { label, icon: item.icon || '', state });
-        // An item drawn only because edit mode shows hidden ones has nothing of its own to draw (the app did not draw
-        // its part): its icon and label, so the editor sees which button it is, never an empty box.
-        const own = content != null && !(state.hidden === true && String(content) === '');
-        button.innerHTML = own ? String(content) : `${iconHtml(item.icon)}${labelHtml(label, declaration)}${badgeHtml(item, state)}`;
+        button.innerHTML = content != null ? String(content) : `${iconHtml(item.icon)}${labelHtml(label, declaration)}${badgeHtml(item, state)}`;
         element = button;
         const wrapper = legacy.item_wrappers?.[item.id];
         if (wrapper || item.kind === 'menu' || item.kind === 'popover') {
@@ -444,7 +443,7 @@
         if (host && !host.querySelector('.fm-slot-test-pill')) host.insertAdjacentHTML('beforeend', `<span class="fm-slot-test-pill" data-fmr-ignore>${esc(text({ key: 'platform.slot_test_pill', fallback: 'Test' }))}</span>`);
         host?.setAttribute('aria-label', `${host.getAttribute('aria-label') || label} (${text({ key: 'platform.slot_test_pill_aria', fallback: 'test, only you see it' })})`);
       }
-      if (item.hidden || state.hidden === true) element.dataset.slotHidden = ''; // hidden by the overlay or by the app's own state: faded in edit mode
+      if (item.hidden) element.dataset.slotHidden = ''; // hidden by the organization's overlay: faded in edit mode
       if (item.origin) element.dataset.slotOrigin = item.origin;
       // Behaviour that used to key on presentation (Settings autosave hid buttons by label) reads these flags instead.
       if (item.locked || declaration.locked) element.dataset.slotLocked = '';
