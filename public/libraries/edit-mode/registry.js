@@ -37,7 +37,7 @@
  *   { kind: 'flow', flow_id, flow_kind: 'call'|'workflow', surface: 'modal'|'panel'|'call'|'page',
  *     presentation: {...},                                 // as resolved now, draft included
  *     inherited?: {...},                                   // what it would be without this flow's own override (for ↺)
- *     parameters: [{ key, label: [key, English], type: 'choice'|'boolean'|'number'|'color', options?: [{ value, label }], min?, max? }],
+ *     parameters: [{ key, label: [key, English], type: 'choice'|'boolean'|'number'|'color'|'size', options?: [{ value, label }], min?, max? }],
  *     editable: { flow: boolean }, hot_edit_id?: string }  // the hot-edit signal id when it is not the flow id
  *
  * The draft value a slot reads with draftFor is its overlay as slots.md stores it ({ added: SlotItem[], changes:
@@ -49,7 +49,7 @@
   if (typeof document === 'undefined') return;
   const stub = root.FirstMateEditables;
   if (stub && stub.version) return;
-  const VERSION = '20261129-1';
+  const VERSION = '20261129-2';
   const EDITOR = '/libraries/edit-mode/edit-mode.js?v=' + VERSION;
   const STORE = 'fm-edit-mode';
   const TARGET = /^[a-z][a-z0-9_]{0,20}:[A-Za-z0-9_.:-]{1,160}$/;
