@@ -224,8 +224,9 @@
     const workspace = typeof root.PlatformAssistant?.workspace === 'function'
       ? root.PlatformAssistant.workspace(frame.querySelector('.fmaf-body'), { side:style.chat_side === 'right' ? 'right' : 'left', content, chatWidth:Number(style.chat_width) || 32, widthKey:`agentic-flow:${flowId}`, className:'fmaf-ws', label:t('agentic_agent', 'Agent') })
       : null;
-    // A phone starts on the conversation: the agent leads.
+    // A phone starts on the conversation: the agent leads. Until a widget shows, the conversation sits centred (GP-349).
     workspace?.showChat(true);
+    workspace?.setContentEmpty?.(true);
 
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
@@ -247,6 +248,8 @@
       if (!element) { element = document.createElement('div'); element.className = 'fmaf-state'; element.dataset.fmafState = ''; content.prepend(element); }
       element.textContent = message;
     };
+    // Nothing to show: the conversation sits centred instead of a note on an empty side (GP-349); a phone still shows the note.
+    const waiting = (message) => { placeholder(message); workspace?.setContentEmpty?.(true); };
     const unavailable = (pane, message) => { pane.innerHTML = `<div class="fmaf-state">${esc(message || t('agentic_widget_unavailable', 'This widget is not available here.'))}</div>`; };
 
     // ---- Drawing a widget in its pane.
@@ -305,6 +308,7 @@
       const before = state.current;
       state.current = id;
       placeholder('');
+      workspace?.setContentEmpty?.(false);
       let entry = state.panes.get(id);
       if (!entry) {
         const pane = document.createElement('div');
@@ -345,7 +349,7 @@
       if (state.current === id) {
         state.current = '';
         const previous = state.opened.at(-1);
-        if (previous) show(previous); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+        if (previous) show(previous); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
       } else drawChips();
     }
     /** Draws a widget again with what it shows now (the agent changed it): the one shown, or the one named. */
@@ -418,12 +422,13 @@
       // Opened again, the opening's widget comes first in the header, so the last one the replies opened is what shows.
       if (opening && refOf(opening) && !introMs && !state.opened.includes(opening)) state.opened.unshift(opening);
       const last = state.opened.at(-1);
-      if (last) show(last); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+      if (last) show(last); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
       if (opening && refOf(opening) && introMs) setTimeout(() => { if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:true }); }, introMs);
       announce();
     }).catch((error) => {
       if (state.closed || chained !== state.chained) return;
       console.warn('[agentic-flow] could not open', error);
+      workspace?.setContentEmpty?.(false);
       placeholder(error?.status === 403 ? t('agentic_forbidden', 'You do not have access to this.') : (text(error?.message) || t('agentic_load_failed', 'This could not be opened.')));
     });
     load(first);
@@ -583,7 +588,7 @@
       Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), chained:state.chained + 1 });
       flowId = to; subject = about; hostWidgets = widgets; key = keyOf(); loads = 0;
       frame.dataset.flow = flowId;
-      placeholder(t('agentic_loading', 'Opening…')); drawChips();
+      waiting(t('agentic_loading', 'Opening…')); drawChips();
       // A phone shows the conversation: the next flow's opening leads.
       workspace?.showChat(true);
       first = Promise.resolve(answer);

@@ -96,3 +96,29 @@ test('the conversation scrollbar sits on the agent\'s side, and the bubbles stay
     assert.ok(left.user < 30 && right.user - right.gutter < 30, `the person's bubbles stay on the right (${left.user}, ${right.user})`);
   } finally { await browser.close(); }
 });
+
+test('with nothing on the content side the conversation sits centred, a little wider, and slides to its side when content comes (GP-349)', async () => {
+  await withPage({ width: 1300, height: 800 }, async (page) => {
+    await page.evaluate(() => { window.__ws = window.PlatformAssistant.workspace(document.getElementById('host'), { chatWidth: 30 }); window.__ws.chat.innerHTML = '<div id="msg" style="height:80px"></div>'; window.__ws.setContentEmpty(true); });
+    const settle = () => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 450)));
+    const message = () => page.evaluate(() => { const r = document.getElementById('msg').getBoundingClientRect(); return { x: Math.round(r.x), width: Math.round(r.width) }; });
+    await settle();
+    let m = await message();
+    assert.ok(Math.abs(m.width - 760) <= 2 && Math.abs(m.x - 220) <= 2, `centred and wider than the 360px column (${JSON.stringify(m)})`);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fma-ws-content')).visibility), 'hidden');
+    await page.evaluate(() => window.__ws.setContentEmpty(false));
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 90)));
+    const moving = await message();
+    assert.ok(moving.width < 760 && moving.width > 360, `it slides, not jumps (${moving.width})`);
+    await settle();
+    m = await message();
+    assert.ok(m.x === 0 && Math.abs(m.width - 360) <= 2, `back on its side (${JSON.stringify(m)})`);
+    await page.evaluate(() => { window.__ws.setChatHidden(true); window.__ws.setContentEmpty(true); });
+    await settle();
+    assert.equal((await boxes(page)).content.width, 1200, 'the conversation closed: the content keeps the whole width');
+  });
+  await withPage({ width: 800, height: 800 }, async (page) => {
+    await page.evaluate(() => { document.getElementById('host').style.width = '800px'; window.__ws = window.PlatformAssistant.workspace(document.getElementById('host'), {}); window.__ws.chat.innerHTML = '<div id="msg" style="height:80px"></div>'; window.__ws.showChat(true); window.__ws.setContentEmpty(true); });
+    assert.equal(await page.evaluate(() => Math.round(document.getElementById('msg').getBoundingClientRect().width)), 800, 'a phone is unchanged');
+  });
+});

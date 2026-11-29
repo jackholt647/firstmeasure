@@ -119,6 +119,15 @@
       .fma-ws{--fma-ws-chat:32%;--fma-ws-gap:24px;--fma-ws-chat-min:300px;--fma-ws-chat-max:60%;--fma-ws-chat-col:clamp(var(--fma-ws-chat-min),var(--fma-ws-chat),var(--fma-ws-chat-max));flex:1;min-width:0;min-height:0;height:100%;box-sizing:border-box;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:var(--fma-ws-chat-col) var(--fma-ws-gap) minmax(0,1fr);grid-template-areas:"chat split content";transition:grid-template-columns .28s cubic-bezier(.2,.8,.25,1);}
       .fma-ws[data-side=right]{grid-template-columns:minmax(0,1fr) var(--fma-ws-gap) var(--fma-ws-chat-col);grid-template-areas:"content split chat";}
       .fma-ws.fma-ws-resizing{transition:none;}
+      /* Nothing to show yet (GP-349): the conversation alone, a little wider and centred; it slides to its side when content comes. */
+      @media(min-width:901px){
+        .fma-ws[data-content=empty]:not([data-chat=hidden]){grid-template-columns:100% 0px minmax(0,1fr);}
+        .fma-ws[data-content=empty][data-side=right]:not([data-chat=hidden]){grid-template-columns:minmax(0,1fr) 0px 100%;}
+        .fma-ws[data-content=empty]:not([data-chat=hidden]) .fma-ws-chat{padding-inline:max(0px,calc((100% - 760px) / 2));}
+        .fma-ws[data-content=empty]:not([data-chat=hidden]) .fma-ws-content,.fma-ws[data-content=empty]:not([data-chat=hidden])>.fma-split{visibility:hidden;}
+      }
+      .fma-ws-chat{transition:padding-inline .28s cubic-bezier(.2,.8,.25,1);}
+      .fma-ws.fma-ws-resizing .fma-ws-chat{transition:none;}
       .fma-ws[data-chat=hidden]{grid-template-columns:0 0 minmax(0,1fr);}
       .fma-ws[data-chat=hidden][data-side=right]{grid-template-columns:minmax(0,1fr) 0 0;}
       .fma-ws-chat{grid-area:chat;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
@@ -150,7 +159,7 @@
    *   resizable: true                        the hover divider can be dragged; widthKey remembers the width per person
    *   composer: 'under' (default) | 'inside' the composer under the conversation, or in the assistant's own place
    *   chatOnSend: true                       on a phone (one side at a time) sending shows the conversation
-   * Returns { element, chat, compose, content, setSide, showChat, setChatHidden, mount, surface, destroy }.
+   * Returns { element, chat, compose, content, setSide, showChat, setChatHidden, setContentEmpty, mount, surface, destroy }.
    */
   function createWorkspace(container, options = {}){
     if (!container) throw new Error('A container is required.');
@@ -184,6 +193,8 @@
       isChatShown(){ return element.dataset.pane === 'chat'; },
       /** No conversation at all (the assistant is off), or the person closed it: the content takes the whole width. */
       setChatHidden(hidden){ if (hidden) element.dataset.chat = 'hidden'; else delete element.dataset.chat; },
+      /** Nothing on the content side yet: the conversation sits centred until there is (GP-349). */
+      setContentEmpty(empty){ if (empty) element.dataset.content = 'empty'; else delete element.dataset.content; },
       mount(surfaceOptions = {}){
         const { onTurn } = surfaceOptions;
         layout.surface = window.PlatformAssistant.mountSurface(chat, {
