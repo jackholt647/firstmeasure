@@ -44,6 +44,19 @@ test("definitions are checked when registered", async () => {
   bad({ steps: [{ ...TOUR.steps[0], targets: [], cases: [{ targets: [] }] }] }, /too_small|at least/i);
 });
 
+test("an agentic tutorial (GP-326) has a tour's steps, may swap with the overlay per variant and offers no action", async () => {
+  const { experienceSchema, isTourKind } = await import("../guided-experiences/contracts.js");
+  const tutorial = { ...TOUR, kind: "agentic_tutorial" };
+  assert.equal(experienceSchema.safeParse(tutorial).success, true);
+  assert.equal(isTourKind("agentic_tutorial"), true);
+  assert.equal(isTourKind("agentic"), false);
+  assert.equal(experienceSchema.safeParse({ ...tutorial, variants: [{ id: "a", weight: 1, kind: "overlay" }] }).success, true, "a variant may play it as the overlay");
+  const bad = (patch: Record<string, unknown>, pattern: RegExp) => { const result = experienceSchema.safeParse({ ...tutorial, ...patch }); assert.equal(result.success, false); assert.match(JSON.stringify(result.error!.issues), pattern); };
+  bad({ variants: [{ id: "a", weight: 1, kind: "modal" }] }, /cannot turn/);
+  bad({ requires: ["company.type"] }, /cannot require/);
+  bad({ steps: [{ ...TOUR.steps[0], action: { event: "skip_script", label: t("gx_test_act", "Skip") } }] }, /no action/);
+});
+
 test("a step or a branch may go to $finish: the setup finishes there, with no step after (GP-275)", async () => {
   const { experienceSchema } = await import("../guided-experiences/contracts.js"), service = await import("../guided-experiences/service.js");
   const steps = TOUR.steps.map((step) => ({ ...step, next: undefined })) as any[];
