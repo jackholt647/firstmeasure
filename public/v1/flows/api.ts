@@ -52,9 +52,42 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const input = saveBody.parse(request.body ?? {});
     return { ok: true, flow: await saveFlow(await auth(request), { ...input, id: param(request, "flowId") }) };
   });
+  // Launch points (GP-320, flows.md "Launch points"): a place that opens a flow, its candidates and which one launches.
+  // Routes declare their access in their options (as /v1/platform's slots), ready for when /v1/flows is a covered prefix.
+  const access = { config: { access: "customer_or_staff" as const } };
+  app.get("/organizations/:orgId/launch-points", access, async (request) => {
+    await auth(request);
+    const { LAUNCH_POINTS } = await import("./launch-points.js");
+    return { ok: true, launch_points: LAUNCH_POINTS };
+  });
+  app.get("/organizations/:orgId/launch-points/:pointId", access, async (request) => {
+    const { readLaunchPoint } = await import("./launch-points.js");
+    return { ok: true, ...(await readLaunchPoint(await auth(request), param(request, "pointId"), query(request, "offered").split(",").filter(Boolean).slice(0, 40))) };
+  });
+  app.put("/organizations/:orgId/launch-points/:pointId", access, async (request) => {
+    const input = z.object({ candidate_id: z.string().trim().min(1).max(120).nullable(), expected_revision: z.number().int().min(0).optional() }).strict().parse(request.body ?? {});
+    const { saveLaunchDefault } = await import("./launch-points.js");
+    return { ok: true, ...(await saveLaunchDefault(await auth(request), param(request, "pointId"), input)) };
+  });
+  app.get("/organizations/:orgId/launch-points/:pointId/history", access, async (request) => {
+    const { launchDefaultHistory } = await import("./launch-points.js");
+    return { ok: true, history: await launchDefaultHistory(await auth(request), param(request, "pointId")) };
+  });
   app.post("/organizations/:orgId/flows/:flowId/conversation", async (request) => {
     const { ensureFlowConversation } = await import("./assistant.js");
     return { ok: true, thread: await ensureFlowConversation(await auth(request), param(request, "flowId")) };
+  });
+  // An agentic flow's conversation (GP-317, flows.md "Agentic flows"): the person's, for the record it is about.
+  app.post("/organizations/:orgId/agentic/:flowId/conversation", async (request) => {
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional() }).strict().parse(request.body ?? {});
+    const ctx = await auth(request);
+    const { ensureAgenticFlowConversation } = await import("./agentic.js");
+    if (input.document_id) {
+      // The document must be one the person may see (its department), as the documents routes check.
+      const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
+      requireDocumentDepartmentAccess(ctx, await readDocumentInstance(ctx.orgId, input.document_id), "view_projects");
+    }
+    return { ok: true, ...(await ensureAgenticFlowConversation(ctx, param(request, "flowId"), input)) };
   });
   app.post("/organizations/:orgId/flows/:flowId/push", async (request) => {
     const input = z.object({ run_ids: z.array(z.string().min(1).max(80)).max(500).optional(), open: z.boolean().optional() }).strict().parse(request.body ?? {});

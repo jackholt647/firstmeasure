@@ -392,6 +392,151 @@ fields. Where a flow is opened is a slot item, never `entry.new_menu` (decision 
 returns `show`: the `platform_navigate` arguments (`target`, `focus: { slot, item_id }`) when that tool is
 registered, else an Open chip for the project.
 
+## Agentic flows (GP-317)
+
+Decided by Jack on 2026-11-29. Some flows are inherently agentic: instead of Back and Next through steps of blocks, the
+agent works through the steps with the person in a conversation, and what it works on is shown beside it, one widget at
+a time. The first one is **Generate Proposal** (`flow_template/proposal_generate`, documents): the measurements, then
+the document's preview, then sending or presenting it. It looks like the Ops configuration editor (the assistant's
+workspace, GP-311): the conversation on the left, the widget on the right, the header with the title on the left and
+the widgets opened so far on the right (as the editor switches materials, labor and equipment). There is no step count.
+
+**The definition** is an ordinary flow (schema 2) with `kind: "agentic"` and an `agent` section
+(`flows/contracts.ts`, `agentSchema`); the checks refuse an agent on any other kind, a widget declared twice, and any
+widget named (`open`, an opening line's `widgets`, a step's `agent.widgets`) that is not declared:
+
+```ts
+agent: {
+  title?, icon?,                 // the header ("Generate Proposal"); default: the flow's name and icon
+  instructions,                  // what the agent is doing and how it guides the person (its prompt in this conversation)
+  open?: WidgetId,               // the default open state: the widget shown first
+  opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
+  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step", widget?, version?, config?,
+             step?, setup_step?, show_title?, description? }],
+  ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
+  subject: "document" | "project" | "none"   // one conversation per person per document, per project, or one only
+}
+Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agent is told about the step, and its widgets
+```
+
+- **Steps are the agent's checklist.** A step's `title`, `agent.instructions` and `agent.widgets` are given to the
+  agent in order; blocks are optional. The person never sees step numbers; the header lists only the widgets opened.
+- **Widgets.** `host`: the surface that opens the flow draws it (the documents app draws the proposal's measurements,
+  preview, send and present widgets with its own code: the real document viewer, the existing Send dialog drawn in
+  place, the presentation launch). `platform`: any catalog widget (`platform/widgets/catalog.ts`), mounted with
+  `FirstMateWidgets.mount` as anywhere else. A widget can be shown inline in a message as a compact card; a tap opens it
+  large on the other side.
+- **Steps as widgets** (Jack, 2026-11-29): a regular flow becomes agentic quickly. `step` shows one of the flow's own
+  steps (its blocks, drawn by the flow player's renderers, with or without its title) as the widget while the agent asks
+  its question beside it; answers go to the flow's run and are checked on the server as in any flow. `setup_step` does
+  the same for a setup step ("What kind of company are you?", select all that apply), answered through its published
+  action. **Ensure rules** stay: a setup step the flow needs (`agent.ensure`, a setup's `requires`) that is unanswered
+  is asked by the agent as a widget in the same conversation, never by switching to a non-agentic flow.
+- **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
+  (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
+- **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
+  `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
+
+**The conversation** is the shared assistant's, in the person's private thread with subject
+`agentic-flow:<flow id>[:<document or project id>]` (`flow:<id>` is the flow editor's conversation).
+
+- `POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id? }` makes it (or
+  finds it) and answers `{ thread, flow: { id, version, name, agent, steps } }`. A new thread gets the opening lines,
+  each `data: { source: "agentic_flow_opening", flow_id, suggested_replies?, composer_placeholder?, renders }`, where
+  an opening widget is `{ type: "agentic_widget", widget, inline: true }`.
+- While the thread is the flow's, the assistant's prompt carries the flow (`flows/agentic.ts`): the instructions, the
+  steps in order with theirs, the widgets with their descriptions, and the subject.
+- **Renders** (on any reply): `{ type: "agentic_widget", widget, open?: true, inline?: true, title?, rows?: [{ label,
+  value }], note? }`. `open` shows the widget on the other side (adding it to the header); `inline` draws the compact
+  card in the message. `agentic_flow_show` makes one; `agentic_flow_reply_options` sets the suggested replies and the
+  composer's placeholder (`reply_options`, as GP-310).
+- **Canned answers** (GP-315): a tap on an opening reply that a domain answers itself skips the model, as the
+  calculations editor's do (the proposal's roof types generate the proposal at once).
+
+**The browser** (`libraries/flows/agentic.js`, `FirstMateAgenticFlow`):
+
+```js
+FirstMateAgenticFlow.open(container, {
+  orgId, flowId, subject: { document_id?, project_id? },
+  widgets: { <id>: { mount(el, ctx) -> { refresh?(), destroy?() }, card?(render) -> html } },  // the host's widgets
+  getContext?() -> {},           // added to ui_context
+  onClose?()
+}) -> { show(widgetId), refresh(widgetId?), close(), assistant }
+// mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), open(id), say(text), close() }
+```
+
+It draws the header, the workspace (`PlatformAssistant.workspace`), mounts the assistant on the conversation above,
+opens `agent.open`, and opens or refreshes a widget for each `agentic_widget` render. The assistant draws an inline card
+through the surface (`surface.widgetCard(render)`, else a plain card with the title and rows) and tells the surface when
+one is tapped (`surface.onWidgetOpen(id, render)`).
+
+**Dev mode** (GP-319). The dev console's **Agentic flows** section ([dev console](dev-console.md),
+`dev-console/sections/agentic-flows.js`) lists the flow open on the page first, then the organization's agentic flows
+and the library's (`flow_template` entries of kind `agentic`), and opens one in the agentic flow editor
+(`libraries/flows/agentic-flow-editor.js`, data only, no flow-specific code):
+
+- **Agent**: header title and icon, the instructions (its prompt), the widget it opens on, the subject, and each opening
+  line with its suggested replies, composer placeholder and inline widgets. **Steps**: each step's title,
+  `agent.instructions`, `agent.say` and `agent.widgets` (blocks and branches are in **JSON**). **Widgets**: the declared
+  widgets (id, label, icon, description; a catalog widget's id, version and configuration). Renaming a widget carries the
+  new id to everything that names it; removing one takes it out of `open`, the opening lines and the steps.
+- **The widget picker** (every widget list and **Declare a widget**) offers the flow's own widgets, the surface's widgets
+  the open workspace announced and every widget of the platform catalog (`libraries/platform-widgets/catalog.json`, the
+  browser copy of `platform/widgets/catalog.ts`), grouped by app. A catalog pick declares `{ id, label, source:
+  "platform", widget, version, config: {}, description }` (id from the catalog id, made unique).
+- **Code**: where the definition lives (the organization's copy and version, or `flow_template/<id>` and its revision),
+  the files the workspace announced (each host widget's `files`, its `files`), the files the definition names in
+  `metadata.code_files` (`[{ label, path }]`, for the domain tools), the catalog widgets it uses with their data
+  providers, and the files every agentic flow runs on, each with the served copy (browser files) and GitHub. Code is
+  changed in a checkout and shipped, not here.
+- **Check** sends the draft to `POST …/flows/preview`, which parses it with the contract; **Save for this organization**
+  is `PUT …/flows/:id` (`saveFlow`, published, `expected_version`: 0 over the library default, which then stops playing
+  for this organization); **Save to the library** writes the `flow_template` entry's `definition` through the config
+  library (other fields kept, `expected_revision`), checked by the same contract. Every refusal's issues are shown beside
+  the field their path names and listed under the tabs. Nothing is checked in the browser.
+- **The workspace tells the console it is open.** On development the player dispatches on `window`
+  `fm:agentic-flow:open` with `{ key?, orgId, flowId, name?, widgets, files?, reload?(definition) }` (`widgets`: its
+  `widgets` option, or `[{ id, label?, icon?, files? }]`; `files`: `[{ label, path }]`), `fm:agentic-flow:close` with
+  `{ key }` when it closes, and answers `fm:agentic-flow:query` by announcing again (the section loads late and asks).
+  After a save the editor calls `reload(definition)` and dispatches `fm:agentic-flow:saved` `{ orgId, flowId, version,
+  definition }`.
+
+Run `tests/agentic-flow-editor-browser.test.mjs` in `public/v1` (`--import tsx`) for changes to the editor or section.
+
+## Launch points (GP-320)
+
+Decided by Jack on 2026-11-29: anywhere we launch into a flow, several **candidate** flows can be developed for it and
+one picked. Which one an organization gets is a configuration setting, not a feature flag. On development the
+development tools audience gets a **flow selector** instead; everyone else launches the default with no UI.
+
+- **A launch point** is declared in code (`flows/launch-points.ts`, `LAUNCH_POINTS`): `{ id, label, description,
+  candidates_from }`. The first is `documents.new_proposal` (Documents › New › Proposal).
+- **Candidates** are what the caller offers (the browser passes them; e.g. `agentic` → `flow_template/proposal_generate`
+  and `stepped`, the template's document workflow) followed by every published organization flow, and every library
+  flow template that plays as it is and the organization has no copy of, whose `metadata.launch_points` lists the point
+  (id `flow:<flow id>`, with kind, style, steps, version and source).
+- **Which one launches**: the organization's default if it is offered, else the platform's, else the first offered.
+  The organization's default is the branch module `flow_launch_defaults` on the default branch (`points[pointId] =
+  { candidate_id, set_by_user_id, set_at }`, plus a `history` of every change: from, to, who, when; the generic branch
+  module route needs company settings for it too). The platform's is config library data: kind `flow_launch_default`,
+  entry id = the point, `{ candidate_id, note }`. Never hard-code a default in a caller.
+- **Routes** (each declares `customer_or_staff` in its options, ready for when `/v1/flows` is a covered prefix):
+  `GET /v1/flows/organizations/:orgId/launch-points` (the declared points);
+  `GET …/launch-points/:pointId?offered=a,b` → `{ point, candidates, default_id, organization_default,
+  platform_default, revision, selector, can_set_default }` (`selector`: the guided experiences' development tools
+  audience, `guidedDevAccess`, so development only); `PUT …/launch-points/:pointId { candidate_id | null,
+  expected_revision? }` (company settings; null goes back to the platform's); `GET …/launch-points/:pointId/history`.
+- **Browser** (`libraries/flows/launch.js`): `FirstMateFlowLaunch.choose(pointId, { orgId, candidates, context })` →
+  `Promise<candidate | null>`. It asks the route; without `selector` it answers the default at once. With it, it shows
+  the selector: each candidate with its kind (agentic or not), where it comes from, its flow, style, steps and version
+  (a caller's flow candidate is described from the flow itself), the default marked and where the default comes from,
+  **Launch**, and **Make default for this organization** (the PUT). × or Escape answers null (Escape is kept from a
+  project window). If the route cannot answer, the first candidate launches. The answer carries `source` and
+  `is_default`; the caller opens it (a `flow_id` with the flow player or `FirstMateAgenticFlow`, its own ids itself).
+
+Run `tests/flow-launch-points.test.ts` and `tests/flow-launch-selector-browser.test.mjs` in `public/v1` for changes
+here.
+
 ## Document flows: `produces`
 
 A document flow is a flow with `produces: { module: { id, version? }, document_type?,
