@@ -682,6 +682,19 @@
       .fma-tooltip[hidden]{display:none;}
       .fma-panel-chip{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;border:1px solid #e4e7ec;background:#fff;border-radius:10px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:700;color:#344054;cursor:pointer;}
       .fma-panel-chip:hover{border-color:var(--primary-readable,var(--primary,#175cd3));color:var(--primary-readable,var(--primary,#175cd3));}
+      /* A widget's compact card in a message (agentic flows, GP-318): a tap opens it large beside the conversation. */
+      .fma-wcard{align-self:flex-start;width:min(340px,92%);box-sizing:border-box;border:1px solid #e4e7ec;background:#fff;border-radius:12px;padding:10px 12px 11px;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease;}
+      .fma-wcard:hover{border-color:var(--primary-readable,var(--primary,#175cd3));box-shadow:0 2px 8px rgba(16,24,40,.06);}
+      .fma-wcard-head{display:flex;align-items:center;gap:8px;min-width:0;}
+      .fma-wcard-head>i{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:7px;background:rgba(var(--primary-rgb,23,92,211),.1);color:var(--primary-readable,var(--primary,#175cd3));font-size:11px;}
+      .fma-wcard-title{min-width:0;flex:1;font-weight:700;font-size:13px;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .fma-wcard-open{flex:none;display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:2px 4px;font:inherit;font-size:12px;font-weight:700;color:var(--primary-readable,var(--primary,#175cd3));cursor:pointer;}
+      .fma-wcard-open i{font-size:10px;}
+      .fma-wcard-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:9px;}
+      .fma-wcard-row{min-width:0;display:flex;flex-direction:column;}
+      .fma-wcard-row span{font-size:11px;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .fma-wcard-row b{font-size:13px;font-weight:700;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .fma-wcard-note{margin:8px 0 0;font-size:12px;line-height:1.4;color:#475467;}
 
       /* Conversation. */
       .fma-msgs{--fma-fade-top:0px;--fma-fade-bottom:0px;mask-image:linear-gradient(to bottom,transparent,#000 var(--fma-fade-top),#000 calc(100% - var(--fma-fade-bottom)),transparent);flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;}
@@ -1280,6 +1293,9 @@
     }
     // A workflow's offered answers (surface.workflow, docs/architecture/guided-experiences.md).
     const choices = array(data.choices).map(object).filter((choice) => clean(choice.id) && clean(choice.label));
+    // An agentic flow's widgets (GP-318): a compact card the surface may draw itself; a tap opens the widget large beside
+    // the conversation (surface.onWidgetOpen).
+    array(data.renders).forEach((render, index) => { if (clean(object(render).type) === 'agentic_widget' && render.inline && clean(render.widget)) html += widgetCardHtml(render, message, index, anim); });
     // A workflow line may offer an upload: the file goes to the model in this conversation with the line's message.
     const upload = object(data.upload);
     if (clean(upload.label)) html += `<div class="fma-actions fma-upload${anim}"><button type="button" class="fma-action" data-fma-upload="${esc(clean(message.id))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(clean(upload.label))}</button></div>`;
@@ -1293,6 +1309,21 @@
       html += `<div class="fma-actions${anim}" data-message-id="${esc(clean(message.id))}">${actions.map((action, index) => actionChipHtml(object(action), index)).join('')}</div>`;
     }
     return html;
+  }
+
+  /** The plain compact card of an `agentic_widget` render: its title, up to six label and value rows, a note, Open. */
+  function defaultWidgetCard(render){
+    const rows = array(render.rows).map(object).filter((row) => clean(row.label)).slice(0, 6);
+    const icon = /^fa-[a-z0-9-]+$/.test(clean(render.icon)) ? clean(render.icon) : 'fa-table-cells-large';
+    const open = globalThis.PlatformLanguage?.text('platform-assistant', 'widget_card_open', 'Open') ?? 'Open';
+    return `<div class="fma-wcard-head"><i class="fas ${icon}" aria-hidden="true"></i><span class="fma-wcard-title">${esc(clean(render.title) || clean(render.widget))}</span><button type="button" class="fma-wcard-open">${esc(open)}<i class="fas fa-arrow-right" aria-hidden="true"></i></button></div>`
+      + (rows.length ? `<div class="fma-wcard-rows">${rows.map((row) => `<div class="fma-wcard-row"><span>${esc(clean(row.label))}</span><b>${esc(String(row.value ?? ''))}</b></div>`).join('')}</div>` : '')
+      + (clean(render.note) ? `<p class="fma-wcard-note">${esc(clean(render.note))}</p>` : '');
+  }
+  function widgetCardHtml(render, message, index, anim){
+    let inner = '';
+    try { inner = surface.widgetCard?.(render, defaultWidgetCard) || ''; } catch (error) { console.warn('[assistant] widget card hook failed', error); }
+    return `<div class="fma-wcard${anim}" data-fma-widget-open="${esc(clean(render.widget))}" data-message-id="${esc(clean(message.id))}" data-render-index="${index}">${inner || defaultWidgetCard(render)}</div>`;
   }
 
   /** A message's `reply_options` render (GP-310): its suggested replies and the composer's placeholder. */
@@ -1446,6 +1477,12 @@
     if (widget) {
       const target = [...els.boardItems.querySelectorAll('fm-platform-widget')].find(el => el.getAttribute('reference') === widget.dataset.focusWidget);
       target?.scrollIntoView({block:'nearest',behavior:'smooth'}); return;
+    }
+    const widgetCard = event.target.closest('[data-fma-widget-open]');
+    if (widgetCard) {
+      const render = object(array(object(state.messages.find((entry) => clean(entry.id) === widgetCard.dataset.messageId)?.data).renders)[Number(widgetCard.dataset.renderIndex)]);
+      try { surface.onWidgetOpen?.(widgetCard.dataset.fmaWidgetOpen, render); } catch (error) { console.warn('[assistant] widget open hook failed', error); }
+      return;
     }
     const uploadButton = event.target.closest('[data-fma-upload]');
     if (uploadButton) {
