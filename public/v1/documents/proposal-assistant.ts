@@ -230,12 +230,12 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
       return { content: `I couldn't generate it yet: ${errorMessage(error).replace(/\.$/, "")}.` };
     }
   }
-  if (words === "looks good, send it to the customer" || words === "send it to the customer") {
+  if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead"].includes(words)) {
     pushWidgetRender(run, { widget: "send", open: true });
     replyOptions(run, ["Present it instead", "Download it"], "Or tell me what to change first...");
     return { content: "Here's the send screen on the right: check who it goes to and the message, then press Send." };
   }
-  if (words === "present it to the customer" || words === "present it instead") {
+  if (["present it to the customer", "present it", "present it instead"].includes(words)) {
     pushWidgetRender(run, { widget: "present", open: true });
     replyOptions(run, ["Send it instead", "Change something"], "Or tell me what to change first...");
     return { content: "Here's the presentation on the right: check what it shows, then press Launch presentation." };
