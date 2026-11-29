@@ -293,15 +293,29 @@
       const ids=available();if(selected&&!ids.includes(selected))select(null);
       buttons.hidden=!ids.length;buttons.replaceChildren();for(const id of ids){const d=definitions.get(id),button=document.createElement('button');button.type='button';button.title=d.label;button.setAttribute('aria-label',d.label);button.setAttribute('aria-pressed',String(selected===id));if(d.icon){const icon=document.createElement('i');icon.className=d.icon;icon.setAttribute('aria-hidden','true');button.append(icon);}else button.textContent=d.label;button.onclick=()=>select(selected===id?null:id);buttons.append(button);}
     }
+    // A tray may open inside the window's content instead (GP-338, the agent with the assistant docked): its definition's
+    // inline(context) returns {host, panel(), bounds()} for PlatformAssistant.dock.inline, or nothing for the tray.
+    const docks=new Map();
+    const inlineFor=id=>{if(id===null||typeof root.PlatformAssistant?.dock?.inline!=='function')return null;try{return definitions.get(id)?.inline?.(getContext())||null;}catch(_){return null;}};
+    function syncInline(id,inline){
+      for(const [key,dock] of docks){if(key===id&&inline)continue;dock.setVisible(false);if(key!==id||!inline){const panel=panels.get(key);if(key===id&&panel){dock.destroy();docks.delete(key);aside.append(panel);}}}
+      if(!inline)return;
+      const panel=panels.get(id);if(!panel)return;
+      if(panel.parentElement!==inline.host)inline.host.append(panel);
+      if(!docks.has(id))docks.set(id,root.PlatformAssistant.dock.inline(panel,inline));
+      docks.get(id).setVisible(true);
+    }
     function select(id){
       if(id!==null&&!available().includes(id))throw Error('Unavailable window tray: '+id);
-      selected=id;aside.hidden=id===null;aside.inert=id===null;panels.forEach((node,key)=>node.hidden=key!==id);
+      const inline=inlineFor(id);
+      selected=id;aside.hidden=id===null||!!inline;aside.inert=id===null||!!inline;panels.forEach((node,key)=>node.hidden=key!==id);
       if(id!==null){const d=definitions.get(id);title.textContent=d.label;if(!panels.has(id)){const panel=document.createElement('div');panel.className='fm-shell-tray-content';panels.set(id,panel);aside.append(panel);try{handles.set(id,d.mount(panel,getContext())||{});}catch(error){panels.delete(id);panel.remove();selected=null;aside.hidden=true;refresh();throw error;}}}
+      syncInline(id,inline);
       refresh();
     }
     const capabilityChanged=()=>refresh();root.addEventListener('fm:capabilities:updated',capabilityChanged);
     close.onclick=()=>select(null);aside.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();select(null);}};
-    function reset(){select(null);handles.forEach(h=>h.destroy?.());handles.clear();panels.forEach(p=>p.remove());panels.clear();refresh();}
+    function reset(){select(null);docks.forEach(dock=>dock.destroy());docks.clear();handles.forEach(h=>h.destroy?.());handles.clear();panels.forEach(p=>p.remove());panels.clear();refresh();}
     return {available,select,refresh,reset,get selected(){return selected;},register(definition){if(!definition?.id||typeof definition.mount!=='function'||definitions.has(definition.id))throw Error('Tray requires a unique id and mount function.');definitions.set(definition.id,definition);refresh();return ()=>{if(selected===definition.id)select(null);handles.get(definition.id)?.destroy?.();handles.delete(definition.id);panels.get(definition.id)?.remove();panels.delete(definition.id);definitions.delete(definition.id);refresh();};},destroy(){reset();root.removeEventListener('fm:capabilities:updated',capabilityChanged);buttons.remove();aside.remove();definitions.clear();}};
   }
   root.FirstMateWindowShell={mount,normalizePanes,localPanes,trayHost,trayWindow,ensureStyles:styles,revealTabs,afterPaint};

@@ -251,8 +251,9 @@
   function dockRemember(tab, open){ if (!tab) return; try { localStorage.setItem(`fma:dock:open:${tab}`, open ? '1' : '0'); } catch (_) {} }
   function dockWantsOpen(tab){ const remembered = dockRemembered(tab); return remembered === null ? dockDefaults.get(tab) === true : remembered; }
   function dockOpaqueBackground(element){
+    const view = element?.ownerDocument?.defaultView || window;
     for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
-      const color = getComputedStyle(node).backgroundColor;
+      const color = view.getComputedStyle(node).backgroundColor;
       if (color && color !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(color)) return color;
     }
     return '#fff';
@@ -268,9 +269,9 @@
     syncDockButton();
     window.dispatchEvent(new CustomEvent('fm:assistant:dock', { detail:{ side:dockSide(), enabled:dockEnabled(), reason } }));
   }
-  function injectDockCss(){
-    if (document.getElementById('fm-assistant-dock-css')) return;
-    const style = document.createElement('style');
+  function injectDockCss(doc = document){
+    if (doc.getElementById('fm-assistant-dock-css')) return;
+    const style = doc.createElement('style');
     style.id = 'fm-assistant-dock-css';
     style.textContent = `
       .fma-drawer.fma-docked{position:absolute;z-index:60;box-sizing:border-box;background:var(--fma-dock-bg,#fff);border:0;border-radius:0;box-shadow:none;padding:4px 0 0;transition:left .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),top .2s ease,height .2s ease,opacity .22s ease,transform .26s cubic-bezier(.22,1,.36,1);}
@@ -303,28 +304,56 @@
       .fma-drawer.fma-docked[data-edge=float]{background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border-radius:16px;box-shadow:0 18px 44px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.07);overflow:hidden;padding:4px 0 4px;--fma-dock-bg:#f2f4f7;}
       .fma-drawer.fma-docked[data-edge=float] .fma-composer{border-top:0;}
       .fma-drawer.fma-docked[data-edge=float] .fma-dock-split{display:none;}
-      .fm-tabpanel[data-fma-docked]{box-sizing:border-box;}
+      [data-fma-docked]{box-sizing:border-box;}
       [data-fma-dock-push]{transition:margin .34s cubic-bezier(.22,1,.36,1),padding .34s cubic-bezier(.22,1,.36,1);}
-      @media (prefers-reduced-motion:reduce){.fma-drawer.fma-docked,[data-fma-dock-push]{transition:none;}}
+      /* A window's agent inside its open tab (project, contact; GP-338): the tray's panel is the column, the agent in it. */
+      .fma-dock-col{position:absolute;z-index:60;box-sizing:border-box;display:flex;flex-direction:column;min-height:0;background:var(--fma-dock-bg,#fff);transition:left .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),top .2s ease,height .2s ease,opacity .22s ease,transform .26s cubic-bezier(.22,1,.36,1);}
+      .fma-dock-col.fma-dock-away{opacity:0;transform:translateX(14px);pointer-events:none;}
+      .fma-dock-col.fma-dock-away[data-side=left]{transform:translateX(-14px);}
+      .fma-dock-col.fma-dock-resizing{transition:none;}
+      .fma-dock-col>.fma-drawer,.fma-dock-col .fma-drawer.fma-embedded{flex:1;min-height:0;background:transparent;}
+      .fma-dock-col .fma-head{border-bottom:0;background:transparent;}
+      .fma-dock-col .fma-body,.fma-dock-col .fma-content,.fma-dock-col .fma-main,.fma-dock-col .fma-stage,.fma-dock-col .fma-msgs,.fma-dock-col .fma-composer{background:transparent;}
+      .fma-dock-col .fma-sidebar{background:var(--fma-dock-bg,#fff);}
+      .fma-dock-col .fma-msg.assistant{background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);}
+      .fma-dock-col[data-side=left]>.fma-dock-split{right:-14px;}
+      .fma-dock-col[data-side=right]>.fma-dock-split{left:-14px;}
+      .fma-dock-col[data-edge=fade]:after{content:'';position:absolute;top:0;bottom:0;width:40px;pointer-events:none;}
+      .fma-dock-col[data-edge=fade][data-side=left]:after{left:100%;background:linear-gradient(to right,var(--fma-dock-bg,#fff),transparent);}
+      .fma-dock-col[data-edge=fade][data-side=right]:after{right:100%;background:linear-gradient(to left,var(--fma-dock-bg,#fff),transparent);}
+      .fma-dock-col[data-edge=fade]>.fma-dock-split,.fma-dock-col[data-edge=float]>.fma-dock-split{display:none;}
+      .fma-dock-col[data-edge=float]{background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border-radius:16px;box-shadow:0 18px 44px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.07);overflow:hidden;--fma-dock-bg:#f2f4f7;}
+      @media (prefers-reduced-motion:reduce){.fma-drawer.fma-docked,.fma-dock-col,[data-fma-dock-push]{transition:none;}}
     `;
-    (document.head || document.documentElement).appendChild(style);
+    (doc.head || doc.documentElement).appendChild(style);
   }
 
-  /** The docked column for the top bar's assistant (the window shim attachSurfaceWindow uses in place of a window). */
-  function createDockWindow(drawer, host){
-    injectDockCss();
-    const panels = document.getElementById('mainPanels');
+  /**
+   * The docked column engine (GP-338): puts `drawer` beside the content of `panel()`, under its app header, inside
+   * `host`, and moves that content across; `bounds()` is the scrolling area it lives in. The page's assistant uses it
+   * (createDockWindow), and so do project and contact windows (PlatformAssistant.dock.inline), where the agent opens
+   * inside the open tab instead of a tray. options: { host, bounds(), panel() (null: nothing to dock beside), side(),
+   * widthKey, className, onPlaced(), removeOnDestroy }.
+   */
+  function createInlineDock(drawer, options){
+    const host = options.host, doc = host.ownerDocument || document, view = doc.defaultView || window;
+    const getComputedStyle = (element) => view.getComputedStyle(element);
+    const dockActivePanel = () => options.panel?.() || null;
+    const dockSide = () => options.side?.() === 'left' ? 'left' : 'right';
+    const syncDockButton = () => { try { options.onPlaced?.(); } catch (_) {} };
+    const DOCK_WIDTH_KEY = options.widthKey || 'fma:dock:width';
+    injectDockCss(doc);
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-    drawer.classList.add('fma-docked');
+    drawer.classList.add(options.className || 'fma-docked');
     drawer.dataset.window = 'docked';
     drawer.classList.add('fma-dock-away');
-    let visible = false, width = 400, frame = 0, hideTimer = 0;
+    let visible = false, width = Number(options.width) || 400, frame = 0, hideTimer = 0;
     try { const saved = Number(localStorage.getItem(DOCK_WIDTH_KEY)); if (saved >= 280) width = saved; } catch (_) {}
-    const split = document.createElement('div');
+    const split = doc.createElement('div');
     split.className = 'fma-dock-split'; split.tabIndex = 0;
     split.setAttribute('role', 'separator'); split.setAttribute('aria-orientation', 'vertical'); split.setAttribute('aria-label', 'Resize the assistant');
     drawer.append(split);
-    const maxWidth = () => Math.max(300, (panels?.clientWidth || 1200) * 0.6);
+    const maxWidth = () => Math.max(300, (options.bounds?.()?.clientWidth || 1200) * 0.6);
     const setWidth = (next) => { width = Math.round(Math.min(maxWidth(), Math.max(280, next))); };
     split.addEventListener('pointerdown', (event) => {
       if (event.button) return;
@@ -399,8 +428,8 @@
     }
     function place(){
       frame = 0;
-      const panel = dockActivePanel();
-      const show = visible && dockEnabled() && !!panel && !dockHostFor(panel);
+      const panel = visible ? dockActivePanel() : null, panels = options.bounds?.() || panel;
+      const show = visible && !!panel && !!panels;
       const side = dockSide();
       const w = Math.min(width, maxWidth());
       if (!show || pushedPanel !== panel || pushedSide !== side) release();
@@ -482,26 +511,52 @@
       show_();
       syncDockButton();
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
-    const settle = () => { schedule(); [120, 400, 1000].forEach((delay) => setTimeout(schedule, delay)); };
-    const resize = new ResizeObserver(schedule);
-    const mutation = new MutationObserver(schedule);
-    let watchedPanel = null;
-    if (panels) resize.observe(panels);
+    const schedule = () => { if (!frame) frame = view.requestAnimationFrame(place); };
+    const settle = () => { schedule(); [120, 400, 1000].forEach((delay) => view.setTimeout(schedule, delay)); };
+    const resize = new view.ResizeObserver(schedule);
+    const mutation = new view.MutationObserver(schedule);
+    let watchedPanel = null, watchedBounds = null;
     const lifetime = new AbortController();
-    panels?.addEventListener('scroll', schedule, { passive:true, signal:lifetime.signal });
+    // A window switching tabs flips a class on its panels (options.watch, a selector): place the column beside the new one.
+    const switches = options.watch ? new view.MutationObserver((records) => { if (records.some((record) => record.target.matches?.(options.watch))) schedule(); }) : null;
+    function watchBounds(){
+      const bounds = options.bounds?.();
+      if (!bounds || bounds === watchedBounds) return;
+      watchedBounds = bounds; resize.observe(bounds);
+      bounds.addEventListener('scroll', schedule, { passive:true, signal:lifetime.signal });
+      if (switches) { switches.disconnect(); switches.observe(bounds, { attributes:true, attributeFilter:['class', 'hidden'], subtree:true }); }
+    }
+    watchBounds();
     // A new width can change what centred content resolves to: measure again from scratch.
-    window.addEventListener('resize', () => { release(); schedule(); }, { signal:lifetime.signal });
-    window.addEventListener('fm:portal-tab:activated', settle, { signal:lifetime.signal });
+    view.addEventListener('resize', () => { release(); schedule(); }, { signal:lifetime.signal });
+    options.listen?.(settle, lifetime.signal);
+    return {
+      get visible(){ return visible; },
+      setVisible(value){ visible = !!value; if (!visible) { mutation.disconnect(); watchedPanel = null; } else watchBounds(); place(); settle(); },
+      place:schedule, settle,
+      destroy(){
+        lifetime.abort(); resize.disconnect(); mutation.disconnect(); switches?.disconnect(); clearTimeout(hideTimer); release(); split.remove();
+        drawer.classList.remove(options.className || 'fma-docked', 'fma-dock-away'); drawer.style.cssText = '';
+        if (options.removeOnDestroy !== false) drawer.remove();
+      }
+    };
+  }
+
+  /** The docked column for the top bar's assistant (the window shim attachSurfaceWindow uses in place of a window). */
+  function createDockWindow(drawer, host){
+    const engine = createInlineDock(drawer, {
+      host, bounds:() => document.getElementById('mainPanels'), side:dockSide, widthKey:DOCK_WIDTH_KEY, onPlaced:syncDockButton,
+      panel:() => { const panel = dockActivePanel(); return dockEnabled() && panel && !dockHostFor(panel) ? panel : null; },
+      listen:(settle, signal) => window.addEventListener('fm:portal-tab:activated', settle, { signal })
+    });
     const shim = {
       isDock:true,
-      get state(){ return { mode:'docked', visible, dockSide:dockSide() }; },
-      setVisible(value){ visible = !!value; if (!visible) { mutation.disconnect(); watchedPanel = null; } place(); settle(); },
-      setMode(){}, restore(){}, dock(){ settle(); },
-      place:schedule, settle,
+      get state(){ return { mode:'docked', visible:engine.visible, dockSide:dockSide() }; },
+      setVisible:engine.setVisible, setMode(){}, restore(){}, dock(){ engine.settle(); },
+      place:engine.place, settle:engine.settle,
       /** Slides the column to the other side: it moves across while the content and the header follow. */
-      moveTo(){ place(); settle(); },
-      destroy(){ lifetime.abort(); resize.disconnect(); mutation.disconnect(); release(); clearTimeout(hideTimer); release(); split.remove(); drawer.classList.remove('fma-docked'); drawer.style.cssText = ''; drawer.remove(); if (dockWindow === shim) dockWindow = null; }
+      moveTo(){ engine.place(); engine.settle(); },
+      destroy(){ engine.destroy(); if (dockWindow === shim) dockWindow = null; }
     };
     dockWindow = shim;
     return shim;
@@ -3573,6 +3628,29 @@
       dockHosts.set(element, host);
       dockWindow?.place(); syncDockButton();
       return () => { if (dockHosts.get(element) === host) dockHosts.delete(element); dockWindow?.place(); syncDockButton(); };
+    },
+    /**
+     * Project and contact windows (GP-338): with the assistant docked, a window's agent opens inside the open tab, on the
+     * right, instead of in a tray, unless the organization keeps the tray (platform.assistant_window_tray). Asked of the
+     * top page's assistant, since a project window may be a frame of its own.
+     */
+    windowInline(){
+      try { const top = window.top?.PlatformAssistant; if (top && top !== publicApi && top.dock?.windowInline) return top.dock.windowInline(); } catch (_) {}
+      if (dockSide() === 'tray' || window.matchMedia?.('(max-width: 900px)')?.matches) return false;
+      try {
+        const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
+        if (capabilities?.current?.() && capabilities.value?.('platform.assistant_window_tray', false) === true) return false;
+      } catch (_) {}
+      return true;
+    },
+    /**
+     * Docks `element` (a window's agent panel) beside the content of `panel()` inside `host`: under the tab's app header,
+     * moving the rest across. options: { host, panel(), bounds(), side ('right' unless given), widthKey }.
+     * Returns { setVisible(open), place(), settle(), destroy() }.
+     */
+    inline(element, options = {}){
+      const side = typeof options.side === 'function' ? options.side : () => options.side || 'right';
+      return createInlineDock(element, { ...options, side, className:'fma-dock-col', removeOnDestroy:false, widthKey:options.widthKey || 'fma:dock:window-width', width:options.width || 380 });
     },
     /** An app changed what its page looks like (a header appeared, a map opened): place the column again. */
     refresh(){ dockWindow?.settle(); syncDockButton(); },
