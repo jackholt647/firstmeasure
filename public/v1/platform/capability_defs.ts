@@ -1372,6 +1372,18 @@ const definitions: CapabilityDefinition[] = [
     options: [["stacked", "Stacked (account on its own row)"], ["inline", "Inline (one row of icons)"]]
   },
   {
+    // GP-338: "tray" (first, so everyone's default) is the classic assistant window at the top right. "left" and
+    // "right" dock the assistant beside the page under the app's header, with the top bar's button on that side.
+    // The assistant moves itself between left and right (assistant/placement.ts).
+    key: "platform.assistant_side",
+    kind: "setting",
+    category: "Platform & Appearance",
+    type: "select",
+    label: "Assistant Placement",
+    description: "Tray is the classic assistant window at the top right. Left or Right docks the assistant beside the page, under the app's header, and puts its top bar button on that side (left: beside the app title). The assistant can move itself between left and right when asked.",
+    options: [["tray", "Tray (classic, top right)"], ["left", "Docked left"], ["right", "Docked right"]]
+  },
+  {
     key: "platform.advanced_app_menu",
     kind: "setting",
     category: "Platform & Appearance",
