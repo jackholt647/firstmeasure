@@ -107,6 +107,9 @@
       status(orgId){ return request(orgPath(orgId, '/sync')); },
       refresh(orgId){ return request(orgPath(orgId, '/sync'), { method:'POST' }); }
     },
+    /** The person's core-assistant conversation about a view ({ view_id }), GP-312. */
+    conversation(orgId, body = {}){ return request(orgPath(orgId, '/conversation'), { method:'POST', body:object(body) }); },
+    // The retired stats agent's conversations (stats_thread_*), still readable.
     agent:{
       threads(orgId, options = {}){ return request(`${orgPath(orgId, '/agent/threads')}${queryString(options)}`); },
       createThread(orgId, body){ return request(orgPath(orgId, '/agent/threads'), { method:'POST', body:object(body) }); },
