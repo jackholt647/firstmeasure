@@ -431,7 +431,29 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
   its question beside it; answers go to the flow's run and are checked on the server as in any flow. `setup_step` does
   the same for a setup step ("What kind of company are you?", select all that apply), answered through its published
   action. **Ensure rules** stay: a setup step the flow needs (`agent.ensure`, a setup's `requires`) that is unanswered
-  is asked by the agent as a widget in the same conversation, never by switching to a non-agentic flow.
+  is asked by the agent as a widget in the same conversation, never by switching to a non-agentic flow. Built in GP-321:
+  - **The run.** A flow with a `step` widget gets one flow run per person and conversation, started by the conversation
+    route with an id made from it (`agenticRunId`; source `agentic`, the thread in the run's `subject`). Showing a step
+    widget jumps the run there; Done answers it with the ordinary `POST /runs/:runId/steps/:stepId`, checked by the
+    step's blocks as in any flow. An agentic run goes to **any** step (a jump or an answer out of order puts it there,
+    logged `jump` with `via: agentic`; nothing in between runs) and ends only with an outcome: answering the last step
+    without one leaves it open. Someone who may not play flows gets no run (the step widget says so). A run stays on the
+    version it started on, as every run does.
+  - **Setup steps.** The flow's `setup_step` widgets and its `agent.ensure` steps, with what each needs first (`requires`),
+    in order, each with whether it is answered (a published read as the person, as a setup reads it). A step the person
+    may not answer (its `eligibility`) is left out: its widget is not offered and the agent is not told of it. An ensured
+    step without a widget of its own gets one, `setup_step.<id>` (no title). Done saves through the step's `writes`
+    action as the person.
+  - **The prompt.** The widgets say what they ask (and whether it is answered); the ensured steps are listed with
+    `NOT ANSWERED: ask it now with agentic_flow_show widget "<id>"` or `answered`; the steps' answers so far are listed.
+    `agentic_flow_show` checks the run or the setup step exists for the person before showing one.
+  - **The answer comes back as words.** When a widget saves, the person says the answer (`ctx.say`: a choice's label, the
+    setup module's summary), so the agent reads it as their next message and goes on.
+  - **Browser:** `libraries/flows/agentic-widgets.js` registers the sources `step` (the flow player's renderers through
+    `FirstMateFlows.prepareStep(step)` and `blockRenderer(kind)`; a step whose only answer is a choice is answered by the
+    tap) and `setup_step` (the step's module through the `module` block, the setup-step module contract) with
+    `FirstMateAgenticFlow.registerSource`. Tests: `public/v1/tests/agentic-flows.test.ts`,
+    `tests/agentic-flow-widgets-browser.test.mjs`.
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
@@ -441,11 +463,15 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
 `agentic-flow:<flow id>[:<document or project id>]` (`flow:<id>` is the flow editor's conversation).
 
 - `POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id? }` makes it (or
-  finds it) and answers `{ thread, flow: { id, version, name, agent, steps } }`. A new thread gets the opening lines,
+  finds it) and answers `{ thread, flow: { id, version, name, agent, steps }, run, setup_steps }`: `run` is the
+  conversation's flow run (`{ id, revision, status, step_id, flow_version, answered: { <step id>: { <key>: answer } } }`,
+  or null), `setup_steps` the setup steps it asks or ensures (`{ id, version, widget, title, subtitle?, ui, options,
+  writes, answered, ensured }`), and `agent.widgets` includes the widgets made for ensured steps. A new thread gets the opening lines,
   each `data: { source: "agentic_flow_opening", flow_id, suggested_replies?, composer_placeholder?, renders }`, where
   an opening widget is `{ type: "agentic_widget", widget, inline: true }`.
 - While the thread is the flow's, the assistant's prompt carries the flow (`flows/agentic.ts`): the instructions, the
-  steps in order with theirs, the widgets with their descriptions, and the subject.
+  steps in order with theirs, the widgets with their descriptions, and the subject; with question widgets, what must
+  be answered (ensure) and what is (Steps as widgets, above).
 - **Renders** (on any reply): `{ type: "agentic_widget", widget, open?: true, inline?: true, title?, rows?: [{ label,
   value }], note? }`. `open` shows the widget on the other side (adding it to the header); `inline` draws the compact
   card in the message. `agentic_flow_show` makes one; `agentic_flow_reply_options` sets the suggested replies and the
