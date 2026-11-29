@@ -16,18 +16,19 @@ const terminology = await file('libraries/platform-terminology/platform-terminol
 const chrome = () => chromium.launch({executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true});
 const TABS = [['map', 'Overview', 'fa-map-location-dot'], ['measurements', 'Reports', 'fa-ruler-combined'], ['photos', 'Photos', 'fa-images'], ['docs', 'Documents', 'fa-folder-open', 'Docs'], ['materials', 'Operations', 'fa-clipboard-list', 'Ops'], ['money', 'Financials', 'fa-dollar-sign', 'Finance'], ['comms', 'Comms', 'fa-comments']];
 
-async function header(page, {mobile, tabs = TABS}){
+async function header(page, {mobile, tabs = TABS, pills = {}}){
   await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:Arial}</style><div class="fm-entity-window r-overlay window-managed"><header class="r-modal-header r-window-bar fm-shell-header" data-header-rows="2" data-window-mobile="' + mobile + '"><div class="r-window-identity fm-shell-identity"><span>12 Main St</span></div><div class="r-tabbar fm-shell-tabs" id="rProjectViewerTabs"></div><div class="r-window-bar-actions"><div class="fm-window-controls"><button data-window-action="close">x</button></div></div></header></div>');
   await page.evaluate(() => { window.Portal = {}; });
   await page.addScriptTag({content: await file('portal/scripts/project_viewer.js')});
   await page.addScriptTag({content: await file('libraries/window-manager/window-shell.js')});
   await page.addStyleTag({content: windowCss});
-  await page.evaluate(([fit, tabs]) => {
+  if (Object.keys(pills).length) await page.addScriptTag({content: await file('libraries/tab-guides/tab-guides.js')});
+  await page.evaluate(([fit, tabs, pills]) => {
     window.FirstMateWindowShell?.ensureStyles?.();
-    Portal.ProjectViewer.renderTabs(document.getElementById('rProjectViewerTabs'), tabs.map(([id, label, icon, shortLabel], index) => ({id, label, icon, shortLabel, active: index === 0})), {tabClass: 'r-tab'});
+    Portal.ProjectViewer.renderTabs(document.getElementById('rProjectViewerTabs'), tabs.map(([id, label, icon, shortLabel], index) => ({id, label, icon, shortLabel, active: index === 0, ...(pills[id] ? {badge: pills[id][0], badgeKind: pills[id][1]} : {})})), {tabClass: 'r-tab'});
     window.observeProjectHeaderFit = new Function(`${fit}; return observeProjectHeaderFit;`)();
     window.observeProjectHeaderFit(document.querySelector('.r-overlay'));
-  }, [fit, tabs]);
+  }, [fit, tabs, pills]);
 }
 // The fit runs in the frame after a resize is observed: let a few frames pass first.
 const state = page => page.evaluate(() => new Promise(done => {
@@ -35,7 +36,7 @@ const state = page => page.evaluate(() => new Promise(done => {
   frames(4, () => {
     const tabs = document.getElementById('rProjectViewerTabs');
     done({
-      short: tabs.classList.contains('r-header-short'), icons: tabs.classList.contains('r-header-icons'),
+      short: tabs.classList.contains('r-header-short'), icons: tabs.classList.contains('r-header-icons'), stars: tabs.classList.contains('r-header-badges-compact'),
       shown: [...tabs.querySelectorAll('.r-tab')].map(button => button.querySelector('.pv-tab-label')?.offsetWidth ? button.querySelector('.pv-tab-label').innerText.trim() : ''),
       names: [...tabs.querySelectorAll('.r-tab')].map(button => button.getAttribute('aria-label'))
     });
@@ -48,7 +49,7 @@ test('a tab with a short name carries both; the short one is hidden until the st
     const page = await browser.newPage({viewport: {width: 1600, height: 900}});
     await header(page, {mobile: false});
     const result = await state(page);
-    assert.deepEqual(result, {short: false, icons: false, shown: TABS.map(tab => tab[1]), names: TABS.map(tab => tab[1])});
+    assert.deepEqual(result, {short: false, icons: false, stars: false, shown: TABS.map(tab => tab[1]), names: TABS.map(tab => tab[1])});
   } finally { await browser.close(); }
 });
 
@@ -85,6 +86,51 @@ test('a narrowing desktop header goes full labels, then short labels, then icons
 
     result = await at(full + 20);
     assert.equal(result.short, false, 'widening restores the full labels'); assert.equal(result.icons, false);
+  } finally { await browser.close(); }
+});
+
+// A big project window went to icons while full words would fit beside stars (GP-340): the "New" and "Setup"
+// pills turn into their star badge first, then labels shorten, then icons. The badge is drawn over the tab icon.
+test('a narrowing desktop header with pills turns them into stars before labels shorten', async () => {
+  const pills = {docs: ['New', 'new'], materials: ['New', 'new'], money: ['Setup', 'setup'], photos: ['New', 'new']};
+  const browser = await chrome();
+  try {
+    const page = await browser.newPage({viewport: {width: 1800, height: 900}});
+    await header(page, {mobile: false, pills});
+    const widths = await page.evaluate(() => {
+      const tabs = document.getElementById('rProjectViewerTabs');
+      const width = (stars, short) => {
+        tabs.classList.toggle('r-header-badges-compact', stars); tabs.classList.toggle('r-header-short', short);
+        return Math.ceil([...tabs.children].reduce((sum, button) => sum + button.getBoundingClientRect().width, 0));
+      };
+      const result = {full: width(false, false), stars: width(true, false), short: width(true, true)};
+      width(false, false);
+      return result;
+    });
+    assert.ok(widths.stars < widths.full - 40, `stars save room (${widths.full} -> ${widths.stars})`);
+    assert.ok(widths.short < widths.stars, `short labels save more (${widths.stars} -> ${widths.short})`);
+    const actions = await page.evaluate(() => innerWidth - document.getElementById('rProjectViewerTabs').clientWidth);
+    const at = async strip => { await page.setViewportSize({width: Math.round(strip + actions), height: 900}); return state(page); };
+
+    let result = await at(widths.full + 20);
+    assert.deepEqual([result.stars, result.short, result.icons], [false, false, false]);
+
+    result = await at((widths.full + widths.stars) / 2);
+    assert.deepEqual([result.stars, result.short, result.icons], [true, false, false], 'stars before short labels');
+    assert.deepEqual(result.shown, TABS.map(tab => tab[1]), 'every full label still shows');
+    assert.deepEqual(result.names, TABS.map(tab => pills[tab[0]] ? `${tab[1]}, ${pills[tab[0]][0]}` : tab[1]), 'the pill words stay in the accessible name');
+
+    result = await at(widths.short - 30);
+    assert.equal(result.icons, true);
+    // The star overlaps the tab icon, which is positioned (the icon badge inside it): it needs its own stacking above it.
+    const behind = await page.evaluate(() => [...document.querySelectorAll('#rProjectViewerTabs .pv-tab-badge')].filter(badge => {
+      const style = getComputedStyle(badge);
+      return style.position === 'static' || !(Number(style.zIndex) >= 1);
+    }).length);
+    assert.equal(behind, 0, 'no star is drawn behind its tab icon');
+
+    result = await at(widths.full + 20);
+    assert.deepEqual([result.stars, result.short, result.icons], [false, false, false], 'widening restores the pills');
   } finally { await browser.close(); }
 });
 
