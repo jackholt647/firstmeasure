@@ -81,7 +81,7 @@ export async function runTerminologyAgent(promptValue: unknown, catalogValue: Te
     ]
   };
   if (/^gpt-5\.6(?:-|$)/i.test(env.openaiTerminologyModel)) body.reasoning = { effort: "none" };
-  const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiTerminologyTimeoutMs });
+  const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiTerminologyTimeoutMs, usage: { purpose: "terminology" } });
   if (!result.ok) throw badRequest("terminology_agent_failed", openAIErrorMessage(result, "The terminology assistant could not respond."));
   const parsed = parseOpenAIJsonOutput(result.json);
   if (!parsed) throw badRequest("terminology_agent_invalid", "The terminology assistant returned an invalid response.");

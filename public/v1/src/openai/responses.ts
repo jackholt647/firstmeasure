@@ -1,4 +1,6 @@
 import { env } from "../config/env.js";
+import type { AiUsageAttribution } from "../../ai-usage/context.js";
+import { openAIRequestMedia, openAIUsageCounts, recordAiUsage } from "../../ai-usage/ledger.js";
 
 export type OpenAIJson = Record<string, unknown>;
 
@@ -14,6 +16,8 @@ export type OpenAIResponseOptions = {
   apiKey?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Who the call is for and what it does, over the request's own (docs/architecture/ai-usage.md). */
+  usage?: Partial<AiUsageAttribution>;
 };
 
 function asObject(value: unknown): OpenAIJson {
@@ -55,6 +59,22 @@ export async function requestOpenAIResponse(payload: OpenAIJson, options: OpenAI
   if (!apiKey) return { ok: false, status: 0, json: null, raw: "", error: "OPENAI_API_KEY is not configured." };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(1, Number(options.timeoutMs ?? 90_000)));
+  const startedAt = Date.now();
+  // Every call is one internal usage row, failed ones included (docs/architecture/ai-usage.md).
+  const record = (result: OpenAIResponseResult) => {
+    recordAiUsage({
+      provider: "openai",
+      endpoint: "responses",
+      model: String(result.json?.model || payload.model || ""),
+      ok: result.ok,
+      status: result.status,
+      duration_ms: Date.now() - startedAt,
+      ...openAIUsageCounts(result.json?.usage),
+      ...openAIRequestMedia(payload),
+      attribution: options.usage
+    });
+    return result;
+  };
   try {
     const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
@@ -70,21 +90,21 @@ export async function requestOpenAIResponse(payload: OpenAIJson, options: OpenAI
     } catch {
       json = null;
     }
-    return {
+    return record({
       ok: response.ok && Boolean(json),
       status: response.status,
       json,
       raw,
       error: response.ok ? (json ? "" : "OpenAI returned a non-JSON response.") : response.statusText
-    };
+    });
   } catch (error) {
-    return {
+    return record({
       ok: false,
       status: 0,
       json: null,
       raw: "",
       error: error instanceof Error ? error.message : "OpenAI request failed."
-    };
+    });
   } finally {
     clearTimeout(timeout);
   }

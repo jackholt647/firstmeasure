@@ -128,7 +128,7 @@ export async function generateTemplateFromExamples(orgId: string, input: Templat
     };
     if (/^gpt-5\.6(?:-|$)/i.test(env.openaiDocsAgentModel)) body.reasoning = { effort: env.openaiDocsAgentEffort || "medium" };
     try {
-      const result = await requestOpenAIResponse(body, { timeoutMs: Math.max(env.openaiDocsAgentTimeoutMs, 180_000) });
+      const result = await requestOpenAIResponse(body, { timeoutMs: Math.max(env.openaiDocsAgentTimeoutMs, 180_000), usage: { organization_id: orgId, purpose: "document_template_from_examples" } });
       const responseData = asObject(result.json);
       if (!result.ok) {
         lastError = openAIErrorMessage(result, "OpenAI template generation failed.");

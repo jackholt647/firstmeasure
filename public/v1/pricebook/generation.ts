@@ -114,7 +114,7 @@ export async function generatePricebookFromSamples(samples: PricebookGenerationS
     ]
   };
   if (/^gpt-5\.6(?:-|$)/i.test(env.openaiReceiptModel)) body.reasoning = { effort: "none" };
-  const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiReceiptTimeoutMs });
+  const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiReceiptTimeoutMs, usage: { purpose: "pricebook_generation" } });
   const responseData = asObject(result.json);
   if (!result.ok) throw badRequest("pricebook_generation_failed", openAIErrorMessage(result, "Pricebook generation failed."));
   const parsed = parseOpenAIJsonOutput(responseData);

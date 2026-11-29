@@ -19,6 +19,10 @@ registerRouteAccessTable({
   "POST /v1/internal/tutorial-projects/:tutorialId/artifacts": any,
   "POST /v1/internal/tutorial-projects/:tutorialId/pdf-state": any,
   "GET /v1/internal/bootstrap": any,
+  // What each organization's AI calls cost us (docs/architecture/ai-usage.md): never shown to customers.
+  "GET /v1/internal/ai-usage": admin,
+  "GET /v1/internal/ai-usage/calls": admin,
+  "GET /v1/internal/ai-usage/report": admin,
   // Answers "is this session staff" for the staff console sign-in.
   "GET /v1/internal/me": "customer_or_staff",
   "GET /v1/internal/users": any,

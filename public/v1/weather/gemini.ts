@@ -1,4 +1,5 @@
 import { env } from "../src/config/env.js";
+import { geminiUsageCounts, recordAiUsage } from "../ai-usage/ledger.js";
 
 export async function generateGeminiSummary(input: {
   headline: string;
@@ -9,6 +10,7 @@ export async function generateGeminiSummary(input: {
   if (!env.geminiApiKey) return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
     const response = await fetch(url, {
@@ -30,12 +32,19 @@ export async function generateGeminiSummary(input: {
         }]
       })
     });
-    if (!response.ok) return null;
-    const json = await response.json() as {
+    const json = await response.json().catch(() => ({})) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: unknown;
+      modelVersion?: string;
     };
+    recordAiUsage({ provider: "gemini", endpoint: "generate_content", model: json.modelVersion || env.geminiModel, ok: response.ok,
+      status: response.status, duration_ms: Date.now() - startedAt, ...geminiUsageCounts(json.usageMetadata),
+      attribution: { app: "weather", purpose: "weather_report_summary" } });
+    if (!response.ok) return null;
     return json.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim() || null;
   } catch {
+    recordAiUsage({ provider: "gemini", endpoint: "generate_content", model: env.geminiModel, ok: false, duration_ms: Date.now() - startedAt,
+      attribution: { app: "weather", purpose: "weather_report_summary" } });
     return null;
   } finally {
     clearTimeout(timeout);

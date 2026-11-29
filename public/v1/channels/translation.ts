@@ -108,7 +108,7 @@ export async function translateMessageText(input: {
       "Do not add commentary or quotation marks."
     ].join(" "),
     input: protectedText
-  }, { timeoutMs: env.openaiTranslationTimeoutMs });
+  }, { timeoutMs: env.openaiTranslationTimeoutMs, usage: { purpose: "message_translation" } });
   if (!result.ok) throw new Error(openAIErrorMessage(result, "Translation failed."));
   const translated = openAIResponseText(result.json);
   if (!translated) throw new Error("Translation returned no text.");

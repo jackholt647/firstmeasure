@@ -2,6 +2,7 @@ import WebSocket from "ws";
 
 import { env } from "../src/config/env.js";
 import { PlatformError, badRequest } from "../platform/errors.js";
+import { openAIUsageCounts, recordAiUsage } from "../ai-usage/ledger.js";
 
 export type JsonSchema = Record<string, unknown>;
 export type AudioStructureRequest<TContext = unknown> = {
@@ -74,6 +75,7 @@ async function chatCompletion(
   const fetchImpl = options.fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+  const startedAt = Date.now();
   try {
     const response = await fetchImpl("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -104,6 +106,9 @@ async function chatCompletion(
     const raw = await response.text();
     let json: any = null;
     try { json = JSON.parse(raw); } catch { /* handled below */ }
+    recordAiUsage({ provider: "openai", endpoint: "chat_completions", model: clean(json?.model) || options.model, ok: response.ok,
+      status: response.status, duration_ms: Date.now() - startedAt, audio_clips: 1, ...openAIUsageCounts(json?.usage),
+      attribution: { purpose: `audio_structure:${processor.id}` } });
     if (!response.ok) {
       throw new PlatformError(
         "audio_structure_provider_error",
@@ -189,11 +194,22 @@ async function realtimeCompletion(
       { headers: { Authorization: `Bearer ${options.apiKey}` } }
     );
     let settled = false;
+    let recorded = false;
+    const startedAt = Date.now();
+    // One internal usage row per session (docs/architecture/ai-usage.md). Usage arrives with response.done, just after
+    // the result, so the socket stays open briefly for it.
+    const record = (ok: boolean, usage: unknown) => {
+      if (recorded) return;
+      recorded = true;
+      recordAiUsage({ provider: "openai", endpoint: "realtime", model: options.model, ok, duration_ms: Date.now() - startedAt,
+        audio_clips: 1, ...openAIUsageCounts(usage), attribution: { purpose: `audio_structure:${processor.id}` } });
+    };
     const finish = (error?: unknown, value?: Record<string, unknown>) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      socket.close();
+      if (error || recorded) { record(false, null); socket.close(); }
+      else setTimeout(() => { record(true, null); socket.close(); }, 3_000).unref?.();
       if (error) reject(error);
       else resolve(value ?? {});
     };
@@ -235,11 +251,16 @@ async function realtimeCompletion(
       } else if (event.type === "error") {
         finish(new PlatformError("audio_structure_provider_error", 502, clean(event.error?.message) || "The audio model request failed."));
       } else if (event.type === "response.done" && event.response?.status === "failed") {
+        record(false, event.response?.usage);
         finish(new PlatformError("audio_structure_provider_error", 502, clean(event.response?.status_details?.error?.message) || "The audio model request failed."));
+      } else if (event.type === "response.done") {
+        record(true, event.response?.usage);
+        if (settled) socket.close();
       }
     });
     socket.on("error", (error) => finish(new PlatformError("audio_structure_provider_error", 502, error.message)));
     socket.on("close", () => {
+      record(settled, null);
       if (!settled) finish(new PlatformError("audio_structure_missing_result", 502, "The audio model closed without a structured result."));
     });
   });

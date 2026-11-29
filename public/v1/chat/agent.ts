@@ -181,7 +181,7 @@ export async function generateSuggestedReply(orgId: string, branchId: string, co
     model: env.openaiChatAgentModel,
     input,
     reasoning: { effort: "low" }
-  }, { timeoutMs: env.openaiChatAgentTimeoutMs });
+  }, { timeoutMs: env.openaiChatAgentTimeoutMs, usage: { organization_id: orgId, purpose: "chat_suggested_reply" } });
   const usage = asObject(result.json?.usage);
   (await createAiUsageEvent({
     organization_id: orgId,
@@ -205,7 +205,7 @@ export async function polishDraft(orgId: string, branchId: string, text: string)
       { role: "user", content: text }
     ],
     reasoning: { effort: "low" }
-  }, { timeoutMs: 30_000 });
+  }, { timeoutMs: 30_000, usage: { organization_id: orgId, purpose: "chat_polish" } });
   const usage = asObject(result.json?.usage);
   (await createAiUsageEvent({
     organization_id: orgId,

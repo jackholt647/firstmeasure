@@ -8,6 +8,7 @@ import { staffPrincipalFor } from "../platform/security/principal.js";
 import { serviceRequest } from "../platform/security/service.js";
 import { listOrganizations, readOrganization } from "../platform/storage.js";
 import { asObject, deleteInternalDocument, listInternalDocuments, listInternalUsers, readInternalDocument, readInternalUser, saveInternalDocument } from "./storage.js";
+import { requestOpenAIResponse } from "../src/openai/responses.js";
 
 type JsonObject = Record<string, unknown>;
 type Actor = {
@@ -369,30 +370,10 @@ async function titleModelCandidates() {
   return [...new Set(candidates)];
 }
 
+/** Through the shared client, so each call is a row in the internal AI usage ledger (docs/architecture/ai-usage.md). */
 async function openAiRequest(payload: JsonObject, apiKey: string, timeoutMs = 90000) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-    const text = await response.text();
-    let json: JsonObject | null = null;
-    try {
-      const parsed = text ? JSON.parse(text) : null;
-      json = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as JsonObject : null;
-    } catch {
-      json = null;
-    }
-    return { ok: response.ok && Boolean(json), status: response.status, json, raw: text, error: response.ok ? "" : response.statusText };
-  } catch (error) {
-    return { ok: false, status: 0, json: null, raw: "", error: error instanceof Error ? error.message : "request_failed" };
-  } finally {
-    clearTimeout(timeout);
-  }
+  const result = await requestOpenAIResponse(payload, { apiKey, timeoutMs, usage: { purpose: "internal_data_agent" } });
+  return { ...result, json: result.json as JsonObject | null };
 }
 
 function responseText(response: JsonObject | null) {

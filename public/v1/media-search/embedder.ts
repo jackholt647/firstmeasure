@@ -10,6 +10,7 @@
  * model means indexing again (the indexer does it by itself).
  */
 import { env } from "../src/config/env.js";
+import { recordAiUsage } from "../ai-usage/ledger.js";
 
 export const MEDIA_EMBEDDING_DIMENSIONS = 768;
 
@@ -43,22 +44,33 @@ const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 function geminiEmbedder(): MediaEmbedder {
   const model = GEMINI_MODEL;
-  const call = async (body: unknown, timeoutMs: number) => {
+  const call = async (body: { requests: Array<{ content: { parts: Array<{ text?: string; inline_data?: unknown }> } }> }, timeoutMs: number) => {
     const key = env.geminiApiKey;
     if (!key) throw new EmbedderUnavailableError("No Gemini API key is configured.");
+    const startedAt = Date.now();
+    // Embeddings report no usage: a picture is a unit (priced per picture), text is estimated at four characters a token.
+    const parts = body.requests.flatMap((entry) => entry.content.parts);
+    const images = parts.filter((part) => !("text" in part)).length;
+    const textChars = parts.reduce((sum, part) => sum + (typeof part.text === "string" ? part.text.length : 0), 0);
+    const record = (ok: boolean, status: number) => recordAiUsage({
+      provider: "gemini", endpoint: "embeddings", model, ok, status, duration_ms: Date.now() - startedAt,
+      images, units: images, input_tokens: Math.ceil(textChars / 4), estimated: true,
+      attribution: { app: "photos", purpose: images ? "photo_search_index" : "photo_search_query" }
+    });
     const response = await fetch(`${GEMINI_BASE}/models/${model}:batchEmbedContents`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs)
-    }).catch((error: unknown) => { throw new EmbedderUnavailableError(`Gemini embeddings unreachable: ${(error as Error)?.message || error}`); });
+    }).catch((error: unknown) => { record(false, 0); throw new EmbedderUnavailableError(`Gemini embeddings unreachable: ${(error as Error)?.message || error}`); });
+    record(response.ok, response.status);
     const json = await response.json().catch(() => ({})) as { embeddings?: Array<{ values?: number[] }>; error?: { message?: string } };
     // 400 names one bad input; anything else (401/403 key, 429 quota, 5xx) is the provider.
     if (!response.ok && response.status !== 400) throw new EmbedderUnavailableError(`Gemini embeddings ${response.status}: ${json.error?.message || "request failed"}`, response.status);
     if (!response.ok) throw new Error(`Gemini embeddings 400: ${json.error?.message || "bad request"}`);
     return (json.embeddings || []).map((entry) => normalizeVector(entry.values || []));
   };
-  const request = (parts: unknown[]) => ({ model: `models/${model}`, content: { parts }, output_dimensionality: MEDIA_EMBEDDING_DIMENSIONS });
+  const request = (parts: Array<{ text?: string; inline_data?: unknown }>) => ({ model: `models/${model}`, content: { parts }, output_dimensionality: MEDIA_EMBEDDING_DIMENSIONS });
   const embedOne = async (image: EmbeddingImage) => {
     try { return (await call({ requests: [request([{ inline_data: { mime_type: image.contentType, data: image.bytes.toString("base64") } }])] }, 60_000))[0] || new Error("No embedding returned."); }
     catch (error) { if (error instanceof EmbedderUnavailableError) throw error; return error as Error; }

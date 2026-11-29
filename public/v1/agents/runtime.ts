@@ -15,6 +15,7 @@ import {
   requestOpenAIResponse
 } from "../src/openai/responses.js";
 import { backgroundAuthContext, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { currentAiUsage } from "../ai-usage/context.js";
 import { badRequest, notFound } from "../platform/errors.js";
 import { requireAgentDefinition } from "./registry.js";
 import { loadAgentSettings } from "./settings.js";
@@ -159,6 +160,8 @@ async function executeLoop(
 
   const startedAt = Date.now();
   const maxDurationMs = options.maxDurationMs ?? definition.loop?.maxDurationMs ?? 300_000;
+  // Each model call is charged to the run's organization and person, as this agent (docs/architecture/ai-usage.md).
+  const aiUsage = { organization_id: run.orgId, user_id: run.userId, app: currentAiUsage().app || "agents", purpose: `agent:${definition.id}` };
   for (let round = 0; round < options.maxRounds; round += 1) {
     options.signal?.throwIfAborted();
     options.checkLease?.();
@@ -167,9 +170,9 @@ async function executeLoop(
       break;
     }
     outcome.rounds = round + 1;
-    let result = await requestOpenAIResponse(requestPayload(), { timeoutMs: Math.max(1, Math.min(model.timeoutMs ?? 120_000, maxDurationMs - (Date.now() - startedAt))), signal: options.signal });
+    let result = await requestOpenAIResponse(requestPayload(), { timeoutMs: Math.max(1, Math.min(model.timeoutMs ?? 120_000, maxDurationMs - (Date.now() - startedAt))), signal: options.signal, usage: aiUsage });
     if (!result.ok && options.retryOnRetryable && isRetryableOpenAIStatus(result.status)) {
-      result = await requestOpenAIResponse(requestPayload(), { timeoutMs: Math.max(1, Math.min(model.timeoutMs ?? 120_000, maxDurationMs - (Date.now() - startedAt))), signal: options.signal });
+      result = await requestOpenAIResponse(requestPayload(), { timeoutMs: Math.max(1, Math.min(model.timeoutMs ?? 120_000, maxDurationMs - (Date.now() - startedAt))), signal: options.signal, usage: aiUsage });
     }
     if (!result.ok) {
       const detail = openAIErrorMessage(result, `${definition.title} is unavailable right now.`);
