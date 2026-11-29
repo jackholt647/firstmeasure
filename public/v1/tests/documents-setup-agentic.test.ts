@@ -61,7 +61,7 @@ test("the agentic documents setup: company first, then the opening's answer sets
   const agentic = await import("../flows/agentic.js");
   await import("../documents/setup-assistant.js");
   const subject = "agentic-flow:documents_setup";
-  const question = { role: "assistant", data: { source: "agentic_flow_opening", flow_id: "documents_setup", suggested_replies: entry.definition.agent.opening[1].suggested_replies } };
+  const question = { role: "assistant", data: { source: "agentic_flow_opening", flow_id: "documents_setup", suggested_replies: ["One estimate, line by line", "Good, better, best options", "A broad estimate"] } };
   // The company's type is not known yet: the model asks it with its widget.
   assert.equal(await agentic.agenticFlowPresetReply(run(owner, subject), "One estimate, line by line", question), null);
   await invoke(owner, "company-profile.save", { company_type: "roofing_contractor", services: ["roof_replacement"], sales_team: "just_me" }, "profile-agentic");

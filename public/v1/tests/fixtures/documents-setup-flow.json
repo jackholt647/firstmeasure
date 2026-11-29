@@ -12,37 +12,112 @@
     "color": "#d93025",
     "kind": "agentic",
     "audience": "staff",
-    "style": { "id": "agentic_workspace", "params": { "container": "host", "chat_side": "left", "chat_width": 32 } },
+    "style": {
+      "id": "agentic_workspace",
+      "params": {
+        "container": "host",
+        "chat_side": "left",
+        "chat_width": 32
+      }
+    },
     "start": "company",
     "steps": [
-      { "id": "company", "title": "Know the company", "blocks": [], "next": "proposals",
-        "agent": { "say": [], "widgets": ["company_type", "company_services"], "instructions": "Make sure you know what kind of company this is and what work they do (the ensured setup steps). Ask each one that is not answered by showing its widget, one at a time, with a one-line question; never ask them in a form of your own." } },
-      { "id": "proposals", "title": "Set up proposals", "blocks": [], "next": "first",
-        "agent": { "say": [], "widgets": [], "instructions": "Ask how they present a proposal (one estimate or good / better / best options) and how much detail (every line priced, or a broad estimate), with reply options. Then call documents_setup_proposals once." } },
-      { "id": "first", "title": "Make the first proposal", "blocks": [], "next": null,
-        "agent": { "say": [], "widgets": [], "instructions": "Once the proposals are set up, say so in one sentence and call agentic_flow_next to go on to their first proposal." } }
+      {
+        "id": "company",
+        "title": "Know the company",
+        "blocks": [],
+        "next": "proposals",
+        "agent": {
+          "say": [],
+          "widgets": [
+            "company_type",
+            "company_services"
+          ],
+          "instructions": "Make sure you know what kind of company this is, then what work they do: one question at a time, each with its widget (agentic_flow_show). When they pick in the widget and press Done, it saves and closes by itself, and their answer arrives as their message. If they type the answer in the chat instead, save it yourself with platform_invoke: action company-profile.save, target organization, input { company_type: <type id> } or { services: [<service ids>] } (ids from the company-profile catalog), then say you got it in a few words and ask the next question. Never ask two questions at once."
+        }
+      },
+      {
+        "id": "proposals",
+        "title": "Set up proposals",
+        "blocks": [],
+        "next": "first",
+        "agent": {
+          "say": [],
+          "widgets": [],
+          "instructions": "Only after the company's type and work are known: ask how they present a proposal (one estimate, good / better / best options, or a broad estimate) with agentic_flow_reply_options, then call documents_setup_proposals once."
+        }
+      },
+      {
+        "id": "first",
+        "title": "Make the first proposal",
+        "blocks": [],
+        "next": null,
+        "agent": {
+          "say": [],
+          "widgets": [],
+          "instructions": "Once the proposals are set up, say so in one sentence and call agentic_flow_next to go on to their first proposal."
+        }
+      }
     ],
     "outcomes": [],
     "entry": {},
-    "metadata": { "launch_points": ["documents.setup"], "code_files": [{ "label": "Documents setup tool (server)", "path": "public/v1/documents/setup-assistant.ts" }] },
+    "metadata": {
+      "launch_points": [
+        "documents.setup"
+      ],
+      "code_files": [
+        {
+          "label": "Documents setup tool (server)",
+          "path": "public/v1/documents/setup-assistant.ts"
+        }
+      ]
+    },
     "agent": {
       "title": "Set up your documents",
       "icon": "fa-wand-magic-sparkles",
       "subject": "none",
       "open": "company_type",
-      "instructions": "You set up the company's documents with the person, then make their first proposal with them in the next workspace. Keep it quick: their company first (what kind of company, what work they do), then how they write proposals, then on to the first proposal. Use what is already known and do not ask it again. Replies are one or two short sentences, in plain words.",
+      "instructions": "You set up the company's documents with the person, one question at a time, then make their first proposal with them in the next workspace. Their company first (what kind of company, then what work they do), then how they write proposals, then on to the first proposal. Acknowledge each answer in a few words before the next question. Use what is already known and do not ask it again. Replies are one or two short sentences, in plain words.",
       "opening": [
-        { "content": "Let's set up your documents. I'll start from what I know about your company.", "widgets": ["company_type"] },
-        { "content": "How do you present a proposal to a customer?",
-          "suggested_replies": ["One estimate, line by line", "Good, better, best options", "A broad estimate"],
-          "composer_placeholder": "Or tell me how you write proposals..." }
+        {
+          "content": "Let's get set up."
+        },
+        {
+          "content": "Before we get started, I need to know what kind of company you are.",
+          "widgets": [
+            "company_type"
+          ],
+          "composer_placeholder": "Pick one on the right, or type it here..."
+        }
       ],
       "widgets": [
-        { "id": "company_type", "label": "Your company", "icon": "fa-building", "source": "setup_step", "setup_step": "company.type", "show_title": false, "description": "What kind of company they are (roofer, general contractor, ...)." },
-        { "id": "company_services", "label": "Your work", "icon": "fa-list-check", "source": "setup_step", "setup_step": "company.services", "show_title": false, "description": "The kinds of work they do." }
+        {
+          "id": "company_type",
+          "label": "Your company",
+          "icon": "fa-building",
+          "source": "setup_step",
+          "setup_step": "company.type",
+          "show_title": false,
+          "description": "What kind of company they are (roofer, general contractor, ...)."
+        },
+        {
+          "id": "company_services",
+          "label": "Your work",
+          "icon": "fa-list-check",
+          "source": "setup_step",
+          "setup_step": "company.services",
+          "show_title": false,
+          "description": "The kinds of work they do."
+        }
       ],
-      "ensure": ["company.type", "company.services"],
-      "next": { "flow": "proposal_generate", "label": "your first proposal" }
+      "ensure": [
+        "company.type",
+        "company.services"
+      ],
+      "next": {
+        "flow": "proposal_generate",
+        "label": "your first proposal"
+      }
     }
   }
 }
