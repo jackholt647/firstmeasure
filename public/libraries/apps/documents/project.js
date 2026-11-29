@@ -6820,6 +6820,15 @@
           return openEditor(objectValue(doc));
         },
         startFromTemplate: (templateId, opts = {}) => startFromTemplate(cleanText(templateId), objectValue(opts)),
+        // A draft proposal in Generate Proposal (GP-317), or another agentic flow offered for proposals (opts.flowId).
+        openProposalBuilder: async (doc, opts = {}) => {
+          const record = objectValue(doc);
+          if (!record.id) return null;
+          const workflowId = firstText(objectValue(record.workflow_ref).workflow_id, record.workflow_id);
+          const workflow = workflowId && api().workflows?.get ? await api().workflows.get(orgId(), workflowId).then(normalizeWorkflowRecord).catch(() => null) : null;
+          rememberStandaloneDoc(record);
+          return openProposalBuilder(record, workflow, cleanText(objectValue(opts).flowId) || PROPOSAL_FLOW_ID);
+        },
         openPreview: (doc, options = {}) => openPreview(objectValue(doc), options),
         // The document as it reads, inside the host's own element (the company document viewer, GP-69). Returns { destroy }.
         mountViewer: (host, doc, options = {}) => mountEmbeddedViewer(host, objectValue(doc), objectValue(options)),
