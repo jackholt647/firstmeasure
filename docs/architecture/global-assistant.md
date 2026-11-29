@@ -72,6 +72,12 @@ assistant users.
 
 The top-bar assistant and `portal.assistant` app use the same
 `PlatformAssistant` instance, thread state, and `FirstMateWindows` controller.
+Every message the tray (and the phone agent bar) sends carries where the person is as `ui_context` (GP-313):
+`Portal.assistantContext.read()` in `portal/scripts/core.js` gives `surface: 'global'`, the open app and tab
+(`app`, `tab`, `app_label`), the route's navigation keys (`route`: sub-tab, `project`, `contact`, ...), `projectId`
+or `contactId` when that window is open, and `detail` from the open app's `Portal.assistantContext.set(appId, fn)`.
+The server (`assistant/api.ts`) accepts any short `surface` id and keeps a host's own short fields (`formId`,
+`flowId`, ...), dropping only long or nested values, and gives it to the model as untrusted navigation metadata.
 The assistant starts as a right dock. The shared maximize control opens the
 full workspace and activates the Assistant tab; Dock returns it to
 the right. Close hides the assistant while preserving its conversation and draft.
