@@ -344,3 +344,22 @@ test('chaining: without onNext the next flow gets the same record; a host that a
     assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Set up your documents');
   });
 });
+
+test('with nothing to show the conversation sits centred; a flow that cannot open says why there (GP-349)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/proposal_generate/conversation`, (route) => route.fulfill({ status: 400, contentType: 'application/json',
+      body: JSON.stringify({ ok: false, error: 'invalid_request', message: 'This flow works on a document: say which.' }) }));
+    await openInHost(page);
+    await page.waitForSelector('.fma-ws-agent .fmaf-agent-off');
+    assert.equal(await page.evaluate(() => document.querySelector('.fma-ws').dataset.content), 'empty', 'the workspace stays empty: no note on the other side');
+    assert.match(await page.textContent('.fma-ws-agent'), /works on a document/, 'the reason is in the conversation');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fma-ws-content')).visibility), 'hidden');
+    await page.waitForTimeout(400);
+    assert.match(await page.textContent('.fma-ws-agent'), /works on a document/, 'the assistant does not draw over it');
+  });
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    assert.equal(await page.evaluate(() => document.querySelector('.fma-ws').dataset.content), undefined, 'a widget takes the centring off');
+  });
+});

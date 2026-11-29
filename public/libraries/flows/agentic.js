@@ -242,7 +242,7 @@
 
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
-    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), chained:0, handing:false };
+    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), failed:false, chained:0, handing:false };
     // Built-in widgets the flow does not declare: `__choices`, a question's options on the right (GP-317).
     const extraRefs = new Map();
     const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || extraRefs.get(id) || null;
@@ -445,8 +445,16 @@
     }).catch((error) => {
       if (state.closed || chained !== state.chained) return;
       console.warn('[agentic-flow] could not open', error);
-      workspace?.setContentEmpty?.(false);
-      placeholder(error?.status === 403 ? t('agentic_forbidden', 'You do not have access to this.') : (text(error?.message) || t('agentic_load_failed', 'This could not be opened.')));
+      // Nothing opened: the reason is said in the centred conversation, which has nothing else to show (GP-349).
+      const message = error?.status === 403 ? t('agentic_forbidden', 'You do not have access to this.') : (text(error?.message) || t('agentic_load_failed', 'This could not be opened.'));
+      waiting(message);
+      if (workspace) {
+        state.failed = true;
+        try { state.assistant?.destroy?.(); } catch (_) {}
+        state.assistant = null;
+        workspace.compose?.replaceChildren();
+        agentOff(message);
+      }
     });
     load(first);
 
@@ -456,7 +464,7 @@
     const agentOff = (message) => { host.innerHTML = `<p class="fmaf-agent-off">${esc(message || t('agentic_agent_unavailable', 'The agent is unavailable.'))}</p>`; };
     let loads = 0;
     const mountAgent = (tries = 0) => {
-      if (state.closed || !workspace) return;
+      if (state.closed || state.failed || !workspace) return;
       const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
       const assistantOn = !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
       let unknown = typeof root.PlatformAssistant?.mountSurface !== 'function' || !flags?.current?.();
@@ -625,7 +633,7 @@
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); }
       try { state.assistant?.destroy?.(); } catch (_) {}
       host.replaceChildren(); workspace?.compose?.replaceChildren();
-      Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), chained:state.chained + 1 });
+      Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), failed:false, chained:state.chained + 1 });
       flowId = to; subject = about; hostWidgets = widgets; key = keyOf(); loads = 0;
       frame.dataset.flow = flowId;
       waiting(t('agentic_loading', 'Opening…')); drawChips();
