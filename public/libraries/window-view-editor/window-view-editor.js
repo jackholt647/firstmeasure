@@ -123,6 +123,7 @@
 .fm-wve-add[aria-expanded=true]{color:#fff!important;background:#344054!important}
 .fm-wve-add i{color:inherit!important;font-size:11px!important;transition:transform .2s cubic-bezier(.2,.9,.2,1)}.fm-wve-add[aria-expanded=true] i{transform:rotate(45deg)}
 .fm-wve-add[hidden]{display:none!important}
+.fm-wve-add.has-hidden:not([aria-expanded=true])::after{content:'';position:absolute;top:7px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--primary,#d93025)}.fm-wve-add{position:relative}
 .fm-wve-tab-pin{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:5px;background:#fff;color:#667085;box-shadow:inset 0 0 0 1.5px #d0d5dd;font-size:9px;line-height:1;cursor:pointer;transform:rotate(-12deg);flex:none;animation:fmWvePinIn .18s cubic-bezier(.2,.9,.2,1) both}
 .fm-wve-tab-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 3px 8px rgba(15,23,42,.22)}
 .fm-wve-tab-pin:hover{box-shadow:inset 0 0 0 1.5px var(--primary,#d93025)}.fm-wve-tab-pin.is-pinned:hover{background:#1d2939}
@@ -202,7 +203,10 @@
       add.title = words;
       add.setAttribute('aria-label', words);
       add.setAttribute('aria-expanded', String(isOpen()));
-      add.hidden = !isOpen() && !hasHidden();
+      // Shown whenever the window has something to arrange (its tabs' order and pins, its top-right buttons), so a
+      // choice can always be undone; marked when something is not shown yet (an unpinned or offered app, a button off).
+      add.hidden = !isOpen() && !apps().length && !header().length;
+      add.classList.toggle('has-hidden', hasHidden());
       const byTab = new Map(apps().map((app) => [clean(app.tabId), app]));
       tabs.querySelectorAll(':scope > [data-tab]').forEach((button) => {
         const app = byTab.get(clean(button.dataset.tab));

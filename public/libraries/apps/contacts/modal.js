@@ -561,6 +561,10 @@
     for(const view of extraViews.values())attachExtraView(view);
     const header=element.querySelector('.fm-contact-window-header');
     contactTrays=window.FirstMateWindowShell.trayHost({container:element.querySelector('.fm-contact-content'),header,getContext:()=>({contact:state.contact,orgId:orgId()})});
+    // The Agent (GP-339): off until the person turns it on under "Top right" in the window view editor. It is the
+    // person's assistant with this contact as where they are (ui_context surface 'contact', contactId).
+    contactTrays.register({id:'agent',label:'Agent',icon:'fas fa-wand-magic-sparkles',available:contactAgentAvailable,
+      mount:(node)=>window.PlatformAssistant.mountSurface(node,{orgId:orgId(),getContext:contactAgentContext})});
     contactShell=window.FirstMateWindowShell.mount({element,header,identity:element.querySelector('.fm-contact-window-identity'),tabs:element.querySelector('.fm-contact-tabs'),sidebar:element.querySelector('.fm-contact-left'),panes:contactPanes,trays:contactTrays,headerRows:2,
       // The title opens and closes the details column, as the project window's title does its details tray (GP-152).
       sidebarToggle:{open:detailsStartOpen(),onChange:rememberDetailsOpen}});
@@ -1197,16 +1201,16 @@
           const icon=[...(button?.querySelector('i')?.classList||[])].find((name)=>name.startsWith('fa-')&&name!=='fa-solid')||'';
           return {appId:contactViewAppId(tab),tabId:tab,label:cleanText(button?.querySelector('.pv-tab-label')?.textContent)||tab,icon,pinned:contactViewPinned(tab),defaultPinned:true,offered:false,active:state.paneIds.includes(tab)};
         }),
-        header:()=>[],
+        header:()=>contactAgentOffered()?[{id:'agent',label:'Agent',icon:'fa-wand-magic-sparkles',shown:contactAgentShown(),defaultShown:false}]:[],
         onOpenApp:(app)=>showContactTab(app.tabId),
-        onChange:()=>syncContactViews(),
+        onChange:()=>{syncContactViews();contactTrays?.refresh();},
         onToggle:(open)=>{
           if(isPhone()||!contactShell.setSidebarOpen)return;
           if(open){contactViewEditorColumnWasOpen=contactShell.sidebarOpen;if(contactViewEditorColumnWasOpen)contactShell.setSidebarOpen(false);}
           else if(contactViewEditorColumnWasOpen){contactViewEditorColumnWasOpen=false;contactShell.setSidebarOpen(true);}
         }
       });
-      syncContactViews();
+      syncContactViews();contactTrays?.refresh();
     };
     if(window.FirstMateWindowViewEditor){create(window.FirstMateWindowViewEditor);return;}
     contactViewEditorLoading||=new Promise((resolve)=>{
@@ -1218,7 +1222,14 @@
     });
     void contactViewEditorLoading.then(create);
   }
-  window.addEventListener('fm:window-views:updated',()=>{if(state.open)syncContactViews();});
+  window.addEventListener('fm:window-views:updated',()=>{if(state.open){syncContactViews();contactTrays?.refresh();}});
+  const contactAgentOffered=()=>window.Portal?.can?.('apps.assistant')!==false&&typeof window.PlatformAssistant?.mountSurface==='function';
+  const contactAgentShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','agent',false)===true;
+  const contactAgentAvailable=()=>contactAgentOffered()&&contactAgentShown();
+  function contactAgentContext(){
+    const contact=state.contact||{},id=cleanText(contact.id),name=cleanText(contact.name||[contact.first_name,contact.last_name].map(cleanText).filter(Boolean).join(' '));
+    return {...(window.Portal?.assistantContext?.read?.()||{}),surface:'contact',...(id?{contactId:id}:{}),...(name?{contactName:name.slice(0,200)}:{})};
+  }
   function showContactTab(tab){
     syncContactViews();
     const allowed=CONTACT_VIEWS.filter(contactViewAllowed);
