@@ -13,7 +13,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateWindowViewEditor) return;
-  const LISTS = ['pinned', 'unpinned', 'header_on', 'header_off'];
+  const LISTS = ['pinned', 'unpinned', 'header_on', 'header_off', 'order'];
   const clean = (value) => String(value ?? '').trim();
   const key = (value) => clean(value).toLowerCase();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -56,17 +56,16 @@
   if (channel) channel.onmessage = (event) => { if (event.data?.views && typeof event.data.views === 'object') adopt(event.data.views); };
   let saving = Promise.resolve();
   /** Sets one list choice. Shown at once; a failed save puts it back. */
-  function choose(kind, { on, off }, id, value, fallback){
-    const item = key(id);
-    if (!item) return Promise.resolve();
+  /** Changes some of a window kind's lists (`change(lists)` returns the names it changed). Shown at once; a failed
+   *  save puts it back. */
+  function commit(kind, change){
     const before = allViews();
     const lists = view(kind);
-    lists[on] = lists[on].filter((entry) => entry !== item);
-    lists[off] = lists[off].filter((entry) => entry !== item);
-    if (value !== (fallback !== false)) lists[value ? on : off].push(item);
+    const changed = change(lists) || [];
+    if (!changed.length) return Promise.resolve();
     const next = { ...before, [kind]: Object.fromEntries(LISTS.map((list) => [list, lists[list]]).filter(([, ids]) => ids.length)) };
     adopt(next);
-    const patch = { window_views:{ [kind]:{ [on]:lists[on], [off]:lists[off] } } };
+    const patch = { window_views:{ [kind]:Object.fromEntries(changed.map((list) => [list, lists[list]])) } };
     saving = saving.catch(() => null).then(async () => {
       const api = root.PlatformAPI?.preferences;
       if (typeof api?.patch !== 'function') throw Error('Preferences are not available.');
@@ -81,8 +80,37 @@
     });
     return saving;
   }
+  function choose(kind, { on, off }, id, value, fallback){
+    const item = key(id);
+    if (!item) return Promise.resolve();
+    return commit(kind, (lists) => {
+      lists[on] = lists[on].filter((entry) => entry !== item);
+      lists[off] = lists[off].filter((entry) => entry !== item);
+      if (value !== (fallback !== false)) lists[value ? on : off].push(item);
+      return [on, off];
+    });
+  }
   const setPinned = (kind, appId, value, fallback = true) => choose(kind, { on:'pinned', off:'unpinned' }, appId, value, fallback);
   const setHeaderShown = (kind, id, value, fallback = true) => choose(kind, { on:'header_on', off:'header_off' }, id, value, fallback);
+  // The person's tab order. Once a window has one it stays: an app started later keeps its place instead of moving
+  // up from "New", and new apps join at the end. Only the person changes it, by dragging in the editor.
+  const setOrder = (kind, ids) => commit(kind, (lists) => { lists.order = [...new Set((ids || []).map(key).filter(Boolean))]; return ['order']; });
+  /** `items` in the person's order for `kind` (`idOf(item)` is its app id); items it does not list keep their order, last. */
+  function sortByOrder(kind, items, idOf = (item) => item?.appId){
+    const saved = view(kind).order;
+    if (!saved.length) return [...items];
+    const rank = (item) => { const index = saved.indexOf(key(idOf(item))); return index < 0 ? saved.length : index; };
+    return items.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index).map((entry) => entry.item);
+  }
+  const frozen = new Set();
+  /** The first time a window is drawn for a person with no order, the order it showed becomes theirs. */
+  function ensureOrder(kind, ids){
+    if (frozen.has(kind) || view(kind).order.length || !identity()) return Promise.resolve();
+    const list = (ids || []).map(key).filter(Boolean);
+    if (list.length < 2) return Promise.resolve();
+    frozen.add(kind);
+    return setOrder(kind, list).catch(() => frozen.delete(kind));
+  }
 
   // ---- Styles -------------------------------------------------------------------------------------------------
   function styles(doc = document){
@@ -109,7 +137,7 @@
 .fm-wve-tile{position:relative;min-width:0;height:112px;border:1px solid #dfe3e8;border-radius:14px;background:#f2f4f7;box-shadow:0 9px 22px rgba(0,0,0,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 8px 10px;box-sizing:border-box;animation:fmWveTileIn .26s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i,0) * 18ms)}
 .fm-wve-tile.is-active{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 9px 22px rgba(0,0,0,.18)}
 .fm-wve-open{all:unset;position:absolute;inset:0;border-radius:inherit;cursor:pointer}.fm-wve-open:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.fm-wve-tile:hover{background:#fff}
+.fm-wve-tile:hover{background:#fff}.fm-wve-tile[draggable=true]{cursor:grab}.fm-wve-tile.is-dragging{opacity:.35;border-style:dashed;box-shadow:none}
 .fm-wve-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#fff;color:var(--primary-readable,var(--primary,#d93025));font-size:17px;box-shadow:0 1px 2px rgba(16,24,40,.08);pointer-events:none}
 .fm-wve-label{max-width:100%;color:#1d2939;font-size:12px;font-weight:800;line-height:1.2;text-align:center;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;pointer-events:none}
 .fm-wve-tile.is-unpinned .fm-wve-icon,.fm-wve-tile.is-unpinned .fm-wve-label{opacity:.72}
@@ -230,14 +258,14 @@
       if (!overlay) return;
       const list = apps();
       // Tiles keep the places they had when the editor opened, so pinning never moves one from under the pointer.
-      if (!order) order = [...list].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((app) => app.appId);
+      if (!order) order = list.map((app) => app.appId);
       const rank = (app) => { const index = order.indexOf(app.appId); return index < 0 ? order.length : index; };
       const sorted = [...list].sort((a, b) => rank(a) - rank(b));
       const pop = popped; popped = '';
       const appTile = (app, index) => {
         const pinWords = app.pinned ? `Unpin ${app.label}` : `Pin ${app.label} as a tab`;
         const pill = app.pill?.label ? `<span class="fm-wve-pill is-${esc(clean(app.pill.kind).replace(/[^a-z_]/g, '') || 'new')}">${esc(app.pill.label)}</span>` : '';
-        return `<article class="fm-wve-tile ${app.pinned ? 'is-pinned' : 'is-unpinned'}${app.active ? ' is-active' : ''}" style="--i:${index}" data-wve-app="${esc(app.appId)}">
+        return `<article class="fm-wve-tile ${app.pinned ? 'is-pinned' : 'is-unpinned'}${app.active ? ' is-active' : ''}" style="--i:${index}" data-wve-app="${esc(app.appId)}" draggable="true">
           <button type="button" class="fm-wve-open" data-wve-open="${esc(app.appId)}" aria-label="${esc(`Open ${app.label}`)}"></button>
           <button type="button" class="fm-wve-pin${app.pinned ? ' is-pinned' : ''}${pop === app.appId ? ' is-pop' : ''}" data-wve-tile-pin="${esc(app.appId)}" aria-pressed="${app.pinned ? 'true' : 'false'}" aria-label="${esc(pinWords)}" title="${esc(pinWords)}"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>
           ${pill}<span class="fm-wve-icon"><i class="fas ${esc(app.icon || 'fa-circle')}" aria-hidden="true"></i></span><span class="fm-wve-label">${esc(app.label)}</span>
@@ -257,7 +285,7 @@
       overlay.innerHTML = `<section class="fm-wve-panel" role="dialog" aria-modal="false" aria-label="${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}">
         <header class="fm-wve-head"><strong>${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
         <div class="fm-wve-section"><h3>${esc('Apps')}</h3>${sorted.length ? `<nav class="fm-wve-grid" aria-label="${esc('Apps')}">${sorted.map(appTile).join('')}</nav>` : `<p class="fm-wve-hint">${esc('There are no apps for this window.')}</p>`}
-          <p class="fm-wve-hint" style="margin-top:10px">${esc('Pinned apps are tabs. Open any app from here.')}</p></div>
+          <p class="fm-wve-hint" style="margin-top:10px">${esc('Pinned apps are tabs, in this order. Drag an app to move it. Open any app from here.')}</p></div>
         ${items.length ? `<div class="fm-wve-section"><h3>${esc('Top right')}</h3><nav class="fm-wve-grid" aria-label="${esc('Top right')}">${items.map(headerTile).join('')}</nav></div>` : ''}
       </section>`;
       overlay.querySelector('[data-wve-close]').addEventListener('click', () => close());
@@ -268,8 +296,47 @@
         close({ restoreFocus:false });
         options.onOpenApp?.(app);
       }));
+      bindReorder();
       overlay.querySelectorAll('[data-wve-header-toggle]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); toggleHeader(button.dataset.wveHeaderToggle); }));
       if (focusSelector) overlay.querySelector(focusSelector)?.focus({ preventScroll:true });
+    }
+
+    // Dragging a tile moves it among the others as the pointer goes; letting go saves the new order, which the tabs
+    // take at once. Only apps are moved: the top-right buttons keep their places.
+    function bindReorder(){
+      const grid = overlay?.querySelector('.fm-wve-grid');
+      if (!grid || !grid.querySelector('[data-wve-app]')) return;
+      let dragged = null;
+      const tiles = () => [...grid.querySelectorAll(':scope > [data-wve-app]')];
+      grid.addEventListener('dragstart', (event) => {
+        dragged = event.target.closest?.('[data-wve-app]');
+        if (!dragged) return;
+        event.dataTransfer.effectAllowed = 'move';
+        try { event.dataTransfer.setData('text/plain', dragged.dataset.wveApp); } catch (_) {}
+        requestAnimationFrame(() => dragged?.classList.add('is-dragging'));
+      });
+      grid.addEventListener('dragover', (event) => {
+        if (!dragged) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        const over = event.target.closest?.('[data-wve-app]');
+        if (!over || over === dragged) return;
+        const rect = over.getBoundingClientRect();
+        const after = event.clientX > rect.left + rect.width / 2;
+        if (after ? over.nextElementSibling !== dragged : over.previousElementSibling !== dragged) over[after ? 'after' : 'before'](dragged);
+      });
+      grid.addEventListener('drop', (event) => { if (dragged) event.preventDefault(); });
+      grid.addEventListener('dragend', () => {
+        if (!dragged) return;
+        dragged.classList.remove('is-dragging');
+        dragged = null;
+        const ids = tiles().map((tile) => tile.dataset.wveApp);
+        if (ids.join('|') === order.join('|')) return;
+        order = ids;
+        setOrder(kind, ids).catch(() => { options.onChange?.(); render(); });
+        options.onChange?.();
+        decorate();
+      });
     }
 
     // Escape closes the editor, not the window (the window manager also listens for Escape).
@@ -320,6 +387,6 @@
     };
   }
 
-  root.FirstMateWindowViewEditor = { create, pinned, headerShown, setPinned, setHeaderShown, view, styles };
+  root.FirstMateWindowViewEditor = { create, pinned, headerShown, setPinned, setHeaderShown, setOrder, sortByOrder, ensureOrder, view, styles };
   root.dispatchEvent(new CustomEvent('fm:window-views:updated', { detail:{ views:allViews() } }));
 })(window);

@@ -1173,8 +1173,13 @@
   const contactViewPinned=(tab)=>window.FirstMateWindowViewEditor?.pinned?.('contact',contactViewAppId(tab),true)??true;
   function syncContactViews(){
     for(const [id,tab] of [['fmContactProjectsTab','projects'],['fmContactMediaTab','media'],['fmContactDocsTab','docs'],...[...extraViews.values()].map(view=>[view.buttonId,view.id])]){const button=$('#'+id);if(button)button.hidden=!contactViewAllowed(tab)||(!contactViewPinned(tab)&&!state.paneIds.includes(tab));}
+    // The person's order (dragged in the editor); the + stays last (the editor puts it back).
+    const strip=document.querySelector('#fmContactOverlay .fm-contact-tabs');
+    const wanted=contactViewOrder(),drawn=strip?[...strip.querySelectorAll(':scope > [data-tab]')].map((button)=>button.dataset.tab):[];
+    if(strip&&window.FirstMateWindowViewEditor&&drawn.join('|')!==wanted.filter((tab)=>drawn.includes(tab)).join('|'))for(const tab of wanted){const button=strip.querySelector(`:scope > [data-tab="${CSS.escape(tab)}"]`);if(button)strip.append(button);}
     contactViewEditor?.sync();
   }
+  const contactViewOrder=()=>window.FirstMateWindowViewEditor?.sortByOrder?.('contact',contactViewIds(),contactViewAppId)||contactViewIds();
   // The window view editor (GP-336, docs/architecture/window-view-editor.md): the same "+" and editor as the project
   // window, over the contact's views. It closes the details column while it is open.
   let contactViewEditor=null,contactViewEditorLoading=null,contactViewEditorColumnWasOpen=false;
@@ -1187,7 +1192,7 @@
         title:'Edit contact view',
         strip:()=>document.querySelector('#fmContactOverlay .fm-contact-tabs'),
         cover:()=>document.querySelector('#fmContactOverlay .fm-contact-content'),
-        apps:()=>CONTACT_VIEWS.filter(contactViewAllowed).map((tab)=>{
+        apps:()=>contactViewOrder().filter(contactViewAllowed).map((tab)=>{
           const button=document.querySelector(`#fmContactOverlay .fm-contact-tabs [data-tab="${CSS.escape(tab)}"]`);
           const icon=[...(button?.querySelector('i')?.classList||[])].find((name)=>name.startsWith('fa-')&&name!=='fa-solid')||'';
           return {appId:contactViewAppId(tab),tabId:tab,label:cleanText(button?.querySelector('.pv-tab-label')?.textContent)||tab,icon,pinned:contactViewPinned(tab),defaultPinned:true,offered:false,active:state.paneIds.includes(tab)};
@@ -1441,7 +1446,7 @@
     syncContactViews();
     contactViewEditor?.close({restoreFocus:false});
     ensureContactViewEditor();
-    const firstView=CONTACT_VIEWS.find((tab)=>contactViewAllowed(tab)&&contactViewPinned(tab))||CONTACT_VIEWS.find(contactViewAllowed)||'projects';
+    const firstView=contactViewOrder().find((tab)=>contactViewAllowed(tab)&&contactViewPinned(tab))||CONTACT_VIEWS.find(contactViewAllowed)||'projects';
     const requested=options.tab&&contactViewAllowed(options.tab)?options.tab:firstView;
     const layout={panes:[{tab:requested}],...options.layout};
     const fallbackProject = contact?.project || (Array.isArray(options.projects) ? options.projects[0] : null);
