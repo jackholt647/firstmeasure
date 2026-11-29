@@ -25,7 +25,7 @@ export const buildWorkflowWithButton: HowToEntry = {
     },
     {
       title: "Take them to it",
-      detail: "slots_draft_item returns show: call platform_navigate with show.platform_navigate ({ target, focus: { slot, item_id } }) when it is there; it minimizes an open project window rather than closing it and points at the button. Otherwise it adds an Open chip; tell them where to look."
+      detail: "slots_draft_item returns show: call platform_navigate with show.platform_navigate ({ target: { app, project_id?, focus: { slot, item_id } } }) when it is there; it minimizes an open project window rather than closing it and points at the button. Otherwise it adds an Open chip; tell them where to look."
     },
     {
       title: "Let them try it, then ask",
