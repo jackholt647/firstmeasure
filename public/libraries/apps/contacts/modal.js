@@ -564,7 +564,9 @@
     // The Agent (GP-339): off until the person turns it on under "Top right" in the window view editor. It is the
     // person's assistant with this contact as where they are (ui_context surface 'contact', contactId).
     contactTrays.register({id:'agent',label:'Agent',icon:'fas fa-wand-magic-sparkles',available:contactAgentAvailable,
-      mount:(node)=>window.PlatformAssistant.mountSurface(node,{orgId:orgId(),getContext:contactAgentContext})});
+      mount:(node)=>window.PlatformAssistant.mountSurface(node,{orgId:orgId(),getContext:contactAgentContext}),
+      // With the assistant docked (GP-338) the agent opens inside the open view, on the right, and the view moves over.
+      inline:()=>!isPhone()&&window.PlatformAssistant?.dock?.windowInline?.()===true?{host:element.querySelector('.fm-contact-content'),panel:()=>right,bounds:()=>right,side:'right',widthKey:'fma:dock:contact-width'}:null});
     contactShell=window.FirstMateWindowShell.mount({element,header,identity:element.querySelector('.fm-contact-window-identity'),tabs:element.querySelector('.fm-contact-tabs'),sidebar:element.querySelector('.fm-contact-left'),panes:contactPanes,trays:contactTrays,headerRows:2,
       // The title opens and closes the details column, as the project window's title does its details tray (GP-152).
       sidebarToggle:{open:detailsStartOpen(),onChange:rememberDetailsOpen}});
