@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp331';
+  const FLOWS_VERSION = '20261129-gp317i';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   const loadedScripts = new Map();
@@ -3131,7 +3131,22 @@
       // Where each widget's code is, for the dev console's Code tab (flows.md "Dev mode").
       const files = [{ label: 'Proposal builder widgets (documents app)', path: 'public/libraries/apps/documents/project.js' }];
       [measurementsWidget, previewWidget, sendWidget, presentWidget].forEach((widget) => { widget.files = files; });
-      return { measurements: measurementsWidget, preview: previewWidget, send: sendWidget, present: presentWidget };
+      // The proposal in each style side by side (GP-335's picker); the one picked is told to the agent with the context.
+      const stylesWidget = {
+        mount(el){
+          ensureProposalBuilderStyles();
+          let handle = null, gone = false;
+          el.innerHTML = '<div class="fmdx-pb-pane" data-pb-styles></div>';
+          const pane = el.querySelector('[data-pb-styles]');
+          loadLibraryScript('apps/documents/style-picker.js', () => !!window.FirstMateDocStylePicker?.mount, FLOWS_VERSION).then((ready) => {
+            if (gone) return;
+            if (!ready) { pane.innerHTML = `<p class="fmdx-pb-note">${esc(pbText('pb_styles_soon', 'Ask me to change the style: Triangles, Left, Clean or Blank.'))}</p>`; return; }
+            handle = window.FirstMateDocStylePicker.mount(pane, { orgId: orgId(), documentId: docId, onPicked: (themeId, label) => { state.pickedStyle = { id: cleanText(themeId), label: cleanText(label) }; } });
+          });
+          return { refresh: () => handle?.refresh?.(), destroy(){ gone = true; try { handle?.destroy?.(); } catch (e) {} } };
+        }
+      };
+      return { measurements: measurementsWidget, preview: previewWidget, send: sendWidget, present: presentWidget, styles: stylesWidget };
     }
 
     /** Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. */
@@ -3168,7 +3183,7 @@
           subject: { document_id: docId },
           widgets: proposalWidgets(docId),
           // No header buttons (Jack): editing the document by hand is the Document tab's own Edit manually.
-          getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
+          getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}), ...(state.pickedStyle?.label ? { style: state.pickedStyle.label } : {}) }),
           files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
           onClose: () => closeProposalBuilder()
         });
@@ -3229,6 +3244,17 @@
         files: [{ label: 'Documents setup tool (server)', path: 'public/v1/documents/setup-assistant.ts' }],
         onClose: () => closeProposalBuilder()
       });
+      return true;
+    }
+    /** A first proposal straight into Generate Proposal: a draft of the company's proposal (else the library's), then the builder. */
+    async function openFirstProposal(flowId = PROPOSAL_FLOW_ID){
+      let made = null;
+      for (const templateId of ['tpl_setup_proposal', firstText(objectValue(libraryProposalTemplate()).id, 'tpl_instant_roofing_detailed')]) {
+        try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); if (made?.doc?.id) break; } catch (error) { /* the next one */ }
+      }
+      if (!made?.doc?.id || state.destroyed) return false;
+      state.newDocIds.add(cleanText(made.doc.id));
+      openProposalBuilder(made.doc, made.workflow, flowId);
       return true;
     }
     /** The library's default proposal template, from the picker's data (the setup's fallback). */
@@ -6915,7 +6941,9 @@
     // The first New document's setup can be the agentic one (launch point documents.setup, GP-317): this tab opens it.
     // Registered whether or not the launch library has loaded yet (it takes the queue when it does).
     if (!(embedded && embed.focus === false)) {
-      const opener = (candidate = {}) => !state.destroyed && cleanText(candidate.kind) === 'agentic' && cleanText(candidate.flow_id) ? openAgenticSetup(cleanText(candidate.flow_id)) : false;
+      // Generate Proposal is its own setup (GP-317): picked here, it starts the first proposal and asks what it must.
+      const opener = (candidate = {}) => !state.destroyed && cleanText(candidate.kind) === 'agentic' && cleanText(candidate.flow_id)
+        ? (cleanText(candidate.flow_id) === PROPOSAL_FLOW_ID ? openFirstProposal(PROPOSAL_FLOW_ID) : openAgenticSetup(cleanText(candidate.flow_id))) : false;
       if (typeof window.FirstMateFlowLaunch?.registerOpener === 'function') window.FirstMateFlowLaunch.registerOpener('documents.setup', opener);
       else (window.__fmFlowLaunchOpeners ||= []).push(['documents.setup', opener]);
     }

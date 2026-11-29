@@ -169,6 +169,7 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     source: "agentic_flow_opening", flow_id: flow.id, flow_version: flow.version,
     ...(line.suggested_replies?.length ? { suggested_replies: line.suggested_replies } : {}),
     ...(line.composer_placeholder ? { composer_placeholder: line.composer_placeholder } : {}),
+    ...(line.upload ? { upload: line.upload } : {}),
     ...(line.widgets?.length ? { renders: line.widgets.map((widget) => ({ type: "agentic_widget", widget, inline: true })) } : {})
   } }));
   const signature = JSON.stringify(opening.map((line) => [line.content, line.data.suggested_replies || [], line.data.composer_placeholder || "", line.data.renders || []]));
@@ -358,6 +359,10 @@ export const agenticFlowTools: AgentTool[] = [
 ];
 
 /** A widget render (docs: "Renders"), replacing an earlier one for the same widget in this reply. */
+/** An upload offer under a reply (GP-317): the assistant draws its button as it draws an opening line's `upload`. */
+export function uploadOfferRender(run: AgentRun, offer: { label: string; accept?: string; message: string }) {
+  run.renders.push({ type: "upload_offer", label: offer.label.slice(0, 80), ...(offer.accept ? { accept: offer.accept.slice(0, 200) } : {}), message: offer.message.slice(0, 600) });
+}
 /** Takes a finished widget away (GP-317): a form the person answered closes when the agent moves on. */
 export function closeWidgetRender(run: AgentRun, widget: string) {
   run.renders.push({ type: "agentic_widget", widget, close: true });
