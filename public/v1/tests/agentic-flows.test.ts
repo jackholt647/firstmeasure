@@ -78,7 +78,13 @@ test("GP-334: the agentic leads setup asks the lead setup steps in order, and an
   assert.ok(parsed.success, JSON.stringify((parsed as any).error?.issues));
   assert.deepEqual((parsed as any).data.metadata.launch_points, ["leads.setup"]);
   const order = ["leads.sources", "leads.contact", "leads.answering", "leads.no_answer", "leads.approach", "leads.questions", "leads.script", "leads.phone", "leads.new_menu"];
-  assert.deepEqual((parsed as any).data.agent.widgets.map((widget: any) => widget.setup_step), order, "one setup step widget per lead question");
+  const setupWidgets = (parsed as any).data.agent.widgets.filter((widget: any) => widget.source === "setup_step");
+  assert.deepEqual(setupWidgets.map((widget: any) => widget.setup_step), order, "one setup step widget per lead question");
+  // GP-337: the CRM's setup goes on past new leads: bringing leads in, its views, and its automations in a mini hub.
+  assert.deepEqual((parsed as any).data.steps.map((step: any) => step.id), ["sources", "lead_import", "contact", "first_call", "phone", "new_menu", "views", "automations"]);
+  assert.deepEqual((parsed as any).data.steps.find((step: any) => step.id === "automations").agent.widgets, ["automations"]);
+  assert.equal((parsed as any).data.agent.widgets.find((widget: any) => widget.id === "automations").source, "automations");
+  assert.equal(flowDefinitionSchema.safeParse({ ...entry.definition, agent: { ...entry.definition.agent, widgets: [{ id: "x", label: "X", source: "nowhere" }] } }).success, false);
 
   const { initializePublication } = await import("../platform/publication/bootstrap.js");
   initializePublication();
@@ -99,6 +105,7 @@ test("GP-334: the agentic leads setup asks the lead setup steps in order, and an
   assert.deepEqual(asked.map((match) => match[1]), order);
   assert.equal(asked[1]![2], "lead_contact");
   assert.match(prompt, /never call leads\.setup\.save/);
+  assert.match(prompt, /- automations: Automations: .*\(the Automations hub's chart/);
   // Straight onto the board: no script, so who answers, the first call, the script and texts and calls are settled.
   const { invokeAction } = await import("../platform/publication/actions.js"), { userPublicationContext } = await import("../platform/publication/context.js");
   const target = { scope: "organization", organizationId: org } as const;

@@ -1,13 +1,13 @@
 {
-  "name": "Set up new leads (agent)",
-  "description": "The agent sets up your CRM's new leads with you: where leads come from, how you first contact them, who answers, what happens when they don't answer, what you ask and the script that makes, texts and calls, and your New button.",
+  "name": "Set up the CRM (agent)",
+  "description": "The agent sets up your CRM with you: where leads come from and bringing them in, how you first contact them, who answers, the first call and its script, texts and calls, your New button, your views and your automations.",
   "category": "Workflows",
   "sort_order": 53,
   "plays": true,
   "definition": {
     "schema_version": 2,
-    "name": "Set up new leads (agent)",
-    "description": "The agent sets up how your new leads come in and how you reach them: sources, first contact, the first call and its script, texts and calls, and the New button.",
+    "name": "Set up the CRM (agent)",
+    "description": "The agent sets up your CRM with you: new leads (sources, bringing them in, first contact, the first call and its script, texts and calls, the New button), your views and your automations.",
     "icon": "fa-user-plus",
     "color": "#d93025",
     "kind": "agentic",
@@ -32,6 +32,17 @@
           "widgets": [
             "lead_sources"
           ]
+        },
+        "next": "lead_import"
+      },
+      {
+        "id": "lead_import",
+        "title": "Bringing leads in",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Only when their lead sources include lead emails or lead services (their sources answer); otherwise go on without a word about it. Lead emails: say in one sentence that each branch has its own lead inbox address (Settings › Forms and Leads › Lead Import) and every lead email sent or forwarded there becomes a new lead, so they give it to their website and lead services. Lead services: ask which ones they use (agentic_flow_reply_options with Angi, HomeAdvisor, Google, Facebook and Not now) and connect each with your connections tools: connections_search first, connections_install when there is a package, otherwise ask for its documentation or a redacted sample lead and draft it with connections_draft; preview a lead before activating, and never say a connection works until it is active. Not now is fine: they can ask you any time. Then go on.",
+          "widgets": []
         },
         "next": "contact"
       },
@@ -84,9 +95,33 @@
         "blocks": [],
         "agent": {
           "say": [],
-          "instructions": "Show lead_new_menu: what their New button offers and in what order (New › Lead plays their lead questions). When their message says it is saved, say in one or two sentences that their new leads are set up: new leads land in the CRM's New leads, and New › Lead adds one by hand.",
+          "instructions": "Show lead_new_menu: what their New button offers and in what order (New › Lead plays their lead questions). When their message says it is saved, say in one sentence that their new leads are set up (they land in the CRM's New leads, and New › Lead adds one by hand), then go on to their views.",
           "widgets": [
             "lead_new_menu"
+          ]
+        },
+        "next": "views"
+      },
+      {
+        "id": "views",
+        "title": "Your views",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Call crm_views to see the views they already have and name them in one sentence. Then ask what else they want to see at a glance, suggesting two or three that fit what they told you (agentic_flow_reply_options: for example New leads by source, Follow-ups due today, Appointments this week, Sold this month, and These are fine). For each one they want, read the collection's fields with crm_fields, save it with crm_save_view (visibility everyone, named in their words) and say in a few words that it is in the CRM's list. One view at a time; when they are happy, go on to automations.",
+          "widgets": []
+        },
+        "next": "automations"
+      },
+      {
+        "id": "automations",
+        "title": "Your automations",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Ask: Do you want to set up your automated triggers now: where each new lead goes, the boards it moves through and what starts when a stage is done? (agentic_flow_reply_options: Yes, set them up; Not now). Yes: show automations, their Automations hub chart. When nothing is set up yet its setup starts by itself beside the chart and asks a few questions about how they work; otherwise tell them Setup (top right) asks again, or they can click a new lead box to split leads by source, time or place and drag from a dot onto a board to connect them. When their message says what the chart shows, say it back in a sentence. Either way finish: in two sentences, their CRM is set up (new leads, views and automations), and they can change any of it from the CRM's settings, the Automations Hub or by asking you.",
+          "widgets": [
+            "automations"
           ]
         },
         "next": null
@@ -95,15 +130,15 @@
     "outcomes": [],
     "entry": {},
     "agent": {
-      "title": "Set up your new leads",
+      "title": "Set up your CRM",
       "icon": "fa-user-plus",
-      "instructions": "You set up how the company handles new leads in the CRM with the person, one question at a time, each by its widget, in the order the prompt lists them: where leads come from, how they first contact a lead, who answers, what happens when the lead does not answer, whether the first call follows a script, what they ask, the script, texts and calls, then the New button. Ask only what the prompt shows as NOT ANSWERED; a question the earlier answers settle is shown answered, so skip it. Acknowledge each answer in a few words before the next question. Replies are one or two short sentences, in plain words. Never save the answers yourself and never call leads.setup.save: each widget saves its own answer when they press Done.",
+      "instructions": "You set up the company's CRM with the person, one question at a time, each by its widget, in the order the prompt lists them: first their new leads (where leads come from, bringing them in, how they first contact a lead, who answers, what happens when the lead does not answer, whether the first call follows a script, what they ask, the script, texts and calls, then the New button), then their views, then their automations. Ask only what the prompt shows as NOT ANSWERED; a question the earlier answers settle is shown answered, so skip it. Acknowledge each answer in a few words before the next question. Replies are one or two short sentences, in plain words. Never save the setup answers yourself and never call leads.setup.save: each widget saves its own answer when they press Done. Views you save with crm_save_view; automations they build in the automations widget, never with tools of yours.",
       "opening": [
         {
-          "content": "Let's set up your new leads."
+          "content": "Let's set up your CRM."
         },
         {
-          "content": "I'll ask a few things about how leads reach you and how you reach them: where they come from, the first call or text, what you ask, and your New button. It takes a couple of minutes.",
+          "content": "I'll ask a few things about how leads reach you and how you reach them, then the views you want to see and what should happen automatically. It takes a few minutes.",
           "suggested_replies": [
             "Let's start"
           ],
@@ -191,6 +226,13 @@
           "setup_step": "leads.new_menu",
           "show_title": false,
           "description": "What their New button offers and in what order; New › Lead plays their lead questions."
+        },
+        {
+          "id": "automations",
+          "label": "Automations",
+          "icon": "fa-diagram-project",
+          "source": "automations",
+          "description": "Their Automations hub chart: where new leads go, their boards and stages, the flows that start them, with the hub's setup beside it. They build in place (the setup, splitting leads, connecting boards); Done says what the chart shows."
         }
       ],
       "ensure": [
@@ -214,6 +256,10 @@
         {
           "label": "Lead setup actions (server)",
           "path": "public/v1/leads/setup.ts"
+        },
+        {
+          "label": "Automations widget: the hub embedded (browser)",
+          "path": "public/libraries/apps/automations-hub/app.js"
         }
       ]
     }

@@ -12,6 +12,10 @@
  * send it elsewhere (a new flow version).
  * It is in More apps and not pinned by default; Checklist settings' "See Advanced Controls" (apps/checklists/app.js)
  * brings people here from a project window.
+ * Embedded (GP-337): `FirstMateEmbeddableApps.mount(el, 'portal.automations_hub', { params:{ embedded:true } })` draws the
+ * same chart and setup panel inside another surface (the agentic flows' `automations` widget, agentic-widgets.js): no
+ * title, and the panel goes under the chart when there is not room beside it. Its handle's `view()` is what is drawn;
+ * `fmah:setup-finished` bubbles from it when the setup it plays ends.
  */
 (function(){
   'use strict';
@@ -563,6 +567,12 @@
     .fmah-empty{padding:40px 24px;color:#667085;font-weight:700}
     @media(max-width:980px){.fmah{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.fmah-panel{border-left:0;border-top:1px solid #eaecf0;max-height:55vh;min-height:320px}}
     @media(prefers-reduced-motion:reduce){.fmah *{animation:none!important;transition:none!important}}
+    .fmah.fmah-embed{border:1px solid #eaecf0;border-radius:14px;overflow:hidden}
+    .fmah-embed .fmah-top h1{display:none}
+    .fmah-embed .fmah-top{padding:10px 14px}
+    .fmah.fmah-embed.fmah-stack{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+    .fmah-embed.fmah-stack .fmah-panel{border-left:0;border-top:1px solid #eaecf0;max-height:60%;min-height:280px}
+    .fmah-embed.fmah-stack.fmah-panel-off .fmah-panel{display:none}
   `;
 
   const hasPerm = (key) => window.Portal?.util?.hasPerm?.(key) === true;
@@ -580,9 +590,10 @@
     const branchId = 'default';
     const api = () => window.PlatformAPI?.scopes;
     const canEdit = hasPerm('manage_company_settings');
+    const embedded = object(context.params).embedded === true;
 
     const host = document.createElement('div');
-    host.className = 'fmah';
+    host.className = `fmah${embedded ? ' fmah-embed' : ''}`;
     host.setAttribute('data-fm-automations-hub', '');
     host.innerHTML = `<div class="fmah-main">
         <header class="fmah-top"><h1><i class="fas fa-diagram-project" aria-hidden="true"></i><span>${esc(t('m_a677e3388e9b31', 'Automations Hub'))}</span></h1>
@@ -1285,8 +1296,10 @@
     scroll.addEventListener('mouseover', (event) => { const board = event.target.closest?.('[data-board]'); scroll.querySelectorAll('[data-fan]').forEach((path) => path.classList.toggle('hot', !!board && path.dataset.fan === board.dataset.board)); });
     document.addEventListener('pointerdown', onOutside, true);
     document.addEventListener('keydown', onKey, true);
-    const resize = new ResizeObserver(() => wire());
+    // Embedded, the panel goes under the chart when the two do not fit side by side.
+    const resize = new ResizeObserver(() => { if (embedded) host.classList.toggle('fmah-stack', host.getBoundingClientRect().width < 860); wire(); });
     resize.observe(scroll);
+    if (embedded) resize.observe(host);
 
     // ── The setup panel ────────────────────────────────────────────────────────────────────────────────────────────
     /** The setup's handle on the chart: it previews answers before they are saved and points at what it talks about. */
@@ -1329,6 +1342,7 @@
         if (!destroyed) { rest(); await load().catch(() => null); }
       }
       if (outcome?.status === 'unavailable') say(t('m_2332b2087a779e', 'The setup is not available here yet.'), true);
+      if (!destroyed) host.dispatchEvent(new CustomEvent('fmah:setup-finished', { bubbles:true, detail:{ status:clean(outcome?.status) } }));
     }
     host.querySelector('[data-setup-toggle]').addEventListener('click', () => {
       const open = host.classList.contains('fmah-panel-off');
@@ -1344,7 +1358,7 @@
       if (!destroyed && canEdit && state?.routing && !Number(state.routing.revision)) runSetup();
     }).catch((error) => { scroll.innerHTML = `<div class="fmah-empty">${esc(clean(error?.message) || t('m_1a8bcb847b9f37', 'Your boards could not be loaded.'))}</div>`; });
 
-    return { destroy(){
+    return { view:handle.view, ready:() => readyOnce, destroy(){
       destroyed = true; playing?.abort(); closePop(); resize.disconnect();
       document.removeEventListener('pointerdown', onOutside, true);
       document.removeEventListener('keydown', onKey, true);
