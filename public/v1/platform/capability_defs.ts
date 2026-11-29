@@ -1384,6 +1384,15 @@ const definitions: CapabilityDefinition[] = [
     options: [["tray", "Tray (classic, top right)"], ["left", "Docked left"], ["right", "Docked right"]]
   },
   {
+    // GP-338: with the assistant docked (platform.assistant_side left or right), a project or contact window's agent
+    // opens inside the open tab, on the right. On keeps the old tray beside the window instead.
+    key: "platform.assistant_window_tray",
+    kind: "setting",
+    category: "Platform & Appearance",
+    label: "Assistant Tray in Windows",
+    description: "With the assistant docked, the agent in a project or contact window opens inside the open tab, on the right, moving the tab's content over. On keeps the older tray beside the window instead."
+  },
+  {
     key: "platform.advanced_app_menu",
     kind: "setting",
     category: "Platform & Appearance",

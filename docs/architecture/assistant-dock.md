@@ -36,4 +36,15 @@ the phone agent bar.
 - The top bar button (`portal/scripts/topbar.js`, `placeAssistantButton`): docked left it
   sits just right of the app's title, and the other icons stay on the right.
 
+## Project and contact windows
+
+With the assistant docked, a window's agent opens inside the open tab instead of the tray beside the window
+(`PlatformAssistant.dock.inline`, the same engine as the page's column). It is always on the right, where its button
+is: the column sits under the tab's own header (`[data-app-header]`) and the rest of the tab moves over; a tab without
+one (Operations) moves over as a whole. The project window does it in `project-trays.js` (the agent tray, beside the
+active `.r-preview-panel` of the main pane); the contact window through the window shell's `trayHost`, whose tray
+definitions may return `inline(context) -> {host, panel(), bounds()}` (contacts/modal.js, beside `.fm-contact-right`).
+`platform.assistant_window_tray` (off by default) keeps the old tray. Phones keep the agent bar. A guided setup's
+agentic workspace keeps its own side.
+
 Run `tests/assistant-placement.test.ts` for changes here.
