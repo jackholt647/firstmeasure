@@ -75,6 +75,12 @@ Additions the first migration needed, all part of the contracts now:
   `legacy.option_classes`, `legacy.selected_class`, `legacy.label_class`, and `legacy.keep_hidden_options`
   (options whose `when` is false are drawn `hidden`, as today's markup kept them, so sibling rules such as
   `.v-btn+.v-btn` match exactly as before; without it the List segment of My Projects lost a 1 px divider).
+- `legacy.group_wrappers` (`{ <group id>: { tag?: div|section|span, class?, role?, attributes?: { aria-*, data-* } } }`):
+  the items of a group drawn inside one element, for markup that grouped them (the gallery dock's host actions in a
+  `role="group"` div, the document viewer rail's sections). Declaration data only (checked by `groupWrapperProblems`
+  in `contracts.ts`; never organization or overlay data, never HTML). A wrapper is drawn at its group's place and only
+  while it holds an item; items stay the one slot's, so edit mode moves them in and out of the group like anywhere
+  (a drop joins its neighbour's group). Slots without it draw exactly as before. Meant for `overflow: "none"` slots.
 - Handler `mounted(element, ctx, item)`: called for each new element of the item, so the handler puts back
   what it owns there (My Projects' Manage view panel); handler `state().order` orders a segmented group's
   options (My Projects' "Open on the map" option puts Map first).

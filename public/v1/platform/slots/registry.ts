@@ -1,4 +1,5 @@
 import type { SlotDeclaration, SlotGroup, ItemKind } from "./contracts.js";
+import { groupWrapperProblems } from "./contracts.js";
 import { SLOT_STYLES, slotLook } from "./styles.js";
 import { slotSource } from "./handlers.js";
 
@@ -169,6 +170,7 @@ export function declarationProblems(): string[] {
     const groups = slotGroups(slot);
     const settings = groups.findIndex((entry) => entry.id === "settings");
     if (settings >= 0 && settings !== groups.length - 1) problems.push(`${slot.id}: the settings group must be last.`);
+    problems.push(...groupWrapperProblems(slot.id, slot.legacy?.group_wrappers, groups.map((entry) => entry.id)));
     for (const field of Object.keys(slot.context_fields || {})) {
       if (/^(person\.permissions|permissions|access)(\.|$)/.test(field)) problems.push(`${slot.id}: context field ${field} reads a permission.`);
     }

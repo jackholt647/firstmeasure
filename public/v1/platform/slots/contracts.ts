@@ -200,8 +200,32 @@ export type SlotDeclaration = {
     /** Draw segmented options whose condition is false as `hidden` buttons, as today's markup did (sibling CSS
      *  rules such as `.v-btn+.v-btn` then match exactly as before). */
     keep_hidden_options?: boolean;
+    /** Groups whose items the app's markup drew inside one element (a `role="group"` div, a section): each such group
+     *  is drawn in its own wrapper, only while it holds an item. Declaration data only: tag, class, role and aria /
+     *  data attributes (`groupWrapperProblems`). */
+    group_wrappers?: Record<string, GroupWrapper>;
   };
 };
+export type GroupWrapper = { tag?: "div" | "section" | "span"; class?: string; role?: string; attributes?: Record<string, string> };
+/** Problems in a declaration's group wrappers: a known group, a plain tag, a class list, a role, aria / data attributes. */
+export function groupWrapperProblems(slotId: string, wrappers: Record<string, GroupWrapper> | undefined, groups: string[]): string[] {
+  const problems: string[] = [];
+  for (const [group, wrapper] of Object.entries(wrappers || {})) {
+    const at = `${slotId}: group wrapper ${group}`;
+    if (!groups.includes(group)) problems.push(`${at} names no group of the slot.`);
+    if (group === "settings") problems.push(`${at}: the settings group is never wrapped.`);
+    const keys = Object.keys(wrapper || {}).filter((key) => !["tag", "class", "role", "attributes"].includes(key));
+    if (keys.length) problems.push(`${at}: unknown ${keys.join(", ")}.`);
+    if (wrapper.tag !== undefined && !["div", "section", "span"].includes(wrapper.tag)) problems.push(`${at}: tag ${wrapper.tag} is not div, section or span.`);
+    if (wrapper.class !== undefined && !/^[A-Za-z0-9_ -]{1,120}$/.test(wrapper.class)) problems.push(`${at}: class is not a class list.`);
+    if (wrapper.role !== undefined && !/^[a-z]{1,40}$/.test(wrapper.role)) problems.push(`${at}: role is not a role.`);
+    for (const [name, value] of Object.entries(wrapper.attributes || {})) {
+      if (!/^(aria-[a-z]+|data-[a-z0-9-]+)$/.test(name)) problems.push(`${at}: attribute ${name} is not an aria or data attribute.`);
+      if (typeof value !== "string" || value.length > 200 || /[<>]/.test(value)) problems.push(`${at}: attribute ${name} is not plain text.`);
+    }
+  }
+  return problems;
+}
 
 /** Open styles (organizations add, hide, reorder, restyle) then locked ones (slots.md, "Slot style"). */
 export const OPEN_SLOT_STYLE_IDS = ["app_header", "section_toolbar", "filter_bar", "top_bar", "left_column", "tab_strip", "menu", "selection_dock", "detail_actions", "footer_bar", "cta"] as const;
