@@ -290,11 +290,11 @@ test('group wrappers: a group drawn in its own element only while it has items; 
     assert.deepEqual(await tab.evaluate(() => window.registeredEditables.filter((entry) => entry.spec.target === 'slot:demo.dock').map((entry) => entry.spec.describe().items.map((item) => `${item.id}:${item.group}`))),
       [['count:status', 'move:host', 'share:host', 'delete:danger']]);
     // An item moved out of the group (edit mode writes its group) leaves the wrapper; one moved in joins it.
-    const overlay = async (changes, version) => tab.evaluate(async ({ wrapped, items, changes, version }) => {
+    const overlay = async (changes, version) => { await tab.evaluate(async ({ wrapped, items, changes, version }) => {
       window.slotAnswers.push({ declarations: [wrapped], defaults: { [wrapped.id]: items }, library: {}, overlays: { [wrapped.id]: { changes } }, version });
       window.fireSlotsEvent({ topic: 'platform.slots.updated' });
     }, { wrapped, items, changes, version });
-    await tab.waitForFunction((version) => window.AppSlots.version === version, version);
+    await tab.waitForFunction((version) => window.AppSlots.version === version, version); };
     await overlay({ share: { group: 'danger', priority: 50 }, count: { group: 'host', priority: 300 } }, '2');
     assert.deepEqual(await tree(), ['div.host-group[group|Host actions|true|false](move,count)', 'share', 'delete']);
     // Every item of the group hidden: no wrapper at all.
