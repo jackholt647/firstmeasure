@@ -144,7 +144,9 @@ const openingLine = z.object({
   suggested_replies: z.array(z.string().trim().min(1).max(80)).max(6).optional(),
   composer_placeholder: z.string().trim().max(80).optional(),
   /** Widgets shown in the message as compact cards; a tap opens one large on the other side. */
-  widgets: z.array(id).max(4).optional()
+  widgets: z.array(id).max(4).optional(),
+  /** An upload offer under the line (as the Ops configuration's "Attach my material sheet"): the file goes to the agent with `message`. */
+  upload: z.object({ label: z.string().trim().min(1).max(80), accept: z.string().trim().max(200).optional(), message: z.string().trim().min(1).max(600) }).strict().optional()
 }).strict();
 export const agentSchema = z.object({
   /** The header's title ("Generate Proposal"); default: the flow's name. */

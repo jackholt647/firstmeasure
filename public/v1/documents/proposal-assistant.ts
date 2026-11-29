@@ -13,9 +13,11 @@ import { forbidden } from "../platform/errors.js";
 import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, scopeGenerationSupports } from "../pricebook/scope-generation.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
-import { pushWidgetRender, registerAgenticOpening, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
+import { closeWidgetRender, pushWidgetRender, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
+import { readCompanyProfile } from "../company-profile/profile.js";
+import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
-import { readDocumentSetup } from "./setup.js";
+import { documentSetupApplied, readDocumentSetup } from "./setup.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess } from "./service.js";
 import { readDocumentInstance } from "./storage.js";
 
@@ -246,14 +248,56 @@ function roofShape(measurements: JsonObject) {
  * steep roof: what kind of roof; a flat one: what kind of flat roof; a roof with both is asked about the steep part and
  * then the flat section. With no measurements it asks for them.
  */
+/*
+ * One flow from the first proposal on (Jack, GP-317): the setup is part of it. What it does not know yet is asked first,
+ * then the proposal: the company (its type and work, with their widgets), then, the first time, how they write proposals
+ * (best shot / a proposal of theirs to match / talk it through), then the roof the measurements show.
+ */
+const FIRST_TIME = { replies: ["Give it your best shot", "Let's talk it through"], placeholder: "Or tell me how you do your proposals...",
+  upload: { label: "Upload a proposal you use", accept: ".pdf,.doc,.docx,image/*", message: "Here is a proposal we use. Match it: how it's laid out, what it includes and how it's priced. Ask me about anything unclear, then set up our proposals that way." } };
+const firstTimeContent = "Looks like we haven't made a proposal before. Do you want me to give it my best shot, or do you have one I can use as a reference, or do you want to talk it through?";
+async function roofQuestion(ctx: PlatformAuthContext, documentId: string) {
+  const shape = roofShape(asObject(asObject((await readDocumentInstance(ctx.orgId, documentId)).params).measurements));
+  if (!(shape.total > 0)) return { content: "This project has no roof measurements yet. Enter them on the right, or tell me the roof's size, and I'll build the proposal from them.", replies: [] as string[], placeholder: "Or tell me the roof size..." };
+  if (shape.steep < 0.5) return { content: "It looks like this is a flat roof. What are we installing?", replies: FLAT, placeholder: "Or tell me what we're installing..." };
+  return { content: "What kind of roof are we installing?", replies: STEEP, placeholder: "Or tell me what we're installing..." };
+}
 registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
   const id = cleanText(subject.document_id);
   if (!id) return lines;
+  const profile = await readCompanyProfile(ctx.orgId);
+  if (!(profile.answered as { type?: boolean }).type) return [{ content: "Let's get set up." }, { content: "Before we get started, I need to know what kind of company you are.", widgets: ["company_type"], composer_placeholder: "Pick one on the right, or type it here..." }];
   const shape = roofShape(asObject(asObject((await readDocumentInstance(ctx.orgId, id)).params).measurements));
-  const pulled = { content: "I pulled in the measurements for your project.", widgets: ["measurements"] };
-  if (!(shape.total > 0)) return [{ content: "This project has no roof measurements yet.", widgets: ["measurements"] }, { content: "Enter them on the right, or tell me the roof's size, and I'll build the proposal from them.", composer_placeholder: "Or tell me the roof size..." }];
-  if (shape.steep < 0.5) return [pulled, { content: "It looks like this is a flat roof. What are we installing?", suggested_replies: FLAT, composer_placeholder: "Or tell me what we're installing..." }];
-  return [pulled, { content: "What kind of roof are we installing?", suggested_replies: STEEP, composer_placeholder: "Or tell me what we're installing..." }];
+  const pulled = shape.total > 0 ? { content: "I pulled in the measurements for your project.", widgets: ["measurements"] } : { content: "This project has no roof measurements yet: you can enter them on the right.", widgets: ["measurements"] };
+  if (!(await documentSetupApplied(ctx.orgId, "proposal"))) return [pulled, { content: firstTimeContent, suggested_replies: FIRST_TIME.replies, composer_placeholder: FIRST_TIME.placeholder, upload: FIRST_TIME.upload }];
+  const question = await roofQuestion(ctx, id);
+  return [pulled, { content: question.content, ...(question.replies.length ? { suggested_replies: question.replies } : {}), composer_placeholder: question.placeholder }];
+});
+/** After the company widgets (the same answers as the setup's): the next unknown, then the first-time question or the roof. */
+registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, _said, { previous, record }) => {
+  const renders = Array.isArray(asObject(previous.data).renders) ? asObject(previous.data).renders as JsonObject[] : [];
+  const asked = cleanText(renders.filter((render) => render?.type === "agentic_widget").at(-1)?.widget);
+  if (asked !== "company_type" && asked !== "company_services") return null;
+  const ctx = auth(run), profile = await readCompanyProfile(ctx.orgId);
+  const answered = profile.answered as { type?: boolean; services?: boolean };
+  if ((asked === "company_type" && !answered.type) || (asked === "company_services" && !answered.services)) return null;
+  const got = asked === "company_type" ? `Got it: you're ${/^[aeiou]/i.test(cleanText(profile.company_type_label)) ? "an" : "a"} ${cleanText(profile.company_type_label).toLowerCase() || "contractor"}.` : "Got it.";
+  closeWidgetRender(run, "company_type");
+  if (!answered.services) {
+    pushWidgetRender(run, { widget: "company_services", open: true, inline: true });
+    replyOptions(run, [], "Or type the work you do...");
+    return { content: `${got}\n\nNext, what kinds of work do you do?` };
+  }
+  closeWidgetRender(run, "company_services");
+  pushWidgetRender(run, { widget: "measurements", open: true, inline: true });
+  if (!(await documentSetupApplied(ctx.orgId, "proposal"))) {
+    replyOptions(run, FIRST_TIME.replies, FIRST_TIME.placeholder);
+    uploadOfferRender(run, FIRST_TIME.upload);
+    return { content: `${got} I pulled in the measurements for your project.\n\n${firstTimeContent}` };
+  }
+  const question = await roofQuestion(ctx, record);
+  replyOptions(run, question.replies, question.placeholder);
+  return { content: `${got} I pulled in the measurements for your project.\n\n${question.content}` };
 });
 registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
   const words = said.toLowerCase();
@@ -262,6 +306,12 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
       const presentation = cleanText(asObject((await readDocumentSetup(auth(run).orgId)).kinds.proposal).presentation);
       const { saved, roots } = await generateProposalLines(run, { ...args, ...(presentation === "options" ? { variant: "options" } : {}) });
       const shown = summary(saved);
+      // The first proposal asks about its style before anything else (GP-317).
+      const styled = (await listAssistantMemories(auth(run).orgId, auth(run).userId).catch(() => [] as unknown[])).map(asObject).some((entry) => cleanText(entry.content) === "Proposals: style confirmed");
+      if (!styled) {
+        replyOptions(run, ["I like it", "Show me other styles"], "Or tell me what to change...");
+        return { content: `I generated the proposal from your default configuration: ${shown.total} in all.${note} What do you think of the style? Do you like it, or should I show you some other ones before we present it?` };
+      }
       if (presentation === "options") {
         // Good / better / best from the defaults, named by what each puts on the roof.
         const packages = asArrayOf(asObject(roots[0]).children).filter((item) => cleanText(asObject(item.selection).mode) === "choice");
@@ -278,6 +328,32 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
       return { content: `I couldn't generate it yet: ${errorMessage(error).replace(/\.$/, "")}.` };
     }
   };
+  // The first proposal (GP-317): set up the way most roofers write them, then the roof.
+  if (words === "give it your best shot") {
+    const ctx = auth(run), { id, document } = await readProposal(run, {});
+    try { await setUpProposals(run, { presentation: "single", customer_changes: "ask", detail: "itemized", scope_write_up: false }); }
+    catch (error) { return { content: `I couldn't set up your proposals yet: ${errorMessage(error).replace(/\.$/, "")}.` }; }
+    // This draft follows the template just made (its style), as every new proposal will.
+    if (cleanText(asObject(document.template_ref).template_id) !== "tpl_setup_proposal") await patchDocumentInstance(ctx.orgId, id, { template_ref: { template_id: "tpl_setup_proposal" } }, ctx).catch(() => null);
+    const question = await roofQuestion(ctx, id);
+    replyOptions(run, question.replies, question.placeholder);
+    return { content: `Done: I set up your proposals the way most roofers write them, one estimate with every line priced. You can change that, or the default formula it prices from, any time.\n\n${question.content}` };
+  }
+  if (words === "i like it" || words === "this one's good" || words === "this one is good") {
+    const ctx = auth(run);
+    await saveAssistantMemory(ctx.orgId, ctx.userId, "Proposals: style confirmed").catch(() => null);
+    closeWidgetRender(run, "styles");
+    run.changeLog.push("Remembered for next time: your proposal style.");
+    const { document } = await readProposal(run, {});
+    previewRender(run, document);
+    replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
+    return { content: "Great, that's your style from now on. Anything else you'd like to change, or does the rest look good?" };
+  }
+  if (words === "show me other styles" || words === "show me the other options") {
+    pushWidgetRender(run, { widget: "styles", open: true });
+    replyOptions(run, ["This one's good"], "Or tell me what to change...");
+    return { content: "Here are the styles on the right, each with this proposal. Pick one to try it on, and tell me when it's the one." };
+  }
   const shapeNow = async () => roofShape(asObject(asObject((await readProposal(run, {})).document.params).measurements));
   // The steep part: shingles are the default configuration; with a flat section, that is asked next.
   if (["shingles", "it's a shingle roof", "shingle roof"].includes(words)) {

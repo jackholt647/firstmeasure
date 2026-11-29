@@ -1298,7 +1298,8 @@
     // the conversation (surface.onWidgetOpen).
     array(data.renders).forEach((render, index) => { if (clean(object(render).type) === 'agentic_widget' && render.inline && clean(render.widget)) html += widgetCardHtml(render, message, index, anim); });
     // A workflow line may offer an upload: the file goes to the model in this conversation with the line's message.
-    const upload = object(data.upload);
+    // Or a reply's own upload offer (an `upload_offer` render, GP-317).
+    const upload = clean(object(data.upload).label) ? object(data.upload) : object(array(data.renders).map(object).filter((render) => clean(render.type) === 'upload_offer').at(-1));
     if (clean(upload.label)) html += `<div class="fma-actions fma-upload${anim}"><button type="button" class="fma-action" data-fma-upload="${esc(clean(message.id))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(clean(upload.label))}</button></div>`;
     // Suggested replies (GP-304): under the last message only; one tap sends it as the person's own message. A reply sets
     // them with a `reply_options` render (GP-310).
@@ -1488,7 +1489,8 @@
     }
     const uploadButton = event.target.closest('[data-fma-upload]');
     if (uploadButton) {
-      const offer = object(object(state.messages.find((entry) => clean(entry.id) === uploadButton.dataset.fmaUpload)?.data).upload);
+      const offered = object(state.messages.find((entry) => clean(entry.id) === uploadButton.dataset.fmaUpload)?.data);
+      const offer = clean(object(offered.upload).label) ? object(offered.upload) : object(array(offered.renders).map(object).filter((render) => clean(render.type) === 'upload_offer').at(-1));
       const picker = document.createElement('input'); picker.type = 'file'; if (clean(offer.accept)) picker.accept = clean(offer.accept);
       picker.addEventListener('change', async () => {
         if (!picker.files?.length) return;

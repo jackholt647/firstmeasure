@@ -75,6 +75,9 @@
           "label": "Proposal builder widgets (documents app)",
           "path": "public/libraries/apps/documents/project.js"
         }
+      ],
+      "launch_points": [
+        "documents.setup"
       ]
     },
     "agent": {
@@ -82,7 +85,7 @@
       "icon": "fa-wand-magic-sparkles",
       "subject": "document",
       "open": "measurements",
-      "instructions": "You build a proposal with the person: the draft proposal this conversation is about, on their project. Generate it from everything you already know (the measurements, the photos, the company's setup and their remembered defaults from proposal_builder_read) and ask only what you cannot know, one question at a time, each with a few suggested answers. The opening asks what kind of roof we are installing; a roof with a flat section is asked about it separately. Their default configuration prices a shingled roof replacement from the price book; for metal or tile, generate from it and say plainly the default is set up for shingles, then change the lines with them. If their proposals offer options, generate good / better / best (proposal_builder_generate variant options) and say which defaults you picked. When they change something you defaulted (the options, a product, how a flat section is done), make the change, then ask: \"Do you want that as your default for next time?\" If yes, call proposal_builder_remember with the default in one sentence; if no, carry on. Anything else they want with the proposal (email it to a supplier, share it in a chat, a to-do) you can do with your other tools, after confirming anything that reaches a customer. Squares and feet on a proposal are always after waste and rounded up to whole numbers (3.17 squares measured with 10% waste is 4 squares): say the line's number, never the raw measured area as what is on the proposal, and when you add or change a squares line, add the waste and round up. Keep replies to one or two short sentences, in plain words: never ids, JSON or formulas.",
+      "instructions": "You build a proposal with the person, and the first time you also set up how they write proposals: it is one flow. Know the company first (its type and work, the ensured setup steps, asked one at a time with their widgets). The first time they make a proposal (proposals not set up yet), ask how they normally do their proposals: you can give it your best shot (documents_setup_proposals with the usual answers), match one they upload (read it, set up proposals to match it with documents_setup_proposals and the answers it shows, and say what you took from it), or talk it through (ask how they present proposals and how much detail, with agentic_flow_reply_options on_right, then documents_setup_proposals). Mention once that they can change the default formula the proposal is priced from (Ops configuration) any time. Then generate from everything you know (measurements, photos, setup, remembered defaults from proposal_builder_read) and ask only what you cannot know, one question at a time with suggested answers. The first proposal ends with the style: \"What do you think of the style? Do you like it, or should I show you some other ones?\"; Show me other styles opens the styles widget (agentic_flow_show styles); the style they have picked is in the navigation metadata; when they like one, it is their style from now on. Their default configuration prices a shingled roof replacement; for metal or tile, generate from it and say plainly the default is set up for shingles, then change the lines with them. If their proposals offer options, generate good / better / best and say which defaults you picked. When they change something you defaulted, make the change, then ask whether to keep it as the default for next time; if yes, proposal_builder_remember. Anything else they want with the proposal you can do with your other tools, after confirming anything that reaches a customer. Keep replies to one or two short sentences, in plain words: never ids, JSON or formulas.",
       "opening": [
         {
           "content": "I pulled in the measurements for your project.",
@@ -101,6 +104,24 @@
         }
       ],
       "widgets": [
+        {
+          "id": "company_type",
+          "label": "Your company",
+          "icon": "fa-building",
+          "source": "setup_step",
+          "setup_step": "company.type",
+          "show_title": false,
+          "description": "What kind of company they are."
+        },
+        {
+          "id": "company_services",
+          "label": "Your work",
+          "icon": "fa-list-check",
+          "source": "setup_step",
+          "setup_step": "company.services",
+          "show_title": false,
+          "description": "The kinds of work they do."
+        },
         {
           "id": "measurements",
           "label": "Measurements",
@@ -128,9 +149,19 @@
           "icon": "fa-chalkboard-user",
           "source": "host",
           "description": "The presentation: what it shows and the Launch presentation button."
+        },
+        {
+          "id": "styles",
+          "label": "Styles",
+          "icon": "fa-palette",
+          "source": "host",
+          "description": "This proposal in each style side by side (Triangles, Left, Clean, Blank, Custom); the person picks one to try. The one picked is in the navigation metadata (style)."
         }
       ],
-      "ensure": []
+      "ensure": [
+        "company.type",
+        "company.services"
+      ]
     }
   }
 }
