@@ -575,8 +575,29 @@ development tools audience gets a **flow selector** instead; everyone else launc
   project window). If the route cannot answer, the first candidate launches. The answer carries `source` and
   `is_default`; the caller opens it (a `flow_id` with the flow player or `FirstMateAgenticFlow`, its own ids itself).
 
-Run `tests/flow-launch-points.test.ts` and `tests/flow-launch-selector-browser.test.mjs` in `public/v1` for changes
-here.
+- **Every flow is a point of its own** (GP-324): `flow:<flow id>`, wherever that flow is opened (a slot item's `flow`
+  action, a CRM worklist row's call script). Its candidates are the flow (`{ id: "flow:<id>", flow_id }`) and every flow
+  whose `metadata.launch_points` lists `flow:<id>`; its default can be set per organization like any point's (the
+  platform's `flow_launch_default` entries are for declared points). `FirstMateFlowLaunch.chooseFlow(flowId, { label })`
+  asks it. A Test button tests its own flow and asks nothing.
+- **One candidate opens at once** (GP-324): a launch that offers one candidate of its own at a point no flow is tagged
+  for opens it with no UI and no read of the point. `GET …/launch-points` answers `tagged: { <point id>: ["flow:<id>",
+  …] }` as well, which the browser reads once per organization and keeps a minute (a stale answer is used while it is
+  read again; `fm:flows:changed` drops it; `FirstMateFlowLaunch.warm(orgId)` reads it ahead).
+- **Guided setups are candidates** (GP-324): an experience's `launch_point` ([guided
+  experiences](guided-experiences.md), "Data model"); the runtime offers `{ id: "guided", kind: "guided_setup",
+  experience_id, label, steps }` and plays the setup only when that is the pick. `documents.setup` ("Set up documents:
+  the first New document") is declared for the documents setup.
+- **Opening the pick**: `FirstMateFlowLaunch.registerOpener(pointId, (candidate, context) => boolean | Promise)` (returns
+  an unregister; a page that may run before `launch.js` loads queues `(window.__fmFlowLaunchOpeners ||= []).push([pointId,
+  fn])`) lets the app that owns a point open a pick its own way (true: opened; resolve once open, not when closed).
+  `FirstMateFlowLaunch.open(pointId, candidate, context)` tries that opener, else opens a `flow_id` candidate itself: an
+  agentic flow with `FirstMateAgenticFlow.open(null, { orgId, flowId, subject: { project_id } })` over the page, any
+  other with `FirstMateFlows.open`. The guided runtime's context also carries `point`, `experience_id`, `trigger`,
+  `held` (the held element) and `selector`.
+
+Run `tests/flow-launch-points.test.ts`, `tests/flow-launch-selector-browser.test.mjs` and
+`tests/guided-launch-points-browser.test.mjs` in `public/v1` for changes here.
 
 ## Document flows: `produces`
 

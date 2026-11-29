@@ -215,6 +215,7 @@ async function resolve(definition: ExperienceDefinition, ctx: PlatformAuthContex
     id: definition.id, version: definition.version, kind, scope: definition.scope, title: definition.title, description: definition.description || null,
     ...(definition.intro ? { intro: definition.intro } : {}), ...(definition.skip_note ? { skip_note: definition.skip_note } : {}),
     tab: definition.tab || "", replayable: definition.replayable, variant: { id: variant.id, bucket, unit },
+    ...(definition.launch_point ? { launch_point: definition.launch_point } : {}),
     triggers: armed, steps: withRequired, ...(flow ? { flow } : {}),
     completion: { action: definition.completion.action ? { id: definition.completion.action.id, target: definition.completion.action.target, input: definition.completion.action.input || {} } : null, screen: definition.completion.screen, say: definition.completion.say, then: definition.completion.then },
     progress: progress ? { status: progress.status, step_id: progress.step_id, data: progress.data, variant_id: progress.variant_id, finished_at: progress.finished_at, ...(progress.status === "started" && progress.place ? { place: progress.place } : {}) } : null

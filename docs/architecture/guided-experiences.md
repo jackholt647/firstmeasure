@@ -100,6 +100,17 @@ An **experience** (`experienceSchema`):
   experience; with `held: false` only when no click was held, `held: true` only
   after one).
 - `replayable`: whether "show me again" may play it after it finished.
+- `launch_point` (a setup only, GP-324): the flow launch point it is a candidate at ([flows](flows.md), "Launch
+  points"), a declared point or `flow:<flow id>`. Before it plays, the runtime asks the point
+  (`FirstMateFlowLaunch.choose`, `libraries/flows/launch.js`, loaded beside the runtime), offering itself as
+  `{ id: "guided", kind: "guided_setup", experience_id, label, steps }` beside the flows tagged for the point. With no
+  flow tagged for it, it plays at once with no UI and no read of the point. Picked (the default, or on development the
+  selector's Launch), it plays as always. Another pick opens instead (`FirstMateFlowLaunch.open`: the opener the app
+  that owns the point registered, else the flow itself: an agentic one with `FirstMateAgenticFlow.open` over the page on
+  the project) and the setup does not play: it stays to do, so the next trigger asks again, and a held click is dropped,
+  as with `resume: false` (what opened instead is the action; the original must not run on top of it). Closing the
+  selector plays nothing and drops the click too. A replay, a preview and a test play the setup itself.
+  `documents.setup` names `documents.setup`: the first New document asks which setup to run.
 - `reveal`: onboarding sequencing, never access. `[{ tab, until: 'finished' |
   'completed', when: { "project.<fact>": value } }]`: until this person has
   finished the experience, the tab shows only on projects matching `when`. The
