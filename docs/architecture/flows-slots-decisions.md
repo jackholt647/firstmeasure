@@ -36,6 +36,12 @@ Jack's answers (2026-11-27) to the open questions in [flows](flows.md),
     now and are listed as exceptions to revisit. Keyboard order stays plain Tab order.
 14. **Not yet:** an organization-facing slot editor outside dev edit mode, and App
     Studio manifests declaring host-drawn slots.
+    - **14a, 2026-11-29:** the shared assistant may build a flow and its button for anyone who may edit flows and
+      change company settings (`authoringAccess`), in any environment, through the person's own edit-mode draft
+      ("test mode", [edit mode](edit-mode.md#test-mode)). Only they see the button, marked Test; a run from it is a
+      test run whose effects are all dry runs; publishing needs their explicit yes in their latest message and writes
+      the flow version and the button as one changeset that records who approved. Jack asked for agent authoring; the
+      visual editor itself stays edit mode's audience (decision 17).
 
 ## Edit mode
 

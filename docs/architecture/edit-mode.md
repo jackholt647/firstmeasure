@@ -533,6 +533,38 @@ There is no hover. Edit mode on a phone (or any coarse pointer):
 - Each slot library and the flow player run the registry contract tests for their own
   editables (`describe` shape, `preview` keeps run state).
 
+## Test mode
+
+Added 2026-11-29 ([decision 14a](flows-slots-decisions.md)). Test mode is **not a second draft**: it is the person's
+own edit-mode draft, reached two ways, the visual editor and the shared assistant's authoring tools
+(`flows/authoring.ts`). It is how "build a workflow from a button in the Ops header" works:
+
+- **Who.** `authoringAccess(ctx)` (`access.ts`): may edit flows (`canEditFlows`) and holds `manage_company_settings`,
+  in any environment, organization destination only. `requireEditMode(ctx, destination, { authoring: true })` admits
+  it besides edit mode's dev audience; the routes and the visual editor are unchanged.
+- **The flow** is saved by the flow library's own writer as a **draft version** (`saveFlow(..., publish: false)`):
+  nothing plays it outside a test run. The draft gets a `flowdef:<flow id>` target, `{ version }`: the flow head's
+  published version, written by `publishFlowVersion` (`flows/storage.ts`) with the published version as revision.
+  Edit mode still never writes a definition: it only chooses which saved version plays.
+- **The button** is an ordinary `slot:` draft operation (an added item whose action is `{ type: "flow", flow_id }`).
+- **Only the owner sees it.** `GET /v1/platform/organizations/:orgId/slots` adds `test` for the signed-in person when
+  their draft is not empty (`test-mode.ts` `testView`): each slot's overlay with the draft applied, the item ids the
+  draft adds or changes, and the flows a Test button plays. `AppSlots` resolves those slots through it (edit mode's
+  live draft wins when edit mode is on), draws a **Test** pill and a dashed outline on those items, and marks the
+  button's label "test, only you see it". Draft changes from the assistant send `platform.slots.test_draft` to that
+  person only, so their open pages redraw in place.
+- **A Test button plays a test run.** It starts the run with `source.test: true`; the server plays the newest version
+  and every effect is a dry run ([flows](flows.md#test-runs)). The player shows a Test note listing what would happen.
+- **Publish** is edit mode's publish (one changeset, all or nothing). A publish check may count what the same changeset
+  publishes (`check(ctx, id, value, publishing)`): a button whose flow is published by it passes. Targets with a lower
+  `order` are written first (`flowdef:` before `slot:`), so a failure part way never leaves a button pointing at an
+  unpublished flow. The assistant's `test_mode_publish` is refused unless the person's message this turn says yes and
+  is quoted, and refused in the turn the draft changed; the changeset note records who approved, with their words.
+- **Discard** empties the draft; saved flow versions stay in the flow's history.
+
+Tests: `public/v1/tests/flows-test-mode.test.ts` (authorization, owner-only drafts, publish refused without a yes,
+a dry run writes nothing) and `public/v1/tests/test-mode-browser.test.mjs` (the Test pill and a test run, 1280 and 375).
+
 ## Decisions
 
 The open questions were answered on 2026-11-27; see [decisions](flows-slots-decisions.md).
