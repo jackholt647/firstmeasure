@@ -127,6 +127,12 @@ export type AgentDefinition = {
    */
   prepare?: (run: AgentRun) => Promise<void> | void;
   /**
+   * A canned answer instead of a model turn (GP-315): given the person's message and the assistant message before it,
+   * an agent may answer a known reply (a tapped suggested reply) itself, making the same edits its tools would through
+   * the run (changeLog, renders). Return null to run the model as usual. Never for a message with attachments.
+   */
+  presetReply?: (run: AgentRun, message: string, previous: JsonObject | null) => Promise<{ content: string } | null>;
+  /**
    * Build the system prompt for a turn. Receives the run so it can embed
    * settings (custom instructions), focus summaries, and dynamic catalogs.
    */
