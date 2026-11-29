@@ -72,9 +72,10 @@
     const style = document.createElement('style');
     style.id = 'fm-stats-css';
     style.textContent = `
-      .st-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#f5f7fa;color:#101828;font-size:14px;}
-      /* One row (GP-132): the views dropdown, then the period, the view's settings and the assistant. */
-      .st-top{position:relative;z-index:20;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:12px 18px;background:#fff;border-bottom:1px solid #e4e7ec;}
+      /* One white surface, told apart only by room, like the material calculations editor (GP-316). */
+      .st-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#fff;color:#101828;font-size:14px;}
+      /* One row (GP-132): the assistant on the side its conversation is on (GP-316), the views dropdown, then the period and the view's settings. */
+      .st-top{position:relative;z-index:20;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:16px 40px 8px 32px;background:#fff;}
       .st-views{position:relative;flex:0 1 auto;min-width:0;display:flex;}
       .st-view-pick{flex:1 1 auto;min-width:0;max-width:360px;height:40px;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:0 11px 0 4px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#101828;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s ease,border-color .15s ease;}
       .st-view-pick:hover{border-color:#98a2b3;background:#f9fafb;}
@@ -104,18 +105,19 @@
       .st-btn.icon{padding:8px 10px;}
       .st-controls .st-btn.icon{width:40px;padding:0;justify-content:center;}
       .st-body{flex:1;min-height:0;display:flex;}
-      .st-main{flex:1;min-width:0;overflow:auto;padding:16px 18px 28px;}
+      .st-main{flex:1;min-width:0;overflow:auto;padding:16px 40px 32px 32px;}
       .st-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border:1px solid #fedf89;background:#fffaeb;color:#93370d;border-radius:10px;font-weight:600;}
       /* Consecutive same-size widgets group into auto-fit grid rows, so any
          count works: a wrapped card keeps the exact same track width as its
          row-mates instead of stretching or orphaning. */
-      .st-grid{display:flex;flex-direction:column;gap:14px;}
-      .st-row-sm{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;}
+      .st-grid{display:flex;flex-direction:column;gap:20px;}
+      .st-row-sm{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px;}
       .st-row-sm > .st-card:only-child{max-width:360px;}
-      .st-row-md{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;}
-      .st-card{background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:14px 16px;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;transition:box-shadow .2s ease,border-color .2s ease;}
-      .st-card:hover{box-shadow:0 6px 20px rgba(16,24,40,.07);border-color:#d0d5dd;}
-      .st-card-title{font-size:12.5px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+      .st-row-md{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;}
+      /* Cards are soft panels on the white surface, roomy inside (GP-316). */
+      .st-card{background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05);padding:18px 22px;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;transition:box-shadow .2s ease;}
+      .st-card:hover{box-shadow:inset 0 0 0 1px rgba(16,24,40,.09);}
+      .st-card-title{font-size:12px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
       .st-kpi-value{font-size:27px;font-weight:800;color:#101828;line-height:1.15;}
       .st-kpi-sub{font-size:12px;color:#98a2b3;margin-top:3px;}
       .st-chart{width:100%;height:auto;display:block;}
@@ -143,13 +145,19 @@
       .st-funnel-bar span{display:block;height:22px;border-radius:5px;min-width:2px;}
       .st-funnel-value{font-weight:700;font-size:12.5px;color:#101828;}
       .st-funnel-pct{color:#98a2b3;font-size:11.5px;}
-      .st-empty{color:#98a2b3;text-align:center;padding:22px 8px;font-weight:600;}
+      .st-empty{color:#98a2b3;text-align:center;padding:18px 8px;font-weight:600;}
       .st-empty-view{background:#fff;border:1px dashed #d0d5dd;border-radius:14px;padding:44px 20px;text-align:center;color:#667085;}
       .st-empty-view h3{margin:0 0 6px;color:#344054;}
       /* The assistant: the core assistant in its standard workspace, conversation left, dashboard right (GP-311). */
-      .st-ws{--fma-ws-gap:14px;--fma-ws-chat-min:320px;--fma-ws-chat-max:55%;}
+      .st-ws{--fma-ws-gap:8px;--fma-ws-chat-min:340px;--fma-ws-chat-max:55%;}
       .st-ws>.fma-ws-chat{background:#fff;}
-      .st-ws .fma-ws-compose{padding:0 12px 14px;}
+      /* Laid out as the material calculations editor's (GP-316): the conversation and its composer inset from the edge. */
+      .st-ws .fma-ws-agent{padding:6px 0 0 18px;}
+      .st-ws .fma-ws-compose{padding:0 0 22px 32px;}
+      /* The last message's suggested replies sit at the bottom of the conversation, just above the composer, as close to it
+         as they are to each other; everything else stays top-aligned (as the calculations editor, GP-305, GP-310, GP-316). */
+      .st-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.st-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto;}
+      .st-ws .fma-msgs{padding-bottom:10px;}
       .st-ws>.fma-ws-content{display:flex;flex-direction:column;overflow:hidden;}
       .st-ws>.fma-ws-content>.st-main{flex:1;min-height:0;}
       .st-agent-off{padding:24px;color:#667085;font-size:13px;line-height:1.5;}
@@ -187,6 +195,7 @@
       .st-preset-item > i{flex:0 0 20px;text-align:center;}
       .st-preset-item .name{font-weight:700;color:#101828;}
       .st-preset-item .desc{font-size:12px;color:#667085;}
+      @media (max-width:900px){.st-top{padding:12px 16px;}.st-main{padding:14px 16px 28px;}.st-ws .fma-ws-agent{padding:0 8px;}.st-ws .fma-ws-compose{padding:8px 12px 14px;}}
       @media (max-width:640px){.st-row-sm{grid-template-columns:repeat(2,1fr);}.st-row-sm > .st-card:only-child{max-width:none;}}
       /* Phone: the dropdown takes what the controls leave; the assistant is just its icon; the list spans the row. */
       @media (max-width:640px){
@@ -247,12 +256,21 @@
     return [{ key: clean(widget.title) || 'Value', spec: object(widget.metric), rows: array(object(data)[key]) }];
   }
 
-  function svgLineChart(widget, data, labels){
+  // A chart's drawing is 1080 units wide and scales to its card, keeping its proportions. Its height in units is chosen
+  // from the card's width so it shows about CHART_HEIGHT pixels tall at any width: a view's cards fit on one screen
+  // (GP-316). Without a width (not laid out yet) it keeps the old 1080 x 300.
+  const CHART_HEIGHT = 190;
+  function chartHeight(widthPx){
+    const width = Number(widthPx) || 0;
+    return width > 0 ? Math.round(Math.min(360, Math.max(170, (1080 * CHART_HEIGHT) / width))) : 300;
+  }
+
+  function svgLineChart(widget, data, labels, chartWidth){
     const series = seriesOf(widget, data);
     const format = clean(widget.format) || 'number';
     const buckets = [...new Set(series.flatMap((s) => s.rows.map((row) => clean(row.bucket))))].filter(Boolean).sort();
     if (!buckets.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
-    const width = 1080, height = 300, padX = 46, padY = 26;
+    const width = 1080, height = chartHeight(chartWidth), padX = 46, padY = 26;
     const values = series.flatMap((s) => s.rows.map((row) => Number(row.value) || 0));
     const max = Math.max(...values, 1);
     const min = Math.min(...values, 0);
@@ -285,12 +303,12 @@
     return `<svg class="st-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img">${gridLines}${xLabels}${lines}</svg>${legend}`;
   }
 
-  function svgBarChart(widget, data, labels){
+  function svgBarChart(widget, data, labels, chartWidth){
     const series = seriesOf(widget, data);
     const format = clean(widget.format) || 'number';
     const rows = series[0].rows.filter((row) => row.group !== undefined || row.bucket !== undefined);
     if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
-    const width = 1080, height = 300, padX = 46, padY = 34;
+    const width = 1080, height = chartHeight(chartWidth), padX = 46, padY = 34;
     const max = Math.max(...rows.map((row) => Number(row.value) || 0), 1);
     const band = (width - padX * 2) / rows.length;
     const barWidth = Math.min(64, band * 0.62);
@@ -389,12 +407,12 @@
       + (count !== null && format !== 'number' ? `<div class="st-kpi-sub">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("stats","m_8dca106357a148",`${v0} project${v1}`,{v0,v1}) ?? `${v0} project${v1}`)(count.toLocaleString(globalThis.PlatformLanguage?.formatLocale?.()),count === 1 ? '' : 's')}</div>` : '');
   }
 
-  function renderWidgetBody(widget, data, labels){
+  function renderWidgetBody(widget, data, labels, chartWidth){
     try {
       switch (clean(widget.type)) {
         case 'kpi': return kpiWidget(widget, data);
-        case 'line': return svgLineChart(widget, data, labels);
-        case 'bar': return svgBarChart(widget, data, labels);
+        case 'line': return svgLineChart(widget, data, labels, chartWidth);
+        case 'bar': return svgBarChart(widget, data, labels, chartWidth);
         case 'donut': return svgDonut(widget, data, labels);
         case 'table': return tableWidget(widget, data, labels);
         case 'leaderboard': return leaderboardWidget(widget, data, labels);
@@ -571,12 +589,14 @@
       root.innerHTML = `
         <div class="st-shell">
           <div class="st-top">
+            <div class="st-controls">
+              <button class="st-btn icon ${String(state.chatOpen ? '' : 'primary')}" data-st="chat-toggle" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" aria-pressed="${String(state.chatOpen)}"><i class="fas fa-wand-magic-sparkles"></i></button>
+            </div>
             <div class="st-views" data-st="views"></div>
             <span class="st-spacer"></span>
             <div class="st-controls">
               <select class="st-select" data-st="range" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"></select>
               <button class="st-btn icon" data-st="edit-view" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}"><i class="fas fa-pen"></i></button>
-              <button class="st-btn icon ${String(state.chatOpen ? '' : 'primary')}" data-st="chat-toggle" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant")}" aria-pressed="${String(state.chatOpen)}"><i class="fas fa-wand-magic-sparkles"></i></button>
             </div>
           </div>
           <div class="st-body">
@@ -585,8 +605,9 @@
         </div>`;
       renderViewPicker();
       renderRangeSelect();
-      renderMain();
       buildAssistant();
+      renderMain();
+      watchWidth();
       root.querySelector('[data-st="edit-view"]')?.addEventListener('click', () => openViewModal(activeView()));
       root.querySelector('[data-st="range"]')?.addEventListener('change', (event) => {
         state.range = clean(event.target.value);
@@ -704,6 +725,21 @@
         `<option value="${esc(key)}" ${key === current ? 'selected' : ''}>${esc(label)}</option>`).join('');
     }
 
+    // Charts are drawn for the dashboard's width: draw them again when it changes (the assistant opens or closes, the
+    // divider is dragged, the window is resized), once it settles.
+    let widthObserver = null, drawnWidth = 0, widthTimer = null;
+    function watchWidth(){
+      const main = root.querySelector('[data-st="main"]');
+      if (!main || typeof ResizeObserver !== 'function') return;
+      widthObserver?.disconnect();
+      drawnWidth = main.clientWidth;
+      widthObserver = new ResizeObserver(() => {
+        clearTimeout(widthTimer);
+        widthTimer = setTimeout(() => { if (!state.destroyed && Math.abs(main.clientWidth - drawnWidth) > 40) renderMain(); }, 200);
+      });
+      widthObserver.observe(main);
+    }
+
     function renderMain(){
       const main = root.querySelector('[data-st="main"]');
       if (!main) return;
@@ -721,11 +757,15 @@
           + `<p>${(globalThis.PlatformLanguage?.htmlText("stats","m_c52e1e28af7e4e","Open the assistant and describe what you want to see — it will build the widgets for you.") ?? "Open the assistant and describe what you want to see — it will build the widgets for you.")}</p></div>`;
         return;
       }
-      const cardHtml = (widget) => {
+      // The width a chart gets: the dashboard's, less its padding, shared by the cards in its row, less a card's padding.
+      drawnWidth = main.clientWidth;
+      const style = getComputedStyle(main);
+      const inner = main.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      const cardHtml = (widget, perRow = 1) => {
         const data = object(state.widgetData[clean(widget.id)]);
         const body = state.loading && !Object.keys(data).length
           ? `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_d2da77452877dd","Loading…") ?? "Loading…")}</div>`
-          : renderWidgetBody(widget, data, state.labels);
+          : renderWidgetBody(widget, data, state.labels, inner > 0 ? (inner - (perRow - 1) * 20) / perRow - 44 : 0);
         return `<div class="st-card ${esc(clean(widget.size) || 'md')}"><div class="st-card-title"><span>${esc(widget.title || '')}</span></div>${body}</div>`;
       };
       // Group consecutive sm/md widgets into shared auto-fit rows; lg/xl
@@ -748,7 +788,7 @@
       });
       main.innerHTML = `${banner}<div class="st-grid">${blocks.map((block) => block.tier === 'full'
         ? cardHtml(block.items[0])
-        : `<div class="st-row-${block.tier}">${block.items.map(cardHtml).join('')}</div>`).join('')}</div>`;
+        : `<div class="st-row-${block.tier}">${block.items.map((widget) => cardHtml(widget, Math.max(1, Math.min(block.items.length, Math.floor((inner + 20) / (block.tier === 'sm' ? 200 : 360)))))).join('')}</div>`).join('')}</div>`;
     }
 
     // ── View modal ─────────────────────────────────────────────────────────
@@ -892,7 +932,7 @@
 
     function buildAssistant(){
       const body = root.querySelector('.st-body'), main = root.querySelector('[data-st="main"]');
-      if (typeof window.PlatformAssistant?.workspace !== 'function') { root.querySelector('[data-st="chat-toggle"]')?.remove(); return; }
+      if (typeof window.PlatformAssistant?.workspace !== 'function') { root.querySelector('[data-st="chat-toggle"]')?.closest('.st-controls')?.remove(); return; }
       workspace = window.PlatformAssistant.workspace(body, { side: 'left', content: main, chatWidth: 32, widthKey: 'stats', className: 'st-ws', label: (globalThis.PlatformLanguage?.text("stats","m_8a1a2ff14a50f1","Assistant") ?? "Assistant") });
       // The tour points at the conversation and its composer.
       workspace.element.querySelector('.fma-ws-chat').dataset.st = 'chat';
@@ -981,6 +1021,8 @@
         state.destroyed = true;
         if (state.syncPollTimer) clearTimeout(state.syncPollTimer);
         if (refreshTimer) clearTimeout(refreshTimer);
+        clearTimeout(widthTimer);
+        widthObserver?.disconnect();
         refreshEvents.forEach((name) => window.removeEventListener(name, onExternalRefresh));
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onKeyDown, true);
