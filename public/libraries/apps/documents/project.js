@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp324';
+  const FLOWS_VERSION = '20261129-gp317d';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
