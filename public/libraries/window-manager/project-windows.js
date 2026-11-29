@@ -561,5 +561,17 @@
     await root.Portal.modules.contacts.open(contact,options);
     if(accepts(token,child))close(token);
   }
-  root.FirstMateProjectWindows={openContact,headerState,open,close,closed,ready,attach,accepts,update,takeProjectRead,get active(){return active;},get size(){return records.size;}};
+  // What is open, for the agent navigator (docs/architecture/agent-navigation.md): read-only views of each window.
+  // minimize() is the window's own minimize (its animation included); the navigator presses the visible button when
+  // it can and falls back to this.
+  function list(){
+    return [...records.values()].map(record=>Object.freeze({
+      token:record.token,projectId:record.projectId,active:active===record,loaded:!!record.api,
+      get mode(){return record.controller?.state?.mode || 'modal';},
+      element:record.element,frame:record.frame,ready:record.ready,
+      minimize(){record.controller?.setMode('minimized');},
+      restore(){active=record;record.background=false;record.controller?.restore();record.controller?.focus();publishRoute(record);}
+    }));
+  }
+  root.FirstMateProjectWindows={openContact,headerState,open,close,closed,ready,attach,accepts,update,takeProjectRead,list,get active(){return active;},get size(){return records.size;}};
 })(window);
