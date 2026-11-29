@@ -162,6 +162,24 @@ test('opened again, the widgets its replies opened are back in the header', asyn
   });
 });
 
+test('a registered widget source draws its widgets and cards, with the conversation in ctx (GP-321)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/proposal_generate/conversation`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, thread: THREAD, run: { id: 'run_1' },
+      flow: { ...FLOW, agent: { ...FLOW.agent, open: 'roof', widgets: [...FLOW.agent.widgets, { id: 'roof', label: 'Roof type', source: 'step' }] } } }) }));
+    await page.evaluate(() => {
+      window.__messages[0].data.renders.push({ type: 'agentic_widget', widget: 'roof', inline: true });
+      window.FirstMateAgenticFlow.registerSource('step', {
+        mount: (el, ctx) => { el.innerHTML = '<div class="stub-step">step ' + ctx.widget.id + ' in ' + ctx.conversation.run.id + '</div>'; return {}; },
+        card: (render, ctx) => '<div class="stub-step-card">' + ctx.widget.label + '</div>'
+      });
+    });
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="roof"] .stub-step');
+    assert.equal((await page.textContent('.stub-step')).trim(), 'step roof in run_1');
+    assert.equal((await page.locator('.fma-wcard[data-fma-widget-open="roof"] .stub-step-card').textContent()).trim(), 'Roof type');
+  });
+});
+
 test('with no container it opens in a window over the page, and Escape closes it', async () => {
   await withPage({ width: 1400, height: 820 }, async (page) => {
     await page.evaluate(() => { window.__flow = window.FirstMateAgenticFlow.open(null, { orgId: 'org_1', flowId: 'proposal_generate', widgets: window.__widgets, onClose: () => { window.__log.closed++; } }); });
