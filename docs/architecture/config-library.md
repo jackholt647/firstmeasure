@@ -244,6 +244,7 @@ made were fixed at that moment. The seeds and the generators were then deleted;
 | `sms_policy_page` (the privacy policy and SMS terms FirstMate hosts for a texting registration) | 2 | [phone settings](phone-settings.md#hosted-policy-pages) | no (filled from the registration's brand details when served) |
 | `slot_defaults` (one per declared slot: the built-in buttons of a header, toolbar, menu or tab row) | 0 | [slots](slots.md#the-config-library-kind) | no (organizations hold overlays, patches by item) |
 | `slot_overlay` (the library's own patch of a slot, applied before an organization's) | 0 | [edit mode](edit-mode.md#destinations) | no |
+| `flow_launch_default` (which candidate a flow launch point opens when the organization chose none; id = the point) | 0 | [flows](flows.md#launch-points-gp-320) | no (an organization's choice is its `flow_launch_defaults` branch module) |
 
 ## Production (not built)
 

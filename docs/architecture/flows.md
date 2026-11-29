@@ -466,6 +466,40 @@ one is tapped (`surface.onWidgetOpen(id, render)`).
 widgets, with a list of every widget it can use (the host's and the whole widget catalog), saved as the organization's
 copy of the flow (or the library entry through the config library). See the GP-317 sub-issues for what is built.
 
+## Launch points (GP-320)
+
+Decided by Jack on 2026-11-29: anywhere we launch into a flow, several **candidate** flows can be developed for it and
+one picked. Which one an organization gets is a configuration setting, not a feature flag. On development the
+development tools audience gets a **flow selector** instead; everyone else launches the default with no UI.
+
+- **A launch point** is declared in code (`flows/launch-points.ts`, `LAUNCH_POINTS`): `{ id, label, description,
+  candidates_from }`. The first is `documents.new_proposal` (Documents › New › Proposal).
+- **Candidates** are what the caller offers (the browser passes them; e.g. `agentic` → `flow_template/proposal_generate`
+  and `stepped`, the template's document workflow) followed by every published organization flow, and every library
+  flow template that plays as it is and the organization has no copy of, whose `metadata.launch_points` lists the point
+  (id `flow:<flow id>`, with kind, style, steps, version and source).
+- **Which one launches**: the organization's default if it is offered, else the platform's, else the first offered.
+  The organization's default is the branch module `flow_launch_defaults` on the default branch (`points[pointId] =
+  { candidate_id, set_by_user_id, set_at }`, plus a `history` of every change: from, to, who, when; the generic branch
+  module route needs company settings for it too). The platform's is config library data: kind `flow_launch_default`,
+  entry id = the point, `{ candidate_id, note }`. Never hard-code a default in a caller.
+- **Routes** (each declares `customer_or_staff` in its options, ready for when `/v1/flows` is a covered prefix):
+  `GET /v1/flows/organizations/:orgId/launch-points` (the declared points);
+  `GET …/launch-points/:pointId?offered=a,b` → `{ point, candidates, default_id, organization_default,
+  platform_default, revision, selector, can_set_default }` (`selector`: the guided experiences' development tools
+  audience, `guidedDevAccess`, so development only); `PUT …/launch-points/:pointId { candidate_id | null,
+  expected_revision? }` (company settings; null goes back to the platform's); `GET …/launch-points/:pointId/history`.
+- **Browser** (`libraries/flows/launch.js`): `FirstMateFlowLaunch.choose(pointId, { orgId, candidates, context })` →
+  `Promise<candidate | null>`. It asks the route; without `selector` it answers the default at once. With it, it shows
+  the selector: each candidate with its kind (agentic or not), where it comes from, its flow, style, steps and version
+  (a caller's flow candidate is described from the flow itself), the default marked and where the default comes from,
+  **Launch**, and **Make default for this organization** (the PUT). × or Escape answers null (Escape is kept from a
+  project window). If the route cannot answer, the first candidate launches. The answer carries `source` and
+  `is_default`; the caller opens it (a `flow_id` with the flow player or `FirstMateAgenticFlow`, its own ids itself).
+
+Run `tests/flow-launch-points.test.ts` and `tests/flow-launch-selector-browser.test.mjs` in `public/v1` for changes
+here.
+
 ## Document flows: `produces`
 
 A document flow is a flow with `produces: { module: { id, version? }, document_type?,

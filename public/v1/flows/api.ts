@@ -52,6 +52,27 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const input = saveBody.parse(request.body ?? {});
     return { ok: true, flow: await saveFlow(await auth(request), { ...input, id: param(request, "flowId") }) };
   });
+  // Launch points (GP-320, flows.md "Launch points"): a place that opens a flow, its candidates and which one launches.
+  // Routes declare their access in their options (as /v1/platform's slots), ready for when /v1/flows is a covered prefix.
+  const access = { config: { access: "customer_or_staff" as const } };
+  app.get("/organizations/:orgId/launch-points", access, async (request) => {
+    await auth(request);
+    const { LAUNCH_POINTS } = await import("./launch-points.js");
+    return { ok: true, launch_points: LAUNCH_POINTS };
+  });
+  app.get("/organizations/:orgId/launch-points/:pointId", access, async (request) => {
+    const { readLaunchPoint } = await import("./launch-points.js");
+    return { ok: true, ...(await readLaunchPoint(await auth(request), param(request, "pointId"), query(request, "offered").split(",").filter(Boolean).slice(0, 40))) };
+  });
+  app.put("/organizations/:orgId/launch-points/:pointId", access, async (request) => {
+    const input = z.object({ candidate_id: z.string().trim().min(1).max(120).nullable(), expected_revision: z.number().int().min(0).optional() }).strict().parse(request.body ?? {});
+    const { saveLaunchDefault } = await import("./launch-points.js");
+    return { ok: true, ...(await saveLaunchDefault(await auth(request), param(request, "pointId"), input)) };
+  });
+  app.get("/organizations/:orgId/launch-points/:pointId/history", access, async (request) => {
+    const { launchDefaultHistory } = await import("./launch-points.js");
+    return { ok: true, history: await launchDefaultHistory(await auth(request), param(request, "pointId")) };
+  });
   app.post("/organizations/:orgId/flows/:flowId/conversation", async (request) => {
     const { ensureFlowConversation } = await import("./assistant.js");
     return { ok: true, thread: await ensureFlowConversation(await auth(request), param(request, "flowId")) };
