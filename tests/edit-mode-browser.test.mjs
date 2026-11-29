@@ -525,3 +525,29 @@ test('the organization colour holds when edit mode is turned on again without a 
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+test('phone: edit mode is a handle on the right edge that covers none of the page controls; tapped, a bottom sheet; Presentation opens the flow sheet', async () => {
+  const { page, context, errors } = await open(375, 812);
+  try {
+    await page.evaluate(() => window.FirstMateEditables.enter());
+    await page.waitForFunction(() => !!window.FirstMateEditMode && document.querySelector('.fm-em-bar [data-em-expand]'));
+    await frames(page);
+    const handle = await (await page.$('.fm-em-bar')).boundingBox();
+    assert.ok(handle.width <= 48 && handle.height <= 56 && handle.x + handle.width >= 374, `a small handle on the right edge (${JSON.stringify(handle)})`);
+    assert.equal(await page.$$eval('.fm-em-flowbar', (els) => els.filter((el) => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height).length), 0, 'no presentation pill over the flow on a phone');
+    // None of the page's own controls is under it.
+    const covered = await page.evaluate((h) => [...document.querySelectorAll('button, a, input')].filter((el) => !el.closest('.fm-em')).filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.right > h.x && r.left < h.x + h.width && r.bottom > h.y && r.top < h.y + h.height; }).map((el) => el.id || el.textContent.trim()), handle);
+    assert.deepEqual(covered, []);
+    await page.tap('.fm-em-bar [data-em-expand]'); await frames(page);
+    const sheet = await (await page.$('.fm-em-bar')).boundingBox();
+    assert.ok(sheet.width >= 374 && sheet.y + sheet.height >= 811, 'tapped: a full-width bottom sheet');
+    assert.ok(await page.$('.fm-em-bar [data-em-publish]') && await page.$('.fm-em-bar [data-em-presentation]'));
+    await page.tap('.fm-em-bar [data-em-presentation]'); await frames(page); await frames(page);
+    await page.waitForSelector('.fm-em-flowsheet');
+    assert.equal(await page.$eval('.fm-em-bar', (el) => getComputedStyle(el).display), 'none', 'the presentation sheet stands alone');
+    await page.tap('.fm-em-flowsheet [data-em-sheet]'); await frames(page); await frames(page);
+    assert.ok(await page.$('.fm-em-bar [data-em-expand]'), 'closed: back to the handle');
+    await page.evaluate(() => window.FirstMateEditMode.stop());
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});

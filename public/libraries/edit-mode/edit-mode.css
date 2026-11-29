@@ -179,7 +179,15 @@ html.fm-em-editing .fm-tooltip { display: none !important; }
 .fm-em-phone .fm-em-sheet .fm-em-prow .fm-em-pbtn { min-height: 52px; flex-direction: column; justify-content: center; gap: 4px; font-size: 12px; padding: 4px; white-space: normal; text-align: center; }
 .fm-em-phone .fm-em-sheet .fm-em-prow .fm-em-pbtn i { font-size: 16px; }
 .fm-em-phone .fm-em-sheet .fm-em-prow2 .fm-em-pbtn { min-height: 44px; font-size: 15px; }
-.fm-em-phone .fm-em-bar { bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; }
+/* On a phone: a handle on the right edge (it covers none of the page's controls), and when tapped a bottom sheet. */
+.fm-em-phone .fm-em-bar.fm-em-handlebar { left: auto; right: 0; bottom: auto; top: 62%; transform: none; padding: 0; border-right: 0; border-radius: 12px 0 0 12px; box-shadow: -2px 4px 14px rgba(15, 23, 42, .18); }
+.fm-em .fm-em-handle-btn { position: relative; width: 40px; height: 46px; display: grid; place-items: center; border: 0; background: transparent; color: var(--em-accent); font-size: 16px; cursor: pointer; }
+.fm-em-badge { position: absolute; top: 4px; left: 4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--em-accent); color: var(--em-on-accent); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.fm-em-phone .fm-em-bar.fm-em-phonebar { left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 14px 14px 0 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); gap: 8px; }
+.fm-em-phone .fm-em-phonebar .fm-em-barrow { flex-wrap: wrap; justify-content: space-between; row-gap: 6px; }
+.fm-em-phone .fm-em-phonebar .fm-em-bbtn { min-height: 40px; }
+.fm-em-presentation { justify-content: center; min-height: 40px; border: 1px solid var(--em-line) !important; }
+.fm-em-phone .fm-em-flowbar:empty { display: none; }
 .fm-em-phone .fm-em-add { width: 28px; height: 28px; }
 .fm-em-phone.fm-em-sheet-open .fm-em-bar, .fm-em-phone.fm-em-flowsheet-open .fm-em-bar { display: none; }
 .fm-em-phone .fm-em-flowsheet { position: fixed; left: 0; right: 0; bottom: 0; top: auto; min-width: 0; border-radius: 14px 14px 0 0; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); max-height: 70vh; overflow: auto; }
