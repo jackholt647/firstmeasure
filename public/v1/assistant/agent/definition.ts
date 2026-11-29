@@ -6,6 +6,8 @@ import { flowsTools, flowsInstructions, flowConversationContext } from '../../fl
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
+import { agenticFlowConversationContext, agenticFlowPresetReply, agenticFlowTools } from '../../flows/agentic.js';
+import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
@@ -169,6 +171,9 @@ const TOOLS: AgentTool[] = [
   ...crmTools,
   ...materialCalculationsTools,
   ...scopeVariantsTools,
+  // Agentic flows (GP-317): showing a widget and offering replies in the flow's workspace; the proposal builder's tools.
+  ...agenticFlowTools,
+  ...proposalBuilderTools,
   // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
   ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
   {
@@ -713,6 +718,7 @@ registerAgent({
     run.scratch.crmContext = await crmConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.agenticFlowContext = await agenticFlowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.projectContext = await projectConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.channelContext = await channelConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     // A guided setup open beside this conversation (docs/architecture/guided-experiences.md).
@@ -724,7 +730,8 @@ registerAgent({
     if (capabilities) run.scratch.statsAgentAllowed = effective["platform.stats_agent"] === true;
   },
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
-  presetReply: (run, message, previous) => materialCalculationsPresetReply(run, message, previous),
+  // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
+  presetReply: async (run, message, previous) => (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
   async systemPrompt(run) {
     let orgName = "";
     try {
@@ -759,6 +766,8 @@ ${run.scratch.materialsSettingsContext || ''}
 ${materialCalculationsInstructions}
 ${scopeVariantsInstructions}
 ${run.scratch.materialCalculationsContext || ''}
+${proposalBuilderInstructions}
+${run.scratch.agenticFlowContext || ''}
 ${crmInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
