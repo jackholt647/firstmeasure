@@ -97,7 +97,8 @@ export const navigationTools: AgentTool[] = [{
         },
         additionalProperties: false
       },
-      label: { type: "string", description: "Short words shown beside a focused button (\"Your new Reorder button\"). Optional." }
+      label: { type: "string", description: "Short words shown beside a focused button (\"Your new Reorder button\"). Optional." },
+      focus: { type: "object", description: "Same as target.focus; accepted here too.", properties: { slot: { type: "string" }, item_id: { type: "string" } }, additionalProperties: false }
     },
     required: ["target"],
     additionalProperties: false
@@ -108,7 +109,7 @@ export const navigationTools: AgentTool[] = [{
     const raw = asObject(args.target);
     const target: JsonObject = {};
     for (const key of ["app", "project_id", "tab", "tray"]) if (text(raw[key])) target[key] = text(raw[key]);
-    const focusIn = asObject(raw.focus);
+    const focusIn = asObject(raw.focus && typeof raw.focus === "object" ? raw.focus : args.focus);
     const ui = navigationContext(run);
     const where = asObject(ui?.where);
     const project = where.project ? asObject(where.project) : null;

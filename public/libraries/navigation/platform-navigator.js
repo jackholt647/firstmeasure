@@ -128,13 +128,18 @@
     } catch (_) { return 8; }
   }
 
-  /** Keeps `node` over `element` while it moves (a window animating, a list scrolling); stop() ends it. */
+  /**
+   * Keeps `node` over `element` while it moves (a window animating, a list scrolling); stop() ends it. `element` may be
+   * a function returning the current element (a slot redraws its buttons as new elements).
+   */
   function track(node, element, pad){
     let running = true;
+    const current = typeof element === 'function' ? element : () => element;
     const place = () => {
       if (!running) return;
-      const rect = topRect(element);
-      if (rect && element.isConnected) {
+      const target = current();
+      const rect = target?.isConnected ? topRect(target) : null;
+      if (rect) {
         node.style.left = `${rect.left - pad}px`; node.style.top = `${rect.top - pad}px`;
         node.style.width = `${rect.width + pad * 2}px`; node.style.height = `${rect.height + pad * 2}px`;
       }
@@ -279,7 +284,14 @@
     clearSpotlight();
     const found = resolveFocus(target);
     if (!found.element) return { shown: false, reason: found.reason };
-    const element = found.element;
+    let element = found.element;
+    // The element now: a slot that redraws (a reload, a context change) puts a new button in the old one's place.
+    const live = () => {
+      if (element?.isConnected) return element;
+      const again = target && target.nodeType !== 1 ? resolveFocus(target).element : null;
+      if (again) element = again;
+      return element?.isConnected ? element : null;
+    };
     await bringIntoView(element);
     const reduce = reducedMotion();
     const host = ensureLayer();
@@ -292,12 +304,13 @@
     if (label) { label.className = 'fmnav-label'; label.textContent = words; label.setAttribute('role', 'status'); }
     host.append(halo, ring, ...(label ? [label] : []));
     const pad = 4;
-    const ringTrack = track(ring, element, pad), haloTrack = track(halo, element, pad);
+    const ringTrack = track(ring, live, pad), haloTrack = track(halo, live, pad);
     let placeLabel = null;
     if (label) {
       placeLabel = () => {
         if (!label.isConnected) return;
-        const rect = topRect(element);
+        const now = live();
+        const rect = now ? topRect(now) : null;
         if (rect) {
           const width = label.offsetWidth, height = label.offsetHeight;
           const below = rect.bottom + 12 + height <= root.innerHeight - 8;
@@ -455,6 +468,13 @@
     // An app id of a project view ("project.materials") is a project tab.
     if (out.app.startsWith('project.')) { out.tab ||= out.app.slice(8); out.app = ''; }
     return out;
+  }
+
+  /** Every document's slots answer, fetched again (the portal's and each project window's). */
+  async function reloadSlots(){
+    const views = [root, ...projectWindows().map((win) => { try { return win.frame.contentWindow; } catch (_) { return null; } })].filter(Boolean);
+    await Promise.all(views.map((view) => { try { return Promise.resolve(view.AppSlots?.reload?.()).catch(() => false); } catch (_) { return false; } }));
+    await frame();
   }
 
   // ── Steps ─────────────────────────────────────────────────────────────────
@@ -682,7 +702,12 @@
       if (stopped()) return finish(false, 'interrupted');
       if (target.focus) {
         // A slot can draw a moment after its app opens.
-        await until(() => resolveFocus(target.focus).element, 2500, 80);
+        let found = await until(() => resolveFocus(target.focus).element, 2500, 80);
+        // A button just drafted (the person's own test mode) is not announced to open pages: fetch the slots again.
+        if (!found && clean(target.focus.item_id)) {
+          await reloadSlots();
+          found = await until(() => resolveFocus(target.focus).element, 5000, 100);
+        }
         const shown = await spotlight(target.focus, { label: opts.label || target.focus.label });
         steps.push({ step: 'spotlight', ...(target.focus.slot ? { slot: target.focus.slot } : {}), ok: shown.shown });
         if (!shown.shown) return finish(false, shown.reason, { focus: shown });

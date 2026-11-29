@@ -55,6 +55,7 @@ test("the assistant builds a flow and its button in test mode, only its owner se
     const result = await call(name, run(player, "yes"), { slot: SLOT, change: "hide", item_id: "x", approval: "yes" });
     assert.match(JSON.stringify(result), /company settings/, `${name} refuses a person without company settings`);
   }
+  await import("../assistant/agent/definition.js"); // registers the assistant, whose tools include platform_navigate
   const { flowsTools } = await import("../flows/assistant.js");
   for (const name of ["slots_list", "slots_draft_item", "flows_save_draft", "test_mode_list", "test_mode_publish", "test_mode_discard"]) {
     assert.equal(flowsTools.find((entry) => entry.name === name)!.permission, "manage_company_settings", `${name} declares its permission for the runtime`);
@@ -71,7 +72,8 @@ test("the assistant builds a flow and its button in test mode, only its owner se
   const added = await call("slots_draft_item", building, { slot: SLOT, change: "add", label: "Roof check", icon: "fa-clipboard-check", flow_id: flowId });
   assert.equal(added.ok, true, JSON.stringify(added));
   assert.ok(String(added.item_id).startsWith("org:"));
-  assert.deepEqual(added.show.focus ?? added.show.platform_navigate.focus, { slot: SLOT, item_id: added.item_id });
+  // The assistant has platform_navigate (assistant/navigation.ts), so it is told to take the person there.
+  assert.deepEqual(added.show.platform_navigate?.target, { app: "project.materials", focus: { slot: SLOT, item_id: added.item_id } }, JSON.stringify(added.show));
   // Bad input is refused before the draft is saved.
   assert.notEqual((await call("slots_draft_item", building, { slot: SLOT, change: "add", label: "<b>x</b>", flow_id: flowId })).ok, true);
 
