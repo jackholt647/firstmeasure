@@ -12,7 +12,7 @@
  */
 import * as ops from './ops.js?v=20261127-1';
 
-const VERSION = '20261129-1';
+const VERSION = '20261129-2';
 const NS = 'edit-mode';
 const STORE = 'fm-edit-mode';
 const SAVE_MS = 500, HOVER_MS = 150, HOVER_GRACE_MS = 300, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40, TOOLTIP_MAX = 200;
@@ -940,6 +940,8 @@ function onBarEvent(event) {
   if (!control) return;
   if (event.type === 'click') {
     if (control.hasAttribute('data-em-sheet')) { S.openSheet = S.openSheet === entry.target ? '' : entry.target; scheduleLayout(); return; }
+    // Any other button in the bar outside the open menu closes it, as a press elsewhere on the page does.
+    if (S.moreOpen && control.tagName === 'BUTTON' && !control.hasAttribute('data-em-more') && !control.closest('.fm-em-more')) { S.moreOpen = ''; scheduleLayout(); }
     if (control.hasAttribute('data-em-more')) { const key = `${entry.target}|${control.getAttribute('data-em-more')}`; S.moreOpen = S.moreOpen === key ? '' : key; scheduleLayout(); return; }
     if (control.hasAttribute('data-em-reset')) { resetPresentation(entry); return; }
     if (control.hasAttribute('data-em-edit-flow')) { openFlowEditor(d); return; }
@@ -1247,11 +1249,22 @@ function makeHover(win) {
     scheduleLayout();
   };
 }
+/** A press outside an open menu closes it: a flow bar's group menu (Steps, Window), and the edit bar's ⋯ menu,
+ * History and Publish. A press on the menu's own trigger is left to the trigger's click, which toggles it. Presses
+ * inside the bar that owns the menu wait for their click: redrawing on pointerdown would replace the control pressed. */
+function closeMenusOutside(event) {
+  if (!S || !isEl(event.target)) return;
+  const t = event.target;
+  if (S.moreOpen && !t.closest('.fm-em-flowbar')) { S.moreOpen = ''; scheduleLayout(); }
+  if (['menu', 'history', 'publish'].includes(S.panel) && !S.bar.contains(t)) { S.panel = ''; render(); }
+}
 const INTERCEPTED = ['click', 'pointerdown', 'mousedown', 'auxclick', 'keydown'];
 function installOn(win) {
   if (S.installed.has(win)) return;
   let doc; try { doc = win.document; } catch (_) { return; }
   const intercept = makeInterceptor(win), hover = makeHover(win), relayout = () => scheduleLayout();
+  // Before the interceptor, which swallows presses on editables: a press anywhere (a flow in a frame too) closes menus.
+  doc.addEventListener('pointerdown', closeMenusOutside, true);
   for (const type of INTERCEPTED) doc.addEventListener(type, intercept, true);
   doc.addEventListener('pointermove', hover, true);
   win.addEventListener('scroll', relayout, true);
@@ -1378,6 +1391,7 @@ function onKey(event) {
   if (mod && !event.altKey && String(event.key).toLowerCase() === 'y' && !inField) { event.preventDefault(); redo(); return; }
   if (event.key === 'Escape') {
     if (S.preview) { event.preventDefault(); setPreview(false); return; }
+    if (S.moreOpen) { event.preventDefault(); const trigger = S.moreOpen.slice(S.moreOpen.lastIndexOf('|') + 1); S.moreOpen = ''; layout(); S.bars.querySelector(`[data-em-more="${CSS.escape(trigger)}"]`)?.focus(); return; }
     if (S.panel) { S.panel = ''; render(); return; }
     if (S.selected) { event.preventDefault(); select(null, null); return; }
     if (!inField) { event.preventDefault(); stop(); }
