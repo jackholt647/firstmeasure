@@ -205,3 +205,47 @@ test("resolveLaunchDefault: the organization's, else the platform's, else the fi
   assert.equal(resolveLaunchDefault(["a", "b"], { organization: "z", platform: "y" }), "a");
   assert.equal(resolveLaunchDefault([], { organization: "a" }), "");
 });
+
+test("GP-324: documents.setup, a flow's own point (flow:<id>), which points have tagged flows, and launch_point on a setup", async () => {
+  const owner = client();
+  const { orgId } = await registerOwner(owner, "gp324");
+  // documents.setup is declared; the guided setup is the caller's candidate and launches when no flow is tagged.
+  const points = await owner.request("GET", BASE(orgId));
+  assert.ok(points.launch_points.some((point: any) => point.id === "documents.setup"));
+  assert.deepEqual(points.tagged, {});
+  let read = await owner.request("GET", `${BASE(orgId)}/documents.setup?offered=guided`);
+  assert.equal(read.default_id, "guided");
+  assert.deepEqual(read.candidates, []);
+
+  // Flows tagged for documents.setup and for another flow's own point.
+  await owner.request("POST", `/v1/flows/organizations/${orgId}/flows`, { id: "setup_by_agent", definition: flowDefinition("Setup by agent", ["documents.setup"]) });
+  await owner.request("POST", `/v1/flows/organizations/${orgId}/flows`, { id: "intro_call", definition: flowDefinition("Intro call", []) });
+  await owner.request("POST", `/v1/flows/organizations/${orgId}/flows`, { id: "intro_call_short", definition: flowDefinition("Short intro call", ["flow:intro_call", "documents.nowhere"]) });
+  const tagged = (await owner.request("GET", BASE(orgId))).tagged;
+  assert.deepEqual(tagged, { "documents.setup": ["flow:setup_by_agent"], "flow:intro_call": ["flow:intro_call_short"] }, "undeclared points are left out");
+  read = await owner.request("GET", `${BASE(orgId)}/documents.setup?offered=guided`);
+  assert.deepEqual(read.candidates.map((candidate: any) => candidate.id), ["flow:setup_by_agent"]);
+  assert.equal(read.default_id, "guided");
+
+  // A flow's own point: its candidates are the flows tagged for it; it takes an organization default like any point.
+  read = await owner.request("GET", `${BASE(orgId)}/${encodeURIComponent("flow:intro_call")}?offered=${encodeURIComponent("flow:intro_call")}`);
+  assert.equal(read.point.id, "flow:intro_call");
+  assert.deepEqual(read.candidates.map((candidate: any) => candidate.id), ["flow:intro_call_short"]);
+  assert.equal(read.default_id, "flow:intro_call");
+  const saved = await owner.request("PUT", `${BASE(orgId)}/${encodeURIComponent("flow:intro_call")}`, { candidate_id: "flow:intro_call_short" });
+  assert.equal(saved.default_id, "flow:intro_call_short");
+  assert.equal((await owner.raw("GET", `${BASE(orgId)}/${encodeURIComponent("flow:Bad id")}`)).statusCode, 404);
+
+  // The platform default for documents.setup is config library data, as for any declared point.
+  const { saveEntry } = await import("../config-library/writes.js");
+  await saveEntry({ kind: "flow_launch_default", id: "documents.setup", data: { candidate_id: "guided", note: "GP-324" } }, TEST_LIBRARY_AUTHOR, "create");
+  assert.equal((await owner.request("GET", `${BASE(orgId)}/documents.setup?offered=guided`)).platform_default, "guided");
+
+  // launch_point on an experience: a setup only, and a point that exists.
+  const { experienceSchema } = await import("../guided-experiences/contracts.js");
+  const { readFileSync } = await import("node:fs");
+  const base = JSON.parse(readFileSync(new URL("../config-library/snapshot/guided_experience/operations.proposal.setup.json", import.meta.url), "utf8")).data;
+  assert.equal(experienceSchema.parse({ ...base, launch_point: "documents.setup" }).launch_point, "documents.setup");
+  assert.equal(experienceSchema.safeParse({ ...base, launch_point: "bad point!" }).success, false);
+  await assert.rejects(saveEntry({ kind: "guided_experience", id: base.id, data: { ...base, launch_point: "documents.nowhere" } }, TEST_LIBRARY_AUTHOR, "update"), /no launch point/);
+});

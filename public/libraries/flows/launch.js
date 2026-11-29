@@ -16,6 +16,24 @@
  * the dev-only selector instead: the candidates with what they are, the default marked, Launch, and "Make default for
  * this organization". Everyone else gets the default at once, with no UI. If the server cannot answer, the first
  * candidate launches: launching never fails because of this.
+ *
+ * One candidate (GP-324): a launch that offers one candidate of its own, at a point with no flow tagged for it, opens
+ * that one at once, with no UI and no read of the point. Which points have tagged flows is read once per organization
+ * (`GET …/launch-points`, `tagged`) and kept for a minute (`warm(orgId)` reads it ahead).
+ *
+ *   FirstMateFlowLaunch.registerOpener(pointId, (candidate, context) => boolean | Promise<boolean>) -> unregister
+ *     The app that owns a point opens a pick it does not handle in its own code path (the documents app opens the
+ *     agentic documents setup for `documents.setup`). Resolve once it has opened, not when it closes. A page that
+ *     does not know whether this has loaded yet queues it: (window.__fmFlowLaunchOpeners ||= []).push([pointId, fn]).
+ *   FirstMateFlowLaunch.open(pointId, candidate, context) -> Promise<boolean>
+ *     Opens a pick: the point's opener first (true = it opened it); else a flow candidate itself, an agentic flow with
+ *     FirstMateAgenticFlow.open(null, { orgId, flowId, subject }) over the page, any other with FirstMateFlows.open.
+ *     context: { orgId?, projectId?, subject?, source? } plus whatever the caller tells the opener (the guided runtime
+ *     passes experience_id, trigger, held, selector). False: nothing opened it.
+ *   FirstMateFlowLaunch.chooseFlow(flowId, { orgId, label, kind, context }) -> Promise<candidate | null>
+ *     A flow's own point, `flow:<flow id>`: the flow (`{ id: 'flow:<id>', flow_id }`) and every flow tagged for it.
+ *
+ * A guided setup is a caller's candidate: { id: 'guided', kind: 'guided_setup', experience_id, label, steps }.
  */
 (function(){
   const root = window;
@@ -24,6 +42,7 @@
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (m) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
   const L = (key, fallback, values) => root.PlatformLanguage?.text?.('flows', key, fallback, values) ?? fallback;
   const currentOrg = () => clean(root.__APP?.userOrgId || root.__APP?.orgId || root.Portal?.currentUser?.orgId);
+  const SCRIPT_SRC = clean(document.currentScript?.src);
   const flowsBase = () => new URL((clean(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
 
   function csrf(){
@@ -47,7 +66,7 @@
     return data || {};
   }
 
-  const KIND_LABELS = { agentic: ['launch_kind_agentic', 'Agentic'], document_workflow: ['launch_kind_document_workflow', 'Document workflow'], workflow: ['launch_kind_workflow', 'Steps'], call: ['launch_kind_call', 'Call script'] };
+  const KIND_LABELS = { guided_setup: ['launch_kind_guided_setup', 'Guided setup'], agentic: ['launch_kind_agentic', 'Agentic'], document_workflow: ['launch_kind_document_workflow', 'Document workflow'], workflow: ['launch_kind_workflow', 'Steps'], call: ['launch_kind_call', 'Call script'] };
   const SOURCE_LABELS = { caller: ['launch_source_caller', 'Offered by the app'], organization: ['launch_source_organization', "This organization's flow"], library: ['launch_source_library', 'Platform template'] };
   const kindLabel = (kind) => { const pair = KIND_LABELS[clean(kind)]; return pair ? L(...pair) : clean(kind) || L('launch_kind_unknown', 'Flow'); };
 
@@ -60,9 +79,38 @@
   }
   const withDefault = (list, id) => list.map((candidate) => ({ ...candidate, is_default: candidate.id === id }));
 
+  // ── Which points have flow candidates (one read per organization, kept a minute) ──
+  const TAGGED_TTL = 60_000;
+  const summaries = new Map();
+  /** `{ [pointId]: ['flow:<id>', …] }`, or null when the server cannot say. A stale answer is used while it is read again. */
+  function tagged(orgId){
+    const org = clean(orgId) || currentOrg();
+    const entry = summaries.get(org) || {};
+    const load = () => {
+      const pending = api(org, '/launch-points').then((answer) => {
+        const value = answer?.tagged && typeof answer.tagged === 'object' ? answer.tagged : {};
+        summaries.set(org, { at: Date.now(), value }); return value;
+      }, () => { summaries.set(org, { at: Date.now(), value: entry.value || null }); return entry.value || null; });
+      summaries.set(org, { ...entry, pending });
+      return pending;
+    };
+    if (entry.value) { if (Date.now() - entry.at > TAGGED_TTL && !entry.pending) load(); return Promise.resolve(entry.value); }
+    return entry.pending || load();
+  }
+  // A flow saved or published (its launch points may have changed): read again on the next launch.
+  root.addEventListener?.('fm:flows:changed', () => summaries.clear());
+
   async function choose(pointId, options = {}){
     const point = clean(pointId), orgId = clean(options.orgId) || currentOrg();
     const offered = Array.isArray(options.candidates) ? options.candidates : [];
+    // One candidate of the caller's and no flow tagged for the point: it opens, with no UI and no read of the point.
+    if (offered.length <= 1) {
+      const own = offered.map((candidate) => clean(candidate?.id)).filter(Boolean);
+      const points = await tagged(orgId).catch(() => null);
+      if (points && !(Array.isArray(points[point]) ? points[point] : []).some((id) => !own.includes(clean(id)))) {
+        return own.length ? { source: 'caller', ...offered[0], id: own[0], is_default: true } : null;
+      }
+    }
     let answer = null;
     try {
       const ids = offered.map((candidate) => clean(candidate?.id)).filter(Boolean).join(',');
@@ -123,6 +171,7 @@
   function attrs(candidate){
     const parts = [[L('launch_attr_kind', 'Kind'), kindLabel(candidate.kind)]];
     const source = SOURCE_LABELS[candidate.source]; if (source) parts.push([L('launch_attr_source', 'From'), L(...source)]);
+    if (candidate.experience_id) parts.push([L('launch_attr_experience', 'Setup'), candidate.experience_id]);
     if (candidate.flow_id) parts.push([L('launch_attr_flow', 'Flow'), candidate.flow_id + (candidate.flow_source ? ` (${L(...SOURCE_LABELS[candidate.flow_source])})` : '')]);
     if (candidate.style) parts.push([L('launch_attr_style', 'Style'), candidate.style]);
     if (candidate.steps) parts.push([L('launch_attr_steps', 'Steps'), String(candidate.steps)]);
@@ -183,9 +232,63 @@
     });
   }
 
-  root.FirstMateFlowLaunch = { choose, mergeCandidates, resolveDefault: (ids, defaults = {}) => {
+  // ── Opening a pick ────────────────────────────────────────────────────────
+  const openers = new Map();
+  function registerOpener(pointId, fn){
+    const id = clean(pointId);
+    if (!id || typeof fn !== 'function') return () => {};
+    openers.set(id, fn);
+    return () => { if (openers.get(id) === fn) openers.delete(id); };
+  }
+  const loading = new Map();
+  /** A flows library beside this file (`agentic.js`, `flow-player.js`), once. */
+  function loadBeside(file, ready){
+    if (ready()) return Promise.resolve(true);
+    if (!loading.has(file)) loading.set(file, new Promise((resolve) => {
+      const tag = document.createElement('script');
+      try { tag.src = new URL(file, SCRIPT_SRC || `${location.origin}/libraries/flows/launch.js`).href; } catch (_) { tag.src = `/libraries/flows/${file}`; }
+      tag.async = true;
+      tag.onload = () => resolve(!!ready());
+      tag.onerror = () => { loading.delete(file); resolve(false); };
+      document.head.appendChild(tag);
+    }));
+    return loading.get(file);
+  }
+  async function open(pointId, candidate, context = {}){
+    const point = clean(pointId), pick = candidate && typeof candidate === 'object' ? candidate : {};
+    const opener = openers.get(point);
+    if (opener) {
+      try { if (await opener(pick, context)) return true; }
+      catch (error) { console.warn(`[flows] the ${point} opener failed; opening the flow itself`, error); }
+    }
+    const flowId = clean(pick.flow_id);
+    if (!flowId) return false;
+    const orgId = clean(context.orgId) || currentOrg();
+    const projectId = clean(context.projectId || context.subject?.project_id);
+    if (clean(pick.kind) === 'agentic') {
+      if (!(await loadBeside('agentic.js', () => !!root.FirstMateAgenticFlow?.open))) return false;
+      root.FirstMateAgenticFlow.open(null, { orgId, flowId, subject: { ...(context.subject || {}), ...(projectId ? { project_id: projectId } : {}) } });
+      return true;
+    }
+    if (!(await loadBeside('flow-player.js', () => !!root.FirstMateFlows?.open))) return false;
+    const source = context.source && typeof context.source === 'object' ? context.source : { kind: 'manual', ...(projectId ? { project_id: projectId } : {}) };
+    root.FirstMateFlows.open(flowId, { source, label: clean(pick.label), ...(projectId ? { projectId } : {}) });
+    return true;
+  }
+  /** A flow's own point (`flow:<flow id>`): the flow, and every flow tagged for it. */
+  function chooseFlow(flowId, options = {}){
+    const id = clean(flowId);
+    if (!id) return Promise.resolve(null);
+    const own = { id: `flow:${id}`, flow_id: id, label: clean(options.label) || id, ...(clean(options.kind) ? { kind: clean(options.kind) } : {}) };
+    return choose(`flow:${id}`, { orgId: options.orgId, candidates: [own], context: { ...(clean(options.label) ? { title: clean(options.label) } : {}), ...(options.context || {}) } });
+  }
+
+  root.FirstMateFlowLaunch = { choose, chooseFlow, open, registerOpener, warm: (orgId) => tagged(orgId).catch(() => null), mergeCandidates, resolveDefault: (ids, defaults = {}) => {
     const list = (ids || []).map(clean).filter(Boolean);
     for (const id of [clean(defaults.organization), clean(defaults.platform)]) if (id && list.includes(id)) return id;
     return list[0] || '';
   } };
+  // Openers a page queued before this loaded.
+  for (const entry of Array.isArray(root.__fmFlowLaunchOpeners) ? root.__fmFlowLaunchOpeners : []) if (Array.isArray(entry)) registerOpener(entry[0], entry[1]);
+  root.__fmFlowLaunchOpeners = { push: (entry) => { if (Array.isArray(entry)) registerOpener(entry[0], entry[1]); } };
 })();

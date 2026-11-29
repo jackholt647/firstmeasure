@@ -56,9 +56,10 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
   // Routes declare their access in their options (as /v1/platform's slots), ready for when /v1/flows is a covered prefix.
   const access = { config: { access: "customer_or_staff" as const } };
   app.get("/organizations/:orgId/launch-points", access, async (request) => {
-    await auth(request);
-    const { LAUNCH_POINTS } = await import("./launch-points.js");
-    return { ok: true, launch_points: LAUNCH_POINTS };
+    const ctx = await auth(request);
+    const { LAUNCH_POINTS, taggedLaunchPoints } = await import("./launch-points.js");
+    // `tagged`: the points that have flow candidates (a launch with one candidate of its own skips the point's read).
+    return { ok: true, launch_points: LAUNCH_POINTS, tagged: await taggedLaunchPoints(ctx.orgId) };
   });
   app.get("/organizations/:orgId/launch-points/:pointId", access, async (request) => {
     const { readLaunchPoint } = await import("./launch-points.js");

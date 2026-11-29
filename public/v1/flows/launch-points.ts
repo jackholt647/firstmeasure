@@ -13,13 +13,21 @@ import { listHeads, readVersion } from "./storage.js";
  * default (branch module `flow_launch_defaults` on the default branch, written here with who and when, and a history),
  * else the platform's (config library kind `flow_launch_default`, entry id = the point), else the first candidate.
  * On development the development tools audience gets a selector instead (`selector` in the answer).
+ *
+ * Besides the declared points, every flow is a point of its own, `flow:<flow id>` (GP-324): wherever that flow is
+ * opened (a slot item's flow action, a worklist's call script), its candidates are that flow and every flow tagged
+ * `flow:<flow id>`. A guided setup is a caller's candidate (`kind: "guided_setup"`): an experience names its point in
+ * `launch_point` and the guided runtime offers itself there before it plays (`documents.setup`).
  */
 export type LaunchPoint = { id: string; label: string; description: string; candidates_from: Array<"caller" | "organization_flows"> };
 
 /** Declared launch points. A point is code (a place in an app); its candidates and defaults are not. */
 export const LAUNCH_POINTS: readonly LaunchPoint[] = [
-  { id: "documents.new_proposal", label: "New proposal", description: "Documents › New › Proposal: how a new proposal is built.", candidates_from: ["caller", "organization_flows"] }
+  { id: "documents.new_proposal", label: "New proposal", description: "Documents › New › Proposal: how a new proposal is built.", candidates_from: ["caller", "organization_flows"] },
+  { id: "documents.setup", label: "Set up documents", description: "Set up documents: the first New document. The guided setup, or a flow that sets documents up.", candidates_from: ["caller", "organization_flows"] }
 ];
+/** A flow's own point (`flow:<flow id>`): wherever that flow is opened. */
+export const FLOW_POINT = /^flow:([a-z0-9][a-z0-9_.-]{0,79})$/i;
 export const FLOW_LAUNCH_DEFAULT_KIND = "flow_launch_default";
 export const FLOW_LAUNCH_MODULE = "flow_launch_defaults";
 const HISTORY_LIMIT = 200;
@@ -28,8 +36,16 @@ export const CANDIDATE_ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 
+/** A declared point, or a flow's own point (`flow:<flow id>`), or null. */
+export function findLaunchPoint(id: string): LaunchPoint | null {
+  const wanted = text(id);
+  const declared = LAUNCH_POINTS.find((entry) => entry.id === wanted);
+  if (declared) return declared;
+  const flow = FLOW_POINT.exec(wanted)?.[1];
+  return flow ? { id: wanted, label: flow, description: `Wherever the flow ${flow} is opened: that flow, or a flow tagged for it.`, candidates_from: ["caller", "organization_flows"] } : null;
+}
 export function launchPoint(id: string) {
-  const point = LAUNCH_POINTS.find((entry) => entry.id === text(id));
+  const point = findLaunchPoint(id);
   if (!point) throw notFound("launch_point_not_found", "There is no launch point with this id.");
   return point;
 }
@@ -45,20 +61,41 @@ function candidateOf(flowId: string, definition: JsonObject, source: LaunchCandi
     style: text(object(definition.style).id), steps: Array.isArray(definition.steps) ? definition.steps.length : 0, description: text(definition.description), icon: text(definition.icon) };
 }
 
-/** The organization's published flows, and library templates that play as they are, that list this point. */
-export async function flowCandidates(orgId: string, pointId: string): Promise<LaunchCandidate[]> {
+/** Every flow an organization could launch from a point: its published flows, then library templates that play as they are. */
+async function launchableFlows(orgId: string) {
   const heads = await listHeads(orgId);
   const own = new Set(heads.map((head) => head.id));
-  const out: LaunchCandidate[] = [];
+  const out: Array<{ id: string; definition: JsonObject; source: LaunchCandidate["source"]; version: number }> = [];
   for (const head of heads.filter((entry) => !entry.archived && entry.published_version > 0)) {
     const version = await readVersion(orgId, head.id, head.published_version);
-    if (version && listsPoint(version.definition, pointId)) out.push(candidateOf(head.id, version.definition, "organization", version.version));
+    if (version) out.push({ id: head.id, definition: version.definition as JsonObject, source: "organization", version: version.version });
   }
   // The organization's copy of a template replaces it (flows.md, decision 1), so a template is only offered without one.
   for (const entry of libraryEntries<JsonObject>("flow_template")) {
-    if (own.has(entry.id) || entry.data.plays !== true || !listsPoint(entry.data.definition, pointId)) continue;
+    if (own.has(entry.id) || entry.data.plays !== true || !object(object(entry.data.definition).metadata).launch_points) continue;
     const parsed = flowDefinitionSchema.safeParse(entry.data.definition);
-    if (parsed.success) out.push(candidateOf(entry.id, parsed.data as unknown as JsonObject, "library", 0));
+    if (parsed.success) out.push({ id: entry.id, definition: parsed.data as unknown as JsonObject, source: "library", version: 0 });
+  }
+  return out;
+}
+
+/** The organization's published flows, and library templates that play as they are, that list this point. */
+export async function flowCandidates(orgId: string, pointId: string): Promise<LaunchCandidate[]> {
+  return (await launchableFlows(orgId)).filter((flow) => listsPoint(flow.definition, pointId)).map((flow) => candidateOf(flow.id, flow.definition, flow.source, flow.version));
+}
+
+/**
+ * Which points have flow candidates, and their ids (`{ [pointId]: ["flow:<id>", …] }`), for the list route. The browser
+ * reads it once (briefly cached) so a launch with one candidate of its own opens at once, with no request per launch.
+ */
+export async function taggedLaunchPoints(orgId: string) {
+  const out: Record<string, string[]> = {};
+  for (const flow of await launchableFlows(orgId)) {
+    const points = object(flow.definition.metadata).launch_points;
+    for (const point of new Set(Array.isArray(points) ? points.map(text) : [])) {
+      if (!findLaunchPoint(point)) continue;
+      (out[point] ||= []).push(`flow:${flow.id}`);
+    }
   }
   return out;
 }

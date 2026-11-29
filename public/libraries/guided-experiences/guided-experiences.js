@@ -36,11 +36,20 @@
  * next visit (holdSkip, GP-36). What
  * someone has seen is kept on the server (progress), never in this page. The overlay and every popover are left out
  * of session replays (data-fmr-ignore).
+ *
+ * Launch points (docs/architecture/flows.md, "Launch points", GP-324): a setup that names a `launch_point` is one of
+ * that point's candidates (`{ id: 'guided', kind: 'guided_setup', experience_id, label }`). Before it plays, the runtime
+ * asks the point (FirstMateFlowLaunch.choose, libraries/flows/launch.js, loaded beside this file). Picked, or the only
+ * candidate, it plays as always; another pick opens instead (FirstMateFlowLaunch.open: the point's opener, else the
+ * flow itself) and nothing plays: the setup stays to do and a held click is dropped (as `resume: false`), so the
+ * action does not run on top of what opened. The person closing the selector drops the click too. A replay, a preview
+ * and a test play the setup itself.
  */
 (function(root){
   'use strict';
   if (root.FirstMateGuides) return;
   const document = root.document;
+  const SCRIPT_SRC = String(document?.currentScript?.src || '');
   const NS = 'guided-experiences';
   const clean = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -159,6 +168,7 @@
       snapshots.set(snapshotKey(here.projectId), { experiences: state.experiences, at: Date.now() });
       Object.keys(overrides).forEach((key) => { delete overrides[key]; });
       Object.assign(overrides, object(result.copy_overrides));
+      warmLaunch();
       state.devExperiences = array(result.dev?.experiences);
       if (result.dev?.editor && !devState.editor) { devState.editor = true; installDev(document); }
       const reveals = array(result.reveals);
@@ -334,6 +344,9 @@
       if (elsewhere(experience, options)) { holdForSurface(experience, options); experience = null; return { status: 'paused' }; }
       const player = kinds.get(experience.kind);
       if (!player) return { status: 'unavailable' };
+      // A candidate at a launch point asks it first; another pick opened instead, or the selector was closed (GP-324).
+      const launched = await launchInstead(experience, options);
+      if (launched) { experience = null; return launched; }
       state.playing = experience.id;
       // A player that can stop quietly sets control.end (the overlay); leave() calls it when the tab changes, and so
       // does `signal` aborting: what the tour explains went away while it plays (More apps closed, GP-209).
@@ -368,6 +381,53 @@
       if (experience) root.dispatchEvent?.(new CustomEvent('fm:guides:ended', { detail: { id: experience.id } }));
       refresh(true).finally(nextInQueue);
     }
+  }
+
+  // ── Launch points (GP-324) ───────────────────────────────────────────────
+  const LAUNCH_VERSION = '20261129-gp324';
+  let launchLoading = null;
+  /** libraries/flows/launch.js, beside this file, once; null when it cannot load (the setup then plays as always). */
+  function launchLibrary(){
+    if (root.FirstMateFlowLaunch?.choose) return Promise.resolve(root.FirstMateFlowLaunch);
+    if (!launchLoading) launchLoading = new Promise((resolve) => {
+      const tag = document.createElement('script');
+      try { tag.src = new URL(`../flows/launch.js?v=${LAUNCH_VERSION}`, SCRIPT_SRC || `${location.origin}/libraries/guided-experiences/guided-experiences.js`).href; } catch (_) { tag.src = `/libraries/flows/launch.js?v=${LAUNCH_VERSION}`; }
+      tag.async = true;
+      tag.onload = () => resolve(root.FirstMateFlowLaunch?.choose ? root.FirstMateFlowLaunch : null);
+      tag.onerror = () => { launchLoading = null; resolve(null); };
+      document.head.appendChild(tag);
+    });
+    return launchLoading;
+  }
+  /** Reads ahead which launch points have other candidates, once the list names a setup that is one. */
+  function warmLaunch(){
+    if (![...state.experiences.values()].some((entry) => clean(entry.launch_point))) return;
+    launchLibrary().then((launch) => launch?.warm?.(orgId())).catch(() => null);
+  }
+  /**
+   * Before a setup that names a launch point plays: asks the point, offering the setup. Null: play it (picked, alone,
+   * or the launch library is not there). Otherwise the outcome: `launched` (another pick opened) or `closed` (the
+   * person closed the selector); both with `resume: false`, so a held click is dropped.
+   */
+  async function launchInstead(experience, options){
+    const point = clean(experience.launch_point);
+    if (!point || options.replay || options.preview || options.test) return null;
+    const launch = await launchLibrary();
+    if (!launch?.choose || !launch.open) return null;
+    const title = L(experience.title, experience.id);
+    const guided = { id: 'guided', kind: 'guided_setup', experience_id: experience.id, label: title, icon: 'fa-list-check', steps: array(experience.steps).length,
+      ...(experience.description ? { description: L(experience.description, '') } : {}) };
+    let pick = null;
+    try { pick = await launch.choose(point, { orgId: orgId(), candidates: [guided], context: { title } }); }
+    catch (error) { console.warn('[guides] the launch point could not be asked; playing the setup', error); return null; }
+    if (!pick) return { status: 'closed', resume: false };
+    if (clean(pick.id) === guided.id) return null;
+    const here = where();
+    const context = { orgId: orgId(), ...(here.projectId ? { projectId: here.projectId } : {}), point, experience_id: experience.id,
+      trigger: options.trigger || null, held: options.held || null, selector: clean(options.selector) };
+    let opened = false;
+    try { opened = !!(await launch.open(point, pick, context)); } catch (error) { console.warn('[guides] the launch pick could not open; playing the setup', error); }
+    return opened ? { status: 'launched', launched: clean(pick.id), resume: false } : null;
   }
 
   /**

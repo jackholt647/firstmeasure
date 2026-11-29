@@ -9,8 +9,9 @@
  *     orgId, flowId, subject: { document_id?, project_id? },
  *     widgets: { <id>: { mount(el, ctx) -> { refresh?(), destroy?() }, card?(render) -> html } },   // the host's widgets
  *     getContext?() -> {},   // added to ui_context
- *     onClose?()
- *   }) -> { show(widgetId), refresh(widgetId?), close(), assistant, flow, element }
+ *     onNext?({ flow, from, render }) -> Promise<{ document_id?, project_id? } | { subject, widgets? } | null>,
+ *     onClose?()             // the person closed the workspace (never a handoff to the next flow)
+ *   }) -> { show(widgetId), refresh(widgetId?), close(), assistant, flow, flowId, element }
  *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
  *     answer), open(id), say(text), close() }
  *   FirstMateAgenticFlow.registerSource(name, { mount(el, ctx), card?(render, ctx) })   widgets of another source (GP-321:
@@ -28,11 +29,17 @@
  * assistant as a compact card (this file gives it the host's `card(render)` when there is one); a tap opens the widget.
  * A widget is `host` (the opener's `widgets[id].mount`) or `platform` (a catalog widget, `FirstMateWidgets.mount`, as
  * blocks/widget.js mounts one).
+ *
+ * Chaining (flows.md, "Chaining"): a reply's render { type: "agentic_flow_next", flow, label? } hands off to the flow
+ * this one chains into. `onNext` gives its record (null: stay); without it the next flow gets the same record (a flow
+ * about none ignores it). The workspace then opens that flow in place (same container or window): its header, widgets
+ * (the opener's, plus any `onNext` returns) and conversation, whose opening plays on. The old flow's widgets are
+ * destroyed; the dev console hears fm:agentic-flow:close, then :open.
  */
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261129-gp318';
+  const VERSION = '20261129-gp323';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -163,11 +170,13 @@
   function open(container, options = {}){
     if (container && !(container instanceof Element)) { options = container; container = null; }
     const orgId = text(typeof options.orgId === 'function' ? options.orgId() : options.orgId) || text(root.__APP?.userOrgId || root.__APP?.orgId || root.Portal?.state?.orgId);
-    const flowId = text(options.flowId);
+    let flowId = text(options.flowId);
     if (!orgId) throw new Error('An organization is required.');
     if (!flowId) throw new Error('A flow is required.');
-    const subject = Object.fromEntries(['document_id', 'project_id'].map((key) => [key, text(options.subject?.[key])]).filter(([, value]) => value));
-    const hostWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
+    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
+    let subject = subjectOf(options.subject);
+    const baseWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
+    let hostWidgets = baseWidgets;
     // The opener's own quiet buttons in the header, before the widgets (documents: "Step by step", "Edit manually").
     const actions = (Array.isArray(options.actions) ? options.actions : []).filter((action) => text(action?.label) && typeof action.run === 'function').slice(0, 4);
     // One workspace per container: opening again in the same place replaces it.
@@ -209,7 +218,7 @@
 
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
-    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set() };
+    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), chained:0, handing:false };
     const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || null;
     const labelOf = (ref) => text(ref?.label) || text(ref?.id);
 
@@ -242,7 +251,7 @@
           if (state.closed || !pane.isConnected) return;
           pane.replaceChildren();
           const host = document.createElement('div'); pane.append(host);
-          entry.handle = W.mount(host, { id:ref.widget, version:ref.version || '1', target, config }, { surface, target, flow:{ id:flowId, widget:ref.id } });
+          entry.handle = W.mount(host, { id:ref.widget, version:ref.version || '1', target, config }, { surface, target, flow:{ id:state.flow?.id || flowId, widget:ref.id } });
         };
         const W = root.FirstMateWidgets;
         if (W?.mount && (typeof W.describe !== 'function' || !RENDERERS[ref.widget] || root.FirstMateCompletionWidgets)) { try { draw(W); } catch (error) { unavailable(pane, error?.message); } }
@@ -316,15 +325,17 @@
     };
 
     // ---- The flow and its conversation: one request, read by the header and the assistant.
-    const conversation = () => request(`organizations/${encodeURIComponent(orgId)}/agentic/${encodeURIComponent(flowId)}/conversation`, { method:'POST', body:subject });
-    const first = conversation();
-    first.then(async (answer) => {
-      if (state.closed) return;
+    const conversationOf = (id, about) => request(`organizations/${encodeURIComponent(orgId)}/agentic/${encodeURIComponent(id)}/conversation`, { method:'POST', body:about });
+    const conversation = () => conversationOf(flowId, subject);
+    let first = conversation();
+    // `chained`: which flow of the chain this is, so an answer for a flow the workspace already left is dropped.
+    const load = (pending, chained = state.chained) => pending.then(async (answer) => {
+      if (state.closed || chained !== state.chained) return;
       state.answer = answer || null;
       state.flow = answer?.flow || null;
       state.thread = answer?.thread || null;
       const agent = state.flow?.agent || {};
-      frame.querySelector('[data-fmaf-title]').textContent = text(agent.title) || text(options.title) || text(state.flow?.name);
+      frame.querySelector('[data-fmaf-title]').textContent = text(agent.title) || (chained ? '' : text(options.title)) || text(state.flow?.name);
       const icon = text(agent.icon) || text(state.flow?.icon);
       if (ICON.test(icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${icon}`;
       // The flow's own side and width, unless the opener said or the person dragged it.
@@ -334,7 +345,7 @@
       // Opened again: the widgets its replies opened are in the header again, and the last of them is shown.
       let messages = Array.isArray(answer?.messages) ? answer.messages : null;
       if (!messages && text(state.thread?.id) && root.AssistantAPI?.thread) messages = await root.AssistantAPI.thread(orgId, state.thread.id).then((data) => data?.messages || [], () => []);
-      if (state.closed) return;
+      if (state.closed || chained !== state.chained) return;
       const opening = text(agent.open);
       if (opening && refOf(opening)) state.opened.push(opening);
       for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
@@ -342,10 +353,11 @@
       if (last) show(last); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
       announce();
     }).catch((error) => {
-      if (state.closed) return;
+      if (state.closed || chained !== state.chained) return;
       console.warn('[agentic-flow] could not open', error);
       placeholder(error?.status === 403 ? t('agentic_forbidden', 'You do not have access to this.') : (text(error?.message) || t('agentic_load_failed', 'This could not be opened.')));
     });
+    load(first);
 
     // ---- The assistant, in the flow's conversation. Opened by a refresh, the workspace can come before the page's
     // assistant and its flags: it waits for them a little before saying the agent is unavailable (calculations-editor.js).
@@ -380,6 +392,8 @@
           },
           onReply:(message) => {
             applyRenders(message?.data?.renders);
+            const handoff = (Array.isArray(message?.data?.renders) ? message.data.renders : []).find((render) => render?.type === 'agentic_flow_next' && text(render.flow));
+            if (handoff) setTimeout(() => { void next(handoff); }, 0);
             try { options.onReply?.(message); } catch (error) { console.warn('[agentic-flow] reply hook failed', error); }
           },
           ...(typeof options.holdReply === 'function' ? { holdReply:options.holdReply } : {}),
@@ -395,7 +409,8 @@
           },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
-        Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
+        const mounted = state.assistant;
+        Promise.resolve(mounted?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && state.assistant === mounted && (error || !host.textContent.trim())) agentOff(error?.message); });
       } catch (error) { agentOff(error?.message); }
     };
     mountAgent();
@@ -416,7 +431,8 @@
 
     // ---- Dev mode (flows.md "Dev mode"): the dev console's Agentic flows section learns the open workspace from these
     // events, asks with fm:agentic-flow:query when it loads late, and after a save hands back the definition to reload.
-    const key = `${flowId}:${subject.document_id || subject.project_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
+    const keyOf = () => `${flowId}:${subject.document_id || subject.project_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
+    let key = keyOf();
     const announce = () => {
       if (state.closed || !state.flow) return;
       const widgets = Object.entries(hostWidgets).map(([id, definition]) => ({ id, ...(refOf(id)?.label ? { label:refOf(id).label } : {}), ...(refOf(id)?.icon ? { icon:refOf(id).icon } : {}), ...(Array.isArray(definition?.files) ? { files:definition.files } : {}) }));
@@ -434,6 +450,45 @@
     }
     root.addEventListener('fm:agentic-flow:query', announce);
 
+    // ---- Chaining: the next flow in this same workspace. Its conversation is asked for first, so a record it refuses (or
+    // a host that says stay) leaves the person where they are.
+    async function next(render){
+      const to = text(render?.flow);
+      if (state.closed || state.handing || !to || to === flowId) return false;
+      state.handing = true;
+      try {
+        let about = subject, widgets = baseWidgets;
+        if (typeof options.onNext === 'function') {
+          const given = await options.onNext({ flow:to, from:flowId, render });
+          if (state.closed || !given || typeof given !== 'object') return false;
+          about = subjectOf(given.subject && typeof given.subject === 'object' ? given.subject : given);
+          if (given.widgets && typeof given.widgets === 'object') widgets = { ...baseWidgets, ...given.widgets };
+        }
+        const answer = await conversationOf(to, about);
+        if (state.closed) return false;
+        switchTo(to, about, widgets, answer);
+        return true;
+      } catch (error) {
+        console.warn('[agentic-flow] could not go on to', to, error);
+        return false;
+      } finally { state.handing = false; }
+    }
+    function switchTo(to, about, widgets, answer){
+      root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
+      for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); }
+      try { state.assistant?.destroy?.(); } catch (_) {}
+      host.replaceChildren(); workspace?.compose?.replaceChildren();
+      Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), chained:state.chained + 1 });
+      flowId = to; subject = about; hostWidgets = widgets; key = keyOf(); loads = 0;
+      frame.dataset.flow = flowId;
+      placeholder(t('agentic_loading', 'Opening…')); drawChips();
+      // A phone shows the conversation: the next flow's opening leads.
+      workspace?.showChat(true);
+      first = Promise.resolve(answer);
+      load(first);
+      mountAgent();
+    }
+
     function close({ quiet = false } = {}){
       if (state.closed) return;
       state.closed = true;
@@ -450,6 +505,7 @@
       show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say,
       get assistant(){ return state.assistant; },
       get flow(){ return state.flow; },
+      get flowId(){ return flowId; },
       get opened(){ return [...state.opened]; },
       get current(){ return state.current; },
       element:frame

@@ -9,6 +9,9 @@
 // conversation's flow run (one per person and conversation, started here) and checked by runs.ts as in any flow, or a
 // setup step (`source: setup_step`), answered through its published action. `agent.ensure` names setup steps the flow
 // needs: while one is unanswered the prompt says so and the agent asks it as a widget, never by leaving the flow.
+//
+// Chaining (flows.md, "Chaining"): a flow names the agentic flow that follows it (`agent.next`); when its work is done the
+// agent calls `agentic_flow_next`, whose render the workspace hands to its host and then opens the next flow in place.
 
 import { createHash } from "node:crypto";
 import { appendAgentMessage, createAgentThread, getAgentsDatabase } from "../agents/storage.js";
@@ -45,6 +48,13 @@ async function agenticFlow(orgId: string, flowId: string) {
   return flow;
 }
 type AgenticFlow = Awaited<ReturnType<typeof agenticFlow>>;
+/** The flow this one chains into (`agent.next`) and its header title; null when it names none or that flow is not agentic here. */
+async function nextFlow(orgId: string, flow: AgenticFlow) {
+  const next = flow.definition.agent!.next;
+  if (!next || next.flow === flow.id) return null;
+  const found = await agenticFlow(orgId, next.flow).catch(() => null);
+  return found ? { id: found.id, title: next.label || found.definition.agent!.title || found.definition.name, label: next.label || "" } : null;
+}
 type WidgetRef = NonNullable<FlowDefinition["agent"]>["widgets"][number];
 /** What the workspace draws: the flow's agent (with a widget for each setup step it ensures) and its steps (titles, the agent's part). */
 export function agenticFlowView(flow: AgenticFlow, setupSteps: AgenticSetupStep[] = []) {
@@ -190,6 +200,7 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   const value = (answer: unknown) => { const json = JSON.stringify(answer); return json.length > 160 ? `${json.slice(0, 157)}...` : json; };
   const answeredSteps = run ? Object.entries(run.answered).map(([stepId, answers]) => `- ${flow.definition.steps.find((step) => step.id === stepId)?.title || stepId}: ${Object.entries(answers).map(([key, answer]) => `${key} = ${value(answer)}`).join("; ")}`) : [];
   const ensured = setupSteps.filter((step) => step.ensured);
+  const next = await nextFlow(ctx.orgId, flow);
   const questions = setupSteps.length || run ? `
 
 Questions as widgets: a step or setup step widget draws the question's own form on the right. Ask the question in your own words in your reply and show its widget with agentic_flow_show in the same reply; the person answers in the widget and their answer comes to you as their next message. Never ask them to type what a widget asks, and do not repeat a question that is answered unless they want to change it (show its widget again).${ensured.length ? `
@@ -206,7 +217,9 @@ ${steps}
 
 Widgets (show one on the right with agentic_flow_show; it can also be a small card in your reply):
 ${widgets || "- none"}
-Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.${questions}`;
+Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.${questions}${next ? `
+
+When this flow's work is done, call agentic_flow_next to go on to ${next.title}: the same workspace opens it and its own opening takes over, so say in one line what you did and that you are going on to it. Do not call it before the work is done or when the person wants to stay.` : ""}`;
 }
 
 const isAgentic = (run: AgentRun) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
@@ -250,6 +263,18 @@ export const agenticFlowTools: AgentTool[] = [
     }
   },
   {
+    name: "agentic_flow_next",
+    description: "In an agentic flow's workspace whose flow names a next flow: when this flow's work is done, go on to the next flow. The same workspace opens it in place and its opening plays; say in your reply what you did and that you are going on.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+    publication: { effect: "read" },
+    gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
+    async execute(run) {
+      const next = await pushNextRender(run);
+      if (!next) return toolError("This flow does not go on to another flow: finish here.");
+      return { ok: true, next_flow: next.id, title: next.title };
+    }
+  },
+  {
     name: "agentic_flow_reply_options",
     description: "In an agentic flow's workspace: with a question, offer short answers to tap (just above the message box) and set the message box's placeholder to say they can type their own.",
     parameters: { type: "object", properties: {
@@ -271,6 +296,21 @@ export function pushWidgetRender(run: AgentRun, render: { widget: string; open?:
   if (earlier >= 0) run.renders.splice(earlier, 1);
   const rows = (render.rows || []).map((row) => ({ label: cleanText(row.label).slice(0, 60), value: cleanText(row.value).slice(0, 80) })).filter((row) => row.label).slice(0, 6);
   run.renders.push({ type: "agentic_widget", widget: render.widget, ...(render.open ? { open: true } : {}), ...(render.inline ? { inline: true } : {}), ...(render.title ? { title: render.title.slice(0, 80) } : {}), ...(rows.length ? { rows } : {}), ...(render.note ? { note: render.note.slice(0, 200) } : {}) });
+}
+/**
+ * The handoff to the flow this conversation's flow chains into (`agent.next`): the render `{ type: "agentic_flow_next",
+ * flow, label? }`, once per reply. A domain's canned answer may push it too. Returns the next flow, or null when there is none.
+ */
+export async function pushNextRender(run: AgentRun) {
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  if (!parsed || !run.ctx) return null;
+  const flow = await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null);
+  const next = flow ? await nextFlow(run.ctx.orgId, flow) : null;
+  if (!next) return null;
+  const earlier = run.renders.findIndex((entry) => entry.type === "agentic_flow_next");
+  if (earlier >= 0) run.renders.splice(earlier, 1);
+  run.renders.push({ type: "agentic_flow_next", flow: next.id, ...(next.label ? { label: next.label.slice(0, 120) } : {}) });
+  return next;
 }
 /** The reply's suggested replies and the composer's placeholder (the `reply_options` render, GP-310). */
 export function replyOptions(run: AgentRun, replies: string[], placeholder: string) {

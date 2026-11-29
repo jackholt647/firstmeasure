@@ -8,6 +8,7 @@
   // Loaded again (a page that replaced its document): put the library's stylesheets back, keep everything else.
   if (root.AppSlots) { root.AppSlots.restyle?.(); return; }
   const doc = root.document;
+  const SCRIPT_SRC = String(doc?.currentScript?.src || '');
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
   const devWarn = (...args) => { if (/(^|\.)dev\.|localhost|127\.0\.0\.1|\.test$/.test(root.location?.hostname || '')) root.console?.warn?.('[AppSlots]', ...args); };
@@ -597,6 +598,20 @@
     if (root.PlatformUI?.confirm) return !!(await root.PlatformUI.confirm(message));
     return !!root.confirm?.(message);
   }
+  let launchLoading = null;
+  /** The flow launch library (libraries/flows/launch.js) beside this one, once; null when it cannot load. */
+  function flowLaunch(){
+    if (root.FirstMateFlowLaunch?.chooseFlow) return Promise.resolve(root.FirstMateFlowLaunch);
+    if (!launchLoading) launchLoading = new Promise((resolve) => {
+      const tag = doc.createElement('script');
+      try { tag.src = new URL('../flows/launch.js?v=20261129-gp324', SCRIPT_SRC || `${root.location.origin}/libraries/app-runtime/app-slots.js`).href; } catch (_) { tag.src = '/libraries/flows/launch.js?v=20261129-gp324'; }
+      tag.async = true;
+      tag.onload = () => resolve(root.FirstMateFlowLaunch?.chooseFlow ? root.FirstMateFlowLaunch : null);
+      tag.onerror = () => { launchLoading = null; resolve(null); };
+      doc.head.appendChild(tag);
+    });
+    return launchLoading;
+  }
   async function run(instance, item, event, option){
     const action = item.action || {};
     const context = instance.fullContext();
@@ -613,6 +628,17 @@
       if (isTest(instance.declaration.id, item.id)) source.test = true;
       if (context.project?.id) source.project_id = String(context.project.id);
       if (context.contact?.id) source.contact_id = String(context.contact.id);
+      // The flow's own launch point (`flow:<flow id>`, GP-324): with a flow tagged for it, another may be picked (the
+      // selector on development); alone, it opens as it always did, with no UI and no read of the point. A Test button
+      // tests its own flow.
+      if (!source.test) {
+        const launch = await flowLaunch();
+        const pick = launch ? await launch.chooseFlow(action.flow_id, { label: text(item.label) }).catch(() => undefined) : undefined;
+        if (pick === null) return;
+        if (pick && pick.flow_id && pick.flow_id !== action.flow_id) {
+          return launch.open(`flow:${action.flow_id}`, pick, { ...(source.project_id ? { projectId: source.project_id } : {}), source });
+        }
+      }
       // The page may dress a flow it knows (its project, style and refresh): the item's handler state offers `openFlow`, which
       // returns null to leave the flow to the generic open below.
       const dresser = item.handler_state ? handlers.get(item.handler_state) : null;
