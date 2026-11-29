@@ -15,7 +15,8 @@
  *
  * Each part can differ from its preset: markers (letters, numbers, none), where the steps sit (left, top, bottom, hidden), the step status
  * (icon, a line under the name, none), the frame (window, sheet), the header (title, badge), "Step x of y", the footer
- * (tint, sheet), its note, the size and how to move between steps. They are data attributes on the shell, so a change
+ * (tint, sheet), its note, the size (1080 or 1180 wide, or a custom width and height in px or % of the window with
+ * a minimum and maximum, GP-332) and how to move between steps. They are data attributes on the shell, so a change
  * in edit mode redraws in place.
  *
  * Breakpoints follow the window's own width (container queries on the sheet), never the screen. The sheet is
@@ -40,8 +41,19 @@
   const marker = (settings, index) => settings.markers === 'none' ? '' : settings.markers === 'numbers' ? String(index + 1) : (LETTERS[index] || String(index + 1));
   const counted = (settings, index) => marker(settings, index) || String(index + 1);
   /** The settings as attributes on the shell: everything a parameter changes is drawn from them. */
+  const SIZE_VARS = { width: '--fmfr-w', height: '--fmfr-h', min_width: '--fmfr-min-w', max_width: '--fmfr-max-w', min_height: '--fmfr-min-h', max_height: '--fmfr-max-h' };
+  /** A custom size (GP-332: `{ width: '960px', max_height: '80%', ... }`) as CSS variables; a percentage is of the window. */
+  const applySize = (shell, size) => {
+    const custom = !!size && typeof size === 'object';
+    for (const [part, name] of Object.entries(SIZE_VARS)) {
+      const value = custom ? String(size[part] || '') : '';
+      if (value) shell.style.setProperty(name, value.endsWith('%') ? `${parseFloat(value)}${part.includes('width') ? 'vw' : 'vh'}` : value);
+      else shell.style.removeProperty(name);
+    }
+    return custom ? 'custom' : size;
+  };
   const apply = (shell, settings) => {
-    Object.assign(shell.dataset, { size: settings.size, markers: settings.markers, steps: settings.step_list, status: settings.status, frame: settings.frame, head: settings.head, eyebrow: settings.eyebrow, footer: settings.footer, note: settings.foot_note });
+    Object.assign(shell.dataset, { size: applySize(shell, settings.size), markers: settings.markers, steps: settings.step_list, status: settings.status, frame: settings.frame, head: settings.head, eyebrow: settings.eyebrow, footer: settings.footer, note: settings.foot_note });
     shell.closest('dialog')?.setAttribute('data-frame', settings.frame);
   };
 
@@ -53,6 +65,7 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
 .fmfr-shell{position:relative;z-index:1;background:#fff;border:1px solid rgba(15,23,42,.1);border-radius:16px;box-shadow:0 30px 90px rgba(15,23,42,.3);overflow:hidden;container-type:inline-size;container-name:fmfr;
   width:min(1080px,calc(100vw - 28px));height:min(760px,calc(100vh - 28px));display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#101828}
 .fmfr-shell[data-size="wide_1180"]{width:min(1180px,calc(100vw - 28px))}
+.fmfr-shell[data-size="custom"]:not(.is-small){width:min(var(--fmfr-w,1080px),calc(100vw - 28px));height:min(var(--fmfr-h,760px),calc(100vh - 28px));min-width:min(var(--fmfr-min-w,0px),calc(100vw - 28px));max-width:min(var(--fmfr-max-w,100vw),calc(100vw - 28px));min-height:min(var(--fmfr-min-h,0px),calc(100vh - 28px));max-height:min(var(--fmfr-max-h,100vh),calc(100vh - 28px))}
 .fmfr-shell.is-small{width:min(460px,calc(100vw - 28px));height:auto;container-type:normal;container-name:none}
 .fmfr-head{min-height:62px;padding:13px 16px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;gap:14px}
 .fmfr-title{display:flex;align-items:center;gap:10px;min-width:0}
@@ -162,7 +175,7 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
 @container fmfrwin (max-width:620px){.fmfr-shell.is-small .fmfr-foot{align-items:stretch;flex-direction:column-reverse}}
 @container fmfr (max-width:732px){.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-rail button{grid-template-columns:22px}.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-rail span.fmfr-name{display:none}.fmfr-shell:is([data-status="line"],[data-status="none"])[data-markers="none"] .fmfr-rail span.fmfr-name{display:block}.fmfr-shell[data-markers="none"] .fmfr-rail button,.fmfr-shell:is([data-status="line"],[data-status="none"])[data-markers="none"] .fmfr-rail button{grid-template-columns:auto;flex:none}.fmfr-shell[data-markers="none"] .fmfr-rail span.fmfr-name{overflow:visible}.fmfr-shell[data-frame="sheet"] .fmfr-rail{padding:8px 12px;border-bottom-color:#f2f4f7}.fmfr-shell[data-frame="sheet"] .fmfr-main{padding:8px 16px 20px}.fmfr-shell[data-footer="sheet"] .fmfr-foot{padding:10px 12px}}
 @container fmfr (max-width:732px){.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail{padding:10px}.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]):not([data-markers="none"]) .fmfr-rail span.fmfr-name{display:none}.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]):not([data-markers="none"]) .fmfr-rail button{padding:8px}.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail .fmfr-state{display:none}}
-@container fmfrwin (max-width:560px){dialog.fmfr-dialog[open][data-frame="sheet"]{place-items:end center}.fmfr-shell[data-frame="sheet"]:not(.is-small){width:100vw;height:calc(100vh - 40px);border-radius:20px 20px 0 0}}
+@container fmfrwin (max-width:560px){dialog.fmfr-dialog[open][data-frame="sheet"]{place-items:end center}.fmfr-shell[data-frame="sheet"]:not(.is-small){width:100vw;height:calc(100vh - 40px);min-width:0;max-width:none;min-height:0;max-height:none;border-radius:20px 20px 0 0}}
 `;
 
   /** A dialog of the rail's look: `{ node, shell, body, foot, title(text, subtitle), close }`. Escape and the X close it. */

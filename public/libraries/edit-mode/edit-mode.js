@@ -727,8 +727,13 @@ function layoutBars(list) {
     if (bar.dataset.sig !== signature) {
       // A redraw keeps the focused control focused, so arrow keys keep stepping through the styles.
       const focused = bar.contains(document.activeElement) ? [...document.activeElement.attributes].filter((a) => a.name.startsWith('data-em-')).map((a) => a.value ? `[${a.name}="${CSS.escape(a.value)}"]` : `[${a.name}]`).join('') : '';
+      // A size box being typed in keeps its text: a save of the box beside it redraws the bar meanwhile.
+      const typing = document.activeElement?.matches?.('[data-em-size-part]') && bar.contains(document.activeElement) ? document.activeElement : null;
+      const typed = typing && { value: typing.value, start: typing.selectionStart, end: typing.selectionEnd };
       bar.dataset.sig = signature; bar.innerHTML = flowBarHtml(entry, d, narrow);
-      if (focused) bar.querySelector(focused)?.focus();
+      const again = focused ? bar.querySelector(focused) : null;
+      again?.focus();
+      if (typed && again?.matches('[data-em-size-part]') && again.value !== typed.value) { again.value = typed.value; again.setAttribute('data-em-dirty', ''); try { again.setSelectionRange(typed.start, typed.end); } catch (_) {} }
     }
     bar._entry = entry;
     // A floating pill centred on the surface: 8 px above its top edge when there is room, else 8 px inside it, over the
@@ -825,6 +830,7 @@ function paramControl(param, value, disabled) {
     const options = (param.options || []).map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(value) ? ' selected' : ''}>${esc(labelOf(o.label, o.value))}</option>`).join('');
     return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><select data-em-param="${key}" data-em-type="choice"${dis}>${options}</select></label>`;
   }
+  if (param.type === 'size') return sizeControl(param, value, dis, key, label);
   if (param.type === 'boolean') return `<label class="fm-em-field"><input type="checkbox" data-em-param="${key}" data-em-type="boolean"${value ? ' checked' : ''}${dis}><span>${label}</span></label>`;
   if (param.type === 'number') return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><input type="number" data-em-param="${key}" data-em-type="number" value="${esc(value ?? '')}"${Number.isFinite(param.min) ? ` min="${param.min}"` : ''}${Number.isFinite(param.max) ? ` max="${param.max}"` : ''}${dis}></label>`;
   if (param.type === 'color') return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><input type="color" data-em-param="${key}" data-em-type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(String(value)) ? value : '#2563eb')}"${dis}></label>`;
@@ -854,6 +860,49 @@ function paramGroups(params) {
  * Every control shows a concrete value: the flow's own, or the one its preset gives. The preset is not one more value
  * of each control: picking one (again, to go back to it) sets them all (applyPreset).
  */
+/**
+ * A `size` parameter (GP-332): its options, or Custom: a width and height in px or % of the window, and under Min and
+ * max the limits it keeps to. Each box saves on change; a bare number is pixels.
+ */
+const SIZE_FIELDS = [['width', 'em_size_width', 'Width'], ['height', 'em_size_height', 'Height']];
+const SIZE_LIMITS = [['min_width', 'em_size_min_width', 'Min width'], ['max_width', 'em_size_max_width', 'Max width'], ['min_height', 'em_size_min_height', 'Min height'], ['max_height', 'em_size_max_height', 'Max height']];
+const SIZE_LENGTH = /^(\d{1,4}(?:\.\d{1,2})?)(px|%)$/;
+function sizeLength(raw) {
+  const text = String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!text) return '';
+  const value = /^\d+(\.\d+)?$/.test(text) ? `${text}px` : text;
+  const m = SIZE_LENGTH.exec(value);
+  return m && (m[2] === '%' ? m[1] >= 5 && m[1] <= 100 : m[1] >= 120 && m[1] <= 4000) ? value : null;
+}
+function sizeControl(param, value, dis, key, label) {
+  const custom = value && typeof value === 'object' ? value : null;
+  const segs = (param.options || []).filter((o) => o.value !== 'preset').map((o) => {
+    const on = !custom && String(o.value) === String(value);
+    return `<button type="button" class="fm-em-seg${on ? ' fm-em-on' : ''}" role="radio" aria-checked="${on}" data-em-param="${key}" data-em-value="${esc(JSON.stringify(o.value))}"${dis}>${esc(labelOf(o.label, o.value))}</button>`;
+  }).join('') + `<button type="button" class="fm-em-seg${custom ? ' fm-em-on' : ''}" role="radio" aria-checked="${!!custom}" data-em-size-custom="${key}"${dis}>${esc(T('em_size_custom', 'Custom'))}</button>`;
+  const tip = esc(T('em_size_tip', 'Pixels (960px) or a percentage of the window (80%)'));
+  const box = ([part, k, english]) => `<label class="fm-em-size-box"><span>${esc(T(k, english))}</span><input type="text" inputmode="decimal" spellcheck="false" data-em-param="${key}" data-em-type="size" data-em-size-part="${part}" value="${esc(custom?.[part] || '')}" placeholder="${esc(T('em_size_auto', 'auto'))}" title="${tip}"${dis}></label>`;
+  const limited = SIZE_LIMITS.some(([part]) => custom?.[part]);
+  const more = custom ? `<span class="fm-em-size-custom">${SIZE_FIELDS.map(box).join('')}<details class="fm-em-size-adv"${S.sizeAdvanced || limited ? ' open' : ''}><summary data-em-size-adv>${esc(T('em_size_limits', 'Min and max'))}</summary><span class="fm-em-size-grid">${SIZE_LIMITS.map(box).join('')}</span></details></span>` : '';
+  return `<span class="fm-em-field" role="radiogroup" aria-label="${label}"><span class="fm-em-flabel">${label}</span><span class="fm-em-size" data-em-size="${key}"><span class="fm-em-segs">${segs}</span>${more}</span></span>`;
+}
+/** Custom from a chosen size: its width ("wide_1180" is 1180px), so the window does not jump. */
+function startCustomSize(entry, key) {
+  const current = presetView(flowInfo(entry)).resolved(key);
+  const width = /(\d{3,4})/.exec(String(current || ''))?.[1] || '1080';
+  setPresentation(entry, key, { width: `${width}px` });
+}
+function saveCustomSize(entry, control) {
+  const field = control.closest('[data-em-size]');
+  const next = {};
+  for (const input of field.querySelectorAll('[data-em-size-part]')) {
+    const length = sizeLength(input.value);
+    if (length === null) { input.setAttribute('aria-invalid', 'true'); notice(T('em_size_invalid', 'Type pixels from 120 to 4000 (960px) or a percentage from 5 to 100 (80%).'), 'error'); return; }
+    input.removeAttribute('aria-invalid');
+    if (length) next[input.getAttribute('data-em-size-part')] = length;
+  }
+  setPresentation(entry, field.getAttribute('data-em-size'), Object.keys(next).length ? next : 'preset');
+}
 function presetView(d) {
   const presets = d.presets && typeof d.presets === 'object' ? d.presets : null;
   const raw = flowPresentation(d);
@@ -866,7 +915,7 @@ function presetView(d) {
   const shape = (p) => {
     if (!presets) return p;
     if (p.key === 'preset') return { ...p, sets: true, edited };
-    return p.type === 'choice' ? { ...p, options: (p.options || []).filter((o) => o.value !== 'preset') } : p;
+    return p.type === 'choice' || p.type === 'size' ? { ...p, options: (p.options || []).filter((o) => o.value !== 'preset') } : p;
   };
   return { presets, presetId, resolved, shape };
 }
@@ -936,13 +985,13 @@ function onBarEvent(event) {
   if (!bar || !S) return;
   const entry = bar._entry;
   const d = flowInfo(entry);
-  const control = event.target.closest('[data-em-group-reset],[data-em-preset],[data-em-param],[data-em-for],[data-em-reset],[data-em-edit-flow],[data-em-more],[data-em-sheet]');
+  if (event.type === 'click' && event.target.closest('[data-em-size-adv]')) { S.sizeAdvanced = !event.target.closest('details')?.open; return; }
+  const control = event.target.closest('[data-em-group-reset],[data-em-preset],[data-em-param],[data-em-for],[data-em-reset],[data-em-edit-flow],[data-em-more],[data-em-sheet],[data-em-size-custom]');
   if (!control) return;
   if (event.type === 'click') {
     if (control.hasAttribute('data-em-sheet')) { S.openSheet = S.openSheet === entry.target ? '' : entry.target; scheduleLayout(); return; }
-    // Any other button in the bar outside the open menu closes it, as a press elsewhere on the page does.
-    if (S.moreOpen && control.tagName === 'BUTTON' && !control.hasAttribute('data-em-more') && !control.closest('.fm-em-more')) { S.moreOpen = ''; scheduleLayout(); }
     if (control.hasAttribute('data-em-more')) { const key = `${entry.target}|${control.getAttribute('data-em-more')}`; S.moreOpen = S.moreOpen === key ? '' : key; scheduleLayout(); return; }
+    if (control.hasAttribute('data-em-size-custom')) { startCustomSize(entry, control.getAttribute('data-em-size-custom')); return; }
     if (control.hasAttribute('data-em-reset')) { resetPresentation(entry); return; }
     if (control.hasAttribute('data-em-edit-flow')) { openFlowEditor(d); return; }
     if (control.hasAttribute('data-em-group-reset')) { resetGroup(entry, control.getAttribute('data-em-group-reset')); return; }
@@ -953,6 +1002,7 @@ function onBarEvent(event) {
     if (control.hasAttribute('data-em-for')) { S.flowFor.set(d.flow_id, control.value); scheduleLayout(); return; }
     const key = control.getAttribute('data-em-param'), type = control.getAttribute('data-em-type');
     if (!key || !type) return;
+    if (type === 'size') { if (event.type === 'change') saveCustomSize(entry, control); return; }
     if (type === 'boolean') setPresentation(entry, key, !!control.checked);
     else if (type === 'number') { const n = Number(control.value); if (Number.isFinite(n)) setPresentation(entry, key, n); }
     else if (type === 'choice') { const p = (d.parameters || []).find((x) => x.key === key); const o = (p?.options || []).find((x) => String(x.value) === control.value); setPresentation(entry, key, o ? o.value : control.value); }
@@ -960,6 +1010,8 @@ function onBarEvent(event) {
   }
 }
 function onBarKey(event) {
+  // A size box saves on Enter (also after a redraw put its text back, when the browser would send no change).
+  if (event.key === 'Enter' && event.target.matches?.('.fm-em-flowbar [data-em-size-part]')) { event.preventDefault(); const bar = event.target.closest('.fm-em-flowbar'); if (bar?._entry) saveCustomSize(bar._entry, event.target); return; }
   // Arrow keys on a focused choice step through it (styles: a second per style), segmented or a dropdown.
   const seg = event.target.closest?.('.fm-em-flowbar .fm-em-seg');
   if (seg && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
@@ -1251,7 +1303,8 @@ function makeHover(win) {
 }
 /** A press outside an open menu closes it: a flow bar's group menu (Steps, Window), and the edit bar's ⋯ menu,
  * History and Publish. A press on the menu's own trigger is left to the trigger's click, which toggles it. Presses
- * inside the bar that owns the menu wait for their click: redrawing on pointerdown would replace the control pressed. */
+ * inside the bar that owns the menu keep it open (a preset shows its values in the open menu), and redrawing on
+ * pointerdown would replace the control pressed. */
 function closeMenusOutside(event) {
   if (!S || !isEl(event.target)) return;
   const t = event.target;
@@ -1626,6 +1679,7 @@ export async function start({ registry, access, orgId }) {
   S.bars.addEventListener('change', onBarEvent);
   S.bars.addEventListener('input', (event) => { if (event.target.matches?.('input[type="color"],input[type="number"]')) onBarEvent(event); });
   S.bars.addEventListener('keydown', onBarKey);
+  S.bars.addEventListener('focusout', (event) => { const t = event.target; if (t.matches?.('[data-em-size-part][data-em-dirty]') && t.isConnected) { const bar = t.closest('.fm-em-flowbar'); if (bar?._entry) saveCustomSize(bar._entry, t); } });
   for (const type of ['click', 'input', 'change', 'pointerdown', 'keydown']) S.popup.addEventListener(type, onPopupEvent);
   S.layer.addEventListener('click', (event) => {
     const add = event.target.closest?.('[data-em-add]');

@@ -37,7 +37,7 @@
  *   { kind: 'flow', flow_id, flow_kind: 'call'|'workflow', surface: 'modal'|'panel'|'call'|'page',
  *     presentation: {...},                                 // as resolved now, draft included
  *     inherited?: {...},                                   // what it would be without this flow's own override (for ↺)
- *     parameters: [{ key, label: [key, English], type: 'choice'|'boolean'|'number'|'color', options?: [{ value, label }], min?, max? }],
+ *     parameters: [{ key, label: [key, English], type: 'choice'|'boolean'|'number'|'color'|'size', options?: [{ value, label }], min?, max? }],
  *     editable: { flow: boolean }, hot_edit_id?: string }  // the hot-edit signal id when it is not the flow id
  *
  * The draft value a slot reads with draftFor is its overlay as slots.md stores it ({ added: SlotItem[], changes:

@@ -18,7 +18,19 @@ import type { Audience } from "./blocks/registry.js";
  * Organizations set parameters on our styles (decision 3); they do not make styles.
  */
 export const FLOW_STYLE_KIND = "flow_style";
-export type StyleParamType = "choice" | "boolean" | "number" | "color";
+/**
+ * `size` (GP-332): one of its `options`, or a custom size, an object of lengths (`SIZE_PARTS`): "960px" or "80%" (of the
+ * window it opens in), each part optional. The frame never grows past the window.
+ */
+export type StyleParamType = "choice" | "boolean" | "number" | "color" | "size";
+export const SIZE_PARTS = ["width", "height", "min_width", "max_width", "min_height", "max_height"] as const;
+/** A length a custom size accepts: whole or decimal pixels (120 to 4000) or a percentage of the window (5 to 100). */
+export function sizeLengthAccepts(value: unknown) {
+  const match = typeof value === "string" ? /^(\d{1,4}(?:\.\d{1,2})?)(px|%)$/.exec(value) : null;
+  if (!match) return false;
+  const n = Number(match[1]);
+  return match[2] === "%" ? n >= 5 && n <= 100 : n >= 120 && n <= 4000;
+}
 /** A parameter as edit mode draws it (docs/architecture/edit-mode.md, "What a flow describes"). `label` is [language key, English]. */
 /** `group`: where edit mode lists it ("steps": how the steps show and move; "window": the frame around them). */
 export type StyleParamGroup = "steps" | "window";
@@ -73,7 +85,7 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     railChoice("head", "Header", "window", [["title", "Icon, title and subtitle"], ["badge", "A badge"]]),
     railChoice("footer", "Footer", "window", [["tint", "Tinted, compact buttons"], ["sheet", "White, roomy buttons"]]),
     railChoice("foot_note", "Footer note", "window", [["shown", "Shown"], ["hidden", "Hidden"]]),
-    railChoice("size", "Size", "window", [["wide_1080", "1080 wide"], ["wide_1180", "1180 wide"]])],
+    { ...railChoice("size", "Size", "window", [["wide_1080", "1080 wide"], ["wide_1180", "1180 wide"]]), type: "size" }],
     offers: { width: [320, 830], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] },
     // The same values as PRESETS in libraries/flows/styles/rail.js (tests/flows.test.ts checks they match).
     presets: {
@@ -141,6 +153,12 @@ export function paramAccepts(param: StyleParam, value: unknown) {
     case "boolean": return typeof value === "boolean";
     case "number": return typeof value === "number" && Number.isFinite(value) && (param.min === undefined || value >= param.min) && (param.max === undefined || value <= param.max);
     case "color": return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+    case "size": {
+      if (typeof value === "string") return (param.options || []).some((option) => option.value === value);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+      const entries = Object.entries(value);
+      return entries.length > 0 && entries.every(([part, length]) => (SIZE_PARTS as readonly string[]).includes(part) && sizeLengthAccepts(length));
+    }
   }
 }
 
@@ -205,7 +223,11 @@ export function presentationIssues(value: unknown, styles = flowStyles()): Array
     if (part.id !== undefined && !styles.some((style) => style.id === part.id)) issues.push({ path: `${at}id`, message: `There is no style "${String(part.id)}".` });
     const style = styles.find((entry) => entry.id === (part.id || fallback));
     for (const [key, entry] of Object.entries(part.params || {})) {
-      const param = style ? style.params.find((candidate) => candidate.key === key) : styles.flatMap((candidate) => candidate.params).find((candidate) => candidate.key === key);
+      // With no style named (an override of only parameters, as edit mode writes for "This flow"), the value is for
+      // whichever style plays, so it passes when any style's parameter of that name accepts it (GP-332: the rail's
+      // size was checked against the Window style's S/M/L/Full).
+      const named = style ? style.params.filter((candidate) => candidate.key === key) : styles.flatMap((candidate) => candidate.params).filter((candidate) => candidate.key === key);
+      const param = named.find((candidate) => paramAccepts(candidate, entry)) || named[0];
       if (!param) issues.push({ path: `${at}params.${key}`, message: `"${key}" is not a setting of this style.` });
       else if (!paramAccepts(param, entry)) issues.push({ path: `${at}params.${key}`, message: `${param.label[1]} does not accept that value.` });
     }

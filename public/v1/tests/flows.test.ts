@@ -225,6 +225,15 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual(resolvePresentation("modal", [{ id: "modal", params: { size: "huge" } }]).params.size, "m", "a value the style does not accept falls back to its default");
   assert.equal(resolvePresentation("modal", [], { style: "panel" }).style, "panel", "an instance's style wins");
   assert.deepEqual(presentationIssues({ id: "modal", params: { size: "xl", colour: "red" }, surfaces: { nowhere: {} } }).map((issue) => issue.path), ["params.size", "params.colour", "surfaces.nowhere"]);
+  // GP-332: an override with no style id (edit mode's "This flow") is checked against any style with that parameter, so
+  // the rail's sizes pass though the Window style's size is S/M/L/Full; the rail takes a custom size of px and %.
+  assert.deepEqual(presentationIssues({ params: { size: "wide_1180" } }), [], "the rail's size passes with no style named");
+  assert.deepEqual(presentationIssues({ params: { size: { width: "80%", height: "720px", min_width: "640px", max_height: "90%" } } }), [], "a custom size of px and % passes");
+  assert.deepEqual(presentationIssues({ id: "rail", params: { size: { width: "80vw" } } }).map((issue) => issue.path), ["params.size"], "only px and % lengths");
+  assert.deepEqual(presentationIssues({ id: "rail", params: { size: { width: "960px", depth: "2px" } } }).map((issue) => issue.path), ["params.size"], "only known size parts");
+  assert.deepEqual(presentationIssues({ id: "rail", params: { size: { width: "150%" } } }).map((issue) => issue.path), ["params.size"], "a percentage is at most the window");
+  assert.deepEqual(presentationIssues({ id: "modal", params: { size: { width: "960px" } } }).map((issue) => issue.path), ["params.size"], "the Window style takes no custom size");
+  assert.deepEqual(resolvePresentation("modal", [{ id: "rail", params: { size: { width: "90%", max_width: "1400px" } } }]).params.size, { width: "90%", max_width: "1400px" }, "a custom size plays");
   assert.deepEqual(styleFitIssues(flows.parseFlow(flow2([{ id: "a", blocks: [{ id: "w", kind: "widget", widget: "work.completion" }] }])), { ...styles.find((style) => style.id === "call_script")!, offers: { ...styles.find((style) => style.id === "call_script")!.offers, width: [200, 300] } }).map((issue) => issue.path),
     ["steps.0.blocks.0.kind"], "a block that needs more width than a style offers is a warning beside it");
 
