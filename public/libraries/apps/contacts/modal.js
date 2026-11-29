@@ -574,6 +574,7 @@
       const on=!details&&state.paneIds.includes(tab);
       button.setAttribute('aria-selected',String(on));button.classList.toggle('primary',on);
     }
+    syncContactViews();
   }
   /** Phone only: show the contact's details, or the open view (Projects, Photos & Media, Docs). */
   function setPhoneView(view){
@@ -1166,9 +1167,52 @@
       if(shown&&!view.handle){view.mountedFor=key;try{view.handle=view.mount(view.element,{contact:state.contact,contactId:key,orgId:orgId()})||{};}catch(error){view.handle={};console.warn('Contact view '+view.id+' could not mount.',error);}}
     }
   }
+  // A view the person unpinned in the window view editor (GP-336) is not a tab, except while it is open.
+  const contactViewAppId=(tab)=>extraViews.has(tab)?cleanText(extraViews.get(tab).appId||tab):`contact.${tab}`;
+  const contactViewPinned=(tab)=>window.FirstMateWindowViewEditor?.pinned?.('contact',contactViewAppId(tab),true)??true;
   function syncContactViews(){
-    for(const [id,tab] of [['fmContactProjectsTab','projects'],['fmContactMediaTab','media'],['fmContactDocsTab','docs'],...[...extraViews.values()].map(view=>[view.buttonId,view.id])]){const button=$('#'+id);if(button)button.hidden=!contactViewAllowed(tab);}
+    for(const [id,tab] of [['fmContactProjectsTab','projects'],['fmContactMediaTab','media'],['fmContactDocsTab','docs'],...[...extraViews.values()].map(view=>[view.buttonId,view.id])]){const button=$('#'+id);if(button)button.hidden=!contactViewAllowed(tab)||(!contactViewPinned(tab)&&!state.paneIds.includes(tab));}
+    contactViewEditor?.sync();
   }
+  // The window view editor (GP-336, docs/architecture/window-view-editor.md): the same "+" and editor as the project
+  // window, over the contact's views. It closes the details column while it is open.
+  let contactViewEditor=null,contactViewEditorLoading=null,contactViewEditorColumnWasOpen=false;
+  function ensureContactViewEditor(){
+    if(contactViewEditor||!contactShell)return;
+    const create=(library)=>{
+      if(!library||contactViewEditor)return;
+      contactViewEditor=library.create({
+        kind:'contact',
+        title:'Edit contact view',
+        strip:()=>document.querySelector('#fmContactOverlay .fm-contact-tabs'),
+        cover:()=>document.querySelector('#fmContactOverlay .fm-contact-content'),
+        apps:()=>CONTACT_VIEWS.filter(contactViewAllowed).map((tab)=>{
+          const button=document.querySelector(`#fmContactOverlay .fm-contact-tabs [data-tab="${CSS.escape(tab)}"]`);
+          const icon=[...(button?.querySelector('i')?.classList||[])].find((name)=>name.startsWith('fa-')&&name!=='fa-solid')||'';
+          return {appId:contactViewAppId(tab),tabId:tab,label:cleanText(button?.querySelector('.pv-tab-label')?.textContent)||tab,icon,pinned:contactViewPinned(tab),defaultPinned:true,offered:false,active:state.paneIds.includes(tab)};
+        }),
+        header:()=>[],
+        onOpenApp:(app)=>showContactTab(app.tabId),
+        onChange:()=>syncContactViews(),
+        onToggle:(open)=>{
+          if(isPhone()||!contactShell.setSidebarOpen)return;
+          if(open){contactViewEditorColumnWasOpen=contactShell.sidebarOpen;if(contactViewEditorColumnWasOpen)contactShell.setSidebarOpen(false);}
+          else if(contactViewEditorColumnWasOpen){contactViewEditorColumnWasOpen=false;contactShell.setSidebarOpen(true);}
+        }
+      });
+      syncContactViews();
+    };
+    if(window.FirstMateWindowViewEditor){create(window.FirstMateWindowViewEditor);return;}
+    contactViewEditorLoading||=new Promise((resolve)=>{
+      const script=document.createElement('script');
+      script.src=new URL('../libraries/window-view-editor/window-view-editor.js?v=20261129-gp336',location.href).href;
+      script.onload=()=>resolve(window.FirstMateWindowViewEditor||null);
+      script.onerror=()=>{contactViewEditorLoading=null;resolve(null);};
+      document.head.append(script);
+    });
+    void contactViewEditorLoading.then(create);
+  }
+  window.addEventListener('fm:window-views:updated',()=>{if(state.open)syncContactViews();});
   function showContactTab(tab){
     syncContactViews();
     const allowed=CONTACT_VIEWS.filter(contactViewAllowed);
@@ -1394,7 +1438,9 @@
     if(state.open)await flushAutosave();
     const overlay = ensureUI();
     syncContactViews();
-    const firstView=CONTACT_VIEWS.find(contactViewAllowed)||'projects';
+    contactViewEditor?.close({restoreFocus:false});
+    ensureContactViewEditor();
+    const firstView=CONTACT_VIEWS.find((tab)=>contactViewAllowed(tab)&&contactViewPinned(tab))||CONTACT_VIEWS.find(contactViewAllowed)||'projects';
     const requested=options.tab&&contactViewAllowed(options.tab)?options.tab:firstView;
     const layout={panes:[{tab:requested}],...options.layout};
     const fallbackProject = contact?.project || (Array.isArray(options.projects) ? options.projects[0] : null);
@@ -1458,6 +1504,7 @@
     }, 40);
   }
   async function close(options = {}){
+    contactViewEditor?.close({restoreFocus:false});
     if(revision>savedRevision && cleanText(state.contact.name) && !await flushAutosave())return;
     clearTimeout(saveTimer);
     state.handle?.unregister?.();

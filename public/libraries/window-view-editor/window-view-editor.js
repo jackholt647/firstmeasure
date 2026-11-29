@@ -289,6 +289,8 @@
       overlay = host.ownerDocument.createElement('div');
       overlay.className = 'fm-wve-overlay';
       overlay.dataset.windowViewEditor = kind;
+      // The editor keeps its own scrim: the window manager's backdrop pass skips it.
+      overlay.dataset.fmWindowBackdrop = 'off';
       overlay.addEventListener('mousedown', (event) => { if (event.target === overlay) close(); });
       host.append(overlay);
       host.ownerDocument.defaultView.addEventListener('keydown', onKey, true);
