@@ -52,7 +52,8 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
   const steps = tour.steps as any[];
   assert.deepEqual(steps.map((step) => step.id), ["intro", "tray", "views", "period", "settings", "toggle", "try"]);
   assert.match(steps.find((step) => step.id === "settings").body.text, /gear/, "View settings is the gear, not a pen");
-  assert.deepEqual(steps[0].targets, []);
+  // GP-351: the first step rings the dashboard it introduces.
+  assert.deepEqual(steps[0].targets, ['[data-st="main"]']);
   for (const step of steps) {
     for (const field of ["title", "body"]) {
       assert.match(step[field].key, /^gx_st_[a-z0-9_]+$/, `${step.id} ${field} uses a gx_ key`);

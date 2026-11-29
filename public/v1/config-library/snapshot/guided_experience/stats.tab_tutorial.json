@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "stats.tab_tutorial",
-  "revision": 5,
-  "sha256": "769c9b1ac5f0477f10c57a21e41d8c787d88fbc97a90f8735a0a6d9f1f9d4ee9",
+  "revision": 6,
+  "sha256": "6202a9e822aae937a5fa068c74322354061d7ff17f10d3718ccca1609289484d",
   "title": "Stats tour",
-  "updated_at": "2026-11-29T22:30:58.149Z",
+  "updated_at": "2026-11-29T23:49:32.911Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "stats.tab_tutorial",
@@ -50,7 +50,9 @@
           "key": "gx_st_intro_body",
           "text": "See how sales, jobs and your team are doing. Each page of stats is a view you can change or make new."
         },
-        "targets": [],
+        "targets": [
+          "[data-st=\"main\"]"
+        ],
         "placement": "center",
         "advance": "next",
         "wait_ms": 1500

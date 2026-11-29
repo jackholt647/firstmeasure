@@ -105,7 +105,11 @@
       .st-select{padding:7px 10px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease;}
       .st-select:hover{border-color:#98a2b3;}
       .st-controls .st-select,.st-controls .st-btn{height:40px;box-sizing:border-box;}
-      .st-controls .st-select{padding:0 8px;}
+      /* The period looks like the view picker beside it (GP-351): its font, padding and caret, over the native select. */
+      .st-range{position:relative;flex:none;display:flex;}
+      .st-controls .st-select{-webkit-appearance:none;appearance:none;padding:0 31px 0 12px;border-radius:10px;color:#101828;font:inherit;font-weight:700;font-size:14.5px;-webkit-tap-highlight-color:transparent;}
+      .st-controls .st-select:hover{background:#f9fafb;}
+      .st-range .st-pick-caret{position:absolute;right:11px;top:50%;margin-top:-.5em;line-height:1;pointer-events:none;}
       .st-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,transform .12s ease;}
       .st-btn:hover{background:#f9fafb;border-color:#98a2b3;}
       .st-btn:active{transform:scale(.96);}
@@ -224,7 +228,8 @@
         .st-controls{gap:6px;}
         .st-controls .st-select,.st-controls .st-btn{height:44px;border-radius:12px;}
         .st-controls .st-btn.icon{width:44px;font-size:15px;}
-        .st-controls .st-select{field-sizing:content;max-width:124px;padding:0 2px 0 8px;font-size:13.5px;}
+        .st-controls .st-select{field-sizing:content;max-width:150px;padding:0 28px 0 11px;font-size:15px;}
+        .st-range .st-pick-caret{right:10px;}
         .st-menu-pop.st-views-pop{left:12px;right:12px;width:auto;max-width:none;}
         .st-menu-pop.st-views-pop .st-menu-item{min-height:44px;font-size:15px;}
       }
@@ -614,7 +619,7 @@
             <div class="st-tools">
               <div class="st-views" data-st="views"></div>
               <div class="st-controls">
-                <select class="st-select" data-st="range" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"></select>
+                <span class="st-range"><select class="st-select" data-st="range" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"></select><i class="fas fa-chevron-down st-pick-caret" aria-hidden="true"></i></span>
                 <button class="st-btn icon st-gear" data-st="edit-view" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}"><i class="fas fa-gear"></i></button>
               </div>
             </div>

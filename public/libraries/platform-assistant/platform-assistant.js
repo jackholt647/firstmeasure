@@ -3401,10 +3401,13 @@
     void (async () => {
       await wait(500);
       while (going() && run.lines.length) {
+        // A tour told here holds the opening lines until it ends (holdIntro, GP-351).
+        if (introHolds.size) { await new Promise((resolve) => { introResume = resolve; }); continue; }
         state.scriptTyping = true; renderMessages();
         await wait(Math.min(1500, 600 + run.lines[0].content.length * 8));
         if (!going()) return;
         state.scriptTyping = false;
+        if (introHolds.size) { renderMessages(); continue; }
         state.messages.push(run.lines.shift());
         renderMessages();
         if (run.lines.length) await wait(650);
@@ -3412,12 +3415,24 @@
       if (introPlaying === run) introPlaying = null;
     })();
   }
+  /** Holds the opening lines while something else speaks first (an agentic tutorial, GP-351); returns the release. */
+  const introHolds = new Set();
+  let introResume = null;
+  function holdIntro(){
+    const hold = {};
+    introHolds.add(hold);
+    return () => {
+      if (!introHolds.delete(hold) || introHolds.size) return;
+      const resume = introResume; introResume = null; resume?.();
+    };
+  }
   /** The person writes before the intro is done: the rest of it is shown at once. */
   function flushIntro(){
     const run = introPlaying;
     if (!run) return;
     introPlaying = null; state.scriptTyping = false;
     if (state.threadId === run.threadId) state.messages.push(...run.lines.splice(0));
+    const resume = introResume; introResume = null; resume?.();
     renderMessages();
   }
 
@@ -3520,6 +3535,7 @@
     injectStyles: injectCss,
     say: workflowSay,
     post: workflowPost,
+    holdIntro,
     dropChoices,
     offerChoices,
     provideContext,

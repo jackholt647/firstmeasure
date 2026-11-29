@@ -10,9 +10,10 @@ import {chromium} from 'playwright-core';
 const read = (file) => readFile(new URL('../../' + file, import.meta.url), 'utf8');
 const launch = () => chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
 
-async function tutorialPage(browser, { chat = true } = {}){
+async function tutorialPage(browser, { chat = true, greeting = '' } = {}){
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The conversation's own opening (surface.intro) is typed in over time: its test keeps the motion.
+  if (!greeting) await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = []; page.on('pageerror', (error) => errors.push(error.message));
   await page.route('https://at.test/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -23,7 +24,7 @@ async function tutorialPage(browser, { chat = true } = {}){
       <div id="cards" style="height:300px">Cards</div></main></div></body></html>` });
   });
   await page.goto('https://at.test/');
-  await page.evaluate(() => {
+  await page.evaluate((greeting) => {
     window.__APP = { userOrgId: 'o', userId: 'u' }; window.events = []; window.sent = []; window.progress = {};
     window.Portal = { navigation: { read: () => ({ tab: 'portal.stats' }) } };
     const text = (key, value) => ({ key, text: value });
@@ -41,23 +42,23 @@ async function tutorialPage(browser, { chat = true } = {}){
     const thread = { id: 'thread_stats', subject_id: 'stats' };
     window.AssistantAPI = {
       context: async () => ({ main_thread: thread, threads: [thread], agents: [], dashboard: [] }),
-      thread: async () => ({ thread, messages: [] }),
+      thread: async () => ({ thread, messages: greeting ? [{ id: 'greeting', role: 'assistant', content: greeting }] : [] }),
       agents: { list: async () => ({ agents: [] }) },
       // As the assistant: "go back" moves the tour (tutorial_go); anything else is answered, pointing at the views.
       send: async (org, threadId, body) => { sent.push(body); const back = /back/i.test(body.message);
         return { thread, assistant_message: { id: 'r' + sent.length, role: 'assistant', content: back ? 'Sure.' : 'The views list holds every page of stats.',
           data: { renders: back ? [{ type: 'tutorial_go', step_id: 'intro' }] : [] } } }; }
     };
-  });
+  }, greeting);
   for (const file of ['libraries/window-manager/window-manager.js', 'libraries/doc-markdown/firstmate-markdown.js', 'libraries/platform-assistant/platform-assistant.js']) await page.addScriptTag({ content: await read(file) });
   await page.addScriptTag({ url: 'https://at.test/libraries/guided-experiences/guided-experiences.js' });
-  await page.evaluate((chat) => {
+  await page.evaluate(({ chat, greeting }) => {
     // As the Stats tab: the conversation beside the dashboard; the tour adds itself to what each turn carries.
-    window.surface = PlatformAssistant.mountSurface(document.getElementById('chat'), { orgId: 'o', conversations: false,
+    window.surface = PlatformAssistant.mountSurface(document.getElementById('chat'), { orgId: 'o', conversations: false, intro: !!greeting,
       getContext: () => ({ surface: 'stats' }),
       loadContext: async () => ({ main_thread: { id: 'thread_stats' }, threads: [{ id: 'thread_stats' }], agents: [], dashboard: [] }) });
     if (chat) FirstMateGuides.registerChat('portal.stats', async () => { await surface.ready; return surface; });
-  }, chat);
+  }, { chat, greeting });
   return { page, errors };
 }
 const lastLine = (page) => page.evaluate(() => [...document.querySelectorAll('#chat .fma-msg.assistant')].at(-1)?.textContent?.trim() || '');
@@ -149,6 +150,28 @@ test('End tour dismisses it, and a message on the last step is the person trying
     await page.fill('#chat textarea', 'Revenue by salesperson this quarter');
     await page.click('#chat [data-fma=send]');
     assert.equal((await played).status, 'completed');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('the conversation\'s own opening question waits until the tour ends (GP-351)', async () => {
+  const browser = await launch();
+  try {
+    const greeting = 'Which stat would you like to see?';
+    const { page, errors } = await tutorialPage(browser, { greeting });
+    const played = page.evaluate(() => FirstMateGuides.play('stats.tab_tutorial'));
+    const lines = () => page.evaluate(() => [...document.querySelectorAll('#chat .fma-msg.assistant')].map((el) => el.textContent.trim()));
+    await onLine(page, 'About intro.');
+    await page.click('#chat [data-fma-choice=next]');
+    await onLine(page, 'About views.');
+    // Long past when the opening would have been typed in (half a second, then about a second of typing).
+    await page.waitForTimeout(2200);
+    assert.equal((await lines()).some((line) => line.includes(greeting)), false, 'the question is held while the tour plays');
+    await page.click('#chat [data-fma-choice=end]');
+    assert.equal((await played).status, 'dismissed');
+    await onLine(page, greeting);
+    const shown = await lines();
+    assert.ok(shown.findIndex((line) => line.includes(greeting)) > shown.findIndex((line) => line.includes('About views.')), 'and asked after it');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
