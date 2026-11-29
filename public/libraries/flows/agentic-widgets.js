@@ -27,7 +27,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticWidgets) return;
-  const VERSION = '20261129-gp327';
+  const VERSION = '20261129-gp334';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -179,7 +179,7 @@
       if (!step) { ui.unavailable(t('agentic_setup_step_unavailable', 'You don’t answer this for your company.')); return { destroy(){} }; }
       if (text(step.ui?.widget) !== 'module' || !text(step.ui?.module) || !F?.prepareStep) { ui.unavailable(); return { destroy(){} }; }
       let alive = true, handle = null, busy = false, summary = '';
-      const answer = {};
+      const answer = {}, ended = new AbortController();
       const update = () => { const ok = !!handle && handle.valid?.() !== false; ui.done.disabled = busy || !ok; if (!busy) ui.note(ok ? '' : text(handle?.hint?.())); };
       async function submit(){
         if (busy || !handle || handle.valid?.() === false) return;
@@ -210,12 +210,15 @@
           read: (provider, exportName, extra) => readData(orgId, provider, exportName, extra),
           actions: null, place: null,
           change(patch, words){ Object.assign(answer, object(patch)); if (words !== undefined) summary = text(words); update(); },
-          advance: () => submit()
+          advance: () => submit(),
+          // A setup the step plays from inside it (the leads phone step's Communications setup, GP-334) is drawn in this
+          // widget: the workspace covers the page, so a sheet over the page would be behind it.
+          runGuide: (id, options = {}) => guides()?.play ? guides().play(id, { replay: true, ...object(options), container: el, signal: ended.signal }) : Promise.resolve({ status: 'unavailable' })
         }) || null;
         ui.done.hidden = false;
         update();
       }).catch((error) => { if (alive) ui.unavailable(text(error?.message)); });
-      return { refresh(){}, destroy(){ alive = false; try { handle?.destroy?.(); } catch (_) {} } };
+      return { refresh(){}, destroy(){ alive = false; ended.abort(); try { handle?.destroy?.(); } catch (_) {} } };
     }
   };
 

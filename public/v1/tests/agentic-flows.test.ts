@@ -68,6 +68,47 @@ test("GP-327: the agentic appointments setup: guided step widgets name their set
   assert.match(prompt, /Never save appointment types yourself/);
 });
 
+test("GP-334: the agentic leads setup asks the lead setup steps in order, and an answer that settles the rest leaves them answered", async () => {
+  await import("../src/app.js").catch(() => null);
+  const { flowDefinitionSchema } = await import("../flows/contracts.js");
+  // The library entry's data (flow_template/leads_setup), as saved on dev; its setup steps as put on dev.
+  const entry = JSON.parse(await readFile(new URL("./fixtures/leads-setup-flow.json", import.meta.url), "utf8"));
+  const library = JSON.parse(await readFile(new URL("./fixtures/leads-setup-library.json", import.meta.url), "utf8"));
+  const parsed = flowDefinitionSchema.safeParse(entry.definition);
+  assert.ok(parsed.success, JSON.stringify((parsed as any).error?.issues));
+  assert.deepEqual((parsed as any).data.metadata.launch_points, ["leads.setup"]);
+  const order = ["leads.sources", "leads.contact", "leads.answering", "leads.no_answer", "leads.approach", "leads.questions", "leads.script", "leads.phone", "leads.new_menu"];
+  assert.deepEqual((parsed as any).data.agent.widgets.map((widget: any) => widget.setup_step), order, "one setup step widget per lead question");
+
+  const { initializePublication } = await import("../platform/publication/bootstrap.js");
+  initializePublication();
+  const { registerSetupStepForTests } = await import("../guided-experiences/setup-steps.js");
+  for (const step of library.setup_step) registerSetupStepForTests(step);
+  const platform = await import("../platform/storage.js");
+  const org = "org_agentic_leads";
+  await platform.createOrganization({ id: org, name: "Agentic leads" });
+  const owner = { ...person("owner"), orgId: org, capabilities: { effectiveByKey: { "apps.assistant": true, "platform.crm": true } } } as any;
+  const { saveFlow } = await import("../flows/service.js");
+  await saveFlow(owner, { id: "leads_setup", definition: entry.definition, publish: true });
+  const agentic = await import("../flows/agentic.js");
+  const { thread } = await agentic.ensureAgenticFlowConversation(owner, "leads_setup", {});
+  const subject = String(thread.subject_id);
+  // Nothing answered: every step is asked, in the setup's order, each by its own widget.
+  let prompt = await agentic.agenticFlowConversationContext(owner, subject);
+  const asked = [...prompt.matchAll(/\((leads\.[a-z_]+)\): NOT ANSWERED: ask it now with agentic_flow_show widget "([a-z_]+)"/g)];
+  assert.deepEqual(asked.map((match) => match[1]), order);
+  assert.equal(asked[1]![2], "lead_contact");
+  assert.match(prompt, /never call leads\.setup\.save/);
+  // Straight onto the board: no script, so who answers, the first call, the script and texts and calls are settled.
+  const { invokeAction } = await import("../platform/publication/actions.js"), { userPublicationContext } = await import("../platform/publication/context.js");
+  const target = { scope: "organization", organizationId: org } as const;
+  for (const [key, input] of [["sources", { part: "sources", sources: ["phone"] }], ["contact", { part: "contact", method: "none" }]] as const)
+    await invokeAction(userPublicationContext(owner, { mode: "command" }), { action: "leads.setup.save", target }, input, { idempotencyKey: `leads-${key}` });
+  prompt = await agentic.agenticFlowConversationContext(owner, subject);
+  const open = [...prompt.matchAll(/\((leads\.[a-z_]+)\): NOT ANSWERED/g)].map((match) => match[1]);
+  assert.deepEqual(open, ["leads.new_menu"]);
+});
+
 test("Generate Proposal: its conversation, its prompt, the shingle roof answered at once, send and present", async () => {
   await import("../assistant/capabilities.js");
   const platform = await import("../platform/storage.js");
