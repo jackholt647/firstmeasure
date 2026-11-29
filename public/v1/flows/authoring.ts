@@ -117,13 +117,21 @@ function priorityNear(items: JsonObject[], anchor: string, side: "before" | "aft
   return middle === at || middle === other ? undefined : middle;
 }
 
-/** How to take the person to an item: the navigation tool when this platform has it, else an "open" chip. */
+async function agentHasTool(run: AgentRun, name: string) {
+  const { agentDefinition } = await import("../agents/registry.js");
+  const { platformAgentTools } = await import("../agents/platform_tools.js");
+  const definition = agentDefinition(run.agentId);
+  const tools = typeof definition?.tools === "function" ? definition.tools(run) : definition?.tools || [];
+  return [...tools, ...(definition?.platformTools === false ? [] : platformAgentTools)].some((entry) => entry.name === name);
+}
+
+/** How to take the person to an item: the navigation tool when this agent has it, else an "open" chip. */
 async function showItem(run: AgentRun, slot: JsonObject, itemId: string) {
   const focus = { slot: text(slot.slot), item_id: itemId };
-  const { platformAgentTools } = await import("../agents/platform_tools.js");
   const target = { app: text(slot.app), ...(text(asObject(run.input.ui_context).projectId) ? { project_id: text(asObject(run.input.ui_context).projectId) } : {}) };
-  if (platformAgentTools.some((entry) => entry.name === "platform_navigate")) {
-    return { next: "Call platform_navigate with this to take the person to the button and point at it.", platform_navigate: { target, focus } };
+  // platform_navigate is the assistant's own tool (assistant/navigation.ts), not a shared platform tool: ask the agent.
+  if (await agentHasTool(run, "platform_navigate")) {
+    return { next: "Call platform_navigate with exactly these arguments to take the person to the button and point at it.", platform_navigate: { target: { ...target, focus } } };
   }
   // Until the navigation tool is on this platform: a chip that opens the project (or tells the person where to look).
   const projectId = text(asObject(run.input.ui_context).projectId);
