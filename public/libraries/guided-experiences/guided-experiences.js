@@ -207,6 +207,18 @@
     return host.__fmGuidedLock || (host.__fmGuidedLock = { active: null, queue: [] });
   })();
   /**
+   * While the agent navigator drives the screen (docs/architecture/agent-navigation.md) what a trigger would start
+   * waits: FirstMateGuides.defer() holds it for the whole page (every frame), as a covering panel holds a tab's tour.
+   * Shared on the top window like the lock: `count` holders, `frames` (each frame's suspend and arm hooks) and `quiet`,
+   * the tab visits the navigator arrived on, which do not arm until the person goes somewhere themselves.
+   */
+  const deferral = (() => {
+    let host = root;
+    try { if (root.top && root.top !== root && root.top.document) host = root.top; } catch (_) { host = root; }
+    return host.__fmGuidedDefer || (host.__fmGuidedDefer = { count: 0, frames: new Set(), quiet: new Set() });
+  })();
+  const deferred = () => deferral.count > 0;
+  /**
    * A frame that went away while it held the lock or waited in the queue (a project window closed in the middle of its
    * tour: its frame is removed, so its play never finishes) lets go of both. Otherwise every later tour in the page
    * would wait behind it for good (GP-36).
@@ -271,6 +283,8 @@
     return outcome;
   }
   async function playOne(id, options, started){
+    // A trigger's play while the navigator drives is dropped; the trigger arms again on a visit of the person's own.
+    if (deferred() && (options.trigger || options.bound || options.held || options.appLoaded)) return { status: 'deferred' };
     // The same experience asked for again (a second trigger, a double click) is ignored, never stacked.
     releaseGone();
     if (shared.active?.id === id || shared.queue.some((entry) => entry.id === id)) return { status: 'busy' };
@@ -555,7 +569,7 @@
   // before_action: hold the click, play, then let it through.
   document?.addEventListener('click', (event) => {
     releaseGone();
-    if (shared.active || event.defaultPrevented) return;
+    if (shared.active || event.defaultPrevented || deferred()) return;
     const target = event.target?.closest?.('button,[role=button],a,[data-mt-generate-materials],[data-mt-generate-column]');
     if (!target || state.bypass.has(target)) { if (target) state.bypass.delete(target); return; }
     for (const experience of state.experiences.values()) {
@@ -589,14 +603,18 @@
     settleSurfaces();
     const projectId = where().projectId, key = `${projectId}|${tab}`;
     const isActive = typeof event.detail?.isActive === 'function' ? event.detail.isActive : null;
-    if (state.visit.key !== key) { leave(tab, projectId); Object.assign(state.visit, { key, tab, projectId, isActive }); }
+    if (state.visit.key !== key) {
+      // The person went somewhere themselves: the tabs the navigator arrived on may play again.
+      if (!deferred()) deferral.quiet.clear();
+      leave(tab, projectId); Object.assign(state.visit, { key, tab, projectId, isActive });
+    }
     else if (isActive) state.visit.isActive = isActive;
     armVisit();
   }
   /** Arms this frame's visit once, unless a panel covers the page: then it waits for the panel to close (panelClosed). */
   function armVisit(){
     // The host announces the same tab again when it redraws: one arming per visit.
-    if (!state.visit.key || state.visit.armed || covered()) return;
+    if (!state.visit.key || state.visit.armed || covered() || deferral.quiet.has(state.visit.key)) return;
     state.visit.armed = true;
     const { tab, projectId, isActive } = state.visit;
     const bound = { generation: state.visit.generation, isActive, projectId, activated: activatedTabs.delete(tab) };
@@ -750,6 +768,7 @@
    */
   const panels = new Map();
   function covered(){
+    if (deferred()) return true;
     // A surface inside the tab (GP-204) stands in for it as a covering panel does: the tab's tour waits for it to close.
     if (currentSurface()) return true;
     for (const panel of panels.values()) { try { if (panel.covering?.()) return true; } catch (_) {} }
@@ -767,6 +786,33 @@
     Object.assign(state.visit, { key, tab, projectId, isActive });
     state.skipped = skipped;
     state.paused = paused;
+  }
+  const frameHooks = {
+    window: root,
+    suspend: () => suspendVisit('the navigator is driving'),
+    arrived: (quiet) => { if (quiet && state.visit.key) deferral.quiet.add(state.visit.key); armVisit(); }
+  };
+  deferral.frames.add(frameHooks);
+  root.addEventListener?.('pagehide', () => deferral.frames.delete(frameHooks));
+  /**
+   * Holds what triggers would start until release(): a tab's tour on screen ends quietly (it plays again on a later
+   * visit), and tab, panel, surface, app and before_action triggers do not play meanwhile. release({ quiet }) (quiet
+   * by default) leaves the tabs shown at that moment unarmed until the person goes to another tab themselves, so a
+   * tour does not cover what the navigator just pointed at.
+   */
+  function defer(){
+    deferral.count += 1;
+    const each = (fn) => { for (const hooks of [...deferral.frames]) { try { if (hooks.window.closed) { deferral.frames.delete(hooks); continue; } fn(hooks); } catch (_) { deferral.frames.delete(hooks); } } };
+    each((hooks) => hooks.suspend());
+    let released = false;
+    return {
+      release({ quiet = true } = {}){
+        if (released) return;
+        released = true;
+        deferral.count = Math.max(0, deferral.count - 1);
+        if (!deferral.count) each((hooks) => hooks.arrived(quiet));
+      }
+    };
   }
   function playPanelTrigger(kind, detail, showing){
     const start = () => {
@@ -941,7 +987,7 @@
     for (const experience of state.experiences.values()) {
       const trigger = array(experience.triggers).find((entry) => entry.kind === 'app_loaded');
       if (!trigger || (experience.progress && experience.progress.status !== 'started')) continue;
-      setTimeout(() => { if (!document.getElementById('impersonationBanner')) play(experience.id); }, Number(trigger.delay_ms ?? 800));
+      setTimeout(() => { if (!document.getElementById('impersonationBanner')) play(experience.id, { appLoaded: true }); }, Number(trigger.delay_ms ?? 800));
     }
   }
   root.addEventListener?.('fm:guides:updated', armAppLoaded);
@@ -1813,6 +1859,8 @@
     devPanel: (container) => devState.editor ? devPanel(container) : null,
     filterProjectTabs, projectFacts,
     refresh: () => refresh(true), play, preview, test, faqs, attachAssistant, overlay, where, follow,
+    /** The agent navigator's hold on triggered experiences while it drives the screen; returns { release({ quiet }) }. */
+    defer, isDeferred: deferred,
     /**
      * Makes sure a setup step is answered (docs/architecture/setup-steps.md): asks it, and the steps it requires, in
      * the standard setup frame when the data says it is not answered yet; does nothing when it is. Resolves
