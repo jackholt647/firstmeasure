@@ -75,8 +75,19 @@ untrusted organization editor from day one, even while only we use it.
 ## How it is switched on
 
 - **Desktop:** the dev console's **Edit mode** section (first toggle in it), or
-  **Ctrl+Shift+E** on any page (Ctrl+Shift+F is the flag console). The section also
+  **Ctrl+Shift+E** (Cmd+Shift+E) on any page (Ctrl+Shift+F is the flag console). The
+  shortcut works with focus anywhere the platform owns: the top page, any of its frames
+  (the project window is one), and inside a text field. Every registry listens in the
+  capture phase on its own window, so an app's keydown handler cannot swallow it, and a
+  frame's press goes to the top page's editor. It is not a Chrome shortcut; an extension
+  that binds it (chrome://extensions/shortcuts) would take it first. The section also
   holds the draft, Publish, Undo and History (below).
+- **Turning off while starting.** Switching on loads the draft before the editor is
+  ready (a second or two on dev) while the page already shows edit mode on. A second
+  press or click in that time is not lost: it waits for the start and then turns off.
+  The section's toggle redraws only when its content changes, so the button under the
+  pointer is never replaced between pointerdown and click (that once made Turn off take
+  two clicks whenever a button was selected).
 - **Phone:** the dev tray's header gets an **Edit** button beside the console button,
   and the portal's ⋯ sheet an **Edit mode** entry.
 - Later, for companies: Settings › Company has an **Edit layout** button, and the ⋯
@@ -192,8 +203,12 @@ Everything edit mode draws lives in one **overlay layer**: a `popover="manual"` 
 on `<html>` (outside `<body>`, like the console), shown again after any dialog opens so
 it stays the top of the top layer, `data-fmr-ignore`, `pointer-events: none` except on
 its own controls. Outlines are positioned from `getBoundingClientRect` and redrawn on
-scroll, resize, `ResizeObserver` and `handle.changed()`, so a live-layer CSS swap or a
-re-render never leaves them behind.
+scroll, resize, `ResizeObserver`, `handle.changed()` and any change to the page's tree,
+classes, styles or hidden flags (a `MutationObserver` on the page and on each frame,
+at most every 60 ms; edit mode's own layer is ignored). A tab switch that hides one
+app's slots and shows another's, a slot that unmounts, or a live-layer CSS swap never
+leaves an outline behind; a host that is detached, `display: none` or covered draws
+nothing, and a tab with no slots shows nothing.
 
 **Slots stop working; the rest of the page does not.** A capture-phase listener on the
 document (and each frame) swallows `click`, `pointerdown`, `auxclick` and Enter/Space

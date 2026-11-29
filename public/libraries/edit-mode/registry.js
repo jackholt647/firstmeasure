@@ -49,7 +49,7 @@
   if (typeof document === 'undefined') return;
   const stub = root.FirstMateEditables;
   if (stub && stub.version) return;
-  const VERSION = '20261128-1';
+  const VERSION = '20261129-1';
   const EDITOR = '/libraries/edit-mode/edit-mode.js?v=' + VERSION;
   const STORE = 'fm-edit-mode';
   const TARGET = /^[a-z][a-z0-9_]{0,20}:[A-Za-z0-9_.:-]{1,160}$/;
@@ -140,8 +140,14 @@
     })().finally(() => { loading = null; });
     return loading;
   }
-  function exit(){ if (!isTop) { try { root.top.FirstMateEditables?.exit(); } catch (_) {} return; } root.FirstMateEditMode?.stop?.(); }
-  function toggle(){ return state.active ? exit() : enter(); }
+  // Turning off while edit mode is still starting (the editor loads the draft first, a second or two on dev, while the
+  // page already shows it on) waits for the start and then stops: the press or click is never lost.
+  function exit(){
+    if (!isTop) { try { root.top.FirstMateEditables?.exit(); } catch (_) {} return; }
+    if (loading && !root.FirstMateEditMode) { const stop = () => root.FirstMateEditMode?.stop?.(); loading.then(stop, stop); return; }
+    root.FirstMateEditMode?.stop?.();
+  }
+  function toggle(){ return state.active || loading ? exit() : enter(); }
 
   const api = {
     version: VERSION,
@@ -163,12 +169,17 @@
     for (const [type, fn] of stub.listeners || []) on(type, fn);
   }
 
+  // Ctrl+Shift+E (Cmd+Shift+E) from any document the platform owns: the top page and every frame (the project window
+  // is one), in the capture phase so an editor's own keydown handler cannot swallow it, and in a text field too. A
+  // frame's toggle goes to the top page's editor. The key's code is read as well as its value (layouts, Shift, Caps).
+  root.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.repeat) return;
+    if (event.code !== 'KeyE' && String(event.key).toLowerCase() !== 'e') return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggle();
+  }, true);
   if (isTop) {
-    root.addEventListener('keydown', (event) => {
-      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || String(event.key).toLowerCase() !== 'e') return;
-      event.preventDefault();
-      toggle();
-    });
     // The dev console's Edit mode section (docs/architecture/dev-console.md): its first toggle switches edit mode.
     const addSection = () => root.FirstMateDevConsole?.register?.({
       id: 'edit-mode', icon: 'fa-pen-ruler', label: ['em_section', 'Edit mode'],

@@ -327,6 +327,85 @@ test('desktop: only what the page shows is outlined; an empty slot is a small dr
   } finally { await context.close(); }
 });
 
+test('desktop: Ctrl+Shift+E from a frame and a text field; the console toggle takes one click, 20 times; outlines follow slots as they hide and unmount', async () => {
+  const { page, context, errors } = await open();
+  try {
+    const active = () => page.evaluate(() => !!window.FirstMateEditables.active);
+    const frame = page.frame({ url: /frame.html/ });
+    await frame.waitForFunction(() => window.__ready);
+    // The shortcut with focus inside a frame (the project window is one), then inside a text field of the page.
+    await frame.focus('button[data-fm-slot-item]');
+    await page.keyboard.press('Control+Shift+E');
+    await page.waitForFunction(() => !!window.FirstMateEditMode);
+    assert.equal(await active(), true, 'on from inside the frame');
+    await frame.focus('button[data-fm-slot-item]');
+    await page.keyboard.press('Control+Shift+E');
+    await page.waitForFunction(() => !window.FirstMateEditMode);
+    await page.focus('#flow-answer');
+    await page.keyboard.press('Control+Shift+E');
+    await page.waitForFunction(() => !!window.FirstMateEditMode);
+    assert.equal(await active(), true, 'on from a text field');
+    // A handler that stops the key on its target cannot swallow it.
+    await page.evaluate(() => document.getElementById('flow-answer').addEventListener('keydown', (e) => e.stopPropagation()));
+    await page.focus('#flow-answer');
+    await page.keyboard.press('Control+Shift+E');
+    await page.waitForFunction(() => !window.FirstMateEditMode);
+
+    // Pressed again while edit mode is still starting (the draft is slow to load): it turns off once started, not lost.
+    fixture.state.draftDelayMs = 600;
+    await page.focus('#other');
+    await page.keyboard.press('Control+Shift+E');
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => !!window.FirstMateEditMode), false, 'still starting');
+    await page.keyboard.press('Control+Shift+E');
+    await page.waitForTimeout(1200);
+    assert.equal(await page.evaluate(() => [!!window.FirstMateEditMode, window.FirstMateEditables.active, !!document.querySelector('.fm-em')].join()), 'false,false,false', 'the second press is not lost');
+    fixture.state.draftDelayMs = 0;
+
+    // The console section's toggle, with a button selected before each Turn off (it used to take two clicks).
+    await page.evaluate(async () => {
+      const pane = document.createElement('div'); pane.id = 'section'; pane.style.cssText = 'position:fixed;right:8px;bottom:8px;width:260px;background:#fff;z-index:10';
+      document.body.append(pane);
+      const module = await import('/libraries/edit-mode/edit-mode.js?v=' + window.FirstMateEditables.version); // the registry's own instance
+      module.mountSection(pane, {}, window.FirstMateEditables);
+    });
+    const counts = [];
+    for (let i = 0; i < 20; i += 1) {
+      const turn = async (want) => {
+        for (let n = 1; n <= 3; n += 1) {
+          const b = await (await page.$('#section [data-em-toggle]')).boundingBox();
+          await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+          if (await page.waitForFunction((w) => !!window.FirstMateEditables.active === w, want, { timeout: 3000 }).then(() => true, () => false)) return n;
+        }
+        return 99;
+      };
+      const onClicks = await turn(true);
+      await page.waitForFunction(() => window.FirstMateEditMode && document.querySelector('.fm-em-bar button'));
+      await select(page, SLOT, 'archive'); await frames(page);
+      counts.push([onClicks, await turn(false)]);
+    }
+    assert.ok(counts.every(([a, b]) => a === 1 && b === 1), `one click each way, every time: ${JSON.stringify(counts)}`);
+
+    // Outlines follow the page with no pointer movement: a hidden slot (a tab switched away) and a removed one draw
+    // nothing; shown again, it is back.
+    await on(page);
+    const count = () => page.$$eval('.fm-em-slot', (els) => els.length);
+    const has = (sel) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [...document.querySelectorAll('.fm-em-slot')].some((el) => { const o = el.getBoundingClientRect(); return Math.abs(o.top - (r.top - 3)) < 1.5 && Math.abs(o.left - (r.left - 3)) < 1.5; }); }, sel);
+    const n = await count();
+    assert.ok(await has('#slot-actions') && await has('#slot-menu'));
+    await page.evaluate(() => { document.getElementById('slot-actions').style.display = 'none'; });
+    await page.waitForFunction((k) => document.querySelectorAll('.fm-em-slot').length === k - 1, n, { timeout: 1000 });
+    assert.ok(await has('#slot-menu'), 'the visible slot keeps its outline, moved with it');
+    await page.evaluate(() => { document.getElementById('slot-actions').style.display = ''; });
+    await page.waitForFunction((k) => document.querySelectorAll('.fm-em-slot').length === k, n, { timeout: 1000 });
+    assert.ok(await has('#slot-actions'));
+    await page.evaluate(() => document.getElementById('slot-menu').remove());
+    await page.waitForFunction((k) => document.querySelectorAll('.fm-em-slot').length === k - 1, n, { timeout: 1000 });
+    await page.evaluate(() => window.FirstMateEditMode.stop());
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
 test('phone: taps select into a bottom sheet, every slot shows its +, the bar hides under the sheet', async () => {
   const { page, context, errors } = await open(375, 812);
   try {

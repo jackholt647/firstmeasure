@@ -185,6 +185,7 @@ export async function startFixture(port = 0) {
     if (p === '/__test/publish-as-other' && req.method === 'POST') { const b = await body(req); return json(res, 200, publishOps(b.ops, {}, b.note || '', 'Ben').body); }
     const prefix = `/v1/edit-mode/organizations/${ORG}`;
     if (p === `${prefix}/access`) return json(res, 200, { ok: true, allowed: true, destinations: ['organization'], organization: { id: ORG, name: 'Test Co' } });
+    if (p === `${prefix}/draft` && req.method === 'GET' && state.draftDelayMs) await new Promise((r) => setTimeout(r, state.draftDelayMs)); // a slow start, as on dev
     if (p === `${prefix}/draft` && req.method === 'GET') return json(res, 200, { ok: true, draft: state.draft, published: Object.fromEntries(ops.targetsOf(state.draft.ops).map((t) => [t, { ...read(t), label: LABELS[t] }])) });
     if (p === `${prefix}/draft` && req.method === 'PUT') {
       const b = await body(req);
