@@ -189,6 +189,41 @@ test("a value typed over another record's data is kept and flagged when the reco
   assert.equal(after.binding.current, "Whitfield residence (rear)");
 });
 
+test("a photo on the page says where it comes from, and a new one is stored there or on this document only", async () => {
+  const { ctx, projectId, service, store } = await organization();
+  const doc = FMDocModel.createDocument({ metadata: { document_type: "generic" } }) as Line;
+  doc.params = { gallery: { type: "list", label: "Photos" } };
+  doc.components = { shot: { params: {}, root: FMDocModel.createNode("image", { id: "shot_img", bind: { props: { "props.media": "{{block.media}}" } } }) } };
+  doc.pages[0].children.push(
+    FMDocModel.createNode("image", { id: "logo", frame: { x: 72, y: 40, w: 120, h: 40 }, bind: { props: { "props.media": "{{org.logo_url}}" } } }),
+    FMDocModel.createNode("repeater", { id: "shots", props: { source: "{{params.gallery}}", component: "shot", as: "block" } }),
+    FMDocModel.createNode("repeater", { id: "rows", props: { source: "{{params.scope_rows}}", component: "shot", as: "block" } })
+  );
+  const template = await store.createDocumentTemplate(ctx.orgId, { name: "Photo page", document_type: "generic", status: "active", definition: doc }, ctx) as Line;
+  const { document } = await service.createDocumentInstance(ctx.orgId, projectId, { document_type: "generic", template_id: template.id, params: { gallery: [{ media: { url: "/a.png" } }, { media: { url: "/b.png" } }], scope_rows: [{ media: { url: "/c.png" } }] } }, ctx) as Line;
+  const traced = await service.resolveDocumentInstance(ctx.orgId, document, { trace: true }) as Line;
+  const images: Line[] = [];
+  FMDocModel.walkNodes(traced.resolved_definition, (node: Line) => { if (node.type === "image") images.push(node); });
+  const shots = images.filter((node) => node.generated);
+  assert.deepEqual(shots.map((node) => [node.media_binding?.path, node.media_binding?.kind]), [["params.gallery.0.media", "input"], ["params.gallery.1.media", "input"], ["params.scope_rows.0.media", "derived"]], "a photo from computed rows is not the document's to replace");
+  // The inline editor stores a photo from the document's data there, with the documents patch.
+  const gallery = FMDocModel.deepClone(document.params.gallery) as Line[];
+  gallery[1]!.media = { media_id: "media_new", variant: "original" };
+  await service.patchDocumentInstance(ctx.orgId, String(document.id), { params: { gallery }, expected_revision: Number(document.revision) }, ctx);
+  // Any other photo of the template (the bound company logo) is set on this document only, as overrides.
+  const overrides = [
+    { op: "node.set", node_id: "logo", prop: "bind.props", value: {}, source: "as_sent" },
+    { op: "node.set", node_id: "logo", prop: "props.media", value: { media_id: "media_logo", variant: "original" }, source: "as_sent" }
+  ];
+  const saved = await service.patchDocumentInstance(ctx.orgId, String(document.id), { overrides }, ctx) as Line;
+  const after = await service.resolveDocumentInstance(ctx.orgId, saved.document || saved, { trace: true }) as Line;
+  const media = (id: string) => (FMDocModel.findNode(after.resolved_definition, id)?.node as Line | undefined)?.props?.media as Line;
+  assert.equal(media("logo")?.media_id, "media_logo", "the chosen photo wins over the template's binding");
+  const replaced: Line[] = [];
+  FMDocModel.walkNodes(after.resolved_definition, (node: Line) => { if (node.media_binding?.path === "params.gallery.1.media") replaced.push(node); });
+  assert.equal(replaced[0]?.props.media.media_id, "media_new");
+});
+
 test("doc-model: provenance through components, repeaters and typed text", () => {
   const doc = FMDocModel.createDocument() as Line;
   doc.components = { row: { params: { item: { type: "pricebook_line" } }, root: FMDocModel.createNode("text", { props: { blocks: [{ runs: [{ bind: "coalesce(item.display_name, item.name)" }, { bind: "(item.show ? (item.amount_cents | money) : 'Included')" }] }] } }) } };

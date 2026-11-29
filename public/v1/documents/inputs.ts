@@ -88,6 +88,9 @@ export function classifyTracedBindings(resolvedDefinition: JsonObject, documentV
         if (binding.kind === "input" && binding.path) binding.kind = documentInputKind(String(binding.path), documentValue);
       }
     }
+    // A bound photo (GP-330): replaced where it comes from only when that is the document's own data.
+    const media = asObject(value.media_binding) as Binding;
+    if (media.kind === "input" && media.path) media.kind = documentInputKind(String(media.path), documentValue);
     for (const child of Object.values(value)) if (child && typeof child === "object") visit(child);
   };
   visit(resolvedDefinition);
