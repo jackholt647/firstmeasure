@@ -87,7 +87,7 @@ test('desktop: on without reload, slots stop working, popup edits, drag, keyboar
     await frames(page);
     assert.deepEqual((await labels(page)).map((l) => l.split('|')[0]), ['archive', 'share', 'close', 'settings'], 'dropped after Share; Settings stays last');
     assert.equal(await page.evaluate(() => window.__clicks.length), 0, 'a drag never clicks the button');
-    assert.match(await page.textContent('.fm-em-live'), /Close out moved to position 3 of 3/);
+    await page.waitForFunction(() => /Close out moved to position 3 of 3/.test(document.querySelector('.fm-em-live').textContent), null, { timeout: 2000 });
 
     // Keyboard: Alt+← moves the selected button, announced.
     await select(page, SLOT, 'close');
@@ -318,6 +318,16 @@ test('desktop: only what the page shows is outlined; an empty slot is a small dr
     await page.evaluate(() => document.getElementById('veil').remove());
     await page.mouse.move(8, 8); await page.waitForTimeout(300); await page.mouse.move(12, 12); await frames(page); await frames(page);
     assert.ok(await page.$$eval('.fm-em-slot', (els) => els.length) >= 2, 'back when the modal closes');
+
+    // An app's modal dialog (a flow's window) makes the rest of the page inert: edit mode's layer moves inside it so its
+    // bar stays clickable, and comes back out when the dialog goes.
+    await page.evaluate(() => { const d = document.createElement('dialog'); d.id = 'appdlg'; d.innerHTML = '<p>App window</p>'; document.body.append(d); d.showModal(); });
+    await page.waitForFunction(() => document.querySelector('.fm-em')?.parentElement?.id === 'appdlg', null, { timeout: 1000 });
+    await page.click('.fm-em-bar [data-em-menu]');
+    await page.waitForSelector('.fm-em-bar [data-em-history-open]', { timeout: 1000 });
+    await page.click('.fm-em-bar [data-em-menu]');
+    await page.evaluate(() => document.getElementById('appdlg').remove());
+    await page.waitForFunction(() => document.querySelector('.fm-em')?.parentElement === document.documentElement && document.querySelector('.fm-em').matches(':popover-open'), null, { timeout: 1000 });
 
     await page.evaluate(() => window.FirstMateEditMode.discard()); await frames(page);
     await page.evaluate(() => window.FirstMateEditMode.stop()); await frames(page);

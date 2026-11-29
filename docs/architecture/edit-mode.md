@@ -326,8 +326,15 @@ phone it sits just above the edit bar instead, clear of the flow's title:
   `handle.preview(presentation)` at once, so the flow redraws in place, at the same step
   with the same answers. Arrow keys on a focused choice step through styles, so cycling
   through every style takes a second per style.
-- **⋯** holds the parameters past the first three (progress, density, back button,
-  accent colour...).
+- **⋯** (shown with a count, "9") holds the parameters past the first three, as an
+  aligned grid of a label and its control per row (the phone sheet is the same grid). A
+  parameter with one choice (a host that plays only its own style) is shown as its name,
+  not as a picker that changes nothing.
+- **A flow in a modal dialog.** A flow window opened with `showModal()` makes the rest
+  of the page inert, so edit mode's layer moves inside the topmost open modal dialog
+  while it is open (its popover keeps the same place in the top layer) and back to
+  `<html>` when the dialog closes or is removed; otherwise the bar is drawn but every
+  click falls through to the dialog's backdrop.
 - **For**: whom the change is for. **This flow** (`flow:<id>`, default) or **All
   workflows** / **All call scripts** in this organization (`flows:<kind>`), and, for a
   platform administrator with the library destination chosen, **Library default** for

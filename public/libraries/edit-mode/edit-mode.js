@@ -744,10 +744,14 @@ function layoutBars(list) {
 function paramControl(param, value, disabled) {
   const key = esc(param.key), label = esc(labelOf(param.label, param.key));
   const dis = disabled ? ' disabled' : '';
+  if (param.type === 'choice' && (param.options || []).length === 1) {
+    // One choice (a host that plays only its own style): named, not a picker that changes nothing.
+    return `<span class="fm-em-field fm-em-fixed"><span class="fm-em-flabel">${label}</span><span class="fm-em-fixedval" data-em-param="${key}">${esc(labelOf(param.options[0].label, param.options[0].value))}</span></span>`;
+  }
   if (param.type === 'choice') {
     const options = (param.options || []).map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(value) ? ' selected' : ''}>${esc(labelOf(o.label, o.value))}</option>`).join('');
     if ((param.options || []).length <= 4 && param.key === 'size') {
-      return `<span class="fm-em-field" role="radiogroup" aria-label="${label}"><span class="fm-em-flabel">${label}</span>${(param.options || []).map((o) => `<button type="button" class="fm-em-seg${String(o.value) === String(value) ? ' fm-em-on' : ''}" role="radio" aria-checked="${String(o.value) === String(value)}" data-em-param="${key}" data-em-value="${esc(JSON.stringify(o.value))}"${dis}>${esc(labelOf(o.label, o.value))}</button>`).join('')}</span>`;
+      return `<span class="fm-em-field" role="radiogroup" aria-label="${label}"><span class="fm-em-flabel">${label}</span><span class="fm-em-segs">${(param.options || []).map((o) => `<button type="button" class="fm-em-seg${String(o.value) === String(value) ? ' fm-em-on' : ''}" role="radio" aria-checked="${String(o.value) === String(value)}" data-em-param="${key}" data-em-value="${esc(JSON.stringify(o.value))}"${dis}>${esc(labelOf(o.label, o.value))}</button>`).join('')}</span></span>`;
     }
     return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><select data-em-param="${key}" data-em-type="choice"${dis}>${options}</select></label>`;
   }
@@ -778,7 +782,7 @@ function flowBarHtml(entry, d, narrow) {
   if (narrow) {
     return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(params)}${tail}</div>`;
   }
-  return `${badge}${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(T('em_more_params', 'More'))}">⋯</button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
+  return `${badge}${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn fm-em-morebtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}" title="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${more.length}</span></button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
 }
 
 function onBarEvent(event) {
@@ -1323,15 +1327,34 @@ function onBarClick(event) {
 // ── Living beside dialogs, the dev tray and frames ───────────────────────────────────────────────────────────────
 
 /** An app dialog opening: raise the layer above it. A dev tool's (the dev tray, data-fmr-ignore): pause under it. */
+/**
+ * A modal app dialog (a flow's window opened with showModal) makes everything outside it inert, edit mode's layer
+ * included: drawn on top, yet every click falls through to the dialog's backdrop. So the layer lives inside the topmost
+ * open modal dialog while there is one (a popover keeps its own place in the top layer, so it is drawn the same), and
+ * goes back to <html> when the dialog closes or is removed.
+ */
+function homeLayer() {
+  if (!S) return;
+  const modal = [...document.querySelectorAll('dialog[open]')].filter((d) => !S.layer.contains(d) && !d.hasAttribute('data-fmr-ignore') && (() => { try { return d.matches(':modal'); } catch (_) { return false; } })()).pop();
+  const home = modal || document.documentElement;
+  if (S.layer.parentNode === home && S.layer.isConnected) return;
+  const focused = S.layer.contains(document.activeElement) ? document.activeElement : null;
+  home.append(S.layer);
+  try { if (!S.layer.matches(':popover-open')) S.layer.showPopover(); } catch (_) {}
+  focused?.focus?.();
+  scheduleLayout();
+}
 function watchDialogs() {
   const check = () => {
     if (!S) return;
     const open = [...document.querySelectorAll('dialog[open]')];
     const tool = open.some((dialog) => dialog.hasAttribute('data-fmr-ignore') && !S.layer.contains(dialog));
     if (tool !== !!S.paused) { S.paused = tool; if (tool) { S.selected = null; S.hover = null; } scheduleLayout(); }
+    homeLayer();
     if (!tool && open.length) raise();
   };
-  const observer = new MutationObserver((records) => { if (records.some((r) => r.target.nodeName === 'DIALOG' || [...r.addedNodes].some((n) => n.nodeName === 'DIALOG' || (isEl(n) && n.querySelector?.('dialog'))))) check(); });
+  const dialogIn = (nodes) => [...nodes].some((n) => n.nodeName === 'DIALOG' || n === S?.layer || (isEl(n) && n.querySelector?.('dialog')));
+  const observer = new MutationObserver((records) => { if (!S?.layer.isConnected || records.some((r) => r.target.nodeName === 'DIALOG' || dialogIn(r.addedNodes) || dialogIn(r.removedNodes))) check(); });
   observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
   return () => observer.disconnect();
 }
