@@ -265,14 +265,20 @@
     return { element: null, reason: 'no_target' };
   }
 
-  function slotItemLabel(target){
+  /** A slot item's own label: from the slot library of the document it is drawn in, else the button's name. */
+  function slotItemLabel(target, element){
     const slot = clean(target?.slot), item = clean(target?.item_id || target?.item);
     if (!slot || !item) return '';
+    const view = element?.ownerDocument?.defaultView || root;
     try {
-      const entry = root.AppSlots?.items?.(slot)?.find?.((value) => clean(value.id) === item);
+      const slots = view.AppSlots || root.AppSlots;
+      const entry = slots?.items?.(slot)?.find?.((value) => clean(value.id) === item);
       const label = entry?.label;
-      return clean(typeof label === 'string' ? label : root.AppSlots?.text?.(label));
-    } catch (_) { return ''; }
+      const words = clean(typeof label === 'string' ? label : slots?.text?.(label));
+      if (words) return words;
+    } catch (_) {}
+    const own = element?.matches?.('[data-slot-more]') ? null : element;
+    return clean(own?.getAttribute?.('aria-label') || own?.getAttribute?.('title') || own?.querySelector?.('.fm-slot-label')?.textContent || own?.textContent).slice(0, 60);
   }
 
   /**
@@ -299,7 +305,7 @@
     const radius = `${radiusOf(element)}px`;
     const ring = doc.createElement('div'); ring.className = 'fmnav-spot'; ring.style.setProperty('--fmnav-radius', radius);
     const halo = doc.createElement('div'); halo.className = 'fmnav-halo'; halo.style.setProperty('--fmnav-radius', radius);
-    const words = clean(opts.label) || (found.inMore ? (globalThis.PlatformLanguage?.text("navigation","in_more","{item} is in More",{item:slotItemLabel(target) || 'It'}) ?? `${slotItemLabel(target) || 'It'} is in More`) : slotItemLabel(target));
+    const words = clean(opts.label) || (found.inMore ? (globalThis.PlatformLanguage?.text("navigation","in_more","{item} is in More",{item:slotItemLabel(target, element) || 'It'}) ?? `${slotItemLabel(target, element) || 'It'} is in More`) : slotItemLabel(target, element));
     const label = words ? doc.createElement('div') : null;
     if (label) { label.className = 'fmnav-label'; label.textContent = words; label.setAttribute('role', 'status'); }
     host.append(halo, ring, ...(label ? [label] : []));
