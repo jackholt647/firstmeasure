@@ -2984,6 +2984,16 @@
       return doc.id ? doc : objectValue(state.doc);
     }
     const proposalMeasurements = (doc) => objectValue(objectValue(objectValue(doc).params).measurements);
+    /** The proposal's total as the document prints it (proposals/scope.ts): an included line still counts toward its package. */
+    function proposalTotalCents(doc){
+      const amount = (raw) => {
+        const item = objectValue(raw), selection = objectValue(item.selection), mode = cleanText(selection.mode) || 'fixed';
+        if ((mode !== 'fixed' && selection.selected !== true) || item.price_driving === false) return 0;
+        const own = Number.isFinite(Number(item.amount)) && Number(item.amount) > 0 ? Math.round(Number(item.amount) * 100) : Math.round(Math.max(0, Number(item.quantity ?? 1) || 0) * (Number(item.unit_price ?? item.base_price ?? 0) || 0) * 100);
+        return own + arrayValue(item.children).reduce((sum, child) => sum + amount(child), 0);
+      };
+      return arrayValue(objectValue(objectValue(doc).params).scope_items).reduce((sum, item) => sum + amount(item), 0);
+    }
     const measuredNumber = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) / 100 : 0);
 
     /** The project's measurements into the draft when it has none yet, as the Roof step's prefill does. */
@@ -3086,7 +3096,7 @@
             if (gone) return;
             state.presentOptions = options;
             const can = canPresent(options);
-            const total = docTotalCents(doc);
+            const total = proposalTotalCents(doc);
             el.innerHTML = `<div class="fmdx-pb-pane"><div class="fmdx-pb-present">
               <h3>${esc(firstText(doc.title, pbText('pb_proposal', 'Proposal')))}</h3>
               <div class="fmdx-pb-facts">
