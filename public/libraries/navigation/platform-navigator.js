@@ -9,7 +9,8 @@
  *   go(target, opts)        plays a path; resolves { arrived, steps, reason? } and never throws for "can't get there"
  *   press(element, opts)    the highlight, then the action (opts.hint 'covers' | 'inline')
  *   spotlight(target, opts) points at a place without clicking (a slot item, a selector or an element)
- *   context()               a bounded snapshot sent with assistant turns (ui_context.navigation)
+ *   context()               a bounded snapshot sent with assistant turns (ui_context.navigation), with the labelled
+ *                           controls on screen to point at (`points`)
  *
  * It lives in the portal's top window and reaches into project windows (same-origin frames). It owns no history:
  * every move is the portal's own control (a left-column link, a project row, a window's minimize button, a tab), or
@@ -414,6 +415,53 @@
     };
   }
 
+  // ── Points: what is on screen to point at (GP-326) ───────────────────────
+  // Every turn tells the assistant which labelled controls are on screen, so it can point at one when it talks about it
+  // ("the gear", "where do I pick the period?") with platform_navigate { focus: { selector } }. Each has a selector that
+  // finds it again after a redraw (an id, a short data-* value or its aria-label, unique in its document), its name and
+  // its icon. The assistant's own conversation, the navigator's layer and guide overlays are left out.
+  const POINTABLE = 'button,[role=button],a[href],select,input:not([type=hidden]),textarea,[role=tab],[role=menuitem],summary';
+  const SKIP_DATA = /^data-(fm-tooltip|fmr-|gx|fma-|testid|message-id|v$)/;
+  const MAX_POINTS = 40;
+  function pointSelector(element){
+    const scope = element.ownerDocument;
+    const unique = (selector) => { try { return scope.querySelectorAll(selector).length === 1 ? selector : ''; } catch (_) { return ''; } };
+    if (element.id && !/\d{5,}/.test(element.id)) { const found = unique(`#${cssEscape(element.id)}`); if (found) return found; }
+    for (const attribute of element.attributes) {
+      const name = attribute.name, value = attribute.value;
+      if (!name.startsWith('data-') || SKIP_DATA.test(name) || !value || value.length > 60 || /["\\]/.test(value)) continue;
+      const found = unique(`[${name}="${value}"]`);
+      if (found) return found;
+    }
+    const aria = clean(element.getAttribute('aria-label'));
+    if (aria && aria.length <= 80 && !/["\\]/.test(aria)) return unique(`${element.localName}[aria-label="${aria}"]`);
+    return '';
+  }
+  function pointLabel(element){
+    const words = clean(element.getAttribute('aria-label') || element.getAttribute('title') || element.getAttribute('data-fm-tooltip')
+      || (element.localName === 'select' ? element.selectedOptions?.[0]?.textContent : element.textContent) || element.getAttribute('placeholder'));
+    return words.replace(/\s+/g, ' ').slice(0, 60);
+  }
+  function points(){
+    const out = [], seen = new Set();
+    for (const scope of slotElements()) {
+      let list = [];
+      try { list = [...scope.querySelectorAll(POINTABLE)]; } catch (_) { continue; }
+      for (const element of list) {
+        if (out.length >= MAX_POINTS) return out;
+        if (element.closest('.fma-drawer,.fma-ws-chat,[data-gx-overlay],.fmnav-layer,[data-fmnav-layer]')) continue;
+        const box = element.getBoundingClientRect();
+        if (!box.width || !box.height || !visible(element)) continue;
+        const label = pointLabel(element), selector = label ? pointSelector(element) : '';
+        if (!selector || seen.has(selector)) continue;
+        seen.add(selector);
+        const icon = clean([...(element.querySelector('i[class*="fa-"]')?.classList || [])].find((name) => /^fa-(?!solid$|regular$|fw$|lg$)/.test(name))).replace(/^fa-/, '');
+        out.push({ selector, label, ...(icon ? { icon } : {}) });
+      }
+    }
+    return out;
+  }
+
   let lastResult = null;
   /** What assistant turns carry (ui_context.navigation): bounded, untrusted UI metadata. */
   function context(){
@@ -424,6 +472,7 @@
       apps: portalTabs().slice(0, 48).map((tab) => ({ id: tab.id, ...(tab.app_id ? { app_id: tab.app_id } : {}), title: clean(tab.title).slice(0, 60) })),
       project_tabs: current ? projectTabButtons(current).slice(0, 24).map((button) => ({ id: projectTabId(button), title: clean(button.getAttribute('aria-label') || button.textContent).slice(0, 60) })) : [],
       trays: current ? trayButtons(current).slice(0, 16).map((button) => clean(button.dataset.tray)) : [],
+      points: points(),
       ...(lastResult ? { last: lastResult } : {})
     };
   }

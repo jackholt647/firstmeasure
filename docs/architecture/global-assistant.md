@@ -487,7 +487,11 @@ adding the same widget to a view.
 
 The Stats tab's conversation is the person's private `stats:<viewId>` conversation (`stats` with no view open):
 `POST /v1/stats/organizations/:orgId/conversation { view_id }` gives `{ thread, subject }` (`view_stats`, and the
-assistant app), opened with a question asking which stat they want, with suggested replies. Its prompt section is
+Stats Agent `platform.stats_agent` or the assistant app), opened with a question asking which stat they want, with
+suggested replies. This conversation is the Stats Agent, a feature of Stats: reading and sending in it
+(`conversationAuth` in `assistant/api.ts`) needs `view_stats` and the Stats Agent, or the assistant as for every
+conversation. Where the company-wide assistant is off it runs with the stats tools, `platform_navigate` (pointing)
+and `tutorial_go` only (the assistant definition's `allowTool`, GP-326). Its prompt section is
 what the old analyst's system prompt said: the analyst role, the view in focus and its widgets, the warehouse's sync
 state and the stats manifest (`stats/agent/manifest.ts`). Elsewhere the assistant has only a short stats section; the
 metric DSL and the fields are in its manifest. The tab sends `ui_context` `{ surface: "stats", view_id }`

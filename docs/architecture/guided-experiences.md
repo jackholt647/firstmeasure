@@ -238,23 +238,34 @@ as a centred card instead of pointing at whatever took its place.
 The highlighted element can still be pressed; everything else is blocked. Above
 the project window (`z-index` 2147483300) and `data-fmr-ignore`.
 
-**Agentic tutorial** (`agentic_tutorial`, GP-326; `guided-experiences.js`, `runTutorial`): a tour told in the
-conversation that is already open beside what it explains, rather than over the page. Its steps are a tour's (the
-overlay's step shape: `targets` or `cases`, `advance`, `wait_ms`; no `action`), and a variant may play it as the
-overlay or the overlay as it. The page that holds the conversation registers it for its tab,
+**Agentic tutorial** (`agentic_tutorial`, GP-326; `guided-experiences.js`, `runTutorial`): a tour the assistant gives
+in the conversation that is already open beside what it explains, rather than over the page. It is the same assistant
+with the tour in its context, not a separate flow: nothing of the assistant is locked while it plays. Its steps are a
+tour's (the overlay's step shape: `targets` or `cases`, `advance`, `wait_ms`; no `action`), and a variant may play it as
+the overlay or the overlay as it. The page that holds the conversation registers it for its tab,
 `FirstMateGuides.registerChat(tab, open)`, where `open()` shows the conversation and returns its assistant surface
-(`PlatformAssistant` `say`, `post`, `dropChoices`, `watchTurns`). Each step is then a scripted assistant message (the
-step's title in bold and its body: copy, never a model call), typed in like the assistant's other scripted lines and
-carrying **Next** and **End tour** (**Got it** on the last step) as the line's own choices (`post({ onChoice })`, one
-answer, then they go). Its target gets the overlay's pulsing ring and nothing is dimmed or blocked; an `advance:
-'click'` step also goes on when its target is pressed, and a step whose target never appears is passed. The person may
-type at any time: the real assistant answers as always, with the step on screen in its context
-(`FirstMateGuides.tutorialNote()`, which the page adds to `getContext` as `tutorial`), and the tour asks to carry on under
-the answer with its buttons there. A message sent on the last step is the person trying it out: the tour is complete.
-Events are the tour's (`step_view`, `step_done`, `step_skip`, `question`, `complete`, `dismiss`); a tab change or the
-conversation going (another view's conversation mounted) ends it with nothing recorded, so it plays on a later visit.
-Where no conversation is registered for its tab, or `open()` gives none (the assistant is off), it plays as the overlay.
-The Stats tour (`stats.tab_tutorial`) is the one agentic tutorial for now; every other tour stays an overlay.
+(`PlatformAssistant`: `say`, `post`, `offerChoices`, `dropChoices`, `provideContext`, `watchTurns`).
+
+- Each step is a scripted assistant line: just the step's text (the case on the page, else the step's body; no title),
+  copy and never a model call, typed in like the assistant's other scripted lines, with **Next** and **End tour**
+  (**Got it** on the last step) under it as the line's own choices (`post({ onChoice })`). Only the newest line carries
+  them. Its target gets the overlay's pulsing ring; nothing is dimmed or blocked. An `advance: 'click'` step also goes
+  on when its target is pressed; a step whose target never appears is passed.
+- The person may type at any time and the real assistant answers. Every turn carries the tour as
+  `ui_context.tutorial` (`provideContext`; `{ id, title, step, steps: [{ id, text, target }] }`, bounded by
+  `assistant/tutorial.ts`), and the shared prompt's "A guided tour in this conversation" tells the assistant how to
+  give it. It points at anything on screen with `platform_navigate` focus `{ selector }` (a step's target, or any of
+  `ui_context.navigation.points`; [agent navigation](agent-navigation.md#pointing-at-things-on-screen)), and the
+  step's ring makes way for its spotlight. It moves the tour with `tutorial_go { step_id }` (back, ahead, again): the
+  reply's `tutorial_go` render makes the page show that step next. Otherwise the tour's buttons move under its reply.
+- A message sent on the last step is the person trying it out: the tour is complete.
+- Events are the tour's (`step_view`, `step_done`, `step_skip`, `back`, `question`, `complete`, `dismiss`); a tab
+  change or the conversation going (another view's conversation mounted) ends it with nothing recorded, so it plays on
+  a later visit. Where no conversation is registered for its tab, or `open()` gives none (neither the assistant nor the
+  page's own agent is on), it plays as the overlay.
+
+The Stats tour (`stats.tab_tutorial`) is the one agentic tutorial for now, told by the Stats Agent; every other tour
+stays an overlay.
 
 **Modal / agentic** (`guided-setup.js`, played in the `setup_sheet` and `setup_agentic` flow styles): a sheet in front of a blurred dim, with
 one close (X) at its top right that asks before skipping the setup. The step

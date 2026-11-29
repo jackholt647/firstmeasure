@@ -11,10 +11,11 @@ import { proposalBuilderInstructions, proposalBuilderTools } from '../../documen
 import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
-import { revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
+import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
+import { tutorialTools, tutorialInstructions } from '../tutorial.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
 // The global FirstMate assistant, declared as a framework agent. The tool
@@ -167,6 +168,8 @@ async function currentLocalTime(run: AgentRun) {
 
 // ── Tools ──────────────────────────────────────────────────────────────────
 
+/** What the Stats Agent keeps where the company-wide assistant is off (allowTool): stats, pointing, its tour. */
+const STATS_ONLY_TOOLS = new Set(["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "create_view_from_preset", "delete_view", "run_stats_queries", "platform_navigate", "tutorial_go"]);
 const TOOLS: AgentTool[] = [
   ...connectionTools,
   ...leadTools,
@@ -186,6 +189,7 @@ const TOOLS: AgentTool[] = [
   ...navigationTools,
   // The docked assistant moves itself left or right (GP-338).
   ...placementTools,
+  ...tutorialTools,
   {
     name:'open_scheduling_widget',
     description:'Open the shared appointment booking calendar so the user can choose a project, available day and time, and confirm a new appointment.',
@@ -738,7 +742,11 @@ registerAgent({
     run.scratch.actionsAllowed = effective["assistant.actions"] === true;
     run.scratch.messagingAllowed = effective["assistant.messaging"] === true;
     if (capabilities) run.scratch.statsAgentAllowed = effective["platform.stats_agent"] === true;
+    // The Stats page's conversation is the Stats Agent (a feature of Stats): where the company-wide assistant is off it
+    // runs with the stats tools, pointing and its tour only (GP-326).
+    run.scratch.statsOnly = !!capabilities && effective["apps.assistant"] !== true && isStatsSubject(run.scratch.threadSubjectId || run.subjectId);
   },
+  allowTool: (run, name) => run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name),
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   presetReply: async (run, message, previous) => (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
@@ -769,6 +777,8 @@ registerAgent({
 ${buildAssistantManifest()}
 ${navigationInstructions}
 ${placement}
+
+${tutorialInstructions}
 ${connectionInstructions}
 ${run.scratch.connectionContext || ''}
 ${formsInstructions}

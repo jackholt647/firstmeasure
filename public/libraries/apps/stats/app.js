@@ -945,7 +945,11 @@
     // stats/assistant.ts); it answers with charts and changes the views, which are read again after each turn.
     let workspace = null;
     let mountedViewId = null;
+    // The conversation here is the Stats Agent (a feature of Stats), or the company-wide assistant (GP-326): either
+    // one opens it, as the server allows (assistant/api.ts conversationAuth).
     const assistantOn = () => {
+      const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
+      if (capabilities?.current?.()) return capabilities.can?.('platform.stats_agent') === true || capabilities.can?.('apps.assistant') === true;
       const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
       return !flags?.current?.() || flags.has?.('apps', 'assistant') === true;
     };
@@ -1008,8 +1012,7 @@
         orgId: state.orgId,
         conversations: false,
         intro: true,
-        // While the Stats tour plays here (an agentic tutorial, GP-326), the assistant is told the step the person sees.
-        getContext: () => { const tutorial = window.FirstMateGuides?.tutorialNote?.() || ''; return { surface: 'stats', view_id: mountedViewId || undefined, ...(tutorial ? { tutorial } : {}) }; },
+        getContext: () => ({ surface: 'stats', view_id: mountedViewId || undefined }),
         loadContext: async () => {
           const { thread } = await api.conversation(state.orgId, { view_id: viewId });
           return { main_thread: thread, threads: [thread], agents: [], dashboard: [] };

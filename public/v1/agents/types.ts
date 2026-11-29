@@ -140,6 +140,11 @@ export type AgentDefinition = {
   /** Static tool list, or a builder for per-run dynamic tool sets. */
   tools: AgentTool[] | ((run: AgentRun) => AgentTool[]);
   /**
+   * Whether a tool (its own or a shared platform tool) is offered in this run, decided after prepare(): the Stats
+   * page's conversation where the company-wide assistant is off keeps only the stats tools (GP-326). Default: all.
+   */
+  allowTool?: (run: AgentRun, name: string) => boolean;
+  /**
    * Revert side effects after a failed run. Returns plain-language notes of
    * what was rolled back (appended to the failure reply data).
    */

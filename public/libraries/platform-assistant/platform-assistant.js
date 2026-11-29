@@ -1429,7 +1429,9 @@
   function widgetUiContext(){
     const displayed_widgets=window.FirstMateWidgets?.visibleInstances?.()||[];
     let navigation=null;try{navigation=navigatorNow()?.context?.()||null;}catch(_){}
-    return {...surface.getContext?.(),displayed_widgets:displayed_widgets.slice(0,32),...(navigation?{navigation}:{})};
+    // What else plays in this conversation adds its part (an agentic tutorial's `tutorial`, GP-326): provideContext.
+    const provided={};for(const [key,read] of contextProviders){try{const value=read();if(value!==undefined&&value!==null)provided[key]=value;}catch(_){}}
+    return {...surface.getContext?.(),...provided,displayed_widgets:displayed_widgets.slice(0,32),...(navigation?{navigation}:{})};
   }
   const refreshedWidgets=new Set();
   function refreshPresentedWidgets(){
@@ -3364,6 +3366,23 @@
     message.data = { ...object(message.data), choices: [] };
     renderMessages();
   }
+  /** Puts offered answers under a line already shown (an agentic tutorial's Next under the assistant's reply, GP-326). */
+  function offerChoices(messageId, choices, onChoice){
+    const message = state.messages.find((m) => clean(m.id) === clean(messageId));
+    if (!message || disposed) return false;
+    message.data = { ...object(message.data), choices: array(choices) };
+    if (typeof onChoice === 'function') choiceHandlers.set(clean(message.id), onChoice);
+    renderMessages();
+    return true;
+  }
+  /** A part of ui_context read at every send (`read()` returns it, or nothing); returns the removal. */
+  const contextProviders = new Map();
+  function provideContext(key, read){
+    const name = clean(key);
+    if (!name || typeof read !== 'function') return () => {};
+    contextProviders.set(name, read);
+    return () => { if (contextProviders.get(name) === read) contextProviders.delete(name); };
+  }
   /** Listeners told of each turn the person sends here ('sent', then 'done' with the reply) and 'closed' when it goes; returns the unsubscribe. */
   const turnWatchers = new Set();
   function watchTurns(listener){
@@ -3419,6 +3438,8 @@
     say: workflowSay,
     post: workflowPost,
     dropChoices,
+    offerChoices,
+    provideContext,
     watchTurns,
     sendWithFiles,
     open,

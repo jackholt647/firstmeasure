@@ -121,3 +121,43 @@ test("the shared instructions name the three ways to do a task", () => {
   assert.match(navigationInstructions, /platform_show_widget/);
   assert.match(navigationInstructions, /platform_navigate/);
 });
+
+// GP-326: any conversation points at what it talks about: only a control the page listed on screen (points), or a step
+// target of the tour playing in the conversation.
+test("pointing at something on screen accepts only a listed point or a tour step's target", async () => {
+  const points = [{ selector: '[data-st="edit-view"]', label: "View settings", icon: "gear" }, { selector: '[data-st="range"]', label: "Time period" }];
+  const turn = run({ ...NAVIGATION, points });
+  const result = await tool.execute(turn, { target: { focus: { selector: '[data-st="edit-view"]' } }, label: "View settings" }) as any;
+  assert.equal(result.status, "will_play");
+  assert.deepEqual(navigationRenders(turn).map((render) => render.target), [{ focus: { selector: '[data-st="edit-view"]' } }]);
+  const invented = await tool.execute(run({ ...NAVIGATION, points }), { target: { focus: { selector: "body *" } } }) as any;
+  assert.equal(invented.reason, "not_a_point");
+  assert.deepEqual(invented.points.map((point: any) => point.label), ["View settings", "Time period"], "with what is there");
+  const touring = run({ ...NAVIGATION, points: [] });
+  touring.input.ui_context.tutorial = { id: "stats.tab_tutorial", title: "Stats tour", step: "views", steps: [{ id: "views", text: "Switch views here.", target: '[data-st="view-pick"]' }] };
+  assert.equal((await tool.execute(touring, { target: { focus: { selector: '[data-st="view-pick"]' } } }) as any).status, "will_play");
+  // The snapshot keeps at most 40 points, each with a selector and a name.
+  const many = sanitizeNavigationContext({ ...NAVIGATION, points: [...Array.from({ length: 60 }, (_, i) => ({ selector: `#p${i}`, label: `P${i}` })), { selector: "#nameless" }] })!;
+  assert.equal(many.points.length, 40);
+  assert.match(navigationInstructions, /Pointing at things on screen/);
+});
+
+test("the tour in the conversation moves with tutorial_go, only to one of its steps, once per reply", async () => {
+  const { tutorialTools, tutorialInstructions, sanitizeTutorialContext } = await import("../assistant/tutorial.js");
+  const go = tutorialTools.find((entry) => entry.name === "tutorial_go")!;
+  const tutorial = { id: "stats.tab_tutorial", title: "Stats tour", step: "settings", steps: [{ id: "intro", text: "Stats, your way." }, { id: "views", text: "Switch views here.", target: '[data-st="view-pick"]' }, { id: "settings", text: "The gear renames a view." }] };
+  const turn = run(); turn.input.ui_context.tutorial = tutorial;
+  assert.equal(go.gate!(turn), true);
+  assert.equal(go.gate!(run()), "No tour is playing in this conversation.");
+  assert.equal((await go.execute(turn, { step_id: "views" }) as any).status, "will_play");
+  assert.deepEqual(turn.renders.map((render: any) => [render.type, render.step_id]), [["tutorial_go", "views"]]);
+  assert.match(JSON.stringify(await go.execute(turn, { step_id: "intro" })), /once per reply/);
+  assert.match(JSON.stringify(await go.execute(run(), { step_id: "nowhere" })), /No tour/);
+  const other = run(); other.input.ui_context.tutorial = tutorial;
+  assert.match(JSON.stringify(await go.execute(other, { step_id: "nowhere" })), /not a step/);
+  // The snapshot is bounded and a malformed one is dropped; an unknown step falls back to the first.
+  assert.equal(sanitizeTutorialContext({ id: "x", steps: [] }), undefined);
+  assert.equal(sanitizeTutorialContext("tour"), undefined);
+  assert.equal(sanitizeTutorialContext({ ...tutorial, step: "gone" })!.step, "intro");
+  assert.match(tutorialInstructions, /tutorial_go/);
+});

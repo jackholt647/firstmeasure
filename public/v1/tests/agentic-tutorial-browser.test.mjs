@@ -43,15 +43,18 @@ async function tutorialPage(browser, { chat = true } = {}){
       context: async () => ({ main_thread: thread, threads: [thread], agents: [], dashboard: [] }),
       thread: async () => ({ thread, messages: [] }),
       agents: { list: async () => ({ agents: [] }) },
-      send: async (org, threadId, body) => { sent.push(body); return { thread, assistant_message: { id: 'r' + sent.length, role: 'assistant', content: 'The views list holds every page of stats.' } }; }
+      // As the assistant: "go back" moves the tour (tutorial_go); anything else is answered, pointing at the views.
+      send: async (org, threadId, body) => { sent.push(body); const back = /back/i.test(body.message);
+        return { thread, assistant_message: { id: 'r' + sent.length, role: 'assistant', content: back ? 'Sure.' : 'The views list holds every page of stats.',
+          data: { renders: back ? [{ type: 'tutorial_go', step_id: 'intro' }] : [] } } }; }
     };
   });
   for (const file of ['libraries/window-manager/window-manager.js', 'libraries/doc-markdown/firstmate-markdown.js', 'libraries/platform-assistant/platform-assistant.js']) await page.addScriptTag({ content: await read(file) });
   await page.addScriptTag({ url: 'https://at.test/libraries/guided-experiences/guided-experiences.js' });
   await page.evaluate((chat) => {
-    // As the Stats tab: the conversation beside the dashboard, told the step on screen while the tour plays.
+    // As the Stats tab: the conversation beside the dashboard; the tour adds itself to what each turn carries.
     window.surface = PlatformAssistant.mountSurface(document.getElementById('chat'), { orgId: 'o', conversations: false,
-      getContext: () => ({ surface: 'stats', ...(FirstMateGuides.tutorialNote() ? { tutorial: FirstMateGuides.tutorialNote() } : {}) }),
+      getContext: () => ({ surface: 'stats' }),
       loadContext: async () => ({ main_thread: { id: 'thread_stats' }, threads: [{ id: 'thread_stats' }], agents: [], dashboard: [] }) });
     if (chat) FirstMateGuides.registerChat('portal.stats', async () => { await surface.ready; return surface; });
   }, chat);
@@ -67,44 +70,66 @@ const ringOn = (page, selector) => page.waitForFunction((selector) => {
   return Math.abs(r.left - (t.left - 5)) < 2 && Math.abs(r.top - (t.top - 5)) < 2 && Math.abs(r.width - (t.width + 10)) < 2;
 }, selector);
 
-test('each step is an assistant message with Next and End tour; its target is ringed and nothing is dimmed', async () => {
+test('each step is just its text from the assistant with Next and End tour; its target is ringed and nothing is dimmed', async () => {
   const browser = await launch();
   try {
     const { page, errors } = await tutorialPage(browser);
     const played = page.evaluate(() => FirstMateGuides.play('stats.tab_tutorial'));
-    await onLine(page, 'Step intro');
-    assert.match(await lastLine(page), /Step intro\s*About intro\./);
+    await onLine(page, 'About intro.');
+    assert.equal(await lastLine(page), 'About intro.', 'the step text, no title');
+    assert.equal(await page.locator('#chat .fma-msg.assistant strong, #chat .fma-msg.assistant h1, #chat .fma-msg.assistant h2').count(), 0);
     assert.deepEqual(await choices(page), ['Next', 'End tour']);
     assert.equal(await page.locator('.gx-ov, .gx-pop').count(), 0, 'no overlay, no dim, no popover');
     await page.click('#chat [data-fma-choice=next]');
-    await onLine(page, 'Step views');
+    await onLine(page, 'About views.');
     await ringOn(page, '#views');
     assert.deepEqual(await choices(page), ['Next', 'End tour'], 'only the newest line carries the buttons');
     // The page under the tour still takes clicks: nothing is blocked.
     assert.equal(await page.evaluate(() => document.elementFromPoint(...(() => { const r = document.querySelector('#cards').getBoundingClientRect(); return [r.left + 10, r.top + 10]; })())?.id), 'cards');
 
-    // A question between steps goes to the real assistant, told the step on screen; the tour then asks to carry on.
+    // It is the assistant: a question goes to it with the whole tour in ui_context, and the buttons move under its answer.
     await page.fill('#chat textarea', 'What is a view?');
     await page.click('#chat [data-fma=send]');
-    await onLine(page, 'Shall we carry on with the tour?');
-    assert.match(await page.evaluate(() => sent[0].ui_context.tutorial), /Stats tour, step 2 of 5: Step views/);
-    assert.deepEqual(await choices(page), ['Next', 'End tour']);
+    await onLine(page, 'The views list holds every page of stats.');
+    const tour = await page.evaluate(() => sent[0].ui_context.tutorial);
+    assert.equal(tour.id, 'stats.tab_tutorial');
+    assert.equal(tour.step, 'views');
+    assert.deepEqual(tour.steps.map((step) => [step.id, step.target || '']), [['intro', ''], ['views', '#views'], ['missing', '#not-here'], ['range', '#range'], ['try', '#views']]);
+    assert.equal(tour.steps[1].text, 'About views.');
+    await page.waitForFunction(() => [...document.querySelectorAll('#chat .fma-msg.assistant')].at(-1)?.nextElementSibling?.matches?.('.fma-choices'));
+    assert.deepEqual(await choices(page), ['Next', 'End tour'], 'one set of buttons, under the answer');
+    // The ring makes way while the assistant points at something else.
+    await page.evaluate(() => dispatchEvent(new CustomEvent('fm:navigator:spotlight')));
+    await page.waitForFunction(() => document.querySelector('.gx-at-ring')?.hidden === true);
+
+    // "Go back" moves the tour (tutorial_go in the reply): that step shows again.
+    await page.fill('#chat textarea', 'Go back to the start');
+    await page.click('#chat [data-fma=send]');
+    await onLine(page, 'About intro.');
+    await page.click('#chat [data-fma-choice=next]');
+    await onLine(page, 'About views.');
+    await ringOn(page, '#views');
     await page.click('#chat [data-fma-choice=next]');
     // The step whose target is not on the page is passed.
-    await onLine(page, 'Step range');
+    await onLine(page, 'About range.');
     await ringOn(page, '#range');
     await page.click('#chat [data-fma-choice=next]');
-    await onLine(page, 'Step try');
+    await onLine(page, 'About try.');
     assert.deepEqual(await choices(page), ['Got it'], 'the last step offers only Got it');
     // An advance: 'click' step goes on when its target is pressed.
     await page.click('#views');
     assert.equal((await played).status, 'completed');
     await page.waitForFunction(() => events.includes('complete:try'));
     assert.deepEqual(await page.evaluate(() => events.filter((entry) => !/^(exposure|start)/.test(entry))),
-      ['step_view:intro', 'step_done:intro', 'step_view:views', 'question:views', 'step_done:views', 'step_skip:missing', 'step_view:range', 'step_done:range', 'step_view:try', 'step_done:try', 'complete:try']);
+      ['step_view:intro', 'step_done:intro', 'step_view:views', 'question:views', 'question:views', 'back:views', 'step_view:intro', 'step_done:intro', 'step_view:views', 'step_done:views',
+        'step_skip:missing', 'step_view:range', 'step_done:range', 'step_view:try', 'step_done:try', 'complete:try']);
     assert.equal(await page.locator('.gx-at-ring').count(), 0, 'the ring goes with the tour');
     assert.deepEqual(await choices(page), [], 'and so do its buttons');
-    assert.equal(await page.evaluate(() => FirstMateGuides.tutorialNote()), '');
+    // After the tour the conversation carries no tour.
+    await page.fill('#chat textarea', 'Thanks');
+    await page.click('#chat [data-fma=send]');
+    await page.waitForFunction(() => sent.length === 3);
+    assert.equal(await page.evaluate(() => sent[2].ui_context.tutorial), undefined);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -114,13 +139,13 @@ test('End tour dismisses it, and a message on the last step is the person trying
   try {
     const { page, errors } = await tutorialPage(browser);
     let played = page.evaluate(() => FirstMateGuides.play('stats.tab_tutorial'));
-    await onLine(page, 'Step intro');
+    await onLine(page, 'About intro.');
     await page.click('#chat [data-fma-choice=end]');
     assert.equal((await played).status, 'dismissed');
     await page.waitForFunction(() => events.includes('dismiss:intro'));
     played = page.evaluate(() => FirstMateGuides.play('stats.tab_tutorial', { replay: true }));
-    for (const step of ['intro', 'views', 'range']) { await onLine(page, `Step ${step}`); await page.click('#chat [data-fma-choice=next]'); }
-    await onLine(page, 'Step try');
+    for (const step of ['intro', 'views', 'range']) { await onLine(page, `About ${step}.`); await page.click('#chat [data-fma-choice=next]'); }
+    await onLine(page, 'About try.');
     await page.fill('#chat textarea', 'Revenue by salesperson this quarter');
     await page.click('#chat [data-fma=send]');
     assert.equal((await played).status, 'completed');

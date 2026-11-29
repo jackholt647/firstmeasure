@@ -26,7 +26,7 @@ import {
   truncateJson,
   type JsonObject
 } from "../agents/util.js";
-import { hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
+import { can, hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden, notFound } from "../platform/errors.js";
 import { executeMetricSpec, validateMetricSpec } from "./metrics.js";
 import { createViewFromPreset, statsSchema, validateViewDefinition, WIDGET_TYPES } from "./service.js";
@@ -400,7 +400,8 @@ const OPENING = {
 /** The person's private conversation with the assistant about one dashboard view (or the Stats page in general). */
 export async function ensureStatsConversation(ctx: PlatformAuthContext, viewId = "") {
   if (!hasPermission(ctx, READ_PERMISSION)) throw forbidden("stats_permission", "Stats need permission to view stats.");
-  await requireCapability(ctx, "apps.assistant");
+  // The Stats Agent (a feature of Stats) is this conversation, with or without the company-wide assistant (GP-326).
+  if (!(await can(ctx, "platform.stats_agent"))) await requireCapability(ctx, "apps.assistant");
   if (viewId && !(await readViewRecord(ctx.orgId, viewId))) throw notFound("stats_view_not_found", "This stats view was not found.");
   const subject = statsSubject(viewId);
   let fresh = false;

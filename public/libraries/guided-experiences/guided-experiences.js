@@ -20,7 +20,6 @@
  *     registerKind(kind, player)    a player for a kind of experience (guided-setup.js registers modal and agentic)
  *     registerChat(tab, open)       the conversation a tab's agentic tutorial is told in (GP-326): `open()` shows it and
  *                                   returns its assistant surface; returns the unregister
- *     tutorialNote()                what the agentic tutorial shows now, for the assistant's context ('' when none)
  *     holdPage(cover)               while a player's cover is up, the page does not scroll and the cover is the visible
  *                                   screen (--gx-vh): one scroller on a phone, even with its keyboard open; returns release
  *
@@ -1573,14 +1572,17 @@
   }
 
   // ── Agentic tutorial (GP-326) ──────────────────────────────────────────
-  // A tour told in the conversation already open beside what it explains. A page with a conversation registers it for
-  // its tab (registerChat); each step is a scripted assistant message there (its copy, never a model call) with Next
-  // and End tour, and the step's target is ringed with nothing dimmed. The person may type at any time: the real
-  // assistant answers as always, told which step is showing (tutorialNote), and the tour offers to go on under the
-  // answer. A message sent on the last step is the person trying it out: the tour is done. Where no conversation is
-  // registered, or it cannot open (the assistant is off), the same steps play as the overlay.
+  // A tour told by the assistant in the conversation already open beside what it explains. A page with a conversation
+  // registers it for its tab (registerChat); each step is then a scripted assistant line there (just the step's text:
+  // copy, never a model call) with Next and End tour under it, and the step's target is ringed with nothing dimmed.
+  // It is still the whole assistant: the person may type at any time and the real assistant answers, with the tour in
+  // its context (ui_context.tutorial: the steps, what each points at, the step on screen). It points at anything on
+  // screen (platform_navigate focus; the step's ring makes way for its spotlight), and moves the tour with tutorial_go
+  // (back, ahead, again); the buttons move under its reply. A message sent on the last step is the person trying it
+  // out: the tour is done. Where no conversation is registered, or it cannot open (the assistant is off), the same
+  // steps play as the overlay.
   const chats = new Map();
-  /** `open()` shows the tab's conversation and returns its assistant surface ({ say, post, dropChoices, watchTurns }), or null. */
+  /** `open()` shows the tab's conversation and returns its assistant surface (say, post, offerChoices, ...), or null. */
   function registerChat(tab, open){
     const key = clean(tab);
     if (!key || typeof open !== 'function') return () => {};
@@ -1601,20 +1603,16 @@
     .gx-at-ring[hidden]{display:none}
     @media(prefers-reduced-motion:reduce){.gx-at-ring{transition:none;animation:none}}
   `;
-  /** What the person sees in the tutorial now, for the real assistant's context: '' when none plays. */
-  let tutorialNow = null;
-  function tutorialNote(){
-    if (!tutorialNow) return '';
-    const { experience, step, at, count } = tutorialNow;
-    return `${L(experience.title, experience.id)}, step ${at + 1} of ${count}: ${L(step.title, '')}. ${L(step.body, '')}`.slice(0, 200);
-  }
   const tutorialCopy = {
     next: () => L('gx_at_next', 'Next'),
     done: () => L('gx_at_done', 'Got it'),
-    end: () => L('gx_at_end', 'End tour'),
-    resume: () => L('gx_at_resume', 'Shall we carry on with the tour?')
+    end: () => L('gx_at_end', 'End tour')
   };
-  async function runTutorial(chat, { experience, track: record, control, options = {} }){
+  /** A step's words as the page shows them now: the case on the page (its body), else the step's. */
+  const stepCase = (step) => array(step?.cases).find((entry) => array(entry.targets).some(visible)) || null;
+  const stepText = (step) => L(stepCase(step)?.body || step?.body, '');
+  const stepSelectors = (step) => { const cases = array(step?.cases); return cases.length ? cases.flatMap((entry) => array(entry.targets)) : array(step?.targets); };
+  async function runTutorial(chat, { experience, track: record, control }){
     injectCss('gx-overlay-css', overlayCss);
     injectCss('gx-tutorial-css', tutorialCss);
     const list = array(experience.steps);
@@ -1623,27 +1621,37 @@
     ring.className = 'gx-at-ring'; ring.hidden = true;
     ring.setAttribute('data-gx-overlay', ''); ring.setAttribute('data-fmr-ignore', ''); ring.setAttribute('aria-hidden', 'true');
     document.body.append(ring);
-    let ended = false, shown = 0, index = -1, target = null, frame = 0, offered = '', answer = null, clickTarget = null;
+    let ended = false, shown = 0, index = -1, target = null, frame = 0, offered = '', answer = null, clickTarget = null, spotted = false;
     const announce = (step, targets) => {
       try { root.dispatchEvent?.(new CustomEvent('fm:guides:step', { detail: { experienceId: experience.id, step: clean(step), targets: array(targets).map(String) } })); } catch (_) {}
     };
-    // The ring follows its target (the page scrolls, the divider is dragged, a row redraws) until the step changes.
+    // The ring follows its target (the page scrolls, the divider is dragged, a row redraws) until the step changes. It
+    // makes way while the assistant points at something else (the navigator's spotlight).
     const follow = () => {
       if (ended) return;
-      const r = target?.isConnected ? target.getBoundingClientRect() : null;
+      const r = !spotted && target?.isConnected ? target.getBoundingClientRect() : null;
       if (!r || !r.width || !r.height) ring.hidden = true;
       else { ring.hidden = false; Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` }); }
       frame = requestAnimationFrame(follow);
     };
+    const onSpotlight = () => { spotted = true; };
+    const top = (() => { try { return root.top?.addEventListener ? root.top : root; } catch (_) { return root; } })();
+    top.addEventListener('fm:navigator:spotlight', onSpotlight);
     const onTargetClick = () => answer?.('next');
     const point = (el, step) => {
       clickTarget?.removeEventListener('click', onTargetClick, true); clickTarget = null;
-      target = el;
+      target = el; spotted = false;
       if (!el) { ring.hidden = true; return; }
       try { el.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (_) {}
       if (step.advance === 'click') { clickTarget = el; el.addEventListener('click', onTargetClick, true); }
     };
-    const unwatch = typeof chat.watchTurns === 'function' ? chat.watchTurns((phase) => {
+    // The tour as the assistant sees it with every message the person sends here (ui_context.tutorial).
+    const unprovide = typeof chat.provideContext === 'function' ? chat.provideContext('tutorial', () => ended || index < 0 ? undefined : {
+      id: experience.id, title: L(experience.title, experience.id), step: clean(list[index]?.id),
+      steps: list.map((step) => ({ id: step.id, text: stepText(step).slice(0, 300), ...(stepSelectors(step)[0] ? { target: stepSelectors(step)[0] } : {}) }))
+    }) : () => {};
+    const choicesFor = (at) => at === list.length - 1 ? [{ id: 'next', label: tutorialCopy.done() }] : [{ id: 'next', label: tutorialCopy.next() }, { id: 'end', label: tutorialCopy.end() }];
+    const unwatch = typeof chat.watchTurns === 'function' ? chat.watchTurns((phase, message) => {
       if (ended) return;
       // The conversation went (another view's opened in its place): the tour stops, to play again on a later visit.
       if (phase === 'closed') { finish('ended'); return; }
@@ -1654,17 +1662,25 @@
         if (index === list.length - 1) answer?.('next');
         return;
       }
-      // Answered between steps: the tour offers to go on under the answer, where the person is reading.
-      if (phase === 'done' && answer) void offer(tutorialCopy.resume(), index === list.length - 1);
+      if (phase !== 'done' || !answer) return;
+      const data = object(message?.data);
+      // The assistant moved the tour (tutorial_go): that step is shown next.
+      const go = array(data.renders).find((render) => render?.type === 'tutorial_go');
+      const to = go ? list.findIndex((step) => step.id === clean(go.step_id)) : -1;
+      if (to >= 0) { answer({ goto: to }); return; }
+      // Otherwise the buttons move under its answer, where the person is reading.
+      if (clean(message?.role) === 'assistant' && typeof chat.offerChoices === 'function' && chat.offerChoices(message.id, choicesFor(index), (picked) => answer?.(picked))) {
+        if (offered && offered !== clean(message.id)) chat.dropChoices?.(offered);
+        offered = clean(message.id);
+      }
     }) : () => {};
     // One line at a time carries the tour's buttons: the newest. Typed like the assistant's other scripted lines.
     let lines = 0;
-    const offer = async (content, last, data = {}) => {
+    const offer = async (content, at, data = {}) => {
       if (offered) chat.dropChoices?.(offered);
       const id = `script_gx_${run}_${++lines}`;
       offered = id;
-      const choices = last ? [{ id: 'next', label: tutorialCopy.done() }] : [{ id: 'next', label: tutorialCopy.next() }, { id: 'end', label: tutorialCopy.end() }];
-      await chat.say([{ id, content, data: { source: 'guided_experience', choices, ...data }, onChoice: (picked) => answer?.(picked) }]);
+      await chat.say([{ id, content, data: { source: 'guided_experience', choices: choicesFor(at), ...data }, onChoice: (picked) => answer?.(picked) }]);
       if (ended || offered !== id) chat.dropChoices?.(id);
     };
     const finish = (status) => {
@@ -1673,9 +1689,9 @@
       control.status = status;
       cancelAnimationFrame(frame);
       clickTarget?.removeEventListener('click', onTargetClick, true);
-      ring.remove(); unwatch(); announce('', []);
+      top.removeEventListener('fm:navigator:spotlight', onSpotlight);
+      ring.remove(); unwatch(); unprovide(); announce('', []);
       if (offered) chat.dropChoices?.(offered);
-      if (tutorialNow?.run === run) tutorialNow = null;
       const settle = answer; answer = null; settle?.('ended');
     };
     control.end = () => finish('ended');
@@ -1683,35 +1699,33 @@
     control.pause = () => finish('ended');
     control.step = () => clean(list[index]?.id);
     frame = requestAnimationFrame(follow);
-    let status = 'completed';
+    let status = 'completed', forward = 1;
     try {
-      for (index = 0; index < list.length && !ended; index++) {
+      for (index = 0; index >= 0 && index < list.length && !ended; index++) {
         const step = list[index];
-        const cases = array(step.cases);
-        const selectors = cases.length ? cases.flatMap((entry) => array(entry.targets)) : array(step.targets);
+        const selectors = stepSelectors(step);
         announce(step.id, selectors);
-        let el = null, said = step;
+        let el = null;
         if (selectors.length) {
           el = await waitFor(selectors, Number(step.wait_ms ?? 1500));
           if (ended) break;
-          // A step whose target is not on the page is passed, as the overlay passes it.
-          if (!el) { record('step_skip', { step_id: step.id, properties: { missing: true } }); continue; }
-          const chosen = cases.find((entry) => array(entry.targets).some(visible));
-          if (chosen) said = { title: chosen.title || step.title, body: chosen.body || step.body };
+          // A step whose target is not on the page is passed, as the overlay passes it (back past it, going back).
+          if (!el) { record('step_skip', { step_id: step.id, properties: { missing: true } }); if (forward < 0 && index > 0) index -= 2; else forward = 1; continue; }
         }
         point(el, step);
-        tutorialNow = { run, experience, step: said, at: index, count: list.length };
         record('step_view', { step_id: step.id });
         shown++;
         const choice = new Promise((resolve) => { answer = (id) => { answer = null; resolve(id); }; });
-        await offer(`**${L(said.title, '')}**\n\n${L(said.body, '')}`, index === list.length - 1, { copy_key: clean(said.body?.key), line_key: `${experience.id}:${run}:${step.id}` });
+        await offer(stepText(step), index, { copy_key: clean((stepCase(step)?.body || step.body)?.key), line_key: `${experience.id}:${run}:${lines + 1}:${step.id}` });
         const picked = await choice;
         if (ended || picked === 'ended') break;
         if (picked === 'end') { status = 'dismissed'; record('step_done', { step_id: step.id }); break; }
+        if (picked && typeof picked === 'object' && Number.isInteger(picked.goto)) { forward = picked.goto > index ? 1 : -1; if (picked.goto < index) record('back', { step_id: step.id }); index = picked.goto - 1; continue; }
+        forward = 1;
         record('step_done', { step_id: step.id });
       }
     } finally {
-      const last = clean(list[Math.min(index, list.length - 1)]?.id);
+      const last = clean(list[Math.max(0, Math.min(index, list.length - 1))]?.id);
       const stopped = ended;
       finish(stopped ? control.status : status);
       if (stopped) return { status: control.status === 'withdrawn' ? 'withdrawn' : 'ended', shown, last };
@@ -2091,7 +2105,7 @@
     /** Reads what may play on a project's tabs once (in memory); resolves when this frame knows it. */
     preload: (projectId) => preload(clean(projectId) || where().projectId),
     registerKind(kind, player){ kinds.set(kind, player); },
-    registerChat, tutorialNote,
+    registerChat,
     experience: (id) => state.experiences.get(id) || null,
     experiences: () => [...state.experiences.values()],
     /**
