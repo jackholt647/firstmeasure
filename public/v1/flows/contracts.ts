@@ -121,9 +121,11 @@ const widgetRef = z.object({
    * its blocks drawn by the flow player (answers kept on the flow's run, as in any flow); `setup_step`: a setup step
    * (setup-steps.md), answered through its published action, as a setup asks it; `guided_step` (GP-327): a page of a
    * guided setup (`config.experience`, `config.step`), drawn by that step's own module with the setup's `each` rows,
-   * its answers the setup's selections; `config.complete: true` finishes the setup with them (its completion action).
+   * its answers the setup's selections; `config.complete: true` finishes the setup with them (its completion action);
+   * `automations` (GP-337): a mini Automations hub, the organization's boards, where new leads go and the flows that
+   * start them, with the hub's setup, built in place.
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */

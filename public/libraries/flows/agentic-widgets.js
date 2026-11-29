@@ -15,6 +15,10 @@
  *               step widget to the next as the setup carries them from step to step. `config.complete: true`: its Done
  *               finishes the setup (the guided runtime's complete: its completion action with the selections, and the
  *               setup marked done). `config.skip: false` leaves out the page's own second button (its `nav().skip`).
+ *   automations a mini Automations hub (GP-337): the organization's boards, where new leads go and the flows that start
+ *               them, drawn by the hub itself (apps/automations-hub, mounted embedded) with its setup beside or under the
+ *               chart, so any agentic flow can show and build them in place. Done (or the hub's setup finishing) says
+ *               what the chart shows now.
  *
  * `show_title: false` leaves the step's title out, so the agent's message is the question. When the answer is saved the
  * person "says" it (ctx.say), so the agent reads it as their next message and goes on.
@@ -27,7 +31,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticWidgets) return;
-  const VERSION = '20261129-gp334';
+  const VERSION = '20261129-gp337';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -57,7 +61,11 @@
     .fmafw-second{background:var(--surface,#fff);color:var(--text-primary,#344054);box-shadow:inset 0 0 0 1px var(--border,#d0d5dd)}
     .fmafw-page-title{margin:0;font-size:16px;font-weight:700;color:var(--text-primary,#101828)}
     .fmafw-state{padding:24px;color:var(--text-secondary,#667085);text-align:center}
-    .fmafw [hidden]{display:none!important}`;
+    .fmafw [hidden]{display:none!important}
+    .fmafw.is-wide{max-width:none;height:100%;min-height:460px;padding:4px 0 0}
+    .fmafw.is-wide .fmafw-body{flex:1}
+    .fmafw-hub{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+    .fmafw-hub>.fmah{flex:1;min-height:0}`;
   function injectStyles(){
     if (document.getElementById('fmafw-css')) return;
     const style = document.createElement('style'); style.id = 'fmafw-css'; style.textContent = CSS; document.head.appendChild(style);
@@ -376,7 +384,56 @@
     }
   };
 
-  const SOURCES = { step: stepSource, setup_step: setupStepSource, guided_step: guidedStepSource };
+  // ---- source: automations. The Automations hub's chart and setup, embedded (GP-337).
+  const list = (value) => Array.isArray(value) ? value : [];
+  const automationsSource = {
+    mount(el, ctx){
+      const ref = object(ctx.widget), orgId = text(ctx.orgId);
+      const ui = frame(el, ref, text(ref.label), '');
+      const apps = root.FirstMateEmbeddableApps;
+      if (!apps?.mount) { ui.unavailable(); return { destroy(){} }; }
+      el.querySelector('.fmafw')?.classList.add('is-wide');
+      ui.body.innerHTML = '';
+      const host = document.createElement('div'); host.className = 'fmafw-hub'; ui.body.append(host);
+      let alive = true, instance = null, said = false;
+      /** What the chart shows now, in words: where new leads go, the boards and the flows. */
+      function words(){
+        const view = object(instance?.view?.());
+        const boards = list(view.boards).map(object), flows = list(view.flows).map(object);
+        const name = (id) => text(boards.find((board) => text(board.id) === text(id))?.name) || text(id);
+        const first = list(view.leads).map(object).find((lead) => lead.fallback) || null;
+        return [
+          first?.to ? t('agentic_automations_leads', 'New leads go onto {board}.', { board: name(first.to) }) : t('agentic_automations_waiting', 'New leads wait in New leads until someone picks a board.'),
+          boards.length ? t('agentic_automations_boards', 'Boards: {names}.', { names: boards.map((board) => text(board.name)).filter(Boolean).join(', ') }) : t('agentic_automations_no_boards', 'No boards yet.'),
+          flows.length ? t('agentic_automations_flows', 'Flows: {names}.', { names: flows.map((flow) => text(flow.name)).filter(Boolean).join(', ') }) : ''
+        ].filter(Boolean).join(' ');
+      }
+      function finish(lead){
+        if (said || !alive) return;
+        said = true;
+        ui.note(t('agentic_widget_saved', 'Saved'), 'done');
+        ctx.say?.([lead, words()].filter(Boolean).join(' '));
+        setTimeout(() => ctx.done?.(), 600);
+      }
+      ui.done.addEventListener('click', () => finish(t('agentic_automations_done', 'My automations are set.')));
+      // The hub's own setup finished (its answers are saved): that is the answer.
+      host.addEventListener('fmah:setup-finished', (event) => {
+        const status = text(event.detail?.status);
+        if (status === 'completed') finish(t('agentic_automations_setup_done', 'I set up my flow.'));
+      });
+      Promise.resolve(apps.mount(host, 'portal.automations_hub', { orgId, surface: 'agentic', params: { embedded: true } })).then(async (mounted) => {
+        if (!alive) { try { mounted?.destroy?.(); } catch (_) {} return; }
+        instance = mounted;
+        if (!instance || instance.denied) { ui.unavailable(t('agentic_automations_unavailable', 'You can’t see your automations here.')); return; }
+        await instance.ready?.();
+        if (!alive) return;
+        ui.done.hidden = false; ui.done.disabled = false;
+      }).catch((error) => { if (alive) ui.unavailable(text(error?.message)); });
+      return { refresh(){}, destroy(){ alive = false; try { instance?.destroy?.(); } catch (_) {} } };
+    }
+  };
+
+  const SOURCES = { step: stepSource, setup_step: setupStepSource, guided_step: guidedStepSource, automations: automationsSource };
   const A = root.FirstMateAgenticFlow;
   if (typeof A?.registerSource === 'function') for (const [name, definition] of Object.entries(SOURCES)) A.registerSource(name, definition);
   else { const queue = root.__fmAgenticSources = root.__fmAgenticSources || []; for (const entry of Object.entries(SOURCES)) queue.push(entry); }

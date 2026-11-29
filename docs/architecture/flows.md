@@ -412,7 +412,7 @@ agent: {
   instructions,                  // what the agent is doing and how it guides the person (its prompt in this conversation)
   open?: WidgetId,               // the default open state: the widget shown first
   opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
-  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step" | "guided_step", widget?, version?, config?,
+  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step" | "guided_step" | "automations", widget?, version?, config?,
              step?, setup_step?, show_title?, description? }],
   ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
   next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
@@ -475,7 +475,17 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
     ensured through `leads.new_menu`'s chain). An answer that settles later steps (straight onto the board: no script)
     leaves them answered in the prompt, so the agent skips them. A step module that plays another setup from inside it
     (`ctx.runGuide`: the phone step's Communications setup) plays it embedded in the widget pane, since the workspace
-    covers the page.
+    covers the page. GP-337 makes it the CRM's whole setup (the CRM's first visit plays it): after the lead questions,
+    `lead_import` (lead emails and lead services: the lead inbox, and connecting services with the `connections_*`
+    tools), `views` (the agent's `crm_views` and `crm_save_view`) and `automations` ("Do you want to set up your
+    automated triggers?", then the `automations` widget). Those three are agent pages with no setup step, so the prompt
+    does not mark them answered.
+  - **Automations** (GP-337): the `automations` source is a mini Automations hub any agentic flow can show: the hub
+    itself (`apps/automations-hub/app.js`) mounted embedded through `FirstMateEmbeddableApps.mount(el,
+    'portal.automations_hub', { params: { embedded: true } })`, its chart (where new leads go, boards, flows) with its
+    setup panel beside it or under it. People build in place (the hub's setup `automations.setup`, splitting leads,
+    connecting boards), saved through the hub's own routes; Done, or the hub's setup finishing (`fmah:setup-finished`),
+    says what the chart shows now. The agent has no tool that changes boards or rules here.
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,

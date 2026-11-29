@@ -682,7 +682,7 @@
       placement: 'more',
       placementWithoutAppsMenu: 'settings',
       fullBleed: true,
-      bundles: [versionedBundle('automations-hub/app.js', '20261119-gp119')]
+      bundles: [versionedBundle('automations-hub/app.js', '20261129-gp337')]
     },
     {
       id: 'portal.company_settings',
