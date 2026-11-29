@@ -41,7 +41,7 @@
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-    versionedBundle('../platform-assistant/platform-assistant.js', '20261127-gp304'),
+    versionedBundle('../platform-assistant/platform-assistant.js', '20261129-gp344'),
     versionedBundle('photos/feed.js', '20261126-gp287-camera'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
     versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'),
@@ -597,7 +597,7 @@
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261127-gp304'),
+        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261129-gp344'),
         versionedBundle('photos/feed.js', '20261126-gp287-camera'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
     versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'),
@@ -619,7 +619,7 @@
       order: 45,
       placement: 'more',
       fullBleed: true,
-      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261127-gp304')]
+      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261129-gp344')]
     },
     {
       id: 'portal.canvassing',
