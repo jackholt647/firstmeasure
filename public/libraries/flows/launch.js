@@ -126,7 +126,7 @@
 
   // ── The dev-only selector ─────────────────────────────────────────────────
   const CSS = `
-.fm-fl-backdrop{position:fixed;inset:0;z-index:2147483450;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;font:14px/1.4 Inter,system-ui,sans-serif;color:#0f172a}
+.fm-fl-backdrop{position:fixed;inset:0;z-index:2147483560;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;font:14px/1.4 Inter,system-ui,sans-serif;color:#0f172a}
 .fm-fl{background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.3);width:min(560px,100%);max-height:calc(100% - 32px);display:flex;flex-direction:column;overflow:hidden}
 .fm-fl-head{display:flex;align-items:flex-start;gap:10px;padding:16px 18px 10px;border-bottom:1px solid #e2e8f0}
 .fm-fl-head h2{margin:0;font-size:16px;font-weight:700}

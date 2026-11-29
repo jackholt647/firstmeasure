@@ -118,7 +118,7 @@
     // The Ops configuration editor's look (materials/calculations-editor.js, .mce-*), with the widget switcher in its
     // header in place of the lists.
     style.textContent = `
-      .fmaf-overlay{position:fixed;inset:0;z-index:2147483300;display:flex;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease}
+      .fmaf-overlay{position:fixed;inset:0;z-index:2147483540;display:flex;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease}
       .fmaf-overlay.is-open{opacity:1}.fmaf-overlay.is-closing{opacity:0}
       .fmaf{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;color:#1d2939;font-size:13px;overflow:hidden}
       .fmaf-overlay>.fmaf{border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
@@ -522,7 +522,8 @@
           about = subjectOf(given.subject && typeof given.subject === 'object' ? given.subject : given);
           if (given.widgets && typeof given.widgets === 'object') widgets = { ...baseWidgets, ...given.widgets };
         }
-        const answer = await conversationOf(to, about);
+        // The same conversation goes on (Jack, GP-317): the next flow takes over this chat rather than starting a new one.
+        const answer = await conversationOf(to, { ...about, ...(text(state.thread?.id) ? { continue_thread:text(state.thread.id) } : {}) });
         if (state.closed) return false;
         switchTo(to, about, widgets, answer);
         return true;
