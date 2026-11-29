@@ -1834,7 +1834,7 @@ function replaceSourceParamValues(params: JsonObject, sources: Record<string, un
   return next;
 }
 
-async function templateDefinitionFor(orgId: string, documentValue: JsonObject, atVersion?: number): Promise<JsonObject> {
+export async function templateDefinitionFor(orgId: string, documentValue: JsonObject, atVersion?: number): Promise<JsonObject> {
   // Opt-in module materialization stores a validated render result. Reading,
   // signing and PDF generation never execute tenant code or refresh bindings.
   if (cleanText(asObject(documentValue.module_ref).execution_id) && Object.keys(asObject(documentValue.module_render)).length) {

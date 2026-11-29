@@ -52,6 +52,8 @@ export type FMDocModelApi = {
   parseBoundInput: (text: unknown, binding: JsonObject) => { ok: true; value: unknown } | { ok: false; reason: string };
   fingerprint: (value: unknown) => string;
   findNode: (doc: JsonObject, nodeId: string) => { node: JsonObject } | null;
+  /** A copy of a node (or nodes) with every id new (paste, duplicate, a new page's scaffold). */
+  reassignIds: (fragment: unknown) => unknown;
   walkNodes: (doc: JsonObject, visit: (node: JsonObject) => unknown) => void;
   resolveThemeTokens: (theme: JsonObject, context: JsonObject) => Record<string, string>;
   themeCssText: (vars: Record<string, string>, selector?: string) => string;

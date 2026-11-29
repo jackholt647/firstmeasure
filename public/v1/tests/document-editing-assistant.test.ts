@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { after, before } from "node:test";
+
+import { FMDocModel } from "../documents/schemas.js";
+
+// The assistant's document editing tools (GP-329, documents/editing-assistant.ts): it reads a document's model, looks
+// at its pages as pictures, and changes values, text, layout, photos, style and template, every change a document save.
+
+type Line = Record<string, any>;
+const measurements = { roofSquares: 29.6, wastePercent: 10, eavesLf: 197.25, rakesLf: 208.6, ridgesLf: 93.4, hipsLf: 0, valleyLf: 16.2, sideWallLf: 82.8, headWallLf: 4.5 };
+
+let storageRoot = "";
+let fixture: Promise<Record<string, any>> | null = null;
+before(async () => {
+  storageRoot = await mkdtemp(path.join(os.tmpdir(), "doc-editing-"));
+  Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: storageRoot, PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, "pricebook"), PLATFORM_HEARTBEAT_DISABLED: "1", SIGNUP_SANDBOX_STORAGE_ROOT: path.join(storageRoot, "sandbox"), FIRSTMEASURE_DATA_ENVIRONMENT: "development", EMAIL_OUTBOUND_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0", WORK_SCHEDULER_DISABLED: "1", V1_LOG_LEVEL: "error", OPENAI_API_KEY: "" });
+});
+after(async () => {
+  await (await import("./helpers/platform-fixture.js")).closePlatformFixtureStores().catch(() => undefined);
+  await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
+});
+
+function organization() {
+  fixture ||= (async () => {
+    const signup = await import("../signup-sandbox/service.js");
+    await signup.ensureSeedData();
+    const { authContext: ctx } = await signup.createTestInstance("swf_instant_full_org");
+    const project = await (await import("./helpers/project-contacts.js")).upsertProjectWithContacts(ctx.orgId, { id: "project_editing", data: { title: "Whitfield residence", branch_id: "default", address: "68 Northfield Rd", contacts: [{ name: "Dana Whitfield", email: "dana@example.test", primary: true }], photos: [{ id: "media_front", caption: "Front of the house" }, { id: "media_back", caption: "Back slope" }] } });
+    const publication = await import("../platform/publication/context.js");
+    (await import("../platform/publication/bootstrap.js")).initializePublication();
+    const pctx = publication.userPublicationContext(ctx, { executionKind: "api" });
+    const actions = await import("../platform/publication/actions.js");
+    const root = (await actions.invokeAction(pctx, { action: "pricebook.scope.generate", target: { scope: "organization" as const, organizationId: ctx.orgId } }, { templateId: "roof_replacement", measurements })).value as Line;
+    const service = await import("../documents/service.js");
+    const { document } = await service.createDocumentInstance(ctx.orgId, String(project.id), { document_type: "proposal", template_id: "tpl_instant_roofing_onepage", params: { scope_items: [root], measurements } }, ctx) as Line;
+    const tools = (await import("../documents/editing-assistant.js")).documentEditingTools;
+    const run = () => ({ ctx, orgId: ctx.orgId, userId: ctx.userId, scratch: {}, subjectId: "", changeLog: [] as string[], renders: [] as Line[], actions: [] as Line[], trace: [] as Line[] }) as any;
+    const call = async (name: string, args: Line) => (await tools.find((tool) => tool.name === name)!.execute(run(), { document_id: String(document.id), ...args })) as Line;
+    return { ctx, service, store: await import("../documents/storage.js"), id: String(document.id), call };
+  })();
+  return fixture;
+}
+
+/** A node in the outline whose text matches. */
+function nodeWithText(pages: Line[], pattern: RegExp): Line | null {
+  let found: Line | null = null;
+  const visit = (node: Line) => { if (!found && node.type === "text" && pattern.test(String(node.text || ""))) found = node; (node.children || []).forEach(visit); };
+  pages.forEach((page) => (page.nodes || []).forEach(visit));
+  return found;
+}
+
+test("document_read gives the model the pages, the values it shows, its lines and styles", async () => {
+  const { call } = await organization();
+  const read = await call("document_read", {});
+  assert.equal(read.errors, undefined, JSON.stringify(read));
+  assert.ok(read.pages.length >= 1 && read.pages[0].nodes.length, "pages with their nodes");
+  assert.ok(nodeWithText(read.pages, /Scope of work/)?.editable_text, "template text is editable");
+  assert.ok(read.lines.length >= 5 && read.lines.every((line: Line) => /^params\.scope_items\./.test(line.path)), "lines with their paths");
+  assert.ok(read.inputs.some((input: Line) => /quantity$/.test(input.path)), "a line's quantity is an input");
+  assert.ok(read.text_styles.length, "the text styles in use");
+  const full = await call("document_read", { detail: "full" });
+  assert.equal(full.definition.kind, "document", "detail full gives the DocModel");
+});
+
+test("values, text and layout are document saves; totals follow the lines", async () => {
+  const { call, ctx, service, store, id } = await organization();
+  const before = await call("document_read", {});
+  const line = before.lines.find((entry: Line) => entry.depth > 0 && entry.unit_price > 0);
+  const set = await call("document_set_values", { writes: [{ path: `${line.path}.unit_price_cents`, text: "$1,000.00" }] });
+  assert.equal(set.ok, true, JSON.stringify(set));
+  const after = await call("document_read", {});
+  assert.equal(after.lines.find((entry: Line) => entry.path === line.path).unit_price, 1000);
+  assert.notEqual(set.total, undefined);
+
+  // Text: find/replace keeps the rest of the node and its values; a value cannot be edited as text.
+  const intro = nodeWithText(after.pages, /tear-off/)!;
+  const edited = await call("document_edit_text", { edits: [{ node_id: intro.id, find: "tear-off", replace: "tear off" }] });
+  assert.equal(edited.ok, true, JSON.stringify(edited));
+  const total = nodeWithText(after.pages, /^\$/);
+  if (total && !total.editable_text) assert.ok((await call("document_edit_text", { edits: [{ node_id: total.id, text: "$1" }] })).errors, "a total is not text");
+
+  // Layout: a write-up and photos on page one, the estimate from "Scope of work" on page two.
+  const scope = nodeWithText(after.pages, /Scope of work/)!;
+  const layout = await call("document_layout", { changes: [
+    { op: "insert_text", before: scope.id, text: "About your project\n\nWe looked at the roof on site.", like: intro.id },
+    { op: "insert_photos", before: scope.id, media_ids: ["media_front", "media_back"], columns: 2 },
+    { op: "page_break", before: scope.id },
+    { op: "style", node_id: scope.id, color: "var(--fm-primary)" }
+  ] });
+  assert.equal(layout.ok, true, JSON.stringify(layout));
+  assert.equal(layout.new_ids.length, 3, "text, one row of photos and the break are new nodes");
+  const document = await store.readDocumentInstance(ctx.orgId, id);
+  assert.ok(document.overrides.some((op: Line) => op.op === "node.insert" && op.node.type === "page_break"), "the break is an override");
+  const resolved = await service.resolveDocumentInstance(ctx.orgId, document);
+  const nodes: Line[] = [];
+  FMDocModel.walkNodes(resolved.resolved_definition, (node: Line) => { nodes.push(node); });
+  const order = nodes.map((node) => node.id);
+  assert.ok(order.indexOf(layout.new_ids[2]) < order.indexOf(scope.id) && order.indexOf(layout.new_ids[0]) < order.indexOf(layout.new_ids[2]), "text and photos come before the break, the scope after it");
+  assert.equal(nodes.filter((node) => node.type === "image" && ["media_front", "media_back"].includes(node.props?.media?.media_id)).length, 2);
+
+  // A change that cannot apply saves nothing.
+  const revision = document.revision;
+  assert.ok((await call("document_layout", { changes: [{ op: "insert_text", text: "x" }, { op: "remove", node_id: "nd_nothere" }] })).errors);
+  assert.equal((await store.readDocumentInstance(ctx.orgId, id)).revision, revision);
+
+  // A new page carries the document's scaffold with an empty body to insert into.
+  const page = await call("document_layout", { changes: [{ op: "add_page", name: "Photos" }] });
+  assert.equal(page.ok, true, JSON.stringify(page));
+  const [pageId, bodyId] = page.new_ids;
+  const withPage = await call("document_layout", { changes: [{ op: "insert_text", inside: bodyId, text: "More photos" }] });
+  assert.equal(withPage.ok, true, JSON.stringify(withPage));
+  const read = await call("document_read", {});
+  assert.ok(read.pages.some((entry: Line) => entry.page_id === pageId), "the page is in the document");
+});
+
+test("document_check notices a price 10x off the price book and a line with no price", async () => {
+  const { call } = await organization();
+  const read = await call("document_read", {});
+  const line = read.lines.find((entry: Line) => entry.depth > 0 && entry.unit_price > 0 && entry.unit_price !== 1000 && entry.price_book_unit_price === undefined);
+  await call("document_set_values", { writes: [{ path: `${line.path}.unit_price_cents`, text: String(line.unit_price / 10) }] });
+  const check = await call("document_check", {});
+  assert.ok(check.findings.some((finding: Line) => finding.kind === "price" && finding.line === line.name), JSON.stringify(check.findings));
+  await call("document_set_values", { writes: [{ path: `${line.path}.unit_price_cents`, text: String(line.unit_price) }] });
+  assert.ok(!(await call("document_check", {})).findings.some((finding: Line) => finding.line === line.name), "fixed, it is quiet");
+});
+
+const chrome = process.env.FIRSTMEASURE_PDF_BROWSER || process.env.CHROME_PATH || "";
+test("document_view shows the pages as pictures for the model", { skip: !chrome || !existsSync(chrome) ? "set CHROME_PATH to run" : false }, async () => {
+  process.env.FIRSTMEASURE_PDF_BROWSER = chrome;
+  const { call } = await organization();
+  const view = await call("document_view", { pages: [1] });
+  assert.equal(view.errors, undefined, JSON.stringify(view));
+  assert.ok(view.pages >= 2, "the page break made a second page");
+  assert.deepEqual(view.shown, [1]);
+  assert.match(view.model_images[0], /^data:image\/jpeg;base64,/);
+});
