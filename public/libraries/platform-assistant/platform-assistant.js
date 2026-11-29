@@ -1504,6 +1504,10 @@
     const list = array(renders).filter(render => render?.type === 'platform_navigate' && render.target);
     if (!list.length) return [];
     let results = [];
+    // On a phone the assistant covers the page: it steps aside (the conversation is kept) so the person sees the way.
+    // Not during a voice call, which closing would end.
+    let stepped = false;
+    try { if (!embedded && state.open && !voiceCall && window.matchMedia('(max-width: 760px)').matches) { close(); stepped = true; } } catch (_) {}
     try { const navigator = await ensureNavigator(); results = navigator ? await navigator.playRenders(list) : []; }
     catch (error) { console.warn('[assistant] navigation failed', error); return []; }
     const failed = results.find(result => !result.arrived);
@@ -1511,6 +1515,8 @@
       const words = navigatorNow()?.describe?.(failed.reason) || 'I could not get there.';
       state.messages.push({ id:`local_${Date.now()}_nav`, role:'assistant', content:words, data:{ status:'needs_input', local:true } });
       renderMessages({ animateLast:true });
+      // It stepped aside to show the way; it comes back to say why it could not get there.
+      if (stepped) open();
     }
     return results;
   }
