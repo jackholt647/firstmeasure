@@ -198,7 +198,7 @@ async function executeLoop(
 
     if (!functionCalls.length) {
       outcome.finalText = messageText;
-      if (definition.loop?.reportResult !== false && !outcome.reported) outcome.loopError = "The agent ended without reporting a result.";
+      if (definition.loop?.reportResult !== false && !outcome.reported && !(messageText && definition.loop?.textAnswers?.(run))) outcome.loopError = "The agent ended without reporting a result.";
       break;
     }
     const callBatch = JSON.stringify(functionCalls.map((call) => {

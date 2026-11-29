@@ -81,6 +81,8 @@ export type AgentLoopConfig = {
   retryOnRetryable?: boolean;
   /** Require the report_result contract (auto-added tool). Default true. */
   reportResult?: boolean;
+  /** When this says so, a plain reply with no report_result is the answer, not a failure (GP-352: an agentic flow's turn). */
+  textAnswers?: (run: AgentRun) => boolean;
   /** How much history to replay into the conversation. Default 40 messages. */
   historyLimit?: number;
   /** Stop starting new model rounds after this long. Default 5 minutes. */
