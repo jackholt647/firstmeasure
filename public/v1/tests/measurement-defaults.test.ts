@@ -505,6 +505,23 @@ test("the editor's conversation opens short, ends on a question with suggested r
   const first = await storage.listAgentMessages("assistant", ORG, materials.id);
   assert.equal(materials.title, "Ops configuration");
   assert.equal((first.at(-1)!.data as any).upload.label, "Attach my material sheet");
+  // GP-310: the first question asks for the brand, with the brands to tap and a placeholder saying another can be typed.
+  assert.deepEqual((first.at(-1)!.data as any).suggested_replies, ["GAF", "Owens Corning", "CertainTeed", "Malarkey"]);
+  assert.match(String((first.at(-1)!.data as any).composer_placeholder), /type any other brand/i);
+});
+
+test("the assistant sets its reply's suggested replies and the composer's placeholder with a question (GP-310)", async () => {
+  const { materialCalculationsTools } = await import("../materials/calculations-assistant.js");
+  const options = materialCalculationsTools.find((entry) => entry.name === "calculations_reply_options")!;
+  const run: any = { ctx: owner, renders: [] };
+  await options.execute(run, { placeholder: "Or type any other brand...", suggested_replies: ["GAF", "Owens Corning", "", "CertainTeed", "Malarkey", "IKO"] }, "k1");
+  await options.execute(run, { placeholder: "Or type your own waste percent..." }, "k2");
+  assert.deepEqual(run.renders, [{ type: "reply_options", composer_placeholder: "Or type your own waste percent..." }], "one per reply: the last call wins");
+  run.renders = [];
+  await options.execute(run, { placeholder: "x", suggested_replies: ["A", "B", "C", "D", "E"] }, "k3");
+  assert.equal(run.renders[0].suggested_replies.length, 4, "at most 4");
+  const signedOut: any = await options.execute({ ctx: null, renders: [] } as any, { placeholder: "x" }, "k4");
+  assert.ok(signedOut.error || signedOut.ok === false, "a signed-in user is required");
 });
 
 test("the starter line buys the shingle maker's coloured starter for a designer shingle, black starter otherwise (GP-307)", async () => {

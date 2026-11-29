@@ -553,7 +553,7 @@
         context: { app: this.declaration.app, ...(record ? { record } : {}) },
         layout: style === 'menu' ? 'menu' : style === 'tab_strip' ? 'tabs' : style === 'section_toolbar' ? 'toolbar' : 'row',
         items: resolveItems(this.declaration, context, { includeHidden: true }).map((item) => ({
-          id: item.id, label: text(item.label), icon: item.icon || '', emphasis: item.emphasis || 'default', hidden: item.hidden === true,
+          id: item.id, label: text(item.label), tooltip: item.tooltip ? text(item.tooltip) : '', icon: item.icon || '', emphasis: item.emphasis || 'default', hidden: item.hidden === true,
           origin: item.origin, group: item.group, priority: item.priority, kind: item.kind, action: item.action || null,
           locked: item.group === 'settings' || item.origin === 'code' || item.locked === true || (!!this.declaration.locked && item.origin !== 'organization'),
           restyle_only: item.locked === true || (!!this.declaration.locked && item.origin !== 'organization')

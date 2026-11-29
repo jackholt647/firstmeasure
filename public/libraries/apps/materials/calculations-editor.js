@@ -32,7 +32,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261127-gp306b';
+  const VERSION = '20261128-gp310';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -84,9 +84,12 @@
       .mce-tab:hover{background:rgba(15,23,42,.05)}
       .mce-tab[aria-selected="true"]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
       /* The assistant on the left with its composer under it, the lists on the right at full height (GP-305). */
-      .mce-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(360px,32%) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:32px}
-      .mce-agent{grid-column:1;grid-row:1}
-      .mce-artifact{grid-column:2;grid-row:1 / span 2;min-height:0;overflow:auto;padding:20px 40px 48px 12px;scroll-behavior:auto}
+      /* The assistant's standard workspace (PlatformAssistant.workspace, GP-311): the conversation on the left with its
+         composer under it, the lists on the right at full height (GP-305). */
+      .mce-body{flex:1;min-height:0;display:flex}
+      .mce-ws{--fma-ws-gap:32px;--fma-ws-chat-min:360px}
+      .mce-ws>.fma-ws-content{overflow:hidden}
+      .mce-artifact{height:100%;box-sizing:border-box;min-height:0;overflow:auto;padding:20px 40px 48px 12px;scroll-behavior:auto}
       .mce-state{padding:60px 20px;text-align:center;color:#667085}
       .mce-cols{columns:340px 3;column-gap:24px}
       .mce-cat{break-inside:avoid;margin:0 0 20px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
@@ -143,19 +146,18 @@
       .mce-list-head .mce-switch{margin-left:auto}
       .mce-list.is-off .mce-cols{opacity:.55}
       .mce-note{margin:0;color:#667085;font-size:12.5px;line-height:1.45}
-      .mce-agent{min-height:0;display:flex;flex-direction:column;background:#fff;padding:6px 0 0 32px}
-      .mce-agent-host{flex:1;min-height:0;display:flex;flex-direction:column}
+      .mce-ws .fma-ws-agent{background:#fff;padding:6px 0 0 32px}
       .mce-agent-off{padding:24px;color:#667085}
       /* The assistant's composer, under the conversation, no line above it (GP-304, GP-305). */
-      .mce-compose{grid-column:1;grid-row:2;display:flex;padding:8px 14px 22px 46px;min-width:0}
-      .mce-compose:empty{display:none}
-      .mce-compose > .fma-composer{width:100%}
+      .mce-ws .fma-ws-compose{padding:0 14px 22px 46px}
       /* The last message's suggested replies (with its upload offer) sit at the bottom of the conversation, just above the
          composer; everything else stays top-aligned (GP-305). An older message's upload offer stays where it is. */
-      .mce-agent .fma-msgs > .fma-upload:has(+ .fma-replies),.mce-agent .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
+      .mce-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.mce-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
+      /* ... as close to it as they are to each other (GP-310). */
+      .mce-ws .fma-msgs{padding-bottom:10px}
       @media(prefers-reduced-motion:reduce){.mce-lines,.mce-list.is-leaving{transition:none}.mce-list.is-entering{animation:none}}
       @media(max-width:1300px){.mce-lists[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-body{grid-template-columns:minmax(0,1fr)}.mce-body{column-gap:0}.mce-agent,.mce-artifact,.mce-compose{grid-column:1}.mce-artifact{grid-row:1}.mce-artifact{padding:12px 16px 32px}.mce-agent{padding:0 8px}.mce-head{padding:14px 14px 6px 18px}.mce-tabs{padding:4px 14px 0 18px}.mce-compose{padding:8px 12px 14px}.mce-body.agent-shown .mce-artifact{display:none}.mce-body:not(.agent-shown) .mce-agent{display:none}}
+      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-artifact{padding:12px 16px 32px}.mce-ws .fma-ws-agent{padding:0 8px}.mce-head{padding:14px 14px 6px 18px}.mce-tabs{padding:4px 14px 0 18px}.mce-ws .fma-ws-compose{padding:8px 12px 14px}}
       @media(min-width:901px){.mce-agent-toggle{display:none}}
     `;
     document.head.appendChild(style);
@@ -198,14 +200,17 @@
         </header>
         <nav class="mce-tabs" role="tablist" data-mce-tabs></nav>
         <div class="mce-body">
-          <aside class="mce-agent" aria-label="${esc(t('calc_editor_agent', 'Agent'))}"><div class="mce-agent-host" data-mce-agent></div></aside>
           <main class="mce-artifact" data-mce-artifact><div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div></main>
-          <footer class="mce-compose" data-mce-compose></footer>
         </div>
       </section>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add('is-open'));
     const artifact = overlay.querySelector('[data-mce-artifact]');
+    // The conversation left, the lists right: the assistant's standard workspace (GP-311). Without the assistant library
+    // the lists take the whole width.
+    const workspace = typeof root.PlatformAssistant?.workspace === 'function'
+      ? root.PlatformAssistant.workspace(overlay.querySelector('.mce-body'), { side:'left', content:artifact, chatWidth:32, widthKey:'ops-configuration', className:'mce-ws', label:t('calc_editor_agent', 'Agent') })
+      : null;
     // `waiting`: lines changed by the agent that have not been typed out yet, with what they show now; `changing`: the
     // line being typed.
     const state = { orgId, data:null, revision:-1, entries:[], collapsed:readCollapsed(), openKey:'', assistant:null, poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map(), changing:'', reading:null, played:0, shown };
@@ -485,7 +490,7 @@
     overlay.addEventListener('click', (event) => {
       if (event.target === overlay) return close();
       if (event.target.closest('[data-mce-close]')) return close();
-      if (event.target.closest('[data-mce-agent-toggle]')) { overlay.querySelector('.mce-body').classList.toggle('agent-shown'); return; }
+      if (event.target.closest('[data-mce-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
       const tab = event.target.closest('[data-mce-tab]');
       if (tab) { setTab(tab.dataset.mceTab); return; }
       if (event.target.closest('[data-mcw]')) return;
@@ -517,7 +522,7 @@
       if (!entry) return;
       if (event.target.closest('[data-mce-switch]')) { void toggleEntry(entry); return; }
       if (event.target.closest('[data-mce-ask]')) {
-        overlay.querySelector('.mce-body').classList.add('agent-shown');
+        workspace?.showChat(true);
         state.assistant?.setDraft?.(t('calc_editor_ask_draft', '{label}: ', { label:entry.label }));
         return;
       }
@@ -525,17 +530,17 @@
       state.openKey = state.openKey === entry.id ? '' : entry.id; draw();
     });
     overlay.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !event.target.closest('.mce-agent, .mce-compose')) { event.preventDefault(); event.stopPropagation(); close(); return; }
+      if (event.key === 'Escape' && !event.target.closest('.fma-ws-chat')) { event.preventDefault(); event.stopPropagation(); close(); return; }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-mce-line]')) { event.preventDefault(); event.target.click(); }
     }, true);
 
     // ---- The assistant: the person's private material-calculations conversation.
-    const host = overlay.querySelector('[data-mce-agent]');
+    const host = workspace?.chat || document.createElement('div');
     const agentOff = (message) => { host.innerHTML = `<p class="mce-agent-off">${esc(message || t('calc_editor_agent_unavailable', 'The agent is unavailable.'))}</p>`; };
     // Opened again by a refresh (fromRoute), the editor can come before the page's assistant and its flags: wait for
     // them a little before saying the agent is unavailable (GP-305).
     const mountAgent = (tries = 0) => {
-      if (state.closed) return;
+      if (state.closed || !workspace) return;
       const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
       const assistantOn = !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
       // Not yet: the assistant library, the organization's flags, or the person's capabilities (the assistant builds
@@ -546,12 +551,11 @@
       if (!assistantOn) agentOff(t('calc_editor_agent_off', 'The assistant is off for your company. Turn it on in Settings to change these by asking; switch lines on or off here meanwhile.'));
       else if (typeof root.PlatformAssistant?.mountSurface === 'function') {
         try {
-          state.assistant = root.PlatformAssistant.mountSurface(host, {
+          state.assistant = workspace.mount({
             orgId,
             // Just this conversation (no conversations list), its composer under the conversation (GP-305), and the opening
             // played in: typing, a pop and its suggested replies (GP-304).
             conversations:false,
-            composerHost:overlay.querySelector('[data-mce-compose]'),
             intro:true,
             welcome:{ materials:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'), labor:t('calc_editor_agent_welcome_labor', 'Tell me which work your crews do.'), equipment:t('calc_editor_agent_welcome_equipment', 'Tell me which container sizes your hauler offers.') }[focus],
             suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'Count edge metal along the eaves only.'), t('calc_editor_ask_labor_2', 'Steep roofs count install 1.25 times.'), t('calc_editor_ask_labor_3', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.'), t('calc_editor_ask_equipment_2', 'Add a pair of roof jacks for every 2 steep squares.')] }[focus],
@@ -573,7 +577,7 @@
             },
             // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
             // turn is sent and when it ends; onState only when the composer redraws.)
-            onTurn:(phase) => { if (phase === 'sent') { state.played = 0; startPolling(); overlay.querySelector('.mce-body').classList.add('agent-shown'); } else { stopPolling(); void refresh(); } }
+            onTurn:(phase) => { if (phase === 'sent') { state.played = 0; startPolling(); } else { stopPolling(); void refresh(); } }
           });
           // A boot that fails (no assistant for this person) leaves the pane empty: say why.
           Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });

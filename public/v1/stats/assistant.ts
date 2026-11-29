@@ -1,0 +1,433 @@
+// Stats in the global assistant (GP-312, docs/architecture/global-assistant.md, "Stats").
+//
+// There is no separate stats agent any more: the stats tools are the assistant's everywhere (get_stats_schema,
+// render_widget, list_views, read_view, save_view, add_widget_to_view, create_view_from_preset, delete_view; the
+// assistant's own run_stats_queries runs the queries), under the person's own view_stats / manage_stats. The Stats
+// tab talks to the same assistant in the person's private `stats:<viewId>` conversation (`stats` with no view in
+// focus), whose prompt section is what the stats analyst's system prompt said: the role, the view in focus, the
+// warehouse's state and the stats manifest. A chart arrives as an ordinary assistant panel (`visualization` widget),
+// so the chat, the full-screen board and the Stats page all draw it; the panel widget also carries `stats_widget`
+// (the dashboard widget definition and its rows) for the Stats page and for adding it to a view.
+//
+// The old `stats` agent (agent/definition.ts) stays registered for its `stats_thread_*` conversations and the
+// `/agent/threads` routes until the Stats tab front end has moved; it reuses these tools with its own render shape.
+
+import type { FastifyInstance } from "fastify";
+import { appendAgentMessage, createAgentThread, getAgentsDatabase } from "../agents/storage.js";
+import { normalizeVisualizationWidget, panelEnvelope, panelsFrom } from "../agents/panels.js";
+import type { AgentRun, AgentTool } from "../agents/types.js";
+import {
+  asArray,
+  asObject,
+  cleanText,
+  errorMessage,
+  parseJsonArg,
+  toolError,
+  truncateJson,
+  type JsonObject
+} from "../agents/util.js";
+import { hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
+import { forbidden, notFound } from "../platform/errors.js";
+import { executeMetricSpec, validateMetricSpec } from "./metrics.js";
+import { createViewFromPreset, statsSchema, validateViewDefinition, WIDGET_TYPES } from "./service.js";
+import { statsSyncStatus } from "./sync.js";
+import { deleteViewRecord, listViewRecords, readViewRecord, saveViewRecord } from "./storage.js";
+import { buildStatsManifest } from "./agent/manifest.js";
+
+export const STATS_SUBJECT = "stats";
+const SUBJECT_PREFIX = `${STATS_SUBJECT}:`;
+const READ_PERMISSION = "view_stats";
+const WRITE_PERMISSION = "manage_stats";
+const MAX_RENDERS_PER_TURN = 8;
+const THREAD_TITLE = "Stats";
+
+/** `stats` (no view in focus) or `stats:<viewId>`. */
+export const isStatsSubject = (subject: unknown) => cleanText(subject) === STATS_SUBJECT || cleanText(subject).startsWith(SUBJECT_PREFIX);
+export const statsSubject = (viewId: unknown) => cleanText(viewId) ? `${SUBJECT_PREFIX}${cleanText(viewId)}` : STATS_SUBJECT;
+export const statsViewIdFromSubject = (subject: unknown) => cleanText(subject).startsWith(SUBJECT_PREFIX) ? cleanText(subject).slice(SUBJECT_PREFIX.length) : "";
+
+/** The dashboard view in focus: the old stats agent kept it as the thread's subject; the assistant as `stats:<viewId>`. */
+function focusedViewId(run: AgentRun) {
+  if (run.agentId === "stats") return cleanText(run.subjectId);
+  return statsViewIdFromSubject(run.scratch.threadSubjectId || run.subjectId);
+}
+
+// ── Baseline / revert bookkeeping (kept in run.scratch: plain JSON only) ────
+
+// Pre-run definitions per touched view for revert. null = did not exist.
+function viewBaselines(run: AgentRun): Record<string, JsonObject | null> {
+  if (!run.scratch.viewBaselines || typeof run.scratch.viewBaselines !== "object") run.scratch.viewBaselines = {};
+  return run.scratch.viewBaselines as Record<string, JsonObject | null>;
+}
+
+function touchedViewIds(run: AgentRun): string[] {
+  if (!Array.isArray(run.scratch.touchedViewIds)) run.scratch.touchedViewIds = [];
+  return run.scratch.touchedViewIds as string[];
+}
+
+function touchView(run: AgentRun, viewId: string) {
+  const ids = touchedViewIds(run);
+  if (!ids.includes(viewId)) ids.push(viewId);
+}
+
+async function recordViewBaseline(run: AgentRun, viewId: string) {
+  const baselines = viewBaselines(run);
+  if (Object.prototype.hasOwnProperty.call(baselines, viewId)) return;
+  const current = await readViewRecord(run.orgId, viewId);
+  baselines[viewId] = current ? (JSON.parse(JSON.stringify(current)) as JsonObject) : null;
+}
+
+function recordViewBaselineAsNew(run: AgentRun, viewId: string) {
+  const baselines = viewBaselines(run);
+  if (!Object.prototype.hasOwnProperty.call(baselines, viewId)) baselines[viewId] = null;
+}
+
+/** A failed run puts every view it touched back as it was before the run. Returns the view ids put back. */
+export async function revertStatsViews(run: AgentRun): Promise<string[]> {
+  const reverted: string[] = [];
+  const baselines = viewBaselines(run);
+  for (const viewId of touchedViewIds(run)) {
+    const baseline = baselines[viewId];
+    try {
+      if (baseline === null) {
+        await deleteViewRecord(run.orgId, viewId);
+      } else if (baseline) {
+        await saveViewRecord(run.orgId, {
+          id: viewId,
+          title: baseline.title,
+          icon: baseline.icon,
+          color: baseline.color,
+          description: baseline.description,
+          sort_order: baseline.sort_order,
+          preset_id: baseline.preset_id,
+          definition: asObject(baseline.definition)
+        });
+      }
+      reverted.push(viewId);
+    } catch {
+      // Best effort — report whatever state remains.
+    }
+  }
+  return reverted;
+}
+
+// ── Rendering a stats widget ───────────────────────────────────────────────
+
+type StatsRender = { widget: JsonObject; data: Record<string, JsonObject[]> };
+
+/** Runs a dashboard widget's metric(s): `{ widget, data: { <series key>: rows } }`, as the Stats page draws it. */
+async function executeStatsWidget(orgId: string, raw: JsonObject): Promise<StatsRender | string> {
+  const type = cleanText(raw.type);
+  if (!WIDGET_TYPES.includes(type as never)) return `Unknown widget type '${type}'. Use: ${WIDGET_TYPES.join(", ")}.`;
+  const series = asArray(raw.metrics);
+  const specs = series.length
+    ? series.map((entry) => ({ key: cleanText(asObject(entry).key) || "Series", spec: asObject(entry).spec }))
+    : [{ key: cleanText(raw.title) || "Value", spec: raw.metric }];
+  const data: Record<string, JsonObject[]> = {};
+  try {
+    for (const { key, spec } of specs.slice(0, 6)) {
+      validateMetricSpec(spec);
+      data[key] = (await executeMetricSpec(orgId, spec)) as unknown as JsonObject[];
+    }
+  } catch (error) {
+    return errorMessage(error);
+  }
+  return { widget: { ...raw, type }, data };
+}
+
+const rowLabel = (row: JsonObject) => cleanText(row.group_label || row.group || row.bucket) || "(none)";
+const rowNumber = (row: JsonObject) => { const value = Number(row.value); return Number.isFinite(value) ? value : 0; };
+
+/** The same widget as the assistant's declarative `visualization` (agents/panels.ts): money in dollars, rows as series. */
+export function statsVisualization(render: StatsRender): JsonObject | string {
+  const { widget, data } = render;
+  const format = cleanText(widget.format);
+  const unit = format === "money" ? "currency" : format === "percent" ? "percent" : "number";
+  const scale = (value: number) => format === "money" ? value / 100 : value;
+  const title = cleanText(widget.title) || "Stat";
+  const entries = Object.entries(data);
+  const base = { title, unit, subtitle: cleanText(widget.subtitle || widget.description) };
+  const type = cleanText(widget.type);
+  if (type === "kpi") {
+    return normalizeVisualizationWidget({
+      ...base, kind: "metrics",
+      metrics: entries.map(([key, rows]) => ({ label: entries.length > 1 ? key : title, value: scale(rows.reduce((sum, row) => sum + rowNumber(row), 0)), unit }))
+    });
+  }
+  if (type === "table" || type === "leaderboard") {
+    const labels = [...new Set(entries.flatMap(([, rows]) => rows.map(rowLabel)))];
+    const rows = labels.map((label) => [label, ...entries.map(([, series]) => {
+      const row = series.find((entry) => rowLabel(entry) === label);
+      return row ? scale(rowNumber(row)) : "";
+    })]);
+    if (type === "leaderboard") rows.sort((a, b) => Number(b[1] || 0) - Number(a[1] || 0));
+    return normalizeVisualizationWidget({ ...base, kind: "table", columns: ["", ...entries.map(([key]) => key)], rows });
+  }
+  // line, bar, donut, funnel: labels are the time buckets (or groups); one series per metric, or per group when a
+  // single bucketed metric is also grouped.
+  const firstRows = entries[0]?.[1] || [];
+  const bucketed = firstRows.some((row) => row.bucket !== undefined);
+  const grouped = firstRows.some((row) => row.group !== undefined);
+  const labelOf = (row: JsonObject) => bucketed ? cleanText(row.bucket) : rowLabel(row);
+  const labels = [...new Set(entries.flatMap(([, rows]) => rows.map(labelOf)))];
+  if (bucketed) labels.sort();
+  const kind = type === "donut" ? "donut" : type === "line" ? "line" : "bar";
+  const valuesFor = (rows: JsonObject[]) => labels.map((label) => scale(rows.filter((row) => labelOf(row) === label).reduce((sum, row) => sum + rowNumber(row), 0)));
+  const series = entries.length === 1 && bucketed && grouped && kind !== "donut"
+    ? [...new Set(firstRows.map(rowLabel))].slice(0, 6).map((group) => ({ name: group, values: valuesFor(firstRows.filter((row) => rowLabel(row) === group)) }))
+    : entries.map(([key, rows]) => ({ name: key, values: valuesFor(rows) }));
+  return normalizeVisualizationWidget({ ...base, kind, labels: labels.length ? labels : [title], series: labels.length ? series : series.map((entry) => ({ ...entry, values: [0] })) });
+}
+
+// ── Tools ──────────────────────────────────────────────────────────────────
+
+/** The stats tools. `legacyRenders`: the old stats agent's `{ widget, data }` renders, which its Stats tab chat draws. */
+export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: boolean } = {}): AgentTool[] {
+  const read = (tool: AgentTool): AgentTool => ({ permission: READ_PERMISSION, publication: { effect: "read" as const }, ...(options.gate ? { gate: options.gate } : {}), ...tool });
+  const write = (tool: AgentTool): AgentTool => ({ permission: WRITE_PERMISSION, ...(options.gate ? { gate: options.gate } : {}), ...tool });
+  return [
+    read({
+      name: "get_stats_schema",
+      description: "Read the full stats schema: every field, the org's project types (templates), users (id → name), sources, stages, branches, metric presets, view presets, and warehouse sync status. Call this first when you need ids or labels for a stat.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+      async execute(run) {
+        return { schema: await statsSchema(run.orgId), sync: await statsSyncStatus(run.orgId) };
+      }
+    }),
+    read({
+      name: "render_widget",
+      description: "Show the user a stats chart or table right in this conversation (kpi, line, bar, donut, table, leaderboard, funnel), from live warehouse numbers. Provide a dashboard widget object with title, type, format (number|money|percent|days), and metric (or metrics [{key, spec}] for multi-series). The data is executed and displayed; you also get it back to narrate. The same widget object can be added to a dashboard with add_widget_to_view.",
+      parameters: { type: "object", properties: { widget: { type: "string", description: "The widget as a JSON string: {type, title, format, metric | metrics}." } }, required: ["widget"], additionalProperties: false },
+      async execute(run, args) {
+        const widget = parseJsonArg(args.widget, "widget");
+        const rendered = options.legacyRenders ? run.renders.length : panelsFrom(run.renders).length;
+        if (rendered >= MAX_RENDERS_PER_TURN) return toolError("Too many rendered widgets in one reply; consolidate.");
+        const result = await executeStatsWidget(run.orgId, widget);
+        if (typeof result === "string") return toolError(result);
+        if (options.legacyRenders) {
+          run.renders.push(result as unknown as JsonObject);
+        } else {
+          const visualization = statsVisualization(result);
+          if (typeof visualization === "string") return toolError(visualization);
+          // The dashboard widget rides along, so the Stats page can draw it its own way and it can be added to a view.
+          run.renders.push(panelEnvelope({ title: cleanText(result.widget.title) || "Stat" }, [{ ...visualization, stats_widget: JSON.parse(truncateJson(result, 40_000)) }]));
+        }
+        return { ok: true, rendered: true, data: JSON.parse(truncateJson(result.data, 20_000)) };
+      }
+    }),
+    read({
+      name: "list_views",
+      description: "List the organization's stats dashboard views (the Stats page's dashboards).",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+      async execute(run) {
+        const focus = focusedViewId(run);
+        return {
+          views: (await listViewRecords(run.orgId)).map((view) => ({
+            id: view.id,
+            title: view.title,
+            icon: view.icon,
+            color: view.color,
+            description: view.description,
+            widget_count: asArray(asObject(view.definition).widgets).length,
+            is_current_focus: !!focus && view.id === focus
+          }))
+        };
+      }
+    }),
+    read({
+      name: "read_view",
+      description: "Read one stats dashboard view's full definition (defaults to the view in focus on the Stats page).",
+      parameters: { type: "object", properties: { view_id: { type: "string" } }, additionalProperties: false },
+      async execute(run, args) {
+        const viewId = cleanText(args.view_id) || focusedViewId(run);
+        if (!viewId) return toolError("view_id is required: call list_views to find it.");
+        const view = await readViewRecord(run.orgId, viewId);
+        if (!view) return toolError("That view was not found.");
+        return { id: view.id, title: view.title, definition: view.definition };
+      }
+    }),
+    write({
+      name: "save_view",
+      description: "Validate and save a COMPLETE stats dashboard view definition. Omit view_id to create a new view; pass it to replace an existing one. Always read the current definition first and submit the whole thing, not a fragment. Returns {ok:false, errors:[...]} on validation failure — fix and retry.",
+      parameters: { type: "object", properties: { view_id: { type: "string" }, definition: { type: "string", description: "The full view definition as a JSON string." }, change_note: { type: "string", description: "One plain-language sentence describing the change." } }, required: ["definition"], additionalProperties: false },
+      async execute(run, args) {
+        const definition = parseJsonArg(args.definition, "definition");
+        const viewId = cleanText(args.view_id);
+        const validation = validateViewDefinition(definition);
+        if (!validation.ok) return { ok: false, errors: validation.errors };
+        if (viewId) await recordViewBaseline(run, viewId);
+        const saved = await saveViewRecord(run.orgId, {
+          id: viewId,
+          title: definition.title,
+          icon: definition.icon,
+          color: definition.color,
+          description: definition.description,
+          definition,
+          created_by_user_id: run.userId
+        });
+        const savedId = cleanText(saved?.id);
+        if (!viewId) recordViewBaselineAsNew(run, savedId);
+        touchView(run, savedId);
+        run.changeLog.push(cleanText(args.change_note) || `Updated dashboard view '${cleanText(definition.title)}'.`);
+        return { ok: true, view_id: savedId };
+      }
+    }),
+    write({
+      name: "add_widget_to_view",
+      description: "Add one widget (the same object render_widget takes) to a stats dashboard view, or replace the widget with the same id: \"send it to the stats page\". Defaults to the view in focus; otherwise pass view_id from list_views. Keeps every other widget.",
+      parameters: { type: "object", properties: { view_id: { type: "string" }, widget: { type: "string", description: "The widget as a JSON string: {id?, type, title, size?, format, metric | metrics}." } }, required: ["widget"], additionalProperties: false },
+      async execute(run, args) {
+        const viewId = cleanText(args.view_id) || focusedViewId(run);
+        if (!viewId) return toolError("view_id is required: call list_views and pick the dashboard (or create one with save_view).");
+        const view = await readViewRecord(run.orgId, viewId);
+        if (!view) return toolError("That view was not found.");
+        const widget = parseJsonArg(args.widget, "widget");
+        const definition = JSON.parse(JSON.stringify(asObject(view.definition))) as JsonObject;
+        const widgets = asArray(definition.widgets).map(asObject);
+        const id = cleanText(widget.id) || (cleanText(widget.title).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "widget");
+        const unique = widgets.some((entry) => cleanText(entry.id) === id) && !cleanText(widget.id) ? `${id}_${widgets.length + 1}` : id;
+        const next = { ...widget, id: unique };
+        const index = widgets.findIndex((entry) => cleanText(entry.id) === unique);
+        if (index >= 0) widgets[index] = next; else widgets.push(next);
+        const candidate = { ...definition, title: cleanText(definition.title) || view.title, widgets };
+        const validation = validateViewDefinition(candidate);
+        if (!validation.ok) return { ok: false, errors: validation.errors };
+        await recordViewBaseline(run, viewId);
+        await saveViewRecord(run.orgId, {
+          id: viewId, title: view.title, icon: view.icon, color: view.color, description: view.description,
+          sort_order: view.sort_order, preset_id: view.preset_id, definition: candidate
+        });
+        touchView(run, viewId);
+        run.changeLog.push(`${index >= 0 ? "Updated" : "Added"} '${cleanText(widget.title) || unique}' on the '${view.title}' dashboard.`);
+        return { ok: true, view_id: viewId, view_title: view.title, widget_id: unique, replaced: index >= 0 };
+      }
+    }),
+    write({
+      name: "create_view_from_preset",
+      description: "Instantiate one of the ready-made stats view presets as a new dashboard view.",
+      parameters: { type: "object", properties: { preset_id: { type: "string" } }, required: ["preset_id"], additionalProperties: false },
+      async execute(run, args) {
+        const created = await createViewFromPreset(run.orgId, cleanText(args.preset_id), run.userId);
+        const createdId = cleanText(created?.id);
+        recordViewBaselineAsNew(run, createdId);
+        touchView(run, createdId);
+        run.changeLog.push(`Added the '${cleanText(created?.title)}' dashboard.`);
+        return { ok: true, view_id: createdId, title: created?.title };
+      }
+    }),
+    write({
+      name: "delete_view",
+      description: "Delete a stats dashboard view.",
+      parameters: { type: "object", properties: { view_id: { type: "string" } }, required: ["view_id"], additionalProperties: false },
+      async execute(run, args) {
+        const viewId = cleanText(args.view_id);
+        if (!viewId) return toolError("view_id is required.");
+        const existing = await readViewRecord(run.orgId, viewId);
+        if (!existing) return toolError("That view was not found.");
+        await recordViewBaseline(run, viewId);
+        await deleteViewRecord(run.orgId, viewId);
+        touchView(run, viewId);
+        run.changeLog.push(`Removed dashboard view '${existing.title}'.`);
+        return { ok: true };
+      }
+    })
+  ];
+}
+
+/** What every assistant conversation knows about stats (the DSL and fields are in the assistant manifest). */
+export const statsInstructions = `## Stats and dashboards
+You can answer with live numbers anywhere, not only on the Stats page. run_stats_queries runs metric specs; get_stats_schema gives ids, labels, metric presets and view presets. render_widget shows a stats chart or table in this chat: a widget is { type: kpi|line|bar|donut|table|leaderboard|funnel, title, format: number|money|percent|days, size?: sm|md|lg|xl, metric: <spec> } (or metrics: [{ key, spec }] for several series); time series need time.bucket, breakdowns group_by. The Stats page's dashboards are views: list_views, read_view, add_widget_to_view (puts one widget on a dashboard, "send it to the stats page"), save_view (a complete definition { title, icon, color, description, time_default, widgets }), create_view_from_preset and delete_view. When asked to build a stat and send it to the stats page, render it here first, then add it with add_widget_to_view (ask which dashboard when there are several and none is in focus) and attach a button to the Stats tab with suggest_navigation (tab 'stats'). Only change a dashboard when the user asked for it or said yes.`;
+
+async function organizationName(orgId: string) {
+  try {
+    const { readOrganization } = await import("../platform/storage.js");
+    const record = asObject(await readOrganization(orgId));
+    return cleanText(asObject(record.data).name || record.name);
+  } catch {
+    return "";
+  }
+}
+
+/** The Stats page conversation's prompt section: the stats analyst's former system prompt. "" for other subjects. */
+export async function statsConversationContext(ctx: PlatformAuthContext | null, subject: string) {
+  if (!isStatsSubject(subject)) return "";
+  if (!ctx) throw forbidden("stats_user", "Sign in to talk about stats.");
+  if (!hasPermission(ctx, READ_PERMISSION)) throw forbidden("stats_permission", "Stats need permission to view stats.");
+  const viewId = statsViewIdFromSubject(subject);
+  let focusSummary = "No dashboard is in focus: the user is on the Stats page without a view open.";
+  if (viewId) {
+    const view = await readViewRecord(ctx.orgId, viewId);
+    if (view) {
+      const widgets = asArray(asObject(view.definition).widgets).map((raw) => {
+        const widget = asObject(raw);
+        return `${cleanText(widget.title) || "(untitled)"} [${cleanText(widget.id)}]`;
+      });
+      focusSummary = `The dashboard view in focus is "${view.title}" (id ${view.id}). Its current widgets: ${widgets.join(", ") || "(none yet)"}. read_view and add_widget_to_view default to it.`;
+    } else {
+      focusSummary = `The dashboard view ${viewId} no longer exists; ask which dashboard they mean.`;
+    }
+  }
+  const sync = await statsSyncStatus(ctx.orgId);
+  const syncNote = sync.backfill_done
+    ? `The warehouse currently tracks ${sync.project_count} projects.`
+    : "NOTE: the stats warehouse is building its first snapshot right now — tell the user numbers may be incomplete for a minute.";
+  const orgName = await organizationName(ctx.orgId);
+  return `## Stats page
+You are the chat on the Stats page: the stats analyst for "${orgName || "this company"}", the expert who answers business questions with live numbers and curates their stats dashboards. This is the user's private conversation about ${viewId ? "one dashboard" : "their stats"}. Start from what they want to know: when they have not said, ask what stat they want to see.
+
+${buildStatsManifest()}
+
+## Current focus
+${focusSummary}
+${syncNote}
+When the navigation metadata has highlighted_widgets, those are the ids of the dashboard widgets the user highlighted as context for this message.
+
+## Stats working rules
+- Answer questions by RUNNING QUERIES (run_stats_queries) — never estimate or invent numbers. If a question needs ids (users, project types), call get_stats_schema first and translate ids to names in your reply.
+- When numbers deserve a visual (trends, comparisons, breakdowns), show them with render_widget right in the conversation — a chart or table beats prose.
+- Money values come back in integer cents: divide by 100 and speak in dollars.
+- When you answer something that is NOT already on one of their dashboards, offer at the end of your reply to add it ("Want me to add this to your dashboard so you can track it going forward?"). Only save after they say yes.
+- When editing views: read the current definition first, keep existing widgets unless asked to remove them, give widgets stable ids, and submit the COMPLETE definition to save_view (or one widget to add_widget_to_view). Validation errors tell you exactly what to fix — iterate until the save succeeds. If you cannot succeed after a few attempts, call report_result with status "failed" (your changes will be reverted) and explain simply.
+- If the warehouse is still building its first snapshot, say numbers may be incomplete for another minute or two.`;
+}
+
+const OPENING = {
+  content: "Hi! Ask me anything about your numbers and I'll answer with a chart. Which stat would you like to see?",
+  suggested_replies: ["Jobs sold this month", "Revenue by month this year", "Top salespeople by sales"],
+  composer_placeholder: "Or ask about any number..."
+};
+
+/** The person's private conversation with the assistant about one dashboard view (or the Stats page in general). */
+export async function ensureStatsConversation(ctx: PlatformAuthContext, viewId = "") {
+  if (!hasPermission(ctx, READ_PERMISSION)) throw forbidden("stats_permission", "Stats need permission to view stats.");
+  await requireCapability(ctx, "apps.assistant");
+  if (viewId && !(await readViewRecord(ctx.orgId, viewId))) throw notFound("stats_view_not_found", "This stats view was not found.");
+  const subject = statsSubject(viewId);
+  let fresh = false;
+  const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
+    const existing = await database
+      .prepare("SELECT * FROM agent_threads WHERE agent_id=? AND organization_id=? AND created_by_user_id=? AND subject_id=? ORDER BY created_at LIMIT 1")
+      .get("assistant", ctx.orgId, ctx.userId, subject);
+    if (existing) return existing;
+    fresh = true;
+    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subject, title: THREAD_TITLE, created_by_user_id: ctx.userId });
+  }, `${subject}-thread:${ctx.orgId}:${ctx.userId}`));
+  if (fresh) {
+    await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), {
+      role: "assistant",
+      content: OPENING.content,
+      data: { source: "stats_opening", suggested_replies: OPENING.suggested_replies, composer_placeholder: OPENING.composer_placeholder }
+    });
+  }
+  return thread;
+}
+
+export function registerStatsAssistantApi(app: FastifyInstance) {
+  // The Stats tab's conversation for a view (`view_id`, or none for the Stats page in general), in the global assistant.
+  app.post("/organizations/:orgId/conversation", async (request) => {
+    const { orgId } = request.params as { orgId: string };
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: READ_PERMISSION });
+    const viewId = cleanText(asObject(request.body).view_id);
+    return { ok: true, thread: await ensureStatsConversation(ctx, viewId), subject: statsSubject(viewId) };
+  });
+}

@@ -406,3 +406,82 @@ test("failed agent runs revert dashboard edits", async () => {
     mock.restore();
   }
 });
+
+test("stats is part of the global assistant: the Stats tab conversation renders a chart as a panel and adds it to a view", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  await seedOrganization(orgId);
+  await client.request("POST", `/v1/stats/organizations/${orgId}/sync`);
+  const view = (await client.request("GET", `/v1/stats/organizations/${orgId}/views`)).views[0];
+  await enableExpandedPlatformFixture(orgId, { "apps.assistant": true });
+
+  // GP-312: one private assistant conversation per view, opened with a question.
+  const opened = await client.request("POST", `/v1/stats/organizations/${orgId}/conversation`, { view_id: view.id });
+  assert.equal(opened.subject, `stats:${view.id}`);
+  assert.equal(opened.thread.agent_id, "assistant");
+  assert.equal(opened.thread.subject_id, `stats:${view.id}`);
+  const again = await client.request("POST", `/v1/stats/organizations/${orgId}/conversation`, { view_id: view.id });
+  assert.equal(again.thread.id, opened.thread.id);
+  const general = await client.request("POST", `/v1/stats/organizations/${orgId}/conversation`, {});
+  assert.equal(general.thread.subject_id, "stats");
+  const missing = await client.raw("POST", `/v1/stats/organizations/${orgId}/conversation`, { view_id: "stats_view_missing" });
+  assert.equal(missing.statusCode, 404);
+  const opening = await client.request("GET", `/v1/assistant/organizations/${orgId}/threads/${opened.thread.id}`);
+  assert.equal(opening.messages.length, 1);
+  assert.match(opening.messages[0].content, /Which stat/);
+  assert.ok(opening.messages[0].data.suggested_replies.length);
+
+  const soldSpec = { source: "projects", agg: "count", filters: [{ field: "sold_at", op: "is_set" }], time: { field: "sold_at", preset: "this_month" } };
+  const widget = { type: "kpi", title: "Jobs sold this month", format: "number", size: "sm", metric: soldSpec };
+  const mock = mockOpenAI([
+    { output: [functionCall("render_widget", { widget: JSON.stringify(widget) }, "call_1")] },
+    { output: [functionCall("add_widget_to_view", { widget: JSON.stringify(widget) }, "call_2")] },
+    { output: [functionCall("report_result", { status: "success", summary: "Added." }, "call_3")] },
+    { output: [messageOutput("You sold 2 jobs this month. I added it to your dashboard.")] }
+  ]);
+  try {
+    const result = await client.request("POST", `/v1/assistant/organizations/${orgId}/threads/${opened.thread.id}/messages`, {
+      message: "Build me a jobs sold this month stat and put it on this dashboard"
+    });
+    assert.equal(result.status, "success");
+    const panels = result.assistant_message.data.renders.filter((render: any) => render.type === "panel");
+    assert.equal(panels.length, 1);
+    const [chart] = panels[0].widgets;
+    assert.equal(chart.type, "visualization");
+    assert.equal(chart.kind, "metrics");
+    assert.equal(chart.metrics[0].value, 2);
+    assert.equal(chart.stats_widget.widget.type, "kpi");
+    assert.equal(chart.stats_widget.data["Jobs sold this month"][0].value, 2);
+
+    const tools = (mock.calls[0] as any).tools.map((tool: any) => tool.name);
+    for (const name of ["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "create_view_from_preset", "delete_view", "run_stats_queries"]) {
+      assert.ok(tools.includes(name), `the assistant has ${name}`);
+    }
+    const systemText = String((mock.calls[0] as any).input[0].content);
+    assert.match(systemText, /## Stats page/);
+    assert.match(systemText, new RegExp(`dashboard view in focus is "${view.title}"`));
+    assert.match(systemText, /tracks 6 projects/);
+
+    const after = await client.request("GET", `/v1/stats/organizations/${orgId}/views/${view.id}`);
+    const added = after.view.definition.widgets.filter((entry: any) => entry.title === "Jobs sold this month");
+    assert.equal(added.length, 1);
+    assert.equal(after.view.definition.widgets.length, view.definition.widgets.length + 1);
+  } finally {
+    mock.restore();
+  }
+
+  // Elsewhere the assistant has the same tools without the Stats page section.
+  const elsewhere = await client.request("POST", `/v1/assistant/organizations/${orgId}/threads`, {});
+  const second = mockOpenAI([
+    { output: [functionCall("report_result", { status: "success", summary: "ok" }, "call_1")] },
+    { output: [messageOutput("ok")] }
+  ]);
+  try {
+    await client.request("POST", `/v1/assistant/organizations/${orgId}/threads/${elsewhere.thread.id}/messages`, { message: "hi" });
+    const tools = (second.calls[0] as any).tools.map((tool: any) => tool.name);
+    assert.ok(tools.includes("render_widget") && tools.includes("add_widget_to_view"));
+    assert.doesNotMatch(String((second.calls[0] as any).input[0].content), /## Stats page/);
+  } finally {
+    second.restore();
+  }
+});

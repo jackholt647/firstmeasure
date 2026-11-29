@@ -1,0 +1,73 @@
+// GP-311: the assistant's standard workspace (PlatformAssistant.workspace): the conversation on one side with its
+// composer under it, the content on the other, told apart by room; a divider that shows only on hover and drags; one
+// side at a time on a phone. Ops configuration, Operations settings and the flow script editor draw it. Runs the real
+// library in Chromium; the assistant itself is not mounted.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const LIBRARY = readFileSync(new URL('../public/libraries/platform-assistant/platform-assistant.js', import.meta.url), 'utf8');
+const ORIGIN = 'http://fm.test';
+const PAGE = `<!doctype html><html><head><style>body{margin:0}#host{display:flex;width:1200px;height:700px}</style><script>window.Portal = {};</script>
+<script src="/platform-assistant.js"></script></head><body><div id="host"></div></body></html>`;
+
+async function withPage(viewport, run){
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const page = await browser.newPage({ viewport });
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill(new URL(route.request().url()).pathname === '/' ? { contentType: 'text/html', body: PAGE } : { contentType: 'text/javascript', body: LIBRARY }));
+    await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+    await run(page);
+  } finally { await browser.close(); }
+}
+
+const boxes = (page) => page.evaluate(() => {
+  const ws = document.querySelector('.fma-ws'), box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), width: Math.round(r.width) }; };
+  return { chat: box(ws.querySelector(':scope>.fma-ws-chat')), split: box(ws.querySelector(':scope>.fma-split')), content: box(ws.querySelector(':scope>.fma-ws-content')) };
+});
+
+test('the conversation goes on the side asked for, with the content beside it and no line between', async () => {
+  await withPage({ width: 1300, height: 800 }, async (page) => {
+    await page.evaluate(() => { const content = document.createElement('main'); content.id = 'content'; window.__ws = window.PlatformAssistant.workspace(document.getElementById('host'), { content, chatWidth: 30 }); });
+    let b = await boxes(page);
+    assert.ok(b.chat.x < b.split.x && b.split.x < b.content.x, 'left: conversation, divider, content');
+    assert.ok(Math.abs(b.chat.width - 360) <= 2, `the conversation takes 30 % (${b.chat.width})`);
+    assert.equal(await page.evaluate(() => document.querySelector('#content').parentElement.classList.contains('fma-ws-content')), true);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fma-ws>.fma-split'), '::before').backgroundColor), 'rgba(0, 0, 0, 0)', 'the divider is invisible until hovered');
+    await page.evaluate(() => window.__ws.setSide('right'));
+    b = await boxes(page);
+    assert.ok(b.content.x < b.split.x && b.split.x < b.chat.x, 'right: content, divider, conversation');
+    await page.evaluate(() => window.__ws.setChatHidden(true));
+    await page.waitForTimeout(400);
+    b = await boxes(page);
+    assert.ok(b.content.width >= 1198, `with no conversation the content takes the whole width (${b.content.width})`);
+  });
+});
+
+test('dragging the divider resizes the conversation from its own side and is remembered', async () => {
+  await withPage({ width: 1300, height: 800 }, async (page) => {
+    await page.evaluate(() => { localStorage.clear(); window.__ws = window.PlatformAssistant.workspace(document.getElementById('host'), { side: 'right', chatWidth: 30, widthKey: 'test' }); });
+    const before = (await boxes(page)).chat.width;
+    const split = await page.locator('.fma-ws>.fma-split').boundingBox();
+    await page.mouse.move(split.x + split.width / 2, 300);
+    await page.mouse.down();
+    await page.mouse.move(split.x + split.width / 2 - 120, 300, { steps: 6 });
+    await page.mouse.up();
+    const after = (await boxes(page)).chat.width;
+    assert.ok(after > before + 80, `dragging toward the content widens a conversation on the right (${before} -> ${after})`);
+    assert.ok(Number(await page.evaluate(() => localStorage.getItem('fma:ws:test'))) > 30, 'the width is remembered');
+  });
+});
+
+test('on a phone one side shows at a time', async () => {
+  await withPage({ width: 420, height: 800 }, async (page) => {
+    await page.evaluate(() => { document.getElementById('host').style.width = '420px'; window.__ws = window.PlatformAssistant.workspace(document.getElementById('host'), {}); });
+    const shown = () => page.evaluate(() => ['.fma-ws-chat', '.fma-ws-content', '.fma-split'].map((s) => getComputedStyle(document.querySelector(`.fma-ws>${s}`)).display));
+    assert.deepEqual(await shown(), ['none', 'block', 'none']);
+    await page.evaluate(() => window.__ws.showChat(true));
+    assert.deepEqual(await shown(), ['flex', 'none', 'none']);
+  });
+});

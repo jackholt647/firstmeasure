@@ -342,6 +342,11 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
   const tools = [...declaredTools(definition, run), ...(turn.extraTools ?? [])];
   const loop = definition.loop ?? {};
   const maxRounds = Math.max(1, loop.maxRounds ?? 16);
+  // A message the agent can answer itself (GP-315) skips the model: the message it answers, read before this one is stored.
+  const attached = asObject(turn.input).attachments;
+  const presetCandidate = definition.presetReply && !turn.contentParts?.length && !(Array.isArray(attached) && attached.length)
+    ? asObject((await listAgentMessages(agentId, turn.orgId, turn.threadId, { limit: 1 }))[0])
+    : null;
 
   checkLease();
   const userMessage = (await appendAgentMessage(agentId, turn.orgId, turn.threadId, {
@@ -350,6 +355,15 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     data: asObject(turn.input)
   }));
   (await updateAgentThread(agentId, turn.orgId, turn.threadId, { status: "working" }));
+
+  if (presetCandidate && definition.presetReply) {
+    const previous = cleanText(presetCandidate.role) === "assistant" ? presetCandidate : null;
+    let preset: { content: string } | null = null;
+    try { preset = await definition.presetReply(run, cleanText(turn.message), previous); } catch { preset = null; }
+    if (preset && cleanText(preset.content)) return finishPresetTurn(agentId, turn, thread, run, userMessage, preset.content, startedAt, checkLease);
+    // One it could not finish goes to the model, which reads the defaults afresh; its renders are not the model's.
+    run.changeLog = []; run.renders = []; run.actions = [];
+  }
 
   const history = (await listAgentMessages(agentId, turn.orgId, turn.threadId, { limit: loop.historyLimit ?? 40 }))
     .map((message) => asObject(message))
@@ -436,6 +450,31 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     actions: failed ? [] : run.actions,
     renders: failed ? [] : run.renders,
     reverted
+  };
+}
+
+/** A turn the agent answered itself (GP-315): stored and reported like a model turn, with no model rounds. */
+async function finishPresetTurn(agentId: string, turn: AgentTurnInput, thread: JsonObject, run: AgentRun, userMessage: JsonObject | null, content: string, startedAt: number, checkLease: () => void): Promise<AgentTurnResult> {
+  checkLease();
+  const assistantMessage = (await appendAgentMessage(agentId, turn.orgId, turn.threadId, {
+    role: "assistant",
+    content: cleanText(content),
+    data: { status: "success", preset: true, changes: run.changeLog, actions: run.actions, renders: run.renders, reverted: [], trace: run.trace }
+  }));
+  (await updateAgentThread(agentId, turn.orgId, turn.threadId, { status: "idle", title: cleanText(thread.title) || cleanText(turn.message).slice(0, 60) }));
+  (await recordAgentRun({
+    agent_id: agentId, organization_id: turn.orgId, branch_id: run.branchId, thread_id: turn.threadId, user_id: run.userId,
+    status: "success", rounds: 0, tool_calls: 0, input_tokens: 0, output_tokens: 0, duration_ms: Date.now() - startedAt
+  }));
+  return {
+    thread: (await readAgentThread(agentId, turn.orgId, turn.threadId)),
+    user_message: userMessage,
+    assistant_message: assistantMessage,
+    status: "success",
+    changes: run.changeLog,
+    actions: run.actions,
+    renders: run.renders,
+    reverted: []
   };
 }
 

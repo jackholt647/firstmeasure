@@ -68,10 +68,44 @@ require CSRF. The Company Settings AI Agents tab shows the platform and
 organization settings to admins and personal settings and memory controls to
 assistant users.
 
+## Two ways to call the assistant in: the tray and the workspace
+
+There are two standard ways to put the assistant on screen, both drawn by
+`libraries/platform-assistant/platform-assistant.js` (GP-311):
+
+- **The tray**: the top-bar assistant (`PlatformAssistant.open`, `openFull`), a
+  window beside whatever app is open, which knows where the person is. Project
+  windows and the CRM put the same assistant in their own trays
+  (`mountProject`, `mountSurface`).
+- **The workspace**: the conversation on one side with its composer under it,
+  and the thing it works on on the other, in a modal, an app or anywhere.
+  `PlatformAssistant.workspace(container, { side, content, chatWidth,
+  widthKey, resizable, composer, chatOnSend, className, label })` draws the
+  layout; its `mount(surfaceOptions)` puts the assistant in it (the same
+  options as `mountSurface`), and `mountWorkspace(container, options)` does
+  both. `side` is `left` (default) or `right`. The two sides are told apart by
+  room, not a line; the one divider is invisible until hovered, drags, and
+  remembers its width per person under `widthKey`. On a phone (900 px and
+  narrower) one side shows at a time: `showChat(true|false)`, and sending shows
+  the conversation unless `chatOnSend` is false. `setChatHidden` gives the
+  content the whole width (the assistant is off, or the person closed it).
+  Hosts keep their own header and tabs above it and never draw a second split.
+  Ops configuration (conversation left), Operations settings and the flow script
+  editor (conversation right) use it; the full-screen tray uses the same
+  divider (`bindSplit`) and places its panel board the same way.
+
+Run `tests/assistant-workspace-browser.test.mjs` for changes to the workspace.
+
 ## Portal window and app entry
 
 The top-bar assistant and `portal.assistant` app use the same
 `PlatformAssistant` instance, thread state, and `FirstMateWindows` controller.
+Every message the tray (and the phone agent bar) sends carries where the person is as `ui_context` (GP-313):
+`Portal.assistantContext.read()` in `portal/scripts/core.js` gives `surface: 'global'`, the open app and tab
+(`app`, `tab`, `app_label`), the route's navigation keys (`route`: sub-tab, `project`, `contact`, ...), `projectId`
+or `contactId` when that window is open, and `detail` from the open app's `Portal.assistantContext.set(appId, fn)`.
+The server (`assistant/api.ts`) accepts any short `surface` id and keeps a host's own short fields (`formId`,
+`flowId`, ...), dropping only long or nested values, and gives it to the model as untrusted navigation metadata.
 The assistant starts as a right dock. The shared maximize control opens the
 full workspace and activates the Assistant tab; Dock returns it to
 the right. Close hides the assistant while preserving its conversation and draft.
@@ -178,7 +212,9 @@ pinned to the per-user `assistant_dashboard_items` table (12 most recent).
 Dashboard responses expose `panel`; the historical `artifact_json` SQL column
 is retained for storage compatibility. Old `artifact` and `platform_widget`
 message payloads remain readable. New tools and messages use `panel` with a
-`widgets` array. In the full workspace panels sit beside the conversation;
+`widgets` array. In the full workspace panels sit beside the conversation, on
+the right by default (the person can move them), with the composer under the
+conversation and the hover-only divider between them, as in every workspace;
 docked, hidden-side-view and narrow layouts render panels inline.
 Settings → Agents lists, pauses, resumes, runs and
 deletes a user's agents. Routes: `agents`, `agents/:id` (GET, PATCH, DELETE),
@@ -399,11 +435,47 @@ message's `ui_context.crm` carries the open view and its definition. The `crm_*`
 `crm_show` changes the tab only from the `crm` conversation, through a `crm_view` render the
 tab applies with the surface's `onReply` hook. See [CRM](crm.md#the-assistant).
 
+## Stats
+
+Stats is part of the global assistant (GP-312); there is no separate stats agent to hand over to. Every conversation
+has the stats tools (`stats/assistant.ts`): `run_stats_queries`, `get_stats_schema`, `render_widget`, `list_views`,
+`read_view`, `save_view`, `add_widget_to_view`, `create_view_from_preset` and `delete_view`. Reads need `view_stats`, dashboard
+edits `manage_stats`; all of them are off when the company turns off the assistant's stats access
+(`data_scope.stats`), and all but `run_stats_queries` are off with the Stats Agent feature (`platform.stats_agent`). A
+failed run puts every dashboard it changed back. So from any page "build me a stat and send it to the stats page" is
+`render_widget` (the chart in the chat), `add_widget_to_view` (onto a dashboard) and a `suggest_navigation` button to
+the Stats tab.
+
+`render_widget` runs the dashboard widget's metrics on the server and adds an ordinary panel to the reply
+(`data.renders[]`: `{ type: "panel", title, widgets: [{ type: "visualization", kind, ...,
+stats_widget: { widget, data } }] }`): a `kpi` becomes `metrics`, `line`/`bar`/`donut` keep their kind (`funnel` draws as
+`bar`), and `table`/`leaderboard` become `table`, with money in dollars. The chat, the full-screen board and the Stats
+page all draw it. `stats_widget` is the dashboard widget and its rows, for the Stats page's own renderer and for
+adding the same widget to a view.
+
+The Stats tab's conversation is the person's private `stats:<viewId>` conversation (`stats` with no view open):
+`POST /v1/stats/organizations/:orgId/conversation { view_id }` gives `{ thread, subject }` (`view_stats`, and the
+assistant app), opened with a question asking which stat they want, with suggested replies. Its prompt section is
+what the old analyst's system prompt said: the analyst role, the view in focus and its widgets, the warehouse's sync
+state and the stats manifest (`stats/agent/manifest.ts`). Elsewhere the assistant has only a short stats section; the
+metric DSL and the fields are in its manifest. The tab sends `ui_context` `{ surface: "stats", view_id }`
+(`highlighted_widgets: "<id>,<id>"` is understood too, though the tab has no way to highlight widgets yet).
+
+The Stats tab (`libraries/apps/stats/app.js`) draws that conversation in the standard workspace
+(`PlatformAssistant.workspace`, conversation left, dashboard right, GP-311); it no longer has a chat of its own.
+After each turn it reads the views and their numbers again. Its toolbar button shows and hides the conversation (on
+a phone it switches between the two). The conversation is per person, so the old shared conversation links,
+history list and Markdown export are gone.
+
+The old `stats` agent (`stats/agent/definition.ts`) stays registered, with the same tools and its own
+`{ widget, data }` render shape, so old `stats_thread_*` conversations stay readable through
+`/v1/stats/.../agent/threads`. Nothing in the app opens them any more: retire both when nobody needs them.
+
 ## Materials settings
 
 Materials settings (the gear on a project's Materials tab, and Settings › Materials;
-`libraries/apps/materials/settings.js`) dock the assistant on the right of every
-sub-tab with `PlatformAssistant.mountSurface`, in the person's private
+`libraries/apps/materials/settings.js`) put the assistant on the right of every
+sub-tab in the standard workspace (`PlatformAssistant.workspace`), in the person's private
 `materials-settings` conversation (`POST /v1/materials/organizations/:orgId/settings/conversation`,
 `materials/settings-assistant.ts`). Its context names the sub-tabs and says the
 settings are already on screen; the page context carries the open sub-tab. After
@@ -412,9 +484,9 @@ a turn the open panels reload. It can be collapsed.
 ## Material calculations
 
 The material calculations editor (`libraries/apps/materials/calculations-editor.js`, GP-296) shows the
-organization's measurement defaults full screen: the lines in collapsible categories on the left, in plain English
-with their formula as math on click, and the assistant on the right with no border between them, mounted with
-`PlatformAssistant.mountSurface` in the person's private `material-calculations` conversation
+organization's measurement defaults full screen: the lines in collapsible categories on the right, in plain English
+with their formula as math on click, and the assistant on the left with no border between them, in the standard
+workspace (`PlatformAssistant.workspace`, side `left`), in the person's private `material-calculations` conversation
 (`POST /v1/materials/organizations/:orgId/calculations/conversation`, `materials/calculations-assistant.ts`). A new
 conversation starts with an assistant message saying these are the defaults, asking which shingle brands they use
 and offering to turn an attached material sheet into rules. The `material_calculations_*` tools (read, save one
@@ -443,6 +515,13 @@ seeded when the conversation opens (or reopens afresh) and on first use for olde
 caller's own thread. It is never shown in the editor: the per-turn prompt lists the next item, the rest in order and
 what is done or skipped, and `material_calculations_checklist` (`manage_company_settings`) marks, notes, reopens, adds
 and reorders items; the prompt has the assistant update it with each change and then ask about the next item.
+
+**Answers to tap and the message box (GP-310).** An opening's question (`OPENINGS`: the materials one asks for the
+shingle brand, GAF, Owens Corning, CertainTeed or Malarkey) stores `suggested_replies` and a `composer_placeholder`
+("Or type any other brand...") in its message data. The assistant does the same for each later question with
+`calculations_reply_options` (`manage_company_settings`, no write), which puts a `reply_options` render on its reply.
+The drawer shows them only while that message is the last one: the replies above the composer, and the placeholder in
+place of its own ("Ask about anything in your workspace...") until the person sends or the next reply arrives.
 
 **Scope-of-work variants (GP-298).** The editor has tabs, Materials and Workflow (the questions a job is asked and
 which categories each answer uses, `calculations-workflow.js`, editable by hand). The variant tools

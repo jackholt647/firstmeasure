@@ -5608,6 +5608,44 @@
     return sortPortalTabs([...TabRegistry.tabs.values()].filter(usable))[0]?.id || null;
   }
   window.Portal.tabs = { renderTabs, activateTab, previous: previousPortalTab };
+  // What the assistant tray is told about where the person is (GP-313), sent with every message as ui_context: the open
+  // app and tab, the route (the URL's navigation keys: sub-tab, an open project or contact window, ...) and whatever the
+  // open app adds with Portal.assistantContext.set(appId, () => ({ ... })). Short strings only; the server treats it as
+  // untrusted navigation metadata.
+  const assistantContextHooks = new Map();
+  function shortContextValues(value, limit){
+    const result = {};
+    Object.entries(value && typeof value === 'object' ? value : {}).forEach(([key, item]) => {
+      const text = typeof item === 'number' || typeof item === 'boolean' ? String(item) : (typeof item === 'string' ? item.trim() : '');
+      if (text && key.length <= 60 && text.length <= 200 && Object.keys(result).length < limit) result[key] = text;
+    });
+    return result;
+  }
+  function assistantContext(){
+    const route = shortContextValues(routeState(), 32);
+    const tab = TabRegistry.tabs.get(TabRegistry.activeId) || TabRegistry.tabs.get(route.tab);
+    const context = { surface:'global', route };
+    if (tab) Object.assign(context, { app:tab.appId, tab:tab.id, app_label:terminologyLabel(tab.terminologyKey, tab.title).slice(0, 160) });
+    if (route.project) Object.assign(context, { projectId:route.project, projectOpen:true });
+    if (route.contact) context.contactId = route.contact;
+    const hook = tab && (assistantContextHooks.get(tab.id) || assistantContextHooks.get(tab.appId));
+    if (hook) {
+      try { const detail = shortContextValues(hook(), 16); if (Object.keys(detail).length) context.detail = detail; }
+      catch (error) { console.warn('[assistant] app context failed', error); }
+    }
+    return context;
+  }
+  window.Portal.assistantContext = {
+    read: assistantContext,
+    set(appId, read){
+      const key = cleanText(appId);
+      if (!key || typeof read !== 'function') return () => {};
+      assistantContextHooks.set(key, read);
+      return () => { if (assistantContextHooks.get(key) === read) assistantContextHooks.delete(key); };
+    }
+  };
+  // A live voice conversation hears where the person went (text turns read the context as they are sent).
+  window.addEventListener('fm:route-state:updated', () => window.PlatformAssistant?.setWorkspaceContext?.());
   window.Portal.language = window.PlatformLanguage;
   window.Portal.terminology = {
     get: terminologyLabel,

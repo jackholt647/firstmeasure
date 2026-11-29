@@ -4,9 +4,10 @@ import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { flowsTools, flowsInstructions, flowConversationContext } from '../../flows/assistant.js';
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
-import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext } from '../../materials/calculations-assistant.js';
+import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
+import { revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
@@ -168,6 +169,8 @@ const TOOLS: AgentTool[] = [
   ...crmTools,
   ...materialCalculationsTools,
   ...scopeVariantsTools,
+  // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
+  ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
   {
     name:'open_scheduling_widget',
     description:'Open the shared appointment booking calendar so the user can choose a project, available day and time, and confirm a new appointment.',
@@ -708,6 +711,7 @@ registerAgent({
     run.scratch.flowContext = await flowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialsSettingsContext = await materialsSettingsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.crmContext = await crmConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.projectContext = await projectConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.channelContext = await channelConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
@@ -717,7 +721,10 @@ registerAgent({
     const effective = asObject(asObject(capabilities).effectiveByKey);
     run.scratch.actionsAllowed = effective["assistant.actions"] === true;
     run.scratch.messagingAllowed = effective["assistant.messaging"] === true;
+    if (capabilities) run.scratch.statsAgentAllowed = effective["platform.stats_agent"] === true;
   },
+  // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
+  presetReply: (run, message, previous) => materialCalculationsPresetReply(run, message, previous),
   async systemPrompt(run) {
     let orgName = "";
     try {
@@ -754,6 +761,8 @@ ${scopeVariantsInstructions}
 ${run.scratch.materialCalculationsContext || ''}
 ${crmInstructions}
 ${run.scratch.crmContext || ''}
+${statsInstructions}
+${run.scratch.statsContext || ''}
 ${notificationAssistantInstructions}
 ${run.subjectId === "notifications" ? "The user is in Notification settings. Help them configure notifications through this conversation." : ""}
 ${run.scratch.channelContext || ""}
@@ -792,7 +801,7 @@ ${appInstructions}`;
   },
   tools: TOOLS,
   async revert(run) {
-    const reverted: string[] = [];
+    const reverted: string[] = await revertStatsViews(run);
     for (const nodeId of asArray(run.scratch.createdTaskIds).map(cleanText).filter(Boolean)) {
       try {
         await transitionWorkNode(run.orgId, nodeId, "canceled", { reason: "assistant_run_failed" });

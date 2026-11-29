@@ -35,7 +35,7 @@
     };
     const editables = document.createElement('script');
     const source = document.currentScript?.src || new URL('/libraries/platform-api/platform-api.js', location.href).href;
-    editables.src = new URL('../edit-mode/registry.js?v=20261127-1', source).href;
+    editables.src = new URL('../edit-mode/registry.js?v=20261129-1', source).href;
     editables.async = true;
     document.head.appendChild(editables);
   }
