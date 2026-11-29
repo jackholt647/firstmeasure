@@ -534,6 +534,15 @@ on a page:
 
 There is no hover. Edit mode on a phone (or any coarse pointer):
 
+- **Never over the page's own controls.** The edit bar is one small handle on the right
+  edge (the change count on it) until tapped; tapped, it is a bottom sheet (Undo, Publish,
+  More, leave, and **Presentation** when a flow is open), closed again with its chevron.
+  The handle places itself where no control of the page (or of a same-origin frame) is
+  under it, checked on every layout: a flow's Next, a header's buttons and a setup
+  sheet's full-width cards stay uncovered. A panel or a warning opens the sheet by itself.
+- **No presentation pill over a flow.** A flow's presentation opens from the bar's
+  Presentation as a bottom sheet of its own.
+
 - **Tap a slot button** selects it (taps are swallowed in slots as on desktop) and opens a
   **bottom sheet** with the popup's controls as full-width rows: Label, Icon, Emphasis,
   Action, Hide, Move, Reset.
