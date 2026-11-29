@@ -265,14 +265,20 @@
     return { element: null, reason: 'no_target' };
   }
 
-  function slotItemLabel(target){
+  /** A slot item's own label: from the slot library of the document it is drawn in, else the button's name. */
+  function slotItemLabel(target, element){
     const slot = clean(target?.slot), item = clean(target?.item_id || target?.item);
     if (!slot || !item) return '';
+    const view = element?.ownerDocument?.defaultView || root;
     try {
-      const entry = root.AppSlots?.items?.(slot)?.find?.((value) => clean(value.id) === item);
+      const slots = view.AppSlots || root.AppSlots;
+      const entry = slots?.items?.(slot)?.find?.((value) => clean(value.id) === item);
       const label = entry?.label;
-      return clean(typeof label === 'string' ? label : root.AppSlots?.text?.(label));
-    } catch (_) { return ''; }
+      const words = clean(typeof label === 'string' ? label : slots?.text?.(label));
+      if (words) return words;
+    } catch (_) {}
+    const own = element?.matches?.('[data-slot-more]') ? null : element;
+    return clean(own?.getAttribute?.('aria-label') || own?.getAttribute?.('title') || own?.querySelector?.('.fm-slot-label')?.textContent || own?.textContent).slice(0, 60);
   }
 
   /**
@@ -299,7 +305,7 @@
     const radius = `${radiusOf(element)}px`;
     const ring = doc.createElement('div'); ring.className = 'fmnav-spot'; ring.style.setProperty('--fmnav-radius', radius);
     const halo = doc.createElement('div'); halo.className = 'fmnav-halo'; halo.style.setProperty('--fmnav-radius', radius);
-    const words = clean(opts.label) || (found.inMore ? (globalThis.PlatformLanguage?.text("navigation","in_more","{item} is in More",{item:slotItemLabel(target) || 'It'}) ?? `${slotItemLabel(target) || 'It'} is in More`) : slotItemLabel(target));
+    const words = clean(opts.label) || (found.inMore ? (globalThis.PlatformLanguage?.text("navigation","in_more","{item} is in More",{item:slotItemLabel(target, element) || 'It'}) ?? `${slotItemLabel(target, element) || 'It'} is in More`) : slotItemLabel(target, element));
     const label = words ? doc.createElement('div') : null;
     if (label) { label.className = 'fmnav-label'; label.textContent = words; label.setAttribute('role', 'status'); }
     host.append(halo, ring, ...(label ? [label] : []));
@@ -658,6 +664,11 @@
     clearSpotlight();
     running = true; interrupted = false;
     const stopped = () => interrupted;
+    // Tours and onboarding that the arrival would trigger wait (guided-experiences.md): they would cover the way and
+    // what is pointed at. Released quietly on arrival, so the tab arrived on keeps quiet until the person moves on.
+    let guides = null;
+    try { guides = root.FirstMateGuides?.defer?.() || null; } catch (_) { guides = null; }
+    let arrivedHere = false;
     try {
       // Let the person watch: a full-screen assistant steps aside to its dock.
       try { if (root.PlatformAssistant?.isFull?.() && lower(target.app) !== 'assistant') { root.PlatformAssistant.dockIfFull(); steps.push({ step: 'dock_assistant' }); await sleep(reducedMotion() ? 20 : 260); } } catch (_) {}
@@ -711,14 +722,17 @@
         const shown = await spotlight(target.focus, { label: opts.label || target.focus.label });
         steps.push({ step: 'spotlight', ...(target.focus.slot ? { slot: target.focus.slot } : {}), ok: shown.shown });
         if (!shown.shown) return finish(false, shown.reason, { focus: shown });
+        arrivedHere = true;
         return finish(true, '', { focus: shown });
       }
+      arrivedHere = true;
       return finish(true);
     } catch (error) {
       console.warn('[navigator] could not finish', error);
       return finish(false, 'navigation_failed');
     } finally {
       running = false;
+      try { guides?.release({ quiet: arrivedHere || !interrupted }); } catch (_) {}
     }
   }
 
