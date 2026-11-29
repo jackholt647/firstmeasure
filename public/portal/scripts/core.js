@@ -5607,7 +5607,13 @@
     if (usable(before)) return before.id;
     return sortPortalTabs([...TabRegistry.tabs.values()].filter(usable))[0]?.id || null;
   }
-  window.Portal.tabs = { renderTabs, activateTab, previous: previousPortalTab };
+  // The tabs this person has (their App experience already applied), for the agent navigator
+  // (docs/architecture/agent-navigation.md). Hidden tabs are left out: nothing navigates to them.
+  function listPortalTabs(){
+    return sortPortalTabs([...TabRegistry.tabs.values()].filter((tab) => tab.placement !== 'hidden' && (tab.placement !== 'settings' || tab.id === 'company_settings')))
+      .map((tab) => ({ id: tab.id, app_id: cleanText(tab.appId), title: terminologyLabel(tab.terminologyKey, tab.title), placement: tab.placement || 'sidebar', active: tab.id === TabRegistry.activeId }));
+  }
+  window.Portal.tabs = { renderTabs, activateTab, previous: previousPortalTab, list: listPortalTabs, get activeId(){ return TabRegistry.activeId; } };
   // What the assistant tray is told about where the person is (GP-313), sent with every message as ui_context: the open
   // app and tab, the route (the URL's navigation keys: sub-tab, an open project or contact window, ...) and whatever the
   // open app adds with Portal.assistantContext.set(appId, () => ({ ... })). Short strings only; the server treats it as
