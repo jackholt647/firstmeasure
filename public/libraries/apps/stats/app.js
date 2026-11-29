@@ -947,6 +947,10 @@
     let mountedViewId = null;
     // The conversation here is the Stats Agent (a feature of Stats), or the company-wide assistant (GP-326): either
     // one opens it, as the server allows (assistant/api.ts conversationAuth).
+    const statsAgentOnly = () => {
+      const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
+      return !!capabilities?.current?.() && capabilities.can?.('apps.assistant') !== true && capabilities.can?.('platform.stats_agent') === true;
+    };
     const assistantOn = () => {
       const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
       if (capabilities?.current?.()) return capabilities.can?.('platform.stats_agent') === true || capabilities.can?.('apps.assistant') === true;
@@ -1010,6 +1014,8 @@
       }
       const surface = workspace.mount({
         orgId: state.orgId,
+        // The Stats Agent holds this conversation where the company-wide assistant is off (GP-326).
+        ...(statsAgentOnly() ? { capability: 'platform.stats_agent' } : {}),
         conversations: false,
         intro: true,
         getContext: () => ({ surface: 'stats', view_id: mountedViewId || undefined }),
