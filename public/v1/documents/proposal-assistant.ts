@@ -13,7 +13,9 @@ import { forbidden } from "../platform/errors.js";
 import { generatePieceScope, scopeGenerationSupports } from "../pricebook/scope-generation.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
-import { pushWidgetRender, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
+import { pushWidgetRender, registerAgenticOpening, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
+import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
+import { readDocumentSetup } from "./setup.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess } from "./service.js";
 import { readDocumentInstance } from "./storage.js";
 
@@ -110,7 +112,9 @@ function choiceCount(items: unknown[]) {
 export async function generateProposalLines(run: AgentRun, args: JsonObject) {
   const { ctx, id, document } = await readProposal(run, args);
   if (LOCKED.includes(cleanText(document.status))) throw new Error("This proposal was sent and signed or closed: amend it with a change order instead.");
-  const params = asObject(document.params), measurements = asObject(params.measurements);
+  const params = asObject(document.params), saved = asObject(params.measurements);
+  // A part of the roof priced apart (a flat section) is left out of the default lines (`measurements` override).
+  const measurements = { ...saved, ...asObject(args.measurements) };
   if (!(number(measurements.roofSquares) > 0)) throw new Error("This proposal has no roof area yet: enter the measurements first (proposal_builder_measurements), or order a roof report.");
   const pieces = (Array.isArray(params.scope_pieces) && params.scope_pieces.length ? params.scope_pieces : DEFAULT_PIECES).map(asObject);
   const catalog = (await readOrganizationPricebook(ctx.orgId)).catalog;
@@ -122,10 +126,11 @@ export async function generateProposalLines(run: AgentRun, args: JsonObject) {
     roots.push(pieceRoot(generatePieceScope(catalog, templateId, measurements, templateId === "roof_replacement" ? variant : ""), piece, index));
   }
   if (!roots.length) throw new Error(`Your default configuration cannot price ${skipped.join(", ") || "this work"} yet: add lines by hand.`);
-  const saved = await patchDocumentInstance(ctx.orgId, id, { params: { scope_items: roots, scope_generated_from: stampOf(measurements), customer_choice_count: choiceCount(roots) } }, ctx);
+  for (const line of (Array.isArray(args.extra_lines) ? args.extra_lines : []).map(asObject)) roots.push({ id: scopeId(), type: "scope_item", unit: "sq", selection: { mode: "fixed", selected: true }, ...line });
+  const written = await patchDocumentInstance(ctx.orgId, id, { params: { scope_items: roots, scope_generated_from: stampOf(saved), customer_choice_count: choiceCount(roots) } }, ctx);
   run.changeLog.push(`Generated the proposal's lines from your default configuration.`);
-  previewRender(run, saved);
-  return { saved, skipped };
+  previewRender(run, written);
+  return { saved: written, skipped, roots };
 }
 
 const read = { effect: "read" as const };
@@ -139,8 +144,18 @@ export const proposalBuilderTools: AgentTool[] = [
   tool("proposal_builder_read", "A draft proposal as the proposal builder sees it: its roof measurements, the work it prices, its lines (id, name, quantity, unit, unit price, which are options) and its total.", { document_id: documentId }, [], "read", async (run, args) => {
     const { document } = await readProposal(run, args);
     const params = asObject(document.params);
-    return { ...summary(document), measurements: proposalMeasurementRows(asObject(params.measurements)), work: (Array.isArray(params.scope_pieces) && params.scope_pieces.length ? params.scope_pieces : DEFAULT_PIECES).map(asObject).map((piece) => cleanText(piece.name || piece.template_id)),
+    const remembered = (await listAssistantMemories(run.ctx!.orgId, run.ctx!.userId).catch(() => [] as unknown[])).map(asObject).map((entry) => cleanText(entry.content)).filter((text) => text.startsWith("Proposals: ")).map((text) => text.slice(11));
+    return { ...summary(document), roof: roofShape(asObject(params.measurements)), ...(remembered.length ? { remembered_defaults: remembered } : {}), measurements: proposalMeasurementRows(asObject(params.measurements)), work: (Array.isArray(params.scope_pieces) && params.scope_pieces.length ? params.scope_pieces : DEFAULT_PIECES).map(asObject).map((piece) => cleanText(piece.name || piece.template_id)),
       line_items: linesOf(Array.isArray(params.scope_items) ? params.scope_items : []).slice(0, 120) };
+  }),
+  tool("proposal_builder_remember", "Remember a proposal default for next time, after the person says yes to keeping a change (e.g. \"Good, better, best: GAF Timberline NS, HDZ, UHDZ\" or \"Flat sections are TPO\"). Shows \"Remembered for next time\" under your reply.", {
+    note: { type: "string", description: "The default in a short sentence." }
+  }, ["note"], "write", async (run, args) => {
+    const ctx = auth(run), note = cleanText(args.note).slice(0, 400);
+    if (!note) return toolError("Say what to remember.");
+    await saveAssistantMemory(ctx.orgId, ctx.userId, `Proposals: ${note}`);
+    run.changeLog.push(`Remembered for next time: ${note}`);
+    return { ok: true, remembered: note };
   }),
   tool("proposal_builder_measurements", "Correct a draft proposal's roof measurements (they came from the project's roof report). Then generate again so the lines follow.", {
     document_id: documentId,
@@ -215,20 +230,75 @@ proposal_builder_read reads a draft proposal (measurements, lines, total); propo
  * a preview, sending, presenting or downloading it. Every other reply goes to the model.
  */
 const AFTER_PREVIEW = ["Looks good, send it to the customer", "Present it to the customer", "Download it", "Change something"];
+const STEEP = ["Shingles", "Metal", "Tile"];
+const FLAT = ["TPO", "Torch down", "PVC"];
+const NO_FLAT = "We're not doing the flat section";
+const asArrayOf = (value: unknown) => (Array.isArray(value) ? value : []).map(asObject);
+/** The roof's steep and flat parts, in squares, from the proposal's measurements. */
+function roofShape(measurements: JsonObject) {
+  const total = number(measurements.roofSquares), flat = Math.min(total, Math.max(0, number(measurements.flatRoofSquares)));
+  return { total: round(total), flat: round(flat), steep: round(total - flat) };
+}
+/*
+ * The opening asks about the roof the measurements show (Jack, GP-317): the measurements first, then one question. A
+ * steep roof: what kind of roof; a flat one: what kind of flat roof; a roof with both is asked about the steep part and
+ * then the flat section. With no measurements it asks for them.
+ */
+registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
+  const id = cleanText(subject.document_id);
+  if (!id) return lines;
+  const shape = roofShape(asObject(asObject((await readDocumentInstance(ctx.orgId, id)).params).measurements));
+  const pulled = { content: "I pulled in the measurements for your project.", widgets: ["measurements"] };
+  if (!(shape.total > 0)) return [{ content: "This project has no roof measurements yet.", widgets: ["measurements"] }, { content: "Enter them on the right, or tell me the roof's size, and I'll build the proposal from them.", composer_placeholder: "Or tell me the roof size..." }];
+  if (shape.steep < 0.5) return [pulled, { content: "It looks like this is a flat roof. What are we installing?", suggested_replies: FLAT, composer_placeholder: "Or tell me what we're installing..." }];
+  return [pulled, { content: "What kind of roof are we installing?", suggested_replies: STEEP, composer_placeholder: "Or tell me what we're installing..." }];
+});
 registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
   const words = said.toLowerCase();
-  if (words === "it's a shingle roof" || words === "shingle roof") {
+  const generateWith = async (args: JsonObject, note = "") => {
     try {
-      const { saved } = await generateProposalLines(run, {});
+      const presentation = cleanText(asObject((await readDocumentSetup(auth(run).orgId)).kinds.proposal).presentation);
+      const { saved, roots } = await generateProposalLines(run, { ...args, ...(presentation === "options" ? { variant: "options" } : {}) });
       const shown = summary(saved);
+      if (presentation === "options") {
+        // Good / better / best from the defaults, named by what each puts on the roof.
+        const packages = asArrayOf(asObject(roots[0]).children).filter((item) => cleanText(asObject(item.selection).mode) === "choice");
+        const named = packages.map((item) => { const shingle = asArrayOf(item.children).map((child) => cleanText(child.display_name || child.name)).find((name) => /shingle|timberline|landmark|duration|vista|presidential|grand/i.test(name)); return `${cleanText(item.display_name || item.name)}: ${shingle || "your default products"}`; });
+        replyOptions(run, ["Looks good, send it to the customer", "Change the options", "Present it to the customer"], "Or tell me what to change...");
+        return { content: `I set up good, better, best from your defaults${named.length ? ` (${named.join("; ")})` : ""}, ${shown.total} for the one picked.${note} Here's your preview. Want different options?` };
+      }
       replyOptions(run, AFTER_PREVIEW, "Or tell me what to change...");
-      return { content: `I generated a proposal from your default configuration: ${shown.lines} lines, ${shown.total} in all. Here's your preview. What do you think?` };
+      return { content: `I generated the proposal from your default configuration: ${shown.lines} lines, ${shown.total} in all.${note} Here's your preview. What do you think?` };
     } catch (error) {
       run.renders = []; run.changeLog = [];
       pushWidgetRender(run, { widget: "measurements", open: true });
       replyOptions(run, [], "Tell me the measurements, or what to do...");
       return { content: `I couldn't generate it yet: ${errorMessage(error).replace(/\.$/, "")}.` };
     }
+  };
+  const shapeNow = async () => roofShape(asObject(asObject((await readProposal(run, {})).document.params).measurements));
+  // The steep part: shingles are the default configuration; with a flat section, that is asked next.
+  if (["shingles", "it's a shingle roof", "shingle roof"].includes(words)) {
+    const shape = await shapeNow();
+    if (shape.flat >= 0.5 && shape.steep >= 0.5) {
+      replyOptions(run, [...FLAT, NO_FLAT], "Or tell me what we're doing there...");
+      return { content: `Shingles on the steep part. I see there's a flat section too (${shape.flat} squares). What do we want to do there?` };
+    }
+    return generateWith({});
+  }
+  // The flat section of a roof that also has a steep part: left out, or priced as its own line.
+  if (words === NO_FLAT.toLowerCase() || FLAT.map((entry) => entry.toLowerCase()).includes(words)) {
+    const shape = await shapeNow();
+    if (!(shape.steep >= 0.5)) return null; // a flat roof alone is the model's: the default configuration is shingles
+    const steepOnly = { roofSquares: shape.steep, flatRoofSquares: 0 };
+    if (words === NO_FLAT.toLowerCase()) return generateWith({ measurements: steepOnly }, ` I left the flat section out.`);
+    const kind = FLAT.find((entry) => entry.toLowerCase() === words)!;
+    const { ctx } = await readProposal(run, {});
+    const items = ((await readOrganizationPricebook(ctx.orgId)).catalog.items || []) as unknown as JsonObject[];
+    const match = items.find((item) => new RegExp(kind === "Torch down" ? "torch|modified bitumen|mod bit" : kind, "i").test(`${cleanText(item.name)} ${cleanText(item.type)}`));
+    const price = number(match?.unit_price ?? match?.base_price);
+    const line = { name: `${kind} flat roof`, display_name: `${kind} flat roof`, description: `The flat section, ${shape.flat} squares.`, quantity: shape.flat, unit: "sq", unit_price: price, base_price: price };
+    return generateWith({ measurements: steepOnly, extra_lines: [line] }, price > 0 ? ` The flat section is ${kind}, ${shape.flat} squares.` : ` The flat section is ${kind}, ${shape.flat} squares; your price book has no ${kind} price yet, so tell me what you charge a square.`);
   }
   if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead"].includes(words)) {
     pushWidgetRender(run, { widget: "send", open: true });
