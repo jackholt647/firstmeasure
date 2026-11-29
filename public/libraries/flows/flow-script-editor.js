@@ -70,8 +70,15 @@
 
   const css = `
 .fse-wrap{container-type:inline-size;height:100%}
-.fse{position:relative;display:grid;grid-template-columns:220px minmax(0,1fr) var(--fse-chat,340px);grid-template-rows:auto minmax(0,1fr);height:100%;min-height:560px;background:#f6f7f9;color:#101828;font-size:14px;overflow:hidden}
+.fse{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%;min-height:560px;background:#f6f7f9;color:#101828;font-size:14px;overflow:hidden}
 .fse[data-chat="off"]{--fse-chat:0px}
+/* The steps and the script, with the assistant on the right in the assistant's standard workspace (GP-311). */
+.fse-body{min-width:0;min-height:0;display:flex}
+.fse-work{display:grid;grid-template-columns:220px minmax(0,1fr);height:100%;min-width:0;min-height:0}
+.fse-ws{--fma-ws-gap:10px;--fma-ws-chat-min:300px;--fma-ws-chat-max:50%}
+.fse-ws>.fma-ws-chat{background:#fff}
+.fse-ws>.fma-ws-content{overflow:hidden}
+.fse-ws .fma-ws-compose{padding:0 12px 14px}
 .fse-top{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid #eaecf0;min-width:0}
 .fse-name{flex:1;min-width:120px;max-width:420px;font:inherit;font-weight:850;font-size:15px;border:1px solid transparent;border-radius:9px;padding:6px 9px;background:transparent}
 .fse-name:hover,.fse-name:focus{border-color:#d0d5dd;background:#fff;outline:none}
@@ -196,9 +203,6 @@
 .fse-pick i{width:16px;color:#3538cd;text-align:center}
 .fse-box .fse-tokens{display:flex;flex-wrap:wrap;gap:4px}
 .fse-box .fse-tokens button{border:1px solid #e4e7ec;background:#f9fafb;border-radius:6px;padding:2px 6px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
-.fse-chat{border-left:1px solid #eaecf0;background:#fff;min-width:0;overflow:hidden;display:flex;flex-direction:column}
-.fse[data-chat="off"] .fse-chat{display:none}
-.fse-chat-body{flex:1;min-height:0;display:flex;flex-direction:column}
 .fse-chat-off{padding:16px;color:#667085;font-size:12.5px;font-weight:650;line-height:1.5}
 .fse-loading{display:grid;place-items:center;height:100%;color:#98a2b3}
 .fse-modal{position:fixed;inset:0;z-index:2147483300;background:rgba(16,24,40,.45);display:flex;padding:12px}
@@ -219,9 +223,9 @@
 .fse-stylebox .fmk-preview{min-height:200px;max-height:none;flex:1}
 .fse-box textarea.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
 .fse-box .fmk-more[open]{gap:7px}
-@container (max-width:1100px){.fse{--fse-chat:0px}.fse .fse-chat{display:none}}
+@container (max-width:1100px){.fse{--fse-chat:0px}.fse .fse-ws{grid-template-columns:minmax(0,1fr) 0 0}.fse .fse-ws>:is(.fma-ws-chat,.fma-split){display:none}.fse .fse-ws>.fma-ws-content{display:block}}
 @container (max-width:760px){
-  .fse{grid-template-columns:minmax(0,1fr)}
+  .fse-work{grid-template-columns:minmax(0,1fr)}
   .fse-tree{display:none}
   .fse-track,.fse[data-mode="edit"] .fse-track{padding:0 12px 0 12px}
   .fse-num{position:static;width:auto;height:auto;border:0;background:none!important;color:#98a2b3!important;font-size:12px;display:inline}
@@ -280,7 +284,7 @@
     let flowId = clean(options.flowId), version = 0, dirty = false, saving = false, error = '', alive = true;
     let mode = options.readOnly ? 'view' : 'edit';
     const choices = new Map();           // step id -> the button last chosen there (kept when going back)
-    let index = 0, selected = null, lit = null, answers = {}, assistant = null, wheelLock = 0, wasPending = false, within = 0;
+    let index = 0, selected = null, lit = null, answers = {}, assistant = null, workspace = null, wheelLock = 0, wasPending = false, within = 0;
     const org = orgOf(options);
     // The registries: block kinds (each with its fields as JSON Schema) and styles; the widget catalog; the style picker.
     let kinds = [], styles = [], widgets = null, styleOpen = false, stylePreview = null, previewTimer = 0;
@@ -329,13 +333,17 @@
 
     // ── Drawing ──────────────────────────────────────────────────────────
     function frame(){
-      const chat = !!flowId && !!root.PlatformAssistant?.mountSurface && options.chat !== false;
+      const chat = !!flowId && !!root.PlatformAssistant?.workspace && options.chat !== false;
       el.innerHTML = `<div class="fse-wrap"><div class="fse" data-mode="${mode}" data-kind="${esc(def.kind || 'workflow')}" data-chat="${chat ? 'on' : 'off'}" ${options.embedded ? 'data-embedded' : ''} ${options.toolbarHost ? 'data-toolbar="out"' : ''}>
         <div class="fse-top" data-top data-fse-top></div>
-        <nav class="fse-tree" data-tree aria-label="${esc(L('steps', 'Steps'))}"></nav>
-        <div class="fse-main" data-main tabindex="0"><div class="fse-viewport"><div class="fse-track" data-track></div></div><div class="fse-hint" data-hint hidden></div></div>
-        <aside class="fse-chat"><div class="fse-chat-body" data-chat-host></div></aside>
+        <div class="fse-body" data-body><div class="fse-work">
+          <nav class="fse-tree" data-tree aria-label="${esc(L('steps', 'Steps'))}"></nav>
+          <div class="fse-main" data-main tabindex="0"><div class="fse-viewport"><div class="fse-track" data-track></div></div><div class="fse-hint" data-hint hidden></div></div>
+        </div></div>
       </div></div>`;
+      // The assistant beside the script: the standard workspace, conversation on the right (GP-311).
+      workspace = root.PlatformAssistant?.workspace && flowId ? root.PlatformAssistant.workspace($('[data-body]'), { side:'right', content:$('.fse-work'), chatWidth:26, widthKey:'flow-script', className:'fse-ws', chatOnSend:false, label:L('chat_tip', 'Edit by asking the assistant') }) : null;
+      workspace?.setChatHidden(!chat);
       if (options.toolbarHost) { options.toolbarHost.innerHTML = '<div class="fse-toolbar" data-fse-top></div>'; options.toolbarHost.onclick = onClick; options.toolbarHost.oninput = onInput; }
       bind();
       if (chat) mountChat();
@@ -362,7 +370,7 @@
         <div class="fse-seg" role="group" aria-label="${esc(L('mode', 'Mode'))}"><button type="button" data-mode="edit" aria-pressed="${mode === 'edit'}" ${options.readOnly ? 'disabled' : ''}><i class="fas fa-pen"></i>${esc(L('edit', 'Edit'))}</button><button type="button" data-mode="view" aria-pressed="${mode === 'view'}"><i class="fas fa-eye"></i>${esc(L('view', 'View'))}</button></div>
         <span class="fse-spacer"></span>
         ${options.onSwitchToMap ? `<button type="button" class="fse-tb" data-map title="${esc(L('map_tip', 'The flowchart editor'))}"><i class="fas fa-diagram-project"></i>${esc(L('map', 'Map view'))}</button>` : ''}
-        ${flowId && root.PlatformAssistant?.mountSurface ? `<button type="button" class="fse-tb" data-chat-toggle title="${esc(L('chat_tip', 'Edit by asking the assistant'))}"><i class="fas fa-wand-magic-sparkles"></i></button>` : ''}
+        ${flowId && root.PlatformAssistant?.workspace ? `<button type="button" class="fse-tb" data-chat-toggle title="${esc(L('chat_tip', 'Edit by asking the assistant'))}"><i class="fas fa-wand-magic-sparkles"></i></button>` : ''}
         ${styles.length ? `<button type="button" class="fse-tb" data-style-open aria-pressed="${styleOpen}" title="${esc(L('style_tip', 'How the flow looks when it plays'))}"><i class="fas fa-palette"></i>${esc(L('style', 'Style'))}${fits().length ? `<span class="fse-badge" data-fit-count>${fits().length}</span>` : ''}</button>` : ''}
         ${!options.embedded && !options.readOnly ? `<button type="button" class="fse-tb primary" data-save ${!dirty || saving ? 'disabled' : ''}><i class="fas fa-floppy-disk"></i>${esc(L('save', 'Save'))}</button>` : ''}
         ${options.onClose ? `<button type="button" class="fse-tb" data-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button>` : ''}`;
@@ -843,7 +851,7 @@
       if (button.dataset.mode) { mode = button.dataset.mode; selected = null; draw(); return; }
       if (button.matches('[data-map]')) return options.onSwitchToMap?.(clone(def), { flowId, dirty });
       if (button.matches('[data-style-open]')) { styleOpen = !styleOpen; selected = null; drawBox(); drawTop(true); drawStyle(); return; }
-      if (button.matches('[data-chat-toggle]')) { const host = el.querySelector('.fse'); host.dataset.chat = host.dataset.chat === 'on' ? 'off' : 'on'; if (host.dataset.chat === 'on' && !assistant) mountChat(); return; }
+      if (button.matches('[data-chat-toggle]')) { const host = el.querySelector('.fse'); host.dataset.chat = host.dataset.chat === 'on' ? 'off' : 'on'; workspace?.setChatHidden(host.dataset.chat !== 'on'); if (host.dataset.chat === 'on' && !assistant) mountChat(); return; }
       if (button.matches('[data-save]')) return save();
       if (button.matches('[data-close]')) return options.onClose?.({ dirty });
     }
@@ -909,9 +917,9 @@
       def = clone(result.flow.definition); version = result.flow.version; options.onChange?.(clone(def)); draw();
     }
     function mountChat(){
-      const host = $('[data-chat-host]'); if (!host || assistant) return;
-      if (!root.PlatformAssistant?.mountSurface || !flowId) { host.innerHTML = `<p class="fse-chat-off">${esc(L('chat_off', 'Save the flow to edit it with the assistant.'))}</p>`; return; }
-      assistant = root.PlatformAssistant.mountSurface(host, {
+      const host = workspace?.chat; if (!host || assistant) return;
+      if (!flowId) { host.innerHTML = `<p class="fse-chat-off">${esc(L('chat_off', 'Save the flow to edit it with the assistant.'))}</p>`; return; }
+      assistant = workspace.mount({
         orgId: org,
         welcome: L('chat_welcome', 'Tell me what to change: a question to add, words to reword, a branch for when they say no.'),
         suggestions: [L('chat_s1', 'Add a question asking how old the roof is.'), L('chat_s2', 'Make the opening friendlier and shorter.'), L('chat_s3', 'If they say they are just shopping around, offer to email a price instead.')],
