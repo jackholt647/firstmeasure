@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp317';
+  const FLOWS_VERSION = '20261129-gp317b';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
@@ -3141,9 +3141,12 @@
       state.doc = await pullProposalMeasurements(state.doc);
       if (state.destroyed || state.view !== 'proposal_builder' || cleanText(state.doc?.id) !== docId) return;
       const host = root.querySelector('[data-fmdx-proposal-builder]');
-      host.innerHTML = '';
+      // A host that shows documents in a frame of its own (embed.focus false: the documents setup's first proposal) is too
+      // small for the workspace: it opens in a window over the page, and closing it ends the document as leaving it does.
+      const windowed = embedded && embed.focus === false;
+      host.innerHTML = windowed ? `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-wand-magic-sparkles"></i><strong>${esc(pbText('pb_open_elsewhere', 'Generate Proposal is open.'))}</strong></div>` : '';
       try {
-        state.proposalBuilder = window.FirstMateAgenticFlow.open(host, {
+        state.proposalBuilder = window.FirstMateAgenticFlow.open(windowed ? null : host, {
           orgId: orgId(),
           flowId: cleanText(flowId) || PROPOSAL_FLOW_ID,
           subject: { document_id: docId },
@@ -3204,6 +3207,10 @@
         loadCatalog()
       ]);
       const type = cleanText(template.document_type) || 'generic';
+      // A proposal opens in the flow its launch point picks (GP-317), as New › Proposal does: the documents setup's
+      // first proposal included. The selector closed here keeps the steps.
+      const chosen = type === 'proposal' && record ? await chooseProposalFlow() : '';
+      const agenticFlow = cleanText(chosen).startsWith('agentic:') ? cleanText(chosen).slice('agentic:'.length) : '';
       const catalogType = arrayValue(state.catalog?.types).find((t) => firstText(t.id, t.type) === type) || {};
       const defs = { ...objectValue(catalogType.param_schema), ...objectValue(definition?.params) };
       const params = {};
@@ -3220,7 +3227,8 @@
       if (typeof options.onFinish === 'function') state.returnTo = { onFinish: options.onFinish, docId: cleanText(doc.id), armed: true };
       rememberStandaloneDoc(doc);
       loadDocs({ silent: true });
-      if (record) openWorkflowView(doc, record); else openEditor(doc);
+      if (record && agenticFlow) openProposalBuilder(doc, record, agenticFlow);
+      else if (record) openWorkflowView(doc, record); else openEditor(doc);
       return doc;
     }
 
