@@ -303,7 +303,9 @@
       // The step's work is done: the person says it and the widget goes.
       function finish(extra = ''){
         ui.note(t('agentic_widget_saved', 'Saved'), 'done');
-        ctx.say?.([said(), extra].filter(Boolean).join(' '));
+        // The finish says the setup is done, not only what it was about.
+        const what = config.complete === true && last() ? t('agentic_guided_finished', 'Finished the setup: {what}', { what: said() }) : said();
+        ctx.say?.([what, extra].filter(Boolean).join(' '));
         setTimeout(() => ctx.done?.(), 600);
       }
       async function complete(){

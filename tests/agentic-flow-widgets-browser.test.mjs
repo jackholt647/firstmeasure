@@ -234,6 +234,7 @@ test('a guided setup page as a widget: one page per kind, the business phone off
     await shot(page, 'gp327-finish');
     await page.click('#w [data-fmafw-done]');
     await page.waitForFunction(() => window.said.length === 3);
+    assert.equal(await page.evaluate(() => window.said[2]), 'Finished the setup: Sales visit, Install');
     const done = await page.evaluate(() => window.calls.find((call) => call.complete));
     assert.equal(done.complete, 'appointments.setup');
     assert.equal(done.body.tab, 'portal.scheduling');
