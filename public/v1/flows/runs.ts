@@ -281,7 +281,11 @@ async function log(auth: PlatformAuthContext, run: FlowRun, events: PendingEvent
   return appendRunEvents(auth.orgId, run.id, events.map((event) => ({ type: event.type, at, actor_id: auth.userId, step_id: event.step_id || "", block_id: event.block_id || "", data: event.data || {}, state })));
 }
 
-export async function startRun(auth: PlatformAuthContext, input: { flow_id: string; source?: unknown; test?: boolean }) {
+/**
+ * Starts a run. `options` are the server's own (never the browser's): an agentic flow's conversation starts its run with
+ * an id made from the conversation and the thread named in the run's subject (agentic.ts, one run per conversation).
+ */
+export async function startRun(auth: PlatformAuthContext, input: { flow_id: string; source?: unknown; test?: boolean }, options: { id?: string; subject?: JsonObject } = {}) {
   requirePlayer(auth);
   const { readFlow, canEditFlows } = await service();
   const source = runSourceSchema.parse(input.source || {});
@@ -301,11 +305,11 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
   const calls = source.call_id ? await import("../comms/calls/flow-runs.js") : null;
   if (calls) await calls.authorizeCallRun(auth, text(source.call_id));
   const time = now();
-  const run: FlowRun = { id: `flowrun_${randomUUID().replace(/-/g, "")}`, flow_id: flow.id, flow_version: flow.version, status: "open", step_id: flow.definition.start, path: [], answers: {},
+  const run: FlowRun = { id: options.id || `flowrun_${randomUUID().replace(/-/g, "")}`, flow_id: flow.id, flow_version: flow.version, status: "open", step_id: flow.definition.start, path: [], answers: {},
     contact_id: text(source.contact_id), project_id: text(source.project_id), call_id: text(source.call_id), outcome_id: "", source, started_by: auth.userId,
     started_at: time, updated_at: time, finished_at: "", revision: 1,
     schema_version: flow.stored_schema, definition_hash: definitionHash(flow.definition), forward: [], style: {}, audience: flow.definition.audience, deliverable: {},
-    subject: Object.fromEntries(Object.entries({ project_id: source.project_id, contact_id: source.contact_id, call_id: source.call_id, experience_id: source.experience_id }).filter(([, value]) => value)),
+    subject: { ...Object.fromEntries(Object.entries({ project_id: source.project_id, contact_id: source.contact_id, call_id: source.call_id, experience_id: source.experience_id }).filter(([, value]) => value)), ...(options.subject || {}) },
     effects: [], test };
   if ("template_revision" in flow) run.subject = { ...run.subject, template_revision: flow.template_revision };
   const loaded: Loaded = { run, definition: flow.definition, contact: await contactRecord(auth.orgId, run.contact_id), project: await projectRecord(auth.orgId, run.project_id) };
@@ -421,7 +425,16 @@ export async function advanceRun(auth: PlatformAuthContext, runId: string, input
   const loaded = await load(auth, runId);
   const { run, definition } = loaded;
   if (run.status !== "open") throw conflict("flow_run_finished", "This run has already finished.");
-  if (text(input.step_id) !== run.step_id) throw conflict("flow_run_moved", "This run is on another step. Reload it.");
+  const agentic = definition.kind === "agentic";
+  // An agentic flow's steps are the agent's checklist: the agent shows whichever it needs, so a step is answered where
+  // the run is not (it is put there first, as a jump would; nothing in between runs).
+  const placed: PendingEvent[] = [];
+  if (text(input.step_id) !== run.step_id) {
+    if (!agentic) throw conflict("flow_run_moved", "This run is on another step. Reload it.");
+    const from = run.step_id;
+    placeAgentic(run, stepOf(definition, text(input.step_id)).id);
+    placed.push({ type: "jump", step_id: run.step_id, data: { from, via: "agentic" } });
+  }
   const revision = run.revision;
   if (input.revision !== undefined && Number(input.revision) !== revision) throw conflict("flow_run_moved", "This run changed in another window. Reload it.");
   const step = stepOf(definition, run.step_id);
@@ -455,11 +468,15 @@ export async function advanceRun(auth: PlatformAuthContext, runId: string, input
       `flow:${run.id}:${step.id}:actions:${sha256(automations.map((entry) => entry.key).sort())}`);
   }
   const next = land(definition, resolveNext(step, contextOf(auth, loaded)), contextOf(auth, loaded));
-  const events: PendingEvent[] = [];
+  const events: PendingEvent[] = [...placed];
   if (changed.length) events.push({ type: "answered", step_id: step.id, data: { keys: changed } });
   for (const effect of fresh) events.push({ type: "effect", step_id: effect.step_id, block_id: effect.block_id, data: { key: effect.key, kind: effect.kind, result: effect.result } });
-  events.push({ type: "left", step_id: step.id, data: { to: next.to, outcome: next.outcome, ...(options.via ? { via: options.via } : {}) } });
-  if (next.to) {
+  // An agentic run ends only with an outcome: the last step of its checklist answered, the conversation goes on and any
+  // step can be answered again.
+  const stays = agentic && !next.to && !next.outcome;
+  if (!stays) events.push({ type: "left", step_id: step.id, data: { to: next.to, outcome: next.outcome, ...(options.via ? { via: options.via } : {}) } });
+  if (stays) { /* stays on the step, open */ }
+  else if (next.to) {
     // Retracing the way gone back over keeps the rest of it; a different way drops it.
     run.forward = run.forward[0] === next.to ? run.forward.slice(1) : [];
     run.path = [...run.path, run.step_id]; run.step_id = next.to;
@@ -508,6 +525,11 @@ function placeOn(auth: PlatformAuthContext, loaded: Loaded, to: string) {
   if (index < 0) throw badRequest("flow_step_unknown", "That step is not on this run's way.");
   loaded.run.path = from.slice(0, index); loaded.run.step_id = to; loaded.run.forward = [];
 }
+/** An agentic run goes to any step: the steps it was on before are its path, each once, in the order last left. */
+function placeAgentic(run: FlowRun, to: string) {
+  run.path = [...run.path, run.step_id].filter((id, index, all) => id !== to && all.lastIndexOf(id) === index);
+  run.step_id = to; run.forward = [];
+}
 /** Steps whose leaving does something: passing over them by a jump would skip it, so a jump does not. */
 function leaveEffects(step: FlowStep) {
   return stepBlocks(step).some(({ block }) => (block.kind === "action" && block.run !== "button") || block.kind === "contact" || block.kind === "project" || block.kind === "outcome" || (block as { saves_to?: string }).saves_to);
@@ -526,6 +548,13 @@ export async function jumpRun(auth: PlatformAuthContext, runId: string, input: {
   if (input.revision !== undefined && Number(input.revision) !== run.revision) throw conflict("flow_run_moved", "This run changed in another window. Reload it.");
   const to = text(input.step_id), from = run.step_id, revision = run.revision;
   if (to === from) return runView(auth, loaded);
+  if (definition.kind === "agentic") {
+    // An agentic flow's widget shows any of its steps (flows.md, "Steps as widgets"): nothing runs by going there.
+    placeAgentic(run, stepOf(definition, to).id);
+    await save(auth, run, revision);
+    await log(auth, run, [{ type: "jump", step_id: to, data: { from, via: "agentic" } }]);
+    return runView(auth, loaded);
+  }
   const known = knownSteps(definition, run.path, run.step_id, contextOf(auth, loaded));
   const at = known.indexOf(to), here = known.indexOf(from);
   if (at < 0) throw badRequest("flow_step_unknown", "That step is not on this run's way.");
