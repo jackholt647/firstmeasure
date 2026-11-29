@@ -187,7 +187,10 @@ export const authoringTools: AgentTool[] = [
       const group = (anchor && items.find((item) => item.item_id === anchor)?.group) || (listing.slot.groups as string[])[0];
       const priority = anchor ? priorityNear(items, anchor, side, text(group)) : undefined;
       itemId = `org:${slug(label)}_${random()}`;
-      set(["added", `@${itemId}`], { id: itemId, kind: "button", label, ...(icon ? { icon } : flow.icon ? { icon: flow.icon } : {}), ...(emphasis ? { emphasis } : {}), ...(tooltip ? { tooltip } : {}),
+      const shownIcon = icon || flow.icon || "";
+      // An added button gives way like the built-in ones: icon only when its slot has less than 640 px (a phone), so it
+      // never pushes Settings out of a header that does not overflow (found on dev at 375 px, 2026-11-29).
+      set(["added", `@${itemId}`], { id: itemId, kind: "button", label, ...(shownIcon ? { icon: shownIcon, presentation: [{ below: 640, show: "icon" }] } : {}), ...(emphasis ? { emphasis } : {}), ...(tooltip ? { tooltip } : {}),
         ...(group ? { group } : {}), ...(priority !== undefined ? { priority } : {}), action: { type: "flow", flow_id: flowId } });
     } else {
       if (!existing) return toolError(`${slotId} has no item ${itemId || "(none given)"}. Use slots_list.`);
