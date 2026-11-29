@@ -165,16 +165,17 @@
       .mts-agent-toggle i{font-size:12px}.mts-agent-toggle:hover{background:#f9fafb}
       .mts-agent-toggle[aria-pressed="true"]{border-color:rgba(var(--primary-rgb,217,48,37),.3);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--primary-readable,var(--primary,#d93025))}
       .mts-close{flex:none;width:34px;height:34px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;cursor:pointer;transition:background .15s ease,transform .15s ease}.mts-close:hover{background:#f2f4f7}.mts-close:active{transform:scale(.94)}
-      .mts-body{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,28%,420px);background:#f8fafc;transition:grid-template-columns .28s cubic-bezier(.2,.8,.25,1)}
-      .mts-body.no-agent,.mts-body.agent-collapsed{grid-template-columns:minmax(0,1fr) 0}
-      .mts-panes{position:relative;min-width:0;min-height:0}
+      /* The panes and the agent: the assistant's standard workspace (PlatformAssistant.workspace, GP-311), the agent on the
+         right, told apart by room and colour, not a line; its divider shows on hover and drags. */
+      .mts-body{position:relative;flex:1;min-height:0;display:flex;background:#f8fafc}
+      .mts-ws{--fma-ws-gap:10px;--fma-ws-chat-min:280px;--fma-ws-chat-max:55%}
+      .mts-ws>.fma-ws-chat{background:#fff}
+      .mts-ws .fma-ws-compose{padding:0 12px 14px}
+      .mts-ws>.fma-ws-content{overflow:hidden}
+      .mts-panes{position:relative;min-width:0;min-height:0;height:100%}
       .mts-pane{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;overflow:auto}
       .mts-pane[hidden]{display:none}.mts-pane.is-entering{animation:mts-pane-in .28s cubic-bezier(.2,.8,.25,1) both}
       @keyframes mts-pane-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-      .mts-agent{position:relative;min-width:0;min-height:0;overflow:hidden;border-left:1px solid #eaecf0;background:#fff;display:flex;flex-direction:column}
-      .mts-body.no-agent .mts-agent,.mts-body.agent-collapsed .mts-agent{visibility:hidden;border-left:0}
-      .mts-agent-host{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
-      .mts-agent-host>*{flex:1;min-height:0}
       .mts-pane-fill{flex:1;min-height:0;display:flex;flex-direction:column}
       .mts-pane[data-mts-pane="pricebook"]{overflow:hidden;background:#fff}.mts-pane[data-mts-pane="pricebook"] .pb-embed>.pb-win{min-height:0;height:100%}
       /* Suppliers (GP-246): the supplier editor fills the pane, a list and then one supplier with tabs; it scrolls itself. */
@@ -209,15 +210,14 @@
       .mts-cat-add{display:flex;gap:8px;margin-top:6px;padding:10px 12px;border:1px dashed #d0d5dd;border-radius:12px;background:rgba(255,255,255,.6)}
       .mts-cat-add input{flex:1;min-width:0;height:34px;padding:0 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:13px}
       .mts-btn{height:34px;padding:0 14px;border:1px solid var(--primary,#d93025);border-radius:8px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:6px}.mts-btn:disabled{opacity:.5;cursor:default}
-      @media(max-width:1100px){.mts-body{grid-template-columns:minmax(0,1fr) clamp(280px,34%,340px)}}
       .mts-shell{container-type:inline-size;container-name:mts}
-      @container mts (max-width:820px){.mts-body:not(.no-agent):not(.agent-collapsed){grid-template-columns:minmax(0,1fr) 280px}.mts-tab{padding:0 10px}}
-      @media(max-width:760px){.mts-overlay{padding:0}.mts-modal{border-radius:0}.mts-head h2{display:none}.mts-tabs{margin-left:0}.mts-tab span,.mts-agent-toggle span{display:none}.mts-body{grid-template-columns:minmax(0,1fr) 0}.mts-body:not(.agent-collapsed):not(.no-agent){grid-template-columns:0 minmax(0,1fr)}.mts-body:not(.agent-collapsed):not(.no-agent) .mts-panes{visibility:hidden}.mts-agent{border-left:0}.mts-cat{grid-template-columns:38px minmax(0,1fr) 34px}.mts-cat-sources{grid-column:2 / -1;justify-content:flex-start}}
+      @container mts (max-width:820px){.mts-tab{padding:0 10px}}
+      @media(max-width:760px){.mts-overlay{padding:0}.mts-modal{border-radius:0}.mts-head h2{display:none}.mts-tabs{margin-left:0}.mts-tab span,.mts-agent-toggle span{display:none}.mts-cat{grid-template-columns:38px minmax(0,1fr) 34px}.mts-cat-sources{grid-column:2 / -1;justify-content:flex-start}}
       @media(prefers-reduced-motion:reduce){.mts-overlay,.mts-modal,.mts-ink,.mts-tab,.mts-body{transition:none!important}.mts-pane.is-entering,.mts-cat{animation:none!important}}
       /* A setup with its own agent playing in the shown sub-tab (the price book setup, GP-230): one agent, the setup's. */
-      .mts-body:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]){grid-template-columns:minmax(0,1fr) 0!important}
-      .mts-body:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]) .mts-agent{visibility:hidden;border-left:0}
-      .mts-body:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]) .mts-panes{visibility:visible}
+      .mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]){grid-template-columns:minmax(0,1fr) 0 0!important}
+      .mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"])>:is(.fma-ws-chat,.fma-split){visibility:hidden}
+      @media(max-width:900px){.mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"])>.fma-ws-chat{display:none!important}.mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"])>.fma-ws-content{display:block!important}}
     `;
     document.head.append(style);
   }
@@ -552,9 +552,9 @@
   }
 
   // ---- The docked assistant: the global assistant in the person's private materials-settings conversation.
-  function agentAvailable(){ return typeof root.PlatformAssistant?.mountSurface === 'function' && flag('apps', 'assistant') && !!root.MaterialsAPI?.request; }
+  function agentAvailable(){ return typeof root.PlatformAssistant?.workspace === 'function' && flag('apps', 'assistant') && !!root.MaterialsAPI?.request; }
   // Open unless the person closed it; on a phone the agent takes the whole sheet, so it starts closed there.
-  function readCollapsed(){ let stored = null; try { stored = root.localStorage?.getItem(AGENT_KEY); } catch (error) {} return stored === null || stored === undefined ? (root.innerWidth || 1280) < 760 : stored === '1'; }
+  function readCollapsed(){ let stored = null; try { stored = root.localStorage?.getItem(AGENT_KEY); } catch (error) {} return stored === null || stored === undefined ? (root.innerWidth || 1280) <= 900 : stored === '1'; }
   function writeCollapsed(value){ try { root.localStorage?.setItem(AGENT_KEY, value ? '1' : '0'); } catch (error) {} }
   const SUGGESTIONS = {
     pricebook:() => [t('materials_settings_ask_pricebook_1', 'Which price book items are missing a cost?'), t('materials_settings_ask_pricebook_2', 'Add the materials for a shingle roof replacement.')],
@@ -564,10 +564,11 @@
     equipment:() => [t('materials_settings_ask_equipment_1', 'Which equipment can haul debris?')],
     workforce:() => [t('materials_settings_ask_workforce_1', 'Which crews do gutters?')]
   };
-  function mountAgent(host, shell, ctx){
+  function mountAgent(workspace, shell, ctx){
     let wasPending = false;
+    const host = workspace.chat;
     const orgId = ctx.orgIdText();
-    const assistant = root.PlatformAssistant.mountSurface(host, {
+    const assistant = workspace.mount({
       orgId,
       welcome:t('materials_settings_agent_welcome', 'I can help with your price book, suppliers and calculations. Ask, or tell me what to change.'),
       suggestions:(SUGGESTIONS[shell.active] || SUGGESTIONS.pricebook)(),
@@ -606,11 +607,13 @@
           ${inline ? '' : `<button type="button" class="mts-close" data-mts-close data-fm-tooltip="${esc(t('materials_settings_close', 'Close'))}" aria-label="${esc(t('materials_settings_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}
         </div>
       </header>
-      <div class="mts-body${withAgent ? '' : ' no-agent'}${withAgent && collapsed ? ' agent-collapsed' : ''}">
+      <div class="mts-body">
         <div class="mts-panes">${allowed.map((section) => `<div class="mts-pane" role="tabpanel" id="mtsPane-${section.id}" aria-labelledby="mtsTab-${section.id}" data-mts-pane="${section.id}" hidden></div>`).join('')}</div>
-        <aside class="mts-agent" id="mtsAgent" data-mts-agent aria-label="${esc(t('materials_settings_agent', 'Agent'))}"${withAgent && !collapsed ? '' : ' aria-hidden="true"'}><div class="mts-agent-host" data-mts-agent-host></div></aside>
       </div>`;
     const ink = shell.querySelector('.mts-ink'), body = shell.querySelector('.mts-body');
+    // With the agent, the panes are the content of a workspace whose conversation is on the right (GP-311).
+    const workspace = withAgent ? root.PlatformAssistant.workspace(body, { side:'right', content:shell.querySelector('.mts-panes'), chatWidth:28, widthKey:'operations-settings', className:'mts-ws', label:t('materials_settings_agent', 'Agent') }) : null;
+    if (workspace) { workspace.element.querySelector('.fma-ws-chat').id = 'mtsAgent'; workspace.setChatHidden(collapsed); workspace.showChat(!collapsed); if (collapsed) workspace.element.querySelector('.fma-ws-chat').setAttribute('aria-hidden', 'true'); }
     const handles = new Map();
     let agent = null;
     const placeInk = (animate = true) => {
@@ -623,13 +626,14 @@
     };
     const startAgent = () => {
       if (!withAgent || agent || collapsed) return;
-      try { agent = mountAgent(shell.querySelector('[data-mts-agent-host]'), state, ctx); } catch (error) { shell.querySelector('[data-mts-agent-host]').innerHTML = stateMarkup('fa-triangle-exclamation', error?.message || t('materials_settings_agent_unavailable', 'The agent is unavailable.')); }
+      try { agent = mountAgent(workspace, state, ctx); } catch (error) { workspace.chat.innerHTML = stateMarkup('fa-triangle-exclamation', error?.message || t('materials_settings_agent_unavailable', 'The agent is unavailable.')); }
     };
     const setCollapsed = (value) => {
       collapsed = !!value; writeCollapsed(collapsed);
-      body.classList.toggle('agent-collapsed', collapsed);
+      workspace?.setChatHidden(collapsed); workspace?.showChat(!collapsed);
       shell.querySelector('[data-mts-agent-toggle]')?.setAttribute('aria-pressed', String(!collapsed));
-      const aside = shell.querySelector('[data-mts-agent]');
+      const aside = shell.querySelector('#mtsAgent');
+      if (!aside) return;
       if (collapsed) aside.setAttribute('aria-hidden', 'true'); else aside.removeAttribute('aria-hidden');
       startAgent();
     };
