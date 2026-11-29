@@ -47,7 +47,7 @@
 
   // ── Modules on demand ────────────────────────────────────────────────────
   // Blocks and styles sit beside this file; they load with this file's own version so a release refreshes them together.
-  const ASSET_REV = '20261129-gp325';
+  const ASSET_REV = '20261129-gp332';
   const here = (() => { try { const src = document.currentScript?.src; return src ? new URL(src) : null; } catch { return null; } })();
   const moduleBase = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
   const moduleVersion = `${here?.searchParams.get('v') || ''}${here?.searchParams.get('v') ? '-' : ''}${ASSET_REV}`;

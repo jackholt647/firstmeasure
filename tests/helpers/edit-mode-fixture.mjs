@@ -71,7 +71,7 @@ const FLOW_PLAYER = `
 (function(){
   const PARAMS = [
     { key: 'style', label: ['em_test_style', 'Style'], type: 'choice', options: [{ value: 'cards', label: 'Cards' }, { value: 'panel', label: 'Panel' }, { value: 'sheet', label: 'Sheet' }] },
-    { key: 'size', label: ['em_test_size', 'Size'], type: 'choice', options: [{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'full', label: 'Full' }] },
+    { key: 'size', label: ['em_test_size', 'Size'], type: 'size', options: [{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'full', label: 'Full' }] },
     { key: 'steps', label: ['em_test_steps', 'Steps'], type: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'top', label: 'Top' }, { value: 'rail', label: 'Rail' }] },
     { key: 'progress', label: ['em_test_progress', 'Progress'], type: 'boolean' },
     { key: 'accent', label: ['em_test_accent', 'Accent'], type: 'color' },

@@ -223,8 +223,36 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     assert.equal(await page.$$eval('.fm-em-flowbar select[data-em-param]', (els) => els.length), 0, 'small fixed sets are segmented, never dropdowns');
     await page.click(`.fm-em-flowbar .fm-em-more .fm-em-seg[data-em-param="size"][data-em-value='"l"']`); await frames(page);
     assert.match(await page.$eval('.flow-frame', (el) => el.className), /size-l/, 'Size is segmented in Window');
+    // GP-332: a size type takes a custom width and height in px or %, with limits under Min and max.
+    await page.click('.fm-em-flowbar .fm-em-more [data-em-size-custom="size"]'); await frames(page);
+    assert.deepEqual(await page.evaluate(() => window.__flowPresentation().size), { width: '1080px' }, 'Custom starts from a width');
+    await page.fill('.fm-em-flowbar .fm-em-more [data-em-size-part="width"]', '80%');
+    await page.fill('.fm-em-flowbar .fm-em-more [data-em-size-part="height"]', '700');
+    await page.press('.fm-em-flowbar .fm-em-more [data-em-size-part="height"]', 'Enter'); await frames(page);
+    assert.deepEqual(await page.evaluate(() => window.__flowPresentation().size), { width: '80%', height: '700px' }, 'percent and pixels, a bare number is pixels');
+    await page.click('.fm-em-flowbar .fm-em-more [data-em-size-adv]'); await frames(page);
+    await page.fill('.fm-em-flowbar .fm-em-more [data-em-size-part="max_width"]', '1400px');
+    await page.press('.fm-em-flowbar .fm-em-more [data-em-size-part="max_width"]', 'Enter'); await frames(page);
+    assert.deepEqual(await page.evaluate(() => window.__flowPresentation().size), { width: '80%', height: '700px', max_width: '1400px' }, 'a limit under Min and max');
+    await page.fill('.fm-em-flowbar .fm-em-more [data-em-size-part="width"]', '20 parsecs');
+    await page.press('.fm-em-flowbar .fm-em-more [data-em-size-part="width"]', 'Enter'); await frames(page);
+    assert.equal(await page.$eval('.fm-em-flowbar .fm-em-more [data-em-size-part="width"]', (el) => el.getAttribute('aria-invalid')), 'true', 'a length it cannot use is refused, not saved');
+    assert.equal(await page.evaluate(() => window.__flowPresentation().size.width), '80%');
+    await page.click(`.fm-em-flowbar .fm-em-more .fm-em-seg[data-em-param="size"][data-em-value='"l"']`); await frames(page);
+    assert.match(await page.$eval('.flow-frame', (el) => el.className), /size-l/, 'a fixed size again');
     await page.click('.fm-em-flowbar [data-em-more="steps"]'); await frames(page);
     assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-more', (els) => els.length), 1, 'one menu open at a time');
+    // GP-332: a press outside the open menu closes it (on the page, here the flow itself); Escape closes it too.
+    const outsideMenu = async () => { const box = await page.$eval('.flow-frame', (el) => { const r = el.getBoundingClientRect(); return { x: r.left + 6, y: r.bottom - 6 }; }); await page.mouse.click(box.x, box.y); await frames(page); };
+    await page.click('.fm-em-flowbar .fm-em-more .fm-em-flabel'); await frames(page);
+    assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-more', (els) => els.length), 1, 'a press inside the menu keeps it open');
+    await outsideMenu();
+    assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-more', (els) => els.length), 0, 'a press outside the menu closes it');
+    await page.click('.fm-em-flowbar [data-em-more="steps"]'); await frames(page);
+    await page.keyboard.press('Escape'); await frames(page);
+    assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-more', (els) => els.length), 0, 'Escape closes it');
+    assert.ok(await page.evaluate(() => !!window.FirstMateEditMode), 'Escape closed the menu, not edit mode');
+    await page.click('.fm-em-flowbar [data-em-more="steps"]'); await frames(page);
     await page.check('.fm-em-flowbar .fm-em-more [data-em-param="progress"]'); await frames(page);
     assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.progress), 'true', 'the step controls are under Steps');
     // No "As the preset": the markers show the value the preset gives; one change marks the preset edited; picking
