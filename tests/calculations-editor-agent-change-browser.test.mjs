@@ -18,7 +18,11 @@ const PAGE = `<!doctype html><html><head><script>
   window.__data = { revision: 1, settings: { materials: { enabled: true, rules }, labor: { enabled: true, items: [] }, equipment: { enabled: true } }, described, described_work: { labor: { enabled: true, items: [] }, equipment: null } };
   window.Portal = { appFlags: { current: () => ({}), has: () => true } };
   window.MaterialsAPI = { request: async () => JSON.parse(JSON.stringify(window.__data)) };
-  window.PlatformAssistant = { mountSurface: (host, options) => { window.__assistant = options; host.textContent = 'assistant'; return { ready: Promise.resolve() }; } };
+  // The editor draws the assistant's standard workspace (GP-311): a stub with the conversation side and the content side.
+  window.PlatformAssistant = { mountSurface: () => ({ ready: Promise.resolve() }), workspace: (container, layout) => {
+    const chat = document.createElement('div'); container.append(chat, layout.content);
+    return { chat, content: layout.content, showChat() {}, isChatShown: () => false, mount: (options) => { window.__assistant = options; chat.textContent = 'assistant'; return { ready: Promise.resolve() }; } };
+  } };
 </script><script src="/calculations-editor.js"></script></head><body></body></html>`;
 
 test('an agent change scrolls, then types, and the reply waits for it', async () => {

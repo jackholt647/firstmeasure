@@ -68,6 +68,34 @@ require CSRF. The Company Settings AI Agents tab shows the platform and
 organization settings to admins and personal settings and memory controls to
 assistant users.
 
+## Two ways to call the assistant in: the tray and the workspace
+
+There are two standard ways to put the assistant on screen, both drawn by
+`libraries/platform-assistant/platform-assistant.js` (GP-311):
+
+- **The tray**: the top-bar assistant (`PlatformAssistant.open`, `openFull`), a
+  window beside whatever app is open, which knows where the person is. Project
+  windows and the CRM put the same assistant in their own trays
+  (`mountProject`, `mountSurface`).
+- **The workspace**: the conversation on one side with its composer under it,
+  and the thing it works on on the other, in a modal, an app or anywhere.
+  `PlatformAssistant.workspace(container, { side, content, chatWidth,
+  widthKey, resizable, composer, chatOnSend, className, label })` draws the
+  layout; its `mount(surfaceOptions)` puts the assistant in it (the same
+  options as `mountSurface`), and `mountWorkspace(container, options)` does
+  both. `side` is `left` (default) or `right`. The two sides are told apart by
+  room, not a line; the one divider is invisible until hovered, drags, and
+  remembers its width per person under `widthKey`. On a phone (900 px and
+  narrower) one side shows at a time: `showChat(true|false)`, and sending shows
+  the conversation unless `chatOnSend` is false. `setChatHidden` gives the
+  content the whole width (the assistant is off, or the person closed it).
+  Hosts keep their own header and tabs above it and never draw a second split.
+  Ops configuration (conversation left), Operations settings and the flow script
+  editor (conversation right) use it; the full-screen tray uses the same
+  divider (`bindSplit`) and places its panel board the same way.
+
+Run `tests/assistant-workspace-browser.test.mjs` for changes to the workspace.
+
 ## Portal window and app entry
 
 The top-bar assistant and `portal.assistant` app use the same
@@ -184,7 +212,9 @@ pinned to the per-user `assistant_dashboard_items` table (12 most recent).
 Dashboard responses expose `panel`; the historical `artifact_json` SQL column
 is retained for storage compatibility. Old `artifact` and `platform_widget`
 message payloads remain readable. New tools and messages use `panel` with a
-`widgets` array. In the full workspace panels sit beside the conversation;
+`widgets` array. In the full workspace panels sit beside the conversation, on
+the right by default (the person can move them), with the composer under the
+conversation and the hover-only divider between them, as in every workspace;
 docked, hidden-side-view and narrow layouts render panels inline.
 Settings → Agents lists, pauses, resumes, runs and
 deletes a user's agents. Routes: `agents`, `agents/:id` (GET, PATCH, DELETE),
@@ -438,8 +468,8 @@ until the Stats tab front end has moved onto the assistant (GP-311). Retire it t
 ## Materials settings
 
 Materials settings (the gear on a project's Materials tab, and Settings › Materials;
-`libraries/apps/materials/settings.js`) dock the assistant on the right of every
-sub-tab with `PlatformAssistant.mountSurface`, in the person's private
+`libraries/apps/materials/settings.js`) put the assistant on the right of every
+sub-tab in the standard workspace (`PlatformAssistant.workspace`), in the person's private
 `materials-settings` conversation (`POST /v1/materials/organizations/:orgId/settings/conversation`,
 `materials/settings-assistant.ts`). Its context names the sub-tabs and says the
 settings are already on screen; the page context carries the open sub-tab. After
@@ -448,9 +478,9 @@ a turn the open panels reload. It can be collapsed.
 ## Material calculations
 
 The material calculations editor (`libraries/apps/materials/calculations-editor.js`, GP-296) shows the
-organization's measurement defaults full screen: the lines in collapsible categories on the left, in plain English
-with their formula as math on click, and the assistant on the right with no border between them, mounted with
-`PlatformAssistant.mountSurface` in the person's private `material-calculations` conversation
+organization's measurement defaults full screen: the lines in collapsible categories on the right, in plain English
+with their formula as math on click, and the assistant on the left with no border between them, in the standard
+workspace (`PlatformAssistant.workspace`, side `left`), in the person's private `material-calculations` conversation
 (`POST /v1/materials/organizations/:orgId/calculations/conversation`, `materials/calculations-assistant.ts`). A new
 conversation starts with an assistant message saying these are the defaults, asking which shingle brands they use
 and offering to turn an attached material sheet into rules. The `material_calculations_*` tools (read, save one
