@@ -25,6 +25,7 @@ any template whose text binds data gets it. Entry points:
 | Traced resolution, input kinds, the write route | `public/v1/documents/service.ts` (`resolveDocumentInstance({ trace })`, `editDocumentAsSent`), `public/v1/documents/inputs.ts` |
 | Routes | `POST /organizations/:orgId/documents/:id/resolve { trace: true }`, `POST /organizations/:orgId/documents/:id/as-sent` |
 | The editor | Retired (GP-169); "Edit manually" is `openFullEditor()` in `public/libraries/apps/documents/project.js`, the full editor |
+| Click to edit on a preview | `public/libraries/doc-inline-edit/doc-inline-edit.js` (`FMDocInlineEdit`, GP-330), on Generate Proposal's preview (`mountEmbeddedViewer(..., { edit: true })`) |
 | Tests | `public/v1/tests/document-as-sent-editing.test.ts` |
 
 ## What every value on the page is
@@ -164,6 +165,25 @@ underline are run and block properties of the same override.
   binding).
 
 "Use template text" on any edited node removes its override.
+
+## Click to edit on the preview (GP-330)
+
+Generate Proposal's preview is a light face of the same path, not a second
+editor: `mountEmbeddedViewer(host, doc, { edit: true })` resolves the draft
+traced and `FMDocInlineEdit.attach` marks the page. A value from the data
+(`input`) is typed over in place, text a template wrote is edited in place
+(Shift+Enter starts a paragraph); Enter or leaving saves through
+`POST .../as-sent`, Escape puts it back, and the viewer redraws the fresh
+resolution at the same zoom and scroll (`update()`). Calculated values show a
+tip that they follow the lines.
+
+A photo is replaced by uploading another (`PlatformAPI.media.upload`, the
+upload the document editor uses). A traced resolution gives a bound image
+`media_binding = { expr, path, kind }`, classified like a run: when it is the
+document's own data (`params.content_blocks.2.media`) the new photo is written
+there with the documents patch; any other image the template has (the bound
+company logo) gets two overrides on this document only, `bind.props = {}` and
+`props.media`. A photo inside rows made from other data is not offered.
 
 ## Without a connection
 

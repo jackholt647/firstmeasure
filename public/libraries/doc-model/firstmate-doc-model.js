@@ -1834,6 +1834,11 @@
         const raw = bind.props[prop];
         const value = typeof raw === "string" ? interpolate(raw, scope) : resolveValueDeep(raw, scope);
         setPath(resolved, prop, value);
+        // Where a bound photo comes from, so a click on it can replace it there (GP-330).
+        if (ctx.trace && prop === "props.media" && typeof raw === "string") {
+          const target = bindingTarget(raw, scope);
+          resolved.media_binding = { expr: raw, path: target.path, kind: target.kind };
+        }
       }
     }
 
@@ -1953,6 +1958,8 @@
   //     that already names its source_path (a server projection such as
   //     params.scope_rows) is followed back to it, so item.quantity in a
   //     repeated row resolves to params.scope_items.0.quantity.
+  //   - an image whose photo is bound (bind.props["props.media"]) carries
+  //     media_binding = { expr, path, kind }, the same provenance as a run.
   // ---------------------------------------------------------------------------
 
   const BINDING_ROOT_KINDS = { params: "input", computed: "derived", outputs: "output", project: "upstream", customer: "upstream", org: "upstream", doc: "upstream" };

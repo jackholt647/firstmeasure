@@ -223,6 +223,8 @@
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
   const FLOWS_VERSION = '20261129-gp331';
+  // Click to edit in the proposal preview (GP-330).
+  const INLINE_EDIT_VERSION = '20261129-gp330';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
@@ -3077,7 +3079,8 @@
               leaveProposalBuilder();
               openDocScreen(current, { view: 'editor', manual: true });
             });
-            viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc);
+            // Text, values and photos on the page are click to edit (GP-330); the draft follows each save.
+            viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc, { edit: true, onSaved: (saved) => { if (cleanText(state.doc?.id) === docId && objectValue(saved).id) state.doc = { ...state.doc, ...objectValue(saved) }; } });
           };
           void show();
           return { refresh: show, destroy(){ gone = true; try { viewer?.destroy?.(); } catch (e) {} } };
@@ -5218,7 +5221,7 @@
      */
     function mountDocViewer(host, options = {}){
       const doc = objectValue(options.doc);
-      const renderOptions = objectValue(options.renderOptions);
+      let renderOptions = objectValue(options.renderOptions);
       if (!window.FMDocRenderer?.render) {
         host.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-eye-slash"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc865c9558abcb","Preview unavailable") ?? "Preview unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_97e3a8c68504bb","The document renderer library is not loaded.") ?? "The document renderer library is not loaded.")}</span></div>`;
         return { destroy(){} };
@@ -5360,6 +5363,8 @@
       resize?.observe(scroll);
       render();
       return {
+        // A fresh resolution drawn in place, at the same zoom and scroll (click to edit, GP-330).
+        update(next){ renderOptions = objectValue(next); try { handle?.destroy?.(); } catch (e) {} handle = null; render(); },
         destroy(){ resize?.disconnect(); try { handle?.destroy?.(); } catch (e) {} }
       };
     }
@@ -6164,21 +6169,33 @@
     function mountEmbeddedViewer(host, docRecord, options = {}){
       const doc = objectValue(docRecord);
       let viewer = null;
+      let inline = null;
       let gone = false;
+      // Click to edit (GP-330): a draft resolves traced and FMDocInlineEdit saves through as-sent.
+      const editable = options.edit === true && !!doc.id && !isReadOnlyStatus(doc.status);
+      const optionsFor = (res) => ({
+        document: res.resolved_definition,
+        theme: res.theme,
+        themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding), overrides: objectValue(res.theme_vars) },
+        widgetData: res.widget_data,
+        widgetContext: { outputs: objectValue(doc.outputs) }
+      });
       host.innerHTML = `<div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_b86508131600f7","Opening document") ?? "Opening document")}</strong></div>`;
       (async () => {
         if (!doc.id) throw new Error('This document has nothing to show yet.');
         let renderOptions = isReadOnlyStatus(doc.status) ? await frozenRenderOptions(doc) : null;
         let resolved = null;
         if (!renderOptions) {
-          resolved = objectValue(await api().documents.resolve(orgId(), doc.id));
-          renderOptions = {
-            document: resolved.resolved_definition,
-            theme: resolved.theme,
-            themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding), overrides: objectValue(resolved.theme_vars) },
-            widgetData: resolved.widget_data,
-            widgetContext: { outputs: objectValue(doc.outputs) }
-          };
+          const [res, canEdit] = await Promise.all([
+            api().documents.resolve(orgId(), doc.id, editable ? { trace: true } : {}),
+            editable ? loadLibraryScript('doc-inline-edit/doc-inline-edit.js', () => !!window.FMDocInlineEdit?.attach, INLINE_EDIT_VERSION) : false
+          ]);
+          resolved = objectValue(res);
+          renderOptions = optionsFor(resolved);
+          if (gone || !host.isConnected) return;
+          viewer = mountDocViewer(host, { doc, initialZoom: options.initialZoom || 'width', resolved, renderOptions });
+          if (canEdit) inline = window.FMDocInlineEdit.attach(host, { orgId: orgId(), documentId: doc.id, payload: resolved, api: api().documents, media: window.PlatformAPI?.media, render: (next) => viewer?.update?.(optionsFor(objectValue(next))), onSaved: options.onSaved });
+          return;
         }
         if (gone || !host.isConnected) return;
         viewer = mountDocViewer(host, { doc, initialZoom: options.initialZoom || 'width', resolved, renderOptions });
@@ -6186,7 +6203,7 @@
         if (gone || !host.isConnected) return;
         host.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-eye-slash"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc865c9558abcb","Preview unavailable") ?? "Preview unavailable")}</strong><span>${String(esc(errorMessage(error, '')))}</span></div>`;
       });
-      return { destroy(){ gone = true; try { viewer?.destroy?.(); } catch (e) {} viewer = null; host.innerHTML = ''; } };
+      return { destroy(){ gone = true; try { inline?.destroy?.(); } catch (e) {} inline = null; try { viewer?.destroy?.(); } catch (e) {} viewer = null; host.innerHTML = ''; } };
     }
 
     /**
