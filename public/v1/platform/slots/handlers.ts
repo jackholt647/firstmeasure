@@ -31,16 +31,37 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "checklists.new", app: "project.checklists", description: "Start a new, blank checklist on this project.", bundle: "libraries/apps/checklists/app.js" },
   { id: "checklists.new_audio", app: "project.checklists", description: "Start a new checklist by dictating it.", bundle: "libraries/apps/checklists/app.js" },
   { id: "contacts.import", app: "portal.contacts", description: "Open the contacts import.", bundle: "libraries/apps/contacts/app.js" },
-  { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" }
+  { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" },
+  // Wave 1c: the shared media gallery (libraries/apps/photos/feed.js), drawn by each gallery's template and adopted.
+  { id: "photos.gallery_upload", app: "project.photos", description: "Upload to the gallery (shown when its host offers an upload).", bundle: "libraries/apps/photos/feed.js" },
+  { id: "photos.gallery_toolbar_action", app: "project.photos", description: "One of the gallery host's own toolbar actions (Docs' Shown, New, Folder): the item is the host's action.", bundle: "libraries/apps/photos/feed.js" },
+  { id: "photos.gallery_restore", app: "project.photos", description: "Restore the selected media from Trash.", bundle: "libraries/apps/photos/feed.js" },
+  { id: "photos.gallery_delete", app: "project.photos", description: "Move the selected media to Trash (shown when the host allows deleting).", bundle: "libraries/apps/photos/feed.js" },
+  { id: "photos.gallery_delete_forever", app: "project.photos", description: "Delete the selected media from Trash for good.", bundle: "libraries/apps/photos/feed.js" },
+  { id: "photos.gallery_selection_action", app: "project.photos", description: "One of the gallery host's own actions on the selected media (Move, Move to trash, Pin to top, Share to Portal): the item is the host's action.", bundle: "libraries/apps/photos/feed.js" },
+  // Wave 1c: the document viewer's rail (libraries/doc-viewer/firstmate-doc-viewer.js).
+  { id: "documents.viewer_edit", app: "portal.documents", description: "Open the document in its editor (Open, for a document that can no longer change).", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
+  { id: "documents.viewer_send", app: "portal.documents", description: "Send the document (its Send wizard).", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
+  { id: "documents.viewer_pdf", app: "portal.documents", description: "Download the document as a PDF.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
+  { id: "documents.viewer_project", app: "portal.documents", description: "Open the document's project at its Docs tab.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
+  { id: "documents.viewer_void", app: "portal.documents", description: "Void the document.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
+  { id: "documents.viewer_host_action", app: "portal.documents", description: "One of the viewer host's own actions (Invoices' invoice actions): the item is the host's action.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" }
 ]);
 
 export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "platform.adopted", app: "platform", description: "A part of a row an app's template drew that is not a button (a separator, a hidden file input, a group of toggles), drawn as it was (AppSlots.adopt).", bundle: "libraries/app-runtime/app-slots.js" },
-  { id: "materials.icon_toggles", app: "project.materials", description: "Operations' units (measured or order) and Regenerate toggles, drawn and bound by the app.", bundle: "libraries/apps/materials/project.js" }
+  { id: "materials.icon_toggles", app: "project.materials", description: "Operations' units (measured or order) and Regenerate toggles, drawn and bound by the app.", bundle: "libraries/apps/materials/project.js" },
+  // Wave 1c: a part of a gallery's row as that gallery's template drew it (the search, density, Tags, the dock's count, separators and menus).
+  { id: "photos.gallery_part", app: "project.photos", description: "A part of the shared media gallery's toolbar or selection dock that is not a plain button, drawn and bound by the gallery as before.", bundle: "libraries/apps/photos/feed.js" },
+  { id: "documents.viewer_part", app: "portal.documents", description: "A part of the document viewer's rail that is not a plain button (a group's heading, a host action that is a link), drawn as before.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" }
 ]);
 
 export const SLOT_SOURCES: readonly SlotCodeDeclaration[] = Object.freeze([
-  { id: "materials.work_order_actions", app: "project.materials", description: "The project work order document's actions as items: Generate, or Open, Download and Update.", bundle: "libraries/apps/materials/project.js" }
+  { id: "materials.work_order_actions", app: "project.materials", description: "The project work order document's actions as items: Generate, or Open, Download and Update.", bundle: "libraries/apps/materials/project.js" },
+  // Wave 1c: the gallery host's own actions, passed in the gallery's slot context as data.
+  { id: "photos.gallery.toolbar_actions", app: "project.photos", description: "The gallery host's toolbarActions (Docs: Shown, New or Folder) as items, between Tags and Upload.", bundle: "libraries/apps/photos/feed.js" },
+  { id: "photos.gallery.selection_actions", app: "project.photos", description: "The gallery host's selectionActions as items of the dock's host group; menu 'more' is overflow_priority 0 (listed in the dock's More).", bundle: "libraries/apps/photos/feed.js" },
+  { id: "documents.viewer.host_actions", app: "portal.documents", description: "The document viewer host's own actions (Invoices': payments, send, void...) as items of the rail's host group (above the Document group).", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" }
 ]);
 
 const byId = (list: readonly SlotCodeDeclaration[]) => new Map(list.map((entry) => [entry.id, entry]));

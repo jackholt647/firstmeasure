@@ -1,0 +1,12 @@
+{
+  "slot": "documents.viewer.rail",
+  "items": [
+    {"id": "host_heading", "kind": "control", "group": "host", "priority": 0, "label": {"key": "doc-viewer.slot_rail_host_heading", "fallback": "Host actions heading"}, "control": "documents.viewer_part"},
+    {"id": "document_heading", "kind": "control", "group": "document", "priority": 0, "label": {"key": "doc-viewer.slot_rail_document_heading", "fallback": "Document heading"}, "control": "documents.viewer_part"},
+    {"id": "edit", "kind": "button", "group": "document", "priority": 100, "emphasis": "primary", "label": {"key": "doc-viewer.m_a1340a56589d26", "fallback": "Edit document"}, "icon": "fa-pen-to-square", "action": {"type": "handler", "id": "documents.viewer_edit"}},
+    {"id": "send", "kind": "button", "group": "document", "priority": 200, "label": {"key": "doc-viewer.m_c23a056552a09f", "fallback": "Send"}, "icon": "fa-paper-plane", "action": {"type": "handler", "id": "documents.viewer_send"}},
+    {"id": "pdf", "kind": "button", "group": "document", "priority": 300, "label": {"key": "doc-viewer.m_4944e59816b60a", "fallback": "Download PDF"}, "icon": "fa-download", "action": {"type": "handler", "id": "documents.viewer_pdf"}},
+    {"id": "project", "kind": "button", "group": "document", "priority": 400, "label": {"key": "doc-viewer.m_27136d1254783a", "fallback": "Open project"}, "icon": "fa-folder-open", "action": {"type": "handler", "id": "documents.viewer_project"}},
+    {"id": "void", "kind": "button", "group": "document", "priority": 500, "emphasis": "danger", "label": {"key": "doc-viewer.m_ce16922c5208b8", "fallback": "Void"}, "icon": "fa-ban", "action": {"type": "handler", "id": "documents.viewer_void"}}
+  ]
+}

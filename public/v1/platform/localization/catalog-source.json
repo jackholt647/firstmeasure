@@ -7115,7 +7115,22 @@
     "m_727840a47c2e4c": "Time",
     "m_aaebd7ccba0b30": "Project",
     "m_35a0dd88c06682": "Sort feed by",
-    "m_3221d12ca792a6": "Tiles"
+    "m_3221d12ca792a6": "Tiles",
+    "slot_gallery_toolbar": "Media gallery tools",
+    "slot_gallery_dock": "Selected media actions",
+    "slot_dock_more": "More",
+    "slot_dock_selection": "Selection",
+    "slot_dock_actions_separator": "Separator",
+    "slot_dock_primary_separator": "Separator",
+    "slot_dock_download": "Download",
+    "slot_dock_restore": "Restore",
+    "slot_dock_delete_separator": "Separator",
+    "slot_dock_delete": "Delete",
+    "slot_dock_delete_forever": "Delete forever",
+    "slot_gallery_search": "Search",
+    "slot_gallery_density": "Tile size",
+    "slot_gallery_tags": "Tags",
+    "slot_gallery_upload": "Upload"
   },
   "project-map": {
     "m_85092cc71d4661": "Shrink",
@@ -23464,7 +23479,10 @@
     "m_db0ea2ce3e1da9": "This document could not be opened.",
     "m_420a128ff60dbe": "That did not work. Try again.",
     "m_5d7c7ad6033624": "Documents",
-    "m_3742924668fb10": "Close"
+    "m_3742924668fb10": "Close",
+    "slot_rail_document": "Document actions",
+    "slot_rail_host_heading": "Host actions heading",
+    "slot_rail_document_heading": "Document heading"
   },
   "select-list": {
     "m_55524759bb89e3": "Search"

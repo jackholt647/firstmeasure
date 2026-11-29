@@ -129,6 +129,8 @@
     .fmdv-facts dt{color:#667085;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.05em}
     .fmdv-facts dd{margin:0;font-size:13px;font-weight:850;overflow-wrap:anywhere}
     .fmdv-group{display:grid;gap:6px}
+    .fmdv-rail>app-slot.fmdv-rail-actions{display:flex;flex-direction:column;align-items:stretch;gap:14px;min-width:0}
+    .fmdv-rail>app-slot.fmdv-rail-actions>section{flex:0 1 auto}
     .fmdv-group h3{margin:0 0 2px;color:#667085;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.05em}
     .fmdv-btn{display:flex;align-items:center;gap:9px;width:100%;min-height:38px;padding:8px 12px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;font:inherit;font-size:12.5px;font-weight:900;text-align:left;text-decoration:none;cursor:pointer}
     .fmdv-btn i{width:16px;text-align:center;flex:0 0 auto}
@@ -159,6 +161,89 @@
     document.head.appendChild(style);
   }
 
+  // ---- The rail's buttons as slots (docs/architecture/slots.md) -----------------------------------------------------
+  // The rail's buttons are the slot `documents.viewer.rail`: the host's own `actions` (Invoices' for example, a runtime
+  // source) with their heading, then the Document group (Edit or Open, Send, PDF, Open project, Void) with its heading.
+  // Each group is drawn in its own section as before (legacy.group_wrappers); the slot itself is a column with the
+  // rail's own 14 px gap, so the sections sit exactly where they did (and edit mode has a box to outline). renderRail's template still draws both sections and the slot
+  // takes them over part by part. Which document actions show (`documentActions`, the document's status, the engine
+  // being ready) is still the template's decision. Each open viewer keeps its own parts.
+  const RAIL_DOCUMENT = 'documents.viewer.rail';
+  const DOCUMENT_ACTIONS = { edit:'doc-edit', send:'doc-send', pdf:'doc-pdf', project:'doc-project', void:'doc-void' };
+  const DOCUMENT_HANDLERS = { edit:'documents.viewer_edit', send:'documents.viewer_send', pdf:'documents.viewer_pdf', project:'documents.viewer_project', void:'documents.viewer_void' };
+  const railViews = new Map();   // viewer key -> { parts: Map(slot id -> Map(item id -> element)), run(actionId, button) }
+  let railSeq = 0;
+  const railEntry = (ctx) => railViews.get(String(ctx?.viewer?.key || '')) || null;
+  const railPart = (ctx, slotId, itemId) => railEntry(ctx)?.parts.get(slotId)?.get(itemId)?.cloneNode(true) || null;
+  const railSlotsOn = () => !!root.AppSlots?.has?.(RAIL_DOCUMENT);
+  /** Handler hooks that draw an item as this viewer's adopted markup (AppSlots.legacy, per viewer). */
+  function railLegacy(slotId){
+    const part = (ctx, item) => railPart(ctx, slotId, item.id);
+    const say = (value) => root.AppSlots?.text?.(value) ?? String(value ?? '');
+    return {
+      state: (ctx, item) => (part(ctx, item) ? {} : { hidden:true }),
+      attributes: (ctx, item) => {
+        const element = part(ctx, item);
+        if (!element) return {};
+        const attributes = { class:element.getAttribute('class') || false };
+        for (const attribute of element.attributes) attributes[attribute.name] = attribute.value === '' ? true : attribute.value;
+        if (item.changed?.includes('label')) attributes['aria-label'] = say(item.label);
+        return attributes;
+      },
+      content: (ctx, item) => {
+        const element = part(ctx, item);
+        if (!element) return '';
+        if (item.changed?.includes('label')) { const label = element.querySelector('span'); if (label) label.textContent = say(item.label); }
+        if (item.changed?.includes('icon') && item.icon) { const icon = element.querySelector('i'); if (icon) icon.className = icon.className.replace(/\bfa-(?!spin\b|fw\b)[a-z0-9-]+/, item.icon); }
+        return element.innerHTML;
+      },
+      // The template's buttons are named by their text; the slot's name stays off them (the same markup as before).
+      mounted: (element, ctx, item) => {
+        const own = part(ctx, item);
+        if (own && !own.hasAttribute('aria-label') && !item.changed?.includes('label')) element.removeAttribute('aria-label');
+      }
+    };
+  }
+  function registerRailSlots(){
+    const slots = root.AppSlots;
+    if (!slots || registerRailSlots.done) return;
+    registerRailSlots.done = true;
+    const button = (event) => event?.target?.closest?.('button');
+    // A group's heading, and a host action that is a link: drawn as the template drew them.
+    slots.control('documents.viewer_part', { render:(ctx, item) => railPart(ctx, ctx.slot?.id, item.id), update(){} });
+    const rail = railLegacy(RAIL_DOCUMENT);
+    for (const [id, actionId] of Object.entries(DOCUMENT_ACTIONS)) {
+      slots.handler(DOCUMENT_HANDLERS[id], { ...rail, run:(ctx, item, event) => railEntry(ctx)?.run(actionId, button(event)) });
+    }
+    slots.handler('documents.viewer_host_action', { ...rail, run:(ctx, item, event) => railEntry(ctx)?.run(item.id, button(event)) });
+    // The host's actions, in its order, after the group's heading; a link stays a link.
+    slots.source('documents.viewer.host_actions', (ctx) => array(ctx.viewer?.host_actions).filter((action) => /^[a-z0-9_.:-]{1,80}$/.test(clean(action?.id))).map((action, index) => ({
+      id:clean(action.id), group:'host', priority:100 + index, label:clean(action.label, action.id),
+      ...(clean(action.icon) ? { icon:clean(action.icon) } : {}),
+      ...(action.primary ? { emphasis:'primary' } : action.danger ? { emphasis:'danger' } : {}),
+      ...(action.href ? { kind:'control', control:'documents.viewer_part' } : { kind:'button', action:{ type:'handler', id:'documents.viewer_host_action' } })
+    })));
+  }
+  /** Mounts the rail slot over the sections the rail's template just drew: each section's children are parts (its
+   *  heading, its buttons); the sections themselves are the slot's group wrappers. */
+  function adoptRail(sections, key, context){
+    if (!sections.length) return null;
+    const parts = new Map();
+    for (const section of sections) {
+      const documentGroup = section.hasAttribute('data-fmdv-document-actions');
+      for (const element of [...section.children]) {
+        const id = element.matches('h3') ? (documentGroup ? 'document_heading' : 'host_heading')
+          : (Object.entries(DOCUMENT_ACTIONS).find(([, actionId]) => actionId === clean(element.dataset?.fmdvAction))?.[0] || clean(element.dataset?.fmdvAction));
+        if (id) parts.set(id, element.cloneNode(true));
+      }
+    }
+    railViews.get(key).parts.set(RAIL_DOCUMENT, parts);
+    const host = document.createElement('app-slot');
+    sections[0].replaceWith(host);
+    sections.slice(1).forEach((section) => section.remove());
+    return root.AppSlots.mount(host, RAIL_DOCUMENT, { context:{ ...context, viewer:{ ...(context.viewer || {}), key } } });
+  }
+
   // A dialog of the engine, Preview, "Edit manually" or a host's own dialog is above the viewer: Escape is theirs.
   const ABOVE = '.fmdx-modal-back,.fmdx-preview-overlay,.fmse-overlay,.fmdx-menu,.inv-shade';
 
@@ -178,6 +263,7 @@
     let enginePromise = null;
     let viewer = null;          // the engine's viewer in the stage
     let editing = false;
+    const railKey = `v${++railSeq}`;
 
     const shade = document.createElement('div');
     shade.className = 'fmdv-shade';
@@ -247,12 +333,19 @@
         ${hostActions.length ? `<section class="fmdv-group">${view.actionsTitle ? `<h3>${esc(view.actionsTitle)}</h3>` : ''}${hostActions.map(buttonHtml).join('')}</section>` : ''}
         ${docActions.length ? `<section class="fmdv-group" data-fmdv-document-actions><h3>${esc(say(hostActions.length ? 'documentGroup' : 'actionsGroup'))}</h3>${docActions.map(buttonHtml).join('')}</section>` : ''}`;
       const byId = new Map([...hostActions, ...docActions].map((action) => [clean(action.id), action]));
-      rail.querySelectorAll('button[data-fmdv-action]').forEach((button) => button.addEventListener('click', async () => {
-        const action = byId.get(button.dataset.fmdvAction);
-        if (!action || typeof action.run !== 'function' || button.disabled) return;
-        try { await action.run(button.dataset.fmdvAction.startsWith('doc-') ? button : handle, button); }
+      const runAction = async (id, button) => {
+        const action = byId.get(id);
+        if (!action || typeof action.run !== 'function' || !button || button.disabled) return;
+        try { await action.run(id.startsWith('doc-') ? button : handle, button); }
         catch (error) { toast(say('toastTitle'), clean(error?.message, say('retry')), false); }
-      }));
+      };
+      // The two groups as slots (before the binder below, which then binds only the fallback's buttons).
+      if (railSlotsOn()) {
+        registerRailSlots();
+        railViews.set(railKey, { parts:new Map(), run:runAction });
+        adoptRail([...rail.querySelectorAll(':scope > section.fmdv-group')], railKey, { viewer:{ host_actions:hostActions.map((action) => ({ id:clean(action.id), label:clean(action.label), icon:clean(action.icon), primary:!!action.primary, danger:!!action.danger, href:action.href ? clean(action.href) : '' })) } });
+      }
+      rail.querySelectorAll('button[data-fmdv-action]:not([data-slot-item])').forEach((button) => button.addEventListener('click', () => runAction(button.dataset.fmdvAction, button)));
     }
 
     function renderStage(){
@@ -410,6 +503,7 @@
       closed = true;
       document.removeEventListener('keydown', onKey);
       destroyEngine();
+      railViews.delete(railKey);
       shade.remove();
       try { options.onClose?.(reason); } catch (error) { console.warn('Closing the document viewer failed', error); }
     }
