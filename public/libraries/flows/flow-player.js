@@ -177,7 +177,7 @@
     const note = document.createElement('div');
     note.className = 'fmf-test'; note.setAttribute('role', 'note'); note.dataset.fmrIgnore = ''; note.dataset.flowTest = '';
     const would = (view.test?.would || []).slice(-6).reverse();
-    note.innerHTML = `<span class="fmf-test-pill">${esc(L('test_pill', 'Test'))}</span>${esc(done ? L('test_done', 'Test run finished. Nothing was saved.') : L('test_run', 'Test run: nothing is saved. Actions only show what they would do.'))}`
+    note.innerHTML = `<span class="fmf-test-pill">${esc(L('test_pill', 'Test'))}</span>${esc(done ? L('test_would', 'What it would have done:') : L('test_run', 'Test run: nothing is saved. Actions only show what they would do.'))}`
       + (would.length ? `<ul>${would.map((entry) => `<li>${esc(entry.summary || '')}</li>`).join('')}</ul>` : '');
     return note;
   }
@@ -226,7 +226,7 @@
       },
       /** The end of a run with no end buttons: its outcome, "Done", and the records it found or made. */
       done(info){
-        host.innerHTML = `<div ${attrs()} data-done>${headHtml(info.title, info.who)}<div class="fmf-done">${info.outcome ? `<span class="fmf-outcome" style="background:${esc(info.outcome.color || '#667085')}">${esc(info.outcome.label)}</span>` : ''}<p class="fmf-note"><i class="fas fa-circle-check" aria-hidden="true"></i><span>${esc(L('done', 'Done. Everything is saved.'))}</span></p></div>
+        host.innerHTML = `<div ${attrs()} data-done>${headHtml(info.title, info.who)}<div class="fmf-done">${info.outcome ? `<span class="fmf-outcome" style="background:${esc(info.outcome.color || '#667085')}">${esc(info.outcome.label)}</span>` : ''}<p class="fmf-note"><i class="fas fa-circle-check" aria-hidden="true"></i><span>${esc(info.test ? L('test_done', 'Test run finished. Nothing was saved.') : L('done', 'Done. Everything is saved.'))}</span></p></div>
           <div class="fmf-foot">${info.contact ? `<button type="button" class="fmf-btn" data-button="open_contact">${esc(L('open_contact', 'Open contact'))}</button>` : ''}${info.project ? `<button type="button" class="fmf-btn" data-button="open_project">${esc(L('open_project', 'Open project'))}</button>` : ''}<button type="button" class="fmf-btn primary" data-button="close">${esc(L('close', 'Close'))}</button></div></div>`;
         rootEl = host.firstElementChild;
       },
@@ -382,8 +382,9 @@
       const values = { ...(preview ? preview.answers : view?.run?.answers || {}), ...(options2.keep || {}) };
       destroyBlocks();
       if (finished && !buttons) {
-        frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id });
-        if (view?.run?.test) el.appendChild(testNote(view, true));
+        // A test run's end says nothing was saved (the frame's own words), and lists what would have happened, if anything.
+        frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id, test: !!view?.run?.test });
+        if (view?.run?.test && view.test?.would?.length) el.appendChild(testNote(view, true));
         editable?.changed?.();
         options.onDone?.(view);
         return;

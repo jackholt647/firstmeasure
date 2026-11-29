@@ -249,7 +249,7 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
             setTimeout(() => input.focus(), 30);
           });
         },
-        done(info){ host.innerHTML = `<div class="fmfr-loading">${esc(L('done', 'Done. Everything is saved.'))}</div>`; if (foot) foot.innerHTML = ''; },
+        done(info){ host.innerHTML = `<div class="fmfr-loading">${esc(info?.test ? L('test_done', 'Test run finished. Nothing was saved.') : L('done', 'Done. Everything is saved.'))}</div>`; if (foot) foot.innerHTML = ''; },
         title(text){ const h = rootEl?.querySelector('.fmfr-step-head h3'); if (h) h.textContent = text; },
         agent(){ return null; },
         get root(){ return rootEl; },
