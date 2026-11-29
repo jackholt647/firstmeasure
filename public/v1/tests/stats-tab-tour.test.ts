@@ -44,11 +44,15 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
   const tour = experience(TOUR)!;
   assert.ok(tour, `${TOUR} is registered`);
   assert.equal(experienceSchema.safeParse(tour).success, true);
-  assert.deepEqual([tour.kind, tour.scope, tour.replayable, tour.tab], ["overlay", "person", true, TAB]);
+  // GP-326: told in the Stats conversation, an agentic tutorial; the app registers that conversation for its tab.
+  assert.deepEqual([tour.kind, tour.scope, tour.replayable, tour.tab], ["agentic_tutorial", "person", true, TAB]);
+  assert.match(source, /FirstMateGuides\?\.registerChat\?\.\('portal\.stats'/);
+  assert.match(source, /tutorialNote\?\.\(\)/, "the assistant is told the step on screen");
   assert.deepEqual(tour.eligibility.capabilities, ["apps.stats"]);
   assert.deepEqual(tour.triggers.map((trigger: any) => [trigger.kind, trigger.tab, trigger.once]), [["tab_opened", TAB, true]]);
   const steps = tour.steps as any[];
-  assert.deepEqual(steps.map((step) => step.id), ["intro", "views", "period", "pen", "tray", "toggle", "try"]);
+  assert.deepEqual(steps.map((step) => step.id), ["intro", "tray", "views", "period", "settings", "toggle", "try"]);
+  assert.match(steps.find((step) => step.id === "settings").body.text, /gear/, "View settings is the gear, not a pen");
   assert.deepEqual(steps[0].targets, []);
   for (const step of steps) {
     for (const field of ["title", "body"]) {
@@ -63,7 +67,8 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
     }
   }
   assert.match(steps.find((step) => step.id === "views").body.text, /preset/);
-  // GP-191: the assistant tray, what it does and how it opens and closes, then a last step that waits for a question.
+  // GP-191: the assistant tray (first, GP-326: the tour is told there), how it opens and closes, then a last step that
+  // waits for a question.
   assert.deepEqual(steps.find((step) => step.id === "tray").targets, ['[data-st="chat"]']);
   assert.match(steps.find((step) => step.id === "tray").body.text, /assistant/i);
   assert.match(steps.find((step) => step.id === "toggle").body.text, /opens and closes/);

@@ -1,15 +1,15 @@
 {
   "kind": "guided_experience",
   "id": "stats.tab_tutorial",
-  "revision": 3,
-  "sha256": "49f99ea97088bc2512104832024c018ee0b8666600b5b9741f1d0628ed281242",
+  "revision": 5,
+  "sha256": "769c9b1ac5f0477f10c57a21e41d8c787d88fbc97a90f8735a0a6d9f1f9d4ee9",
   "title": "Stats tour",
-  "updated_at": "2026-11-24T07:24:04.151Z",
+  "updated_at": "2026-11-29T22:30:58.149Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "stats.tab_tutorial",
     "version": 1,
-    "kind": "overlay",
+    "kind": "agentic_tutorial",
     "scope": "person",
     "salt": "2026-11",
     "title": {
@@ -56,6 +56,23 @@
         "wait_ms": 1500
       },
       {
+        "id": "tray",
+        "title": {
+          "key": "gx_st_tray_title",
+          "text": "Your stats assistant"
+        },
+        "body": {
+          "key": "gx_st_chat_body",
+          "text": "I'm your stats assistant. Ask me about your numbers and I answer, draw charts and build views. Ask me anything as we go."
+        },
+        "targets": [
+          "[data-st=\"chat\"]"
+        ],
+        "placement": "right",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
         "id": "views",
         "title": {
           "key": "gx_st_views_title",
@@ -90,36 +107,19 @@
         "wait_ms": 1500
       },
       {
-        "id": "pen",
+        "id": "settings",
         "title": {
-          "key": "gx_st_outro_title",
+          "key": "gx_st_settings_title",
           "text": "Make it yours"
         },
         "body": {
-          "key": "gx_st_pen_body",
-          "text": "The pen renames a view or changes its icon and colour."
+          "key": "gx_st_gear_body",
+          "text": "The gear renames a view or changes its icon and colour."
         },
         "targets": [
           "[data-st=\"edit-view\"]"
         ],
         "placement": "auto",
-        "advance": "next",
-        "wait_ms": 1500
-      },
-      {
-        "id": "tray",
-        "title": {
-          "key": "gx_st_tray_title",
-          "text": "Your stats assistant"
-        },
-        "body": {
-          "key": "gx_st_tray_body",
-          "text": "This tray is your stats assistant. Ask it about your numbers and it answers, draws charts and builds views for you."
-        },
-        "targets": [
-          "[data-st=\"chat\"]"
-        ],
-        "placement": "left",
         "advance": "next",
         "wait_ms": 1500
       },
@@ -147,8 +147,8 @@
           "text": "Try it out"
         },
         "body": {
-          "key": "gx_st_try_body",
-          "text": "Describe a stat you want to see, like “revenue by salesperson this quarter”, and the assistant builds it for you."
+          "key": "gx_st_try_chat_body",
+          "text": "Describe a stat you want to see, like “revenue by salesperson this quarter”, and I'll build it for you."
         },
         "targets": [
           "[data-st=\"chat-send\"]",
