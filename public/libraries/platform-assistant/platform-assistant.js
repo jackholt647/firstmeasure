@@ -198,6 +198,252 @@
     return layout;
   }
 
+  // ── The docked assistant (GP-338, docs/architecture/assistant-dock.md) ──
+  // With the organization's platform.assistant_side at "left" or "right", the top bar's assistant is not a window: it is
+  // a column of the page itself, under the open app's header (`[data-app-header]`), on that side. The app's content below
+  // the header moves across to make room; the header stays where it is. There is no edge: the column takes the
+  // background it sits on (grey or white) and only a resize bar shows on hover. Over a map (`data-fma-dock-edge="fade"`
+  // in the app) the column fades into the content over 40px instead. Each app says whether the assistant opens with it
+  // (`dock.setDefault`, or a host's `openByDefault`); a person's own open or close is kept per app. An app that draws
+  // the assistant in its own workspace (Stats) registers as a host: the top bar button opens that one there, and the
+  // docked column stays out of its way. "tray" (the default) is the classic window, unchanged.
+  const DOCK_WIDTH_KEY = 'fma:dock:width';
+  const dockHosts = new Map();
+  const dockDefaults = new Map();
+  let dockSideOverride = '';
+  let dockWindow = null;
+  function dockCapabilitySide(){
+    try {
+      const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
+      if (!capabilities?.current?.()) return 'tray';
+      const value = String(capabilities.value?.('platform.assistant_side', 'tray') || 'tray');
+      return value === 'left' || value === 'right' ? value : 'tray';
+    } catch (_) { return 'tray'; }
+  }
+  function dockSide(){ return dockSideOverride || dockCapabilitySide(); }
+  function dockPage(){
+    try { if (window.top !== window) return false; } catch (_) { return false; }
+    return !!document.getElementById('mainPanels') && !window.matchMedia?.('(max-width: 900px)')?.matches;
+  }
+  function dockEnabled(){ return dockSide() !== 'tray' && dockPage(); }
+  function dockActivePanel(){ return document.querySelector('#mainPanels > .fm-tabpanel.active'); }
+  function dockTabId(panel = dockActivePanel()){ return String(panel?.id || '').replace(/^tab_/, ''); }
+  function dockHostFor(panel = dockActivePanel()){
+    if (!panel) return null;
+    for (const [element, host] of dockHosts) { if (element.isConnected && panel.contains(element)) return host; if (!element.isConnected) dockHosts.delete(element); }
+    return null;
+  }
+  function dockRemembered(tab){ try { const value = localStorage.getItem(`fma:dock:open:${tab}`); return value === null ? null : value === '1'; } catch (_) { return null; } }
+  function dockRemember(tab, open){ if (!tab) return; try { localStorage.setItem(`fma:dock:open:${tab}`, open ? '1' : '0'); } catch (_) {} }
+  function dockWantsOpen(tab){ const remembered = dockRemembered(tab); return remembered === null ? dockDefaults.get(tab) === true : remembered; }
+  function dockOpaqueBackground(element){
+    for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+      const color = getComputedStyle(node).backgroundColor;
+      if (color && color !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(color)) return color;
+    }
+    return '#fff';
+  }
+  function syncDockButton(){
+    const button = document.getElementById('platformAssistantBtn');
+    if (!button) return;
+    const host = dockEnabled() ? dockHostFor() : null;
+    const open = !!(host ? host.isOpen?.() : dockWindow?.state.visible);
+    button.setAttribute('aria-pressed', String(dockEnabled() && open));
+  }
+  function announceDock(reason){
+    syncDockButton();
+    window.dispatchEvent(new CustomEvent('fm:assistant:dock', { detail:{ side:dockSide(), enabled:dockEnabled(), reason } }));
+  }
+  function injectDockCss(){
+    if (document.getElementById('fm-assistant-dock-css')) return;
+    const style = document.createElement('style');
+    style.id = 'fm-assistant-dock-css';
+    style.textContent = `
+      .fma-drawer.fma-docked{position:absolute;z-index:60;box-sizing:border-box;background:var(--fma-dock-bg,#fff);border:0;border-radius:0;box-shadow:none;padding:4px 0 14px;transition:left .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),top .2s ease,opacity .2s ease;}
+      .fma-drawer.fma-docked.fma-dock-resizing{transition:none;}
+      .fma-drawer.fma-docked[data-side=left]{padding-left:4px;}
+      .fma-drawer.fma-docked[data-side=right]{padding-right:4px;}
+      .fma-drawer.fma-docked .fma-head{border-bottom:0;background:transparent;padding:4px 6px;}
+      .fma-drawer.fma-docked .fma-body,.fma-drawer.fma-docked .fma-content,.fma-drawer.fma-docked .fma-main,.fma-drawer.fma-docked .fma-stage,.fma-drawer.fma-docked .fma-msgs,.fma-drawer.fma-docked .fma-composer{background:transparent;}
+      .fma-drawer.fma-docked .fma-sidebar{background:var(--fma-dock-bg,#fff);}
+      .fma-dock-close{margin-left:auto;}
+      .fma-dock-split{position:absolute;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;z-index:3;}
+      .fma-drawer[data-side=left] .fma-dock-split{right:-14px;}
+      .fma-drawer[data-side=right] .fma-dock-split{left:-14px;}
+      .fma-dock-split:before{content:'';position:absolute;top:12px;bottom:12px;left:5px;width:2px;border-radius:2px;background:transparent;transition:background-color .16s ease;}
+      .fma-dock-split:hover:before,.fma-dock-split:focus-visible:before,.fma-dock-split.dragging:before{background:#98a2b3;}
+      .fma-dock-split:focus{outline:none;}
+      /* Over a map or a picture: no line, the column fades into the content over 40px. */
+      .fma-drawer.fma-docked[data-edge=fade]:after{content:'';position:absolute;top:0;bottom:0;width:40px;pointer-events:none;}
+      .fma-drawer.fma-docked[data-edge=fade][data-side=left]:after{left:100%;background:linear-gradient(to right,var(--fma-dock-bg,#fff),transparent);}
+      .fma-drawer.fma-docked[data-edge=fade][data-side=right]:after{right:100%;background:linear-gradient(to left,var(--fma-dock-bg,#fff),transparent);}
+      .fma-drawer.fma-docked[data-edge=fade] .fma-dock-split{display:none;}
+      .fm-tabpanel[data-fma-docked]{box-sizing:border-box;}
+      [data-fma-dock-push]{transition:margin .34s cubic-bezier(.22,1,.36,1),padding .34s cubic-bezier(.22,1,.36,1);}
+      @media (prefers-reduced-motion:reduce){.fma-drawer.fma-docked,[data-fma-dock-push]{transition:none;}}
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  /** The docked column for the top bar's assistant (the window shim attachSurfaceWindow uses in place of a window). */
+  function createDockWindow(drawer, host, { onClose }){
+    injectDockCss();
+    const panels = document.getElementById('mainPanels');
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    drawer.classList.add('fma-docked');
+    drawer.dataset.window = 'docked';
+    drawer.style.opacity = '0';
+    let visible = false, width = 400, frame = 0;
+    try { const saved = Number(localStorage.getItem(DOCK_WIDTH_KEY)); if (saved >= 280) width = saved; } catch (_) {}
+    const head = drawer.querySelector('.fma-head');
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button'; closeButton.className = 'fma-icon-btn ghost fma-dock-close';
+    closeButton.title = closeButton.ariaLabel = 'Close assistant';
+    closeButton.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+    closeButton.addEventListener('click', () => onClose?.({ remember:true }));
+    head?.append(closeButton);
+    const split = document.createElement('div');
+    split.className = 'fma-dock-split'; split.tabIndex = 0;
+    split.setAttribute('role', 'separator'); split.setAttribute('aria-orientation', 'vertical'); split.setAttribute('aria-label', 'Resize the assistant');
+    drawer.append(split);
+    const maxWidth = () => Math.max(300, (panels?.clientWidth || 1200) * 0.6);
+    const setWidth = (next) => { width = Math.round(Math.min(maxWidth(), Math.max(280, next))); };
+    split.addEventListener('pointerdown', (event) => {
+      if (event.button) return;
+      event.preventDefault();
+      split.setPointerCapture?.(event.pointerId);
+      split.classList.add('dragging'); drawer.classList.add('fma-dock-resizing');
+      const startX = event.clientX, startWidth = width, left = drawer.dataset.side !== 'right';
+      const move = (moveEvent) => { setWidth(startWidth + (left ? 1 : -1) * (moveEvent.clientX - startX)); place(); };
+      const stop = () => {
+        split.classList.remove('dragging'); drawer.classList.remove('fma-dock-resizing');
+        split.removeEventListener('pointermove', move);
+        try { localStorage.setItem(DOCK_WIDTH_KEY, String(width)); } catch (_) {}
+      };
+      split.addEventListener('pointermove', move);
+      split.addEventListener('pointerup', stop, { once:true });
+      split.addEventListener('pointercancel', stop, { once:true });
+    });
+    split.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      setWidth(width + ((event.key === 'ArrowRight') === (drawer.dataset.side !== 'right') ? 24 : -24));
+      place();
+      try { localStorage.setItem(DOCK_WIDTH_KEY, String(width)); } catch (_) {}
+    });
+
+    // What the column pushed across, with what each element had before: the content below the app's header moves by the
+    // column's width (a margin on each thing after the header, at every level up to the panel); the header stays. A
+    // panel with no header moves as a whole (padding).
+    const pushedElements = new Map();
+    let pushedPanel = null, pushedSide = '';
+    const GAP = 16;
+    function restore(element){
+      const saved = pushedElements.get(element);
+      if (!saved) return;
+      element.style.removeProperty(saved.property);
+      if (saved.inline) element.style.setProperty(saved.property, saved.inline[0], saved.inline[1]);
+      element.removeAttribute('data-fma-dock-push');
+      pushedElements.delete(element);
+    }
+    function release(){
+      for (const element of [...pushedElements.keys()]) restore(element);
+      pushedPanel?.removeAttribute('data-fma-docked');
+      pushedPanel = null; pushedSide = '';
+    }
+    function appHeader(panel){
+      const header = [...panel.querySelectorAll('[data-app-header]')].find((element) => !drawer.contains(element) && (element.getClientRects().length || element.parentElement?.getClientRects().length));
+      if (!header) return null;
+      // A header drawn as its children only (display:contents, the projects map's floating bar) is its box's.
+      let box = header;
+      while (box && box !== panel && !(box.getClientRects().length && box.getBoundingClientRect().height > 0)) box = box.parentElement;
+      return box && box !== panel ? box : null;
+    }
+    function targetsOf(panel, header){
+      if (!header) return [[panel, 'padding']];
+      const list = [];
+      for (let node = header; node && node !== panel; node = node.parentElement) {
+        for (let sibling = node.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+          if (sibling === drawer || /^(STYLE|SCRIPT|TEMPLATE|LINK)$/.test(sibling.tagName)) continue;
+          const style = getComputedStyle(sibling);
+          if (style.display === 'none' || style.position === 'fixed') continue;
+          list.push([sibling, 'margin']);
+        }
+      }
+      return list;
+    }
+    function place(){
+      frame = 0;
+      const panel = dockActivePanel();
+      const show = visible && dockEnabled() && !!panel && !dockHostFor(panel);
+      const side = dockSide();
+      const w = Math.min(width, maxWidth());
+      if (!show || pushedPanel !== panel || pushedSide !== side) release();
+      if (!show) { drawer.style.opacity = '0'; drawer.hidden = true; syncDockButton(); return; }
+      pushedPanel = panel; pushedSide = side;
+      panel.setAttribute('data-fma-docked', '');
+      // The app redraws (a view change, its header arriving late): place the column again.
+      if (watchedPanel !== panel) { watchedPanel = panel; mutation.disconnect(); mutation.observe(panel, { childList:true, subtree:true }); resize.observe(panel); }
+      const header = appHeader(panel);
+      const near = side === 'left' ? 'left' : 'right';
+      const targets = targetsOf(panel, header);
+      const wanted = new Set(targets.map(([element]) => element));
+      for (const element of [...pushedElements.keys()]) if (!wanted.has(element)) restore(element);
+      for (const [element, kind] of targets) {
+        const property = `${kind}-${near}`;
+        let saved = pushedElements.get(element);
+        if (!saved) {
+          const value = element.style.getPropertyValue(property);
+          saved = { property, inline:value ? [value, element.style.getPropertyPriority(property)] : null, base:parseFloat(getComputedStyle(element)[kind === 'padding' ? (near === 'left' ? 'paddingLeft' : 'paddingRight') : (near === 'left' ? 'marginLeft' : 'marginRight')]) || 0 };
+          pushedElements.set(element, saved);
+          element.setAttribute('data-fma-dock-push', '');
+        }
+        element.style.setProperty(property, `${saved.base + w + GAP}px`, 'important');
+      }
+      const hostBox = host.getBoundingClientRect(), panelBox = panel.getBoundingClientRect(), panelsBox = panels.getBoundingClientRect();
+      const panelStyle = getComputedStyle(panel);
+      const headerBox = header?.getBoundingClientRect();
+      const top = Math.max(panelsBox.top, Math.min(headerBox ? headerBox.bottom : panelBox.top + (parseFloat(panelStyle.paddingTop) || 0), panelsBox.bottom - 240));
+      const bottom = panelsBox.bottom - Math.min(22, parseFloat(getComputedStyle(panels).paddingBottom) || 0);
+      // Lined up with the header's edge (or the panel's content edge when there is no header).
+      const leftEdge = headerBox ? headerBox.left : panelBox.left + (pushedElements.get(panel)?.base ?? 0);
+      const rightEdge = headerBox ? headerBox.right : panelBox.right - (pushedElements.get(panel)?.base ?? 0);
+      const left = side === 'left' ? leftEdge : rightEdge - w;
+      drawer.dataset.side = side;
+      Object.assign(drawer.style, { left:`${left - hostBox.left}px`, top:`${top - hostBox.top}px`, width:`${w}px`, height:`${Math.max(240, bottom - top)}px` });
+      drawer.hidden = false;
+      // The column is the page: it borrows the background it covers, and fades over a map.
+      drawer.style.setProperty('--fma-dock-bg', dockOpaqueBackground(header?.parentElement || panel));
+      const fade = [...panel.querySelectorAll('[data-fma-dock-edge="fade"]')].some((element) => element.getClientRects().length);
+      if (fade) drawer.dataset.edge = 'fade'; else delete drawer.dataset.edge;
+      drawer.style.opacity = '1';
+      syncDockButton();
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+    const settle = () => { schedule(); [120, 400, 1000].forEach((delay) => setTimeout(schedule, delay)); };
+    const resize = new ResizeObserver(schedule);
+    const mutation = new MutationObserver(schedule);
+    let watchedPanel = null;
+    if (panels) resize.observe(panels);
+    const lifetime = new AbortController();
+    panels?.addEventListener('scroll', schedule, { passive:true, signal:lifetime.signal });
+    // A new width can change what centred content resolves to: measure again from scratch.
+    window.addEventListener('resize', () => { release(); schedule(); }, { signal:lifetime.signal });
+    window.addEventListener('fm:portal-tab:activated', settle, { signal:lifetime.signal });
+    const shim = {
+      isDock:true,
+      get state(){ return { mode:'docked', visible, dockSide:dockSide() }; },
+      setVisible(value){ visible = !!value; if (!visible) { mutation.disconnect(); watchedPanel = null; } place(); settle(); },
+      setMode(){}, restore(){}, dock(){ settle(); },
+      place:schedule, settle,
+      /** Slides the column to the other side: it moves across while the content and the header follow. */
+      moveTo(){ place(); settle(); },
+      destroy(){ lifetime.abort(); resize.disconnect(); mutation.disconnect(); release(); closeButton.remove(); split.remove(); drawer.classList.remove('fma-docked'); drawer.style.cssText = ''; drawer.remove(); if (dockWindow === shim) dockWindow = null; }
+    };
+    dockWindow = shim;
+    return shim;
+  }
+
   // Every surface owns its state, but uses this same renderer and controller.
   function createAssistant(surface = {}) {
   let embedded = Boolean(surface.container);
@@ -2661,6 +2907,8 @@
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'appointment_booking')) openAppointmentBooking();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'payment_setup')) openPaymentSetup();
       if (clean(state.messages.at(-1)?.role) === 'assistant') void playNavigation(object(state.messages.at(-1)?.data).renders);
+      // The assistant moved itself (platform_move_assistant, GP-338): slide across now.
+      if (clean(state.messages.at(-1)?.role) === 'assistant') for (const render of array(object(state.messages.at(-1)?.data).renders)) if (render?.type === 'assistant_side') setDockSide(render.side);
       // A host that acts on the reply (the CRM tab applies the view the assistant shows); nothing else passes it.
       if (surface.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] reply hook failed', error); } }
       if (surface.workflow?.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.workflow.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] workflow reply hook failed', error); } }
@@ -2694,7 +2942,13 @@
 
   function attachSurfaceWindow(host){
     const drawer=els.drawer, q=name=>drawer.querySelector(`[data-fma="${name}"]`);
-    if(!embedded&&window.FirstMateWindowShell?.trayWindow)assistantTray=window.FirstMateWindowShell.trayWindow({element:drawer,header:drawer.querySelector('.fma-head'),title:drawer.querySelector('.fma-tray-identity'),body:q('body'),label:'Assistant tabs',tabs:[{id:'assistant',label:'Assistant',element:q('body')}]});
+    // Docked beside the page (platform.assistant_side, GP-338): a column of the page, not a window.
+    if (!embedded && dockEnabled()) {
+      assistantWindow = createDockWindow(drawer, host, { onClose:({ remember } = {}) => { close(); if (remember) dockRemember(dockTabId(), false); } });
+      state.mode = 'docked';
+      return;
+    }
+    if(!embedded&&!assistantTray&&window.FirstMateWindowShell?.trayWindow)assistantTray=window.FirstMateWindowShell.trayWindow({element:drawer,header:drawer.querySelector('.fma-head'),title:drawer.querySelector('.fma-tray-identity'),body:q('body'),label:'Assistant tabs',tabs:[{id:'assistant',label:'Assistant',element:q('body')}]});
     assistantWindow = embedded ? {
       state:{mode:'docked'}, setVisible(visible){ drawer.hidden = !visible; },
       setMode(){}, restore(){}, destroy(){ drawer.remove(); }
@@ -2723,10 +2977,25 @@
     });
   }
 
+  /** The organization moved between the classic tray and the docked column: put the conversation in the other one. */
+  function syncPlacement(){
+    if (embedded || !state.built || !assistantWindow || !!assistantWindow.isDock === dockEnabled()) return;
+    const host = document.querySelector('main.main') || document.querySelector('.main');
+    if (!host) return;
+    const wasOpen = state.open;
+    assistantWindow.setVisible?.(false);
+    assistantWindow.destroy();
+    els.drawer.hidden = true;
+    host.append(els.drawer);
+    attachSurfaceWindow(host);
+    if (wasOpen) assistantWindow.setVisible(true);
+  }
+
   function open(){
     els?.msgs?.querySelectorAll('fm-platform-widget').forEach(widget=>widget.refresh());
     if (disposed || !available()) return;
     build();
+    syncPlacement();
     if (!assistantWindow) return;
     state.open = true;
     if (assistantWindow.state.mode === 'minimized') assistantWindow.restore();
@@ -2737,6 +3006,7 @@
 
   function openFull(){
     open();
+    if (assistantWindow?.isDock) return;
     assistantWindow?.setMode('full');
     if (window.Portal?.sidebarModes?.agentsEnabled?.()) window.Portal.sidebarModes.activate('agents');
   }
@@ -3038,6 +3308,7 @@
     unmountSidebar,
     isOpen(){ return state.open; },
     isFull(){ return assistantWindow?.state.mode === 'full'; },
+    syncPlacement,
     available
   };
   return instanceApi;
@@ -3070,6 +3341,68 @@
     return {...instance,ready:instance.boot(),destroy(){observer.disconnect();instance.destroy();}};
   };
   publicApi.workspace=createWorkspace;
+  // The docked assistant (GP-338): the top bar button, the side, and what each app says about it.
+  function dockToggle(){
+    if (!dockEnabled()) return publicApi.toggle();
+    const host = dockHostFor();
+    if (host) { host.toggle?.(); syncDockButton(); return; }
+    const target = adoptedAssistant || globalAssistant, opening = !target.isOpen();
+    if (opening) target.open(); else target.close();
+    dockRemember(dockTabId(), opening);
+    syncDockButton();
+  }
+  function setDockSide(side){
+    side = side === 'right' ? 'right' : side === 'left' ? 'left' : '';
+    if (!side || side === dockSide()) return;
+    dockSideOverride = side;
+    dockWindow?.moveTo();
+    for (const host of dockHosts.values()) { try { host.setSide?.(side); } catch (_) {} }
+    announceDock('moved');
+    // Read the saved setting again so every part of the page agrees; the override holds until it arrives.
+    void window.Portal?.capabilities?.load?.({ refresh:true })?.catch?.(() => null);
+  }
+  // A tab opens: the assistant opens or closes with it, as that app says (or as the person left it there).
+  function dockFollowTab(){
+    if (!dockEnabled()) return;
+    const panel = dockActivePanel();
+    if (!panel || dockHostFor(panel)) { dockWindow?.place(); syncDockButton(); return; }
+    const target = adoptedAssistant || globalAssistant, want = dockWantsOpen(dockTabId(panel));
+    if (want && !target.isOpen()) target.open();
+    else if (!want && target.isOpen()) target.close();
+    syncDockButton();
+  }
+  window.addEventListener('fm:portal-tab:activated', () => setTimeout(dockFollowTab, 0));
+  window.addEventListener('fm:capabilities:updated', () => {
+    if (dockSideOverride && dockCapabilitySide() === dockSideOverride) dockSideOverride = '';
+    (adoptedAssistant || globalAssistant).syncPlacement?.();
+    dockWindow?.moveTo();
+    for (const host of dockHosts.values()) { try { host.setSide?.(dockSide()); } catch (_) {} }
+    announceDock('capabilities');
+    dockFollowTab();
+  });
+  publicApi.dock={
+    /** 'left' | 'right' when the assistant is docked beside the page, otherwise 'tray'. */
+    side:()=>dockEnabled() ? dockSide() : 'tray',
+    enabled:dockEnabled,
+    toggle:dockToggle,
+    setSide:setDockSide,
+    /** Whether the assistant opens with an app (its tab id) until the person opens or closes it there. */
+    setDefault(tabId, open){ const id = String(tabId || '').trim(); if (id) dockDefaults.set(id, open === true); },
+    /**
+     * An app that draws the assistant in its own workspace (Stats): the top bar button opens and closes that one while
+     * the app is open, and the docked column stays out of its way. host: { isOpen(), toggle(), setSide(side) }.
+     * Returns a function that unregisters it.
+     */
+    host(element, host = {}){
+      if (!element) return () => {};
+      dockHosts.set(element, host);
+      dockWindow?.place(); syncDockButton();
+      return () => { if (dockHosts.get(element) === host) dockHosts.delete(element); dockWindow?.place(); syncDockButton(); };
+    },
+    /** An app changed what its page looks like (a header appeared, a map opened): place the column again. */
+    refresh(){ dockWindow?.settle(); syncDockButton(); },
+    syncButton:syncDockButton
+  };
   /** A workspace with the assistant in it: layout options (side, content, chatWidth, resizable, widthKey, composer, chatOnSend, label) plus mountSurface's. */
   publicApi.mountWorkspace=(container,options={})=>{
     const {side,content,chatWidth,resizable,widthKey,composer,chatOnSend,label,className,...surfaceOptions}=options;
