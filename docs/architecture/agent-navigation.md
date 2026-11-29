@@ -68,7 +68,10 @@ Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`,
 - **Within the same project**: only the tab or tray button is pressed. A tab the window does not list is
   `tab_unavailable` (not one this person has there).
 - **Focus**: after arriving, the place is spotlighted. A slot item that overflowed into the slot's More menu points
-  at More, labelled "… is in More".
+  at More, labelled "… is in More". A button that is not drawn yet (the person's own test-mode draft, which no
+  realtime event announces) makes every open document fetch its slots again (`AppSlots.reload()`) before the
+  navigator gives up. A slot that redraws while spotlighted puts a new element in the button's place; the ring and
+  label follow it.
 - A full-screen assistant docks first, so the person can watch. On a phone the global assistant covers the page,
   so it closes (the conversation is kept) before playing, unless a voice call is on; it opens again to say why when
   the path did not arrive.

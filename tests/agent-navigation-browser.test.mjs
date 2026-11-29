@@ -237,6 +237,18 @@ test('spotlights a slot item without clicking it, and go() finds the slot\'s app
   assert.equal(own.label, 'Views');
   const missing = await page.evaluate(() => window.PlatformNavigator.spotlight({ slot: 'projects.header.end', item_id: 'nope' }));
   assert.equal(missing.shown, false);
+  // A slot that redraws puts a new element in the button's place: the ring and label follow it.
+  const followed = await page.evaluate(async () => {
+    await window.PlatformNavigator.spotlight({ slot: 'projects.header.end', item_id: 'manage_view' }, { label: 'Here', duration: 0 });
+    const old = document.querySelector('[data-slot-item="manage_view"]');
+    const fresh = old.cloneNode(true); fresh.style.marginLeft = '220px';
+    old.replaceWith(fresh);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const button = fresh.getBoundingClientRect(), ring = document.querySelector('.fmnav-spot').getBoundingClientRect(), label = document.querySelector('.fmnav-label').getBoundingClientRect();
+    return { ringLeft: ring.left, buttonLeft: button.left, labelTop: label.top, buttonBottom: button.bottom };
+  });
+  assert.ok(Math.abs(followed.ringLeft - (followed.buttonLeft - 4)) < 2, JSON.stringify(followed));
+  assert.ok(followed.labelTop > followed.buttonBottom, JSON.stringify(followed));
 });
 
 test('with reduced motion the highlight only fades, and still plays before the action', async (t) => {
