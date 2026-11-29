@@ -163,6 +163,33 @@ test('a setup step as a widget: drawn by its own module, Done saves it with its 
   } finally { await browser.close(); }
 });
 
+// GP-350: the CRM setup's lead sources step (leads-setup.js) said its question, "Where do your leads come from?", as the
+// person's reply: the module had no summary. The person's answer is what they picked, in words, and never the title.
+const LEAD_SOURCES = { id: 'leads.sources', version: 1, widget: 'lead_sources', title: { key: 'gx_step_leads_sources_title', text: 'Where do your leads come from?' },
+  ui: { widget: 'module', module: '/libraries/setup-steps/leads-setup.js?v=test' }, options: { part: 'sources' }, writes: { action: 'leads.setup.save', target: 'organization' }, answered: false, ensured: false };
+test('the lead sources setup step says the sources picked, never its question', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await load(browser);
+    await page.evaluate(() => { window.PlatformAPI.publication.read = async () => ({ status: 'ready', value: { answers: {} } }); });
+    await mount(page, 'setup_step', { widget: { id: 'lead_sources', source: 'setup_step', setup_step: 'leads.sources' }, conversation: { run: null, setup_steps: [LEAD_SOURCES] } });
+    await page.waitForSelector('#w [data-source="services"]');
+    await page.click('#w [data-source="services"]');
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForFunction(() => window.said.length === 1);
+    const saved = await page.evaluate(() => window.calls.find((call) => call.action));
+    assert.deepEqual([saved.action, saved.input], ['leads.setup.save', { part: 'sources', sources: ['phone', 'website', 'services'] }]);
+    assert.deepEqual(await page.evaluate(() => window.said), ['Phone calls, Website forms, Lead services']);
+    // Nothing picked: a plain "Done", not the question.
+    for (const id of ['phone', 'website', 'services']) await page.click(`#w [data-source="${id}"]`);
+    await page.evaluate(() => { window.said = []; });
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForFunction(() => window.said.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.said), ['Done']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 // GP-327: a page of a guided setup as a widget (`guided_step`): the appointments setup's own pages (appointments-setup.js,
 // FLOW_MODULES appointments-kind / -texting / -done), one page per kind (`each`), the answers carried from widget to
 // widget as the setup's selections, and the finish completing the setup through the guided runtime.
