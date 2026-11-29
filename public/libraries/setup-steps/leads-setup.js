@@ -80,6 +80,37 @@ export const friendly = (value) => TOKENS.reduce((out, [template, word]) => out.
 export const templated = (value) => TOKENS.reduce((out, [template, word]) => out.split(`[${word}]`).join(template), String(value ?? ''));
 const BLOCK_ICONS = { say: 'fa-quote-left', note: 'fa-circle-info', ask: 'fa-circle-question', choice: 'fa-code-branch', action: 'fa-bolt', contact: 'fa-address-book', project: 'fa-folder-plus', outcome: 'fa-flag-checkered', buttons: 'fa-arrow-pointer' };
 
+// Each part's choices: [id, icon, label key, label, hint key, hint]. The cards and what the person says they picked
+// (summary(), the agentic setup's reply in their words, GP-350) both read these.
+const CHOICES = {
+  sources: [
+    ['phone', 'fa-phone', 'src_phone', 'Phone calls', 'src_phone_people', 'People who call you.'],
+    ['website', 'fa-globe', 'src_website', 'Website forms', 'src_website_short', 'A form on your site sends you leads.'],
+    ['email', 'fa-envelope-open-text', 'src_email', 'Lead emails', 'src_email_short', 'Your site or a lead service emails you leads.'],
+    ['services', 'fa-plug', 'src_services', 'Lead services', 'src_services_names', 'Angi, Google, Facebook and others.']
+  ],
+  contact: [
+    ['call', 'fa-phone-volume', 'contact_call', 'We call them', 'contact_call_hint', 'Most companies call a new lead first.'],
+    ['text', 'fa-comment-sms', 'contact_text', 'We text them', 'contact_text_hint', 'A text first, then a call when they reply.'],
+    ['email', 'fa-envelope', 'contact_email', 'We email them', 'contact_email_hint', 'An email first.'],
+    ['none', 'fa-folder-open', 'contact_board', 'Straight onto our board', 'contact_board_hint', 'No script. New leads go on your board with your other jobs.']
+  ],
+  answering: [
+    ['me', 'fa-user', 'who_me', 'Just me', 'who_me_hint', 'I take the calls myself, between everything else.'],
+    ['team', 'fa-users', 'who_team', 'A few of us', 'who_team_hint', 'Whoever is free picks up.'],
+    ['office', 'fa-headset', 'who_office', 'Office or call center staff', 'who_office_hint', 'People whose job is answering and calling leads.']
+  ],
+  approach: [
+    ['script', 'fa-scroll', 'style_script', 'We follow a script', 'style_script_hint', 'What to say, what to ask and in what order, the same way every time. Good when several people make the calls.'],
+    ['form', 'fa-clipboard-list', 'style_form_v2', 'We just get the info we need', 'style_form_hint_v2', 'No script: talk to them your way and fill in a few questions as you go.']
+  ],
+  no_answer: [
+    ['text', 'fa-comment-sms', 'na_text', 'Send them a text', 'na_text_hint', '“We tried calling. When’s a good time to talk?”'],
+    ['retry', 'fa-clock-rotate-left', 'na_retry', 'Try them again later', 'na_retry_hint', 'A to-do to call again in a few hours.'],
+    ['email', 'fa-envelope', 'na_email', 'Send them an email', 'na_email_hint', 'A short note that you tried to reach them.']
+  ]
+};
+
 export function mount(el, ctx){
   installStyle();
   const L = ctx.L, esc = ctx.esc;
@@ -93,7 +124,7 @@ export function mount(el, ctx){
   const state = {};
   el.innerHTML = '<div class="gxl"><span class="gxs-spin" aria-hidden="true"></span></div>';
 
-  const report = (summary = '') => ctx.change(answer(), summary);
+  const report = () => ctx.change(answer(), summary());
   function answer(){
     if (part === 'sources') return { part, sources: array(state.sources) };
     if (part === 'contact') return { part, method: clean(state.method) };
@@ -104,6 +135,23 @@ export function mount(el, ctx){
     if (part === 'questions') return { part, questions: array(state.questions).filter((entry) => entry.on !== false).map(({ on: _on, ...entry }) => entry) };
     if (part === 'script') return { part, definition: state.definition };
     return { part, items: array(state.items).filter((entry) => entry.on).map((entry) => entry.id) };
+  }
+
+  /**
+   * What the person picked, in their words (the agentic setup says it as their reply). Never the question: a part with
+   * nothing to name says nothing, and the widget says a plain "Done".
+   */
+  function summary(){
+    const named = (list, ids) => array(ids).map((id) => list.find((entry) => entry[0] === id)).filter(Boolean).map((entry) => L(`gx_leads_${entry[2]}`, entry[3]));
+    if (part === 'sources') return named(CHOICES.sources, state.sources).join(', ');
+    if (part === 'contact') return named(CHOICES.contact, [clean(state.method)]).join('');
+    if (part === 'answering') return named(CHOICES.answering, [clean(state.who)]).join('');
+    if (part === 'approach') return named(CHOICES.approach, [clean(state.style)]).join('');
+    if (part === 'no_answer') return named(CHOICES.no_answer, state.actions).join(', ');
+    if (part === 'phone') return clean(state.choice) === 'now' ? L('gx_leads_phone_now', 'Set it up now') : clean(state.choice) === 'later' ? L('gx_leads_phone_later', 'Later') : '';
+    if (part === 'questions') return array(state.questions).filter((entry) => entry.on !== false).map((entry) => clean(entry.label)).filter(Boolean).join(', ');
+    if (part === 'new_menu') return array(state.items).filter((entry) => entry.on && MENU[entry.id]).map((entry) => L(`gx_leads_${MENU[entry.id][1]}`, MENU[entry.id][2])).join(', ');
+    return '';
   }
 
   function choices(name, options, picked, multi){
@@ -120,36 +168,15 @@ export function mount(el, ctx){
       // Each card says what the source is, never where to set it up: this setup connects what is picked. Connecting more
       // later is a line in the step's tooltip (its subtitle), not a section here.
       el.innerHTML = `<div class="gxl"><p class="gxl-lead">${T('sources_lead', 'Pick everything you use. We’ll turn each one on so its leads land in your new leads.')}</p>
-        ${choices('source', [
-          ['phone', 'fa-phone', 'src_phone', 'Phone calls', 'src_phone_people', 'People who call you.'],
-          ['website', 'fa-globe', 'src_website', 'Website forms', 'src_website_short', 'A form on your site sends you leads.'],
-          ['email', 'fa-envelope-open-text', 'src_email', 'Lead emails', 'src_email_short', 'Your site or a lead service emails you leads.'],
-          ['services', 'fa-plug', 'src_services', 'Lead services', 'src_services_names', 'Angi, Google, Facebook and others.']
-        ], state.sources, true)}</div>`;
+        ${choices('source', CHOICES.sources, state.sources, true)}</div>`;
     } else if (part === 'contact') {
-      el.innerHTML = `<div class="gxl">${choices('method', [
-        ['call', 'fa-phone-volume', 'contact_call', 'We call them', 'contact_call_hint', 'Most companies call a new lead first.'],
-        ['text', 'fa-comment-sms', 'contact_text', 'We text them', 'contact_text_hint', 'A text first, then a call when they reply.'],
-        ['email', 'fa-envelope', 'contact_email', 'We email them', 'contact_email_hint', 'An email first.'],
-        ['none', 'fa-folder-open', 'contact_board', 'Straight onto our board', 'contact_board_hint', 'No script. New leads go on your board with your other jobs.']
-      ], state.method)}</div>`;
+      el.innerHTML = `<div class="gxl">${choices('method', CHOICES.contact, state.method)}</div>`;
     } else if (part === 'answering') {
-      el.innerHTML = `<div class="gxl">${choices('who', [
-        ['me', 'fa-user', 'who_me', 'Just me', 'who_me_hint', 'I take the calls myself, between everything else.'],
-        ['team', 'fa-users', 'who_team', 'A few of us', 'who_team_hint', 'Whoever is free picks up.'],
-        ['office', 'fa-headset', 'who_office', 'Office or call center staff', 'who_office_hint', 'People whose job is answering and calling leads.']
-      ], state.who)}</div>`;
+      el.innerHTML = `<div class="gxl">${choices('who', CHOICES.answering, state.who)}</div>`;
     } else if (part === 'approach') {
-      el.innerHTML = `<div class="gxl">${choices('style', [
-        ['script', 'fa-scroll', 'style_script', 'We follow a script', 'style_script_hint', 'What to say, what to ask and in what order, the same way every time. Good when several people make the calls.'],
-        ['form', 'fa-clipboard-list', 'style_form_v2', 'We just get the info we need', 'style_form_hint_v2', 'No script: talk to them your way and fill in a few questions as you go.']
-      ], state.style)}</div>`;
+      el.innerHTML = `<div class="gxl">${choices('style', CHOICES.approach, state.style)}</div>`;
     } else if (part === 'no_answer') {
-      el.innerHTML = `<div class="gxl">${choices('action', [
-        ['text', 'fa-comment-sms', 'na_text', 'Send them a text', 'na_text_hint', '“We tried calling. When’s a good time to talk?”'],
-        ['retry', 'fa-clock-rotate-left', 'na_retry', 'Try them again later', 'na_retry_hint', 'A to-do to call again in a few hours.'],
-        ['email', 'fa-envelope', 'na_email', 'Send them an email', 'na_email_hint', 'A short note that you tried to reach them.']
-      ], state.actions, true)}</div>`;
+      el.innerHTML = `<div class="gxl">${choices('action', CHOICES.no_answer, state.actions, true)}</div>`;
     } else if (part === 'questions') {
       el.innerHTML = `<div class="gxl"><div class="gxl-list" data-list>${array(state.questions).map((entry, index) => `<div class="gxl-row" data-on="${entry.on !== false}"><input type="checkbox" id="gxlq_${index}" data-question="${index}" ${entry.on !== false ? 'checked' : ''}><label for="gxlq_${index}">${esc(entry.label)}</label>
           <button type="button" class="gxl-icon" data-move="${index}:-1" aria-label="${T('move_up', 'Move up')}" ${index === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="gxl-icon" data-move="${index}:1" aria-label="${T('move_down', 'Move down')}" ${index === state.questions.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button></div>`).join('')}</div>
@@ -405,7 +432,7 @@ export function mount(el, ctx){
   }).catch((error) => { if (alive) el.innerHTML = `<p class="gxs-module-error" role="alert">${esc(error?.message || L('gx_ui_step_load_failed', 'This step didn’t load. Close the setup and try again.'))}</p>`; });
 
   return {
-    summary: () => '',
+    summary,
     valid: () => {
       if (part === 'contact') return !!clean(state.method);
       if (part === 'answering') return !!clean(state.who);

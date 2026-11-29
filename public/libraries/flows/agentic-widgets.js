@@ -157,7 +157,7 @@
           Object.assign(run, { revision: answer?.run?.revision, step_id: answer?.run?.step_id, status: answer?.run?.status });
           run.answered = { ...object(run.answered), [stepId]: answers };
           ui.note(t('agentic_widget_saved', 'Saved'), 'done');
-          ctx.say?.(words || text(known.title) || t('agentic_widget_answered', 'Done'));
+          ctx.say?.(words || t('agentic_widget_answered', 'Done'));
           setTimeout(() => ctx.done?.(), 600);
         } catch (error) { if (alive) ui.note(text(error?.message) || t('agentic_widget_save_failed', 'This couldn’t be saved. Try again.'), 'error'); }
         finally { busy = false; if (alive) update(); }
@@ -199,7 +199,8 @@
           if (!alive) return;
           step.answered = true;
           ui.note(t('agentic_widget_saved', 'Saved'), 'done');
-          ctx.say?.(text(handle.summary?.()) || summary || Lg(step.title));
+          // Their answer in words, never the step's question: the title said as their turn reads as them asking it (GP-350).
+          ctx.say?.(text(handle.summary?.()) || summary || t('agentic_widget_answered', 'Done'));
           setTimeout(() => ctx.done?.(), 600);
         } catch (error) { if (alive) ui.note(text(error?.message) || t('agentic_widget_save_failed', 'This couldn’t be saved. Try again.'), 'error'); }
         finally { busy = false; if (alive) { ui.done.disabled = !handle || handle.valid?.() === false; } }
@@ -287,7 +288,7 @@
       // What the person says when the page is done: each row's label (a kind of appointment) and the page's own words.
       const said = () => {
         const rows = items.filter(Boolean).map((item) => text(object(item.row).label)).filter(Boolean);
-        return text(handle?.summary?.()) || words || (rows.length ? rows.join(', ') : Lg(step?.title));
+        return text(handle?.summary?.()) || words || (rows.length ? rows.join(', ') : t('agentic_widget_answered', 'Done'));
       };
       function draw(){
         try { handle?.destroy?.(); } catch (_) {}
