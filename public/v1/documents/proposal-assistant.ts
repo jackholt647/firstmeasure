@@ -10,7 +10,7 @@ import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
-import { generatePieceScope, scopeGenerationSupports } from "../pricebook/scope-generation.js";
+import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, scopeGenerationSupports } from "../pricebook/scope-generation.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
 import { pushWidgetRender, registerAgenticOpening, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
@@ -170,14 +170,14 @@ export const proposalBuilderTools: AgentTool[] = [
     pushWidgetRender(run, { widget: "measurements", open: true });
     return { ok: true, measurements: proposalMeasurementRows(asObject(asObject(saved.params).measurements)) };
   }),
-  tool("proposal_builder_generate", "Generate a draft proposal's lines from its measurements with the organization's default configuration (its price book's roof replacement and the products it offers), replacing the lines it has. Shows the preview.", {
+  tool("proposal_builder_generate", "Generate a draft proposal's lines from its measurements with the organization's default configuration (its price book's roof replacement and the products it offers), replacing the lines it has. Squares and feet come out after waste, rounded up to whole numbers. Shows the preview.", {
     document_id: documentId,
     variant: { type: "string", enum: ["", "options"], description: "\"options\" prices the roof as Good / Better / Best packages the customer picks from. Default: one roof with product choices." }
   }, [], "write", async (run, args) => {
     const { saved, skipped } = await generateProposalLines(run, args);
     return { ok: true, ...summary(saved), ...(skipped.length ? { not_priced: skipped } : {}) };
   }),
-  tool("proposal_builder_lines", "Change a draft proposal's lines: quantity, unit price (dollars), name, pick an option or not, remove a line, or add one. Shows the preview.", {
+  tool("proposal_builder_lines", "Change a draft proposal's lines: quantity, unit price (dollars), name, pick an option or not, remove a line, or add one. A new line in squares or feet is rounded up to a whole number: add the waste first. Shows the preview.", {
     document_id: documentId,
     changes: { type: "array", items: { type: "object", properties: {
       line_id: { type: "string" }, quantity: { type: "number" }, unit_price: { type: "number" }, name: { type: "string" }, selected: { type: "boolean" }, remove: { type: "boolean" }
@@ -212,7 +212,8 @@ export const proposalBuilderTools: AgentTool[] = [
     }
     for (const line of (Array.isArray(args.add) ? args.add : []).map(asObject)) {
       const host = items.length ? asObject(items[items.length - 1]) : null;
-      const added = { id: scopeId(), type: "scope_item", name: cleanText(line.name), display_name: cleanText(line.name), description: cleanText(line.description), unit: cleanText(line.unit) || "ea", quantity: Math.max(0, number(line.quantity) || 1), unit_price: Math.max(0, number(line.unit_price)), base_price: Math.max(0, number(line.unit_price)), selection: { mode: "fixed", selected: true } };
+      const unit = cleanText(line.unit) || "ea", rounding = quantityRounding(unit);
+      const added = { id: scopeId(), type: "scope_item", name: cleanText(line.name), display_name: cleanText(line.name), description: cleanText(line.description), unit, quantity: rounding.mode === "up" ? roundQuantity(Math.max(0, number(line.quantity) || 1), rounding) : Math.max(0, number(line.quantity) || 1), unit_price: Math.max(0, number(line.unit_price)), base_price: Math.max(0, number(line.unit_price)), selection: { mode: "fixed", selected: true } };
       if (host && Array.isArray(host.children)) host.children.push(added); else items.push(added);
     }
     const saved = await patchDocumentInstance(ctx.orgId, id, { params: { scope_items: items, customer_choice_count: choiceCount(items) } }, ctx);
@@ -223,7 +224,8 @@ export const proposalBuilderTools: AgentTool[] = [
 ];
 
 export const proposalBuilderInstructions = `## Proposals
-proposal_builder_read reads a draft proposal (measurements, lines, total); proposal_builder_measurements corrects its measurements, proposal_builder_generate prices it from the organization's default configuration, and proposal_builder_lines changes its lines. Talk about them in plain words: never ids or JSON.`;
+proposal_builder_read reads a draft proposal (measurements, lines, total); proposal_builder_measurements corrects its measurements, proposal_builder_generate prices it from the organization's default configuration, and proposal_builder_lines changes its lines. Talk about them in plain words: never ids or JSON.
+Material is bought whole: a line's squares (and feet) are the measured area plus waste, rounded up to a whole number (3.17 squares with 10% waste is 4 squares). Quote the line's quantity, never the measured area as what goes on the proposal; when you add or change a squares line yourself, add the waste and round up the same way.`;
 
 /*
  * Canned answers: the opening's shingle roof (the default configuration prices a shingled roof replacement), and from
@@ -293,12 +295,17 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
     const steepOnly = { roofSquares: shape.steep, flatRoofSquares: 0 };
     if (words === NO_FLAT.toLowerCase()) return generateWith({ measurements: steepOnly }, ` I left the flat section out.`);
     const kind = FLAT.find((entry) => entry.toLowerCase() === words)!;
-    const { ctx } = await readProposal(run, {});
-    const items = ((await readOrganizationPricebook(ctx.orgId)).catalog.items || []) as unknown as JsonObject[];
+    const { ctx, document } = await readProposal(run, {});
+    const catalog = (await readOrganizationPricebook(ctx.orgId)).catalog;
+    const items = (catalog.items || []) as unknown as JsonObject[];
     const match = items.find((item) => new RegExp(kind === "Torch down" ? "torch|modified bitumen|mod bit" : kind, "i").test(`${cleanText(item.name)} ${cleanText(item.type)}`));
     const price = number(match?.unit_price ?? match?.base_price);
-    const line = { name: `${kind} flat roof`, display_name: `${kind} flat roof`, description: `The flat section, ${shape.flat} squares.`, quantity: shape.flat, unit: "sq", unit_price: price, base_price: price };
-    return generateWith({ measurements: steepOnly, extra_lines: [line] }, price > 0 ? ` The flat section is ${kind}, ${shape.flat} squares.` : ` The flat section is ${kind}, ${shape.flat} squares; your price book has no ${kind} price yet, so tell me what you charge a square.`);
+    // Squares are bought whole: the measured area plus waste, rounded up, as every generated line is (GP-328).
+    const measurements = asObject(asObject(document.params).measurements), waste = number(measurements.wastePercent);
+    const line = quantityFromBase(catalog, { name: `${kind} flat roof`, display_name: `${kind} flat roof`, unit: "sq", unit_price: price, base_price: price, ...(cleanText(match?.id) ? { pricebook_ref: { item_id: cleanText(match?.id) } } : {}) }, shape.flat, measurements);
+    const squares = `${number(line.quantity)} squares${waste > 0 ? ` after ${round(waste)}% waste` : ""}`;
+    line.description = `The flat section: ${shape.flat} squares measured, ${squares}.`;
+    return generateWith({ measurements: steepOnly, extra_lines: [line] }, price > 0 ? ` The flat section is ${kind}, ${squares}.` : ` The flat section is ${kind}, ${squares}; your price book has no ${kind} price yet, so tell me what you charge a square.`);
   }
   if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead"].includes(words)) {
     pushWidgetRender(run, { widget: "send", open: true });

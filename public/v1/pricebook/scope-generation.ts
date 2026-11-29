@@ -231,8 +231,12 @@ export function roundQuantity(value: number, rounding: { mode: string; decimals:
  * modifier's value can be changed without regenerating the scope.
  */
 function applyQuantities(catalog: JsonObject, item: JsonObject, measurements: Record<string, number>) {
+  quantifyLine(catalog, item, evaluateFormulaTokens(asObject(item.formula_config), measurements), measurements);
+  asArray(item.children).map(asObject).forEach((child) => applyQuantities(catalog, child, measurements));
+}
+
+function quantifyLine(catalog: JsonObject, item: JsonObject, base: number, measurements: Record<string, number>) {
   const catalogItem = asArray(catalog.items).map(asObject).find((entry) => cleanText(entry.id) === referencedItemId(item)) || {};
-  const base = evaluateFormulaTokens(asObject(item.formula_config), measurements);
   let quantity = base;
   const adjustments: JsonObject[] = [];
   for (const modifier of catalogModifiers(catalog)) {
@@ -246,7 +250,18 @@ function applyQuantities(catalog: JsonObject, item: JsonObject, measurements: Re
   item.quantity_adjustments = adjustments;
   item.quantity_rounding = rounding;
   item.quantity = String(roundQuantity(quantity, rounding));
-  asArray(item.children).map(asObject).forEach((child) => applyQuantities(catalog, child, measurements));
+  return item;
+}
+
+/**
+ * A line no formula sized (a flat section priced apart, GP-328): the same
+ * modifiers and rounding as a generated line, from a bare quantity, so 3.17
+ * squares with 10% waste is 4 squares. Waste applies unless the line's
+ * formula_config says otherwise.
+ */
+export function quantityFromBase(catalogValue: unknown, line: JsonObject, base: number, measurementsValue: unknown): JsonObject {
+  const item = { ...line, formula_config: { includeWaste: true, ...asObject(line.formula_config) } };
+  return quantifyLine(asObject(catalogValue), item, Math.max(0, Number(base) || 0), normalizeScopeMeasurements(measurementsValue));
 }
 
 /** Swatches for color names a price book lists without a hex value. */
