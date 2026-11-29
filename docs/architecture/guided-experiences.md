@@ -110,7 +110,11 @@ An **experience** (`experienceSchema`):
   the project) and the setup does not play: it stays to do, so the next trigger asks again, and a held click is dropped,
   as with `resume: false` (what opened instead is the action; the original must not run on top of it). Closing the
   selector plays nothing and drops the click too. A replay, a preview and a test play the setup itself.
-  `documents.setup` names `documents.setup`: the first New document asks which setup to run.
+  `documents.setup` names `documents.setup`: the first New document asks which setup to run. `appointments.setup` names
+  `appointments.setup` (GP-327): Scheduling's first visit or first New appointment opens the agentic appointments setup
+  (`flow_template/appointments_setup`, the platform default) or this setup. That flow draws this setup's own pages as
+  `guided_step` widgets ([flows](flows.md), "Pages of a guided setup") and its finish completes this setup (its
+  completion action, and the setup marked done), so the trigger does not ask again once it is finished there.
 - `reveal`: onboarding sequencing, never access. `[{ tab, until: 'finished' |
   'completed', when: { "project.<fact>": value } }]`: until this person has
   finished the experience, the tab shows only on projects matching `when`. The

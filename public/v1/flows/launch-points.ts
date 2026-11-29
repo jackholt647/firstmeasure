@@ -24,7 +24,8 @@ export type LaunchPoint = { id: string; label: string; description: string; cand
 /** Declared launch points. A point is code (a place in an app); its candidates and defaults are not. */
 export const LAUNCH_POINTS: readonly LaunchPoint[] = [
   { id: "documents.new_proposal", label: "New proposal", description: "Documents › New › Proposal: how a new proposal is built.", candidates_from: ["caller", "organization_flows"] },
-  { id: "documents.setup", label: "Set up documents", description: "Set up documents: the first New document. The guided setup, or a flow that sets documents up.", candidates_from: ["caller", "organization_flows"] }
+  { id: "documents.setup", label: "Set up documents", description: "Set up documents: the first New document. The guided setup, or a flow that sets documents up.", candidates_from: ["caller", "organization_flows"] },
+  { id: "appointments.setup", label: "Set up appointments", description: "Set up appointments: Scheduling's first visit or first New appointment. The guided setup, or a flow that sets appointments up.", candidates_from: ["caller", "organization_flows"] }
 ];
 /** A flow's own point (`flow:<flow id>`): wherever that flow is opened. */
 export const FLOW_POINT = /^flow:([a-z0-9][a-z0-9_.-]{0,79})$/i;

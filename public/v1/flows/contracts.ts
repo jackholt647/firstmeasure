@@ -119,9 +119,11 @@ const widgetRef = z.object({
   /**
    * `host`: drawn by the surface that opened the flow; `platform`: a catalog widget; `step`: one of this flow's own steps,
    * its blocks drawn by the flow player (answers kept on the flow's run, as in any flow); `setup_step`: a setup step
-   * (setup-steps.md), answered through its published action, as a setup asks it.
+   * (setup-steps.md), answered through its published action, as a setup asks it; `guided_step` (GP-327): a page of a
+   * guided setup (`config.experience`, `config.step`), drawn by that step's own module with the setup's `each` rows,
+   * its answers the setup's selections; `config.complete: true` finishes the setup with them (its completion action).
    */
-  source: z.enum(["host", "platform", "step", "setup_step"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */
@@ -229,6 +231,8 @@ export const flowSchemaV2 = z.object({
       if (widget.source === "platform" && !widget.widget) issue(`Widget "${widget.id}" needs the catalog widget it shows.`, ["agent", "widgets", w, "widget"]);
       if (widget.source === "step" && !steps.has(widget.step || "")) issue(`Widget "${widget.id}" shows a step this flow does not have.`, ["agent", "widgets", w, "step"]);
       if (widget.source === "setup_step" && !widget.setup_step) issue(`Widget "${widget.id}" needs the setup step it asks.`, ["agent", "widgets", w, "setup_step"]);
+      if (widget.source === "guided_step" && (typeof widget.config?.experience !== "string" || !widget.config.experience.trim() || typeof widget.config?.step !== "string" || !widget.config.step.trim()))
+        issue(`Widget "${widget.id}" needs the guided setup and its step it shows (config.experience, config.step).`, ["agent", "widgets", w, "config"]);
     });
     const named = (value: string | undefined, path: Array<string | number>) => { if (value && !widgets.has(value)) issue(`"${value}" is not one of this flow's widgets.`, path); };
     named(flow.agent.open, ["agent", "open"]);
