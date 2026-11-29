@@ -22,6 +22,9 @@
 
 const REPO = 'https://github.com/jackholt647/firstmeasure/blob/codex/consolidated-firstmeasure-20260923/';
 const CATALOG = '/libraries/platform-widgets/catalog.json';
+// Drawn with the dev console's classes: mounted anywhere else (the agentic workspace's Edit agent, GP-343) it loads the
+// console's stylesheet into its own document and wears .fm-dc-scope for the console's colours and form defaults.
+const STYLES = '../dev-console/dev-console.css?v=20261129-gp343';
 const TABS = [['agent', 'dc_af_tab_agent', 'Agent'], ['steps', 'dc_af_tab_steps', 'Steps'], ['widgets', 'dc_af_tab_widgets', 'Widgets'], ['code', 'dc_af_tab_code', 'Code'], ['json', 'dc_af_tab_json', 'JSON']];
 // Files every agentic flow runs on (flows.md, "Agentic flows").
 const PLATFORM_FILES = [
@@ -42,6 +45,16 @@ const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const clean = (value) => String(value ?? '').trim();
+
+function styleOutsideConsole(root) {
+  if (root.closest?.('.fm-dc')) return;
+  root.classList.add('fm-dc-scope');
+  const doc = root.ownerDocument || document;
+  if (doc.querySelector('link[data-fm-dc-editor]')) return;
+  const link = doc.createElement('link');
+  link.rel = 'stylesheet'; link.setAttribute('data-fm-dc-editor', ''); link.href = new URL(STYLES, import.meta.url).href;
+  doc.head.append(link);
+}
 
 let catalogRequest = null;
 /** The platform widget catalog as the browser reads it (the flow editor kit reads the same file). */
@@ -149,6 +162,7 @@ export function mountAgenticFlowEditor(root, options) {
   const view = { tab: 'agent', flow: null, draft: null, library: null, catalog: [], issues: [], dirty: false, error: '' };
   const flowsPath = (suffix = '') => `/v1/flows/organizations/${encodeURIComponent(orgId())}/flows${suffix}`;
   const libraryPath = `/v1/config-library/entries/flow_template/${encodeURIComponent(flowId)}`;
+  styleOutsideConsole(root);
 
   async function load() {
     view.error = '';
