@@ -107,7 +107,7 @@
       .st-controls .st-select,.st-controls .st-btn{height:40px;box-sizing:border-box;}
       /* The period looks like the view picker beside it (GP-351): its font, padding and caret, over the native select. */
       .st-range{position:relative;flex:none;display:flex;}
-      .st-controls .st-select{-webkit-appearance:none;appearance:none;padding:0 31px 0 12px;border-radius:10px;color:#101828;font:inherit;font-weight:700;font-size:14.5px;-webkit-tap-highlight-color:transparent;}
+      .st-controls .st-select{-webkit-appearance:none;appearance:none;field-sizing:content;padding:0 31px 0 12px;border-radius:10px;color:#101828;font:inherit;font-weight:700;font-size:14.5px;-webkit-tap-highlight-color:transparent;}
       .st-controls .st-select:hover{background:#f9fafb;}
       .st-range .st-pick-caret{position:absolute;right:11px;top:50%;margin-top:-.5em;line-height:1;pointer-events:none;}
       .st-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,transform .12s ease;}
@@ -228,7 +228,7 @@
         .st-controls{gap:6px;}
         .st-controls .st-select,.st-controls .st-btn{height:44px;border-radius:12px;}
         .st-controls .st-btn.icon{width:44px;font-size:15px;}
-        .st-controls .st-select{field-sizing:content;max-width:150px;padding:0 28px 0 11px;font-size:15px;}
+        .st-controls .st-select{max-width:150px;padding:0 28px 0 11px;font-size:15px;}
         .st-range .st-pick-caret{right:10px;}
         .st-menu-pop.st-views-pop{left:12px;right:12px;width:auto;max-width:none;}
         .st-menu-pop.st-views-pop .st-menu-item{min-height:44px;font-size:15px;}
