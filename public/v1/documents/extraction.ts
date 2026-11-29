@@ -83,7 +83,7 @@ async function requestWithRetry(body: JsonObject, timeoutMs: number): Promise<{ 
   let lastError = "Extraction failed.";
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const result = await requestOpenAIResponse(body, { timeoutMs });
+      const result = await requestOpenAIResponse(body, { timeoutMs, usage: { purpose: "document_extraction" } });
       const responseData = asObject(result.json);
       if (!result.ok) {
         lastError = openAIErrorMessage(result, "OpenAI document extraction failed.");

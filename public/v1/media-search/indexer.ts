@@ -11,6 +11,7 @@
  */
 import { mediaEmbedder, EmbedderUnavailableError, type EmbeddingImage, type MediaEmbedder } from "./embedder.js";
 import { EPOCH, mediaIndexStore, type IndexCandidate, type IndexEntry, type MediaIndexStore } from "./store.js";
+import { withAiUsage } from "../ai-usage/context.js";
 
 type JsonObject = Record<string, unknown>;
 const obj = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -91,8 +92,13 @@ export async function indexCandidates(candidates: IndexCandidate[], embedder: Me
     const slice = toEmbed.slice(start, start + BATCH);
     const images = await Promise.all(slice.map(({ candidate }) => read(candidate.organization_id, candidate.id).catch((error: unknown) => error instanceof Error ? error : new Error(String(error)))));
     const readable = slice.map((item, index) => ({ item, image: images[index]! })).filter(({ image }) => !(image instanceof Error)) as Array<{ item: typeof slice[number]; image: EmbeddingImage }>;
-    const vectors = await embedder.embedImages(readable.map(({ image }) => image));
-    const byMedia = new Map<string, number[] | Error>(readable.map(({ item }, index) => [item.candidate.id, vectors[index] || new Error("No embedding returned.")]));
+    // Each organization's pictures are embedded on their own, so the AI usage ledger charges each its own (docs/architecture/ai-usage.md).
+    const byMedia = new Map<string, number[] | Error>();
+    for (const organizationId of new Set(readable.map(({ item }) => item.candidate.organization_id))) {
+      const own = readable.filter(({ item }) => item.candidate.organization_id === organizationId);
+      const vectors = await withAiUsage({ organization_id: organizationId }, () => embedder.embedImages(own.map(({ image }) => image)));
+      own.forEach(({ item }, index) => byMedia.set(item.candidate.id, vectors[index] || new Error("No embedding returned.")));
+    }
     slice.forEach(({ candidate, base }, index) => {
       const outcome = images[index] instanceof Error ? images[index] as Error : byMedia.get(candidate.id)!;
       if (Array.isArray(outcome)) { entries.push({ ...base, status: "indexed", attempts: 0, embedding: outcome }); return; }

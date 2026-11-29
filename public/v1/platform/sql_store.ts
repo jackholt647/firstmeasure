@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { PoolClient, QueryResultRow } from "pg";
-import { isFirstMeasurePostgresEnabled, queryPostgres, withPostgresTransaction, withPlatformPostgresClient } from "../src/database/postgres.js";
+import { isFirstMeasurePostgresEnabled, outsidePlatformPostgresClient, queryPostgres, withPostgresTransaction, withPlatformPostgresClient } from "../src/database/postgres.js";
 
 const openStores = new Set<SqlStore>();
 type Row = Record<string, unknown>;
@@ -15,6 +15,11 @@ export function postgresBindings(sql: string) {
   let index = 0;
   return sql.replace(/'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\?/g,
     token => token === "?" ? `$${++index}` : token);
+}
+
+/** Runs outside every store's transaction, so a write neither joins nor waits on the caller's (an append-only ledger). */
+export function outsideSqlTransactions<T>(operation: () => T): T {
+  return transactions.exit(() => outsidePlatformPostgresClient(operation));
 }
 
 export interface SqlStore {

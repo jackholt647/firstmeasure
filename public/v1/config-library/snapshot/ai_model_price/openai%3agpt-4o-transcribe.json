@@ -1,0 +1,23 @@
+{
+  "kind": "ai_model_price",
+  "id": "openai:gpt-4o-transcribe",
+  "revision": 1,
+  "sha256": "335f8e21a2d3fbbe348fc86475ebcb7638ee34f2aafda33cf2768196e07ee280",
+  "title": "gpt-4o-transcribe (openai)",
+  "updated_at": "2026-11-29T20:00:00.000Z",
+  "updated_by": "agent:router-gp-322",
+  "data": {
+    "provider": "openai",
+    "models": [
+      "gpt-4o-transcribe"
+    ],
+    "usd_per_million_tokens": {
+      "input": 2.5,
+      "output": 10
+    },
+    "usd_per_audio_minute": 0.006,
+    "source": "https://developers.openai.com/api/docs/pricing (Standard)",
+    "checked_on": "2026-11-29",
+    "note": "The page lists one input rate; audio tokens are priced at it here. Its per-minute estimate ($0.006) prices calls that report seconds."
+  }
+}

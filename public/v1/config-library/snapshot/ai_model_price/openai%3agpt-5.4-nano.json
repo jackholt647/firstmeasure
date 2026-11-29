@@ -1,0 +1,22 @@
+{
+  "kind": "ai_model_price",
+  "id": "openai:gpt-5.4-nano",
+  "revision": 1,
+  "sha256": "ff1b6dc2717409c5816e20230a0c14ab8e378e1b45ed3cc1160c85b424cd70f1",
+  "title": "gpt-5.4-nano (openai)",
+  "updated_at": "2026-11-29T20:00:00.000Z",
+  "updated_by": "agent:router-gp-322",
+  "data": {
+    "provider": "openai",
+    "models": [
+      "gpt-5.4-nano"
+    ],
+    "usd_per_million_tokens": {
+      "input": 0.2,
+      "cached_input": 0.02,
+      "output": 1.25
+    },
+    "source": "https://developers.openai.com/api/docs/pricing (Standard)",
+    "checked_on": "2026-11-29"
+  }
+}

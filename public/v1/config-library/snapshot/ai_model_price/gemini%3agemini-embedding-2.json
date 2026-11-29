@@ -1,0 +1,26 @@
+{
+  "kind": "ai_model_price",
+  "id": "gemini:gemini-embedding-2",
+  "revision": 1,
+  "sha256": "1af9e65bc6c70b19487a4f9d6c6f1a5c50b0a2591792c6d2144a1407cf45f497",
+  "title": "gemini-embedding-2 (gemini)",
+  "updated_at": "2026-11-29T20:00:00.000Z",
+  "updated_by": "agent:router-gp-322",
+  "data": {
+    "provider": "gemini",
+    "models": [
+      "gemini-embedding-2"
+    ],
+    "usd_per_million_tokens": {
+      "input": 0.2,
+      "output": 0,
+      "audio_input": 6.5,
+      "image_input": 0.45
+    },
+    "usd_per_unit": 0.00012,
+    "unit": "embedded picture",
+    "source": "https://aistudio.google.com/docs/pricing (Paid tier, Standard)",
+    "checked_on": "2026-11-29",
+    "note": "Embeddings report no usage: each picture is a unit ($0.00012 a picture on the page), search text is estimated at four characters a token."
+  }
+}

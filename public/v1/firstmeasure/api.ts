@@ -369,6 +369,8 @@ import { isAppFlagEnabled } from "../platform/app_flags.js";
 
 import { buildWeatherReport } from "../weather/reports.js";
 
+import { geminiUsageCounts, recordAiUsage } from "../ai-usage/ledger.js";
+
 import { generateWeatherReportPdf } from "../weather/pdf.js";
 
 /** FIRSTMEASURE_APPLE_KEY_INGEST_TOKEN, sent as `Authorization: Bearer <token>`. Unset refuses every token. */
@@ -1355,6 +1357,8 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
 
 
 
+    const geminiStartedAt = Date.now();
+
     const providerResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
 
       method: "POST",
@@ -1370,6 +1374,8 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
     });
 
     const providerBody = await providerResponse.json().catch(() => ({})) as Record<string, unknown>;
+
+    recordAiUsage({ provider: "gemini", endpoint: "generate_content", model: String(providerBody.modelVersion || model), ok: providerResponse.ok, status: providerResponse.status, duration_ms: Date.now() - geminiStartedAt, images: 1, ...geminiUsageCounts(providerBody.usageMetadata), attribution: { purpose: "measurement_image_edit" } });
 
     if (!providerResponse.ok) {
 

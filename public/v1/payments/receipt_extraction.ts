@@ -385,7 +385,7 @@ export async function extractReceipt(inputValue: ReceiptExtractionInput): Promis
   let lastError = "Receipt extraction failed.";
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiReceiptTimeoutMs });
+      const result = await requestOpenAIResponse(body, { timeoutMs: env.openaiReceiptTimeoutMs, usage: { purpose: "receipt_extraction" } });
       const responseData = asObject(result.json);
       if (!result.ok) {
         lastError = openAIErrorMessage(result, "OpenAI receipt extraction failed.");
