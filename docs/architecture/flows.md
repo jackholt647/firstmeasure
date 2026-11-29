@@ -412,9 +412,9 @@ agent: {
   instructions,                  // what the agent is doing and how it guides the person (its prompt in this conversation)
   open?: WidgetId,               // the default open state: the widget shown first
   opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
-  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step" | "guided_step" | "automations", widget?, version?, config?,
-             step?, setup_step?, show_title?, description? }],
-  ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
+  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step" | "guided_step" | "automations"
+             | "project_picker" | "report_order" | "report_status", widget?, version?, config?, step?, setup_step?, show_title?, description? }],
+  ensure: (SetupStepId | "project")[],  // setup steps it needs answered: asked as widgets while unanswered; "project" (GP-342): below
   next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
   subject: "document" | "project" | "none"   // one conversation per document, per project, or for the organization (GP-331)
 }
@@ -486,6 +486,37 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
     setup panel beside it or under it. People build in place (the hub's setup `automations.setup`, splitting leads,
     connecting boards), saved through the hub's own routes; Done, or the hub's setup finishing (`fmah:setup-finished`),
     says what the chart shows now. The agent has no tool that changes boards or rules here.
+- **Ordering a report as an agentic flow** (GP-342), `flow_template/measurement_order` (config library): FirstMeasure's
+  report order with the agent asking each question (the project, the address, the property type, the pins, what to
+  order, the review) and the order itself on the other side, then the report's status. Built on:
+  - **Ensuring a project.** A flow about a project (`subject: "project"`) that names `"project"` in `agent.ensure` also
+    opens without one (the global assistant, a contact). Until it has one its conversation is the person's own
+    (`agentic-flow:<flow>:~<user id>[~<contact id>]`), and the prompt says to find the project first: the
+    `project_picker` widget (the shared project selector inline: search, recent projects, New project), a search
+    (`search_platform`, `list_projects`), or the contact's projects. `agentic_flow_set_project { project_id }` (a project the
+    person may see) and `agentic_flow_new_project { address, title?, contact_id? }` (`projects/create.ts` `createProject`,
+    linked to the contact) push `{ type: "agentic_flow_project", project_id }`; the workspace (and a picker tap,
+    `ctx.setProject`) opens the same flow about that project in place, the conversation carried to the project's
+    (`continue_thread`; the project's own conversation, when nobody wrote in it, gives way). Only its owner carries a
+    person's own conversation.
+  - **Starting it from the global assistant**: `agentic_flow_start { flow, project_id?, contact_id? }` (not in an agentic
+    workspace) pushes `{ type: "agentic_flow_open", flow, title, project_id?, contact_id? }`; the assistant opens the
+    workspace over the page (`FirstMateAgenticFlow.open(null, …)`) and keeps an Open chip in the message.
+  - **Going on to another flow by name**: `agentic_flow_next { flow? }` (and `pushNextRender(run, flow)`) hands off to any
+    agentic flow, not only `agent.next`. Generate Proposal with no measurements asks "Do you want to order a measurement
+    report, or enter them manually now?" (`documents/proposal-assistant.ts`); "Order a measurement report" goes on to
+    `measurement_order` about the document's project (the documents host's `onNext`), and after ordering the agent can go
+    back with `agentic_flow_next { flow: "proposal_generate" }`.
+  - **The domain**: `firstmeasure/order-agent.ts` writes the opening from the project (or the contact's projects: one is
+    asked about, "Yes, that one" is answered at once) and adds to every turn the project's address and report and what
+    the company may order (`firstmeasure.report_orders`, `firstmeasure.exteriors`, `order_reports`), through
+    `registerAgenticContext(flowId, (ctx, { project_id?, contact_id? }) => string)`.
+  - **The order's widgets** (`libraries/flows/agentic-order-widgets.js`, loaded by agentic.js for these sources):
+    `report_order` (`config.section`: `type`, `location`, `options`, `review`) is the report order workflow itself
+    (project-request) in a project pane, and `report_status` the project's measurement report (pending, expedite, the
+    3D model). A widget the person answers in words takes the agent's values: `agentic_flow_show { set: { property_type?,
+    scope?, expedite?, confirm_location? } }` puts `set` on the render, given to the widget on mount (`ctx.render`) and to
+    `refresh(render)`. Tests: `public/v1/tests/agentic-flow-project.test.ts`.
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
