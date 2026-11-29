@@ -754,5 +754,8 @@
     util: { esc, L, clean },
     /** A kind's renderer (`{ mount }`), or null; for the editor's previews and tests. */
     blockRenderer: (kind) => blocks.get(kind) || null,
+    /** For a host that draws a step's blocks itself (an agentic flow's step widget, GP-321): the player's CSS and the
+     *  block families the step uses, loaded; then each block mounts with `blockRenderer(kind).mount(el, ctx)`. */
+    prepareStep: (step) => { ensureStyles(); return ensureBlocks(step); },
     get blockKinds(){ return [...blocks.keys()]; }, get styleIds(){ return [...styles.keys()]; } };
 })();
