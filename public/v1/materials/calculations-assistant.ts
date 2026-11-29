@@ -49,6 +49,17 @@ const OPENINGS: Record<Focus, OpeningLine[]> = {
     { content: "First up: which container sizes does your hauler offer?", suggested_replies: ["15, 20 and 30 yard roll-offs", "We use a dump trailer", "Add roof jacks on steep roofs"], composer_placeholder: "Or type the sizes you use..." }
   ]
 };
+/**
+ * Each maker's usual architectural line (GP-315): the opening's brand answer puts it on the shingles line, its label and
+ * its product by the roofing library's id (a price book without it names the line by the label), with that maker's
+ * starter for the next question. The keys are the opening's suggested replies, lowercase.
+ */
+const SHINGLE_LINES: Record<string, { label: string; product_id: string; starter?: string }> = {
+  gaf: { label: "GAF Timberline HDZ", product_id: "lib-shingle-gaf-hdz", starter: "GAF Pro-Start" },
+  "owens corning": { label: "Owens Corning Duration", product_id: "lib-shingle-oc-duration", starter: "Owens Corning Starter Strip Plus" },
+  certainteed: { label: "CertainTeed Landmark", product_id: "lib-shingle-ct-landmark", starter: "CertainTeed SwiftStart" },
+  malarkey: { label: "Malarkey Vista", product_id: "lib-shingle-malarkey-vista" }
+};
 /** The opening of a launched conversation without its own (scope-variants-assistant.ts): the materials' first line. */
 export const MATERIAL_CALCULATIONS_OPENING = OPENINGS.materials[0]!.content;
 const THREAD_TITLE = "Ops configuration";
@@ -322,7 +333,7 @@ export async function materialCalculationsConversationContext(ctx: PlatformAuthC
 You are the left side of the calculations editor, in the user's private conversation about its ${focus === "materials" ? "materials" : focus}. The right side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
 - Talking about a line: use its plain text's wording ("roof squares with the roof's waste, not counting flat roof squares; 3 bundles a square"), never operators or formula notation (no "-", "+", "×") unless the user asks for the math.
 - Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up ${checklist ? "their defaults: the next item on your setup checklist (below)" : "this list (for materials: shingles, then starter and ridge cap, underlayment, ice and water, ventilation, waste)"}, one at a time, until the user says they are done. Ask each question with calculations_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type ("Or type any other brand...").
-- Shingles: the opening asks for the brand. Put that maker's usual architectural line on the shingles line (GAF: Timberline HDZ; Owens Corning: Duration; CertainTeed: Landmark; Malarkey: Vista) and ask whether they use a different line on some roofs.
+- Shingles: the opening asks for the brand. Put that maker's usual architectural line on the shingles line, its label and its product both (${Object.values(SHINGLE_LINES).map((line) => `${line.label}: ${line.product_id}`).join("; ")}; another maker's from material_calculations_products), so the line reads e.g. "GAF Timberline HDZ", never still "Architectural shingles". Then go on to the next item; do not ask whether they use a different line on some roofs (they bring that up themselves).
 - Roofs only for now: the editor does not show gutter lines (only_with "gutters"). Do not bring up gutters or add gutter lines unless the user asks.
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
@@ -331,6 +342,85 @@ You are the left side of the calculations editor, in the user's private conversa
 - A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.
 - The right side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
 ${checklist ? `${calculationsChecklistPrompt(checklist)}\n` : ""}${await calculationsLaunchContext(ctx, subject)}`;
+}
+
+/*
+ * Canned answers (GP-315): a tap on one of the editor's opening suggested replies (or the same words typed) is answered
+ * here, without the model: the same edit its tools would make, through the same save (so the editor types the change
+ * out), the checklist kept, and the next question with its replies. Anything else, and any opening reply without an
+ * answer here, goes to the model as usual. The person cannot tell the difference: it is a speed and cost saving.
+ */
+type Preset = (run: AgentRun, subject: string) => Promise<{ content: string }>;
+const reply = (run: AgentRun, suggested_replies: string[], composer_placeholder: string) =>
+  run.renders.push({ type: "reply_options", composer_placeholder, suggested_replies });
+async function nextChecklistItem(run: AgentRun, subject: string, change: Parameters<typeof updateCalculationsChecklist>[2]) {
+  try { return (await updateCalculationsChecklist(auth(run), subject, change)).checklist.items.find((item) => item.status === "pending") || null; } catch { return null; }
+}
+const bundlesWords = (rule: MeasurementDefaultsRule) => rule.package?.unit === "bundle" && rule.package.coverage > 0 ? `, ${Math.round(100 / rule.package.coverage) / 100} bundles a square` : "";
+
+function shingleBrand(brand: string): Preset {
+  const line = SHINGLE_LINES[brand]!;
+  return async (run, subject) => {
+    await change(run, (settings) => {
+      const rule = settings.materials.rules.find((entry) => entry.key === "shingles");
+      if (!rule) throw new Error("There is no shingles line.");
+      Object.assign(rule, { label: line.label, product_id: line.product_id, product_type: rule.product_type || "Shingles", enabled: true });
+      parseMeasurementDefaults(settings);
+      return { key: "shingles", change: `Changed the material line "${line.label}".` };
+    });
+    const ctx = auth(run), { settings } = await readMeasurementDefaults(ctx.orgId);
+    const plain = await described(ctx.orgId, settings);
+    const shingles = settings.materials.rules.find((entry) => entry.key === "shingles")!;
+    const listed = plain(shingles).product ? "" : ` It isn't in your price book yet, so the line goes by that name.`;
+    let content = `Done: your shingles are ${line.label}${bundlesWords(shingles)}.${listed}`;
+    const next = await nextChecklistItem(run, subject, { done: ["shingles"], notes: { shingles: line.label } });
+    const starter = settings.materials.rules.find((entry) => entry.key === "starter" && entry.enabled);
+    if (next?.id === "starter" && starter) {
+      const current = plain(starter).product || starter.label;
+      content += `\n\nNext, the starter strip: every roof gets ${current} along the eaves and rakes. Is that the one you use?`;
+      const own = line.starter && !current.toLowerCase().startsWith(line.starter.toLowerCase()) ? [`${line.starter} instead`] : [];
+      reply(run, ["Yes, that one", ...own, "Only on the eaves", "We don't use starter"].slice(0, 4), "Or type the starter you use...");
+    } else {
+      content += "\n\nWhat would you like to set up next?";
+      reply(run, [], "Tell me what to change...");
+    }
+    return { content };
+  };
+}
+function dumpsterSizes(sizes: number[], label: string): Preset {
+  return async (run, subject) => {
+    await change(run, (settings) => {
+      settings.equipment.enabled = true;
+      settings.equipment.dumpster = { label, sizes };
+      return { key: "dumpster", list: "equipment", change: "Changed the default equipment." };
+    });
+    const next = await nextChecklistItem(run, subject, { done: ["equipment_dumpster"], notes: { equipment_dumpster: `${label}: ${sizes.join(", ")} yd` } });
+    let content = `Done: every job now gets a ${label.toLowerCase()}, ${sizes.slice(0, -1).join(", ")} or ${sizes.at(-1)} yards, sized for its tear-off.`;
+    if (next?.id === "equipment_other") {
+      content += "\n\nDo you bring anything else to a job, like roof jacks or a lift?";
+      reply(run, ["Roof jacks on steep roofs", "A dump trailer", "Nothing else"], "Or type what else you bring...");
+    } else {
+      content += "\n\nWhat would you like to set up next?";
+      reply(run, [], "Tell me what to change...");
+    }
+    return { content };
+  };
+}
+const PRESETS: Partial<Record<Focus, Record<string, Preset>>> = {
+  materials: Object.fromEntries(Object.keys(SHINGLE_LINES).map((brand) => [brand, shingleBrand(brand)])),
+  equipment: { "15, 20 and 30 yard roll-offs": dumpsterSizes([15, 20, 30], "Roll-off") }
+};
+
+/** The canned answer to a person's message, when it is one of the opening's suggested replies that has one; else null. */
+export async function materialCalculationsPresetReply(run: AgentRun, message: string, previous: JsonObject | null) {
+  const data = asObject(previous?.data), focus = cleanText(data.focus) as Focus;
+  const subject = cleanText(run.scratch.threadSubjectId || run.subjectId);
+  // Only the editor's own conversation, answering the opening's question.
+  if (cleanText(data.source) !== "calculations_opening" || !focus || CALCULATIONS_SUBJECTS[focus] !== subject) return null;
+  const said = cleanText(message).toLowerCase().replace(/[.!]+$/, "");
+  const tapped = (Array.isArray(data.suggested_replies) ? data.suggested_replies : []).map((entry) => cleanText(entry).toLowerCase()).find((entry) => entry === said);
+  const preset = tapped ? PRESETS[focus]?.[tapped] : undefined;
+  return preset ? preset(run, subject) : null;
 }
 
 export function registerMaterialCalculationsAssistantApi(app: FastifyInstance) {

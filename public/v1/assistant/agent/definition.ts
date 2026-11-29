@@ -4,7 +4,7 @@ import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { flowsTools, flowsInstructions, flowConversationContext } from '../../flows/assistant.js';
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
-import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext } from '../../materials/calculations-assistant.js';
+import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
@@ -723,6 +723,8 @@ registerAgent({
     run.scratch.messagingAllowed = effective["assistant.messaging"] === true;
     if (capabilities) run.scratch.statsAgentAllowed = effective["platform.stats_agent"] === true;
   },
+  // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
+  presetReply: (run, message, previous) => materialCalculationsPresetReply(run, message, previous),
   async systemPrompt(run) {
     let orgName = "";
     try {
