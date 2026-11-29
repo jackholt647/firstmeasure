@@ -17,6 +17,7 @@ import { closeWidgetRender, pushWidgetRender, registerAgenticFollowUps, register
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
+import { presendQuestion } from "./editing-assistant.js";
 import { documentSetupApplied, readDocumentSetup } from "./setup.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess } from "./service.js";
 import { readDocumentInstance } from "./storage.js";
@@ -383,12 +384,21 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
     line.description = `The flat section: ${shape.flat} squares measured, ${squares}.`;
     return generateWith({ measurements: steepOnly, extra_lines: [line] }, price > 0 ? ` The flat section is ${kind}, ${squares}.` : ` The flat section is ${kind}, ${squares}; your price book has no ${kind} price yet, so tell me what you charge a square.`);
   }
+  // The quiet look before sending or presenting (GP-329): an obvious mistake is asked about first; "as it is" goes on.
   if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead"].includes(words)) {
+    const asked = await presendQuestion(run, "send");
+    if (asked) return asked;
+  }
+  if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead", "send it as it is"].includes(words)) {
     pushWidgetRender(run, { widget: "send", open: true });
     replyOptions(run, ["Present it instead", "Download it"], "Or tell me what to change first...");
     return { content: "Here's the send screen on the right: check who it goes to and the message, then press Send." };
   }
   if (["present it to the customer", "present it", "present it instead"].includes(words)) {
+    const asked = await presendQuestion(run, "present");
+    if (asked) return asked;
+  }
+  if (["present it to the customer", "present it", "present it instead", "present it as it is"].includes(words)) {
     pushWidgetRender(run, { widget: "present", open: true });
     replyOptions(run, ["Send it instead", "Change something"], "Or tell me what to change first...");
     return { content: "Here's the presentation on the right: check what it shows, then press Launch presentation." };

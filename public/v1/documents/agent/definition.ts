@@ -26,6 +26,9 @@ import {
 import { FMDocModel } from "../schemas.js";
 import { workflowDefinitionSchema } from "../workflows/schemas.js";
 import { listWorkflowItemKinds } from "../workflows/kinds.js";
+import { documentPageImages } from "../editing-assistant.js";
+import { requireDocumentDepartmentAccess } from "../service.js";
+import { readDocumentInstance } from "../storage.js";
 
 const WRITE_PERMISSION = "manage_documents|manage_websites";
 const STUDIO_PERMISSION = "manage_documents";
@@ -83,6 +86,28 @@ const TOOLS: AgentTool[] = [
       const definition = currentDefinition(run);
       if (!Object.keys(definition).length) return toolError("The editor did not send a definition with this message.");
       return { mode: mode(run), definition };
+    }
+  },
+  {
+    name: "view_pages",
+    description: "Look at the open document or template as pictures of its pages, drawn as the PDF draws them, with the editor's current (unsaved) changes; a template is drawn without a project's data. Up to 4 pages per call. Use it to see a layout before changing it and to check your change after update_document.",
+    parameters: { type: "object", properties: { pages: { type: "array", items: { type: "integer" }, description: "Page numbers (1-based). Default: the first 4." } }, additionalProperties: false },
+    gate(run) {
+      return ["template", "document"].includes(mode(run)) ? true : "Pages are only drawn for a document or a template.";
+    },
+    async execute(run, args) {
+      const definition = currentDefinition(run);
+      if (!Object.keys(definition).length) return toolError("The editor did not send a definition with this message.");
+      const subject = asObject(asObject(run.input).subject);
+      let document: JsonObject = { document_type: cleanText(subject.document_type) || "generic", status: "draft", params: {} };
+      if (mode(run) === "document" && cleanText(subject.id)) {
+        document = await readDocumentInstance(run.orgId, cleanText(subject.id));
+        if (run.ctx) requireDocumentDepartmentAccess(run.ctx, document, "view_projects");
+      }
+      const wanted = (Array.isArray(args.pages) ? args.pages : []).map(Number).filter((page) => page >= 1).slice(0, 4);
+      const rendered = await documentPageImages(run.orgId, document, wanted.length ? wanted : [1, 2, 3, 4], definition);
+      if (!rendered.images.length) return toolError(rendered.error || "The definition has no pages to draw.");
+      return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), model_images: rendered.images.map((entry) => entry.image) };
     }
   },
   {
@@ -251,6 +276,7 @@ ${guide}
 ${definitionJson}
 
 ## Working rules
+- view_pages shows you the pages as pictures (photos, layout, style), exactly as they print: look before a layout change and once after it.
 - Your edits go through ${applyTool}: build the COMPLETE new definition (starting from the current one above, or get_current_definition when you need to re-read it) and submit the whole thing. The editor applies it live in front of the user; they still Save/Publish themselves.
 - Make the change the user asked for and keep everything else intact — never drop steps, pages, nodes, params, or settings they didn't ask you to touch.
 - Validation errors from the tool tell you exactly what to fix — iterate until the update succeeds. If you cannot succeed after a few attempts, call report_result with status "failed" and explain simply.

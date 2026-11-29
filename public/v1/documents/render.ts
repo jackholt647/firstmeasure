@@ -113,6 +113,17 @@ function escapeJsonPayload(value: unknown) {
   return JSON.stringify(value ?? null).replace(/</g, "\\u003c");
 }
 
+/** What the harness renders: the resolved document and what its widgets and theme need. */
+export function renderHarnessPayload(input: { resolved_definition: JsonObject; theme: JsonObject; themeContext: JsonObject; widgetData: Record<string, unknown>; scope: JsonObject }) {
+  return {
+    document: input.resolved_definition,
+    theme: input.theme || {},
+    themeContext: input.themeContext || {},
+    widgetData: input.widgetData || {},
+    scope: input.scope || {}
+  };
+}
+
 export async function buildRenderHarnessHtml(input: {
   resolved_definition: JsonObject;
   theme: JsonObject;
@@ -121,18 +132,18 @@ export async function buildRenderHarnessHtml(input: {
   scope: JsonObject;
   title?: string;
   language_snapshot?: LanguageSnapshot;
+  /**
+   * Leave the render payload out of the HTML: the caller sends it to the page
+   * (sendJsonToPage) and starts the render with window.__fmdocStart(key). A
+   * document with many photos is tens of MB, too much for one DevTools message.
+   */
+  deferPayload?: boolean;
 }) {
   const sources = await librarySources();
   const paper = FMDocModel.paperDimensions(input.resolved_definition);
   const themeVars = FMDocModel.resolveThemeTokens(input.theme || {}, input.themeContext || {});
   const themeCss = FMDocModel.themeCssText(themeVars, ":root");
-  const payload = escapeJsonPayload({
-    document: input.resolved_definition,
-    theme: input.theme || {},
-    themeContext: input.themeContext || {},
-    widgetData: input.widgetData || {},
-    scope: input.scope || {}
-  });
+  const payload = input.deferPayload ? "" : escapeJsonPayload(renderHarnessPayload(input));
   const title = String(input.title || "Document").replace(/[<>&"]/g, "");
   const language = input.language_snapshot;
   const languageBoot = language && (language.locale !== "en-US" || Object.keys(language.terminology?.labels || {}).length || Object.keys(language.terminology?.localized_labels || {}).length)
@@ -143,10 +154,10 @@ export async function buildRenderHarnessHtml(input: {
   window.__fmdocReady = false;
   var container = document.getElementById("fmdoc-root");
   function done() { window.__fmdocReady = true; }
-  var payloadNode = document.getElementById("fmdoc-payload");
+  function start(read) {
   var payload;
   try {
-    payload = JSON.parse(payloadNode.textContent || "{}");
+    payload = JSON.parse(read() || "{}");
   } catch (error) {
     window.__fmdocError = String(error);
     done();
@@ -170,6 +181,10 @@ export async function buildRenderHarnessHtml(input: {
   }
   // Hard stop: never leave Playwright waiting forever.
   setTimeout(function () { if (!window.__fmdocReady) { window.__fmdocError = 'Document render timed out'; done(); } }, 15000);
+  }
+  ${input.deferPayload
+    ? `window.__fmdocStart = function (key) { start(function () { var json = window[key]; delete window[key]; return json; }); };`
+    : `start(function () { return document.getElementById("fmdoc-payload").textContent; });`}
 })();`;
   return `<!doctype html>
 <html lang="en">

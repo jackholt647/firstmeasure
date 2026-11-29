@@ -185,6 +185,32 @@ there with the documents patch; any other image the template has (the bound
 company logo) gets two overrides on this document only, `bind.props = {}` and
 `props.media`. A photo inside rows made from other data is not offered.
 
+## The assistant edits the same way (GP-329)
+
+The assistant's document tools (`public/v1/documents/editing-assistant.ts`, registered on the shared assistant and
+explained by `documentEditingInstructions`) are this mechanism for a model:
+
+- `document_read` gives the model the traced resolution as an outline (pages, nodes, the text each shows, which text is
+  editable, values with their `path` and `kind`), the lines with their paths, the styles in use and the template;
+  `detail: "full"` adds the template with the document's overrides as DocModel JSON.
+- `document_view` renders the pages with the PDF harness (`documents/render.ts`, `deferPayload`, the payload sent to
+  the page with `sendJsonToPage`) and hands them to the model as pictures (`model_images`, the agent runtime puts them
+  in the next round as image input). The Document Designer's `view_pages` draws the editor's unsaved definition the
+  same way.
+- `document_set_values` writes inputs through the input rules (`applyDocumentInput`), also inputs the page does not
+  show (a line's unit price on a summary that prints only totals), as one `manual_edit` revision. Totals stay derived.
+- `document_edit_text` is the as-sent text override (`editDocumentAsSent { text }`), with bindings kept.
+- `document_layout` turns insert text or photos, page breaks (`page_break` in a paginating body), new pages, move,
+  remove, replace photo and style into override ops (`node.insert`, `node.set`, `page.insert`, ...), checked with
+  `validateDocument` and saved together with `patchDocumentInstance`, or not at all.
+- `document_photos` lists the project's photos and shows chosen ones to the model; `document_style` reads and sets the
+  theme overrides; `document_templates` lists and applies a template of the same document type (overrides dropped).
+- `document_check` is the quiet look before sending or presenting: a price 8x or more off its line's price book
+  snapshot, a chosen line with no price, a zero quantity, a $0 total, and obvious typos (one small model call,
+  purpose `document_presend_check`). Generate Proposal's canned send and present ask about a finding first
+  (`presendQuestion`), with "Send it as it is" and "Fix it for me"; the model is told to run it silently before it
+  sends or presents and to mention only obvious mistakes.
+
 ## Without a connection
 
 A draft that is on the device can be edited as sent with no connection

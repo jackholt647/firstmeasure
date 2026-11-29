@@ -3,6 +3,8 @@ import { access } from "node:fs/promises";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { chromium } from "playwright-core";
 
+import { sendJsonToPage } from "../firstmeasure/pdf_runtime.js";
+
 export type PaperDimensions = { w_pt: number; h_pt: number };
 
 function cleanText(value: unknown) {
@@ -130,6 +132,62 @@ export async function renderDocumentPdf(input: {
       pageCount: renderedPageCount || 1,
       signaturePlacements
     };
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * The document's pages as pictures (GP-329): what an agent looks at beside the
+ * document's model. Same harness, renderer and static mode as the PDF, so the
+ * pictures are the PDF's pages. The harness is built with deferPayload: the
+ * render payload (photos inlined) is sent to the page in chunks
+ * (sendJsonToPage), never as one DevTools message. JPEG data URLs, one per
+ * page asked for (1-based; all when none), at `scale` pixels per point.
+ */
+export async function renderDocumentPageImages(input: {
+  html: string;
+  payload: unknown;
+  paper: PaperDimensions;
+  pages?: number[];
+  scale?: number;
+  quality?: number;
+}) {
+  const widthPt = Number(input.paper?.w_pt) > 0 ? Number(input.paper.w_pt) : 612;
+  const heightPt = Number(input.paper?.h_pt) > 0 ? Number(input.paper.h_pt) : 792;
+  const scale = Math.min(2, Math.max(0.5, Number(input.scale) || 1.25));
+  const browser = await chromium.launch({
+    executablePath: await resolveBrowserExecutablePath(),
+    headless: true,
+    args: ["--disable-gpu", "--font-render-hinting=medium", "--disable-dev-shm-usage"]
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: Math.round(widthPt * 96 / 72), height: Math.round(heightPt * 96 / 72) }, deviceScaleFactor: scale * 72 / 96 });
+    // Everything the page needs is in it; nothing is fetched.
+    await page.route("**/*", route => (/^(data:|blob:|about:)/.test(route.request().url()) ? route.continue() : route.abort()));
+    await page.emulateMedia({ media: "print" });
+    await page.setContent(input.html, { waitUntil: "domcontentloaded" });
+    const key = await sendJsonToPage(page, input.payload);
+    await page.evaluate((key) => (window as unknown as { __fmdocStart: (key: string) => void }).__fmdocStart(key), key);
+    await page.waitForFunction(() => (window as Window & { __fmdocReady?: boolean }).__fmdocReady === true, undefined, { timeout: 20_000 }).catch(() => null);
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(async () => {
+      await Promise.all(Array.from(document.images).map(async (image) => {
+        if (!image.complete) await new Promise<void>((resolve) => { image.addEventListener("load", () => resolve(), { once: true }); image.addEventListener("error", () => resolve(), { once: true }); });
+        if (typeof image.decode === "function") await image.decode().catch(() => undefined);
+      }));
+    });
+    const error = await page.evaluate(() => (window as Window & { __fmdocError?: string }).__fmdocError || "");
+    const pages = page.locator(".fmdoc-page");
+    const pageCount = await pages.count();
+    const wanted = (input.pages?.length ? input.pages : Array.from({ length: pageCount }, (_, index) => index + 1))
+      .map(Number).filter((number) => Number.isInteger(number) && number >= 1 && number <= pageCount);
+    const images: Array<{ page: number; image: string }> = [];
+    for (const number of [...new Set(wanted)]) {
+      const bytes = await pages.nth(number - 1).screenshot({ type: "jpeg", quality: Math.min(95, Math.max(40, Number(input.quality) || 80)) });
+      images.push({ page: number, image: `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}` });
+    }
+    return { pageCount, images, error };
   } finally {
     await browser.close();
   }
