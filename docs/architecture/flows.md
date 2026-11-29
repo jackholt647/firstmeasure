@@ -392,6 +392,80 @@ fields. Where a flow is opened is a slot item, never `entry.new_menu` (decision 
 returns `show`: the `platform_navigate` arguments (`target`, `focus: { slot, item_id }`) when that tool is
 registered, else an Open chip for the project.
 
+## Agentic flows (GP-317)
+
+Decided by Jack on 2026-11-29. Some flows are inherently agentic: instead of Back and Next through steps of blocks, the
+agent works through the steps with the person in a conversation, and what it works on is shown beside it, one widget at
+a time. The first one is **Generate Proposal** (`flow_template/proposal_generate`, documents): the measurements, then
+the document's preview, then sending or presenting it. It looks like the Ops configuration editor (the assistant's
+workspace, GP-311): the conversation on the left, the widget on the right, the header with the title on the left and
+the widgets opened so far on the right (as the editor switches materials, labor and equipment). There is no step count.
+
+**The definition** is an ordinary flow (schema 2) with `kind: "agentic"` and an `agent` section
+(`flows/contracts.ts`, `agentSchema`); the checks refuse an agent on any other kind, a widget declared twice, and any
+widget named (`open`, an opening line's `widgets`, a step's `agent.widgets`) that is not declared:
+
+```ts
+agent: {
+  title?, icon?,                 // the header ("Generate Proposal"); default: the flow's name and icon
+  instructions,                  // what the agent is doing and how it guides the person (its prompt in this conversation)
+  open?: WidgetId,               // the default open state: the widget shown first
+  opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
+  widgets: [{ id, label, icon?, source: "host" | "platform", widget?, version?, config?, description? }],
+  subject: "document" | "project" | "none"   // one conversation per person per document, per project, or one only
+}
+Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agent is told about the step, and its widgets
+```
+
+- **Steps are the agent's checklist.** A step's `title`, `agent.instructions` and `agent.widgets` are given to the
+  agent in order; blocks are optional. The person never sees step numbers; the header lists only the widgets opened.
+- **Widgets.** `host`: the surface that opens the flow draws it (the documents app draws the proposal's measurements,
+  preview, send and present widgets with its own code: the real document viewer, the existing Send dialog drawn in
+  place, the presentation launch). `platform`: any catalog widget (`platform/widgets/catalog.ts`), mounted with
+  `FirstMateWidgets.mount` as anywhere else. A widget can be shown inline in a message as a compact card; a tap opens it
+  large on the other side.
+- **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
+  (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
+- **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
+  `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
+
+**The conversation** is the shared assistant's, in the person's private thread with subject
+`flow:<flow id>[:<document or project id>]`.
+
+- `POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id? }` makes it (or
+  finds it) and answers `{ thread, flow: { id, version, name, agent, steps } }`. A new thread gets the opening lines,
+  each `data: { source: "agentic_flow_opening", flow_id, suggested_replies?, composer_placeholder?, renders }`, where
+  an opening widget is `{ type: "agentic_widget", widget, inline: true }`.
+- While the thread is the flow's, the assistant's prompt carries the flow (`flows/agentic.ts`): the instructions, the
+  steps in order with theirs, the widgets with their descriptions, and the subject.
+- **Renders** (on any reply): `{ type: "agentic_widget", widget, open?: true, inline?: true, title?, rows?: [{ label,
+  value }], note? }`. `open` shows the widget on the other side (adding it to the header); `inline` draws the compact
+  card in the message. `agentic_flow_show` makes one; `agentic_flow_reply_options` sets the suggested replies and the
+  composer's placeholder (`reply_options`, as GP-310).
+- **Canned answers** (GP-315): a tap on an opening reply that a domain answers itself skips the model, as the
+  calculations editor's do (the proposal's roof types generate the proposal at once).
+
+**The browser** (`libraries/flows/agentic.js`, `FirstMateAgenticFlow`):
+
+```js
+FirstMateAgenticFlow.open(container, {
+  orgId, flowId, subject: { document_id?, project_id? },
+  widgets: { <id>: { mount(el, ctx) -> { refresh?(), destroy?() }, card?(render) -> html } },  // the host's widgets
+  getContext?() -> {},           // added to ui_context
+  onClose?()
+}) -> { show(widgetId), refresh(widgetId?), close(), assistant }
+// mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), open(id), say(text), close() }
+```
+
+It draws the header, the workspace (`PlatformAssistant.workspace`), mounts the assistant on the conversation above,
+opens `agent.open`, and opens or refreshes a widget for each `agentic_widget` render. The assistant draws an inline card
+through the surface (`surface.widgetCard(render)`, else a plain card with the title and rows) and tells the surface when
+one is tapped (`surface.onWidgetOpen(id, render)`).
+
+**Dev mode.** On development, the workspace offers the flow's definition to edit: its instructions, steps, opening and
+widgets, with a list of every widget it can use (the host's and the whole widget catalog), saved as the organization's
+copy of the flow (or the library entry through the config library). See the GP-317 sub-issues for what is built.
+
 ## Document flows: `produces`
 
 A document flow is a flow with `produces: { module: { id, version? }, document_type?,
