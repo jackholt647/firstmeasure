@@ -572,9 +572,11 @@
         presentation: { style: chosen.style, ...chosen.params },
         parameters: [
           { key: 'style', label: ['flows_param_style', L('param_style', 'Style')], type: 'choice', options: offered.map((entry) => ({ value: entry.id, label: entry.label })) },
-          ...(style?.params || []).map((param) => ({ key: param.key, label: param.label, type: param.type, ...(param.options ? { options: param.options } : {}), ...(param.min !== undefined ? { min: param.min } : {}), ...(param.max !== undefined ? { max: param.max } : {}) }))
+          ...(style?.params || []).map((param) => ({ key: param.key, label: param.label, type: param.type, ...(param.options ? { options: param.options } : {}), ...(param.group ? { group: param.group } : {}), ...(param.min !== undefined ? { min: param.min } : {}), ...(param.max !== undefined ? { max: param.max } : {}) }))
         ],
         editable: { flow: lib.can_edit },
+        // The chosen style's presets ({ preset: { param: value } }), when it has them: edit mode shows resolved values.
+        ...(styles.get(chosen.style)?.presets ? { presets: styles.get(chosen.style).presets } : {}),
         hot_edit_id: clean(options.hotEditId || flowId())
       };
     }

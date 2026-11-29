@@ -165,6 +165,8 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
 
   F.registerStyle('rail', {
     css,
+    /** What each preset sets (edit mode shows every parameter's resolved value, and picking a preset sets them all). */
+    presets: PRESETS,
     /** The window a rail flow plays in (FirstMateFlows.open with `style: 'rail'`). */
     window(options){
       const win = dialog({ title: options.label, subtitle: options.subtitle || '', icon: options.icon || 'fa-diagram-project', settings: effective(options.params), onClose: options.onClose, esc: options.esc, L: options.L });
