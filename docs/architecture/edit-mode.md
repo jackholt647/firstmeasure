@@ -329,12 +329,28 @@ phone it sits just above the edit bar instead, clear of the flow's title:
 - **Steps** and **Window** menus. Style and Preset stay in the bar; every other
   parameter is in a named menu by what it changes: **Steps** (numbered-list icon: step
   markers, step list, step status, "Step x of y", moving between steps) and **Window**
-  (window, header, footer, footer note, size). Anything a style declares that is in
-  neither goes in **More**. A menu opens directly under its trigger, left-aligned with
-  it, inside the window, as an aligned grid of a label and its control per row; one is
-  open at a time. Every choice is a dropdown (Size too). The phone sheet shows the same
+  (window, header, footer, footer note, size). A parameter's group is the `group` it
+  declares, else what its key names (step, list, marker, status, navigation... is
+  Steps; frame, window, head, foot, size... is Window), so a parameter a style adds (the
+  step list's position) appears in its menu with no editor change. Anything in neither
+  goes in **More**. A menu opens directly under its trigger, left-aligned with it,
+  inside the window (above it when there is no room below), as an aligned grid of a
+  label and its control per row; one is open at a time. The phone sheet shows the same
   groups under their headings. A parameter with one choice (a host that plays only its
   own style) is shown as its name, not as a picker that changes nothing.
+- **Segmented choices.** A choice of up to four options is segmented: every option in
+  view as a compact pill the height of a dropdown, the chosen one filled in the primary
+  colour with contrast-picked text, the same look in the bar, the menus and the phone
+  sheet; arrow keys step through it. More options than that is a dropdown.
+- **Concrete values; the preset sets them all.** No control offers "As the preset": each
+  shows the value in force, the flow's own or else what its preset gives (the style
+  passes its preset table to edit mode: `registerStyle(id, { presets })`, read through
+  the flow player's `describe().presets`). The preset is not one more value of each
+  control: picking a preset, or the current one again, sets it and drops this flow's own
+  value of everything the preset sets, so each follows the preset again. A flow nobody
+  edits stores exactly what it did; an edited one stores the preset plus only the values
+  someone chose. When chosen values differ from the preset, it carries a quiet
+  **edited** mark.
 - **A flow in a modal dialog.** A flow window opened with `showModal()` makes the rest
   of the page inert, so edit mode's layer moves inside the topmost open modal dialog
   while it is open (its popover keeps the same place in the top layer) and back to

@@ -207,10 +207,10 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     await page.click('#flow-next');
     await page.fill('#flow-answer', 'Jack');
     for (const style of ['panel', 'sheet', 'cards']) {
-      await page.selectOption('.fm-em-flowbar select[data-em-param="style"]', style); await frames(page);
+      await page.click(`.fm-em-flowbar .fm-em-seg[data-em-param="style"][data-em-value='"${style}"']`); await frames(page);
       assert.deepEqual(await page.evaluate(() => [document.querySelector('.flow-frame').className.split(' ')[1], document.querySelector('.flow-title').textContent, document.querySelector('#flow-answer').value]), [`style-${style}`, 'Step 3', 'Jack']);
     }
-    await page.focus('.fm-em-flowbar select[data-em-param="style"]');
+    await page.focus(`.fm-em-flowbar .fm-em-seg[data-em-param="style"][data-em-value='"cards"']`);
     await page.keyboard.press('ArrowRight'); await frames(page);
     assert.match(await page.$eval('.flow-frame', (el) => el.className), /style-panel/, 'arrow keys step through the styles');
     await page.keyboard.press('ArrowLeft'); await frames(page);
@@ -220,14 +220,27 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     await page.click('.fm-em-flowbar [data-em-more="window"]'); await frames(page);
     const placed = await page.evaluate(() => { const t = document.querySelector('.fm-em-flowbar [data-em-more="window"]').getBoundingClientRect(); const m = document.querySelector('.fm-em-flowbar .fm-em-more').getBoundingClientRect(); return { dx: m.left - t.left, dy: m.top - t.bottom, inside: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight }; });
     assert.ok(Math.abs(placed.dx) <= 1 && placed.dy >= 0 && placed.dy <= 10 && placed.inside, `the menu sits under its trigger, inside the window (${JSON.stringify(placed)})`);
-    await page.selectOption('.fm-em-flowbar .fm-em-more select[data-em-param="size"]', 'l'); await frames(page);
-    assert.match(await page.$eval('.flow-frame', (el) => el.className), /size-l/, 'Size is a dropdown in Window');
+    assert.equal(await page.$$eval('.fm-em-flowbar select[data-em-param]', (els) => els.length), 0, 'small fixed sets are segmented, never dropdowns');
+    await page.click(`.fm-em-flowbar .fm-em-more .fm-em-seg[data-em-param="size"][data-em-value='"l"']`); await frames(page);
+    assert.match(await page.$eval('.flow-frame', (el) => el.className), /size-l/, 'Size is segmented in Window');
     await page.click('.fm-em-flowbar [data-em-more="steps"]'); await frames(page);
     assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-more', (els) => els.length), 1, 'one menu open at a time');
     await page.check('.fm-em-flowbar .fm-em-more [data-em-param="progress"]'); await frames(page);
     assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.progress), 'true', 'the step controls are under Steps');
+    // No "As the preset": the markers show the value the preset gives; one change marks the preset edited; picking
+    // the preset again sets every control back to it.
+    assert.deepEqual(await page.$$eval('.fm-em-flowbar .fm-em-more .fm-em-seg[data-em-param="markers"]', (els) => els.map((el) => el.textContent + (el.classList.contains('fm-em-on') ? '*' : ''))), ['Letters*', 'Numbers', 'None']);
+    await page.click(`.fm-em-flowbar .fm-em-seg[data-em-param="markers"][data-em-value='"none"']`); await frames(page);
+    assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.markers), 'none');
+    await page.waitForSelector('.fm-em-flowbar .fm-em-edited');
+    await page.click('.fm-em-flowbar [data-em-preset="wizard"]'); await frames(page);
+    assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.markers), 'numbers', 'a preset sets every control');
+    assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-edited', (els) => els.length), 0);
+    const flowOps = await page.evaluate(() => window.FirstMateEditMode.state().draft.ops.filter((op) => op.target === 'flow:flow_closeout').map((op) => [op.op, op.path.join('.')]));
+    assert.deepEqual(flowOps.slice(-2), [['set', 'params.preset'], ['unset', 'params.markers']], 'stored as the preset plus nothing of its own: what it always meant');
+    await page.click('.fm-em-flowbar [data-em-preset="closeout"]'); await frames(page);
     await page.selectOption('.fm-em-flowbar select[data-em-for]', 'flows:workflow');
-    await page.selectOption('.fm-em-flowbar select[data-em-param="steps"]', 'rail'); await frames(page);
+    await page.click(`.fm-em-flowbar .fm-em-seg[data-em-param="steps"][data-em-value='"rail"']`); await frames(page);
     assert.ok(await page.evaluate(() => window.FirstMateEditMode.state().draft.ops.some((op) => op.target === 'flows:workflow' && op.path.join('.') === 'params.steps')));
     await page.selectOption('.fm-em-flowbar select[data-em-for]', 'flow:flow_closeout');
     await page.click('.fm-em-flowbar [data-em-reset]'); await frames(page);

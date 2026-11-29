@@ -74,11 +74,14 @@ const FLOW_PLAYER = `
     { key: 'size', label: ['em_test_size', 'Size'], type: 'choice', options: [{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'full', label: 'Full' }] },
     { key: 'steps', label: ['em_test_steps', 'Steps'], type: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'top', label: 'Top' }, { value: 'rail', label: 'Rail' }] },
     { key: 'progress', label: ['em_test_progress', 'Progress'], type: 'boolean' },
-    { key: 'accent', label: ['em_test_accent', 'Accent'], type: 'color' }
+    { key: 'accent', label: ['em_test_accent', 'Accent'], type: 'color' },
+    { key: 'preset', label: ['em_test_preset', 'Preset'], type: 'choice', options: [{ value: 'closeout', label: 'Closeout' }, { value: 'wizard', label: 'Setup wizard' }] },
+    { key: 'markers', label: ['em_test_markers', 'Step markers'], type: 'choice', options: [{ value: 'preset', label: 'As the preset' }, { value: 'letters', label: 'Letters' }, { value: 'numbers', label: 'Numbers' }, { value: 'none', label: 'None' }] }
   ];
+  const PRESETS = { closeout: { markers: 'letters' }, wizard: { markers: 'numbers' } };
   window.mountTestFlow = function(el){
     const run = { step: 2, answers: {} };
-    const inherited = { style: 'cards', size: 'm', steps: 'top', progress: false, accent: '#2563eb' };
+    const inherited = { style: 'cards', size: 'm', steps: 'top', progress: false, accent: '#2563eb', preset: 'closeout', markers: 'preset' };
     let presentation = { ...inherited };
     el.innerHTML = '<div class="flow-frame" data-fm-flow-surface><h3 class="flow-title"></h3><label>Name <input id="flow-answer"></label><button type="button" id="flow-next">Next</button></div>';
     const frame = el.querySelector('.flow-frame');
@@ -87,7 +90,7 @@ const FLOW_PLAYER = `
     el.querySelector('#flow-next').addEventListener('click', () => { run.step += 1; draw(); });
     function draw(){
       frame.className = 'flow-frame style-' + presentation.style + ' size-' + presentation.size;
-      frame.dataset.steps = presentation.steps; frame.dataset.progress = String(!!presentation.progress); frame.style.borderColor = presentation.accent;
+      frame.dataset.steps = presentation.steps; frame.dataset.markers = presentation.markers === 'preset' || !presentation.markers ? PRESETS[presentation.preset].markers : presentation.markers; frame.dataset.progress = String(!!presentation.progress); frame.style.borderColor = presentation.accent;
       el.querySelector('.flow-title').textContent = 'Step ' + run.step;
       if (input.value !== (run.answers.name || '')) input.value = run.answers.name || '';
     }
@@ -103,7 +106,7 @@ const FLOW_PLAYER = `
     }
     window.FirstMateEditables.register(el, {
       kind: 'flow', target: 'flow:flow_closeout', label: ['em_test_flow', 'Closeout'],
-      describe: () => Promise.resolve({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: resolve(), parameters: PARAMS, editable: { flow: true }, hot_edit_id: 'flow_closeout' }),
+      describe: () => Promise.resolve({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: resolve(), parameters: PARAMS, presets: PRESETS, editable: { flow: true }, hot_edit_id: 'flow_closeout' }),
       preview: (next) => { presentation = next ? { ...resolve(), ...next } : resolve(); draw(); }
     });
     window.FirstMateEditables.on('change', () => { presentation = resolve(); draw(); });
