@@ -141,7 +141,7 @@ function runSummary(flow: AgenticFlow, run: FlowRun | null) {
  * The person's conversation for an agentic flow and its record, made with the opening lines the first time (or again,
  * while the person has not written in it, when the flow's opening changed). Returns the thread and the flow's view.
  */
-export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject = {}) {
+export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string } = {}) {
   await requireCapability(ctx, "apps.assistant");
   const flow = await agenticFlow(ctx.orgId, flowId);
   const agent = flow.definition.agent!;
@@ -169,6 +169,16 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
       return existing;
     }
     fresh = true;
+    // Chained (GP-317): the flow before this one hands its conversation on. It must be the person's own agentic flow
+    // conversation; it takes this flow's subject, so the prompt is this flow's from now on, and the chat goes on.
+    const carried = cleanText(subject.continue_thread);
+    if (carried) {
+      const before = asObject(await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND created_by_user_id=?").get(carried, "assistant", ctx.orgId, ctx.userId));
+      if (cleanText(before.id) && parseAgenticSubject(cleanText(before.subject_id))) {
+        await database.prepare("UPDATE agent_threads SET subject_id=?, title=? WHERE id=?").run(subjectId, title, carried);
+        return { ...before, subject_id: subjectId, title };
+      }
+    }
     return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subjectId, title, created_by_user_id: ctx.userId });
   }, `${subjectId}-thread:${ctx.orgId}:${ctx.userId}`));
   if (fresh) {
