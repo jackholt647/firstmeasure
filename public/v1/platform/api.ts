@@ -9175,6 +9175,8 @@ function branchModuleWritePermission(moduleId: string) {
   if (moduleId === "money_settings") return "manage_projects|manage_company_settings";
   // The checklists every new project starts with (FM-448): written by the checklists setup, which project managers run.
   if (moduleId === "starting_checklists") return "manage_projects|manage_company_settings";
+  // What each flow launch point opens (GP-320): written by the flows route, which records who and when.
+  if (moduleId === "flow_launch_defaults") return "manage_company_settings";
   return undefined;
 }
 
