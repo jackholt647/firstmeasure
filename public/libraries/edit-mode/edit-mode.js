@@ -12,7 +12,7 @@
  */
 import * as ops from './ops.js?v=20261127-1';
 
-const VERSION = '20261128-1';
+const VERSION = '20261129-1';
 const NS = 'edit-mode';
 const STORE = 'fm-edit-mode';
 const SAVE_MS = 500, HOVER_MS = 150, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40, TOOLTIP_MAX = 200;
@@ -744,6 +744,10 @@ function layoutBars(list) {
 function paramControl(param, value, disabled) {
   const key = esc(param.key), label = esc(labelOf(param.label, param.key));
   const dis = disabled ? ' disabled' : '';
+  if (param.type === 'choice' && (param.options || []).length === 1) {
+    // One choice (a host that plays only its own style): named, not a picker that changes nothing.
+    return `<span class="fm-em-field fm-em-fixed"><span class="fm-em-flabel">${label}</span><span class="fm-em-fixedval" data-em-param="${key}">${esc(labelOf(param.options[0].label, param.options[0].value))}</span></span>`;
+  }
   if (param.type === 'choice') {
     const options = (param.options || []).map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(value) ? ' selected' : ''}>${esc(labelOf(o.label, o.value))}</option>`).join('');
     if ((param.options || []).length <= 4 && param.key === 'size') {
@@ -778,7 +782,7 @@ function flowBarHtml(entry, d, narrow) {
   if (narrow) {
     return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(params)}${tail}</div>`;
   }
-  return `${badge}${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(T('em_more_params', 'More'))}">⋯</button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
+  return `${badge}${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn fm-em-morebtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}" title="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${more.length}</span></button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
 }
 
 function onBarEvent(event) {
@@ -1092,7 +1096,17 @@ function installOn(win) {
   const quiet = win === window ? null : doc.createElement('style');
   if (quiet) { quiet.setAttribute('data-fm-edit-mode', ''); quiet.textContent = 'html.fm-em-editing .fm-tooltip { display: none !important; }'; doc.head?.append(quiet); }
   doc.documentElement.classList.toggle('fm-em-editing', !S.preview && !S.paused);
+  // Slots mount, unmount and hide as the page changes (a tab switch hides one pane and shows another): any change to
+  // the page's tree, classes, styles or hidden flags re-measures, once per frame. Edit mode's own layer is not the page.
+  const watcher = new MutationObserver((records) => {
+    if (!S) return;
+    if (S.mutationTimer || records.every((r) => S.layer.contains(r.target))) return;
+    // At most every 60 ms: a page that animates (a progress chip) must not re-measure every frame.
+    S.mutationTimer = setTimeout(() => { if (!S) return; S.mutationTimer = 0; editablesCache = null; scheduleLayout(); }, 60);
+  });
+  watcher.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-hidden'] });
   S.installed.set(win, () => {
+    watcher.disconnect();
     quiet?.remove();
     doc.documentElement.classList.remove('fm-em-editing');
     for (const type of INTERCEPTED) doc.removeEventListener(type, intercept, true);
@@ -1399,14 +1413,17 @@ export async function start({ registry, access, orgId }) {
     if (chip) { S.hover = { target: chip.getAttribute('data-em-slot'), id: '' }; scheduleLayout(); }
   });
   // A click outside the popup and the slots unpins the selection.
-  const outside = (event) => { if (S?.selected && isEl(event.target) && !S.layer.contains(event.target) && !event.target.closest('[data-fm-editable]')) { S.selected = null; render(); } };
+  const outside = (event) => { if (S?.selected && isEl(event.target) && !S.layer.contains(event.target) && !event.target.closest('[data-fm-editable],[data-fmr-ignore]')) { S.selected = null; render(); } };
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', onKey, true);
   S.cleanups.push(() => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onKey, true); });
   S.cleanups.push(watchDialogs());
   S.cleanups.push(watchPage());
+  const mine = S;
   try { await loadDraft(); } catch (error) { notice(error.message, 'error'); }
+  if (S !== mine) return window.FirstMateEditMode; // stopped while starting
   await ensurePublished(editableTargets());
+  if (S !== mine) return window.FirstMateEditMode;
   for (const entry of editables()) if (entry.kind === 'flow') previewFlow(entry);
   pushState();
   if (window.PlatformRealtime?.subscribe) S.cleanups.push(window.PlatformRealtime.subscribe(orgId, 'ui_overlays.changed', (event) => { onPublished(event).catch(() => {}); }));
@@ -1432,6 +1449,7 @@ export function stop() {
       else entry.def.preview(null);
     } catch (_) {}
   }
+  clearTimeout(leaving.mutationTimer);
   leaving.layer.remove();
   document.documentElement.classList.remove('fm-em-editing');
   for (const node of leaving.titled) { if (node.hasAttribute('data-fm-em-title')) { if (!node.hasAttribute('title')) node.setAttribute('title', node.getAttribute('data-fm-em-title')); node.removeAttribute('data-fm-em-title'); } }
@@ -1447,13 +1465,19 @@ export function mountSection(root, ctx, registry) {
     if (!root.isConnected) return;
     const on = !!S;
     const count = S?.draft.ops.length || 0;
-    root.innerHTML = `<p class="fm-dc-intro">${esc(T('em_section_intro', 'Change buttons in headers and toolbars, and how flows look, right on the page. Changes stay in your draft until you publish them.'))}</p>
+    // Drawn only when it changes: a redraw between pointerdown and pointerup replaces the button under the pointer and
+    // the click never fires (turning off took two clicks whenever a button was selected: dropping the selection on
+    // pointerdown redrew this section).
+    const html = `<p class="fm-dc-intro">${esc(T('em_section_intro', 'Change buttons in headers and toolbars, and how flows look, right on the page. Changes stay in your draft until you publish them.'))}</p>
       <div class="fm-dc-row"><span><strong>${esc(T('em_section', 'Edit mode'))}</strong><small>Ctrl+Shift+E</small></span>
         <button type="button" class="fm-dc-btn" data-em-toggle aria-pressed="${on}">${esc(on ? T('em_turn_off', 'Turn off') : T('em_turn_on', 'Turn on'))}</button></div>
       ${on ? `<div class="fm-dc-row"><span>${esc(count === 1 ? T('em_one_change', '1 change') : F('em_n_changes', '{n} changes', { n: count }))}</span>
         <span><button type="button" class="fm-dc-btn" data-em-s-undo${count ? '' : ' disabled'}>${esc(T('em_undo', 'Undo'))}</button>
         <button type="button" class="fm-dc-btn" data-em-s-publish${count ? '' : ' disabled'}>${esc(T('em_publish', 'Publish'))}</button>
         <button type="button" class="fm-dc-btn" data-em-s-history>${esc(T('em_history', 'History'))}</button></span></div>` : ''}`;
+    if (root.__emHtml === html) return;
+    root.__emHtml = html;
+    root.innerHTML = html;
   };
   root.addEventListener('click', (event) => {
     const t = event.target;
