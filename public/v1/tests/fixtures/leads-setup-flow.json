@@ -1,0 +1,221 @@
+{
+  "name": "Set up new leads (agent)",
+  "description": "The agent sets up your CRM's new leads with you: where leads come from, how you first contact them, who answers, what happens when they don't answer, what you ask and the script that makes, texts and calls, and your New button.",
+  "category": "Workflows",
+  "sort_order": 53,
+  "plays": true,
+  "definition": {
+    "schema_version": 2,
+    "name": "Set up new leads (agent)",
+    "description": "The agent sets up how your new leads come in and how you reach them: sources, first contact, the first call and its script, texts and calls, and the New button.",
+    "icon": "fa-user-plus",
+    "color": "#d93025",
+    "kind": "agentic",
+    "audience": "staff",
+    "style": {
+      "id": "agentic_workspace",
+      "params": {
+        "container": "modal",
+        "chat_side": "left",
+        "chat_width": 36
+      }
+    },
+    "start": "sources",
+    "steps": [
+      {
+        "id": "sources",
+        "title": "Where leads come from",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Ask where their leads come from and show lead_sources. They pick every source they use (phone calls, website forms, lead emails, lead services); Done turns each one on. Acknowledge in a few words and go on.",
+          "widgets": [
+            "lead_sources"
+          ]
+        },
+        "next": "contact"
+      },
+      {
+        "id": "contact",
+        "title": "The first contact",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Ask how they usually contact a new lead first and show lead_contact. If they answer Straight onto our board, there is no script: the prompt then shows who answers, no answer, the first call, the questions, the script and texts and calls as answered, so go straight to the New button. Otherwise ask who answers the phone (lead_answering), then what happens when a lead does not answer (lead_no_answer), one at a time.",
+          "widgets": [
+            "lead_contact",
+            "lead_answering",
+            "lead_no_answer"
+          ]
+        },
+        "next": "first_call"
+      },
+      {
+        "id": "first_call",
+        "title": "The first call",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Ask whether the first call follows a script or they just get the info they need (lead_approach), then what they need to find out from a new lead (lead_questions). With no script their questions become a simple form at once and the script is answered by itself; go on. With a script, show lead_script: the call script their answers make, which they can read, try and change; Done saves it as their new-lead script.",
+          "widgets": [
+            "lead_approach",
+            "lead_questions",
+            "lead_script"
+          ]
+        },
+        "next": "phone"
+      },
+      {
+        "id": "phone",
+        "title": "Texts and calls",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Only when the prompt shows it not answered: say in one sentence that calling and texting leads from FirstMate needs a business phone number registered with the carriers, and show lead_phone. Set it up now opens the Communications setup; Later is fine too. Either way go on.",
+          "widgets": [
+            "lead_phone"
+          ]
+        },
+        "next": "new_menu"
+      },
+      {
+        "id": "new_menu",
+        "title": "The New button",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Show lead_new_menu: what their New button offers and in what order (New › Lead plays their lead questions). When their message says it is saved, say in one or two sentences that their new leads are set up: new leads land in the CRM's New leads, and New › Lead adds one by hand.",
+          "widgets": [
+            "lead_new_menu"
+          ]
+        },
+        "next": null
+      }
+    ],
+    "outcomes": [],
+    "entry": {},
+    "agent": {
+      "title": "Set up your new leads",
+      "icon": "fa-user-plus",
+      "instructions": "You set up how the company handles new leads in the CRM with the person, one question at a time, each by its widget, in the order the prompt lists them: where leads come from, how they first contact a lead, who answers, what happens when the lead does not answer, whether the first call follows a script, what they ask, the script, texts and calls, then the New button. Ask only what the prompt shows as NOT ANSWERED; a question the earlier answers settle is shown answered, so skip it. Acknowledge each answer in a few words before the next question. Replies are one or two short sentences, in plain words. Never save the answers yourself and never call leads.setup.save: each widget saves its own answer when they press Done.",
+      "opening": [
+        {
+          "content": "Let's set up your new leads."
+        },
+        {
+          "content": "I'll ask a few things about how leads reach you and how you reach them: where they come from, the first call or text, what you ask, and your New button. It takes a couple of minutes.",
+          "suggested_replies": [
+            "Let's start"
+          ],
+          "composer_placeholder": "Or tell me how you handle a new lead..."
+        }
+      ],
+      "widgets": [
+        {
+          "id": "lead_sources",
+          "label": "Lead sources",
+          "icon": "fa-inbox",
+          "source": "setup_step",
+          "setup_step": "leads.sources",
+          "show_title": false,
+          "description": "Where their leads come from: phone calls, website forms, lead emails, lead services. Done turns on each one picked."
+        },
+        {
+          "id": "lead_contact",
+          "label": "First contact",
+          "icon": "fa-phone-volume",
+          "source": "setup_step",
+          "setup_step": "leads.contact",
+          "show_title": false,
+          "description": "How they first contact a new lead: call, text, email, or straight onto their board with no script."
+        },
+        {
+          "id": "lead_answering",
+          "label": "Who answers",
+          "icon": "fa-headset",
+          "source": "setup_step",
+          "setup_step": "leads.answering",
+          "show_title": false,
+          "description": "Who takes and makes the calls to new leads: just them, a few of them, or office or call center staff."
+        },
+        {
+          "id": "lead_no_answer",
+          "label": "No answer",
+          "icon": "fa-clock-rotate-left",
+          "source": "setup_step",
+          "setup_step": "leads.no_answer",
+          "show_title": false,
+          "description": "What happens when a new lead does not answer the first call: a text, try again later, an email."
+        },
+        {
+          "id": "lead_approach",
+          "label": "The first call",
+          "icon": "fa-scroll",
+          "source": "setup_step",
+          "setup_step": "leads.approach",
+          "show_title": false,
+          "description": "Whether the first call follows a script or they just fill in a few questions as they go."
+        },
+        {
+          "id": "lead_questions",
+          "label": "What you ask",
+          "icon": "fa-clipboard-list",
+          "source": "setup_step",
+          "setup_step": "leads.questions",
+          "show_title": false,
+          "description": "What they need to find out from a new lead: suggested questions to keep, reorder or add to."
+        },
+        {
+          "id": "lead_script",
+          "label": "New lead script",
+          "icon": "fa-file-lines",
+          "source": "setup_step",
+          "setup_step": "leads.script",
+          "show_title": false,
+          "description": "The call script (or first message) their answers make: they read it, try it and change its words; Done saves it as the new-lead script the call list plays."
+        },
+        {
+          "id": "lead_phone",
+          "label": "Texts and calls",
+          "icon": "fa-phone",
+          "source": "setup_step",
+          "setup_step": "leads.phone",
+          "show_title": false,
+          "description": "The business phone: Set it up now plays the Communications setup (number, texts, calls, carrier registration); Later for now."
+        },
+        {
+          "id": "lead_new_menu",
+          "label": "New button",
+          "icon": "fa-plus",
+          "source": "setup_step",
+          "setup_step": "leads.new_menu",
+          "show_title": false,
+          "description": "What their New button offers and in what order; New › Lead plays their lead questions."
+        }
+      ],
+      "ensure": [
+        "leads.new_menu"
+      ],
+      "subject": "none"
+    },
+    "metadata": {
+      "launch_points": [
+        "leads.setup"
+      ],
+      "code_files": [
+        {
+          "label": "Lead setup pages (browser)",
+          "path": "public/libraries/setup-steps/leads-setup.js"
+        },
+        {
+          "label": "Setup step widgets (browser)",
+          "path": "public/libraries/flows/agentic-widgets.js"
+        },
+        {
+          "label": "Lead setup actions (server)",
+          "path": "public/v1/leads/setup.ts"
+        }
+      ]
+    }
+  }
+}

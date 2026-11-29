@@ -214,6 +214,8 @@ test("GP-324: documents.setup, a flow's own point (flow:<id>), which points have
   assert.ok(points.launch_points.some((point: any) => point.id === "documents.setup"));
   // GP-327: the appointments setup is a point too (Scheduling's first visit, the first New appointment).
   assert.ok(points.launch_points.some((point: any) => point.id === "appointments.setup"));
+  // GP-334: and the CRM's new leads setup (the CRM's first visit).
+  assert.ok(points.launch_points.some((point: any) => point.id === "leads.setup"));
   assert.deepEqual(points.tagged, {});
   let read = await owner.request("GET", `${BASE(orgId)}/documents.setup?offered=guided`);
   assert.equal(read.default_id, "guided");
@@ -249,6 +251,7 @@ test("GP-324: documents.setup, a flow's own point (flow:<id>), which points have
   const base = JSON.parse(readFileSync(new URL("../config-library/snapshot/guided_experience/operations.proposal.setup.json", import.meta.url), "utf8")).data;
   assert.equal(experienceSchema.parse({ ...base, launch_point: "documents.setup" }).launch_point, "documents.setup");
   assert.equal(experienceSchema.parse({ ...base, launch_point: "appointments.setup" }).launch_point, "appointments.setup");
+  assert.equal(experienceSchema.parse({ ...base, launch_point: "leads.setup" }).launch_point, "leads.setup");
   assert.equal(experienceSchema.safeParse({ ...base, launch_point: "bad point!" }).success, false);
   await assert.rejects(saveEntry({ kind: "guided_experience", id: base.id, data: { ...base, launch_point: "documents.nowhere" } }, TEST_LIBRARY_AUTHOR, "update"), /no launch point/);
 });

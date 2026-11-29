@@ -470,6 +470,12 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
     `types`, one page per kind: its texts, how it is booked, who goes), `business_phone` (`types_texting`, only when a
     text was asked for and texting is not ready: the kinds' widget says so in its answer) and `appointments_finish`
     (`types_done`, `complete: true`, which runs `appointments.setup.apply`).
+  - **The agentic leads setup** (GP-334), `flow_template/leads_setup`: the CRM's new leads setup (`leads.setup`) has no
+    pages of its own, only setup steps, so the flow is nine `setup_step` widgets (`leads.sources` … `leads.new_menu`,
+    ensured through `leads.new_menu`'s chain). An answer that settles later steps (straight onto the board: no script)
+    leaves them answered in the prompt, so the agent skips them. A step module that plays another setup from inside it
+    (`ctx.runGuide`: the phone step's Communications setup) plays it embedded in the widget pane, since the workspace
+    covers the page.
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
@@ -609,7 +615,8 @@ development tools audience gets a **flow selector** instead; everyone else launc
   the first New document") is declared for the documents setup, and `appointments.setup` (GP-327: Scheduling's first
   visit or first New appointment) for the appointments setup, whose platform default is the agentic
   `flow:appointments_setup` (config `flow_launch_default/appointments.setup`; with no opener registered it opens over
-  the page, style param `container: modal`).
+  the page, style param `container: modal`), and `leads.setup` (GP-334: the CRM's first visit, or Automations') for
+  the new leads setup, whose platform default is the agentic `flow:leads_setup` (config `flow_launch_default/leads.setup`).
 - **Opening the pick**: `FirstMateFlowLaunch.registerOpener(pointId, (candidate, context) => boolean | Promise)` (returns
   an unregister; a page that may run before `launch.js` loads queues `(window.__fmFlowLaunchOpeners ||= []).push([pointId,
   fn])`) lets the app that owns a point open a pick its own way (true: opened; resolve once open, not when closed).

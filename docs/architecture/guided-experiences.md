@@ -115,6 +115,9 @@ An **experience** (`experienceSchema`):
   (`flow_template/appointments_setup`, the platform default) or this setup. That flow draws this setup's own pages as
   `guided_step` widgets ([flows](flows.md), "Pages of a guided setup") and its finish completes this setup (its
   completion action, and the setup marked done), so the trigger does not ask again once it is finished there.
+  `leads.setup` names `leads.setup` (GP-334): the CRM's (or Automations') first visit opens the agentic leads setup
+  (`flow_template/leads_setup`, the platform default) or this setup. This setup has no steps of its own, so once that
+  flow has answered every setup step it requires there is nothing left to ask and it does not play again.
 - `reveal`: onboarding sequencing, never access. `[{ tab, until: 'finished' |
   'completed', when: { "project.<fact>": value } }]`: until this person has
   finished the experience, the tab shows only on projects matching `when`. The
