@@ -71,3 +71,28 @@ test('on a phone one side shows at a time', async () => {
     assert.deepEqual(await shown(), ['flex', 'none', 'none']);
   });
 });
+
+test('the conversation scrollbar sits on the agent\'s side, and the bubbles stay where they were (GP-345)', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill(new URL(route.request().url()).pathname === '/' ? { contentType: 'text/html', body: PAGE } : new URL(route.request().url()).pathname === '/platform-assistant.js' ? { contentType: 'text/javascript', body: LIBRARY } : { contentType: 'application/json', body: '{}' }));
+    await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+    const measure = (side) => page.evaluate(async (side) => {
+      const host = document.getElementById('host'); host.innerHTML = '';
+      const ws = window.PlatformAssistant.workspace(host, { side });
+      ws.mount({});
+      const msgs = ws.element.querySelector('.fma-msgs');
+      for (let i = 0; i < 20; i++) for (const role of ['assistant', 'user']) msgs.append(Object.assign(document.createElement('div'), { className: `fma-msg ${role}`, textContent: `${role} ${i}` }));
+      const box = msgs.getBoundingClientRect(), a = msgs.querySelector('.assistant').getBoundingClientRect(), u = msgs.querySelector('.user').getBoundingClientRect();
+      return { gutter: msgs.offsetWidth - msgs.clientWidth, scrollbarLeft: msgs.clientLeft > 0, assistant: Math.round(a.left - box.left), user: Math.round(box.right - u.right), text: getComputedStyle(msgs.querySelector('.assistant')).direction };
+    }, side);
+    const left = await measure('left'), right = await measure('right');
+    assert.ok(left.gutter > 0 && right.gutter > 0, 'the conversation scrolls with a visible scrollbar');
+    assert.equal(left.scrollbarLeft, true, 'agent on the left: scrollbar on the left');
+    assert.equal(right.scrollbarLeft, false, 'agent on the right: scrollbar on the right');
+    assert.equal(left.text, 'ltr', 'messages still read left to right');
+    assert.ok(left.assistant - left.gutter < 30 && right.assistant < 30, `assistant bubbles stay on the left (${left.assistant}, ${right.assistant})`);
+    assert.ok(left.user < 30 && right.user - right.gutter < 30, `the person's bubbles stay on the right (${left.user}, ${right.user})`);
+  } finally { await browser.close(); }
+});

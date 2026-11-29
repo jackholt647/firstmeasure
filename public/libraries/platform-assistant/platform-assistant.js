@@ -945,6 +945,11 @@
       /* Conversation. */
       .fma-msgs{--fma-fade-top:0px;--fma-fade-bottom:0px;mask-image:linear-gradient(to bottom,transparent,#000 var(--fma-fade-top),#000 calc(100% - var(--fma-fade-bottom)),transparent);flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;}
       .fma-msgs > *{flex:0 0 auto;}
+      /* An agent on the left keeps its scrollbar on the left (GP-345): the scroller runs right to left, its items run left to right again, and start/end alignment is swapped back so bubbles stay put. */
+      :is(.fma-ws[data-side=left],.fma-drawer.fma-docked[data-side=left]) .fma-msgs{direction:rtl;}
+      :is(.fma-ws[data-side=left],.fma-drawer.fma-docked[data-side=left]) .fma-msgs>*{direction:ltr;}
+      :is(.fma-ws[data-side=left],.fma-drawer.fma-docked[data-side=left]) .fma-msgs>:is(.fma-msg.assistant,.fma-msg-source,.fma-actions,.fma-pending,.fma-panel-chip,.fma-wcard){align-self:flex-end;}
+      :is(.fma-ws[data-side=left],.fma-drawer.fma-docked[data-side=left]) .fma-msgs>.fma-msg.user{align-self:flex-start;}
       .fma-msg{max-width:92%;border-radius:12px;padding:9px 12px;font-size:13.5px;line-height:1.45;word-wrap:break-word;}
       .fma-msg.user{align-self:flex-end;background:var(--primary-readable, var(--primary, #175cd3));color:#fff;border-bottom-right-radius:4px;white-space:pre-wrap;}
       .fma-msg.assistant{align-self:flex-start;background:#f2f4f7;color:#101828;border-bottom-left-radius:4px;}
