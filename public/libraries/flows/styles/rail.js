@@ -3,15 +3,17 @@
  * which becomes a strip of markers when the window is narrow. Data: the `flow_style` library entry `rail`.
  *
  * Presets (`preset`; every other parameter is `preset` unless set, so each part can differ from its preset):
- *   closeout  lettered markers with a status icon, a header with the flow's icon, title and subtitle over a divider,
+ *   closeout  "Checklist" (labels are by look; ids stay as first stored): lettered markers with a status icon, a header with the flow's icon, title and subtitle over a divider,
  *             "Step C of G" above the step's title, a tinted footer with a status note, 1080 wide, any step any time.
  *             Exactly today's closeout dialog (apps/materials/closeout.js; inventory B2).
- *   wizard    the guided setups' look (setup_sheet, inventory A1): numbered markers with a status line, a sheet with a
+ *   wizard    "Sheet", the guided setups' look (setup_sheet, inventory A1): numbered markers with a status line, a sheet with a
  *             badge of the flow's icon and name in its header and the step's title large under it (no title line,
  *             GP-223), a bottom sheet on a phone, the setups' footer (roomy buttons in the brand colour, Back as text,
  *             no status note), 1180 wide, Back and Next.
+ *   stepper   "Stepper": numbered steps along the top, a window with a title bar, "Step x of y", roomy buttons and
+ *             no note, 1080 wide, Back and Next: a staff task done in order.
  *
- * Each part can differ from its preset: markers (letters, numbers, none), the step list (shown, hidden), the step status
+ * Each part can differ from its preset: markers (letters, numbers, none), where the steps sit (left, top, bottom, hidden), the step status
  * (icon, a line under the name, none), the frame (window, sheet), the header (title, badge), "Step x of y", the footer
  * (tint, sheet), its note, the size and how to move between steps. They are data attributes on the shell, so a change
  * in edit mode redraws in place.
@@ -24,8 +26,9 @@
   const F = window.FirstMateFlows;
   if (!F?.registerStyle) return;
   const PRESETS = {
-    closeout: { markers: 'letters', step_list: 'shown', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'tint', foot_note: 'shown', size: 'wide_1080', navigation: 'free' },
-    wizard: { markers: 'numbers', step_list: 'shown', status: 'line', frame: 'sheet', head: 'badge', eyebrow: 'off', footer: 'sheet', foot_note: 'hidden', size: 'wide_1180', navigation: 'history' }
+    closeout: { markers: 'letters', step_list: 'left', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'tint', foot_note: 'shown', size: 'wide_1080', navigation: 'free' },
+    wizard: { markers: 'numbers', step_list: 'left', status: 'line', frame: 'sheet', head: 'badge', eyebrow: 'off', footer: 'sheet', foot_note: 'hidden', size: 'wide_1180', navigation: 'history' },
+    stepper: { markers: 'numbers', step_list: 'top', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'sheet', foot_note: 'hidden', size: 'wide_1080', navigation: 'history' }
   };
   const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
   const STATE_ICON = { ok: 'fa-check', warning: 'fa-triangle-exclamation', unavailable: 'fa-minus' };
@@ -138,10 +141,27 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
 .fmfr-shell[data-footer="sheet"] .fmfr-btn.is-primary:hover:not(:disabled){background:var(--primary,#d93025);filter:brightness(1.05)}
 .fmfr-shell[data-footer="sheet"] .fmfr-btn[data-fmfr-nav="back"]{border-color:transparent;background:transparent;color:#667085}
 .fmfr-shell[data-footer="sheet"] .fmfr-btn[data-fmfr-nav="back"] i{display:none}
+/* The steps along the top or the bottom: a strip across the window, each step a pill with its marker, name and
+   status; the step under it takes the whole width. On a narrow window the strip shows the markers only, as the rail's. */
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-layout{grid-template-columns:minmax(0,1fr)}
+.fmfr-shell[data-steps="top"] .fmfr-layout{grid-template-rows:auto minmax(0,1fr)}
+.fmfr-shell[data-steps="bottom"] .fmfr-layout{grid-template-rows:minmax(0,1fr) auto}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail{flex-direction:row;align-items:center;gap:4px;padding:8px 16px;border-right:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.fmfr-shell[data-steps="top"] .fmfr-rail{border-bottom:1px solid #eaecf0}
+.fmfr-shell[data-steps="bottom"] .fmfr-rail{order:2;border-top:1px solid #eaecf0;border-bottom:0}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail button{display:inline-flex;align-items:center;gap:7px;width:auto;flex:0 1 auto;min-width:0;padding:7px 10px 7px 7px}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail button[aria-current=step]{flex-shrink:0}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"])[data-markers="none"] .fmfr-rail button{padding-left:12px}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail span.fmfr-name{min-width:0}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail .fmfr-state{flex:none}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail .fmfr-letter{flex:none}
+.fmfr-shell:is([data-steps="top"],[data-steps="bottom"])[data-markers="none"] .fmfr-rail button{flex:none}
+.fmfr-shell[data-frame="sheet"]:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail{padding:6px 20px 8px;border-color:#f2f4f7}
 @container fmfr (max-width:732px){.fmfr-main .fmf-split{grid-template-columns:1fr}.fmfr-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.fmfr-rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #eaecf0}.fmfr-rail button{width:auto;grid-template-columns:22px auto}.fmfr-rail .fmfr-state{display:none}.fmfr-foot-info .fmf-field input{width:40vw}}
 @container fmfr (max-width:592px){.fmfr-foot{align-items:stretch;flex-direction:column-reverse}}
 @container fmfrwin (max-width:620px){.fmfr-shell.is-small .fmfr-foot{align-items:stretch;flex-direction:column-reverse}}
 @container fmfr (max-width:732px){.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-rail button{grid-template-columns:22px}.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-rail span.fmfr-name{display:none}.fmfr-shell:is([data-status="line"],[data-status="none"])[data-markers="none"] .fmfr-rail span.fmfr-name{display:block}.fmfr-shell[data-markers="none"] .fmfr-rail button,.fmfr-shell:is([data-status="line"],[data-status="none"])[data-markers="none"] .fmfr-rail button{grid-template-columns:auto;flex:none}.fmfr-shell[data-markers="none"] .fmfr-rail span.fmfr-name{overflow:visible}.fmfr-shell[data-frame="sheet"] .fmfr-rail{padding:8px 12px;border-bottom-color:#f2f4f7}.fmfr-shell[data-frame="sheet"] .fmfr-main{padding:8px 16px 20px}.fmfr-shell[data-footer="sheet"] .fmfr-foot{padding:10px 12px}}
+@container fmfr (max-width:732px){.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail{padding:10px}.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]):not([data-markers="none"]) .fmfr-rail span.fmfr-name{display:none}.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]):not([data-markers="none"]) .fmfr-rail button{padding:8px}.fmfr-shell:is([data-steps="top"],[data-steps="bottom"]) .fmfr-rail .fmfr-state{display:none}}
 @container fmfrwin (max-width:560px){dialog.fmfr-dialog[open][data-frame="sheet"]{place-items:end center}.fmfr-shell[data-frame="sheet"]:not(.is-small){width:100vw;height:calc(100vh - 40px);border-radius:20px 20px 0 0}}
 `;
 
@@ -213,7 +233,7 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
           stepEl.classList.add('fmfr-blocks');
           // A strip of steps wider than the window (a phone with no markers) scrolls to the step on screen.
           const strip = rootEl.querySelector('.fmfr-rail'), here = strip?.querySelector('[aria-current=step]');
-          if (settings.markers === 'none' && strip && here && strip.scrollWidth > strip.clientWidth + 1) strip.scrollLeft = Math.max(0, here.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft - (strip.clientWidth - here.offsetWidth) / 2);
+          if ((settings.markers === 'none' || settings.step_list === 'top' || settings.step_list === 'bottom') && strip && here && strip.scrollWidth > strip.clientWidth + 1) strip.scrollLeft = Math.max(0, here.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft - (strip.clientWidth - here.offsetWidth) / 2);
           if (foot) { foot.innerHTML = '<div class="fmfr-foot-info"></div><div class="fmfr-actions"></div>'; footInfo = foot.querySelector('.fmfr-foot-info'); }
         },
         /** Where blocks placed in the footer go (the note on the last step). */

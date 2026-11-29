@@ -283,14 +283,14 @@ test('the rail\'s presentation: the picker offers only the rail, and every prese
     const described = await page.evaluate(async () => { const entry = window.FirstMateEditables.list().find((e) => e.kind === 'flow'); return entry.def.describe(); });
     assert.deepEqual(described.parameters[0].options.map((option) => option.value), ['rail']);
     assert.deepEqual(described.parameters.find((param) => param.key === 'markers').options.map((option) => option.value), ['preset', 'letters', 'numbers', 'none']);
-    assert.ok(described.parameters.some((param) => param.key === 'step_list'), 'the step list can be hidden');
+    assert.deepEqual(described.parameters.find((param) => param.key === 'step_list').options.map((option) => option.value), ['preset', 'left', 'top', 'bottom', 'hidden']);
 
     const restyle = async (params) => { await page.evaluate((value) => window.__holder.player.restyle({ style: 'rail', ...value }), params); await dialog.locator('.fmfr-layout').waitFor(); };
     const shell = () => dialog.locator('.fmfr-shell').evaluate((el) => ({ ...el.dataset }));
     const visible = (selector) => dialog.locator(selector).first().isVisible();
     const box = (selector) => dialog.locator(selector).first().boundingBox();
     // The closeout preset is what plays with nothing set.
-    assert.deepEqual(await shell(), { size: 'wide_1080', markers: 'letters', steps: 'shown', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'tint', note: 'shown', fmFlowSurface: '', fmEditable: 'flow:project_closeout' });
+    assert.deepEqual(await shell(), { size: 'wide_1080', markers: 'letters', steps: 'left', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'tint', note: 'shown', fmFlowSurface: '', fmEditable: 'flow:project_closeout' });
 
     // Markers: numbers, then none (no marker drawn; "Step x of y" counts in numbers).
     await restyle({ markers: 'numbers' });
@@ -302,6 +302,18 @@ test('the rail\'s presentation: the picker offers only the rail, and every prese
     await restyle({ step_list: 'hidden' });
     assert.equal(await visible('.fmfr-rail'), false);
     assert.ok(Math.abs((await box('.fmfr-main')).width - (await box('.fmfr-body')).width) < 2, 'the step fills the window');
+    // The steps along the top, then the bottom: a strip across the window with every step's marker, name and status,
+    // in each kind of marker; the step under or over it as wide as the window.
+    for (const [position, markers, first] of [['top', 'letters', 'A'], ['top', 'numbers', '1'], ['bottom', 'letters', 'A'], ['bottom', 'none', '']]) {
+      await restyle({ step_list: position, markers });
+      const rail = await box('.fmfr-rail'), main = await box('.fmfr-main'), body = await box('.fmfr-body');
+      assert.ok(Math.abs(rail.width - body.width) < 2 && Math.abs(main.width - body.width) < 2, `${position}: the strip and the step span the window`);
+      assert.ok(position === 'top' ? rail.y < main.y : rail.y >= main.y + main.height - 1, `${position}: the strip sits ${position === 'top' ? 'above' : 'below'} the step`);
+      assert.ok(rail.height < 70, `${position}: one row of steps`);
+      assert.equal(await visible('.fmfr-rail span.fmfr-name'), true, `${position}: names shown on a wide window`);
+      assert.equal(await visible('.fmfr-rail .fmfr-state'), true, `${position}: status shown`);
+      assert.equal(first ? await dialog.locator('.fmfr-rail .fmfr-letter').first().innerText() : String(await visible('.fmfr-rail .fmfr-letter')), first || 'false', `${position}: ${markers} markers`);
+    }
     // Step status: a line under the name replaces the icon; none drops both.
     await restyle({ status: 'line' });
     assert.equal(await visible('.fmfr-rail .fmfr-state'), false);
@@ -320,7 +332,7 @@ test('the rail\'s presentation: the picker offers only the rail, and every prese
 
     // The setup wizard: the setups' sheet, badge, title and footer, numbered markers, no footer note.
     await restyle({ preset: 'wizard' });
-    assert.deepEqual(await shell(), { size: 'wide_1180', markers: 'numbers', steps: 'shown', status: 'line', frame: 'sheet', head: 'badge', eyebrow: 'off', footer: 'sheet', note: 'hidden', fmFlowSurface: '', fmEditable: 'flow:project_closeout' });
+    assert.deepEqual(await shell(), { size: 'wide_1180', markers: 'numbers', steps: 'left', status: 'line', frame: 'sheet', head: 'badge', eyebrow: 'off', footer: 'sheet', note: 'hidden', fmFlowSurface: '', fmEditable: 'flow:project_closeout' });
     assert.equal(await dialog.locator('.fmfr-shell').evaluate((el) => getComputedStyle(el).borderTopLeftRadius), '20px');
     assert.equal(await dialog.locator('.fmfr-head').evaluate((el) => getComputedStyle(el).borderBottomStyle), 'none', 'no title line (GP-223)');
     assert.equal(await visible('.fmfr-title span'), false, 'the badge has no subtitle');
@@ -331,10 +343,38 @@ test('the rail\'s presentation: the picker offers only the rail, and every prese
     await restyle({ preset: 'wizard', markers: 'none', step_list: 'hidden' });
     assert.equal(await visible('.fmfr-rail'), false);
 
+    // The bar writes a preset's whole value set: explicit values equal to the wizard's draw as the wizard does.
+    const wizard = described.presets.wizard;
+    assert.deepEqual((await page.evaluate(async () => (await window.FirstMateEditables.list().find((e) => e.kind === 'flow').def.describe()).resolved)), { style: 'rail', preset: 'wizard', markers: 'none', step_list: 'hidden', status: 'line', frame: 'sheet', head: 'badge', eyebrow: 'off', footer: 'sheet', foot_note: 'hidden', size: 'wide_1180', navigation: 'history' }, 'the description gives every value concretely');
+    await restyle({ preset: 'wizard' });
+    const unsetHtml = await dialog.locator('.fmfr-shell').evaluate((el) => el.outerHTML);
+    await restyle({ preset: 'wizard', ...wizard });
+    assert.equal(await dialog.locator('.fmfr-shell').evaluate((el) => el.outerHTML), unsetHtml, 'explicit preset values draw the same');
+
+    // The Stepper: numbered steps along the top of a titled window.
+    await restyle({ preset: 'stepper' });
+    assert.deepEqual(await shell(), { size: 'wide_1080', markers: 'numbers', steps: 'top', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'sheet', note: 'hidden', fmFlowSurface: '', fmEditable: 'flow:project_closeout' });
+    assert.ok((await box('.fmfr-rail')).y < (await box('.fmfr-main')).y, 'the stepper has its steps along the top');
+    assert.deepEqual(described.preset_groups.stepper.steps, { step_list: 'top', markers: 'numbers', status: 'icon', eyebrow: 'on', navigation: 'history' });
+
     // Back to the closeout preset: exactly as it opened.
     await restyle({});
     assert.deepEqual(await dialog.locator('.fmfr-rail .fmfr-letter').allInnerTexts(), ['A', 'B', 'C', 'D', 'E', 'F', 'G']);
     assert.equal(await dialog.locator('.fmfr-title span').innerText(), '14 Elm St');
+    await page.evaluate(() => window.__holder.close());
+
+    // A workflow from New flow starts in the Sheet (decision 20); opening it with no style named opens the rail's
+    // window in that preset.
+    const blank = await page.evaluate(async () => { await new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = '/libraries/flows/flow-editor.js'; tag.onload = resolve; tag.onerror = reject; document.head.append(tag); }); return window.FirstMateFlowEditor.blankFlow('workflow'); });
+    assert.deepEqual(blank.style, { id: 'rail', params: { preset: 'wizard' } }, 'New flow starts in the Sheet');
+    assert.equal((await page.evaluate(() => window.FirstMateFlowEditor.blankFlow('call'))).style, undefined, 'a call script keeps the call style');
+    const made = await inject('POST', `/v1/flows/organizations/${orgId}/flows`, { id: 'made_in_editor', definition: { style: blank.style, schema_version: 2, name: 'Made in the editor', start: 'a', steps: [{ id: 'a', title: 'First', blocks: [{ id: 't', kind: 'say', text: 'Hello' }], next: 'b' }, { id: 'b', title: 'Second', blocks: [{ id: 'u', kind: 'say', text: 'Done' }], next: null }] } });
+    assert.deepEqual(made.flow.definition.style, { id: 'rail', params: { preset: 'wizard' } });
+    await page.evaluate(async () => { window.__made = window.FirstMateFlows.open('made_in_editor', { label: 'Made in the editor' }); await window.__made.ready; });
+    await dialog.locator('.fmfr-layout[data-step="a"]').waitFor();
+    assert.equal(await dialog.locator('.fmfr-shell').getAttribute('data-frame'), 'sheet');
+    assert.deepEqual(await dialog.locator('.fmfr-rail .fmfr-letter').allInnerTexts(), ['1', '2']);
+    await page.evaluate(() => window.__made.close());
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

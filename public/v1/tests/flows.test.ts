@@ -119,7 +119,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   // ── Phase 0: schema 2, the block registry, the flow@1 decoder, styles, runs v2 ──
   const { decodeFlow, storedFlowVersion } = await import("../flows/decode/index.js");
   const { describeBlockKinds } = await import("../flows/blocks/index.js");
-  const { resolvePresentation, presentationIssues, flowStyles } = await import("../flows/styles.js");
+  const { resolvePresentation, presentationIssues, flowStyles, concreteParams } = await import("../flows/styles.js");
   const { styleFitIssues } = await import("../flows/fit.js");
   const flowStorage = await import("../flows/storage.js");
   const { registerAction } = await import("../platform/publication/actions.js");
@@ -188,6 +188,37 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", step_list: "preset", status: "preset", frame: "preset", head: "preset", eyebrow: "preset", footer: "preset", foot_note: "preset", size: "preset", navigation: "preset" },
     "every rail part follows its preset unless set; the wizard preset is expressible");
   assert.deepEqual(resolvePresentation("modal", [{ id: "rail", params: { markers: "none", step_list: "hidden" } }]).params.markers, "none", "the markers can be turned off and the step list hidden");
+  // Presets: each one's full value set is declared for edit mode, matches what the rail frame draws, and gives every
+  // parameter a concrete value; an explicit value equal to the preset's is the same presentation.
+  const rail = styles.find((style) => style.id === "rail")!;
+  const railSource = (await import("node:fs")).readFileSync(new URL("../../libraries/flows/styles/rail.js", import.meta.url), "utf8");
+  const presetsAt = railSource.indexOf("const PRESETS = ") + "const PRESETS = ".length;
+  const framePresets = Function(`return ${railSource.slice(presetsAt, railSource.indexOf("};", presetsAt) + 1)}`)();
+  assert.deepEqual(rail.presets, framePresets, "styles.ts and rail.js declare the same presets");
+  for (const [name, values] of Object.entries(rail.presets!)) {
+    assert.deepEqual(Object.keys(values).sort(), rail.params.filter((param) => param.key !== "preset").map((param) => param.key).sort(), `${name} sets every parameter`);
+    for (const [key, value] of Object.entries(values)) assert.ok(rail.params.find((param) => param.key === key)!.options!.some((option) => option.value === value), `${name}.${key} is an option`);
+    const unset = concreteParams(rail, resolvePresentation("modal", [{ id: "rail", params: { preset: name } }]).params);
+    const explicit = concreteParams(rail, resolvePresentation("modal", [{ id: "rail", params: { preset: name, ...values } }]).params);
+    assert.deepEqual(unset, { preset: name, ...values }, `${name}: every parameter concrete`);
+    assert.deepEqual(explicit, unset, `${name}: explicit values equal to the preset are the same`);
+  }
+  assert.equal(concreteParams(rail, { preset: "wizard", markers: "none" }).markers, "none", "a value set apart from the preset stays");
+  assert.deepEqual(rail.presets!.stepper, { markers: "numbers", step_list: "top", status: "icon", frame: "window", head: "title", eyebrow: "on", footer: "sheet", foot_note: "hidden", size: "wide_1080", navigation: "history" }, "a third preset for staff workflows");
+  assert.deepEqual(rail.params[0]!.options!.map((option) => option.label[1]), ["Checklist", "Sheet", "Stepper"], "presets are named by how they look");
+  const { presetGroups, NEW_FLOW_STYLE } = await import("../flows/styles.js");
+  assert.deepEqual(presetGroups(rail).wizard, { steps: { step_list: "left", markers: "numbers", status: "line", eyebrow: "off", navigation: "history" }, window: { frame: "sheet", head: "badge", footer: "sheet", foot_note: "hidden", size: "wide_1180" } }, "each preset's values by group");
+  assert.ok(rail.params.slice(1).every((param) => param.group === "steps" || param.group === "window"), "every rail parameter is in a group");
+  // A new workflow plays the Sheet (decision 20): the editor's New flow starts with it, the assistant's saves add it;
+  // setup code's flows and saved ones keep theirs.
+  const editorSource = (await import("node:fs")).readFileSync(new URL("../../libraries/flows/flow-editor.js", import.meta.url), "utf8");
+  assert.ok(editorSource.includes(`const NEW_FLOW_STYLE = { id: '${NEW_FLOW_STYLE.id}', params: { preset: '${NEW_FLOW_STYLE.params.preset}' } };`), "the editor's New flow uses NEW_FLOW_STYLE");
+  const made = await flows.saveFlow(owner, { id: "made_by_person", newFlowStyle: true, definition: { schema_version: 2, name: "Made", start: "a", steps: [{ id: "a", title: "A", blocks: [{ id: "t", kind: "say", text: "Hi" }], next: null }] } });
+  assert.deepEqual(made.definition.style, { id: "rail", params: { preset: "wizard" } });
+  const kept = await flows.saveFlow(owner, { id: "made_by_person", newFlowStyle: true, definition: { ...made.definition, style: { id: "modal" } }, expected_version: made.version });
+  assert.equal(kept.definition.style?.id, "modal", "a saved flow keeps the style it names");
+  const bySetup = await flows.saveFlow(owner, { id: "made_by_setup", definition: { schema_version: 2, name: "Setup", start: "a", steps: [{ id: "a", title: "A", blocks: [{ id: "t", kind: "say", text: "Hi" }], next: null }] } });
+  assert.equal(bySetup.definition.style, undefined, "setup code's own flows are unchanged");
   assert.deepEqual(resolvePresentation("call", [{ id: "call_script" }]), { style: "call_script", from: "presentation", params: { header: "title", say_label: true } });
   assert.equal(resolvePresentation("panel", [{ id: "call_script" }]).style, "panel", "a call script in the CRM panel plays in the panel, as v1");
   assert.deepEqual(resolvePresentation("modal", [null, { id: "modal", params: { size: "l" }, surfaces: { modal: { params: { header: "none" } } } }]).params, { size: "l", header: "none" });

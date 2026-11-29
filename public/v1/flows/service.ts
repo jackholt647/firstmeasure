@@ -9,7 +9,7 @@ import { flowDefinitionSchema, type FlowDefinition, type FlowSurface } from "./c
 import { decodedFrom, storedFlowVersion } from "./decode/index.js";
 import { styleFitIssues } from "./fit.js";
 import { previewStep as previewRunStep } from "./runs.js";
-import { flowStyles, SURFACE_DEFAULT_STYLE } from "./styles.js";
+import { flowStyles, NEW_FLOW_STYLE, SURFACE_DEFAULT_STYLE } from "./styles.js";
 import { archiveHead, listHeads, readHead, readVersion, writeVersion, type FlowVersion } from "./storage.js";
 
 export { abandonRun, advanceRun, backRun, canPlayFlows, flowAutomationsForEvent, forwardRun, jumpRun, pushRuns, readRunView, rollbackRun, runButtonAction, runEvents, runsFor, runSummary, runView, startRun } from "./runs.js";
@@ -72,12 +72,16 @@ export async function readFlow(org: string, id: string, options: { version?: num
   return { ...summary(head, found), version: found.version, status: found.status, definition: parseFlow(found.definition), stored_schema: storedFlowVersion(found.definition), decoded_from: decodedFrom(found.definition) };
 }
 
-export async function saveFlow(auth: PlatformAuthContext, input: { id?: string; definition?: unknown; publish?: boolean; expected_version?: number }) {
+/** `newFlowStyle`: the assistant made this flow (its save tools), not setup code; the editor's New flow starts with the style itself. */
+export async function saveFlow(auth: PlatformAuthContext, input: { id?: string; definition?: unknown; publish?: boolean; expected_version?: number; newFlowStyle?: boolean }) {
   requireEditor(auth);
   // A save is always schema 2, whatever it was read as.
   const definition = parseFlow(input.definition);
   const id = text(input.id) || `flow_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) throw badRequest("flow_id_invalid", "A flow id uses letters, numbers, dots, dashes and underscores.");
+  // A new workflow the assistant makes (flows_save, flows_save_draft) that names no style plays the default (decision 20),
+  // as the editor's New flow starts with it; setup code's own flows and saved flows keep what they have.
+  if (input.newFlowStyle && definition.kind === "workflow" && !definition.style && !(await readHead(auth.orgId, id))) definition.style = { id: NEW_FLOW_STYLE.id, params: { ...NEW_FLOW_STYLE.params } };
   const saved = await writeVersion(auth.orgId, id, { name: definition.name, kind: definition.kind, definition: definition as unknown as JsonObject, publish: input.publish !== false, authorId: auth.userId,
     ...(input.expected_version !== undefined ? { expectedVersion: Number(input.expected_version) } : {}) });
   if (saved.conflict) throw conflict("flow_changed", "This flow changed since you opened it. Reload it before saving.", { latest_version: saved.latest });

@@ -181,6 +181,10 @@
       kind, audience: 'staff', start: 'step_1', steps: [{ id: 'step_1', title: L('first_step', 'First step'), blocks: [{ id: 'say_1', kind: 'say', label: '', text: '' }], next: null }],
       outcomes: [], entry: {}, metadata: {} };
   }
+  /** What a new workflow is presented in (decision 20; `NEW_FLOW_STYLE` in v1/flows/styles.ts, which tests check this matches). */
+  const NEW_FLOW_STYLE = { id: 'rail', params: { preset: 'wizard' } };
+  /** New flow: a blank flow, a workflow in the default presentation. */
+  function newFlow(kind = 'workflow'){ return kind === 'call' ? blankFlow(kind) : { ...blankFlow(kind), style: { id: NEW_FLOW_STYLE.id, params: { ...NEW_FLOW_STYLE.params } } }; }
   /** Fills what the contract defaults, so every field the editor draws has a value. */
   function normalize(value){
     const flow = { ...blankFlow(), ...clone(value || {}) };
@@ -324,7 +328,7 @@
           try { result = await api(`/flows/${encodeURIComponent(flowId)}${readOnly ? '' : '?latest=1'}`); }
           catch (error) { if (readOnly && error?.data?.error === 'flow_not_published') result = await api(`/flows/${encodeURIComponent(flowId)}?latest=1`); else throw error; }
           flow = normalize(result.flow.definition); version = Number(result.flow.latest_version || result.flow.version || 0);
-        } else flow = normalize(options.definition || blankFlow(options.kind));
+        } else flow = normalize(options.definition || newFlow(options.kind));
         saved = flowId ? JSON.stringify(flow) : '';
         selected = readOnly ? '' : flow.start;
         render();
@@ -1014,5 +1018,6 @@
     return Object.assign(open(flowId, { ...options, onSave }), { which: 'map' });
   }
 
-  root.FirstMateFlowEditor = { mount, open, edit, scriptFits, blankFlow, library, ensureKit };
+  // `blankFlow` is what New flow starts from (the CRM's button, edit mode): a workflow comes in the default presentation.
+  root.FirstMateFlowEditor = { mount, open, edit, scriptFits, blankFlow: newFlow, library, ensureKit };
 })();
