@@ -12,7 +12,7 @@
   const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
   const devWarn = (...args) => { if (/(^|\.)dev\.|localhost|127\.0\.0\.1|\.test$/.test(root.location?.hostname || '')) root.console?.warn?.('[AppSlots]', ...args); };
 
-  const data = { declarations: new Map(), defaults: {}, library: {}, overlays: {}, version: '', org: '', loaded: false };
+  const data = { declarations: new Map(), defaults: {}, library: {}, overlays: {}, version: '', org: '', loaded: false, test: null };
   const handlers = new Map(), controls = new Map(), sources = new Map();
   const instances = new Set();
   let resolveReady;
@@ -84,6 +84,8 @@
     data.library = isObject(answer.library) ? answer.library : {};
     data.overlays = isObject(answer.overlays) ? answer.overlays : {};
     data.version = String(answer.version || '');
+    // The signed-in person's own test draft (edit-mode.md, "Test mode"): the server sends it to its owner only.
+    data.test = isObject(answer.test) ? answer.test : null;
     data.loaded = true;
     applyLooks();
     resolveReady();
@@ -128,6 +130,14 @@
     lookStyle.textContent = [...data.declarations.values()].filter((slot) => slot.look && /^[a-z0-9_.]+$/.test(slot.id))
       .map((slot) => `:where(app-slot[data-slot="${slot.id}"]){${lookVars(slot.look)}}`).join(' ');
   }
+
+  /** Whether an item is in the signed-in person's test draft (and edit mode is not drawing its own draft). */
+  function isTest(slotId, itemId){
+    const ids = data.test?.items?.[slotId];
+    return Array.isArray(ids) && ids.includes(itemId);
+  }
+  /** The person's test draft as the server sent it (tests and the navigator read it). */
+  function testDraft(){ return data.test; }
 
   /** True when the slot is declared and its defaults are here: an app may mount it now. */
   function has(slotId){ return data.loaded && data.declarations.has(slotId) && Array.isArray(data.defaults[slotId]); }
@@ -229,7 +239,8 @@
     editing(){ return !!root.FirstMateEditables?.active && !root.FirstMateEditables?.previewing; }
     resolve(draft){
       const editables = root.FirstMateEditables;
-      const pending = draft !== undefined ? draft : (editables?.draftFor?.(this.target()) || null);
+      // Edit mode's live draft first; outside edit mode, the owner's saved test draft draws their Test buttons.
+      const pending = draft !== undefined ? draft : (editables?.draftFor?.(this.target()) || data.test?.slots?.[this.declaration.id] || null);
       return resolveItems(this.declaration, this.fullContext(), { draft: pending, includeHidden: this.editing() });
     }
     update(patch = {}){ merge(this.context, patch); this.render(); return this; }
@@ -267,7 +278,7 @@
       let state = {};
       try { state = stateCode?.state ? (stateCode.state(context, item) || {}) : {}; } catch (error) { devWarn(`state of ${stateId} failed`, error); }
       if (state.hidden === true && !this.editing()) { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
-      const signature = JSON.stringify([item, state, this.editing()]);
+      const signature = JSON.stringify([item, state, this.editing(), isTest(this.declaration.id, item.id)]);
       const existing = this.nodes.get(item.id);
       if (item.kind === 'control') {
         const definition = controls.get(item.control);
@@ -419,6 +430,13 @@
         }
       }
       element.dataset.fmSlotItem = item.id;
+      // A button only its owner sees until it is published: a small Test pill, and its flow plays as a test run.
+      if (isTest(declaration.id, item.id)) {
+        element.dataset.slotTest = '';
+        const host = element.matches('button') ? element : element.querySelector('button');
+        if (host && !host.querySelector('.fm-slot-test-pill')) host.insertAdjacentHTML('beforeend', `<span class="fm-slot-test-pill" data-fmr-ignore>${esc(text({ key: 'platform.slot_test_pill', fallback: 'Test' }))}</span>`);
+        host?.setAttribute('aria-label', `${host.getAttribute('aria-label') || label} (${text({ key: 'platform.slot_test_pill_aria', fallback: 'test, only you see it' })})`);
+      }
       if (item.hidden) element.dataset.slotHidden = '';
       if (item.origin) element.dataset.slotOrigin = item.origin;
       // Behaviour that used to key on presentation (Settings autosave hid buttons by label) reads these flags instead.
@@ -585,6 +603,8 @@
     if (action.type === 'menu') return openMenu(instance, item, event.target.closest('button'));
     if (action.type === 'flow') {
       const source = { kind: 'slot', slot: instance.declaration.id, item: item.id };
+      // A Test button's flow is a test run: the server plays its newest version and every effect is a dry run.
+      if (isTest(instance.declaration.id, item.id)) source.test = true;
       if (context.project?.id) source.project_id = String(context.project.id);
       if (context.contact?.id) source.contact_id = String(context.contact.id);
       // The page may dress a flow it knows (its project, style and refresh): the item's handler state offers `openFlow`, which
@@ -592,7 +612,7 @@
       const dresser = item.handler_state ? handlers.get(item.handler_state) : null;
       if (dresser?.openFlow) { const opened = dresser.openFlow(action, context, item, source); if (opened !== null) return opened; }
       if (!root.FirstMateFlows?.open) { devWarn('the flow library is not on this page'); return; }
-      return root.FirstMateFlows.open(action.flow_id, { source, label: text(item.label), surface: action.surface || 'modal', input: template(action.input, context) });
+      return root.FirstMateFlows.open(action.flow_id, { source, label: text(item.label), surface: action.surface || 'modal', input: template(action.input, context), ...(source.test ? { test: true } : {}) });
     }
     if (action.type === 'action') {
       if (!(await confirmText(text(action.confirm)))) return;
@@ -1029,6 +1049,8 @@
       :where(app-slot [data-slot-hidden]){opacity:.4}
       :where(.fm-slot-badge){min-width:16px;padding:0 5px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:10px;line-height:16px}
       :where(.fm-slot-badge[data-badge=dot]){min-width:0;width:8px;height:8px;padding:0}
+      :where(.fm-slot-test-pill){display:inline-flex;align-items:center;margin-left:6px;padding:0 6px;height:16px;border-radius:999px;border:1px dashed currentColor;font-size:10px;font-weight:600;letter-spacing:.02em;line-height:1;opacity:.85;text-transform:uppercase}
+      :where([data-slot-test]){outline:1px dashed color-mix(in srgb,currentColor 45%,transparent);outline-offset:2px}
       :where(.fm-slot-badge[data-badge=pill]){background:color-mix(in srgb,var(--primary,#d93025) 12%,white);color:var(--primary-readable,var(--primary,#d93025))}
       @media (pointer:coarse){:where(app-slot .fm-slot-item,app-slot .fm-slot-option,app-slot .fm-slot-chip,.fm-slot-menuitem){min-height:44px}}
       @media (prefers-reduced-motion:reduce){:where(app-slot *){transition:none!important}}
@@ -1042,7 +1064,7 @@
 
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
-  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, receive, ready, text, registered,
+  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, receive, ready, text, registered, isTest, testDraft,
     chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();

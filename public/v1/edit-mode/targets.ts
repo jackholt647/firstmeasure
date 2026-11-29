@@ -17,6 +17,7 @@ import type { Json, JsonObject } from "./ops.js";
 
 export type TargetRead = { value: JsonObject | null; revision: number };
 export type TargetWriteMeta = { note: string; changeset_id: string; by: string };
+export type PublishingSet = { targets: string[] };
 export type LibraryCaller = { ctx: PlatformAuthContext; author: { kind: "person"; id: string } };
 
 export type EditTargetAdapter = {
@@ -28,8 +29,13 @@ export type EditTargetAdapter = {
   exists(ctx: PlatformAuthContext, id: string): Promise<boolean> | boolean;
   /** The organization's published value and its revision (0 and null: nothing published). */
   read(orgId: string, id: string): Promise<TargetRead>;
-  /** Every problem with publishing `value` (empty: fine). Runs as the publisher: actions they could not run are refused. */
-  check(ctx: PlatformAuthContext, id: string, value: JsonObject): Promise<string[]> | string[];
+  /**
+   * Every problem with publishing `value` (empty: fine). Runs as the publisher: actions they could not run are refused.
+   * `publishing.targets` is every target the same changeset writes (a button whose flow it also publishes passes).
+   */
+  check(ctx: PlatformAuthContext, id: string, value: JsonObject, publishing?: PublishingSet): Promise<string[]> | string[];
+  /** Write order inside one publish, lower first (default 100): what others point at goes first. */
+  order?: number;
   /**
    * Writes `value` (null: back to the defaults) when the stored revision is `expected`, and returns the new revision.
    * Throws a 409 PlatformError otherwise. Called only after every target of the publish passed `check`.
@@ -73,7 +79,7 @@ export function uiOverlayTarget(options: {
   prefix: string;
   label?(id: string): string;
   exists(ctx: PlatformAuthContext, id: string): Promise<boolean> | boolean;
-  check(ctx: PlatformAuthContext, id: string, value: JsonObject): Promise<string[]> | string[];
+  check(ctx: PlatformAuthContext, id: string, value: JsonObject, publishing?: PublishingSet): Promise<string[]> | string[];
   library?: EditTargetAdapter["library"];
 }): EditTargetAdapter {
   const target = (id: string) => `${options.prefix}:${id}`;

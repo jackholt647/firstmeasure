@@ -368,7 +368,11 @@ announce themselves to the visual editor, edit-mode drafts, publishing or its ro
 player implement; edit mode stores no slot data: a library registers a target adapter
 (`edit-mode/targets.ts`) that reads, checks and writes its own values. A draft is the
 editor's alone until Publish, which is one changeset; nothing in history is edited.
-Development and platform administrators only (`editModeAccess`). Run
+Development and platform administrators only (`editModeAccess`). **Test mode** is the same draft built by the
+assistant (`flows/authoring.ts`, `authoringAccess`): only its owner sees the button, marked Test; a run from it is a
+test run whose every effect is a dry run on the server; publish only on the person's quoted yes. A block kind with
+effects gives a `preview` beside `onLeave`. Run `tests/flows-test-mode.test.ts` and `tests/test-mode-browser.test.mjs`
+in `public/v1` for changes to test mode. Run
 `tests/edit-mode-ops.test.ts`, `tests/edit-mode-overlays.test.ts` and
 `tests/edit-mode-adapters.test.ts` in `public/v1`, and
 `tests/edit-mode-registry.test.mjs` and `tests/edit-mode-browser.test.mjs`, for changes here.

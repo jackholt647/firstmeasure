@@ -40,8 +40,10 @@ export async function registerSlotsApi(app: FastifyInstance) {
 
   app.get("/organizations/:orgId/slots", access, async (request) => {
     const orgId = param(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId });
-    return { ok: true, ...(await slotsForOrganization(orgId)) };
+    const ctx = await requirePlatformAuth(request, { orgId });
+    // The caller's own test draft (edit-mode.md, "Test mode"): their unpublished buttons, drawn with a Test pill for them only.
+    const test = await (await import("../../edit-mode/test-mode.js")).testView(ctx).catch(() => null);
+    return { ok: true, ...(await slotsForOrganization(orgId)), ...(test ? { test } : {}) };
   });
 
   app.get("/organizations/:orgId/slots/:slotId/overlay", access, async (request) => {

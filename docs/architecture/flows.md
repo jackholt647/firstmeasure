@@ -361,6 +361,37 @@ Routes stay at `/v1/flows/organizations/:orgId/...` (each in the plugin's access
 `POST flows/:id/push`. Customer and public routes live under `/v1/public/flows` with their own
 access entries and rate limits.
 
+### Test runs
+
+Added 2026-11-29 for test mode ([edit mode](edit-mode.md#test-mode)). A run started with `source.test: true` (a Test
+button) is a **test run** (`flow_runs.test`, schemaVersion 3):
+
+- Only someone who may edit flows starts one, and it plays the flow's **newest** version, published or not. A call's
+  script is never a test run.
+- **Every effect is a dry run, on the server.** Leaving a step calls the block kind's `preview` instead of `onLeave`
+  (`BlockServer.preview`, `effects.ts`): it may read (a contact match is looked up) and never writes, and it records
+  `{ dry_run: true, would, summary }` under the same key, so leaving again records nothing new. A kind without
+  `preview` is recorded by its kind. `saves_to` answers are recorded, not written; no work event is emitted (so no
+  automation runs); a button action records what it would invoke (`previewPublishedAction`); a call or call list
+  hears nothing; a rollback never runs an `undo` for a dry effect.
+- **It never counts.** `listRuns` leaves test runs out unless asked (`includeTest`), so run lists, pushes and reports
+  never see them.
+- The run view carries `run.test` and `test.would` (summaries, oldest first); the player draws a **Test** note above
+  the step with the latest ones. A `start_flow` end button in a test run starts its flow as a test run too.
+
+A new kind with effects adds `preview` beside `onLeave` in its family file.
+
+### Authoring from the assistant
+
+The assistant builds a flow and the button that opens it in test mode (`flows/authoring.ts`, how-to
+`build_workflow_with_button`): `flows_save_draft`, `slots_list`, `slots_draft_item` (add, restyle, move, hide, show,
+remove), `test_mode_list`, `test_mode_publish` (only on the person's quoted yes) and `test_mode_discard`, all
+needing `manage_company_settings`. `flows_guide` is built from the registries on each call (block kinds and their
+fields, styles and their parameters, automations), so it is never stale; `flows_guide { kind }` gives one kind's full
+fields. Where a flow is opened is a slot item, never `entry.new_menu` (decision 12). After adding a button the tool
+returns `show`: the `platform_navigate` arguments (`target`, `focus: { slot, item_id }`) when that tool is
+registered, else an Open chip for the project.
+
 ## Document flows: `produces`
 
 A document flow is a flow with `produces: { module: { id, version? }, document_type?,

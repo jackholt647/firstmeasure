@@ -156,6 +156,9 @@
 .fmf-outcome{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:850;font-size:13px;color:#fff}
 .fmf-foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:4px}
 .fmf-err{flex:1;color:#b42318;font-weight:750;font-size:12.5px}
+.fmf-test{margin:0 0 12px;padding:8px 10px;border:1px dashed #b54708;border-radius:8px;background:#fffaeb;color:#7a2e0e;font-size:12.5px;line-height:1.4}
+.fmf-test-pill{display:inline-block;margin-right:6px;padding:0 6px;border-radius:999px;border:1px dashed currentColor;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
+.fmf-test ul{margin:6px 0 0;padding-left:18px}.fmf-test li{margin:2px 0}
 .fmf-btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;font:inherit;font-weight:850;cursor:pointer}
 .fmf-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:#fff}
 .fmf-btn[disabled]{opacity:.55;cursor:default}
@@ -165,6 +168,19 @@
 .fmf-note i{color:#98a2b3;margin-top:3px}
 `;
   function ensureStyles(){ addCss('fm-flow-player-css', css); }
+
+  /**
+   * A test run's note (edit-mode.md, "Test mode"): the run plays the newest version and every effect is a dry run on
+   * the server; this says so and lists what would have happened so far, newest first.
+   */
+  function testNote(view, done){
+    const note = document.createElement('div');
+    note.className = 'fmf-test'; note.setAttribute('role', 'note'); note.dataset.fmrIgnore = ''; note.dataset.flowTest = '';
+    const would = (view.test?.would || []).slice(-6).reverse();
+    note.innerHTML = `<span class="fmf-test-pill">${esc(L('test_pill', 'Test'))}</span>${esc(done ? L('test_done', 'Test run finished. Nothing was saved.') : L('test_run', 'Test run: nothing is saved. Actions only show what they would do.'))}`
+      + (would.length ? `<ul>${would.map((entry) => `<li>${esc(entry.summary || '')}</li>`).join('')}</ul>` : '');
+    return note;
+  }
 
   /**
    * The card frame: icon and title, the step's blocks, then the footer with the error, Back and Next (or the end
@@ -233,7 +249,7 @@
     } else if (kind === 'go_to' && target) {
       handlers.close?.();
       if (/^https?:\/\//.test(target)) root.open(target, '_blank', 'noopener'); else root.Portal?.navigation?.go?.(target);
-    } else if (kind === 'start_flow' && target) { handlers.close?.(); open(target, { source: { kind: 'manual', ...(view.project?.id ? { project_id: view.project.id } : {}), ...(view.contact?.id ? { contact_id: view.contact.id } : {}) } }); }
+    } else if (kind === 'start_flow' && target) { handlers.close?.(); open(target, { source: { kind: 'manual', ...(view.project?.id ? { project_id: view.project.id } : {}), ...(view.contact?.id ? { contact_id: view.contact.id } : {}), ...(view.run?.test ? { test: true } : {}) } }); }
     else if (kind === 'restart') handlers.restart?.();
     else handlers.close?.();
   }
@@ -367,6 +383,7 @@
       destroyBlocks();
       if (finished && !buttons) {
         frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id });
+        if (view?.run?.test) el.appendChild(testNote(view, true));
         editable?.changed?.();
         options.onDone?.(view);
         return;
@@ -374,6 +391,7 @@
       const stepEl = document.createElement('div');
       const collecting = flat(step.blocks).filter((block) => COLLECTS.has(block.kind) && block.key);
       frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [] });
+      if (!preview && view?.run?.test) stepEl.appendChild(testNote(view, false));
       layout(step, stepEl, values, collecting);
       nav();
       editable?.changed?.();

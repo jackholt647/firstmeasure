@@ -52,7 +52,11 @@ export type LeaveContext = {
   /** An action for the work engine (`via: automation`); queued together in one `flow.step.completed`. */
   queueAutomation: (key: string, automation: string) => void;
 };
-export type BlockServer = { onLeave: (ctx: LeaveContext) => Promise<void> };
+/**
+ * `onLeave` does the effect. `preview` is what a test run does instead (flows.md, "Test runs"): it may read, must not
+ * write, and records `{ dry_run: true, would, summary }` with `ctx.record` under the same key `onLeave` would use.
+ */
+export type BlockServer = { onLeave: (ctx: LeaveContext) => Promise<void>; preview?: (ctx: LeaveContext) => Promise<void> };
 const servers = new Map<string, BlockServer>();
 /** The server side of a kind with effects (contact, project, action). Registered by its family file. */
 export function registerBlockServer(kind: string, server: BlockServer) { servers.set(kind, server); }

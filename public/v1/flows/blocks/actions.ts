@@ -117,7 +117,29 @@ export async function runPublishedAction(ctx: LeaveContext, block: ActionBlock, 
   ctx.record(key, { action: text(block.action), output: object(output) });
 }
 
-registerBlockServer("action", { async onLeave(ctx: LeaveContext) {
+/** Test runs: what `runPublishedAction` would invoke, recorded under the same key; nothing is invoked. */
+export async function previewPublishedAction(ctx: LeaveContext, block: ActionBlock, context: JsonObject) {
+  const input = block.input_from ? object(object((context as JsonObject).answers)[block.input_from]) : actionInput(block.input, context, block.omit_empty === true);
+  const key = ctx.key({ action: block.action, version: block.version || "", input });
+  if (ctx.ran(key)) return;
+  const what = text(block.label) || text(block.action);
+  ctx.record(key, { dry_run: true, would: "run_action", action: text(block.action), input, summary: `Would run "${what}"${Object.keys(input).length ? ` with ${Object.keys(input).join(", ")}` : ""}.` });
+}
+
+registerBlockServer("action", { async preview(ctx: LeaveContext) {
+  const block = ctx.block as unknown as ActionBlock;
+  if (block.run === "button") return;
+  if (block.via !== "action") {
+    const input = fillOwn(block.input, ctx.context());
+    const key = ctx.key({ automation: block.automation, input });
+    if (!ctx.ran(key)) ctx.record(key, { dry_run: true, would: "automation", automation: text(block.automation), input: object(input),
+      summary: text(block.preview) ? `Would ${text(block.label) ? `"${text(block.label)}": ` : ""}${text(block.preview)}` : `Would run the automation "${text(block.label) || text(block.automation)}".` });
+    return;
+  }
+  const context = ctx.context();
+  if (block.when !== undefined && !evaluateConditions(block.when, context)) return;
+  await previewPublishedAction(ctx, block, context);
+}, async onLeave(ctx: LeaveContext) {
   const block = ctx.block as unknown as ActionBlock;
   if (block.run === "button") return;
   if (block.via !== "action") {
