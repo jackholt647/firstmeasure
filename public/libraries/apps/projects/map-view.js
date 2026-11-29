@@ -517,6 +517,8 @@
   function createRoot(){
     const root = document.createElement('div');
     root.className = 'pm-root' + (state.trayOpen ? ' is-tray-open' : '');
+    // The docked assistant beside the map fades into it instead of drawing an edge (GP-338).
+    root.dataset.fmaDockEdge = 'fade';
     root.innerHTML = `
       <div class="pm-canvas" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_ac497e7c719b1a","Projects map") ?? "Projects map")}"></div>
       <div class="pm-status" hidden><div class="pm-status-card"></div></div>
