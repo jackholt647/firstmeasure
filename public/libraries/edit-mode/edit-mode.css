@@ -116,7 +116,7 @@ html.fm-em-editing .fm-tooltip { display: none !important; }
 }
 .fm-em-flowbar.fm-em-narrow { width: auto !important; }
 .fm-em-flowtag { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--em-accent); color: var(--em-on-accent); font-size: 11px; }
-.fm-em-flowbar .fm-em-field select, .fm-em-flowbar .fm-em-field input[type="number"] { height: 26px; border-radius: 999px; padding: 0 6px 0 10px; }
+.fm-em-flowbar .fm-em-field select, .fm-em-flowbar .fm-em-field input[type="number"] { height: 26px; box-sizing: border-box; border: 1px solid var(--em-line); border-radius: 999px; padding: 0 6px 0 10px; background: #fff; }
 .fm-em-flowbar .fm-em-ibtn { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; color: #334155; }
 .fm-em-flowbar .fm-em-chipbtn { height: 26px; }
 .fm-em-from { color: #64748b; font-size: 11px; }
@@ -139,7 +139,12 @@ html.fm-em-editing .fm-tooltip { display: none !important; }
 .fm-em-fixedval { font-weight: 600; padding: 0 4px; }
 /* On a phone the open sheet replaces the pill: nothing of the pill is left over the flow. */
 .fm-em-flowbar:has(> .fm-em-flowsheet) { background: transparent; border-color: transparent; box-shadow: none; }
-.fm-em-morebtn { width: auto !important; padding: 0 8px !important; gap: 4px; border-radius: 999px !important; }
+/* A group menu's trigger: its icon and name, like a dropdown. */
+.fm-em-flowbar .fm-em-menubtn { width: auto; height: 26px; padding: 0 10px; gap: 6px; border: 1px solid var(--em-line); border-radius: 999px; color: var(--em-ink); background: #fff; }
+.fm-em-flowbar .fm-em-menubtn .fm-em-caret { font-size: 9px; color: #64748b; }
+.fm-em-flowbar .fm-em-menubtn.fm-em-on { border-color: var(--em-accent) !important; }
+.fm-em-sheet-group { grid-column: 1 / -1; margin-top: 6px; padding-top: 8px; border-top: 1px solid #e2e8f0; font-weight: 600; font-size: 13px; color: #334155; }
+.fm-em-sheet-group i { color: var(--em-accent); margin-right: 4px; }
 .fm-em-sheet-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; width: 100%; }
 .fm-em-hot-edit { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 2px 6px; }
 .fm-em-seg { border-color: var(--em-line); height: 26px; padding: 0 8px; border-radius: 0; margin-left: -1px; }

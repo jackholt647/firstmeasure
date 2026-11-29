@@ -320,16 +320,21 @@ edit mode is on, a floating bar (36 px, the edit bar's look) is centred over the
 surface, 8 px above its top edge, or 8 px inside it when there is no room above. On a
 phone it sits just above the edit bar instead, clear of the flow's title:
 
-`✦ · Style [Cards ▾] · Size [S M L Full] · Steps [One at a time ▾] · ⋯ | For [This flow ▾] · ↺ · ✎`
+`✦ · Style [Cards ▾] · Preset [Closeout ▾] · ☰ Steps ▾ · ▭ Window ▾ | For [This flow ▾] · ↺ · ✎`
 
 - Each control is drawn from `describe().parameters`; a change calls
   `handle.preview(presentation)` at once, so the flow redraws in place, at the same step
   with the same answers. Arrow keys on a focused choice step through styles, so cycling
   through every style takes a second per style.
-- **⋯** (shown with a count, "9") holds the parameters past the first three, as an
-  aligned grid of a label and its control per row (the phone sheet is the same grid). A
-  parameter with one choice (a host that plays only its own style) is shown as its name,
-  not as a picker that changes nothing.
+- **Steps** and **Window** menus. Style and Preset stay in the bar; every other
+  parameter is in a named menu by what it changes: **Steps** (numbered-list icon: step
+  markers, step list, step status, "Step x of y", moving between steps) and **Window**
+  (window, header, footer, footer note, size). Anything a style declares that is in
+  neither goes in **More**. A menu opens directly under its trigger, left-aligned with
+  it, inside the window, as an aligned grid of a label and its control per row; one is
+  open at a time. Every choice is a dropdown (Size too). The phone sheet shows the same
+  groups under their headings. A parameter with one choice (a host that plays only its
+  own style) is shown as its name, not as a picker that changes nothing.
 - **A flow in a modal dialog.** A flow window opened with `showModal()` makes the rest
   of the page inert, so edit mode's layer moves inside the topmost open modal dialog
   while it is open (its popover keeps the same place in the top layer) and back to

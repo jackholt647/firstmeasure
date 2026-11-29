@@ -215,11 +215,17 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     assert.match(await page.$eval('.flow-frame', (el) => el.className), /style-panel/, 'arrow keys step through the styles');
     await page.keyboard.press('ArrowLeft'); await frames(page);
     assert.match(await page.$eval('.flow-frame', (el) => el.className), /style-cards/);
-    await page.click('.fm-em-flowbar [data-em-param="size"][data-em-value=\'"l"\']'); await frames(page);
-    assert.match(await page.$eval('.flow-frame', (el) => el.className), /size-l/);
-    await page.click('.fm-em-flowbar [data-em-more]');
-    await page.check('.fm-em-flowbar [data-em-param="progress"]'); await frames(page);
-    assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.progress), 'true', 'parameters past the third are under ⋯');
+    // The parameters are in named menus: Steps and Window (and More for the rest), each opening right under its trigger.
+    assert.deepEqual(await page.$$eval('.fm-em-flowbar [data-em-more]', (els) => els.map((el) => el.textContent.trim())), ['Steps', 'Window', 'More']);
+    await page.click('.fm-em-flowbar [data-em-more="window"]'); await frames(page);
+    const placed = await page.evaluate(() => { const t = document.querySelector('.fm-em-flowbar [data-em-more="window"]').getBoundingClientRect(); const m = document.querySelector('.fm-em-flowbar .fm-em-more').getBoundingClientRect(); return { dx: m.left - t.left, dy: m.top - t.bottom, inside: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight }; });
+    assert.ok(Math.abs(placed.dx) <= 1 && placed.dy >= 0 && placed.dy <= 10 && placed.inside, `the menu sits under its trigger, inside the window (${JSON.stringify(placed)})`);
+    await page.selectOption('.fm-em-flowbar .fm-em-more select[data-em-param="size"]', 'l'); await frames(page);
+    assert.match(await page.$eval('.flow-frame', (el) => el.className), /size-l/, 'Size is a dropdown in Window');
+    await page.click('.fm-em-flowbar [data-em-more="steps"]'); await frames(page);
+    assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-more', (els) => els.length), 1, 'one menu open at a time');
+    await page.check('.fm-em-flowbar .fm-em-more [data-em-param="progress"]'); await frames(page);
+    assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.progress), 'true', 'the step controls are under Steps');
     await page.selectOption('.fm-em-flowbar select[data-em-for]', 'flows:workflow');
     await page.selectOption('.fm-em-flowbar select[data-em-param="steps"]', 'rail'); await frames(page);
     assert.ok(await page.evaluate(() => window.FirstMateEditMode.state().draft.ops.some((op) => op.target === 'flows:workflow' && op.path.join('.') === 'params.steps')));

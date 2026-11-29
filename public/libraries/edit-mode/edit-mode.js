@@ -714,7 +714,7 @@ function layoutBars(list) {
     const d = flowInfo(entry);
     if (!d.ready) continue;
     const narrow = r.width < NARROW_PX || isPhone();
-    const signature = JSON.stringify([d.parameters, d.flow_kind, narrow, S.openSheet === entry.target, S.moreOpen === entry.target, flowPresentation(d), flowFor(d), hotEditing(d), S.draft.destination]);
+    const signature = JSON.stringify([d.parameters, d.flow_kind, narrow, S.openSheet === entry.target, S.moreOpen?.startsWith(entry.target + '|') ? S.moreOpen : '', flowPresentation(d), flowFor(d), hotEditing(d), S.draft.destination]);
     if (!bar) { bar = document.createElement('div'); bar.className = 'fm-em-flowbar'; bar.setAttribute('data-em-flow', entry.target); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', T('em_flow_bar', 'Flow presentation')); S.bars.append(bar); }
     if (bar.dataset.sig !== signature) {
       // A redraw keeps the focused control focused, so arrow keys keep stepping through the styles.
@@ -736,11 +736,27 @@ function layoutBars(list) {
     bar.style.top = `${Math.round(dock ? dock.top - H - GAP : outside ? r.top - H - GAP : Math.max(4, r.top) + GAP)}px`;
     const centre = dock ? dock.left + dock.width / 2 : r.left + r.width / 2;
     bar.style.left = `${Math.round(Math.max(4, Math.min(centre - bar.offsetWidth / 2, window.innerWidth - bar.offsetWidth - 4)))}px`;
+    placeMenu(bar);
   }
   for (const bar of [...S.bars.children]) if (!seen.has(bar.getAttribute('data-em-flow'))) bar.remove();
   S.layer.classList.toggle('fm-em-flowsheet-open', !!S.openSheet && seen.has(S.openSheet));
 }
 
+/** An open group menu sits directly under its trigger, left-aligned with it, and inside the window. */
+function placeMenu(bar) {
+  const menu = bar.querySelector('.fm-em-more');
+  const trigger = menu && bar.querySelector(`[data-em-more="${CSS.escape(menu.getAttribute('data-em-menu-of'))}"]`);
+  if (!menu || !trigger) return;
+  const b = bar.getBoundingClientRect(), t = trigger.getBoundingClientRect();
+  menu.style.maxWidth = `${window.innerWidth - 8}px`;
+  const width = menu.offsetWidth, height = menu.offsetHeight;
+  const left = Math.max(4, Math.min(t.left, window.innerWidth - width - 4));
+  const below = t.bottom + 6, above = t.top - 6 - height;
+  const top = below + height <= window.innerHeight - 4 || above < 4 ? below : above;
+  menu.style.left = `${Math.round(left - b.left - bar.clientLeft)}px`; // from inside the bar's border
+  menu.style.top = `${Math.round(top - b.top - bar.clientTop)}px`;
+  menu.style.maxHeight = `${Math.max(120, window.innerHeight - top - 8)}px`;
+}
 function paramControl(param, value, disabled) {
   const key = esc(param.key), label = esc(labelOf(param.label, param.key));
   const dis = disabled ? ' disabled' : '';
@@ -750,9 +766,6 @@ function paramControl(param, value, disabled) {
   }
   if (param.type === 'choice') {
     const options = (param.options || []).map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(value) ? ' selected' : ''}>${esc(labelOf(o.label, o.value))}</option>`).join('');
-    if ((param.options || []).length <= 4 && param.key === 'size') {
-      return `<span class="fm-em-field" role="radiogroup" aria-label="${label}"><span class="fm-em-flabel">${label}</span><span class="fm-em-segs">${(param.options || []).map((o) => `<button type="button" class="fm-em-seg${String(o.value) === String(value) ? ' fm-em-on' : ''}" role="radio" aria-checked="${String(o.value) === String(value)}" data-em-param="${key}" data-em-value="${esc(JSON.stringify(o.value))}"${dis}>${esc(labelOf(o.label, o.value))}</button>`).join('')}</span></span>`;
-    }
     return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><select data-em-param="${key}" data-em-type="choice"${dis}>${options}</select></label>`;
   }
   if (param.type === 'boolean') return `<label class="fm-em-field"><input type="checkbox" data-em-param="${key}" data-em-type="boolean"${value ? ' checked' : ''}${dis}><span>${label}</span></label>`;
@@ -760,13 +773,30 @@ function paramControl(param, value, disabled) {
   if (param.type === 'color') return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><input type="color" data-em-param="${key}" data-em-type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(String(value)) ? value : '#2563eb')}"${dis}></label>`;
   return '';
 }
+/**
+ * The bar's parameters by what they change: the steps (markers, list, status, "Step x of y", moving between them) and
+ * the window (frame, header, footer, size). Style and preset stay in the bar; anything a style declares that is in
+ * neither group goes in More. Each group is one named menu, so no single control looks special outside it.
+ */
+const PARAM_GROUPS = [
+  { id: 'steps', icon: 'fa-list-ol', label: ['em_group_steps', 'Steps'], keys: ['markers', 'step_list', 'status', 'eyebrow', 'navigation', 'steps', 'progress', 'back'] },
+  { id: 'window', icon: 'fa-window-maximize', label: ['em_group_window', 'Window'], keys: ['frame', 'head', 'footer', 'foot_note', 'footer_rule', 'size', 'width', 'density'] }
+];
+const INLINE_KEYS = ['style', 'preset'];
+function paramGroups(params) {
+  const inline = params.filter((p) => INLINE_KEYS.includes(p.key));
+  const groups = PARAM_GROUPS.map((g) => ({ ...g, params: params.filter((p) => g.keys.includes(p.key)) })).filter((g) => g.params.length);
+  const rest = params.filter((p) => !INLINE_KEYS.includes(p.key) && !PARAM_GROUPS.some((g) => g.keys.includes(p.key)));
+  if (rest.length) groups.push({ id: 'more', icon: 'fa-ellipsis', label: ['em_group_more', 'More'], params: rest });
+  return { inline, groups };
+}
 function flowBarHtml(entry, d, narrow) {
   const presentation = flowPresentation(d);
   const params = d.parameters || [];
   const hot = hotEditing(d);
   const forValue = flowFor(d);
   const forOptions = [[`flow:${d.flow_id}`, T('em_for_this_flow', 'This flow')], [`flows:${d.flow_kind}`, d.flow_kind === 'call' ? T('em_for_all_calls', 'All call scripts') : T('em_for_all_workflows', 'All workflows')]];
-  const first = params.slice(0, 3), more = params.slice(3);
+  const { inline, groups } = paramGroups(params);
   const controls = (list) => list.map((p) => paramControl(p, presentation[p.key], hot)).join('');
   const from = F('em_from', 'from {source}', { source: presentationSource(d) });
   const resetTip = `${T('em_reset_presentation', 'Back to what this flow would have without its own change')} (${from})`;
@@ -780,9 +810,18 @@ function flowBarHtml(entry, d, narrow) {
     return `${badge}<button type="button" class="fm-em-chipbtn" data-em-sheet>${esc(T('em_style', 'Style'))} ▾</button>${hotLine}`;
   }
   if (narrow) {
-    return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(params)}${tail}</div>`;
+    // The phone sheet: the same groups, each under its heading.
+    const sections = groups.map((g) => `<div class="fm-em-sheet-group"><i class="fas ${g.icon}" aria-hidden="true"></i> ${esc(labelOf(g.label))}</div>${controls(g.params)}`).join('');
+    return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(inline)}${sections}${tail}</div>`;
   }
-  return `${badge}${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn fm-em-morebtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}" title="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${more.length}</span></button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
+  const openId = S.moreOpen?.startsWith(entry.target + '|') ? S.moreOpen.slice(entry.target.length + 1) : '';
+  const menus = groups.map((g) => {
+    const open = openId === g.id;
+    return `<button type="button" class="fm-em-ibtn fm-em-menubtn${open ? ' fm-em-on' : ''}" data-em-more="${g.id}" aria-haspopup="true" aria-expanded="${open}"><i class="fas ${g.icon}" aria-hidden="true"></i><span>${esc(labelOf(g.label))}</span><i class="fas fa-chevron-down fm-em-caret" aria-hidden="true"></i></button>`;
+  }).join('');
+  const openGroup = groups.find((g) => g.id === openId);
+  const panel = openGroup ? `<div class="fm-em-more" role="group" aria-label="${esc(labelOf(openGroup.label))}" data-em-menu-of="${openGroup.id}">${controls(openGroup.params)}</div>` : '';
+  return `${badge}${controls(inline)}${menus}${panel}${tail}${hotLine}`;
 }
 
 function onBarEvent(event) {
@@ -794,7 +833,7 @@ function onBarEvent(event) {
   if (!control) return;
   if (event.type === 'click') {
     if (control.hasAttribute('data-em-sheet')) { S.openSheet = S.openSheet === entry.target ? '' : entry.target; scheduleLayout(); return; }
-    if (control.hasAttribute('data-em-more')) { S.moreOpen = S.moreOpen === entry.target ? '' : entry.target; scheduleLayout(); return; }
+    if (control.hasAttribute('data-em-more')) { const key = `${entry.target}|${control.getAttribute('data-em-more')}`; S.moreOpen = S.moreOpen === key ? '' : key; scheduleLayout(); return; }
     if (control.hasAttribute('data-em-reset')) { resetPresentation(entry); return; }
     if (control.hasAttribute('data-em-edit-flow')) { openFlowEditor(d); return; }
     if (control.hasAttribute('data-em-value')) { setPresentation(entry, control.getAttribute('data-em-param'), JSON.parse(control.getAttribute('data-em-value'))); return; }
