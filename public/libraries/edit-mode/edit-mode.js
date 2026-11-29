@@ -727,8 +727,13 @@ function layoutBars(list) {
     if (bar.dataset.sig !== signature) {
       // A redraw keeps the focused control focused, so arrow keys keep stepping through the styles.
       const focused = bar.contains(document.activeElement) ? [...document.activeElement.attributes].filter((a) => a.name.startsWith('data-em-')).map((a) => a.value ? `[${a.name}="${CSS.escape(a.value)}"]` : `[${a.name}]`).join('') : '';
+      // A size box being typed in keeps its text: a save of the box beside it redraws the bar meanwhile.
+      const typing = document.activeElement?.matches?.('[data-em-size-part]') && bar.contains(document.activeElement) ? document.activeElement : null;
+      const typed = typing && { value: typing.value, start: typing.selectionStart, end: typing.selectionEnd };
       bar.dataset.sig = signature; bar.innerHTML = flowBarHtml(entry, d, narrow);
-      if (focused) bar.querySelector(focused)?.focus();
+      const again = focused ? bar.querySelector(focused) : null;
+      again?.focus();
+      if (typed && again?.matches('[data-em-size-part]') && again.value !== typed.value) { again.value = typed.value; again.setAttribute('data-em-dirty', ''); try { again.setSelectionRange(typed.start, typed.end); } catch (_) {} }
     }
     bar._entry = entry;
     // A floating pill centred on the surface: 8 px above its top edge when there is room, else 8 px inside it, over the
@@ -985,8 +990,6 @@ function onBarEvent(event) {
   if (!control) return;
   if (event.type === 'click') {
     if (control.hasAttribute('data-em-sheet')) { S.openSheet = S.openSheet === entry.target ? '' : entry.target; scheduleLayout(); return; }
-    // Any other button in the bar outside the open menu closes it, as a press elsewhere on the page does.
-    if (S.moreOpen && control.tagName === 'BUTTON' && !control.hasAttribute('data-em-more') && !control.closest('.fm-em-more')) { S.moreOpen = ''; scheduleLayout(); }
     if (control.hasAttribute('data-em-more')) { const key = `${entry.target}|${control.getAttribute('data-em-more')}`; S.moreOpen = S.moreOpen === key ? '' : key; scheduleLayout(); return; }
     if (control.hasAttribute('data-em-size-custom')) { startCustomSize(entry, control.getAttribute('data-em-size-custom')); return; }
     if (control.hasAttribute('data-em-reset')) { resetPresentation(entry); return; }
@@ -1007,6 +1010,8 @@ function onBarEvent(event) {
   }
 }
 function onBarKey(event) {
+  // A size box saves on Enter (also after a redraw put its text back, when the browser would send no change).
+  if (event.key === 'Enter' && event.target.matches?.('.fm-em-flowbar [data-em-size-part]')) { event.preventDefault(); const bar = event.target.closest('.fm-em-flowbar'); if (bar?._entry) saveCustomSize(bar._entry, event.target); return; }
   // Arrow keys on a focused choice step through it (styles: a second per style), segmented or a dropdown.
   const seg = event.target.closest?.('.fm-em-flowbar .fm-em-seg');
   if (seg && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
@@ -1674,6 +1679,7 @@ export async function start({ registry, access, orgId }) {
   S.bars.addEventListener('change', onBarEvent);
   S.bars.addEventListener('input', (event) => { if (event.target.matches?.('input[type="color"],input[type="number"]')) onBarEvent(event); });
   S.bars.addEventListener('keydown', onBarKey);
+  S.bars.addEventListener('focusout', (event) => { const t = event.target; if (t.matches?.('[data-em-size-part][data-em-dirty]') && t.isConnected) { const bar = t.closest('.fm-em-flowbar'); if (bar?._entry) saveCustomSize(bar._entry, t); } });
   for (const type of ['click', 'input', 'change', 'pointerdown', 'keydown']) S.popup.addEventListener(type, onPopupEvent);
   S.layer.addEventListener('click', (event) => {
     const add = event.target.closest?.('[data-em-add]');
