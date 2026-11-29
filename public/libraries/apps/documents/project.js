@@ -221,13 +221,15 @@
 
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
+  // The agentic flow player and the flow launch selector (GP-317).
+  const FLOWS_VERSION = '20261129-gp317';
   const loadedScripts = new Map();
-  function loadLibraryScript(path, ready){
+  function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
     if (loadedScripts.has(path)) return loadedScripts.get(path);
     const loading = new Promise((resolve) => {
-      let src = `/libraries/${path}?v=${SCANNER_VERSION}`;
-      try { src = new URL(`../../${path}?v=${SCANNER_VERSION}`, SCRIPT_URL || window.location.href).toString(); } catch (e) { /* keep the absolute fallback */ }
+      let src = `/libraries/${path}?v=${version}`;
+      try { src = new URL(`../../${path}?v=${version}`, SCRIPT_URL || window.location.href).toString(); } catch (e) { /* keep the absolute fallback */ }
       const script = document.createElement('script');
       script.src = src;
       script.async = true;
@@ -2922,16 +2924,17 @@
         { id: 'agentic', kind: 'agentic', flow_id: PROPOSAL_FLOW_ID, label: pbText('pb_candidate_agentic', 'Generate Proposal'), description: pbText('pb_candidate_agentic_note', 'The agent builds it with you from the measurements and your default configuration, then sends or presents it.'), attributes: { agentic: true, style: 'agentic_workspace' } },
         { id: 'stepped', kind: 'document_workflow', label: pbText('pb_candidate_stepped', 'Step by step'), description: pbText('pb_candidate_stepped_note', "The template's own steps: roof, photos, line items, payment terms, review and send."), attributes: { agentic: false, style: 'document_stepper' } }
       ];
-      const agentic = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open);
-      const launch = await loadLibraryScript('flows/launch.js', () => !!window.FirstMateFlowLaunch?.choose);
+      const agentic = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION);
+      const launch = await loadLibraryScript('flows/launch.js', () => !!window.FirstMateFlowLaunch?.choose, FLOWS_VERSION);
       const offered = agentic ? candidates : candidates.filter((entry) => entry.id !== 'agentic');
       // Without the launch library the long-standing steps play: its default (agentic) is data it reads.
       if (!launch) return 'stepped';
       try {
-        const picked = await window.FirstMateFlowLaunch.choose('documents.new_proposal', { orgId: orgId(), candidates: offered, context: { project_id: projectId() } });
-        if (!picked) return null;
-        const id = cleanText(objectValue(picked).id || picked);
-        return id === 'agentic' && agentic ? 'agentic' : 'stepped';
+        const where = firstText(project().address, project().title, project().name);
+        const picked = objectValue(await window.FirstMateFlowLaunch.choose('documents.new_proposal', { orgId: orgId(), candidates: offered, context: { title: pbText('pb_choose_title', 'New proposal'), ...(where ? { subtitle: where } : {}) } }));
+        if (!picked.id) return null;
+        // Any agentic flow offered for proposals (ours, or an organization's own candidate) opens in the builder.
+        return agentic && cleanText(picked.kind) === 'agentic' && cleanText(picked.flow_id) ? `agentic:${cleanText(picked.flow_id)}` : 'stepped';
       } catch (error) {
         console.warn('The proposal flow could not be chosen; using the default', error);
         return 'stepped';
@@ -3107,7 +3110,7 @@
     }
 
     /** Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. */
-    async function openProposalBuilder(docRecord, workflowRecord){
+    async function openProposalBuilder(docRecord, workflowRecord, flowId = PROPOSAL_FLOW_ID){
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(true);
@@ -3122,7 +3125,7 @@
       if (embedded) embed.onDocScreen?.();
       syncBack();
       const docId = cleanText(state.doc.id);
-      const ready = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open);
+      const ready = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION);
       if (state.destroyed || state.view !== 'proposal_builder' || cleanText(state.doc?.id) !== docId) return;
       if (!ready) { state.view = 'editor'; openWorkflowView(state.doc, workflowRecord); return; }
       state.doc = await pullProposalMeasurements(state.doc);
@@ -3132,7 +3135,7 @@
       try {
         state.proposalBuilder = window.FirstMateAgenticFlow.open(host, {
           orgId: orgId(),
-          flowId: PROPOSAL_FLOW_ID,
+          flowId: cleanText(flowId) || PROPOSAL_FLOW_ID,
           subject: { document_id: docId },
           widgets: proposalWidgets(docId),
           // The same draft, step by step or in the editor.
@@ -3621,6 +3624,7 @@
           // A proposal starts in the flow its launch point picks (GP-317): the agentic Generate Proposal, or its
           // template's own steps. On development a selector asks; closing it stays in the dialog.
           const flow = wizard.type === 'proposal' ? await chooseProposalFlow() : 'stepped';
+          const agenticFlow = flow && flow.startsWith('agentic:') ? flow.slice('agentic:'.length) : '';
           if (!flow || !modal.el.isConnected) return;
           proceeding = true;
           const label = button ? button.innerHTML : '';
@@ -3630,7 +3634,7 @@
           let stepBack = null;
           if (opening && modal.away) stepBack = modal.away();
           else if (opening) modal.el.style.display = 'none';
-          const started = await tryWorkflowFirstCreate(workflowHint, { agentic: flow === 'agentic' });
+          const started = await tryWorkflowFirstCreate(workflowHint, { agenticFlow });
           proceeding = false;
           if (started || !modal.el.isConnected) return;
           // Nothing was created: back to the dialog, on its details form.
@@ -3695,7 +3699,7 @@
           rememberStandaloneDoc(doc);
           loadDocs({ silent: true });
           // A draft made a moment ago has no saved step state to fetch: open on the workflow in hand.
-          if (how.agentic) openProposalBuilder(doc, record); else openWorkflowView(doc, record);
+          if (how.agenticFlow) openProposalBuilder(doc, record, how.agenticFlow); else openWorkflowView(doc, record);
           return true;
         } catch (error) {
           console.warn('Workflow-first create failed — using the params form', error);

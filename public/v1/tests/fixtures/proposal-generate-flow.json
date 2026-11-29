@@ -66,9 +66,6 @@
     "outcomes": [],
     "entry": {},
     "metadata": {
-      "launch_points": [
-        "documents.new_proposal"
-      ],
       "code_files": [
         {
           "label": "Proposal tools (server)",
