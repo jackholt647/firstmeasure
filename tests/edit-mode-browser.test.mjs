@@ -230,6 +230,8 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     // No "As the preset": the markers show the value the preset gives; one change marks the preset edited; picking
     // the preset again sets every control back to it.
     assert.deepEqual(await page.$$eval('.fm-em-flowbar .fm-em-more .fm-em-seg[data-em-param="markers"]', (els) => els.map((el) => el.textContent + (el.classList.contains('fm-em-on') ? '*' : ''))), ['Letters*', 'Numbers', 'None']);
+    // Preset labels are the style's own (its declaration and the flows catalog), never one of edit mode's keys.
+    assert.deepEqual(await page.$$eval('.fm-em-flowbar [data-em-preset]', (els) => els.map((el) => el.textContent.trim())), ['Checklist', 'Sheet']);
     await page.click(`.fm-em-flowbar .fm-em-seg[data-em-param="markers"][data-em-value='"none"']`); await frames(page);
     assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.markers), 'none');
     await page.waitForSelector('.fm-em-flowbar .fm-em-edited');
@@ -487,6 +489,24 @@ test('phone: taps select into a bottom sheet, every slot shows its +, the bar hi
     await page.tap('.fm-em-popup [data-em-close]'); await frames(page);
     assert.notEqual(await page.$eval('.fm-em-bar', (el) => getComputedStyle(el).display), 'none');
     await page.evaluate(() => window.FirstMateEditMode.discard());
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('labels are read in their own catalogs: a flows_ key in the flows namespace, ns.key in ns, never as an edit-mode key', async () => {
+  const { page, context, errors } = await open();
+  try {
+    await page.evaluate(() => {
+      const seen = [];
+      window.__langSeen = seen;
+      window.PlatformLanguage = { text(ns, key, fallback) { seen.push(`${ns}:${key}`); if (ns === 'flows' && key === 'flows_param_preset_sheet') return 'Sheet (catalog)'; if (ns === 'edit-mode' && key === 'flows_param_preset_sheet') return 'WRONG NAMESPACE'; return fallback; } };
+    });
+    await on(page);
+    await page.waitForSelector('.fm-em-flowbar [data-em-preset="wizard"]');
+    assert.equal((await page.textContent('.fm-em-flowbar [data-em-preset="wizard"]')).trim(), 'Sheet (catalog)');
+    const seen = await page.evaluate(() => window.__langSeen);
+    assert.ok(seen.includes('flows:flows_param_preset_sheet') && !seen.includes('edit-mode:flows_param_preset_sheet'));
+    await page.evaluate(() => window.FirstMateEditMode.stop());
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });

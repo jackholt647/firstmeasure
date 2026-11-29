@@ -75,7 +75,7 @@ const FLOW_PLAYER = `
     { key: 'steps', label: ['em_test_steps', 'Steps'], type: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'top', label: 'Top' }, { value: 'rail', label: 'Rail' }] },
     { key: 'progress', label: ['em_test_progress', 'Progress'], type: 'boolean' },
     { key: 'accent', label: ['em_test_accent', 'Accent'], type: 'color' },
-    { key: 'preset', label: ['em_test_preset', 'Preset'], type: 'choice', options: [{ value: 'closeout', label: 'Closeout' }, { value: 'wizard', label: 'Setup wizard' }] },
+    { key: 'preset', label: ['flows_param_preset', 'Preset'], type: 'choice', options: [{ value: 'closeout', label: ['flows_param_preset_checklist', 'Checklist'] }, { value: 'wizard', label: ['flows_param_preset_sheet', 'Sheet'] }] },
     { key: 'markers', label: ['em_test_markers', 'Step markers'], type: 'choice', options: [{ value: 'preset', label: 'As the preset' }, { value: 'letters', label: 'Letters' }, { value: 'numbers', label: 'Numbers' }, { value: 'none', label: 'None' }] }
   ];
   const PRESETS = { closeout: { markers: 'letters' }, wizard: { markers: 'numbers' } };
@@ -106,7 +106,7 @@ const FLOW_PLAYER = `
     }
     window.FirstMateEditables.register(el, {
       kind: 'flow', target: 'flow:flow_closeout', label: ['em_test_flow', 'Closeout'],
-      describe: () => Promise.resolve({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: resolve(), parameters: PARAMS, presets: PRESETS, editable: { flow: true }, hot_edit_id: 'flow_closeout' }),
+      describe: () => Promise.resolve({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: resolve(), resolved: (() => { const p = resolve(); return { ...p, markers: p.markers === 'preset' || !p.markers ? PRESETS[p.preset].markers : p.markers }; })(), parameters: PARAMS, presets: PRESETS, editable: { flow: true }, hot_edit_id: 'flow_closeout' }),
       preview: (next) => { presentation = next ? { ...resolve(), ...next } : resolve(); draw(); }
     });
     window.FirstMateEditables.on('change', () => { presentation = resolve(); draw(); });
