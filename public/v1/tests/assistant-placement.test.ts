@@ -1,7 +1,7 @@
 // platform_move_assistant (GP-338): the docked assistant moves itself left or right for the company, and only while it
 // is docked; the page plays the `assistant_side` render.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
@@ -63,4 +63,12 @@ test("only someone who manages company settings moves it", async () => {
   assert.equal(refused.ok, false);
   assert.equal(turn.renders.length, 0);
   assert.equal(await placement.readAssistantSide(ORG), "right");
+});
+
+// GP-353: the dock keeps an app's header above its column only when the header carries [data-app-header] and the rest of
+// the app follows it as siblings; without the marker the whole tab moves over, header and all.
+test("Scheduling's desktop header row is the app header, with the calendar and rail after it", async () => {
+  const app = await readFile(new URL("../../libraries/apps/scheduling/app.js", import.meta.url), "utf8");
+  assert.match(app, /<div class="dash-toolbar" data-app-header>/);
+  assert.match(app, /<div class="dash-shell">\$\{toolbarHtml\(\)\}<div class="dash-body /);
 });
