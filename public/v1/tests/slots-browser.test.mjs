@@ -260,3 +260,47 @@ test('the new kinds draw and dispatch (filter chips with counts, select, date ra
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// legacy.group_wrappers (slots.md, "Migrating a template-drawn row"): a group's items inside one element, as an app's
+// markup grouped them; one slot for edit mode, a wrapper only while it holds an item, items moving in and out of it.
+test('group wrappers: a group drawn in its own element only while it has items; one slot; moves in and out', async () => {
+  const { browser, tab, errors } = await page();
+  try {
+    const wrapped = { ...declaration, id: 'demo.dock', style: 'selection_dock', groups: [{ id: 'status' }, { id: 'host' }, { id: 'danger' }], accepts: ['button', 'control'], overflow: 'none',
+      legacy: { group_wrappers: { host: { tag: 'div', class: 'host-group', role: 'group', attributes: { 'aria-label': 'Host actions', 'data-host': '', onclick: 'ignored' } } } } };
+    const items = [
+      { id: 'count', kind: 'button', group: 'status', priority: 100, label: 'Count', action: { type: 'handler', id: 'demo.regenerate' } },
+      { id: 'move', kind: 'button', group: 'host', priority: 100, label: 'Move', action: { type: 'handler', id: 'demo.order' } },
+      { id: 'share', kind: 'button', group: 'host', priority: 200, label: 'Share', action: { type: 'handler', id: 'demo.closeout' } },
+      { id: 'delete', kind: 'button', group: 'danger', priority: 100, label: 'Delete', action: { type: 'handler', id: 'demo.settings' } }
+    ];
+    await tab.evaluate(({ wrapped, items }) => { window.slotAnswers.push({ declarations: [wrapped], defaults: { [wrapped.id]: items }, library: {}, overlays: {}, version: '1' }); }, { wrapped, items });
+    for (const content of libraries) await tab.addScriptTag({ content });
+    const tree = () => tab.evaluate(() => [...document.querySelector('app-slot').children].map((el) => el.dataset.slotGroup ? `${el.tagName.toLowerCase()}.${el.className}[${el.getAttribute('role')}|${el.getAttribute('aria-label')}|${el.hasAttribute('data-host')}|${el.hasAttribute('onclick')}](${[...el.children].map((child) => child.dataset.fmSlotItem).join(',')})` : el.dataset.fmSlotItem));
+    await tab.evaluate(async () => {
+      await window.AppSlots.ready;
+      for (const id of ['demo.regenerate', 'demo.order', 'demo.closeout', 'demo.settings']) window.AppSlots.handler(id, { run: (ctx, item) => window.clicks.push(item.id) });
+      window.slot = window.AppSlots.mount(document.getElementById('host'), 'demo.dock', {});
+    });
+    assert.deepEqual(await tree(), ['count', 'div.host-group[group|Host actions|true|false](move,share)', 'delete']);
+    await tab.click('[data-slot-item="share"]');
+    assert.deepEqual(await tab.evaluate(() => window.clicks), ['share'], 'a click inside a wrapper reaches its handler');
+    // One slot for edit mode, describing every item with its group.
+    assert.deepEqual(await tab.evaluate(() => window.registeredEditables.filter((entry) => entry.spec.target === 'slot:demo.dock').map((entry) => entry.spec.describe().items.map((item) => `${item.id}:${item.group}`))),
+      [['count:status', 'move:host', 'share:host', 'delete:danger']]);
+    // An item moved out of the group (edit mode writes its group) leaves the wrapper; one moved in joins it.
+    const overlay = async (changes, version) => { await tab.evaluate(async ({ wrapped, items, changes, version }) => {
+      window.slotAnswers.push({ declarations: [wrapped], defaults: { [wrapped.id]: items }, library: {}, overlays: { [wrapped.id]: { changes } }, version });
+      window.fireSlotsEvent({ topic: 'platform.slots.updated' });
+    }, { wrapped, items, changes, version });
+    await tab.waitForFunction((version) => window.AppSlots.version === version, version); };
+    await overlay({ share: { group: 'danger', priority: 50 }, count: { group: 'host', priority: 300 } }, '2');
+    assert.deepEqual(await tree(), ['div.host-group[group|Host actions|true|false](move,count)', 'share', 'delete']);
+    // Every item of the group hidden: no wrapper at all.
+    await overlay({ move: { hidden: true }, share: { hidden: true } }, '3');
+    assert.deepEqual(await tree(), ['count', 'delete']);
+    await overlay({}, '4');
+    assert.deepEqual(await tree(), ['count', 'div.host-group[group|Host actions|true|false](move,share)', 'delete']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

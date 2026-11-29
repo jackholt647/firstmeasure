@@ -47,11 +47,20 @@ written to the config library with the CLI.
 | `project.customer_portal.header.end` | P43 | `apps/customer-portal/project.js` | sync, preview (controls: the preview is a link the app keeps current) |
 | `project.checklists.header.end` | P44 | `apps/checklists/app.js` | settings (`pinned: first`, as today), department (control), new_checklist, new_audio |
 | `contacts.header.end` | My Contacts | `apps/contacts/app.js` | count, views, type_filter, manage_view (controls), import, new_contact |
+| `photos.gallery.toolbar` | P30, P34, C13, C15 | `apps/photos/feed.js` (`renderLocal`) | search, density, tags (controls `photos.gallery_part`), the host's `toolbarActions` (source `photos.gallery.toolbar_actions`: Docs' shown, new_document, new_folder), upload; nine consumers proven (Trash, uploaded media, contact media and docs, receipts, company Documents, project Docs and Photos, channel Files) |
+| `photos.gallery.dock` | P31, C14 | `apps/photos/feed.js` (`syncDock`) | selection (count, Clear, Select all), actions_separator, the host's `selectionActions` (source `photos.gallery.selection_actions`: move, trash, pin_top, share/unshare_customer_portal) and more in the `host` group's element (`group_wrappers`: `.pf-seldock-group`, `role="group"`), primary_separator, download (with its menu), restore, delete_separator, delete, delete_forever. `menu: 'more'` is `overflow_priority: 0`, listed in the dock's own More menu from the resolved items. The dock element is the slot and keeps `role="toolbar"` |
+| `documents.viewer.rail` | C19 | `doc-viewer/firstmate-doc-viewer.js` (`renderRail`) | the `host` section: host_heading, the host's `actions` (source `documents.viewer.host_actions`; a link action is a control); the `document` section (`data-fmdv-document-actions`): document_heading, edit, send, pdf, project, void. Both sections are group wrappers; the slot is a column in the rail with its 14 px gap |
 
 **Exceptions to revisit (decision 13: hidden by a permission today, kept as the app's own decision):** Money's Take a
 payment, Upload receipts, Generate invoice, separator and Settings (`canManageMoney()`); Operations' gear (shown only
 with an Operations settings section the person may open); Checklists' gear (`canManageDefaults()`). The template
-still decides; the slot hides an item the template did not draw. Also **Settings not last:** Checklists' gear is first
+still decides; the slot hides an item the template did not draw. Wave 1c (gallery and viewer rail) keeps as the host's decision: the gallery's Upload (`uploadLabel`/`onUpload`), Download
+(`downloadEnabled`), Delete (`deleteEnabled`), Trash mode's Restore and Delete forever (`trashMode`), selection itself
+(`selectionEnabled`) and Docs' New (`canCreateDocuments()`, capability `platform.documents`); the viewer's document
+actions (`documentActions`, read-only status, Void only with the app runtime). None reads a permission in these files.
+Added items land in the dock's host group and the rail's host section (each slot's first group that takes them). A gallery's or viewer's adopted parts are kept per gallery (its panel) or per viewer, not per slot as `AppSlots.adopt`
+keeps them, because a page draws several galleries at once (a project's Docs and Photos).
+Also **Settings not last:** Checklists' gear is first
 today and stays first (`pinned: first`) until its head's look is converged.
 
 ### Migrating a template-drawn row
@@ -75,6 +84,12 @@ Additions the first migration needed, all part of the contracts now:
   `legacy.option_classes`, `legacy.selected_class`, `legacy.label_class`, and `legacy.keep_hidden_options`
   (options whose `when` is false are drawn `hidden`, as today's markup kept them, so sibling rules such as
   `.v-btn+.v-btn` match exactly as before; without it the List segment of My Projects lost a 1 px divider).
+- `legacy.group_wrappers` (`{ <group id>: { tag?: div|section|span, class?, role?, attributes?: { aria-*, data-* } } }`):
+  the items of a group drawn inside one element, for markup that grouped them (the gallery dock's host actions in a
+  `role="group"` div, the document viewer rail's sections). Declaration data only (checked by `groupWrapperProblems`
+  in `contracts.ts`; never organization or overlay data, never HTML). A wrapper is drawn at its group's place and only
+  while it holds an item; items stay the one slot's, so edit mode moves them in and out of the group like anywhere
+  (a drop joins its neighbour's group). Slots without it draw exactly as before. Meant for `overflow: "none"` slots.
 - Handler `mounted(element, ctx, item)`: called for each new element of the item, so the handler puts back
   what it owns there (My Projects' Manage view panel); handler `state().order` orders a segmented group's
   options (My Projects' "Open on the map" option puts Map first).

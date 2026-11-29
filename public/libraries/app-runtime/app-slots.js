@@ -199,6 +199,9 @@
   }
 
   // ---- drawing --------------------------------------------------------------------------------------------------
+  /** What a group wrapper may be (slots.md, "Migrating a template-drawn row"); contracts.ts checks declarations too. */
+  const GROUP_WRAPPER_TAGS = ['div', 'section', 'span'];
+  const GROUP_WRAPPER_ATTRIBUTE = /^(aria-[a-z]+|data-[a-z0-9-]+)$/;
   function setAttributes(el, attributes){
     for (const [name, value] of Object.entries(attributes || {})) {
       if (value === false || value == null) el.removeAttribute(name);
@@ -254,19 +257,56 @@
       const items = this.resolve(draft);
       this.items = items;
       const keep = new Set();
-      let previous = null;
-      for (const item of items) {
-        const node = this.draw(item, context);
-        if (!node) continue;
-        keep.add(item.id);
-        const expected = previous ? previous.nextSibling : this.el.firstChild;
-        if (expected !== node) this.el.insertBefore(node, expected);
-        previous = node;
+      if (this.declaration.legacy?.group_wrappers) this.placeWrapped(items, context, keep);
+      else {
+        let previous = null;
+        for (const item of items) {
+          const node = this.draw(item, context);
+          if (!node) continue;
+          keep.add(item.id);
+          const expected = previous ? previous.nextSibling : this.el.firstChild;
+          if (expected !== node) this.el.insertBefore(node, expected);
+          previous = node;
+        }
       }
       for (const [id, node] of this.nodes) if (!keep.has(id)) { node.remove(); this.nodes.delete(id); }
       this.rendered = true;
       this.editable?.changed?.();
       this.scheduleFit();
+    }
+    // -- group wrappers (`legacy.group_wrappers`, migrations only): a group's items drawn inside one element, as an app's
+    //    markup grouped them (the gallery dock's host actions, the document viewer rail's sections). Declaration data:
+    //    the tag, class, role and aria / data attributes, never HTML. A wrapper is drawn only while it holds an item, at
+    //    its group's place; items still belong to the one slot (edit mode moves them between groups as anywhere). --
+    groupWrap(groupId){
+      this.wraps ||= new Map();
+      let wrap = this.wraps.get(groupId);
+      if (wrap) return wrap;
+      const spec = this.declaration.legacy.group_wrappers[groupId];
+      wrap = doc.createElement(GROUP_WRAPPER_TAGS.includes(spec.tag) ? spec.tag : 'div');
+      if (spec.class) wrap.className = spec.class;
+      if (spec.role) wrap.setAttribute('role', spec.role);
+      for (const [name, value] of Object.entries(spec.attributes || {})) if (GROUP_WRAPPER_ATTRIBUTE.test(name)) wrap.setAttribute(name, String(value));
+      wrap.dataset.slotGroup = groupId;
+      this.wraps.set(groupId, wrap);
+      return wrap;
+    }
+    placeWrapped(items, context, keep){
+      const specs = this.declaration.legacy.group_wrappers;
+      const used = new Set();
+      let previous = null, inner = null;
+      const place = (parent, node, after) => { const expected = after ? after.nextSibling : parent.firstChild; if (expected !== node) parent.insertBefore(node, expected); };
+      for (const item of items) {
+        const node = this.draw(item, context);
+        if (!node) continue;
+        keep.add(item.id);
+        if (!specs[item.group]) { place(this.el, node, previous); previous = node; continue; }
+        const wrap = this.groupWrap(item.group);
+        if (!used.has(item.group)) { used.add(item.group); place(this.el, wrap, previous); previous = wrap; inner = null; }
+        place(wrap, node, inner);
+        inner = node;
+      }
+      for (const [groupId, wrap] of this.wraps || []) if (!used.has(groupId)) { wrap.remove(); this.wraps.delete(groupId); }
     }
     /** One item's element: kept while its resolved data and handler state are unchanged, so focus, hover and an open
         menu survive a context update. */
@@ -517,7 +557,7 @@
       more.className = 'fm-slot-menu-wrap fm-slot-more';
       more.innerHTML = `<button type="button" class="fm-slot-item fm-slot-button" data-slot-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(text({ key:'platform.slot_more', fallback:'More' }))}" data-fm-tooltip="${esc(text({ key:'platform.slot_more', fallback:'More' }))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>`;
       const settings = [...this.nodes.entries()].find(([id]) => this.itemById(id)?.group === 'settings')?.[1] || null;
-      el.insertBefore(more, settings);
+      el.insertBefore(more, settings && settings.parentNode !== el ? settings.closest('[data-slot-group]') : settings);
       const hide = (item) => {
         const node = this.nodes.get(item.id);
         const focused = node.contains(doc.activeElement);

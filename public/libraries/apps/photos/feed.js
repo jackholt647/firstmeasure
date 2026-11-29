@@ -2006,6 +2006,9 @@
       .pf-toolbar{position:sticky;top:0;z-index:4;background:transparent;border:0;padding:0 0 14px;display:flex;align-items:center;justify-content:space-between;gap:14px}
       .pf-title{display:flex;align-items:center;gap:11px;min-width:0}.pf-title i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center}.pf-title strong{font-size:18px;line-height:1.15}.pf-title span{display:block;color:#667085;font-size:12px;margin-top:2px}
       .pf-tools{display:flex;align-items:center;gap:10px;min-width:0}.pf-search{position:relative;width:min(360px,34vw)}.pf-search i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#98a2b3}.pf-search input{width:100%;height:38px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 12px 0 36px;font:inherit;font-size:13px;outline:none}.pf-search input:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.12)}
+      /* The gallery's toolbar and dock as slots: their parts shrink as they did in the app's own row (the slot library's
+         zero-specificity flex:none is for its own items; any class rule here still wins). */
+      :where(app-slot.pf-tools)>:is(label,div,button,span,a),:where(app-slot.pf-seldock)>:is(div,span,button){flex:0 1 auto}
       .pf-density{display:flex;border:1px solid #d0d5dd;border-radius:10px;overflow:hidden;background:#fff}.pf-density button{width:38px;height:36px;border:0;background:#fff;color:#667085;cursor:pointer}.pf-density button.active{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary,#d93025)}
       .pf-refresh,.pf-toolbar-action{height:38px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;padding:0 12px;font-size:12px;font-weight:900;cursor:pointer}.pf-toolbar-action{display:flex;align-items:center;gap:8px}.pf-refresh.active,.pf-toolbar-action.active{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
       .pf-shown-wrap{position:relative}.pf-shown-menu{position:absolute;right:0;top:46px;z-index:30;width:min(520px,calc(100vw - 32px));max-height:min(720px,calc(100vh - 130px));overflow:auto;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.22);padding:8px}.pf-shown-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 10px 12px}.pf-shown-head strong{display:block;font-size:15px;color:#101828}.pf-shown-head span{display:block;margin-top:2px;color:#667085;font-size:12px}.pf-shown-head button{width:32px;height:32px;border:0;border-radius:9px;background:#f2f4f7;color:#475467;cursor:pointer}.pf-shown-section{padding:12px 10px;border-top:1px solid #f2f4f7}.pf-shown-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}.pf-shown-section-head>span{display:flex;align-items:center;gap:7px;color:#344054}.pf-shown-section-head>span>i{width:20px;color:#667085;text-align:center}.pf-shown-section-head strong{font-size:12px}.pf-shown-section-head em{font-size:10px;color:#98a2b3;font-style:normal;font-weight:900}.pf-shown-section-head button{border:0;background:transparent;color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:1000;cursor:pointer;padding:4px}.pf-shown-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.pf-shown-options>button{min-width:0;height:38px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;padding:0 9px;display:grid;grid-template-columns:18px 18px minmax(0,1fr);align-items:center;gap:7px;text-align:left;font:inherit;font-size:11px;font-weight:900;cursor:pointer}.pf-shown-options>button:hover{background:#f8fafc}.pf-shown-options>button.active{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}.pf-shown-check{width:16px;height:16px;border:1px solid #d0d5dd;border-radius:5px;background:#fff;display:flex;align-items:center;justify-content:center}.pf-shown-check i{font-size:8px;opacity:0;color:#fff}.pf-shown-options>button.active .pf-shown-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025)}.pf-shown-options>button.active .pf-shown-check i{opacity:1}
@@ -5407,6 +5410,123 @@
     load();
     startFeedPolling();
   }
+  // ---- The shared gallery's toolbar and selection dock as slots (docs/architecture/slots.md) -------------------------
+  // `photos.gallery.toolbar` (points P30, P34, C13, C15) and `photos.gallery.dock` (P31, C14) draw from their defaults
+  // plus the organization's overlay. renderLocal's template still draws each row and the slot takes it over part by
+  // part, so the markup, the phone rules, tests and tours are unchanged. The host's `toolbarActions` and
+  // `selectionActions` are runtime sources: the gallery passes them in its slot context as data (the clicks stay the
+  // host's onClick). Every gallery on a page (a project's Docs and Photos tabs are both drawn) keeps its own parts,
+  // keyed by its panel, so one gallery's row never draws another's markup.
+  const GALLERY_TOOLBAR = 'photos.gallery.toolbar';
+  const GALLERY_DOCK = 'photos.gallery.dock';
+  const galleryRows = new Map();   // gallery key -> { panel, parts: Map(slot id -> Map(item id -> element)), api }
+  let gallerySeq = 0;
+  const galleryEntry = (ctx) => galleryRows.get(String(ctx?.gallery?.key || '')) || null;
+  const galleryPart = (ctx, slotId, itemId) => galleryEntry(ctx)?.parts.get(slotId)?.get(itemId)?.cloneNode(true) || null;
+  const SLOT_ITEM_ID = /^[a-z0-9_.:-]{1,80}$/;
+  /** The gallery's entry for `panel` (one per panel, kept across remounts); entries of panels gone from the page go. */
+  function galleryKeyFor(panel, api){
+    for (const [key, entry] of galleryRows) if (entry.panel !== panel && !entry.panel.isConnected) galleryRows.delete(key);
+    const key = panel.__pfGalleryKey || (panel.__pfGalleryKey = `g${++gallerySeq}`);
+    galleryRows.set(key, { panel, parts: galleryRows.get(key)?.parts || new Map(), api });
+    return key;
+  }
+  /** Handler hooks that draw a built-in (or host) item as this gallery's adopted markup (AppSlots.legacy, per gallery). */
+  function galleryLegacy(slotId){
+    const part = (ctx, item) => galleryPart(ctx, slotId, item.id);
+    const text = (value) => window.AppSlots?.text?.(value) ?? String(value ?? '');
+    return {
+      state: (ctx, item) => (part(ctx, item) ? {} : { hidden: true }),
+      attributes: (ctx, item) => {
+        const element = part(ctx, item);
+        if (!element) return {};
+        const attributes = { class: element.getAttribute('class') || false };
+        for (const attribute of element.attributes) attributes[attribute.name] = attribute.value === '' ? true : attribute.value;
+        if (item.changed?.includes('label')) attributes['aria-label'] = text(item.label);
+        return attributes;
+      },
+      content: (ctx, item) => {
+        const element = part(ctx, item);
+        if (!element) return '';
+        if (item.changed?.includes('label')) { const label = [...element.querySelectorAll('span')].filter((span) => !span.children.length).pop(); if (label) label.textContent = text(item.label); }
+        if (item.changed?.includes('icon') && item.icon) { const icon = element.querySelector('i'); if (icon) icon.className = icon.className.replace(/\bfa-(?!spin\b|fw\b|chevron-up\b)[a-z0-9-]+/, item.icon); }
+        return element.innerHTML;
+      },
+      // The slot names every button; a part the template drew without a name keeps none (the same markup as before).
+      mounted: (element, ctx, item) => {
+        const own = part(ctx, item);
+        const button = element.matches('button') ? element : element.querySelector('button');
+        if (own && button && !own.hasAttribute('aria-label') && !item.changed?.includes('label')) button.removeAttribute('aria-label');
+      }
+    };
+  }
+  /** Mounts `slotId` over `row` (a row the template just drew): each child is one item's markup, named by `part`. */
+  function adoptGalleryRow(row, slotId, key, part, context = {}){
+    const entry = galleryRows.get(key);
+    if (!row?.parentNode || !entry || !window.AppSlots?.has?.(slotId)) return null;
+    registerGallerySlots();
+    const parts = new Map();
+    for (const element of [...row.children]) {
+      const id = String(part(element) || '');
+      if (id) parts.set(id, element.cloneNode(true));
+    }
+    entry.parts.set(slotId, parts);
+    const host = document.createElement('app-slot');
+    row.replaceWith(host);
+    return window.AppSlots.mount(host, slotId, { context: { ...context, gallery: { ...(context.gallery || {}), key } } });
+  }
+  /** A host's actions as slot items: data only (id, label, icon, tooltip); the click stays the host's onClick. */
+  const hostItems = (actions, handlerId, first, extra = () => ({})) => (Array.isArray(actions) ? actions : [])
+    .filter((action) => SLOT_ITEM_ID.test(cleanText(action?.id)))
+    .map((action, index) => ({
+      id: cleanText(action.id), kind: 'button', group: 'actions', priority: first + index,
+      label: cleanText(action.label || action.id), ...(cleanText(action.icon) ? { icon: cleanText(action.icon) } : {}),
+      ...(cleanText(action.tooltip) ? { tooltip: cleanText(action.tooltip) } : {}),
+      action: { type: 'handler', id: handlerId }, ...extra(action)
+    }));
+  /** The dock's parts by item id: a separator is named by what follows it. The host group's own element is the slot's
+   *  group wrapper (legacy.group_wrappers), so its children are parts: the host's actions and More. */
+  const dockPart = (element) => {
+    if (element.matches('.pf-seldock-count')) return 'selection';
+    if (element.matches('.pf-seldock-more')) return 'more';
+    if (element.matches('[data-selection-extra]')) return cleanText(element.dataset.selectionExtra);
+    if (element.matches('.pf-download-wrap')) return 'download';
+    if (element.matches('[data-selection-restore]')) return 'restore';
+    if (element.matches('[data-selection-delete]')) return 'delete';
+    if (element.matches('[data-selection-hard-delete]')) return 'delete_forever';
+    if (element.matches('.pf-seldock-sep')) {
+      const next = element.nextElementSibling;
+      return next?.matches('.pf-seldock-group') ? 'actions_separator' : next?.matches('[data-selection-delete],[data-selection-hard-delete]') ? 'delete_separator' : 'primary_separator';
+    }
+    return '';
+  };
+  function registerGallerySlots(){
+    const slots = window.AppSlots;
+    if (!slots || registerGallerySlots.done) return;
+    registerGallerySlots.done = true;
+    const api = (ctx) => galleryEntry(ctx)?.api || {};
+    // Parts of a row that are not plain buttons (the search, the density switch, Tags with its menu, the dock's
+    // count, separators and menus): drawn as the template drew them and bound by the gallery, as before.
+    slots.control('photos.gallery_part', { render: (ctx, item) => galleryPart(ctx, ctx.slot?.id, item.id), update(){} });
+    const toolbar = galleryLegacy(GALLERY_TOOLBAR);
+    slots.handler('photos.gallery_upload', { ...toolbar, run: (ctx) => api(ctx).upload?.() });
+    slots.handler('photos.gallery_toolbar_action', { ...toolbar, run: (ctx, item) => api(ctx).toolbarAction?.(item.id) });
+    // The selection dock: Restore, Delete and Delete forever are buttons; the count, the separators, Download with its
+    // menu and More with its menu are the gallery's parts. The host's selectionActions are items of the `host` group,
+    // drawn in its own element as before; `menu: 'more'` is `overflow_priority: 0` (first into overflow), and those are
+    // listed in the dock's own More menu.
+    const dock = galleryLegacy(GALLERY_DOCK);
+    slots.handler('photos.gallery_restore', { ...dock, run: (ctx) => api(ctx).mutate?.('restore') });
+    slots.handler('photos.gallery_delete', { ...dock, run: (ctx) => api(ctx).mutate?.('trash') });
+    slots.handler('photos.gallery_delete_forever', { ...dock, run: (ctx) => api(ctx).mutate?.('hard_delete') });
+    slots.handler('photos.gallery_selection_action', { ...dock, run: (ctx, item, event) => api(ctx).selectionAction?.(event?.target?.closest?.('button'), item.id) });
+    slots.source('photos.gallery.selection_actions', (ctx) => hostItems(ctx.gallery?.selection_actions, 'photos.gallery_selection_action', 100,
+      (action) => ({ group: 'host', ...(action.menu === 'more' ? { overflow_priority: 0 } : {}) })));
+    // The host's toolbarActions (Docs' Shown, New, Folder), between Tags and Upload as before. Each item's tooltip is
+    // what the template shows (the action's tooltip, else its label).
+    slots.source('photos.gallery.toolbar_actions', (ctx) => hostItems(ctx.gallery?.toolbar_actions, 'photos.gallery_toolbar_action', 400,
+      (action) => ({ tooltip: cleanText(action.tooltip || action.label || action.id) })));
+  }
   function mountProjectGallery(panel, options = {}){
     if (!panel) return;
     injectStyles();
@@ -5556,8 +5676,14 @@
       // deleteEnabled:false (a contact's media, which has no trash) leaves Delete out.
       const hostActions = options.trashMode || !Array.isArray(options.selectionActions) ? [] : options.selectionActions.filter((action) => cleanText(action?.id));
       // menu:'more' puts an action in the dock's More (⋯) menu with its label, instead of a bare icon (GP-281).
-      const moreActions = hostActions.filter((action) => action.menu === 'more');
+      let moreActions = hostActions.filter((action) => action.menu === 'more');
       const dockActions = hostActions.filter((action) => action.menu !== 'more');
+      // In the slot, More lists what the slot resolves there (an organization may hide or rename those entries).
+      const resolvedMore = dockSlotsOn() ? new Map(window.AppSlots.items(GALLERY_DOCK, { gallery: dockContext() }).filter((item) => item.overflow_priority === 0).map((item) => [item.id, item])) : null;
+      if (resolvedMore) moreActions = moreActions.filter((action) => resolvedMore.has(cleanText(action.id))).map((action) => {
+        const item = resolvedMore.get(cleanText(action.id));
+        return item.changed?.includes('label') ? { ...action, label: window.AppSlots.text(item.label) } : action;
+      });
       const actionText = (action) => ({
         id: escapeHtml(cleanText(action.id)),
         // A label or icon may be a function of the selected items (Pin to top / Unpin).
@@ -5587,6 +5713,18 @@
       return `<div class="pf-seldock-count"><button type="button" class="pf-seldock-icon" data-selection-clear ${dockTip(T('pf_dock_clear', 'Clear selection'))}><i class="fas fa-xmark"></i></button><strong data-selection-count>${escapeHtml(T('m_4b740d0b3ec319', `${count} selected`, { v0: count }))}</strong>${count < total ? `<button type="button" class="pf-seldock-link" data-selection-all${compact ? ` ${dockTip(T('pf_dock_select_all', `Select all ${total}`, { v0: total }))}` : ''}><i class="fas fa-check-double"></i><span>${escapeHtml(T('pf_dock_select_all', `Select all ${total}`, { v0: total }))}</span></button>` : ''}</div>${hostGroup}${primary ? `<span class="pf-seldock-sep"></span>${primary}` : ''}${options.deleteEnabled === false && !options.trashMode ? '' : `<span class="pf-seldock-sep"></span>${destroy}`}`;
     };
     const dock = { el: null, timer: 0 };
+    const dockSlotsOn = () => !!window.AppSlots?.has?.(GALLERY_DOCK);
+    // The dock's slot context: the gallery's key and its host's selectionActions as data (labels for the selection).
+    const dockContext = () => {
+      const items = selectedLocalItems();
+      return {
+        key: panel.__pfGalleryKey || '',
+        selection_actions: (options.trashMode || !Array.isArray(options.selectionActions) ? [] : options.selectionActions).filter((action) => cleanText(action?.id)).map((action) => ({
+          id: cleanText(action.id), label: cleanText((typeof action.label === 'function' ? action.label(items) : action.label) || action.id),
+          icon: cleanText(typeof action.icon === 'function' ? action.icon(items) : action.icon), menu: action.menu === 'more' ? 'more' : ''
+        }))
+      };
+    };
     const reducedMotion = () => { try { return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true; } catch (error) { return false; } };
     const bindDock = (el) => {
       el.querySelector('[data-selection-clear]')?.addEventListener('click', () => { clearLocalSelection(); renderLocal(); });
@@ -5609,39 +5747,41 @@
       });
       el.querySelector('[data-download-selected-plain]')?.addEventListener('click', () => downloadLocal(false));
       el.querySelector('[data-download-selected-markup]')?.addEventListener('click', () => downloadLocal(true));
-      el.querySelector('[data-selection-delete]')?.addEventListener('click', () => mutateLocal('trash'));
-      el.querySelector('[data-selection-restore]')?.addEventListener('click', () => mutateLocal('restore'));
-      el.querySelector('[data-selection-hard-delete]')?.addEventListener('click', () => mutateLocal('hard_delete'));
-      el.querySelectorAll('[data-selection-extra]').forEach((target) => {
-        target.addEventListener('click', async () => {
-          let btn = target;
-          const id = btn.dataset.selectionExtra || '';
-          const items = selectedLocalItems();
-          const action = (Array.isArray(options.selectionActions) ? options.selectionActions : []).find((entry) => cleanText(entry?.id) === id);
-          if (!items.length || typeof action?.onClick !== 'function' || btn.classList.contains('busy')) return;
-          // An item chosen in the More menu closes it, and the More button carries the busy spinner.
-          const more = btn.closest('[data-selection-more-menu]') ? el.querySelector('[data-selection-more]') : null;
-          if (more) {
-            local.moreMenuOpen = false;
-            btn.closest('[data-selection-more-menu]').classList.remove('visible');
-            more.setAttribute('aria-expanded', 'false');
-            if (more.classList.contains('busy')) return;
-            btn = more;
-          }
-          // GP-262: the button answers at once; the host's action (a pin, portal sharing) may wait on the server.
-          const icon = btn.querySelector('i');
-          const iconClass = icon?.className || '';
-          btn.classList.add('busy');
-          btn.setAttribute('aria-busy', 'true');
-          if (icon) icon.className = 'fas fa-circle-notch fa-spin';
-          try { await action.onClick(items, { clearSelection: clearLocalSelection, render: renderLocal }); }
-          finally {
-            btn.classList.remove('busy');
-            btn.removeAttribute('aria-busy');
-            if (icon?.isConnected) icon.className = iconClass;
-          }
-        });
-      });
+      // In the slot, Restore, Delete, Delete forever and the host's row actions are the slot's (registerGallerySlots).
+      el.querySelector('[data-selection-delete]:not([data-slot-item])')?.addEventListener('click', () => mutateLocal('trash'));
+      el.querySelector('[data-selection-restore]:not([data-slot-item])')?.addEventListener('click', () => mutateLocal('restore'));
+      el.querySelector('[data-selection-hard-delete]:not([data-slot-item])')?.addEventListener('click', () => mutateLocal('hard_delete'));
+      el.querySelectorAll('[data-selection-extra]:not([data-slot-item])').forEach((target) => target.addEventListener('click', () => runSelectionExtra(el, target)));
+    };
+    // A host action from the dock (its row or its More menu): GP-262's busy state, then the host's onClick.
+    const runSelectionExtra = async (el, target) => {
+      if (!el || !target) return;
+      let btn = target;
+      const id = btn.dataset.selectionExtra || '';
+      const items = selectedLocalItems();
+      const action = (Array.isArray(options.selectionActions) ? options.selectionActions : []).find((entry) => cleanText(entry?.id) === id);
+      if (!items.length || typeof action?.onClick !== 'function' || btn.classList.contains('busy')) return;
+      // An item chosen in the More menu closes it, and the More button carries the busy spinner.
+      const more = btn.closest('[data-selection-more-menu]') ? el.querySelector('[data-selection-more]') : null;
+      if (more) {
+        local.moreMenuOpen = false;
+        btn.closest('[data-selection-more-menu]').classList.remove('visible');
+        more.setAttribute('aria-expanded', 'false');
+        if (more.classList.contains('busy')) return;
+        btn = more;
+      }
+      // GP-262: the button answers at once; the host's action (a pin, portal sharing) may wait on the server.
+      const icon = btn.querySelector('i');
+      const iconClass = icon?.className || '';
+      btn.classList.add('busy');
+      btn.setAttribute('aria-busy', 'true');
+      if (icon) icon.className = 'fas fa-circle-notch fa-spin';
+      try { await action.onClick(items, { clearSelection: clearLocalSelection, render: renderLocal }); }
+      finally {
+        btn.classList.remove('busy');
+        btn.removeAttribute('aria-busy');
+        if (icon?.isConnected) icon.className = iconClass;
+      }
     };
     // One toolbar element lives across renders: it slides in when the first item is ticked, updates in place, and
     // slides out when the selection is cleared (no motion under prefers-reduced-motion).
@@ -5660,8 +5800,11 @@
         dock.timer = window.setTimeout(() => { el.remove(); if (dock.el === el) dock.el = null; }, reducedMotion() ? 0 : 220);
         return;
       }
+      // The dock is the slot's own element when the slots are here (an older dock drawn before they came is replaced).
+      const slotted = dockSlotsOn();
+      if (el && slotted !== (el.tagName === 'APP-SLOT')) { el.remove(); el = dock.el = null; }
       if (!el) {
-        el = dock.el = document.createElement('div');
+        el = dock.el = document.createElement(slotted ? 'app-slot' : 'div');
         el.className = 'pf-seldock';
         el.setAttribute('role', 'toolbar');
         el.setAttribute('aria-label', T('pf_dock_label', 'Selected media'));
@@ -5672,7 +5815,19 @@
       // A narrow tab (a phone, a small project window) gets icons with tooltips instead of labels.
       const compact = panel.clientWidth > 0 && panel.clientWidth < 560;
       el.classList.toggle('compact', compact);
-      el.innerHTML = dockHtml(compact);
+      if (slotted) {
+        // The template draws the dock's parts and the slot draws them, keeping the dock's role and name.
+        const scratch = document.createElement('div');
+        scratch.innerHTML = dockHtml(compact);
+        const key = galleryKeyFor(panel, galleryApi);
+        registerGallerySlots();
+        const parts = [...scratch.children].flatMap((element) => (element.matches('.pf-seldock-group') ? [...element.children] : [element]));
+        galleryRows.get(key).parts.set(GALLERY_DOCK, new Map(parts.map((element) => [dockPart(element), element]).filter(([id]) => id)));
+        el.replaceChildren();
+        window.AppSlots.mount(el, GALLERY_DOCK, { context: { gallery: dockContext() } });
+        el.setAttribute('role', 'toolbar');
+        el.setAttribute('aria-label', T('pf_dock_label', 'Selected media'));
+      } else el.innerHTML = dockHtml(compact);
       bindDock(el);
       if (!el.isConnected) panel.appendChild(el);
       if (!el.classList.contains('open')) { void el.offsetWidth; el.classList.add('open'); }
@@ -6084,6 +6239,19 @@
         });
       }
     };
+    // What the gallery's slot items do (registerGallerySlots calls these by the gallery's key).
+    const toolbarPart = (element) => element.matches('.pf-search') ? 'search' : element.matches('.pf-density') ? 'density'
+      : element.matches('.pf-shown-wrap') ? 'tags' : element.matches('[data-photo-feed-upload]') ? 'upload'
+      : cleanText(element.dataset.galleryToolbarAction);
+    const galleryApi = {
+      mutate: (action) => mutateLocal(action),
+      selectionAction: (button, id) => runSelectionExtra(dock.el, button || dock.el?.querySelector(`[data-selection-extra="${CSS.escape(id)}"]`)),
+      upload: () => { if (typeof options.onUpload === 'function') options.onUpload(); },
+      toolbarAction: (id) => {
+        const action = (Array.isArray(options.toolbarActions) ? options.toolbarActions : []).find((entry) => cleanText(entry?.id) === id);
+        if (typeof action?.onClick === 'function') action.onClick({ render:renderLocal, items:filtered() });
+      }
+    };
     function renderLocal(){
       const itemNoun = cleanText(options.itemNoun || 'media item');
       const countLabel = `${local.items.length} ${itemNoun}${local.items.length === 1 ? '' : 's'}`;
@@ -6125,6 +6293,12 @@
             <aside class="pf-content-aside">${String(typeof options.layoutAsideHtml === 'function' ? options.layoutAsideHtml() : options.layoutAsideHtml)}</aside>
           </div>` : `<div data-photo-feed-dynamic>${String(bodyHtml())}</div>`)}
         </div>`;
+      // The toolbar's tools as the slot (before the binders below, which then bind the parts the slot drew).
+      const galleryKey = galleryKeyFor(panel, galleryApi);
+      const toolsRow = panel.querySelector('.pf-toolbar > .pf-tools');
+      if (toolsRow) adoptGalleryRow(toolsRow, GALLERY_TOOLBAR, galleryKey, toolbarPart, {
+        gallery: { toolbar_actions: customToolbarActions.map((action) => ({ id: cleanText(action?.id), label: cleanText(action?.label), icon: cleanText(action?.icon), tooltip: cleanText(action?.tooltip) })) }
+      });
       panel.querySelector('input[type="search"]')?.addEventListener('input', (event) => {
         local.query = event.target.value || '';
         renderBody();
@@ -6137,9 +6311,8 @@
         renderLocal();
         if (!reducedMotion()) panel.querySelector('[data-feed-scroll]')?.classList.add('pf-regrid');
       }));
-      panel.querySelector('[data-photo-feed-upload]')?.addEventListener('click', () => {
-        if (typeof options.onUpload === 'function') options.onUpload();
-      });
+      // In the slot, Upload and the host's actions are the slot's (registerGallerySlots); these bind the fallback.
+      panel.querySelector('[data-photo-feed-upload]:not([data-slot-item])')?.addEventListener('click', () => galleryApi.upload());
       // GP-262: the tag menu (a bottom sheet on a phone) slides away before it is removed.
       const closeTagMenu = () => {
         const menu = panel.querySelector('[data-local-tag-menu]');
@@ -6186,10 +6359,7 @@
         writeLocalTagRoute();
         renderLocal();
       });
-      panel.querySelectorAll('[data-gallery-toolbar-action]').forEach((button) => button.addEventListener('click', () => {
-        const action = (Array.isArray(options.toolbarActions) ? options.toolbarActions : []).find((entry) => cleanText(entry?.id) === button.dataset.galleryToolbarAction);
-        if (typeof action?.onClick === 'function') action.onClick({ render:renderLocal, items:filtered() });
-      }));
+      panel.querySelectorAll('[data-gallery-toolbar-action]:not([data-slot-item])').forEach((button) => button.addEventListener('click', () => galleryApi.toolbarAction(button.dataset.galleryToolbarAction)));
       restoreScroll(scrollTop);
       bindBody();
       bindThumbLoading(panel);

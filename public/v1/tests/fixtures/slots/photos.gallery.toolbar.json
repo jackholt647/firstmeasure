@@ -1,0 +1,14 @@
+{
+  "slot": "photos.gallery.toolbar",
+  "items": [
+    { "id": "search", "kind": "control", "group": "filters", "priority": 100,
+      "label": { "key": "photos.slot_gallery_search", "fallback": "Search" }, "control": "photos.gallery_part" },
+    { "id": "density", "kind": "control", "group": "filters", "priority": 200,
+      "label": { "key": "photos.slot_gallery_density", "fallback": "Tile size" }, "control": "photos.gallery_part" },
+    { "id": "tags", "kind": "control", "group": "filters", "priority": 300,
+      "label": { "key": "photos.slot_gallery_tags", "fallback": "Tags" }, "control": "photos.gallery_part" },
+    { "id": "upload", "kind": "button", "group": "actions", "priority": 800, "emphasis": "primary",
+      "label": { "key": "photos.slot_gallery_upload", "fallback": "Upload" }, "icon": "fa-arrow-up-from-bracket",
+      "action": { "type": "handler", "id": "photos.gallery_upload" } }
+  ]
+}
