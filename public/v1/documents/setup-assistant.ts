@@ -5,11 +5,11 @@
 // into Generate Proposal (`agent.next`) for the first proposal. The opening's answers are canned (GP-315).
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
-import { cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
+import { cleanText, errorMessage, toolError } from "../agents/util.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { userPublicationContext } from "../platform/publication/context.js";
-import { registerAgenticPresets, replyOptions } from "../flows/agentic.js";
+import { pushNextRender, registerAgenticPresets, replyOptions } from "../flows/agentic.js";
 import { applyDocumentSetup, readDocumentSetup } from "./setup.js";
 
 export const DOCUMENTS_SETUP_FLOW_ID = "documents_setup";
@@ -76,6 +76,6 @@ registerAgenticPresets(DOCUMENTS_SETUP_FLOW_ID, async (run, said) => {
     replyOptions(run, [], "Tell me how you write proposals...");
     return { content: `I couldn't set that up yet: ${errorMessage(error).replace(/\.$/, "")}.` };
   }
-  run.renders.push({ type: "agentic_flow_next", flow: "proposal_generate", label: "your first proposal" } as JsonObject);
+  await pushNextRender(run);
   return { content: "Done: your proposals are set up that way, and every new proposal starts from them. Now let's make your first one." };
 });

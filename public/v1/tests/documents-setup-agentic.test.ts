@@ -55,6 +55,9 @@ test("the agentic documents setup: company first, then the opening's answer sets
   assert.ok(flowDefinitionSchema.safeParse(entry.definition).success, JSON.stringify((flowDefinitionSchema.safeParse(entry.definition) as any).error?.issues));
   const { saveFlow } = await import("../flows/service.js");
   await saveFlow(owner, { id: "documents_setup", definition: entry.definition, publish: true });
+  // The flow it goes on to (agent.next): on dev the library's proposal_generate plays as it is.
+  const next = JSON.parse(await readFile(new URL("./fixtures/proposal-generate-flow.json", import.meta.url), "utf8"));
+  await saveFlow(owner, { id: "proposal_generate", definition: next.definition, publish: true });
   const agentic = await import("../flows/agentic.js");
   await import("../documents/setup-assistant.js");
   const subject = "agentic-flow:documents_setup";
