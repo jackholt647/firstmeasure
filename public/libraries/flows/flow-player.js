@@ -116,6 +116,25 @@
     fetchAll();
     root.PlatformRealtime?.subscribe?.(org, 'ui_overlays.changed', () => fetchAll());
   }
+  /** Mirrors `concreteParams` (v1/flows/styles.ts): "preset" and missing values as the chosen preset's. */
+  function concreteParams(style, params){
+    if (!style?.presets) return { ...params };
+    const chosen = String(params.preset ?? style.params?.find((param) => param.key === 'preset')?.default ?? '');
+    const preset = style.presets[chosen] || Object.values(style.presets)[0] || {};
+    return Object.fromEntries((style.params || []).map((param) => {
+      const value = params[param.key];
+      return [param.key, param.key !== 'preset' && (value === undefined || value === 'preset') && preset[param.key] !== undefined ? preset[param.key] : value ?? param.default];
+    }));
+  }
+  /** Mirrors `presetGroups` (v1/flows/styles.ts): each preset's values by parameter group. */
+  function presetGroups(style){
+    if (!style?.presets) return null;
+    return Object.fromEntries(Object.entries(style.presets).map(([name, values]) => {
+      const groups = {};
+      for (const param of style.params || []) if (param.group && values[param.key] !== undefined) (groups[param.group] ||= {})[param.key] = values[param.key];
+      return [name, groups];
+    }));
+  }
   /** Edit mode's flat form (`{ style, size, ... }`) as a presentation (`{ id, params }`); the structured form passes through. */
   function presentationOf(value){
     if (!value || typeof value !== 'object') return null;
@@ -177,7 +196,7 @@
     const note = document.createElement('div');
     note.className = 'fmf-test'; note.setAttribute('role', 'note'); note.dataset.fmrIgnore = ''; note.dataset.flowTest = '';
     const would = (view.test?.would || []).slice(-6).reverse();
-    note.innerHTML = `<span class="fmf-test-pill">${esc(L('test_pill', 'Test'))}</span>${esc(done ? L('test_done', 'Test run finished. Nothing was saved.') : L('test_run', 'Test run: nothing is saved. Actions only show what they would do.'))}`
+    note.innerHTML = `<span class="fmf-test-pill">${esc(L('test_pill', 'Test'))}</span>${esc(done ? L('test_would', 'What it would have done:') : L('test_run', 'Test run: nothing is saved. Actions only show what they would do.'))}`
       + (would.length ? `<ul>${would.map((entry) => `<li>${esc(entry.summary || '')}</li>`).join('')}</ul>` : '');
     return note;
   }
@@ -226,7 +245,7 @@
       },
       /** The end of a run with no end buttons: its outcome, "Done", and the records it found or made. */
       done(info){
-        host.innerHTML = `<div ${attrs()} data-done>${headHtml(info.title, info.who)}<div class="fmf-done">${info.outcome ? `<span class="fmf-outcome" style="background:${esc(info.outcome.color || '#667085')}">${esc(info.outcome.label)}</span>` : ''}<p class="fmf-note"><i class="fas fa-circle-check" aria-hidden="true"></i><span>${esc(L('done', 'Done. Everything is saved.'))}</span></p></div>
+        host.innerHTML = `<div ${attrs()} data-done>${headHtml(info.title, info.who)}<div class="fmf-done">${info.outcome ? `<span class="fmf-outcome" style="background:${esc(info.outcome.color || '#667085')}">${esc(info.outcome.label)}</span>` : ''}<p class="fmf-note"><i class="fas fa-circle-check" aria-hidden="true"></i><span>${esc(info.test ? L('test_done', 'Test run finished. Nothing was saved.') : L('done', 'Done. Everything is saved.'))}</span></p></div>
           <div class="fmf-foot">${info.contact ? `<button type="button" class="fmf-btn" data-button="open_contact">${esc(L('open_contact', 'Open contact'))}</button>` : ''}${info.project ? `<button type="button" class="fmf-btn" data-button="open_project">${esc(L('open_project', 'Open project'))}</button>` : ''}<button type="button" class="fmf-btn primary" data-button="close">${esc(L('close', 'Close'))}</button></div></div>`;
         rootEl = host.firstElementChild;
       },
@@ -382,8 +401,9 @@
       const values = { ...(preview ? preview.answers : view?.run?.answers || {}), ...(options2.keep || {}) };
       destroyBlocks();
       if (finished && !buttons) {
-        frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id });
-        if (view?.run?.test) el.appendChild(testNote(view, true));
+        // A test run's end says nothing was saved (the frame's own words), and lists what would have happened, if anything.
+        frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id, test: !!view?.run?.test });
+        if (view?.run?.test && view.test?.would?.length) el.appendChild(testNote(view, true));
         editable?.changed?.();
         options.onDone?.(view);
         return;
@@ -570,13 +590,17 @@
       return {
         kind: 'flow', flow_id: flowId(), flow_kind: flowOf().kind || 'workflow', surface,
         presentation: { style: chosen.style, ...chosen.params },
+        // Each preset's full value set (from the style's declaration) and every parameter as the concrete value drawn
+        // now: edit mode shows these and writes all of a preset's values when one is chosen.
+        presets: style?.presets || null,
+        resolved: { style: chosen.style, ...concreteParams(style, chosen.params) },
+        // The same values split by group (steps, window), for "Reset to preset" on one group.
+        preset_groups: presetGroups(style),
         parameters: [
           { key: 'style', label: ['flows_param_style', L('param_style', 'Style')], type: 'choice', options: offered.map((entry) => ({ value: entry.id, label: entry.label })) },
-          ...(style?.params || []).map((param) => ({ key: param.key, label: param.label, type: param.type, ...(param.options ? { options: param.options } : {}), ...(param.group ? { group: param.group } : {}), ...(param.min !== undefined ? { min: param.min } : {}), ...(param.max !== undefined ? { max: param.max } : {}) }))
+          ...(style?.params || []).map((param) => ({ key: param.key, label: param.label, type: param.type, ...(param.group ? { group: param.group } : {}), ...(param.options ? { options: param.options } : {}), ...(param.min !== undefined ? { min: param.min } : {}), ...(param.max !== undefined ? { max: param.max } : {}) }))
         ],
         editable: { flow: lib.can_edit },
-        // The chosen style's presets ({ preset: { param: value } }), when it has them: edit mode shows resolved values.
-        ...(styles.get(chosen.style)?.presets ? { presets: styles.get(chosen.style).presets } : {}),
         hot_edit_id: clean(options.hotEditId || flowId())
       };
     }
@@ -635,16 +659,27 @@
   function open(flowId, options = {}){
     ensureStyles();
     const holder = { close: () => {}, modal: null, player: null };
-    const ready = ensureStyle(options.style || 'modal').catch(() => null).then(async (chosen) => {
+    // Which window: the style the host names, else the one the flow resolves to on this surface (its own `style`, the
+    // organization's overrides), so a flow saved in the rail (new workflows are, decision 20) opens in the rail's window.
+    const which = options.style ? Promise.resolve({ style: options.style, params: options.styleParams || {} }) : (async () => {
+      loadOverrides();
+      const [lib, answer] = await Promise.all([flowLibrary(), api(`/flows/${encodeURIComponent(flowId)}`)]);
+      const flow = answer?.flow?.definition || {}, kind = flow.kind || 'workflow';
+      const source = (name) => { try { return presentationOf(presentationSource?.(name)); } catch { return null; } };
+      const editing = (name) => root.FirstMateEditables?.active ? presentationOf(root.FirstMateEditables.draftFor?.(name)) : null;
+      return resolvePresentation('modal', [editing(`flows:${kind}`) || source(`flows:${kind}`), flow.style || null, editing(`flow:${flowId}`) || source(`flow:${flowId}`)], null, lib.styles);
+    })().catch(() => ({ style: 'modal', params: {} }));
+    const ready = which.then((resolved) => ensureStyle(resolved.style).catch(() => null).then(async (chosen) => {
       const style = chosen?.window ? chosen : await ensureStyle('modal');
+      const styleId = chosen?.window ? resolved.style : undefined, styleParams = options.style ? options.styleParams : chosen?.window ? resolved.params : undefined;
       let player = null;
-      const win = style.window({ flowId, label: options.label || L('flow', 'Flow'), subtitle: options.subtitle || '', icon: options.icon || '', params: options.styleParams || {}, L, esc, onClose: () => player?.destroy?.() });
+      const win = style.window({ flowId, label: options.label || L('flow', 'Flow'), subtitle: options.subtitle || '', icon: options.icon || '', params: styleParams || {}, L, esc, onClose: () => player?.destroy?.() });
       holder.close = win.close; holder.modal = win.modal;
-      player = mount(win.body, { flowId, surface: 'modal', source: options.source, projectId: options.projectId, style: chosen?.window ? options.style : undefined, styleParams: options.styleParams,
+      player = mount(win.body, { flowId, surface: 'modal', source: options.source, projectId: options.projectId, style: styleId, styleParams: options.style ? options.styleParams : undefined,
         onClose: win.close, onDone: options.onDone, onChange: options.onChange, toast: options.toast, window: { ...win, ownLoading: chosen?.window ? true : false } });
       holder.player = player;
       return holder;
-    });
+    }));
     holder.ready = ready;
     return holder;
   }

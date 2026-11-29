@@ -78,7 +78,7 @@ after(async () => {
 
 const harness = (org) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>:root{--primary:#2563eb;--primary-rgb:37,99,235}html,body{margin:0;font-family:Arial,sans-serif;background:#fff}
-.head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #e4e7ec}.head h1{font-size:16px;margin:0;flex:1}</style>
+.head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #e4e7ec}.head h1{font-size:16px;margin:0}#host{flex:1;display:flex;justify-content:flex-end}</style>
 <script>window.__APP={orgId:'${org}',userOrgId:'${org}'};</script>
 <script src="/libraries/platform-api/platform-api.js"></script>
 <script src="/libraries/conditions/conditions.js"></script>
@@ -129,6 +129,9 @@ test('the owner sees the Test button, and it plays a test run that writes nothin
       assert.equal(await page.getAttribute(button, 'data-slot-test'), '', 'marked as a test item');
       assert.equal((await page.textContent(`${button} .fm-slot-test-pill`)).trim(), 'Test');
       assert.match(await page.getAttribute(button, 'aria-label'), /only you see it/);
+      // Narrow: icon and pill only, so the header keeps its other buttons in view.
+      await page.waitForTimeout(300);
+      assert.equal(await page.getAttribute(button, 'data-slot-show'), viewport.width < 640 ? 'icon' : null);
       await shot(page, `test-pill-${viewport.width}`);
 
       const contacts = (await listAllContacts(orgId)).length;
@@ -140,6 +143,13 @@ test('the owner sees the Test button, and it plays a test run that writes nothin
       await page.click('[data-next]');
       await page.waitForFunction(() => /Would create a contact for Pat Doe/.test(document.querySelector('[data-flow-test]')?.textContent || ''), null, { timeout: 15000 });
       await shot(page, `test-run-would-${viewport.width}`);
+      // The end of a test run says nothing was saved (never "Everything is saved").
+      await page.click('[data-next]');
+      await page.waitForSelector('[data-done]', { timeout: 15000 });
+      const end = await page.textContent('[data-done]');
+      assert.match(end, /Test run finished\. Nothing was saved\./);
+      assert.doesNotMatch(end, /Everything is saved/);
+      await shot(page, `test-run-done-${viewport.width}`);
       assert.equal((await listAllContacts(orgId)).length, contacts, 'no contact was made');
       assert.deepEqual(errors, []);
       await context.close();
