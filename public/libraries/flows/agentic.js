@@ -175,6 +175,7 @@
       .fmaf-ws .fma-ws-agent{background:#fff;padding:6px 0 0 32px}
       .fmaf-ws[data-side=right] .fma-ws-agent{padding:6px 32px 0 0}
       .fmaf-agent-off{padding:24px;color:#667085}
+      .fma-ws[data-content=empty] .fmaf-agent-off{text-align:center}
       .fmaf-ws .fma-ws-compose{padding:0 14px 22px 46px}
       .fmaf-ws[data-side=right] .fma-ws-compose{padding:0 46px 22px 14px}
       /* The last message's suggested replies sit just above the composer (as in the Ops configuration editor, GP-305). */
