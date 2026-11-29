@@ -421,7 +421,8 @@
         const status = text(event.detail?.status);
         if (status === 'completed') finish(t('agentic_automations_setup_done', 'I set up my flow.'));
       });
-      Promise.resolve(apps.mount(host, 'portal.automations_hub', { orgId, surface: 'agentic', params: { embedded: true } })).then(async (mounted) => {
+      // The hub is the Automations Hub tab's own app (surface portal_tab, its access and visibility), drawn embedded.
+      Promise.resolve(apps.mount(host, 'portal.automations_hub', { orgId, surface: 'portal_tab', params: { embedded: true } })).then(async (mounted) => {
         if (!alive) { try { mounted?.destroy?.(); } catch (_) {} return; }
         instance = mounted;
         if (!instance || instance.denied) { ui.unavailable(t('agentic_automations_unavailable', 'You can’t see your automations here.')); return; }
