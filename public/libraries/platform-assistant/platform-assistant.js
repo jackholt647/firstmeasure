@@ -259,14 +259,21 @@
     const style = document.createElement('style');
     style.id = 'fm-assistant-dock-css';
     style.textContent = `
-      .fma-drawer.fma-docked{position:absolute;z-index:60;box-sizing:border-box;background:var(--fma-dock-bg,#fff);border:0;border-radius:0;box-shadow:none;padding:4px 0 14px;transition:left .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),top .2s ease,opacity .2s ease;}
+      .fma-drawer.fma-docked{position:absolute;z-index:60;box-sizing:border-box;background:var(--fma-dock-bg,#fff);border:0;border-radius:0;box-shadow:none;padding:4px 0 0;transition:left .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),top .2s ease,height .2s ease,opacity .22s ease,transform .26s cubic-bezier(.22,1,.36,1);}
+      /* Opening and closing (GP-348): it fades and slides in from its side, and out the same way. */
+      .fma-drawer.fma-docked.fma-dock-away{opacity:0;transform:translateX(-14px);pointer-events:none;}
+      .fma-drawer.fma-docked.fma-dock-away[data-side=right]{transform:translateX(14px);}
       .fma-drawer.fma-docked.fma-dock-resizing{transition:none;}
       .fma-drawer.fma-docked[data-side=left]{padding-left:4px;}
       .fma-drawer.fma-docked[data-side=right]{padding-right:4px;}
       .fma-drawer.fma-docked .fma-head{border-bottom:0;background:transparent;padding:4px 6px;}
+      /* No title, threads or close bar (GP-348): the top bar's button opens and closes it. A voice call keeps its controls. */
+      .fma-drawer.fma-docked:not([data-voice=true]) .fma-head{display:none;}
+      .fma-drawer.fma-docked .fma-composer{padding-bottom:4px;}
+      /* The column takes the page's background, so the assistant's bubbles are white to stand off it. */
+      .fma-drawer.fma-docked .fma-msg.assistant{background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);}
       .fma-drawer.fma-docked .fma-body,.fma-drawer.fma-docked .fma-content,.fma-drawer.fma-docked .fma-main,.fma-drawer.fma-docked .fma-stage,.fma-drawer.fma-docked .fma-msgs,.fma-drawer.fma-docked .fma-composer{background:transparent;}
       .fma-drawer.fma-docked .fma-sidebar{background:var(--fma-dock-bg,#fff);}
-      .fma-dock-close{margin-left:auto;}
       .fma-dock-split{position:absolute;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;z-index:3;}
       .fma-drawer[data-side=left] .fma-dock-split{right:-14px;}
       .fma-drawer[data-side=right] .fma-dock-split{left:-14px;}
@@ -278,6 +285,10 @@
       .fma-drawer.fma-docked[data-edge=fade][data-side=left]:after{left:100%;background:linear-gradient(to right,var(--fma-dock-bg,#fff),transparent);}
       .fma-drawer.fma-docked[data-edge=fade][data-side=right]:after{right:100%;background:linear-gradient(to left,var(--fma-dock-bg,#fff),transparent);}
       .fma-drawer.fma-docked[data-edge=fade] .fma-dock-split{display:none;}
+      /* Over the projects map (data-fma-dock-edge=float, GP-348): a rounded, see-through panel like the map's own tray. */
+      .fma-drawer.fma-docked[data-edge=float]{background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border-radius:16px;box-shadow:0 18px 44px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.07);overflow:hidden;padding:4px 0 4px;--fma-dock-bg:#f2f4f7;}
+      .fma-drawer.fma-docked[data-edge=float] .fma-composer{border-top:0;}
+      .fma-drawer.fma-docked[data-edge=float] .fma-dock-split{display:none;}
       .fm-tabpanel[data-fma-docked]{box-sizing:border-box;}
       [data-fma-dock-push]{transition:margin .34s cubic-bezier(.22,1,.36,1),padding .34s cubic-bezier(.22,1,.36,1);}
       @media (prefers-reduced-motion:reduce){.fma-drawer.fma-docked,[data-fma-dock-push]{transition:none;}}
@@ -286,22 +297,15 @@
   }
 
   /** The docked column for the top bar's assistant (the window shim attachSurfaceWindow uses in place of a window). */
-  function createDockWindow(drawer, host, { onClose }){
+  function createDockWindow(drawer, host){
     injectDockCss();
     const panels = document.getElementById('mainPanels');
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     drawer.classList.add('fma-docked');
     drawer.dataset.window = 'docked';
-    drawer.style.opacity = '0';
-    let visible = false, width = 400, frame = 0;
+    drawer.classList.add('fma-dock-away');
+    let visible = false, width = 400, frame = 0, hideTimer = 0;
     try { const saved = Number(localStorage.getItem(DOCK_WIDTH_KEY)); if (saved >= 280) width = saved; } catch (_) {}
-    const head = drawer.querySelector('.fma-head');
-    const closeButton = document.createElement('button');
-    closeButton.type = 'button'; closeButton.className = 'fma-icon-btn ghost fma-dock-close';
-    closeButton.title = closeButton.ariaLabel = 'Close assistant';
-    closeButton.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
-    closeButton.addEventListener('click', () => onClose?.({ remember:true }));
-    head?.append(closeButton);
     const split = document.createElement('div');
     split.className = 'fma-dock-split'; split.tabIndex = 0;
     split.setAttribute('role', 'separator'); split.setAttribute('aria-orientation', 'vertical'); split.setAttribute('aria-label', 'Resize the assistant');
@@ -346,7 +350,14 @@
       element.removeAttribute('data-fma-dock-push');
       pushedElements.delete(element);
     }
+    let floated = null;
+    function unfloat(){
+      if (!floated) return;
+      floated.style.removeProperty('--fma-dock-inset-left'); floated.style.removeProperty('--fma-dock-inset-right');
+      floated = null;
+    }
     function release(){
+      unfloat();
       for (const element of [...pushedElements.keys()]) restore(element);
       pushedPanel?.removeAttribute('data-fma-docked');
       pushedPanel = null; pushedSide = '';
@@ -379,13 +390,27 @@
       const side = dockSide();
       const w = Math.min(width, maxWidth());
       if (!show || pushedPanel !== panel || pushedSide !== side) release();
-      if (!show) { drawer.style.opacity = '0'; drawer.hidden = true; syncDockButton(); return; }
+      if (!show) {
+        // Closing animates out (GP-348): hidden once it has faded.
+        if (!drawer.hidden && !drawer.classList.contains('fma-dock-away')) {
+          drawer.classList.add('fma-dock-away');
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(() => { hideTimer = 0; if (drawer.classList.contains('fma-dock-away')) drawer.hidden = true; }, 260);
+        } else if (!hideTimer) drawer.hidden = true;
+        syncDockButton();
+        return;
+      }
+      clearTimeout(hideTimer); hideTimer = 0;
       pushedPanel = panel; pushedSide = side;
       panel.setAttribute('data-fma-docked', '');
       // The app redraws (a view change, its header arriving late): place the column again.
       if (watchedPanel !== panel) { watchedPanel = panel; mutation.disconnect(); mutation.observe(panel, { childList:true, subtree:true }); resize.observe(panel); }
       const header = appHeader(panel);
       const near = side === 'left' ? 'left' : 'right';
+      // Over the projects map the column floats as a panel beside the map's own tray and pushes nothing (GP-348).
+      const floatHost = [...panel.querySelectorAll('[data-fma-dock-edge="float"]')].find((element) => element.getClientRects().length && element.getBoundingClientRect().width >= w + 420);
+      if (floatHost) { placeFloating(floatHost, side, w); return; }
+      unfloat();
       const targets = targetsOf(panel, header);
       const wanted = new Set(targets.map(([element]) => element));
       for (const element of [...pushedElements.keys()]) if (!wanted.has(element)) restore(element);
@@ -411,12 +436,36 @@
       const left = side === 'left' ? leftEdge : rightEdge - w;
       drawer.dataset.side = side;
       Object.assign(drawer.style, { left:`${left - hostBox.left}px`, top:`${top - hostBox.top}px`, width:`${w}px`, height:`${Math.max(240, bottom - top)}px` });
-      drawer.hidden = false;
+      show_();
       // The column is the page: it borrows the background it covers, and fades over a map.
       drawer.style.setProperty('--fma-dock-bg', dockOpaqueBackground(header?.parentElement || panel));
       const fade = [...panel.querySelectorAll('[data-fma-dock-edge="fade"]')].some((element) => element.getClientRects().length);
       if (fade) drawer.dataset.edge = 'fade'; else delete drawer.dataset.edge;
-      drawer.style.opacity = '1';
+      syncDockButton();
+    }
+    /** Shows the column, sliding it in when it was hidden (or on its way out). */
+    function show_(){
+      if (drawer.hidden) { drawer.hidden = false; void drawer.offsetWidth; }
+      drawer.classList.remove('fma-dock-away');
+    }
+    /** The column as a panel over a map (data-fma-dock-edge=float): the height of the element it matches, its gap. */
+    function placeFloating(floatHost, side, w){
+      for (const element of [...pushedElements.keys()]) restore(element);
+      if (floated && floated !== floatHost) unfloat();
+      const box = floatHost.getBoundingClientRect(), hostBox = host.getBoundingClientRect();
+      const match = floatHost.querySelector('[data-fma-dock-match]');
+      const matchBox = match?.getClientRects().length ? match.getBoundingClientRect() : null;
+      const gap = matchBox ? Math.max(0, Math.round(box.bottom - matchBox.bottom)) : 12;
+      const top = matchBox ? matchBox.top : box.top + gap, bottom = box.bottom - gap;
+      const left = side === 'left' ? box.left + gap : box.right - gap - w;
+      floated = floatHost;
+      floatHost.style.setProperty('--fma-dock-inset-left', side === 'left' ? `${w + gap}px` : '0px');
+      floatHost.style.setProperty('--fma-dock-inset-right', side === 'left' ? '0px' : `${w + gap}px`);
+      drawer.dataset.side = side;
+      drawer.dataset.edge = 'float';
+      drawer.style.removeProperty('--fma-dock-bg');
+      Object.assign(drawer.style, { left:`${left - hostBox.left}px`, top:`${top - hostBox.top}px`, width:`${w}px`, height:`${Math.max(240, bottom - top)}px` });
+      show_();
       syncDockButton();
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
@@ -438,7 +487,7 @@
       place:schedule, settle,
       /** Slides the column to the other side: it moves across while the content and the header follow. */
       moveTo(){ place(); settle(); },
-      destroy(){ lifetime.abort(); resize.disconnect(); mutation.disconnect(); release(); closeButton.remove(); split.remove(); drawer.classList.remove('fma-docked'); drawer.style.cssText = ''; drawer.remove(); if (dockWindow === shim) dockWindow = null; }
+      destroy(){ lifetime.abort(); resize.disconnect(); mutation.disconnect(); release(); clearTimeout(hideTimer); release(); split.remove(); drawer.classList.remove('fma-docked'); drawer.style.cssText = ''; drawer.remove(); if (dockWindow === shim) dockWindow = null; }
     };
     dockWindow = shim;
     return shim;
@@ -980,6 +1029,8 @@
       .fma-welcome .hi{font-weight:800;color:#101828;margin-bottom:4px;}
       .fma-welcome .hint{font-size:12.5px;line-height:1.5;}
       .fma-suggests{display:flex;flex-direction:column;gap:7px;margin-top:14px;}
+      .fma-opener-replies{margin-top:auto;padding-top:10px;}
+      .fma-opener-wait{visibility:hidden;}
       .fma-suggest{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:9px 12px;text-align:left;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:#344054;transition:background .15s ease,border-color .15s ease,transform .12s ease;}
       .fma-suggest:hover{background:#f9fafb;border-color:#98a2b3;transform:translateX(2px);}
       .fma-empty{color:#98a2b3;text-align:center;padding:22px 8px;font-weight:600;}
@@ -1619,7 +1670,38 @@
     return clean(object(message.data).composer_placeholder) || clean(replyOptions(message).composer_placeholder);
   }
 
+  // The top bar's assistant opens on a greeting (GP-348): typing dots, then the line pops in, with three questions at
+  // the bottom drawn like a workflow's suggested replies. Surfaces with their own welcome or suggestions keep the block.
+  let openerSaid = false, openerTimer = 0;
+  const OPENER_QUESTIONS = ['Set up payments', 'What happened in the business this week?', 'What’s overdue on my to-do list?'];
+  function openerSurface(){ return !embedded && !projectSurface() && !surface.welcome && !surface.suggestions; }
+  function openerText(){ return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener', 'Hi, what can I help you with today?') ?? 'Hi, what can I help you with today?'; }
+  function openerHtml(){
+    const said = openerSaid;
+    if (!said && !openerTimer) openerTimer = setTimeout(sayOpener, 550);
+    const typing = globalThis.PlatformLanguage?.htmlText('platform-assistant', 'assistant_typing', 'Typing') ?? 'Typing';
+    return `<div class="fma-msg assistant fma-opener${said ? '' : ' fma-typing'}" data-fma-opener${said ? '' : ` role="status" aria-label="${typing}"`}>${said ? esc(openerText()) : '<span></span><span></span><span></span>'}</div>
+      <div class="fma-actions fma-replies fma-opener-replies${said ? '' : ' fma-opener-wait'}">${OPENER_QUESTIONS.map((question) => `<button type="button" class="fma-action" data-fma-reply="${esc(question)}">${esc(question)}</button>`).join('')}</div>`;
+  }
+  function sayOpener(){
+    openerTimer = 0; openerSaid = true;
+    const bubble = els?.msgs?.querySelector('[data-fma-opener]');
+    if (!bubble) return;
+    bubble.classList.remove('fma-typing'); bubble.removeAttribute('role'); bubble.removeAttribute('aria-label');
+    bubble.textContent = openerText();
+    bubble.classList.add('fma-pop');
+    const replies = els.msgs.querySelector('.fma-opener-replies');
+    replies?.classList.remove('fma-opener-wait'); replies?.classList.add('fma-pop-after');
+  }
+  /** Opening the assistant on its greeting plays the greeting again. */
+  function replayOpener(){
+    if (!openerSaid || !els?.msgs?.querySelector('[data-fma-opener]')) return;
+    clearTimeout(openerTimer); openerTimer = 0; openerSaid = false;
+    renderMessages();
+  }
+
   function welcomeHtml(){
+    if (openerSurface()) return openerHtml();
     const main = state.threadId && state.threadId === clean(state.mainThread?.id);
     const suggestions = surface.suggestions || (projectSurface() ? ['What needs attention in this project?', 'Review this project’s scope, progress and blockers.', 'Summarize recent project activity and suggest next steps.'] : main ? [
       'Set up payments',
@@ -1726,10 +1808,9 @@
     }
     insertVoice(state.messages.length);
     if (!liveInserted) parts.push('<div data-fma="voiceAnchor"></div>');
-    if ((state.pending || state.scriptTyping) && !voiceCall && surface.intro) {
+    // Waiting on a reply: the typing dots a workflow shows, on every surface (GP-348).
+    if ((state.pending || state.scriptTyping) && !voiceCall) {
       parts.push(`<div class="fma-msg assistant fma-typing fma-anim" role="status" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","assistant_typing","Typing") ?? "Typing")}"><span></span><span></span><span></span></div>`);
-    } else if ((state.pending || state.scriptTyping) && !voiceCall) {
-      parts.push(`<div class="fma-pending"><i class="fas fa-wand-magic-sparkles"></i><span>${(globalThis.PlatformLanguage?.htmlText("platform-assistant","m_186fc46dfb3cc0","Working") ?? "Working")}<span class="dots"><span>.</span><span>.</span><span>.</span></span></span></div>`);
     }
     replaceMessages(parts.join(''));
     if (popNow.size) playPop();
@@ -2149,7 +2230,7 @@
     if (!els || disposed) return;
     const chat = voiceChats.get(state.threadId);
     const nearBottom = els.msgs.scrollHeight - els.msgs.scrollTop - els.msgs.clientHeight < 90;
-    if (chat?.entries.length) els.msgs.querySelector('.fma-welcome')?.remove();
+    if (chat?.entries.length) els.msgs.querySelectorAll('.fma-welcome,.fma-opener,.fma-opener-replies').forEach((node) => node.remove());
     const entries = chat?.entries || [];
     const ids = new Set(entries.map(entry => entry.id));
     for (const node of [...els.voiceLog.children]) if (!ids.has(node.dataset.voiceEntry)) node.remove();
@@ -2976,7 +3057,7 @@
     const drawer=els.drawer, q=name=>drawer.querySelector(`[data-fma="${name}"]`);
     // Docked beside the page (platform.assistant_side, GP-338): a column of the page, not a window.
     if (!embedded && dockEnabled()) {
-      assistantWindow = createDockWindow(drawer, host, { onClose:({ remember } = {}) => { close(); if (remember) dockRemember(dockTabId(), false); } });
+      assistantWindow = createDockWindow(drawer, host);
       state.mode = 'docked';
       return;
     }
@@ -3032,6 +3113,7 @@
     state.open = true;
     if (assistantWindow.state.mode === 'minimized') assistantWindow.restore();
     assistantWindow.setVisible(true);
+    replayOpener();
     if (state.booted) void refresh(); else void boot();
     setTimeout(() => els?.input?.focus({preventScroll:embedded}), 220);
   }
@@ -3394,13 +3476,13 @@
     void window.Portal?.capabilities?.load?.({ refresh:true })?.catch?.(() => null);
   }
   // A tab opens: the assistant opens or closes with it, as that app says (or as the person left it there).
-  function dockFollowTab(){
+  function dockFollowTab({ keepOpen = false } = {}){
     if (!dockEnabled()) return;
     const panel = dockActivePanel();
     if (!panel || dockHostFor(panel)) { dockWindow?.place(); syncDockButton(); return; }
     const target = adoptedAssistant || globalAssistant, want = dockWantsOpen(dockTabId(panel));
     if (want && !target.isOpen()) target.open();
-    else if (!want && target.isOpen()) target.close();
+    else if (!want && target.isOpen() && !keepOpen) target.close();
     syncDockButton();
   }
   window.addEventListener('fm:portal-tab:activated', () => setTimeout(dockFollowTab, 0));
@@ -3410,7 +3492,8 @@
     dockWindow?.moveTo();
     for (const host of dockHosts.values()) { try { host.setSide?.(dockSide()); } catch (_) {} }
     announceDock('capabilities');
-    dockFollowTab();
+    // A setting changed (the assistant moved itself to the other side, GP-348): an open assistant stays open.
+    dockFollowTab({ keepOpen:true });
   });
   publicApi.dock={
     /** 'left' | 'right' when the assistant is docked beside the page, otherwise 'tray'. */
