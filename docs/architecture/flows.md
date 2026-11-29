@@ -470,9 +470,38 @@ opens `agent.open`, and opens or refreshes a widget for each `agentic_widget` re
 through the surface (`surface.widgetCard(render)`, else a plain card with the title and rows) and tells the surface when
 one is tapped (`surface.onWidgetOpen(id, render)`).
 
-**Dev mode.** On development, the workspace offers the flow's definition to edit: its instructions, steps, opening and
-widgets, with a list of every widget it can use (the host's and the whole widget catalog), saved as the organization's
-copy of the flow (or the library entry through the config library). See the GP-317 sub-issues for what is built.
+**Dev mode** (GP-319). The dev console's **Agentic flows** section ([dev console](dev-console.md),
+`dev-console/sections/agentic-flows.js`) lists the flow open on the page first, then the organization's agentic flows
+and the library's (`flow_template` entries of kind `agentic`), and opens one in the agentic flow editor
+(`libraries/flows/agentic-flow-editor.js`, data only, no flow-specific code):
+
+- **Agent**: header title and icon, the instructions (its prompt), the widget it opens on, the subject, and each opening
+  line with its suggested replies, composer placeholder and inline widgets. **Steps**: each step's title,
+  `agent.instructions`, `agent.say` and `agent.widgets` (blocks and branches are in **JSON**). **Widgets**: the declared
+  widgets (id, label, icon, description; a catalog widget's id, version and configuration). Renaming a widget carries the
+  new id to everything that names it; removing one takes it out of `open`, the opening lines and the steps.
+- **The widget picker** (every widget list and **Declare a widget**) offers the flow's own widgets, the surface's widgets
+  the open workspace announced and every widget of the platform catalog (`libraries/platform-widgets/catalog.json`, the
+  browser copy of `platform/widgets/catalog.ts`), grouped by app. A catalog pick declares `{ id, label, source:
+  "platform", widget, version, config: {}, description }` (id from the catalog id, made unique).
+- **Code**: where the definition lives (the organization's copy and version, or `flow_template/<id>` and its revision),
+  the files the workspace announced (each host widget's `files`, its `files`), the files the definition names in
+  `metadata.code_files` (`[{ label, path }]`, for the domain tools), the catalog widgets it uses with their data
+  providers, and the files every agentic flow runs on, each with the served copy (browser files) and GitHub. Code is
+  changed in a checkout and shipped, not here.
+- **Check** sends the draft to `POST …/flows/preview`, which parses it with the contract; **Save for this organization**
+  is `PUT …/flows/:id` (`saveFlow`, published, `expected_version`: 0 over the library default, which then stops playing
+  for this organization); **Save to the library** writes the `flow_template` entry's `definition` through the config
+  library (other fields kept, `expected_revision`), checked by the same contract. Every refusal's issues are shown beside
+  the field their path names and listed under the tabs. Nothing is checked in the browser.
+- **The workspace tells the console it is open.** On development the player dispatches on `window`
+  `fm:agentic-flow:open` with `{ key?, orgId, flowId, name?, widgets, files?, reload?(definition) }` (`widgets`: its
+  `widgets` option, or `[{ id, label?, icon?, files? }]`; `files`: `[{ label, path }]`), `fm:agentic-flow:close` with
+  `{ key }` when it closes, and answers `fm:agentic-flow:query` by announcing again (the section loads late and asks).
+  After a save the editor calls `reload(definition)` and dispatches `fm:agentic-flow:saved` `{ orgId, flowId, version,
+  definition }`.
+
+Run `tests/agentic-flow-editor-browser.test.mjs` in `public/v1` (`--import tsx`) for changes to the editor or section.
 
 ## Document flows: `produces`
 
