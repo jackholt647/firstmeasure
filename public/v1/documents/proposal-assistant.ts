@@ -8,12 +8,12 @@
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
-import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, scopeGenerationSupports } from "../pricebook/scope-generation.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
-import { closeWidgetRender, pushWidgetRender, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
+import { closeWidgetRender, pushNextRender, pushWidgetRender, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
@@ -263,13 +263,32 @@ async function roofQuestion(ctx: PlatformAuthContext, documentId: string) {
   if (shape.steep < 0.5) return { content: "It looks like this is a flat roof. What are we installing?", replies: FLAT, placeholder: "Or tell me what we're installing..." };
   return { content: "What kind of roof are we installing?", replies: STEEP, placeholder: "Or tell me what we're installing..." };
 }
+/*
+ * No measurements yet (Jack, GP-342): proposals are built from the project's measurements, so the agent asks first whether
+ * to order a measurement report (the agentic report order, `measurement_order`, in the same workspace) or enter them by
+ * hand. It never says it pulled measurements in when there are none.
+ */
+const ORDER_REPORT = "Order a measurement report", ENTER_MANUALLY = "Enter them manually";
+async function canOrderReport(ctx: PlatformAuthContext, documentId: string) {
+  if (!hasPermission(ctx, "order_reports") || (await can(ctx, "firstmeasure.report_orders").catch(() => true)) === false) return false;
+  return !!cleanText(asObject(await readDocumentInstance(ctx.orgId, documentId).catch(() => null)).project_id);
+}
+async function noMeasurementsLine(ctx: PlatformAuthContext, documentId: string) {
+  return await canOrderReport(ctx, documentId)
+    ? { content: "We build proposals from the project's measurements, and this project doesn't have any yet. Do you want to order a measurement report, or enter them manually now?", replies: [ORDER_REPORT, ENTER_MANUALLY], placeholder: "Or tell me the roof size..." }
+    : { content: "We build proposals from the project's measurements, and this project doesn't have any yet. Enter them on the right, or tell me the roof's size, and I'll build the proposal from them.", replies: [] as string[], placeholder: "Or tell me the roof size..." };
+}
 registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
   const id = cleanText(subject.document_id);
   if (!id) return lines;
   const profile = await readCompanyProfile(ctx.orgId);
   if (!(profile.answered as { type?: boolean }).type) return [{ content: "Let's get set up." }, { content: "Before we get started, I need to know what kind of company you are.", widgets: ["company_type"], composer_placeholder: "Pick one on the right, or type it here..." }];
   const shape = roofShape(asObject(asObject((await readDocumentInstance(ctx.orgId, id)).params).measurements));
-  const pulled = shape.total > 0 ? { content: "I pulled in the measurements for your project.", widgets: ["measurements"] } : { content: "This project has no roof measurements yet: you can enter them on the right.", widgets: ["measurements"] };
+  if (!(shape.total > 0)) {
+    const none = await noMeasurementsLine(ctx, id);
+    return [{ content: none.content, ...(none.replies.length ? { suggested_replies: none.replies } : { widgets: ["measurements"] }), composer_placeholder: none.placeholder }];
+  }
+  const pulled = { content: "I pulled in the measurements for your project.", widgets: ["measurements"] };
   if (!(await documentSetupApplied(ctx.orgId, "proposal"))) return [pulled, { content: firstTimeContent, suggested_replies: FIRST_TIME.replies, composer_placeholder: FIRST_TIME.placeholder, upload: FIRST_TIME.upload }];
   const question = await roofQuestion(ctx, id);
   return [pulled, { content: question.content, ...(question.replies.length ? { suggested_replies: question.replies } : {}), composer_placeholder: question.placeholder }];
@@ -290,6 +309,13 @@ registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, _said, { previous, record
     return { content: `${got}\n\nNext, what kinds of work do you do?` };
   }
   closeWidgetRender(run, "company_services");
+  const shape = roofShape(asObject(asObject((await readDocumentInstance(ctx.orgId, record)).params).measurements));
+  if (!(shape.total > 0)) {
+    const none = await noMeasurementsLine(ctx, record);
+    if (!none.replies.length) pushWidgetRender(run, { widget: "measurements", open: true, inline: true });
+    replyOptions(run, none.replies, none.placeholder);
+    return { content: `${got}\n\n${none.content}` };
+  }
   pushWidgetRender(run, { widget: "measurements", open: true, inline: true });
   if (!(await documentSetupApplied(ctx.orgId, "proposal"))) {
     replyOptions(run, FIRST_TIME.replies, FIRST_TIME.placeholder);
@@ -329,6 +355,17 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
       return { content: `I couldn't generate it yet: ${errorMessage(error).replace(/\.$/, "")}.` };
     }
   };
+  // No measurements yet (GP-342): order the report in this workspace (the agentic report order), or enter them by hand.
+  if (words === ORDER_REPORT.toLowerCase()) {
+    const next = await pushNextRender(run, "measurement_order");
+    if (!next) return null;
+    return { content: "Let's order the measurement report. When it's in, we'll come back to the proposal." };
+  }
+  if (words === ENTER_MANUALLY.toLowerCase()) {
+    pushWidgetRender(run, { widget: "measurements", open: true, inline: true });
+    replyOptions(run, [], "Or tell me the roof size...");
+    return { content: "Enter them on the right, or tell me the roof's size, and I'll build the proposal from them." };
+  }
   // The first proposal (GP-317): set up the way most roofers write them, then the roof.
   if (words === "give it your best shot") {
     const ctx = auth(run), { id, document } = await readProposal(run, {});

@@ -1,0 +1,108 @@
+// The agentic report order (GP-342, docs/architecture/flows.md "Ordering a report as an agentic flow"): the flow
+// `measurement_order` (config library `flow_template/measurement_order`) orders a FirstMeasure measurement report with the
+// agent asking each question and the order workflow itself drawn as widgets beside it (libraries/flows/agentic-order-widgets.js).
+// It is about a project and ensures one (`agent.ensure: ["project"]`), so it also opens from the global assistant or a
+// contact. This file writes its opening from what it knows (the project, or the contact's projects) and tells the agent,
+// on every turn, the project's address and report and what the company may order.
+
+import { asObject, cleanText, type JsonObject } from "../agents/util.js";
+import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { projectRender, registerAgenticContext, registerAgenticOpening, registerAgenticPresets, agenticAbout, parseAgenticSubject } from "../flows/agentic.js";
+import type { AgentRun } from "../agents/types.js";
+
+export const MEASUREMENT_ORDER_FLOW_ID = "measurement_order";
+
+type Project = { id: string; title: string; address: string; hasPin: boolean; type: string; report: string };
+async function projectOf(ctx: PlatformAuthContext, projectId: string): Promise<Project | null> {
+  if (!projectId || !hasPermission(ctx, "view_projects|manage_projects")) return null;
+  const { readDocument } = await import("../platform/storage.js");
+  const document = asObject(await readDocument(ctx.orgId, "projects", projectId).catch(() => null));
+  if (!cleanText(document.id)) return null;
+  const data = asObject(document.data);
+  const lat = Number(data.lat ?? data.latitude), lng = Number(data.lng ?? data.longitude);
+  return {
+    id: cleanText(document.id),
+    title: cleanText(data.title || data.project_title || data.customer_name || data.address) || "this project",
+    address: cleanText(data.address || data.project_address),
+    hasPin: Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0),
+    type: cleanText(data.project_type),
+    report: await reportStatus(ctx, data)
+  };
+}
+/** The project's FirstMeasure report as the agent says it: "" (none), or its status from the order's manifest. */
+async function reportStatus(ctx: PlatformAuthContext, data: JsonObject) {
+  const measurement = asObject(data.measurement_project || data.measurement), raw = asObject(measurement.raw);
+  const id = cleanText(measurement.id || measurement.project_id || raw.id || raw.project_id || data.measurement_project_id);
+  if (!id) return "";
+  try {
+    const { readManifest } = await import("./storage.js");
+    const manifest = asObject(await readManifest(id));
+    if (cleanText(asObject(manifest.organization_ref).id) !== ctx.orgId) return "";
+    return cleanText(manifest.status) || "ordered";
+  } catch { return cleanText(measurement.status) || "ordered"; }
+}
+/** What the company and person may order (the flags the order workflow reads, and the permission). */
+async function ordering(ctx: PlatformAuthContext) {
+  const [reports, exteriors] = await Promise.all([can(ctx, "firstmeasure.report_orders").catch(() => true), can(ctx, "firstmeasure.exteriors").catch(() => false)]);
+  return { reports: reports !== false, exteriors: exteriors === true, permitted: hasPermission(ctx, "order_reports") };
+}
+const DONE = new Set(["cancelled", "canceled", "rejected"]);
+/** A contact the person may see, with its projects (up to 8). */
+async function contactOf(ctx: PlatformAuthContext, contactId: string) {
+  if (!contactId || !hasPermission(ctx, "view_contacts|manage_contacts")) return null;
+  const { readContact, contactProjectIds } = await import("../contacts/records.js");
+  const contact = asObject(await readContact(ctx.orgId, contactId).catch(() => null));
+  if (!cleanText(contact.id)) return null;
+  const name = cleanText(contact.display_name || contact.name || [contact.first_name, contact.last_name].map(cleanText).filter(Boolean).join(" ")) || "this contact";
+  const projects = (await Promise.all((await contactProjectIds(ctx.orgId, contactId).catch(() => [] as string[])).slice(0, 8).map((id) => projectOf(ctx, id)))).filter((entry): entry is Project => !!entry);
+  return { id: cleanText(contact.id), name, projects };
+}
+const at = (project: Project) => project.address && project.address !== project.title ? ` at ${project.address}` : "";
+
+/** The first questions, from the project (its address), or which project it is (a contact's, or any). */
+registerAgenticOpening(MEASUREMENT_ORDER_FLOW_ID, async (ctx, subject, lines) => {
+  const may = await ordering(ctx);
+  if (!may.reports) return [{ content: "Measurement reports aren't turned on for your company, so I can't order one here. You can enter the measurements by hand instead." }];
+  if (!may.permitted) return [{ content: "You don't have permission to order measurement reports. Someone in your company who does can order it, or you can enter the measurements by hand." }];
+  const project = await projectOf(ctx, cleanText(subject.project_id));
+  if (project) {
+    if (project.report && !DONE.has(project.report)) return [{ content: `${project.title} already has a measurement report ordered (${project.report}). Here it is.`, widgets: ["report_status"], suggested_replies: ["Order another one", "That's all"] }];
+    if (!project.address) return [{ content: `Let's order a measurement report for ${project.title}.` }, { content: "What's the property's address?", composer_placeholder: "Type the address...", widgets: ["order_map"] }];
+    return [{ content: `Let's order a measurement report for ${project.title}${project.address && project.address !== project.title ? ` at ${project.address}` : ""}.` },
+      { content: "What kind of property is it?", widgets: ["order_type"], composer_placeholder: "Pick one, or type it..." }];
+  }
+  // No project yet: the contact's, or which one.
+  const contact = await contactOf(ctx, cleanText(subject.contact_id));
+  if (contact) {
+    const { name, projects } = contact;
+    if (projects.length === 1) return [{ content: `Sure. We've got one project for ${name}: ${projects[0]!.title}${at(projects[0]!)}. Should we order the report on that?`, suggested_replies: [YES, NEW], composer_placeholder: "Or tell me which project..." }];
+    if (projects.length) return [{ content: `Sure. ${name} has ${projects.length} projects: ${projects.map((entry) => entry.title).join(", ")}. Which one is this for, or is it a new project?`, widgets: ["project_picker"], suggested_replies: [...projects.slice(0, 3).map((entry) => entry.title.slice(0, 60)), NEW], composer_placeholder: "Or tell me which project..." }];
+    return [{ content: `Sure. ${name} doesn't have a project yet, so this will be a new one. What's the property's address?`, composer_placeholder: "Type the address..." }];
+  }
+  return lines.length ? lines : [{ content: "Sure. Which project is this for? Pick it on the right, or tell me and I'll find it.", widgets: ["project_picker"], suggested_replies: [NEW], composer_placeholder: "Or tell me which project..." }];
+});
+const YES = "Yes, that one", NEW = "It's a new one";
+
+/** On every turn: the project, its address and report, and what the company may order. */
+registerAgenticContext(MEASUREMENT_ORDER_FLOW_ID, async (ctx, about) => {
+  const may = await ordering(ctx);
+  const lines = [
+    `What this company may order: measurement reports ${may.reports ? "on" : "OFF (say so; offer entering measurements by hand)"}; full exterior reports ${may.exteriors ? "offered for the property types the order offers them for (the options widget shows the choice)" : "not offered: roof reports only, do not ask about exteriors"}. This person ${may.permitted ? "may" : "may NOT (say so and stop)"} order reports.`
+  ];
+  const contact = !about.project_id ? await contactOf(ctx, cleanText(about.contact_id)) : null;
+  if (contact) lines.push(`Opened from the contact ${contact.name} (contact_id ${contact.id}). Their projects: ${contact.projects.length ? contact.projects.map((entry) => `${entry.title}${at(entry)} (project_id ${entry.id})`).join("; ") : "none yet"}. A new project for them is linked to them.`);
+  const project = about.project_id ? await projectOf(ctx, cleanText(about.project_id)) : null;
+  if (project) lines.push(`The project: ${project.title}; address ${project.address || "none yet (ask it; the map widget has the address field)"}${project.address && !project.hasPin ? " (not placed on the map yet: the map widget asks them to confirm it)" : ""}; property type ${project.type || "not chosen"}; report ${project.report ? `ordered, ${project.report}` : "not ordered yet"}.`);
+  return lines.join("\n");
+});
+
+/** Canned answers: "Yes, that one" to the contact's only project goes on about it at once. */
+registerAgenticPresets(MEASUREMENT_ORDER_FLOW_ID, async (run: AgentRun, said) => {
+  if (said.toLowerCase() !== YES.toLowerCase() || !run.ctx) return null;
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  const about = parsed ? agenticAbout({ agent: { subject: "project" } } as never, parsed.record) : {};
+  const contact = await contactOf(run.ctx, cleanText(about.contact_id));
+  if (contact?.projects.length !== 1) return null;
+  projectRender(run, contact.projects[0]!);
+  return { content: `Great, ${contact.projects[0]!.title} it is.` };
+});

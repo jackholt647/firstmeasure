@@ -82,7 +82,7 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/agentic/:flowId/conversation", async (request) => {
     // `continue_thread`: a chained flow goes on in the conversation of the flow before it (GP-317), not a new one.
     // `reopen`: the workspace opening it (not refreshing it), so the agent asks how it can help (GP-331).
-    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional() }).strict().parse(request.body ?? {});
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
     const { ensureAgenticFlowConversation } = await import("./agentic.js");
     if (input.document_id) {
