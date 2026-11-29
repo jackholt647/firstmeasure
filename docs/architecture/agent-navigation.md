@@ -49,14 +49,17 @@ stops it (`reason: 'interrupted'`): the person took over.
 
 Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`, `project_did_not_open`,
 `project_did_not_load`, `project_still_loading`, `tab_unavailable`, `tab_did_not_open`, `tray_unavailable`,
-`tray_did_not_open`, `app_did_not_open`, `slot_not_on_screen`, `slot_item_not_on_screen`, `not_on_screen`,
+`tray_did_not_open`, `app_did_not_open`, `project_in_the_way`, `slot_not_on_screen`, `slot_item_not_on_screen`, `not_on_screen`,
 `interrupted`, `navigation_failed`. `describe(reason)` gives the person's words (`navigation` language keys).
 
 ## Planning: keep what is there
 
 - **Another app**: every project window that is not minimized is minimized first, by pressing its own minimize
   button, and the window's minimize animation plays to the end before the app's link is pressed. A project window
-  is never closed. On a phone the left column is a drawer: the menu button is pressed first.
+  is never closed where it can be minimized. A phone has no minimized project windows (the window manager keeps them
+  full screen), so there the window is closed with its own close control (`close_project` step) and going to the
+  project again reopens it on the tab it was on; if it cannot be put away, `project_in_the_way`. On a phone the left
+  column is a drawer: the menu button is pressed first.
 - **An app not in the left column** (in the apps menu or settings): opened with `Portal.navigation.navigate({ tab })`.
 - **A project**: an open window is focused; a minimized one is restored from its bar. Otherwise other project
   windows in front are minimized, and the project's row on the current page is pressed when there is one; when the
@@ -66,7 +69,9 @@ Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`,
   `tab_unavailable` (not one this person has there).
 - **Focus**: after arriving, the place is spotlighted. A slot item that overflowed into the slot's More menu points
   at More, labelled "… is in More".
-- A full-screen assistant docks first, so the person can watch.
+- A full-screen assistant docks first, so the person can watch. On a phone the global assistant covers the page,
+  so it closes (the conversation is kept) before playing, unless a voice call is on; it opens again to say why when
+  the path did not arrive.
 
 ## Motion
 

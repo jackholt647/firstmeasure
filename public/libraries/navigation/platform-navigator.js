@@ -459,25 +459,42 @@
 
   // ── Steps ─────────────────────────────────────────────────────────────────
 
-  function minimizeButton(win){
+  function windowButton(win, action){
     const scopes = [frameDocument(win), win.element].filter(Boolean);
     for (const scope of scopes) {
-      const buttons = [...scope.querySelectorAll('[data-window-action="minimize"]')];
+      const buttons = [...scope.querySelectorAll(`[data-window-action="${action}"]`)];
       const mine = buttons.find((button) => visible(button) && (scope !== frameDocument(win) || button.closest('#rOverlay, .r-overlay, .r-window-bar, .fm-shell-header')));
       if (mine) return mine;
     }
     return null;
   }
 
+  /**
+   * Gets a project window out of the way, keeping it: minimized, with its animation. A phone has no minimized project
+   * windows (the window manager keeps them full screen), so there it is closed with its own close control; going
+   * to the project again reopens it. Resolves false when it is still in the way.
+   */
   async function minimize(win, steps){
-    const button = minimizeButton(win);
-    if (button) {
-      await press(button, { hint: 'covers' });
-    } else win.minimize();
-    const done = await until(() => win.mode === 'minimized', 1500, 30);
+    const button = windowButton(win, 'minimize');
+    if (button) await press(button, { hint: 'covers' });
+    else win.minimize();
+    const done = await until(() => win.mode === 'minimized', 900, 30);
     await animationsDone(win.element);
-    steps.push({ step: 'minimize_project', project_id: win.projectId, via: button ? 'button' : 'window', ok: !!done });
-    return !!done;
+    if (done) { steps.push({ step: 'minimize_project', project_id: win.projectId, via: button ? 'button' : 'window', ok: true }); return true; }
+    const gone = () => !projectWindows().some((entry) => entry.token === win.token);
+    const tab = projectTab(win);
+    if (tab) closedTabs.set(win.projectId, tab);
+    const close = windowButton(win, 'close') || [...(frameDocument(win)?.querySelectorAll('.r-window-bar-actions [aria-label*="Close" i], .r-modal-close') || [])].find(visible);
+    if (close) { await press(close, { hint: 'covers' }); await until(gone, 2500, 40); }
+    const closed = gone();
+    steps.push({ step: 'close_project', project_id: win.projectId, why: 'no_minimized_windows_here', ok: closed });
+    return closed;
+  }
+  // The tab a project closed on (phones), so going back to it opens it there.
+  const closedTabs = new Map();
+  async function clearProjects(steps){
+    for (const win of projectWindows()) if (win.mode !== 'minimized' && !(await minimize(win, steps))) return false;
+    return true;
   }
 
   async function restore(win, steps){
@@ -505,9 +522,10 @@
     else if (win && !win.active) { win.restore(); steps.push({ step: 'focus_project', project_id: win.projectId, ok: true }); }
     if (!win) {
       // Another project window in front: minimize it first, so it is kept, then open this one.
-      for (const other of projectWindows()) if (other.mode !== 'minimized') await minimize(other, steps);
+      if (!(await clearProjects(steps))) return { ok: false, reason: 'project_in_the_way' };
       const row = projectRow(target.project_id);
-      const options = target.tab ? { tab: target.tab } : {};
+      const reopenTab = target.tab || closedTabs.get(target.project_id) || '';
+      const options = reopenTab ? { tab: reopenTab } : {};
       const openIt = () => {
         const request = root.Portal?.modules?.request;
         if (request?.openProject) return void request.openProject({ id: target.project_id }, options);
@@ -635,7 +653,7 @@
         if (target.app) {
           const tab = findApp(target.app);
           if (!tab) return finish(false, 'app_unavailable');
-          for (const win of projectWindows()) if (win.mode !== 'minimized') await minimize(win, steps);
+          if (!(await clearProjects(steps))) return finish(false, 'project_in_the_way');
           const app = await openApp(tab, steps);
           if (!app.ok) return finish(false, app.reason);
         }
@@ -656,7 +674,7 @@
         const tab = findApp(target.app);
         if (!tab) return finish(false, 'app_unavailable');
         // Keep every project window: minimize the ones in the way, with their animation, before the app opens.
-        for (const win of projectWindows()) if (win.mode !== 'minimized') await minimize(win, steps);
+        if (!(await clearProjects(steps))) return finish(false, 'project_in_the_way');
         if (stopped()) return finish(false, 'interrupted');
         const app = await openApp(tab, steps);
         if (!app.ok) return finish(false, app.reason);
@@ -704,6 +722,7 @@
     tab_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_tab_did_not_open","That tab did not open.") ?? "That tab did not open.",
     tray_unavailable: () => globalThis.PlatformLanguage?.text("navigation","reason_tray_unavailable","That tray is not in this project window.") ?? "That tray is not in this project window.",
     tray_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_tray_did_not_open","That tray did not open.") ?? "That tray did not open.",
+    project_in_the_way: () => globalThis.PlatformLanguage?.text("navigation","reason_project_in_the_way","The open project could not be put away.") ?? "The open project could not be put away.",
     app_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_app_did_not_open","The app did not open.") ?? "The app did not open.",
     slot_not_on_screen: () => globalThis.PlatformLanguage?.text("navigation","reason_slot_not_on_screen","That place is not on screen.") ?? "That place is not on screen.",
     slot_item_not_on_screen: () => globalThis.PlatformLanguage?.text("navigation","reason_slot_item_not_on_screen","That button is not on screen.") ?? "That button is not on screen.",

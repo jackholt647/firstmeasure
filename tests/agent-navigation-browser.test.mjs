@@ -93,7 +93,8 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
     element.animate = (...args) => { if (record.controller?.state.mode === 'minimized') window.__minimizeAnimations += 1; return animate(...args); };
     record.ready = new Promise((resolve) => frame.addEventListener('load', () => resolve(), { once: true }));
     record.controller = FirstMateWindows.attach({ element, header, title, host: document.querySelector('main.main'), contentTarget: document.getElementById('mainPanels'), name: 'project', label: id, mode: 'modal', width: 900, height: 600, animateGeometry: true, minimizedHeight: 32,
-      onChange: (state) => { const min = state.mode === 'minimized'; bar.hidden = !min; frame.style.display = min ? 'none' : ''; } });
+      onChange: (state) => { const min = state.mode === 'minimized'; bar.hidden = !min; frame.style.display = min ? 'none' : ''; },
+      onClose: () => { records.delete(id); if (active === record) active = null; record.controller.destroy(); element.remove(); } });
     bar.querySelector('button').onclick = () => { active = record; record.controller.restore(); };
     record.ready.then(() => { if (options.tab) frame.contentDocument.querySelector('[data-tab="' + options.tab + '"]')?.click(); });
     records.set(id, record); active = record;
@@ -279,4 +280,25 @@ test('phone: the left column drawer opens first', async (t) => {
   const order = await page.evaluate(() => window.__presses.filter((p) => p.phase === 'act').map((p) => p.what));
   assert.deepEqual(order, ['', 'scheduling']);
   assert.equal(await page.evaluate(() => document.getElementById('mainSidebar').classList.contains('mob-open')), false);
+});
+
+test('phone: a project in the way is closed (phones have no minimized windows) and reopens on its tab', async (t) => {
+  const page = await open(t, { viewport: { width: 375, height: 760 } });
+  await page.addStyleTag({ content: '#mainSidebar{transform:translateX(-100%)}#mainSidebar.mob-open{transform:none}main.main{left:0}#mobMenuBtn{position:fixed;left:8px;bottom:8px;z-index:2147483647}' });
+  await page.evaluate(() => {
+    const button = document.createElement('button'); button.id = 'mobMenuBtn'; button.textContent = 'Menu';
+    button.onclick = () => document.getElementById('mainSidebar').classList.add('mob-open');
+    document.body.append(button);
+    window.__mobileSidebar = { close: () => document.getElementById('mainSidebar').classList.remove('mob-open') };
+  });
+  assert.equal((await go(page, { project_id: 'project_1', tab: 'photos' })).arrived, true);
+  const away = await go(page, { app: 'contacts' });
+  assert.equal(away.arrived, true, JSON.stringify(away));
+  const closed = away.steps.find((step) => step.step === 'close_project');
+  assert.equal(closed?.ok, true, 'the full-screen project window was closed with its own control');
+  assert.equal(away.where.project, null);
+  assert.equal(away.where.app, 'contacts');
+  const back = await go(page, { project_id: 'project_1' });
+  assert.equal(back.arrived, true, JSON.stringify(back));
+  await page.waitForFunction(() => window.PlatformNavigator.where().project?.tab === 'photos');
 });

@@ -23666,6 +23666,7 @@
     "reason_bad_selector": "That is not on screen.",
     "reason_interrupted": "Stopped, because you took over.",
     "reason_navigation_failed": "Something went wrong on the way.",
-    "reason_unknown": "I could not get there."
+    "reason_unknown": "I could not get there.",
+    "reason_project_in_the_way": "The open project could not be put away."
   }
 }
