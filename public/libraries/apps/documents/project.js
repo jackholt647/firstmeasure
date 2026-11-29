@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp317i';
+  const FLOWS_VERSION = '20261129-gp342';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   const loadedScripts = new Map();
@@ -3182,6 +3182,13 @@
           flowId: cleanText(flowId) || PROPOSAL_FLOW_ID,
           subject: { document_id: docId },
           widgets: proposalWidgets(docId),
+          // A proposal with no measurements orders its report in the same workspace (GP-342, the agentic report order about
+          // this project), and comes back to this proposal after.
+          onNext: async ({ flow }) => {
+            if (flow === 'measurement_order') return projectId() ? { subject: { project_id: projectId() } } : null;
+            if (flow === PROPOSAL_FLOW_ID) { state.doc = await pullProposalMeasurements(state.doc).catch(() => state.doc); return { subject: { document_id: docId }, widgets: proposalWidgets(docId) }; }
+            return null;
+          },
           // No header buttons (Jack): editing the document by hand is the Document tab's own Edit manually.
           getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}), ...(state.pickedStyle?.label ? { style: state.pickedStyle.label } : {}) }),
           files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],

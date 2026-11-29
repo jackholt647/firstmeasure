@@ -22,6 +22,9 @@
 
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
+  // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261129-gp342', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
     await (bookingScriptLoading ||= new Promise((resolve, reject) => {
@@ -1621,6 +1624,8 @@
     if (array(data.renders).some(render => render.type === 'appointment_booking')) html += '<button type="button" class="fma-action" data-appointment-booking>Book an appointment</button>';
     if (array(data.renders).some(render => render.type === 'payment_setup')) html += '<button type="button" class="fma-action" data-payment-setup>Open payment setup</button>';
     for (const render of array(data.renders).filter(r => r.type === 'connection_credentials')) html += `<div data-connection-credential="${esc(render.requestId)}"></div>`;
+    // An agentic flow it started (GP-342) opened when the reply came; the chip opens it again.
+    for (const render of array(data.renders).filter(r => r.type === 'agentic_flow_open' && r.flow)) html += `<button type="button" class="fma-action" data-agentic-flow-open="${esc(JSON.stringify({ flow:clean(render.flow), project_id:clean(render.project_id), contact_id:clean(render.contact_id) }))}"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(clean(render.title) || 'Open')}</button>`;
     // platform_navigate already played when the reply arrived; the chip goes there again (docs/architecture/agent-navigation.md).
     for (const render of array(data.renders).filter(r => r.type === 'platform_navigate' && r.target)) html += `<button type="button" class="fma-action" data-platform-navigate="${esc(JSON.stringify(render.target))}" data-platform-navigate-label="${esc(clean(render.label))}"><i class="fas fa-location-arrow" aria-hidden="true"></i> ${esc(clean(render.title) || (globalThis.PlatformLanguage?.text("platform-assistant","navigate_again","Go there") ?? "Go there"))}</button>`;
     html += widgetsHtml(data.renders);
@@ -1844,6 +1849,8 @@
   }
 
   function onMessagesClick(event){
+    const flowChip = event.target.closest('[data-agentic-flow-open]');
+    if (flowChip) { let render = null; try { render = JSON.parse(flowChip.dataset.agenticFlowOpen); } catch (_) {} if (render) void openAgenticFlow(render); return; }
     const dismiss=event.target.closest('[data-panel-dismiss]');
     if(dismiss){closedInlinePanels.add(dismiss.dataset.panelDismiss);reopenedPanels.delete(dismiss.dataset.panelDismiss);renderMessages({keepScroll:true});return;}
     const widget = event.target.closest('[data-focus-widget]');
@@ -3031,6 +3038,8 @@
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'appointment_booking')) openAppointmentBooking();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'payment_setup')) openPaymentSetup();
       if (clean(state.messages.at(-1)?.role) === 'assistant') void playNavigation(object(state.messages.at(-1)?.data).renders);
+      // The assistant started an agentic flow (GP-342, agentic_flow_start): its workspace opens over the page.
+      if (clean(state.messages.at(-1)?.role) === 'assistant') { const started = array(object(state.messages.at(-1)?.data).renders).find(render => render?.type === 'agentic_flow_open' && render.flow); if (started) void openAgenticFlow(started); }
       // The assistant moved itself (platform_move_assistant, GP-338): slide across now.
       if (clean(state.messages.at(-1)?.role) === 'assistant') for (const render of array(object(state.messages.at(-1)?.data).renders)) if (render?.type === 'assistant_side') setDockSide(render.side);
       // A host that acts on the reply (the CRM tab applies the view the assistant shows); nothing else passes it.
@@ -3207,6 +3216,21 @@
     else open();
   }
 
+  /** Opens an agentic flow's workspace over the page (GP-342): the report order, about a project, a contact or neither. */
+  async function openAgenticFlow(render){
+    try {
+      if (!window.FirstMateAgenticFlow?.open) await (agenticScriptLoading ||= new Promise((resolve, reject) => {
+        const script = document.createElement('script'); script.src = agenticScriptUrl;
+        script.onload = resolve;
+        script.onerror = () => { agenticScriptLoading = null; script.remove(); reject(new Error('Could not load the workspace.')); };
+        document.head.append(script);
+      }));
+      const subject = Object.fromEntries(['project_id', 'contact_id'].map(key => [key, clean(render[key])]).filter(([, value]) => value));
+      // On a phone the assistant covers the page: it steps aside for the workspace (the conversation is kept).
+      try { if (!embedded && state.open && !voiceCall && window.matchMedia('(max-width: 760px)').matches) close(); } catch (_) {}
+      window.FirstMateAgenticFlow.open(null, { orgId:orgId(), flowId:clean(render.flow), subject });
+    } catch (error) { window.Portal?.ui?.showToast?.('Assistant', error.message || 'Could not open it.', false); }
+  }
   async function openAppointmentBooking(){
     try { await ensureBookingWidget(); await window.FirstMateBooking.open({orgId:orgId(), projectId:typeof projectId === 'string' ? projectId : ''}); }
     catch (error) { window.Portal?.ui?.showToast?.('Appointment booking', error.message || 'Could not open booking.', false); }
