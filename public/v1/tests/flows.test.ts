@@ -182,7 +182,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
 
   // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
   const styles = flowStyles();
-  assert.deepEqual(styles.map((style) => style.id).sort(), ["agentic_workspace", "call_script", "document_stepper", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["agentic_workspace", "booking_dialog", "call_script", "document_stepper", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
   assert.equal(resolvePresentation("modal", [{ id: "rail", params: { preset: "closeout" } }]).style, "rail", "the rail plays in its own window");
   assert.equal(resolvePresentation("panel", [{ id: "rail" }]).style, "panel", "the rail does not play inline");
   assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", step_list: "preset", status: "preset", frame: "preset", head: "preset", eyebrow: "preset", footer: "preset", foot_note: "preset", size: "preset", navigation: "preset" },
@@ -407,4 +407,22 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual(flowTemplateKind.validate!(parsedCloseout, { id: "project_closeout", previous: null, registries: {} as never }), []);
   assert.deepEqual(parsedCloseout.definition.steps.map((step) => step.id), ["change_orders", "signatures", "payments", "requirements", "receipts", "work_orders", "expenses"]);
   assert.equal(parsedCloseout.plays, true);
+
+  // GP-325: the New appointment pop-up is the library flow `appointment_new` (snapshot), drawn by the booking_dialog
+  // style: it plays as it is, each piece is a module block over the booking's own blocks file (a part it draws), and
+  // the style it names is one the catalog has.
+  const booking = JSON.parse(await readFile(new URL("../config-library/snapshot/flow_template/appointment_new.json", import.meta.url), "utf8")).data;
+  const parsedBooking = flowTemplateKind.schema.parse(booking);
+  assert.deepEqual(flowTemplateKind.validate!(parsedBooking, { id: "appointment_new", previous: null, registries: {} as never }), []);
+  assert.equal(parsedBooking.plays, true);
+  assert.equal(parsedBooking.definition.style?.id, "booking_dialog");
+  assert.ok(flowStyles().some((style) => style.id === "booking_dialog" && style.offers.surfaces.includes("modal")));
+  const blocksSource = (await import("node:fs")).readFileSync(new URL("../../libraries/appointment-booking/booking-blocks.js", import.meta.url), "utf8");
+  for (const step of parsedBooking.definition.steps) for (const block of step.blocks) {
+    assert.equal(block.kind, "module", `${step.id}: a booking piece is a module block`);
+    const module = block as unknown as { src: string; options: { part: string } };
+    assert.match(module.src, /^\/libraries\/appointment-booking\/booking-blocks\.js(\?v=|$)/, `${step.id}: the booking's own blocks`);
+    assert.match(blocksSource, new RegExp(`\\n    ${module.options.part}\\(el\\)\\{`), `${step.id}: booking-blocks.js draws "${module.options.part}"`);
+  }
+  assert.throws(() => flowTemplateKind.schema.parse({ ...booking, definition: { ...booking.definition, steps: [{ ...booking.definition.steps[0], blocks: [{ id: "x", kind: "module", src: "/libraries/apps/crm/app.js" }] }] } }), /one of our own files/, "a module is one of our own files");
 });

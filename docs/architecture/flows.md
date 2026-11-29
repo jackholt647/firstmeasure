@@ -279,6 +279,7 @@ drawn by that style with no visible change.
 | `stepped_dialog` | hand-built stepped dialogs (F1, F2, F3) | `header:title+divider`, `steps:segments`, `footer:split`, `sheet:dialog-560…760`, `phone:full`, `transition:slide-x\|none` |
 | `rail` | presets by look (decision 20; stored ids in brackets): **Checklist** (`closeout`, B2), **Sheet** (`wizard`, A1's look; what new workflows play), **Stepper** (`stepper`: for general staff workflows, a task done in order with its progress across the top) | `transition:none`. Checklist: lettered steps in a rail with status icons, a window with `header:icon+title+subtitle+divider`, `eyebrow:step x of y`, a tinted footer with compact buttons and a status note, `sheet:wide-1080`, free navigation. Sheet: numbered steps in a rail with a status line, a sheet with a badge (the flow's icon and name) and the step's title large (no title line, GP-223), a bottom sheet on a phone, a white footer with roomy buttons and no note, `sheet:wide-1180`, `back:history`. Stepper: numbered steps along the top with status icons, a titled window, `eyebrow:step x of y`, roomy buttons, no note, `sheet:wide-1080`, `back:history`. Each part is a parameter that follows the preset unless set, in two groups. Steps: `step_list` (left as a rail, top or bottom as a strip of pills with marker, name and status that shows markers only on a narrow window, or hidden), `markers` (letters, numbers, none), `status` (icon, line, none), `eyebrow`, `navigation`. Window: `frame` (window, sheet), `head` (title, badge), `footer` (tint, sheet), `foot_note`, `size`. Every value draws differently; the description edit mode reads carries `presets`, `preset_groups` and `resolved` (every value concrete). A flow opened in its own window (`FirstMateFlows.open`) plays the style that window belongs to, and edit mode's picker offers only that one |
 | `document_stepper` | document workflows (B3, B3a portal, B3b, the operations module, Money invoice) | `steps:rail` (hidden for one step), `steps_phone:strip\|bottom`, `header:title`, `footer:split`, `sheet:host`, `preview:side-44%`, `transition:per-item`, `theme:platform\|portal` |
+| `booking_dialog` | the New appointment pop-up (GP-325, below) | `layout:auto\|steps\|page`, `header:title+actions+x`, `steps:progress`, `footer:split`, `sheet:dialog-920`, `phone:full`, `transition:slide-x\|none` |
 | `full_screen` | onboarding pager (C1), training (C2), sandbox stage card (C3) | `sheet:full`, column 660–680, `steps:dots\|segments` + `count`, `header:kicker+h1`, `close:none`, `footer:split`, `skip:page`, `transition:slide-x` |
 | `call_script` | v1 player in the call panel (D2) | `steps:none`, `theme:call`, `footer:right`, `sheet:host` |
 | `panel` | v1 player in a host pane (D3) | `steps:none`, `sheet:host`, `footer:right`, host extra action |
@@ -619,6 +620,31 @@ development tools audience gets a **flow selector** instead; everyone else launc
 
 Run `tests/flow-launch-points.test.ts`, `tests/flow-launch-selector-browser.test.mjs` and
 `tests/guided-launch-points-browser.test.mjs` in `public/v1` for changes here.
+
+## The New appointment pop-up (GP-325)
+
+Decided by Jack on 2026-11-29: the New appointment pop-up (`FirstMateBooking.open`, opened from Scheduling, a project's
+schedule, the CRM and the assistant) is a flow, so its look can be restyled and steps added without code.
+
+- **The definition** is the library flow `flow_template/appointment_new` (`plays: true`; an organization's own copy
+  plays instead): steps `type`, `project`, `new` (a new project, counted as `project` in the progress), `when` and
+  `done`, each with one `module` block over `/libraries/appointment-booking/booking-blocks.js` naming its piece in
+  `options.part`. A step's `presentation` says what the style reads: `progress` (its name in the progress),
+  `progress_of`, `page` (shown on the one-page layout), `done` (the finish), `skip_when: ["project_locked"]` (left out
+  when the caller fixed the project). Every other block kind still draws where it is put (a `note` on the time step).
+- **The style** `booking_dialog` (`flows/styles.ts`, `libraries/flows/styles/booking-dialog.js`, the look in
+  `appointment-booking/booking.css`): the dialog, the head (the flow's name, a head action a block asks for: Advanced,
+  ×), the progress, the step stage with its slide, the status line, the footer (Previous, a step's own actions such as
+  New project, Next / its submit / Done), the sheets over the dialog and the phone's back. Parameters `layout` (`auto`:
+  steps on a phone, one page on a wider screen; `steps`; `page`), `progress`, `transition`.
+- **The host** (`booking.js`) plays it as a guided setup plays its flow (`FirstMateFlows.host`): it keeps where the
+  booking is, mounts every step's blocks once and moves between them; a block's handle (the setup-step module
+  contract) says if its step is answered (`valid`), what the footer shows (`nav`: `actions`, `submit`, `finish`,
+  `back`) and does its primary (`commit`). The pieces share one booking; it is booked through the appointments writer
+  (`PlatformAPI.appointments.book`) with the type's configuration, as before. The run is not a server run yet: that
+  comes with the `appointment` block kind (forms).
+
+Run `tests/appointment-booking-browser.test.mjs` and `tests/flows.test.ts` in `public/v1` for changes here.
 
 ## Document flows: `produces`
 

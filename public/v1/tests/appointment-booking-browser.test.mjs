@@ -11,6 +11,32 @@ const configuration = await readFile(new URL('../../libraries/appointment-bookin
 const booking = await readFile(new URL('../../libraries/appointment-booking/booking.js', import.meta.url), 'utf8');
 const scheduling = await readFile(new URL('../../libraries/apps/scheduling/app.js', import.meta.url), 'utf8');
 const navigation = await readFile(new URL('../../libraries/navigation/portal-navigation.js', import.meta.url), 'utf8');
+/*
+ * GP-325: the pop-up is the flow `appointment_new` (config library flow_template, read here from the snapshot) played by
+ * the flow library: its player, the booking_dialog style, the module block and the booking's blocks load from
+ * /libraries/ as on the site, and the flow is read with PlatformAPI.request. Every page here serves those files and
+ * answers that read, whatever else its route does.
+ */
+const flowDefinition = JSON.parse(await readFile(new URL('../config-library/snapshot/flow_template/appointment_new.json', import.meta.url), 'utf8')).data.definition;
+const publicRoot = new URL('../../', import.meta.url);
+const flowFile = pathname => /^\/libraries\/(flows\/[a-z0-9/_-]+\.js|appointment-booking\/booking-blocks\.js)$/.test(pathname);
+async function bookingPage(browser, options){
+  const page = await browser.newPage(options);
+  await page.addInitScript(definition => {
+    let api;
+    Object.defineProperty(window, 'PlatformAPI', { configurable: true, get: () => api, set: value => {
+      api = value;
+      if (value && !value.request) value.request = async url => { if (/\/flows\/appointment_new$/.test(String(url))) return { ok: true, flow: { definition } }; throw new Error(`not stubbed: ${url}`); };
+    } });
+  }, flowDefinition);
+  const route = page.route.bind(page);
+  page.route = (pattern, handler) => route(pattern, async request => {
+    const url = new URL(request.request().url());
+    if (flowFile(url.pathname)) return request.fulfill({ body: await readFile(new URL(`.${url.pathname}`, publicRoot)), contentType: 'text/javascript' });
+    return handler(request);
+  });
+  return page;
+}
 test('booking styles never use a font shorthand with inherit as the family (FM-503)',()=>{
   // `font:16px/1.2 inherit` is invalid CSS: the browser drops the whole declaration, so older Inter rules won.
   assert.doesNotMatch(styles,/font:[^;}]*\sinherit\s*[;}]/);
@@ -18,7 +44,7 @@ test('booking styles never use a font shorthand with inherit as the family (FM-5
 test('presets request a named assignee up front; advanced changes become Custom and keep independent flags',async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   try{
-    const page=await browser.newPage({viewport:{width:1000,height:1000}});
+    const page=await bookingPage(browser,{viewport:{width:1000,height:1000}});
     await page.route('http://localhost/**',route=>route.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
     for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
     await page.evaluate(()=>{
@@ -55,7 +81,7 @@ test('presets request a named assignee up front; advanced changes become Custom 
 test('direct Scheduling entry loads booking without the app manifest', async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless:true});
   try {
-    const page = await browser.newPage();
+    const page = await bookingPage(browser,);
     await page.route('http://localhost/**', route => {
       const url = new URL(route.request().url()).pathname;
       return route.fulfill({body:url.endsWith('/configuration.js') ? configuration : url.endsWith('/booking.js') ? booking : url.endsWith('/availability.js') ? picker : url.endsWith('/project-selector.js') ? selector : '<html><body></body></html>',contentType:url.endsWith('.js') ? 'text/javascript' : 'text/html'});
@@ -74,7 +100,7 @@ test('direct Scheduling entry loads booking without the app manifest', async () 
 test('shared picker rejects stale responses, books once, and public embeds retain their calendar styling', async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless:true});
   try {
-    const page = await browser.newPage({viewport:{width:1100,height:850}});
+    const page = await bookingPage(browser,{viewport:{width:1100,height:850}});
     await page.route('http://localhost/**', route => route.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));
     await page.goto('http://localhost/');await page.addStyleTag({content:styles});
     page.setDefaultTimeout(5000);
@@ -119,7 +145,7 @@ test('shared picker rejects stale responses, books once, and public embeds retai
 test('shared project selector searches remotely, remembers choices and supports keyboard clearing', async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   try {
-    const page = await browser.newPage();
+    const page = await bookingPage(browser,);
     await page.route('http://localhost/**',route=>route.fulfill({body:'<div id="selector"></div>'}));
     await page.goto('http://localhost/');await page.addStyleTag({content:styles});
     await page.addScriptTag({content:selector});
@@ -165,7 +191,7 @@ test('calendar location overrides show the office or custom address, and no-loca
 test('Settings owns preset editing and preserves server concurrency errors',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage();await page.route('http://localhost/**',r=>r.fulfill({body:'<div id="settings"></div>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [configuration,settings])await page.addScriptTag({content});
+  const page=await bookingPage(browser,);await page.route('http://localhost/**',r=>r.fulfill({body:'<div id="settings"></div>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [configuration,settings])await page.addScriptTag({content});
   await page.evaluate(async()=>{
    window.saved=[];window.conflict=false;let data={can_manage:true,revision:3,resources:[],catalog:{departments:[],groups:[],presets:[]}};
    window.PlatformAPI={appointments:{catalog:async()=>structuredClone(data),saveCatalog:async(org,input)=>{if(window.conflict)throw Error('Settings changed. Reload before saving.');window.saved.push(input);data={...data,catalog:input.catalog,revision:data.revision+1};return structuredClone(data);}}};
@@ -179,7 +205,7 @@ test('Settings owns preset editing and preserves server concurrency errors',asyn
 });
 test('Settings disables preset navigation while its editor is loading',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{const page=await browser.newPage();await page.route('http://localhost/**',r=>r.fulfill({body:'<div id="settings"></div>',contentType:'text/html'}));await page.goto('http://localhost/');for(const content of [configuration,settings])await page.addScriptTag({content});
+ try{const page=await bookingPage(browser,);await page.route('http://localhost/**',r=>r.fulfill({body:'<div id="settings"></div>',contentType:'text/html'}));await page.goto('http://localhost/');for(const content of [configuration,settings])await page.addScriptTag({content});
  await page.evaluate(()=>{let calls=0;const data={can_manage:true,revision:1,resources:[],catalog:{departments:[],groups:[],presets:[{id:'existing',label:'Existing preset',configuration:{title:'Existing appointment'}}]}};window.PlatformAPI={appointments:{catalog:async()=>{if(++calls===2)await new Promise(resolve=>window.finishLoading=resolve);return structuredClone(data);}}};window.mounting=FirstMateAppointmentSettings.mount(document.querySelector('#settings'),'org');});
  await page.waitForFunction(()=>window.finishLoading);assert.equal(await page.locator('[data-new-preset]').isDisabled(),true);await page.evaluate(async()=>{window.finishLoading();await window.mounting;});await page.locator('[data-new-preset]').click();await page.waitForFunction(()=>!document.querySelector('[data-new-preset]').disabled);assert.equal(await page.locator('[data-preset-label]').inputValue(),'');assert.equal(await page.locator('[data-title]').inputValue(),'Appointment');
  }finally{await browser.close();}
@@ -192,24 +218,25 @@ test('versioned booking loads the new UI when old lazy scripts remain in the bro
   if(url.pathname==='/new'){res.setHeader('Content-Type','text/html');res.end('<script src="/libraries/appointment-booking/booking.js?v=release-new"></script>');return;}
   res.setHeader('Cache-Control','public, max-age=31536000');res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'text/javascript');
   if(!url.searchParams.has('v')){res.end(name==='booking.js'?'window.FirstMateBooking={old:true};':'window.FirstMateAppointmentConfiguration={old:true};');return;}
+  if(flowFile(url.pathname)){readFile(new URL(`.${url.pathname}`,publicRoot)).then(body=>res.end(body));return;}
   res.end(name==='booking.css'?styles:scripts[name]||'');
  });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{const page=await browser.newPage();await page.goto(base+'/warm');assert.equal(await page.evaluate(()=>FirstMateBooking.old),true);await page.goto(base+'/new');await page.evaluate(async()=>{window.PlatformAPI={projects:{list:async()=>({documents:[]})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[]},resources:[]}),preview:async()=>({slots:[]}),book:async()=>({ok:true})}};await FirstMateBooking.open({orgId:'org'});});await page.locator('.fm-ap-presets').waitFor();assert.equal(await page.locator('[data-advanced]>summary').innerText(),'Advanced');assert.equal(await page.locator('[data-manage]').count(),0);for(const name of ['configuration.js','availability.js','booking.css'])assert.ok(requests.some(url=>url.endsWith(name+'?v=release-new')),name);assert.equal(requests.filter(url=>url==='/libraries/appointment-booking/configuration.js').length,1);
+ try{const page=await bookingPage(browser,);await page.goto(base+'/warm');assert.equal(await page.evaluate(()=>FirstMateBooking.old),true);await page.goto(base+'/new');await page.evaluate(async()=>{window.PlatformAPI={projects:{list:async()=>({documents:[]})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[]},resources:[]}),preview:async()=>({slots:[]}),book:async()=>({ok:true})}};await FirstMateBooking.open({orgId:'org'});});await page.locator('.fm-ap-presets').waitFor();assert.equal(await page.locator('[data-advanced]>summary').innerText(),'Advanced');assert.equal(await page.locator('[data-manage]').count(),0);for(const name of ['configuration.js','availability.js','booking.css'])assert.ok(requests.some(url=>url.endsWith(name+'?v=release-new')),name);assert.equal(requests.filter(url=>url==='/libraries/appointment-booking/configuration.js').length,1);
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 test('multi-day ranges cross months, exclude crew conflicts and book an inclusive end date',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{const page=await browser.newPage({viewport:{width:1280,height:800}});await page.clock.setFixedTime(new Date('2026-10-20T12:00:00'));await page.route('http://localhost/**',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
+ try{const page=await bookingPage(browser,{viewport:{width:1280,height:800}});await page.clock.setFixedTime(new Date('2026-10-20T12:00:00'));await page.route('http://localhost/**',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
  await page.evaluate(async()=>{const base={title:'Installation',department_ids:[],delivery:false,timing_mode:'days',duration_days:2,location:{mode:'none',address:''},duration_minutes:60,window_minutes:60,slot_minutes:30,requirements:[],recurrence:null};window.booked=[];window.PlatformAPI={projects:{list:async()=>({documents:[]})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[{id:'installation',label:'Installation',configuration:base}]},resources:[]}),preview:async(org,input)=>{const start=new Date(input.date+'T00:00:00Z'),end=new Date(+start+input.configuration.duration_days*86400000),blocked=new Date('2026-11-03T00:00:00Z');return {slots:[{start_at:start.toISOString(),available:!(start<=blocked&&end>blocked),window_end_at:end.toISOString()}]};},book:async(org,input)=>window.booked.push(input)}};await FirstMateBooking.open({orgId:'org',date:'2026-10-30'});});
- await page.locator('[data-preset-button=installation]').first().click();assert.equal(await page.locator('.fmle-time-panel').count(),0);assert.equal(await page.locator('[data-duration-preset="7"]').innerText(),'1 week');await page.locator('[data-range-date="2026-10-30"]').click();await page.waitForFunction(()=>!document.querySelector('.fm-range [type=submit]').disabled);assert.match(await page.locator('[data-range-end]').innerText(),/Oct 31/);
- await page.locator('[data-range-field=end]').click();await page.locator('[data-range-month="1"]').click();await page.locator('[data-range-date="2026-11-02"]').click();await page.waitForFunction(()=>!document.querySelector('.fm-range [type=submit]').disabled);assert.match(await page.locator('[data-range-end]').innerText(),/Nov 2/);assert.equal(await page.locator('[data-days]').inputValue(),'4');assert.equal(await page.locator('[data-range-date="2026-11-03"]').isDisabled(),true);assert.equal(await page.locator('[data-range-date="2026-11-01"]').evaluate(el=>el.classList.contains('in-range')),true);
- await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight+1));await page.locator('.fm-range [type=submit]').click();await page.getByText('Event created.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.booked[0].configuration.duration_days),4);assert.equal(await page.evaluate(()=>window.booked[0].start_at),'2026-10-30T00:00:00.000Z');
+ await page.locator('[data-preset-button=installation]').first().click();assert.equal(await page.locator('.fmle-time-panel').count(),0);assert.equal(await page.locator('[data-duration-preset="7"]').innerText(),'1 week');await page.locator('[data-range-date="2026-10-30"]').click();await page.waitForFunction(()=>!document.querySelector('.fm-booking-footer [data-create]').disabled);assert.match(await page.locator('[data-range-end]').innerText(),/Oct 31/);
+ await page.locator('[data-range-field=end]').click();await page.locator('[data-range-month="1"]').click();await page.locator('[data-range-date="2026-11-02"]').click();await page.waitForFunction(()=>!document.querySelector('.fm-booking-footer [data-create]').disabled);assert.match(await page.locator('[data-range-end]').innerText(),/Nov 2/);assert.equal(await page.locator('[data-days]').inputValue(),'4');assert.equal(await page.locator('[data-range-date="2026-11-03"]').isDisabled(),true);assert.equal(await page.locator('[data-range-date="2026-11-01"]').evaluate(el=>el.classList.contains('in-range')),true);
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight+1));await page.locator('.fm-booking-footer [data-create]').click();await page.getByText('Event created.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.booked[0].configuration.duration_days),4);assert.equal(await page.evaluate(()=>window.booked[0].start_at),'2026-10-30T00:00:00.000Z');
  }finally{await browser.close();}
 });
 test('project defaults supply the title, manual names survive, and project popovers fully dismiss',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{const page=await browser.newPage();await page.route('http://localhost/**',r=>r.fulfill({body:'<body style="font-family:Georgia"></body>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
+ try{const page=await bookingPage(browser,);await page.route('http://localhost/**',r=>r.fulfill({body:'<body style="font-family:Georgia"></body>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
  await page.evaluate(async()=>{window.requests=[];window.PlatformAPI={search:{projectsAndContacts:async()=>({results:[{id:'a',title:'Oak roof project'},{id:'b',title:'Pine siding project'}]})},projects:{get:async(org,id)=>({document:{id,data:{title:id==='a'?'Oak roof project':'Pine siding project',address:'123 Street'}}})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[{id:'sales',label:'Sales',configuration:{title:'Sales appointment'}}]},resources:[]}),preview:async(org,input)=>{window.requests.push(input);return {slots:[]};},book:async()=>({ok:true})}};await FirstMateBooking.open({orgId:'org'});});
  // GP-183: the appointment's name comes first, then the project, then the address, left to right.
  const row=await page.locator('.fm-ap-context>*').evaluateAll(els=>els.map(el=>({part:el.matches('.fm-ap-name')?'name':el.matches('[data-project-slot]')?'project':el.matches('.fm-ap-location')?'address':el.className,left:el.getBoundingClientRect().left})));assert.deepEqual(row.map(item=>item.part),['name','project','address']);assert.ok(row[0].left<row[1].left&&row[1].left<row[2].left);
@@ -222,7 +249,7 @@ test('project defaults supply the title, manual names survive, and project popov
 test('phones book in steps: type, then project or address, then time with Create event',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
+  const page=await bookingPage(browser,{viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
   // The portal's fonts.css names its font on elements (div, button, input, ...), not on body.
   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><head><style>div,p,h3,button,input,select{font-family:Georgia}</style></head><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
   for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
@@ -328,7 +355,7 @@ test('phones book in steps: type, then project or address, then time with Create
 test('phones make a new project in its own step, every field optional, or book with No project on purpose (FM-556)',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:360,height:740},hasTouch:true});page.setDefaultTimeout(5000);
+  const page=await bookingPage(browser,{viewport:{width:360,height:740},hasTouch:true});page.setDefaultTimeout(5000);
   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
   for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -383,7 +410,7 @@ test('phones make a new project in its own step, every field optional, or book w
 test('a type that needs a project hides No project; the New project step uses Google addresses and a tidy footer (FM-557)',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:412,height:860},hasTouch:true});page.setDefaultTimeout(5000);
+  const page=await bookingPage(browser,{viewport:{width:412,height:860},hasTouch:true});page.setDefaultTimeout(5000);
   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
   // A stand-in for the portal's Google Places: one list on the body per field, filled as Google does, and a pick.
   await page.evaluate(()=>{
@@ -461,7 +488,7 @@ test('a type that needs a project hides No project; the New project step uses Go
 test('the phone back control is Previous: each step, the Advanced sheet, then closing, with nothing left behind (FM-554)',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
+  const page=await bookingPage(browser,{viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body><button id="book">New appointment</button></body></html>',contentType:'text/html'}));await page.goto('http://localhost/?tab=scheduling');await page.addStyleTag({content:styles});
   for(const content of [navigation,picker,selector,configuration,booking])await page.addScriptTag({content});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -514,7 +541,7 @@ test('the phone back control is Previous: each step, the Advanced sheet, then cl
 test('a company with no crews or subcontractors is told they are not added yet, not that none is free (GP-142)',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
+  const page=await bookingPage(browser,{viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
   for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -544,7 +571,7 @@ test('a company with no crews or subcontractors is told they are not added yet, 
 test('every note with a Set up says the same short thing: nobody yet, marked unassigned (GP-184)',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
+  const page=await bookingPage(browser,{viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
   for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -572,7 +599,7 @@ test('every note with a Set up says the same short thing: nobody yet, marked una
 test('the crews note plays the workforce setup, never Crew settings, and a company that does the work itself never sees it (GP-143)',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
+  const page=await bookingPage(browser,{viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
   for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -610,5 +637,34 @@ test('the crews note plays the workforce setup, never Crew settings, and a compa
   await note.waitFor();
   assert.equal(await note.locator('[data-staffing-setup]').count(),0);
   assert.equal(await page.evaluate(()=>window.crewSettings),0);
+ }finally{await browser.close();}
+});
+test('the pop-up is the flow appointment_new: its steps, their words, added blocks and the style come from the definition (GP-325)',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ try{
+  const page=await bookingPage(browser,{viewport:{width:390,height:844},hasTouch:true});page.setDefaultTimeout(5000);
+  await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
+  for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  // An organization's copy of the flow: the time step renamed with a note added to it, and the progress hidden.
+  const edited=structuredClone(flowDefinition);
+  edited.style.params.progress='hidden';
+  const when=edited.steps.find(step=>step.id==='when');when.title='Pick a time';when.blocks.unshift({id:'ladder',kind:'note',text:'Bring the ladder.'});
+  await page.evaluate(definition=>{
+   window.reads=[];
+   window.PlatformAPI={request:async url=>{window.reads.push(String(url));return {ok:true,flow:{definition}};},projects:{get:async(o,id)=>({document:{id,data:{title:'Smith residence',address:'123 Maple Street'}}})},
+    appointments:{catalog:async()=>({can_manage:false,resources:[],catalog:{departments:[],groups:[],presets:[{id:'sales',label:'Sales appointment',configuration:{title:'Sales appointment',duration_minutes:60,window_minutes:60,slot_minutes:30,requirements:[]}}]}}),
+     preview:async()=>({slots:[{available:true,start_at:'2026-11-17T15:00:00Z',label:'10:00 AM'}]}),book:async()=>({ok:true})}};
+   return FirstMateBooking.open({orgId:'org',projectId:'p1',lockProject:true});
+  },edited);
+  assert.match(await page.evaluate(()=>window.reads[0]),/\/v1\/flows\/organizations\/org\/flows\/appointment_new$/,'the definition is read from the flows API');
+  assert.equal(await page.locator('dialog[data-flow-style=booking_dialog]').count(),1,'the booking_dialog style draws the dialog');
+  assert.equal(await page.locator('.fm-booking-progress').count(),0,'the style hides the progress when the flow says so');
+  await page.locator('.fm-ap-type[data-preset-button=sales]').click();
+  await page.getByRole('heading',{name:'Pick a time'}).waitFor();
+  assert.equal(await page.locator('[data-step=when] [data-block=ladder]').innerText(),'Bring the ladder.','a block added to a step is drawn by its own renderer');
+  assert.equal(await page.locator('[data-step=when] [data-gx-module]').count(),1,'the time picker is a module block');
+  await page.getByRole('button',{name:'10:00 AM',exact:true}).click();await page.getByRole('button',{name:'Create event',exact:true}).click();
+  await page.getByRole('heading',{name:'Event created'}).waitFor();
  }finally{await browser.close();}
 });

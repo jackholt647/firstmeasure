@@ -152,6 +152,12 @@
       // The page's own Skip (`nav().skip` names it): its answer instead of Continue's.
       skip: () => handle?.skip?.(),
       nav: () => handle?.nav?.() || null,
+      // A host that keeps every step mounted (the New appointment pop-up, GP-325): the step is shown, its view of the
+      // shared state is redrawn, focus goes where the page wants it (true: it did), a footer action of the page ran.
+      enter: () => handle?.enter?.(),
+      refresh: () => handle?.refresh?.(),
+      focus: () => handle?.focus?.() === true,
+      action: (id) => handle?.action?.(id),
       destroy(){ disposed = true; handle?.destroy?.(); }
     };
   }
