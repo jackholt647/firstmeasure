@@ -458,12 +458,18 @@ The Stats tab's conversation is the person's private `stats:<viewId>` conversati
 assistant app), opened with a question asking which stat they want, with suggested replies. Its prompt section is
 what the old analyst's system prompt said: the analyst role, the view in focus and its widgets, the warehouse's sync
 state and the stats manifest (`stats/agent/manifest.ts`). Elsewhere the assistant has only a short stats section; the
-metric DSL and the fields are in its manifest. The tab sends `ui_context` `{ surface: "stats", view_id,
-highlighted_widgets: "<id>,<id>" }` for the widgets the person highlighted.
+metric DSL and the fields are in its manifest. The tab sends `ui_context` `{ surface: "stats", view_id }`
+(`highlighted_widgets: "<id>,<id>"` is understood too, though the tab has no way to highlight widgets yet).
+
+The Stats tab (`libraries/apps/stats/app.js`) draws that conversation in the standard workspace
+(`PlatformAssistant.workspace`, conversation left, dashboard right, GP-311); it no longer has a chat of its own.
+After each turn it reads the views and their numbers again. Its toolbar button shows and hides the conversation (on
+a phone it switches between the two). The conversation is per person, so the old shared conversation links,
+history list and Markdown export are gone.
 
 The old `stats` agent (`stats/agent/definition.ts`) stays registered, with the same tools and its own
-`{ widget, data }` render shape, so `stats_thread_*` conversations and `/v1/stats/.../agent/threads` keep working
-until the Stats tab front end has moved onto the assistant (GP-311). Retire it then.
+`{ widget, data }` render shape, so old `stats_thread_*` conversations stay readable through
+`/v1/stats/.../agent/threads`. Nothing in the app opens them any more: retire both when nobody needs them.
 
 ## Materials settings
 
