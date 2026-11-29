@@ -15,7 +15,7 @@
   }
 
   class ProjectViewer {
-    constructor({ root, tabsEl, panelSelector, tabClass = 'pv-tab', activeClass = 'active', pendingClass = 'pending', iconOnly = false, onTabChange } = {}){
+    constructor({ root, tabsEl, panelSelector, tabClass = 'pv-tab', activeClass = 'active', pendingClass = 'pending', iconOnly = false, onTabChange, onRender } = {}){
       this.root = root || null;
       this.tabsEl = tabsEl || null;
       this.panelSelector = panelSelector || '';
@@ -23,6 +23,8 @@
       this.activeClass = activeClass;
       this.pendingClass = pendingClass;
       this.onTabChange = onTabChange;
+      // Called after the tabs are drawn again (the window view editor puts its "+" and pins back, GP-336).
+      this.onRender = onRender;
       this.iconOnly = iconOnly === true;
       this.tabs = [];
       this.activeTab = 'map';
@@ -69,6 +71,7 @@
         onTabClick: (tab) => this.setActiveTab(tab.id)
       });
       if(this.tabsEl?.id==='rProjectViewerTabs' && this.tabsEl.closest('.r-overlay.active'))window.FirstMateWindowShell?.revealTabs?.(this.tabsEl,knownTabs);
+      try { this.onRender?.(this.tabsEl); } catch (error) { console.warn('Project tabs render hook failed', error); }
       }
       if (!this.root || !this.panelSelector) return;
       this.root.querySelectorAll?.(this.panelSelector).forEach((panel) => {

@@ -1,0 +1,325 @@
+/* The window view editor (GP-336, docs/architecture/window-view-editor.md).
+ *
+ * One editor for every entity window (the project window, the contact window): a thin "+" tab at the end of the
+ * window's tab strip opens it over the open tab, under the same grey scrim as the portal's More apps. It lists the
+ * window's apps (pinned ones are tabs; unpinned ones open from here; offered ones not started yet say "New" and open
+ * their welcome) and the window's top-right buttons, which a person turns on or off. While it is open every tab
+ * carries a pin.
+ *
+ * Pins and header buttons are personal: `window_views.<kind>` in the person's preferences (`/me/preferences`), lists
+ * of ids that differ from the window's defaults (App experience's "Project window tab" option, a button's default).
+ * The editor never decides who has an app: a window lists only the apps the person has.
+ */
+(function(root){
+  'use strict';
+  if (root.FirstMateWindowViewEditor) return;
+  const LISTS = ['pinned', 'unpinned', 'header_on', 'header_off'];
+  const clean = (value) => String(value ?? '').trim();
+  const key = (value) => clean(value).toLowerCase();
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const reducedMotion = () => { try { return root.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
+
+  // ---- Preferences --------------------------------------------------------------------------------------------
+  function identity(){ return root.Portal?.currentUser?.identity || null; }
+  function allViews(){
+    const views = identity()?.preferences?.window_views;
+    return views && typeof views === 'object' && !Array.isArray(views) ? views : {};
+  }
+  function view(kind){
+    const entry = allViews()[kind];
+    const out = {};
+    for (const list of LISTS) out[list] = Array.isArray(entry?.[list]) ? entry[list].map(key).filter(Boolean) : [];
+    return out;
+  }
+  /** Whether an app is a tab of a `kind` window: the person's pin or unpin, else `fallback` (the window's default). */
+  function pinned(kind, appId, fallback = true){
+    const id = key(appId), lists = view(kind);
+    if (lists.pinned.includes(id)) return true;
+    if (lists.unpinned.includes(id)) return false;
+    return fallback !== false;
+  }
+  /** Whether a top-right button shows: the person's choice, else `fallback` (the button's default). */
+  function headerShown(kind, id, fallback = true){
+    const item = key(id), lists = view(kind);
+    if (lists.header_on.includes(item)) return true;
+    if (lists.header_off.includes(item)) return false;
+    return fallback !== false;
+  }
+  const channel = (() => { try { return new BroadcastChannel('fm-window-views'); } catch (_) { return null; } })();
+  function adopt(views){
+    const person = identity();
+    if (!person) return;
+    person.preferences = { ...(person.preferences || {}), window_views: views };
+    root.dispatchEvent(new CustomEvent('fm:window-views:updated', { detail:{ views } }));
+  }
+  // The project window is its own frame: a choice made in one frame reaches the portal and every other window.
+  if (channel) channel.onmessage = (event) => { if (event.data?.views && typeof event.data.views === 'object') adopt(event.data.views); };
+  let saving = Promise.resolve();
+  /** Sets one list choice. Shown at once; a failed save puts it back. */
+  function choose(kind, { on, off }, id, value, fallback){
+    const item = key(id);
+    if (!item) return Promise.resolve();
+    const before = allViews();
+    const lists = view(kind);
+    lists[on] = lists[on].filter((entry) => entry !== item);
+    lists[off] = lists[off].filter((entry) => entry !== item);
+    if (value !== (fallback !== false)) lists[value ? on : off].push(item);
+    const next = { ...before, [kind]: Object.fromEntries(LISTS.map((list) => [list, lists[list]]).filter(([, ids]) => ids.length)) };
+    adopt(next);
+    const patch = { window_views:{ [kind]:{ [on]:lists[on], [off]:lists[off] } } };
+    saving = saving.catch(() => null).then(async () => {
+      const api = root.PlatformAPI?.preferences;
+      if (typeof api?.patch !== 'function') throw Error('Preferences are not available.');
+      const result = await api.patch(patch);
+      const saved = result?.preferences?.window_views;
+      if (saved && typeof saved === 'object') adopt(saved);
+      channel?.postMessage({ views:allViews() });
+    }).catch((error) => {
+      adopt(before);
+      root.PlatformUI?.showToast?.('Your view could not be saved.');
+      throw error;
+    });
+    return saving;
+  }
+  const setPinned = (kind, appId, value, fallback = true) => choose(kind, { on:'pinned', off:'unpinned' }, appId, value, fallback);
+  const setHeaderShown = (kind, id, value, fallback = true) => choose(kind, { on:'header_on', off:'header_off' }, id, value, fallback);
+
+  // ---- Styles -------------------------------------------------------------------------------------------------
+  function styles(doc = document){
+    if (doc.getElementById('fmWindowViewEditorCss')) return;
+    const style = doc.createElement('style');
+    style.id = 'fmWindowViewEditorCss';
+    style.textContent = `
+.fm-wve-add{flex:0 0 auto!important;align-self:stretch;display:inline-flex!important;align-items:center;justify-content:center;width:26px!important;min-width:26px!important;max-width:26px!important;margin:0 0 0 2px!important;padding:0!important;border:0!important;border-radius:6px 6px 0 0;background:transparent!important;color:#98a2b3!important;font-size:11px;cursor:pointer;box-shadow:none!important;transition:color .15s ease,background .15s ease}
+.fm-wve-add:hover,.fm-wve-add:focus-visible{color:var(--primary-readable,var(--primary,#d93025))!important;background:#f2f4f7!important;outline:none}
+.fm-wve-add[aria-expanded=true]{color:#fff!important;background:#344054!important}
+.fm-wve-add i{color:inherit!important;font-size:11px!important;transition:transform .2s cubic-bezier(.2,.9,.2,1)}.fm-wve-add[aria-expanded=true] i{transform:rotate(45deg)}
+.fm-wve-add[hidden]{display:none!important}
+.fm-wve-tab-pin{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:5px;background:#fff;color:#667085;box-shadow:inset 0 0 0 1.5px #d0d5dd;font-size:9px;line-height:1;cursor:pointer;transform:rotate(-12deg);flex:none;animation:fmWvePinIn .18s cubic-bezier(.2,.9,.2,1) both}
+.fm-wve-tab-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 3px 8px rgba(15,23,42,.22)}
+.fm-wve-tab-pin:hover{box-shadow:inset 0 0 0 1.5px var(--primary,#d93025)}.fm-wve-tab-pin.is-pinned:hover{background:#1d2939}
+.fm-wve-tab-unpinned .pv-tab-label,.fm-wve-tab-unpinned .pv-tab-icon{opacity:.55}
+.fm-wve-overlay{position:absolute;inset:0;z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;padding:28px 24px 32px;box-sizing:border-box;background:rgba(16,24,40,.58);-webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px);animation:fmWveReveal .18s ease both}
+.fm-wve-overlay.closing{pointer-events:none;animation:fmWveDismiss .18s ease both}
+.fm-wve-panel{position:relative;width:min(760px,100%);display:flex;flex-direction:column;gap:22px;animation:fmWvePanelIn .3s cubic-bezier(.16,1,.3,1) both}
+.fm-wve-head{display:flex;align-items:center;gap:10px;color:#fff}.fm-wve-head strong{flex:1;font-size:15px;font-weight:900;letter-spacing:-.01em}
+.fm-wve-close{width:32px;height:32px;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;cursor:pointer}.fm-wve-close:hover,.fm-wve-close:focus-visible{background:rgba(255,255,255,.2);outline:none}
+.fm-wve-section h3{margin:0 0 10px;color:rgba(255,255,255,.78);font-size:10px;font-weight:900;letter-spacing:.09em;text-transform:uppercase}
+.fm-wve-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px}
+.fm-wve-tile{position:relative;min-width:0;height:112px;border:1px solid #dfe3e8;border-radius:14px;background:#f2f4f7;box-shadow:0 9px 22px rgba(0,0,0,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 8px 10px;box-sizing:border-box;animation:fmWveTileIn .26s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i,0) * 18ms)}
+.fm-wve-tile.is-active{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 9px 22px rgba(0,0,0,.18)}
+.fm-wve-open{all:unset;position:absolute;inset:0;border-radius:inherit;cursor:pointer}.fm-wve-open:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.fm-wve-tile:hover{background:#fff}
+.fm-wve-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#fff;color:var(--primary-readable,var(--primary,#d93025));font-size:17px;box-shadow:0 1px 2px rgba(16,24,40,.08);pointer-events:none}
+.fm-wve-label{max-width:100%;color:#1d2939;font-size:12px;font-weight:800;line-height:1.2;text-align:center;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;pointer-events:none}
+.fm-wve-tile.is-unpinned .fm-wve-icon,.fm-wve-tile.is-unpinned .fm-wve-label{opacity:.72}
+.fm-wve-pin{position:absolute;z-index:2;top:7px;left:7px;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:#fff;color:#667085;font-size:10px;box-shadow:inset 0 0 0 1.5px #d0d5dd,0 3px 8px rgba(15,23,42,.14);transform:rotate(-12deg);cursor:pointer;transition:background .15s ease,color .15s ease}
+.fm-wve-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 4px 10px rgba(15,23,42,.22)}
+.fm-wve-pin.is-pop{animation:fmWvePinPop .26s cubic-bezier(.2,.9,.2,1)}
+.fm-wve-pill{position:absolute;z-index:2;top:8px;right:8px;padding:2px 6px;border-radius:99px;background:#e8f5ee;color:#0f6b3a;font-size:9px;font-weight:900;line-height:1.3;pointer-events:none}
+.fm-wve-pill.is-setup{background:#fff0cb;color:#794c00}.fm-wve-pill.is-coming_soon{background:#fff0cb;color:#794c00}
+.fm-wve-switch{position:absolute;z-index:2;top:8px;right:8px;width:30px;height:18px;padding:0;border:0;border-radius:99px;background:#d0d5dd;cursor:pointer;transition:background .16s ease}
+.fm-wve-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.2);transition:transform .16s ease}
+.fm-wve-switch[aria-checked=true]{background:var(--primary,#d93025)}.fm-wve-switch[aria-checked=true]::after{transform:translateX(12px)}
+.fm-wve-switch:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.fm-wve-tile.is-off .fm-wve-icon,.fm-wve-tile.is-off .fm-wve-label{opacity:.5}
+.fm-wve-hint{margin:0;color:rgba(255,255,255,.72);font-size:11px;font-weight:700}
+@keyframes fmWveReveal{from{opacity:0}to{opacity:1}}@keyframes fmWveDismiss{from{opacity:1}to{opacity:0}}
+@keyframes fmWvePanelIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes fmWveTileIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes fmWvePinIn{from{opacity:0;transform:rotate(-12deg) scale(.6)}to{opacity:1;transform:rotate(-12deg)}}
+@keyframes fmWvePinPop{0%{transform:rotate(-12deg) scale(1)}45%{transform:rotate(-20deg) scale(1.22)}100%{transform:rotate(-12deg) scale(1)}}
+@media(max-width:700px){.fm-wve-overlay{padding:16px 12px 20px}.fm-wve-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fm-wve-tile{height:104px}}
+@media(prefers-reduced-motion:reduce){.fm-wve-overlay,.fm-wve-panel,.fm-wve-tile,.fm-wve-tab-pin,.fm-wve-pin.is-pop{animation:none!important}.fm-wve-add i{transition:none}}`;
+    (doc.head || doc.documentElement).append(style);
+  }
+
+  // ---- The editor ---------------------------------------------------------------------------------------------
+  /**
+   * create({ kind, strip, cover, apps, header, onOpenApp, onChange, onToggle, title })
+   * - strip(): the tab strip element (its tabs are `[data-tab]` buttons); the "+" goes at its end.
+   * - cover(): the element the editor covers (the window's content under the tabs).
+   * - apps(): [{ appId, tabId, label, icon, pinned, defaultPinned, offered, pill:{label,kind}, active }], in the
+   *   window's tab order.
+   * - header(): [{ id, label, icon, shown, defaultShown }] the window's top-right buttons.
+   * - onOpenApp(app): open that app's tab. onChange(): the person pinned or switched something; redraw.
+   * - onToggle(open): the editor opened or closed (the window closes its left column while it is open).
+   */
+  function create(options = {}){
+    const kind = key(options.kind) || 'project';
+    let overlay = null, order = null, popped = '', disposed = false;
+    const strip = () => { try { return options.strip?.() || null; } catch (_) { return null; } };
+    const apps = () => { try { return (options.apps?.() || []).filter((app) => app?.appId); } catch (_) { return []; } };
+    const header = () => { try { return (options.header?.() || []).filter((item) => item?.id); } catch (_) { return []; } };
+    const isOpen = () => !!overlay;
+    // Something is not shown: an app that is not a tab (unpinned, or offered and not started) or a button turned off.
+    const hasHidden = () => apps().some((app) => !app.pinned || app.offered) || header().some((item) => !item.shown);
+
+    function decorate(){
+      if (disposed) return;
+      const tabs = strip();
+      if (!tabs) return;
+      styles(tabs.ownerDocument);
+      let add = tabs.querySelector(':scope > [data-wve-add]');
+      if (!add) {
+        add = tabs.ownerDocument.createElement('button');
+        add.type = 'button';
+        add.className = 'fm-wve-add';
+        add.dataset.wveAdd = '';
+        add.innerHTML = '<i class="fas fa-plus" aria-hidden="true"></i>';
+        add.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); toggle(); });
+      }
+      if (tabs.lastElementChild !== add) tabs.append(add);
+      const words = 'Edit view';
+      add.title = words;
+      add.setAttribute('aria-label', words);
+      add.setAttribute('aria-expanded', String(isOpen()));
+      add.hidden = !isOpen() && !hasHidden();
+      const byTab = new Map(apps().map((app) => [clean(app.tabId), app]));
+      tabs.querySelectorAll(':scope > [data-tab]').forEach((button) => {
+        const app = byTab.get(clean(button.dataset.tab));
+        let pin = button.querySelector(':scope > .fm-wve-tab-pin');
+        if (!isOpen() || !app) {
+          pin?.remove();
+          button.classList.remove('fm-wve-tab-unpinned');
+          return;
+        }
+        if (!pin) {
+          pin = tabs.ownerDocument.createElement('span');
+          pin.className = 'fm-wve-tab-pin';
+          pin.setAttribute('role', 'button');
+          pin.tabIndex = 0;
+          pin.innerHTML = '<i class="fas fa-thumbtack" aria-hidden="true"></i>';
+          const act = (event) => { event.preventDefault(); event.stopPropagation(); togglePin(pin.dataset.wvePin); };
+          pin.addEventListener('click', act);
+          pin.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') act(event); });
+          button.append(pin);
+        }
+        pin.dataset.wvePin = app.appId;
+        pin.classList.toggle('is-pinned', !!app.pinned);
+        pin.setAttribute('aria-pressed', String(!!app.pinned));
+        const pinWords = app.pinned ? `Unpin ${app.label}` : `Pin ${app.label} as a tab`;
+        pin.setAttribute('aria-label', pinWords);
+        pin.title = pinWords;
+        button.classList.toggle('fm-wve-tab-unpinned', !app.pinned);
+      });
+    }
+
+    function togglePin(appId){
+      const app = apps().find((entry) => entry.appId === appId);
+      if (!app) return;
+      popped = app.appId;
+      const next = !app.pinned;
+      const saved = setPinned(kind, app.appId, next, app.defaultPinned !== false);
+      options.onChange?.();
+      render();
+      saved.then(() => root.PlatformUI?.showToast?.(next ? 'Pinned as a tab.' : 'Removed from the tabs. Open it from + any time.'))
+        .catch(() => { options.onChange?.(); render(); });
+    }
+    function toggleHeader(id){
+      const item = header().find((entry) => entry.id === id);
+      if (!item) return;
+      const saved = setHeaderShown(kind, item.id, !item.shown, item.defaultShown !== false);
+      options.onChange?.();
+      render();
+      saved.catch(() => { options.onChange?.(); render(); });
+    }
+
+    function render(){
+      decorate();
+      if (!overlay) return;
+      const list = apps();
+      // Tiles keep the places they had when the editor opened, so pinning never moves one from under the pointer.
+      if (!order) order = [...list].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((app) => app.appId);
+      const rank = (app) => { const index = order.indexOf(app.appId); return index < 0 ? order.length : index; };
+      const sorted = [...list].sort((a, b) => rank(a) - rank(b));
+      const pop = popped; popped = '';
+      const appTile = (app, index) => {
+        const pinWords = app.pinned ? `Unpin ${app.label}` : `Pin ${app.label} as a tab`;
+        const pill = app.pill?.label ? `<span class="fm-wve-pill is-${esc(clean(app.pill.kind).replace(/[^a-z_]/g, '') || 'new')}">${esc(app.pill.label)}</span>` : '';
+        return `<article class="fm-wve-tile ${app.pinned ? 'is-pinned' : 'is-unpinned'}${app.active ? ' is-active' : ''}" style="--i:${index}" data-wve-app="${esc(app.appId)}">
+          <button type="button" class="fm-wve-open" data-wve-open="${esc(app.appId)}" aria-label="${esc(`Open ${app.label}`)}"></button>
+          <button type="button" class="fm-wve-pin${app.pinned ? ' is-pinned' : ''}${pop === app.appId ? ' is-pop' : ''}" data-wve-tile-pin="${esc(app.appId)}" aria-pressed="${app.pinned ? 'true' : 'false'}" aria-label="${esc(pinWords)}" title="${esc(pinWords)}"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>
+          ${pill}<span class="fm-wve-icon"><i class="fas ${esc(app.icon || 'fa-circle')}" aria-hidden="true"></i></span><span class="fm-wve-label">${esc(app.label)}</span>
+        </article>`;
+      };
+      const items = header();
+      const headerTile = (item, index) => `<article class="fm-wve-tile${item.shown ? '' : ' is-off'}" style="--i:${index}" data-wve-header="${esc(item.id)}">
+          <button type="button" class="fm-wve-open" data-wve-header-toggle="${esc(item.id)}" aria-label="${esc(item.label)}" tabindex="-1"></button>
+          <button type="button" class="fm-wve-switch" role="switch" data-wve-header-toggle="${esc(item.id)}" aria-checked="${item.shown ? 'true' : 'false'}" aria-label="${esc(`Show ${item.label}`)}"></button>
+          <span class="fm-wve-icon"><i class="fas ${esc(item.icon || 'fa-circle')}" aria-hidden="true"></i></span><span class="fm-wve-label">${esc(item.label)}</span>
+        </article>`;
+      const focused = overlay.contains(overlay.ownerDocument.activeElement) ? overlay.ownerDocument.activeElement : null;
+      const focusSelector = !focused ? '' : focused.dataset.wveTilePin ? `[data-wve-tile-pin="${CSS.escape(focused.dataset.wveTilePin)}"]`
+        : focused.dataset.wveOpen ? `[data-wve-open="${CSS.escape(focused.dataset.wveOpen)}"]`
+        : focused.dataset.wveHeaderToggle ? `.fm-wve-switch[data-wve-header-toggle="${CSS.escape(focused.dataset.wveHeaderToggle)}"]`
+        : focused.hasAttribute('data-wve-close') ? '[data-wve-close]' : '';
+      overlay.innerHTML = `<section class="fm-wve-panel" role="dialog" aria-modal="false" aria-label="${esc(options.title || 'Edit view')}">
+        <header class="fm-wve-head"><strong>${esc(options.title || 'Edit view')}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+        <div class="fm-wve-section"><h3>${esc('Apps')}</h3>${sorted.length ? `<nav class="fm-wve-grid" aria-label="${esc('Apps')}">${sorted.map(appTile).join('')}</nav>` : `<p class="fm-wve-hint">${esc('There are no apps for this window.')}</p>`}
+          <p class="fm-wve-hint" style="margin-top:10px">${esc('Pinned apps are tabs. Open any app from here.')}</p></div>
+        ${items.length ? `<div class="fm-wve-section"><h3>${esc('Top right')}</h3><nav class="fm-wve-grid" aria-label="${esc('Top right')}">${items.map(headerTile).join('')}</nav></div>` : ''}
+      </section>`;
+      overlay.querySelector('[data-wve-close]').addEventListener('click', () => close());
+      overlay.querySelectorAll('[data-wve-tile-pin]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); togglePin(button.dataset.wveTilePin); }));
+      overlay.querySelectorAll('[data-wve-open]').forEach((button) => button.addEventListener('click', () => {
+        const app = apps().find((entry) => entry.appId === button.dataset.wveOpen);
+        if (!app) return;
+        close({ restoreFocus:false });
+        options.onOpenApp?.(app);
+      }));
+      overlay.querySelectorAll('[data-wve-header-toggle]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); toggleHeader(button.dataset.wveHeaderToggle); }));
+      if (focusSelector) overlay.querySelector(focusSelector)?.focus({ preventScroll:true });
+    }
+
+    // Escape closes the editor, not the window (the window manager also listens for Escape).
+    const onKey = (event) => {
+      if (event.key !== 'Escape' || !overlay) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close();
+    };
+    function open(){
+      if (overlay || disposed) return;
+      const host = options.cover?.();
+      if (!host) return;
+      styles(host.ownerDocument);
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      order = null;
+      overlay = host.ownerDocument.createElement('div');
+      overlay.className = 'fm-wve-overlay';
+      overlay.dataset.windowViewEditor = kind;
+      // The editor keeps its own scrim: the window manager's backdrop pass skips it.
+      overlay.dataset.fmWindowBackdrop = 'off';
+      overlay.addEventListener('mousedown', (event) => { if (event.target === overlay) close(); });
+      host.append(overlay);
+      host.ownerDocument.defaultView.addEventListener('keydown', onKey, true);
+      options.onToggle?.(true);
+      render();
+      overlay.querySelector('.fm-wve-open')?.focus({ preventScroll:true });
+    }
+    function close({ restoreFocus = true } = {}){
+      if (!overlay) return;
+      const node = overlay;
+      overlay = null;
+      order = null;
+      node.ownerDocument.defaultView.removeEventListener('keydown', onKey, true);
+      if (reducedMotion()) node.remove();
+      else { node.classList.add('closing'); setTimeout(() => node.remove(), 190); }
+      options.onToggle?.(false);
+      decorate();
+      if (restoreFocus) strip()?.querySelector(':scope > [data-wve-add]')?.focus({ preventScroll:true });
+    }
+    function toggle(){ if (overlay) close(); else open(); }
+    const refresh = () => { if (overlay) render(); else decorate(); };
+    root.addEventListener('fm:window-views:updated', refresh);
+    return {
+      sync: refresh,
+      open, close, toggle, isOpen,
+      destroy(){ disposed = true; close({ restoreFocus:false }); root.removeEventListener('fm:window-views:updated', refresh); strip()?.querySelector(':scope > [data-wve-add]')?.remove(); }
+    };
+  }
+
+  root.FirstMateWindowViewEditor = { create, pinned, headerShown, setPinned, setHeaderShown, view, styles };
+  root.dispatchEvent(new CustomEvent('fm:window-views:updated', { detail:{ views:allViews() } }));
+})(window);
