@@ -140,3 +140,17 @@ test("a locked item, and every built-in item of a locked slot, can only be resty
   assert.ok(!locked.ok && locked.problems.some((p) => /slot_item_locked/.test(p) && /hidden/.test(p)));
   assert.equal(validateSlotOverlay("projects.header.end", { changes: { manage_view: { label: "View", icon: "fa-eye", emphasis: "danger" } } }, { locked: () => true }).ok, true);
 });
+
+test("group wrappers: declaration data only (a known group, a plain tag, a class, a role, aria and data attributes)", async () => {
+  const { groupWrapperProblems } = await import("../platform/slots/contracts.js");
+  const groups = ["status", "host", "danger", "settings"];
+  assert.deepEqual(groupWrapperProblems("demo.dock", { host: { tag: "div", class: "pf-seldock-group", role: "group", attributes: { "aria-label": "Host", "data-host": "" } } }, groups), []);
+  const problems = groupWrapperProblems("demo.dock", {
+    nope: {}, settings: {},
+    host: { tag: "script" as never, class: "a\"b", role: "Group!", attributes: { onclick: "x", "data-x": "<b>" } },
+    danger: { html: "<b>" } as never
+  }, groups);
+  for (const pattern of [/nope names no group/, /settings group is never wrapped/, /tag script/, /class is not/, /role is not/, /onclick is not an aria or data attribute/, /data-x is not plain text/, /unknown html/]) {
+    assert.ok(problems.some((problem) => pattern.test(problem)), `${pattern}: ${problems.join(" | ")}`);
+  }
+});
