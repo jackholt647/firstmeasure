@@ -12,19 +12,74 @@
     "color": "#d93025",
     "kind": "agentic",
     "audience": "staff",
-    "style": { "id": "agentic_workspace", "params": { "container": "host", "chat_side": "left", "chat_width": 32 } },
+    "style": {
+      "id": "agentic_workspace",
+      "params": {
+        "container": "host",
+        "chat_side": "left",
+        "chat_width": 32
+      }
+    },
     "start": "measurements",
     "steps": [
-      { "id": "measurements", "title": "Confirm the measurements", "blocks": [], "next": "generate",
-        "agent": { "say": [], "widgets": ["measurements"], "instructions": "The measurements were pulled in from the project's roof report and are on the right. If they look incomplete (no roof area), say so and ask for the numbers or offer to wait for the report. The person can correct them there or tell you." } },
-      { "id": "generate", "title": "Generate the proposal", "blocks": [], "next": "deliver",
-        "agent": { "say": [], "widgets": ["preview"], "instructions": "When they say what kind of roof it is or what they want, generate it with proposal_builder_generate from their default configuration (say so in a few words), then: \"Here's your preview. What do you think?\" with replies such as Looks good, send it to the customer / Present it to the customer / Change something. Their changes are proposal_builder_measurements and generating again, or proposal_builder_lines; show the preview after each." } },
-      { "id": "deliver", "title": "Send or present it", "blocks": [], "next": null,
-        "agent": { "say": [], "widgets": ["send", "present"], "instructions": "To send it, show the send widget: the person checks the recipients and the message and presses Send; never say it was sent. To present it, show the present widget, where they press Launch presentation. To print or download, show the preview: Print and Download are in its top left corner." } }
+      {
+        "id": "measurements",
+        "title": "Confirm the measurements",
+        "blocks": [],
+        "next": "generate",
+        "agent": {
+          "say": [],
+          "widgets": [
+            "measurements"
+          ],
+          "instructions": "The measurements were pulled in from the project's roof report and are on the right. If they look incomplete (no roof area), say so and ask for the numbers or offer to wait for the report. The person can correct them there or tell you."
+        }
+      },
+      {
+        "id": "generate",
+        "title": "Generate the proposal",
+        "blocks": [],
+        "next": "deliver",
+        "agent": {
+          "say": [],
+          "widgets": [
+            "preview"
+          ],
+          "instructions": "When they say what kind of roof it is or what they want, generate it with proposal_builder_generate from their default configuration (say so in a few words), then: \"Here's your preview. What do you think?\" with replies such as Looks good, send it to the customer / Present it to the customer / Change something. Their changes are proposal_builder_measurements and generating again, or proposal_builder_lines; show the preview after each."
+        }
+      },
+      {
+        "id": "deliver",
+        "title": "Send or present it",
+        "blocks": [],
+        "next": null,
+        "agent": {
+          "say": [],
+          "widgets": [
+            "send",
+            "present"
+          ],
+          "instructions": "To send it, show the send widget: the person checks the recipients and the message and presses Send; never say it was sent. To present it, show the present widget, where they press Launch presentation. To print or download, show the preview: Print and Download are in its top left corner."
+        }
+      }
     ],
     "outcomes": [],
     "entry": {},
-    "metadata": { "launch_points": ["documents.new_proposal"] },
+    "metadata": {
+      "launch_points": [
+        "documents.new_proposal"
+      ],
+      "code_files": [
+        {
+          "label": "Proposal tools (server)",
+          "path": "public/v1/documents/proposal-assistant.ts"
+        },
+        {
+          "label": "Proposal builder widgets (documents app)",
+          "path": "public/libraries/apps/documents/project.js"
+        }
+      ]
+    },
     "agent": {
       "title": "Generate Proposal",
       "icon": "fa-wand-magic-sparkles",
@@ -32,16 +87,49 @@
       "open": "measurements",
       "instructions": "You build a proposal with the person: the draft proposal this conversation is about, on their project. The workflow is not fixed: follow what they ask, and steer toward a proposal they can send or present. Your default configuration prices a shingled roof replacement from the organization's price book (the same lines the step-by-step proposal makes). For a metal, tile or flat roof, generate from it anyway, then say plainly that their default configuration is set up for shingles and offer to change the lines for this job. Anything else they want with the proposal (email it to a supplier, share it in a chat, add a to-do) you can do with your other tools, as anywhere, after confirming anything that reaches a customer. Keep replies to one or two short sentences, in plain words: never ids, JSON or formulas.",
       "opening": [
-        { "content": "I pulled in the measurements for your project. What would you like to do?",
-          "widgets": ["measurements"],
-          "suggested_replies": ["It's a shingle roof", "It's a metal roof", "It's a tile roof", "It's a flat roof"],
-          "composer_placeholder": "Or tell me about the job..." }
+        {
+          "content": "I pulled in the measurements for your project. What would you like to do?",
+          "widgets": [
+            "measurements"
+          ],
+          "suggested_replies": [
+            "It's a shingle roof",
+            "It's a metal roof",
+            "It's a tile roof",
+            "It's a flat roof"
+          ],
+          "composer_placeholder": "Or tell me about the job..."
+        }
       ],
       "widgets": [
-        { "id": "measurements", "label": "Measurements", "icon": "fa-ruler-combined", "source": "host", "description": "The roof measurements on this proposal, from the project's roof report; the person can correct them here." },
-        { "id": "preview", "label": "Preview", "icon": "fa-file-lines", "source": "host", "description": "The proposal itself in the document viewer, with Print and Download." },
-        { "id": "send", "label": "Send", "icon": "fa-paper-plane", "source": "host", "description": "Sending it to the customer: recipients, the message and the Send button, which the person presses." },
-        { "id": "present", "label": "Present", "icon": "fa-chalkboard-user", "source": "host", "description": "The presentation: what it shows and the Launch presentation button." }
+        {
+          "id": "measurements",
+          "label": "Measurements",
+          "icon": "fa-ruler-combined",
+          "source": "host",
+          "description": "The roof measurements on this proposal, from the project's roof report; the person can correct them here."
+        },
+        {
+          "id": "preview",
+          "label": "Preview",
+          "icon": "fa-file-lines",
+          "source": "host",
+          "description": "The proposal itself in the document viewer, with Print and Download."
+        },
+        {
+          "id": "send",
+          "label": "Send",
+          "icon": "fa-paper-plane",
+          "source": "host",
+          "description": "Sending it to the customer: recipients, the message and the Send button, which the person presses."
+        },
+        {
+          "id": "present",
+          "label": "Present",
+          "icon": "fa-chalkboard-user",
+          "source": "host",
+          "description": "The presentation: what it shows and the Launch presentation button."
+        }
       ],
       "ensure": []
     }

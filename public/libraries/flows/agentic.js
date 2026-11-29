@@ -106,6 +106,7 @@
       .fmaf-overlay.is-open>.fmaf{transform:none}
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
+      .fmaf-action{color:#667085}
       .fmaf-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px;flex:none}
       .fmaf-titles{min-width:0;flex:1}
       .fmaf-titles h2{margin:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -155,6 +156,8 @@
     if (!flowId) throw new Error('A flow is required.');
     const subject = Object.fromEntries(['document_id', 'project_id'].map((key) => [key, text(options.subject?.[key])]).filter(([, value]) => value));
     const hostWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
+    // The opener's own quiet buttons in the header, before the widgets (documents: "Step by step", "Edit manually").
+    const actions = (Array.isArray(options.actions) ? options.actions : []).filter((action) => text(action?.label) && typeof action.run === 'function').slice(0, 4);
     // One workspace per container: opening again in the same place replaces it.
     if (container?.__fmAgenticFlow) container.__fmAgenticFlow.close({ quiet:true });
     injectStyles();
@@ -169,6 +172,7 @@
         <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" data-fmaf-icon></i></span>
         <div class="fmaf-titles"><h2 id="fmafTitle-${esc(flowId)}" data-fmaf-title>${esc(text(options.title))}</h2></div>
         <span class="fmaf-break" aria-hidden="true"></span>
+        ${actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-action="${index}"${action.title ? ` data-fm-tooltip="${esc(action.title)}"` : ''}>${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(text(action.label))}</button>`).join('')}
         <div class="fmaf-chips" role="tablist" aria-label="${esc(t('agentic_widgets', 'Widgets'))}" data-fmaf-chips></div>
         <button type="button" class="fmaf-tool fmaf-agent-toggle" data-fmaf-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button>
         <button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
@@ -318,6 +322,7 @@
       for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
       const last = state.opened.at(-1);
       if (last) show(last); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+      announce();
     }).catch((error) => {
       if (state.closed) return;
       console.warn('[agentic-flow] could not open', error);
@@ -381,6 +386,8 @@
       if (overlay && event.target === overlay) return close();
       if (event.target.closest('[data-fmaf-close]')) return close();
       if (event.target.closest('[data-fmaf-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
+      const action = event.target.closest('[data-fmaf-action]');
+      if (action) { try { actions[Number(action.dataset.fmafAction)]?.run(); } catch (error) { console.warn('[agentic-flow] action failed', error); } return; }
       const chip = event.target.closest('[data-fmaf-widget]');
       if (chip) show(chip.dataset.fmafWidget, null, { reveal:true });
     });
@@ -388,9 +395,31 @@
       if (event.key === 'Escape' && !event.target.closest('.fma-ws-chat')) { event.preventDefault(); event.stopPropagation(); close(); }
     }, true);
 
+    // ---- Dev mode (flows.md "Dev mode"): the dev console's Agentic flows section learns the open workspace from these
+    // events, asks with fm:agentic-flow:query when it loads late, and after a save hands back the definition to reload.
+    const key = `${flowId}:${subject.document_id || subject.project_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
+    const announce = () => {
+      if (state.closed || !state.flow) return;
+      const widgets = Object.entries(hostWidgets).map(([id, definition]) => ({ id, ...(refOf(id)?.label ? { label:refOf(id).label } : {}), ...(refOf(id)?.icon ? { icon:refOf(id).icon } : {}), ...(Array.isArray(definition?.files) ? { files:definition.files } : {}) }));
+      root.dispatchEvent(new CustomEvent('fm:agentic-flow:open', { detail:{ key, orgId, flowId, name:text(state.flow?.agent?.title) || text(state.flow?.name), widgets, files:Array.isArray(options.files) ? options.files : [], reload } }));
+    };
+    // A saved definition: the header (title, icon, widget names) follows it; the conversation goes on as it is.
+    function reload(definition){
+      if (state.closed || !definition || typeof definition !== 'object') return;
+      state.flow = { ...(state.flow || {}), name:definition.name || state.flow?.name, icon:definition.icon || state.flow?.icon, agent:definition.agent || state.flow?.agent, steps:Array.isArray(definition.steps) ? definition.steps : state.flow?.steps };
+      frame.querySelector('[data-fmaf-title]').textContent = text(state.flow.agent?.title) || text(state.flow.name);
+      const icon = text(state.flow.agent?.icon) || text(state.flow.icon);
+      if (ICON.test(icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${icon}`;
+      state.opened = state.opened.filter((id) => refOf(id));
+      drawChips();
+    }
+    root.addEventListener('fm:agentic-flow:query', announce);
+
     function close({ quiet = false } = {}){
       if (state.closed) return;
       state.closed = true;
+      root.removeEventListener('fm:agentic-flow:query', announce);
+      root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} }
       state.panes.clear();
       const remove = () => { try { state.assistant?.destroy?.(); } catch (_) {} outer.remove(); };

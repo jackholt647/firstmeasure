@@ -2916,7 +2916,7 @@
     ];
     const pbText = (key, fallback, values) => { const value = String(fallback).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match)); return globalThis.PlatformLanguage?.text?.('documents', key, value, values) ?? value; };
 
-    /** Which flow a new proposal starts in: the launch point's pick (GP-320's selector on development), else agentic. */
+    /** Which flow a new proposal starts in: the launch point's pick (its selector on development, GP-320), else its steps. */
     async function chooseProposalFlow(){
       const candidates = [
         { id: 'agentic', kind: 'agentic', flow_id: PROPOSAL_FLOW_ID, label: pbText('pb_candidate_agentic', 'Generate Proposal'), description: pbText('pb_candidate_agentic_note', 'The agent builds it with you from the measurements and your default configuration, then sends or presents it.'), attributes: { agentic: true, style: 'agentic_workspace' } },
@@ -2925,7 +2925,8 @@
       const agentic = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open);
       const launch = await loadLibraryScript('flows/launch.js', () => !!window.FirstMateFlowLaunch?.choose);
       const offered = agentic ? candidates : candidates.filter((entry) => entry.id !== 'agentic');
-      if (!launch) return agentic ? 'agentic' : 'stepped';
+      // Without the launch library the long-standing steps play: its default (agentic) is data it reads.
+      if (!launch) return 'stepped';
       try {
         const picked = await window.FirstMateFlowLaunch.choose('documents.new_proposal', { orgId: orgId(), candidates: offered, context: { project_id: projectId() } });
         if (!picked) return null;
@@ -2933,7 +2934,7 @@
         return id === 'agentic' && agentic ? 'agentic' : 'stepped';
       } catch (error) {
         console.warn('The proposal flow could not be chosen; using the default', error);
-        return agentic ? 'agentic' : 'stepped';
+        return 'stepped';
       }
     }
 
@@ -3099,6 +3100,9 @@
           return { refresh: show, destroy(){ gone = true; } };
         }
       };
+      // Where each widget's code is, for the dev console's Code tab (flows.md "Dev mode").
+      const files = [{ label: 'Proposal builder widgets (documents app)', path: 'public/libraries/apps/documents/project.js' }];
+      [measurementsWidget, previewWidget, sendWidget, presentWidget].forEach((widget) => { widget.files = files; });
       return { measurements: measurementsWidget, preview: previewWidget, send: sendWidget, present: presentWidget };
     }
 
@@ -3136,7 +3140,8 @@
             ...(state.docWorkflow ? [{ id: 'stepped', label: pbText('pb_action_stepped', 'Step by step'), icon: 'fa-list-ol', run: () => { const doc = state.doc, record = state.docWorkflow; leaveProposalBuilder(); openWorkflowView(doc, record); } }] : []),
             { id: 'edit_manually', label: pbText('pb_action_edit', 'Edit manually'), icon: 'fa-pen-ruler', run: () => { const doc = state.doc; leaveProposalBuilder(); openDocScreen(doc, { view: 'editor', manual: true }); } }
           ],
-          getContext: () => ({ surface: 'proposal_builder', ...(projectId() ? { projectId: projectId() } : {}), detail: { document_id: docId } }),
+          getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
+          files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
           onClose: () => closeProposalBuilder()
         });
       } catch (error) {

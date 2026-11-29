@@ -207,3 +207,26 @@ test('on a phone the conversation shows first; a card opens the widget, the Agen
     assert.equal(await visible('.fmaf-ws > .fma-ws-chat'), true);
   });
 });
+
+test('the opener\'s header actions run, and the workspace announces itself to the dev console (GP-317, GP-319)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.evaluate(() => {
+      window.__events = [];
+      for (const name of ['fm:agentic-flow:open', 'fm:agentic-flow:close']) window.addEventListener(name, (event) => window.__events.push([name, event.detail.flowId, Object.keys(event.detail).sort().join(',')]));
+      window.__flow = window.FirstMateAgenticFlow.open(document.getElementById('host'), { orgId: 'org_1', flowId: 'proposal_generate', subject: { document_id: 'doc_1' }, widgets: window.__widgets,
+        actions: [{ id: 'stepped', label: 'Step by step', icon: 'fa-list-ol', run: () => { window.__log.action = 'stepped'; } }], files: [{ label: 'Tools', path: 'public/v1/documents/proposal-assistant.ts' }] });
+    });
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    await page.click('[data-fmaf-action="0"]');
+    assert.equal(await page.evaluate(() => window.__log.action), 'stepped');
+    await page.waitForFunction(() => window.__events.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.__events[0]), ['fm:agentic-flow:open', 'proposal_generate', 'files,flowId,key,name,orgId,reload,widgets']);
+    // A late dev console asks; a saved definition renames the header.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:agentic-flow:query')));
+    assert.equal(await page.evaluate(() => window.__events.filter((row) => row[0] === 'fm:agentic-flow:open').length), 2);
+    await page.evaluate(() => { const detail = []; window.addEventListener('fm:agentic-flow:open', (event) => detail.push(event.detail), { once: true }); window.dispatchEvent(new CustomEvent('fm:agentic-flow:query')); detail[0].reload({ name: 'Proposal', agent: { ...window.__flow.flow.agent, title: 'Build a proposal' } }); });
+    assert.equal(await page.textContent('[data-fmaf-title]'), 'Build a proposal');
+    await page.evaluate(() => window.__flow.close());
+    assert.equal(await page.evaluate(() => window.__events.at(-1)[0]), 'fm:agentic-flow:close');
+  });
+});
