@@ -6,8 +6,15 @@
  *   closeout  lettered markers with a status icon, a header with the flow's icon, title and subtitle over a divider,
  *             "Step C of G" above the step's title, a tinted footer with a status note, 1080 wide, any step any time.
  *             Exactly today's closeout dialog (apps/materials/closeout.js; inventory B2).
- *   wizard    numbered markers with a status line, a pill header with no title line (GP-223), 1180 wide, Back and
- *             Next. Declared so the parameters can say it; nothing plays it yet (B1 is FirstMateSetupWizard).
+ *   wizard    the guided setups' look (setup_sheet, inventory A1): numbered markers with a status line, a sheet with a
+ *             badge of the flow's icon and name in its header and the step's title large under it (no title line,
+ *             GP-223), a bottom sheet on a phone, the setups' footer (roomy buttons in the brand colour, Back as text,
+ *             no status note), 1180 wide, Back and Next.
+ *
+ * Each part can differ from its preset: markers (letters, numbers, none), the step list (shown, hidden), the step status
+ * (icon, a line under the name, none), the frame (window, sheet), the header (title, badge), "Step x of y", the footer
+ * (tint, sheet), its note, the size and how to move between steps. They are data attributes on the shell, so a change
+ * in edit mode redraws in place.
  *
  * Breakpoints follow the window's own width (container queries on the sheet), never the screen. The sheet is
  * min(1080px, 100vw - 28px) wide, so a sheet at most 732px wide is today's 760px screen and 592px is its 620px one. The
@@ -17,8 +24,8 @@
   const F = window.FirstMateFlows;
   if (!F?.registerStyle) return;
   const PRESETS = {
-    closeout: { markers: 'letters', status: 'icon', head: 'title', eyebrow: 'on', footer_rule: 'tint', size: 'wide_1080', navigation: 'free' },
-    wizard: { markers: 'numbers', status: 'line', head: 'pill', eyebrow: 'off', footer_rule: 'border', size: 'wide_1180', navigation: 'history' }
+    closeout: { markers: 'letters', step_list: 'shown', status: 'icon', frame: 'window', head: 'title', eyebrow: 'on', footer: 'tint', foot_note: 'shown', size: 'wide_1080', navigation: 'free' },
+    wizard: { markers: 'numbers', step_list: 'shown', status: 'line', frame: 'sheet', head: 'badge', eyebrow: 'off', footer: 'sheet', foot_note: 'hidden', size: 'wide_1180', navigation: 'history' }
   };
   const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
   const STATE_ICON = { ok: 'fa-check', warning: 'fa-triangle-exclamation', unavailable: 'fa-minus' };
@@ -26,7 +33,14 @@
     const preset = PRESETS[params.preset] || PRESETS.closeout;
     return Object.fromEntries(Object.entries(preset).map(([key, value]) => [key, params[key] && params[key] !== 'preset' ? params[key] : value]));
   };
-  const marker = (settings, index) => settings.markers === 'numbers' ? String(index + 1) : (LETTERS[index] || String(index + 1));
+  /** A step's marker in the rail ('' with no markers). "Step x of y" counts in numbers when there are none. */
+  const marker = (settings, index) => settings.markers === 'none' ? '' : settings.markers === 'numbers' ? String(index + 1) : (LETTERS[index] || String(index + 1));
+  const counted = (settings, index) => marker(settings, index) || String(index + 1);
+  /** The settings as attributes on the shell: everything a parameter changes is drawn from them. */
+  const apply = (shell, settings) => {
+    Object.assign(shell.dataset, { size: settings.size, markers: settings.markers, steps: settings.step_list, status: settings.status, frame: settings.frame, head: settings.head, eyebrow: settings.eyebrow, footer: settings.footer, note: settings.foot_note });
+    shell.closest('dialog')?.setAttribute('data-frame', settings.frame);
+  };
 
   const css = `
 dialog.fmfr-dialog{border:0!important;padding:0!important;background:transparent!important;overflow:visible;max-width:none!important;max-height:none!important}
@@ -42,11 +56,8 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
 .fmfr-title i{width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center}
 .fmfr-title strong{display:block;font-size:15px;font-weight:1000;color:#101828}
 .fmfr-title span{display:block;margin-top:2px;font-size:10px;font-weight:850;color:#667085}
-.fmfr-shell[data-head="pill"] .fmfr-title i,.fmfr-shell[data-head="pill"] .fmfr-title span{display:none}
-.fmfr-shell[data-head="pill"] .fmfr-title strong{font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;background:#f2f4f7}
 .fmfr-close{width:34px;height:34px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#475467;cursor:pointer}
 .fmfr-foot{padding:12px 16px;border-top:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f8fafc}
-.fmfr-shell[data-footer-rule="border"] .fmfr-foot{background:#fff}
 .fmfr-body{min-height:0;overflow:auto;padding:0}
 .fmfr-shell.is-small .fmfr-body{padding:16px}
 .fmfr-loading{padding:20px;margin:0;font-size:11px;color:#667085;line-height:1.5}
@@ -85,9 +96,53 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
 .fmfr-main .fmf-row{border:1px solid #eaecf0;border-radius:12px;padding:12px;background:#fff}
 .fmfr-main .fmf-widget{display:block}.fmfr-main .fmf-widget-host{min-height:0}
 .fmfr-reason{display:grid;gap:8px;padding:16px}.fmfr-reason p{margin:0;font-size:12px;color:#475467;line-height:1.5}.fmfr-reason textarea{min-height:84px;border:1px solid #d0d5dd;border-radius:9px;padding:9px;font:inherit;font-size:12px;resize:vertical}
+/* Parameters away from the closeout preset. Markers: none. */
+.fmfr-shell[data-markers="none"] .fmfr-letter{display:none}
+.fmfr-shell[data-markers="none"] .fmfr-rail button{grid-template-columns:minmax(0,1fr) 16px}
+/* Step status: a line under the name, or none (the markers lose their colours too). */
+.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-state{display:none}
+.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-rail button{grid-template-columns:22px minmax(0,1fr)}
+.fmfr-shell:is([data-status="line"],[data-status="none"])[data-markers="none"] .fmfr-rail button{grid-template-columns:minmax(0,1fr)}
+.fmfr-shell[data-status="line"] .fmfr-rail span.fmfr-name{padding-bottom:4px;box-shadow:inset 0 -2px 0 #d0d5dd}
+.fmfr-shell[data-status="line"] .fmfr-rail [data-status=ok] span.fmfr-name{box-shadow:inset 0 -2px 0 #17b26a}
+.fmfr-shell[data-status="line"] .fmfr-rail [data-status=warning] span.fmfr-name{box-shadow:inset 0 -2px 0 #f79009}
+.fmfr-shell[data-status="line"] .fmfr-rail [data-status=unavailable] span.fmfr-name{box-shadow:inset 0 -2px 0 #eaecf0}
+.fmfr-shell[data-status="none"] .fmfr-rail [data-status] .fmfr-letter{background:#eaecf0;color:#475467}
+/* The step list hidden: the step takes the whole window, at every width. */
+.fmfr-shell[data-steps="hidden"] .fmfr-rail{display:none}
+.fmfr-shell[data-steps="hidden"] .fmfr-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+/* The footer note hidden. */
+.fmfr-shell[data-note="hidden"] [data-fmfr-status]{display:none}
+/* Frame: a sheet, as guided setups (setup_sheet): rounder, no title line, a soft top, a bottom sheet on a phone. */
+dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);backdrop-filter:blur(3px)}
+.fmfr-shell[data-frame="sheet"]{border:0;border-radius:20px;box-shadow:0 40px 100px rgba(16,24,40,.45);background:linear-gradient(180deg,#fcfcfd,#fff 180px)}
+.fmfr-shell[data-frame="sheet"] .fmfr-head{border-bottom:0;min-height:0;padding:16px 20px 8px}
+.fmfr-shell[data-frame="sheet"] .fmfr-close{border:0;background:transparent;color:#667085;font-size:16px}
+.fmfr-shell[data-frame="sheet"] .fmfr-close:hover{background:#f2f4f7;color:#101828}
+.fmfr-shell[data-frame="sheet"] .fmfr-rail{background:transparent;border-right-color:#f2f4f7;padding:8px 10px 10px 20px}
+.fmfr-shell[data-frame="sheet"] .fmfr-main{padding:8px 28px 24px}
+/* Header: a badge with the flow's icon and name (the setups' "Set up ..."), the step's title large under it. */
+.fmfr-shell[data-head="badge"] .fmfr-title{gap:7px;padding:5px 11px;border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025);min-width:0}
+.fmfr-shell[data-head="badge"] .fmfr-title i{width:auto;height:auto;border-radius:0;background:none;color:inherit;font-size:12px;display:inline-block}
+.fmfr-shell[data-head="badge"] .fmfr-title strong{font-size:12px;font-weight:700;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmfr-shell[data-head="badge"] .fmfr-title span{display:none!important}
+.fmfr-shell[data-head="badge"] .fmfr-step-head>i{display:none}
+.fmfr-shell[data-head="badge"] .fmfr-step-head h3{margin:4px 0 0;font-size:clamp(18px,2vw,22px);line-height:1.2;letter-spacing:-.02em;font-weight:780}
+/* Footer: the setups' (white, roomy buttons, the primary in the brand colour, Back as text). */
+.fmfr-shell[data-footer="sheet"] .fmfr-foot{background:#fff;border-top-color:#f2f4f7;padding:14px 20px}
+.fmfr-shell[data-footer="sheet"] .fmfr-foot-info{font-size:12.5px;color:#667085}
+.fmfr-shell[data-footer="sheet"] .fmfr-actions{gap:10px}
+.fmfr-shell[data-footer="sheet"] .fmfr-btn{height:40px;padding:0 16px;border-radius:11px;font-size:14px;font-weight:650}
+.fmfr-shell[data-footer="sheet"] .fmfr-btn:hover:not(:disabled){background:#f9fafb}
+.fmfr-shell[data-footer="sheet"] .fmfr-btn.is-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
+.fmfr-shell[data-footer="sheet"] .fmfr-btn.is-primary:hover:not(:disabled){background:var(--primary,#d93025);filter:brightness(1.05)}
+.fmfr-shell[data-footer="sheet"] .fmfr-btn[data-fmfr-nav="back"]{border-color:transparent;background:transparent;color:#667085}
+.fmfr-shell[data-footer="sheet"] .fmfr-btn[data-fmfr-nav="back"] i{display:none}
 @container fmfr (max-width:732px){.fmfr-main .fmf-split{grid-template-columns:1fr}.fmfr-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.fmfr-rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #eaecf0}.fmfr-rail button{width:auto;grid-template-columns:22px auto}.fmfr-rail .fmfr-state{display:none}.fmfr-foot-info .fmf-field input{width:40vw}}
 @container fmfr (max-width:592px){.fmfr-foot{align-items:stretch;flex-direction:column-reverse}}
 @container fmfrwin (max-width:620px){.fmfr-shell.is-small .fmfr-foot{align-items:stretch;flex-direction:column-reverse}}
+@container fmfr (max-width:732px){.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-rail button{grid-template-columns:22px}.fmfr-shell:is([data-status="line"],[data-status="none"]) .fmfr-rail span.fmfr-name{display:none}.fmfr-shell:is([data-status="line"],[data-status="none"])[data-markers="none"] .fmfr-rail span.fmfr-name{display:block}.fmfr-shell[data-markers="none"] .fmfr-rail button,.fmfr-shell:is([data-status="line"],[data-status="none"])[data-markers="none"] .fmfr-rail button{grid-template-columns:auto;flex:none}.fmfr-shell[data-markers="none"] .fmfr-rail span.fmfr-name{overflow:visible}.fmfr-shell[data-frame="sheet"] .fmfr-rail{padding:8px 12px;border-bottom-color:#f2f4f7}.fmfr-shell[data-frame="sheet"] .fmfr-main{padding:8px 16px 20px}.fmfr-shell[data-footer="sheet"] .fmfr-foot{padding:10px 12px}}
+@container fmfrwin (max-width:560px){dialog.fmfr-dialog[open][data-frame="sheet"]{place-items:end center}.fmfr-shell[data-frame="sheet"]:not(.is-small){width:100vw;height:calc(100vh - 40px);border-radius:20px 20px 0 0}}
 `;
 
   /** A dialog of the rail's look: `{ node, shell, body, foot, title(text, subtitle), close }`. Escape and the X close it. */
@@ -98,8 +153,8 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
     const shell = node.querySelector('.fmfr-shell');
     const set = (text, sub) => { shell.querySelector('.fmfr-title strong').textContent = text || ''; const span = shell.querySelector('.fmfr-title span'); span.textContent = sub || ''; span.style.display = sub ? '' : 'none'; };
     set(title, subtitle);
-    if (!small) { shell.dataset.size = settings.size; shell.dataset.head = settings.head; shell.dataset.eyebrow = settings.eyebrow; shell.dataset.footerRule = settings.footer_rule; shell.dataset.status = settings.status; }
     (document.querySelector('[data-fm-flow-portal]') || document.body).append(node);
+    if (!small) apply(shell, settings);
     let closed = false;
     const close = () => { if (closed) return; closed = true; onClose?.(); node.close?.(); node.remove(); };
     node.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
@@ -124,7 +179,7 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
       const shell = win?.shell || host.closest('.fmfr-shell');
       const foot = win?.foot || null;
       let rootEl = null, outline = [], current = '', footInfo = null;
-      if (shell) { shell.dataset.size = settings.size; shell.dataset.head = settings.head; shell.dataset.eyebrow = settings.eyebrow; shell.dataset.footerRule = settings.footer_rule; shell.dataset.status = settings.status; }
+      if (shell) apply(shell, settings);
       const free = settings.navigation === 'free';
       const onClick = (event) => {
         const step = event.target.closest('[data-fmfr-step]');
@@ -152,10 +207,13 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
           if (win) win.title(ctx.flow?.name || info.title, info.who || '');
           const index = Math.max(0, outline.findIndex((entry) => entry.id === current));
           const last = outline.length - 1;
-          host.innerHTML = `<div class="fmfr-layout" data-step="${esc(current)}">${rail()}<div class="fmfr-main"><div class="fmfr-step-head"><i class="fas ${esc(info.step.icon || 'fa-circle')}" aria-hidden="true"></i><div><small>${esc(L('rail_step_of', 'Step {x} of {y}', { x: marker(settings, index).toUpperCase(), y: marker(settings, last).toUpperCase() }).replace('{x}', marker(settings, index).toUpperCase()).replace('{y}', marker(settings, last).toUpperCase()))}</small><h3>${esc(info.title)}</h3></div></div><div class="fmfr-blocks"></div></div></div>`;
+          host.innerHTML = `<div class="fmfr-layout" data-step="${esc(current)}">${rail()}<div class="fmfr-main"><div class="fmfr-step-head"><i class="fas ${esc(info.step.icon || 'fa-circle')}" aria-hidden="true"></i><div><small>${esc(L('rail_step_of', 'Step {x} of {y}', { x: counted(settings, index).toUpperCase(), y: counted(settings, last).toUpperCase() }).replace('{x}', counted(settings, index).toUpperCase()).replace('{y}', counted(settings, last).toUpperCase()))}</small><h3>${esc(info.title)}</h3></div></div><div class="fmfr-blocks"></div></div></div>`;
           rootEl = host.firstElementChild;
           rootEl.querySelector('.fmfr-blocks').replaceWith(stepEl);
           stepEl.classList.add('fmfr-blocks');
+          // A strip of steps wider than the window (a phone with no markers) scrolls to the step on screen.
+          const strip = rootEl.querySelector('.fmfr-rail'), here = strip?.querySelector('[aria-current=step]');
+          if (settings.markers === 'none' && strip && here && strip.scrollWidth > strip.clientWidth + 1) strip.scrollLeft = Math.max(0, here.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft - (strip.clientWidth - here.offsetWidth) / 2);
           if (foot) { foot.innerHTML = '<div class="fmfr-foot-info"></div><div class="fmfr-actions"></div>'; footInfo = foot.querySelector('.fmfr-foot-info'); }
         },
         /** Where blocks placed in the footer go (the note on the last step). */
