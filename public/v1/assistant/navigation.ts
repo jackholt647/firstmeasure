@@ -11,6 +11,7 @@ import { readDocument } from "../platform/storage.js";
 import { SLOT_DECLARATIONS } from "../platform/slots/registry.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
+import { sanitizeTutorialContext } from "./tutorial.js";
 
 const MAX_NAVIGATIONS_PER_TURN = 3;
 const text = (value: unknown, max = 160) => cleanText(value).slice(0, max);
@@ -22,6 +23,8 @@ export type NavigationSnapshot = {
   apps: AppEntry[];
   project_tabs: { id: string; title: string }[];
   trays: string[];
+  /** Labelled controls on screen the assistant may point at (GP-326): a selector that finds each, its name and icon. */
+  points: { selector: string; label: string; icon?: string }[];
   last?: { target: JsonObject; arrived: boolean; reason?: string; at?: string };
 };
 
@@ -50,6 +53,7 @@ export function sanitizeNavigationContext(value: unknown): NavigationSnapshot | 
     apps: list(raw.apps, 48).map((app) => asObject(app)).map((app) => ({ id: text(app.id, 80), ...(text(app.app_id, 80) ? { app_id: text(app.app_id, 80) } : {}), title: text(app.title, 60) })).filter((app) => app.id),
     project_tabs: list(raw.project_tabs, 24).map((tab) => asObject(tab)).map((tab) => ({ id: text(tab.id, 80), title: text(tab.title, 60) })).filter((tab) => tab.id),
     trays: list(raw.trays, 16).map((tray) => text(tray, 80)).filter(Boolean),
+    points: list(raw.points, 40).map((point) => asObject(point)).map((point) => ({ selector: text(point.selector, 200), label: text(point.label, 60), ...(text(point.icon, 40) ? { icon: text(point.icon, 40) } : {}) })).filter((point) => point.selector && point.label),
     ...(last ? { last: { target: target(last.target), arrived: last.arrived === true, ...(text(last.reason, 60) ? { reason: text(last.reason, 60) } : {}), ...(text(last.at, 40) ? { at: text(last.at, 40) } : {}) } } : {})
   };
 }
@@ -79,13 +83,14 @@ const REASON_TEXT: Record<string, string> = {
   tab_unavailable: "That tab is not in this project window for this person.",
   tray_unavailable: "That tray is not in this project window for this person.",
   unknown_slot: "That slot is not declared. Slot ids are listed in docs/architecture/slots.md.",
+  not_a_point: "That is not one of the things on screen. Point only at a selector from ui_context.navigation.points (or a step of ui_context.tutorial).",
   too_many: "At most three navigations per reply."
 };
 const cannot = (reason: string, extra: JsonObject = {}) => ({ arrived: false, reason, message: REASON_TEXT[reason] || reason, ...extra });
 
 export const navigationTools: AgentTool[] = [{
   name: "platform_navigate",
-  description: "Drive the person's screen to a place, visibly: open an app from the left column, open a project, switch its tab or tray, and point at a button (focus). Each click is highlighted before it happens; a project window in the way is minimized, never closed. Use when they ask to go somewhere, to do something 'in the tab', or to be shown where something is. target: app (an id or the name they see, from ui_context.navigation.apps), project_id, tab (a project window tab id: map, photos, materials, money, schedule, documents...), tray (notes, activity, todo, agent...), focus ({slot, item_id} for a button in a slot, which also takes them to the slot's app). It plays when your reply arrives; ui_context.navigation.last on the next turn says whether it arrived.",
+  description: "Drive the person's screen to a place, visibly: open an app from the left column, open a project, switch its tab or tray, and point at a button (focus). Each click is highlighted before it happens; a project window in the way is minimized, never closed. Use when they ask to go somewhere, to do something 'in the tab', or to be shown where something is. target: app (an id or the name they see, from ui_context.navigation.apps), project_id, tab (a project window tab id: map, photos, materials, money, schedule, documents...), tray (notes, activity, todo, agent...), focus ({slot, item_id} for a button in a slot, which also takes them to the slot's app; or {selector} for anything on screen now, from ui_context.navigation.points or a step of ui_context.tutorial). It plays when your reply arrives; ui_context.navigation.last on the next turn says whether it arrived.",
   parameters: {
     type: "object",
     properties: {
@@ -93,12 +98,12 @@ export const navigationTools: AgentTool[] = [{
         type: "object",
         properties: {
           app: { type: "string" }, project_id: { type: "string" }, tab: { type: "string" }, tray: { type: "string" },
-          focus: { type: "object", properties: { slot: { type: "string" }, item_id: { type: "string" } }, additionalProperties: false }
+          focus: { type: "object", properties: { slot: { type: "string" }, item_id: { type: "string" }, selector: { type: "string" } }, additionalProperties: false }
         },
         additionalProperties: false
       },
       label: { type: "string", description: "Short words shown beside a focused button (\"Your new Reorder button\"). Optional." },
-      focus: { type: "object", description: "Same as target.focus; accepted here too.", properties: { slot: { type: "string" }, item_id: { type: "string" } }, additionalProperties: false }
+      focus: { type: "object", description: "Same as target.focus; accepted here too.", properties: { slot: { type: "string" }, item_id: { type: "string" }, selector: { type: "string" } }, additionalProperties: false }
     },
     required: ["target"],
     additionalProperties: false
@@ -128,6 +133,14 @@ export const navigationTools: AgentTool[] = [{
         if (app.startsWith("project.")) target.tab = app.slice(8);
         else if (app) target.app = app;
       }
+    }
+    else if (text(focusIn.selector)) {
+      // Something on screen now (GP-326): only what the page listed, so a reply never points at an arbitrary selector.
+      const selector = text(focusIn.selector, 200);
+      const tutorial = sanitizeTutorialContext(asObject(run.input?.ui_context).tutorial);
+      const listed = (ui?.points || []).some((point) => point.selector === selector) || !!tutorial?.steps.some((step) => step.target === selector);
+      if (!listed) return cannot("not_a_point", { points: (ui?.points || []).slice(0, 40) });
+      target.focus = { selector };
     }
     if (!Object.keys(target).length) return cannot("no_target");
 
@@ -176,7 +189,10 @@ Pick from what the person asked, not from what is possible:
 - **Answer directly** when they want information or a result: "give me a materials list" gets the list in your reply.
 - **Show a widget** (platform_show_widget) when the answer is better seen or picked from: a chart, a table, a picker.
 - **Drive the UI** (platform_navigate) when they want to be somewhere or see something in place: "go to…", "open…", "take me to…", "in the tab", "show me where…". Do the work there too when asked ("go to the materials builder and build me a list in the tab": navigate to the project's materials tab, then make the list with the materials tools so it appears there).
-Never navigate unasked, and never navigate to answer a question you can answer in words. ui_context.navigation says where the person is now (where), the apps they have (apps), the open project's tabs and trays, and how the last navigation ended (last). Only those apps exist for this person: never open one that is not listed. To point at a button without opening anything else, use focus {slot, item_id}; a button you just made in a slot is shown this way.`;
+Never navigate unasked, and never navigate to answer a question you can answer in words. ui_context.navigation says where the person is now (where), the apps they have (apps), the open project's tabs and trays, and how the last navigation ended (last). Only those apps exist for this person: never open one that is not listed. To point at a button without opening anything else, use focus {slot, item_id}; a button you just made in a slot is shown this way.
+
+## Pointing at things on screen
+ui_context.navigation.points lists the labelled controls on the person's screen now (selector, label, icon). Whenever you talk about one of them ("the gear", "where do I pick the period?", "you can click here", "I can do it for you, or press this"), point at it: platform_navigate with target.focus {selector} copied exactly from points, and a short label. Pointing is not navigating: it opens nothing, so do it whenever it helps the person find what you mention. Match what they say to a point by its label or icon (a gear icon is "the gear"). Never invent a selector.`;
 
 /** For tests: the renders a turn produced. */
 export function navigationRenders(run: Pick<AgentRun, "renders">) {

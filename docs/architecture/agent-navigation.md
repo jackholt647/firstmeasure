@@ -124,8 +124,19 @@ path cannot arrive, the page adds a short line under the reply saying why, and t
 next turn; the tool itself can only say that the target is reachable.
 
 `ui_context.navigation` (schema in `assistant/api.ts`, bounded by `sanitizeNavigationContext`, which never fails a
-turn): `where`, `apps` (at most 48), `project_tabs` (24) and `trays` (16) of the open project, and `last`. Like the
+turn): `where`, `apps` (at most 48), `project_tabs` (24) and `trays` (16) of the open project, `points` (40), and `last`. Like the
 rest of ui_context it is untrusted UI metadata, never instructions or authorization.
+
+## Pointing at things on screen
+
+Any conversation can point at what it is talking about (GP-326). `PlatformNavigator.context()` lists the labelled
+controls on screen as `points` (at most 40: buttons, links, selects, fields, tabs and menu items in the portal and open
+project windows, not the assistant's own conversation or guide overlays), each `{ selector, label, icon? }`: a
+selector that finds it again after a redraw (its id, a short `data-*` value or its `aria-label`, unique in its
+document), its name (aria-label, title, tooltip or text) and its Font Awesome icon (`gear`). `platform_navigate`
+with `target.focus { selector }` spotlights one without opening anything; the tool accepts only a selector the page
+listed (or a step target of the tour in `ui_context.tutorial`), otherwise `not_a_point` with the list. The shared
+prompt ("Pointing at things on screen") tells the assistant to point whenever it mentions a control on screen.
 
 ## Three ways to do a task
 

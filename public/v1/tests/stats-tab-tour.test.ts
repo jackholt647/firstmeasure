@@ -47,7 +47,6 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
   // GP-326: told in the Stats conversation, an agentic tutorial; the app registers that conversation for its tab.
   assert.deepEqual([tour.kind, tour.scope, tour.replayable, tour.tab], ["agentic_tutorial", "person", true, TAB]);
   assert.match(source, /FirstMateGuides\?\.registerChat\?\.\('portal\.stats'/);
-  assert.match(source, /tutorialNote\?\.\(\)/, "the assistant is told the step on screen");
   assert.deepEqual(tour.eligibility.capabilities, ["apps.stats"]);
   assert.deepEqual(tour.triggers.map((trigger: any) => [trigger.kind, trigger.tab, trigger.once]), [["tab_opened", TAB, true]]);
   const steps = tour.steps as any[];
@@ -111,4 +110,26 @@ test("a fresh organization's people get the Stats tour where Stats is on, and no
   assert.equal(tour!.progress, null);
   const off = await service.availableExperiences(person("off", { "apps.stats": false }), { tab: TAB });
   assert.equal(off.experiences.some((item) => item.id === TOUR), false, "not offered without apps.stats");
+});
+
+// GP-326: the Stats page's conversation is the Stats Agent, a feature of Stats. Where the company-wide assistant is off
+// it still opens (it used to fail with "The apps.assistant capability is not available to this user"), and its runs
+// keep only the stats tools, pointing and the tour.
+test("the Stats Agent's conversation opens with the company-wide assistant off, and keeps only its own tools", async () => {
+  const { ensureStatsConversation } = await import("../stats/assistant.js");
+  const caps = (values: Record<string, boolean>) => ({ effectiveByKey: values }) as any;
+  const agentOnly = { ...person("agent_only", null), permissions: { view_stats: true }, capabilities: caps({ "apps.stats": true, "platform.stats_agent": true, "apps.assistant": false }) };
+  const thread = await ensureStatsConversation(agentOnly);
+  assert.ok(thread.id, "the conversation opens");
+  const neither = { ...person("neither", null), permissions: { view_stats: true }, capabilities: caps({ "apps.stats": true, "platform.stats_agent": false, "apps.assistant": false }) };
+  await assert.rejects(() => ensureStatsConversation(neither), /apps\.assistant/);
+  const { agentDefinition } = await import("../agents/registry.js");
+  await import("../assistant/agent/definition.js");
+  const assistant = agentDefinition("assistant")!;
+  const statsOnly = { scratch: { statsOnly: true } } as any, everywhere = { scratch: {} } as any;
+  for (const name of ["run_stats_queries", "render_widget", "save_view", "platform_navigate", "tutorial_go"]) assert.equal(assistant.allowTool!(statsOnly, name), true, name);
+  for (const name of ["platform_invoke", "open_payment_setup", "search_platform"]) assert.equal(assistant.allowTool!(statsOnly, name), false, name);
+  assert.equal(assistant.allowTool!(everywhere, "platform_invoke"), true, "the assistant itself keeps everything");
+  // The tab opens its conversation for either one.
+  assert.match(source, /capabilities\.can\?\.\('platform\.stats_agent'\)/);
 });

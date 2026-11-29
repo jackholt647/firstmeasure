@@ -56,7 +56,7 @@ function declaredTools(definition: AgentDefinition, run: AgentRun): AgentTool[] 
   const withReport = definition.loop?.reportResult === false
     ? tools
     : [...tools.filter((tool) => tool.name !== "report_result"), REPORT_RESULT_TOOL];
-  return withReport;
+  return definition.allowTool ? withReport.filter((tool) => tool.name === "report_result" || definition.allowTool!(run, tool.name)) : withReport;
 }
 
 function openAIToolDeclarations(tools: AgentTool[]) {

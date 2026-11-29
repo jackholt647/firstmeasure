@@ -4,13 +4,15 @@
 // agent/definition.ts and executed by agents/runtime.ts.
 
 import { sanitizeNavigationContext } from "./navigation.js";
+import { sanitizeTutorialContext } from "./tutorial.js";
 import type { FastifyPluginAsync } from "fastify";
 import { ZodError, z } from "zod";
 import { displayedWidgetSelection, dropEmptySelection } from "../platform/widgets/selection.js";
 
 import "./capabilities.js";
 import "./agent/definition.js";
-import { requirePlatformAuth } from "../platform/auth.js";
+import { can, hasPermission, requirePlatformAuth } from "../platform/auth.js";
+import { isStatsSubject } from "../stats/assistant.js";
 import { PlatformError, badRequest } from "../platform/errors.js";
 import { readMediaFile, readMediaMetadata, storeMediaUpload } from "../platform/storage.js";
 import { transcribeAudio } from "../audio-notes/transcription.js";
@@ -61,7 +63,7 @@ function shortStrings(value: unknown) {
   return Object.fromEntries(Object.entries(value).filter(([key, item]) => key.length <= 60 && typeof item === "string" && item.length <= 200).slice(0, 32));
 }
 const uiContextStrings = z.preprocess(shortStrings, z.record(z.string(), z.string()));
-const uiContextShape = {navigation:z.unknown().transform(sanitizeNavigationContext).optional(),displayed_widgets:z.array(z.object({instance_id:z.string().max(160),panel_id:z.string().max(160).optional(),widget:z.object({id:z.string().max(160),version:z.string().max(40),type:z.string().max(160).optional(),target:z.record(z.string(),z.unknown()),config:z.record(z.string(),z.unknown()).optional()}),...displayedWidgetSelection}).transform(dropEmptySelection)).max(32).optional(),surface:z.string().max(80).optional(),crm:crmUiContext.optional(),projectId:z.string().max(160).optional(),tab:z.string().max(80).optional(),tray:z.string().max(80).optional(),trays:z.array(z.string().max(80)).max(24).optional(),minimized:z.boolean().optional(),projectOpen:z.boolean().optional(),transferredFromProject:z.string().max(160).optional(),contactId:z.string().max(160).optional(),app:z.string().max(80).optional(),app_label:z.string().max(160).optional(),route:uiContextStrings.optional(),detail:uiContextStrings.optional()};
+const uiContextShape = {navigation:z.unknown().transform(sanitizeNavigationContext).optional(),tutorial:z.unknown().transform(sanitizeTutorialContext).optional(),displayed_widgets:z.array(z.object({instance_id:z.string().max(160),panel_id:z.string().max(160).optional(),widget:z.object({id:z.string().max(160),version:z.string().max(40),type:z.string().max(160).optional(),target:z.record(z.string(),z.unknown()),config:z.record(z.string(),z.unknown()).optional()}),...displayedWidgetSelection}).transform(dropEmptySelection)).max(32).optional(),surface:z.string().max(80).optional(),crm:crmUiContext.optional(),projectId:z.string().max(160).optional(),tab:z.string().max(80).optional(),tray:z.string().max(80).optional(),trays:z.array(z.string().max(80)).max(24).optional(),minimized:z.boolean().optional(),projectOpen:z.boolean().optional(),transferredFromProject:z.string().max(160).optional(),contactId:z.string().max(160).optional(),app:z.string().max(80).optional(),app_label:z.string().max(160).optional(),route:uiContextStrings.optional(),detail:uiContextStrings.optional()};
 function boundedUiContext(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const extras = Object.entries(value).filter(([key, item]) => !(key in uiContextShape) && key.length <= 60 && isUiContextScalar(item)).slice(0, UI_CONTEXT_EXTRA_KEYS);
@@ -72,6 +74,20 @@ const parseUiContext = (value: unknown) => uiContextSchema.safeParse(value);
 
 
 const USE_PERMISSION = "use_assistant|view_projects|manage_projects|manage_company_settings";
+/**
+ * Who may read and write a conversation. The assistant's conversations need the assistant (apps.assistant). The Stats
+ * page's (`stats` / `stats:<viewId>`) is the Stats Agent, a feature of Stats (platform.stats_agent): open to someone who
+ * may view stats where it is on, with the company-wide assistant off too (GP-326). Anything else is refused as before.
+ */
+async function conversationAuth(request: Parameters<typeof requirePlatformAuth>[0], orgId: string, threadId: string, csrf: boolean) {
+  const ctx = await requirePlatformAuth(request, { orgId, csrf });
+  if (hasPermission(ctx, USE_PERMISSION) && await can(ctx, "apps.assistant")) return ctx;
+  if (hasPermission(ctx, "view_stats") && await can(ctx, "platform.stats_agent")) {
+    const { thread } = await readThreadForAgent(ASSISTANT_AGENT_ID, orgId, threadId, ctx.userId).catch(() => ({ thread: null as Record<string, unknown> | null }));
+    if (thread && isStatsSubject(thread.subject_id)) return ctx;
+  }
+  return requirePlatformAuth(request, { orgId, csrf, permission: USE_PERMISSION, capability: "apps.assistant" });
+}
 const SETTINGS_PERMISSION = "manage_company_settings";
 const profileSchema = z.object({ instructions: z.string().max(4000), memory_enabled: z.boolean() });
 const memorySchema = z.object({ content: z.string().trim().min(1).max(500) });
@@ -366,7 +382,7 @@ export const registerAssistantApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/threads/:threadId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: USE_PERMISSION, capability: "apps.assistant" });
+    const ctx = await conversationAuth(request, orgId, getParam(request.params, "threadId"), false);
     (await importOrgLegacyThreads(orgId));
     return { ok: true, ...(await readThreadForAgent(ASSISTANT_AGENT_ID, orgId, getParam(request.params, "threadId"), ctx.userId)) };
   });
@@ -434,7 +450,7 @@ export const registerAssistantApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/threads/:threadId/messages", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: USE_PERMISSION, capability: "apps.assistant" });
+    const ctx = await conversationAuth(request, orgId, getParam(request.params, "threadId"), true);
     const body = objectSchema.parse(request.body ?? {});
     const threadId = getParam(request.params, "threadId");
     const rawMessage = body.message ?? body.text ?? "";
