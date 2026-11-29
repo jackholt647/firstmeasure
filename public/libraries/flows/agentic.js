@@ -11,7 +11,11 @@
  *     getContext?() -> {},   // added to ui_context
  *     onClose?()
  *   }) -> { show(widgetId), refresh(widgetId?), close(), assistant, flow, element }
- *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), open(id), say(text), close() }
+ *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
+ *     answer), open(id), say(text), close() }
+ *   FirstMateAgenticFlow.registerSource(name, { mount(el, ctx), card?(render, ctx) })   widgets of another source (GP-321:
+ *     'step', 'setup_step'), drawn as host widgets are; a host widget with the same id still wins. A file that loads
+ *     first queues its sources in `window.__fmAgenticSources = [[name, def], ...]`.
  *
  * `container` given: the workspace fills it (the documents tab, full screen, not a modal). `container` null: it opens in a
  * window over the page, as the Ops configuration editor does (style param `container: modal`).
@@ -36,6 +40,13 @@
   const t = (key, fallback, values) => { const value = fill(fallback, values); return root.PlatformLanguage?.text?.('flows', key, value, values) ?? value; };
   const reduced = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const ICON = /^fa-[a-z0-9-]+$/;
+  // Widget sources besides `host` and `platform`, registered by other files (registerSource).
+  const SOURCES = new Map();
+  function registerSource(name, definition){
+    name = text(name);
+    if (!name || name === 'host' || name === 'platform' || typeof definition?.mount !== 'function') throw new Error('A widget source needs a name and mount(el, ctx).');
+    SOURCES.set(name, definition);
+  }
 
   // ---- Requests: `/v1/flows`, beside the platform API's base, through PlatformAPI when the page has it.
   function csrf(){
@@ -182,7 +193,7 @@
 
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
-    const state = { flow:null, thread:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set() };
+    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set() };
     const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || null;
     const labelOf = (ref) => text(ref?.label) || text(ref?.id);
 
@@ -202,7 +213,7 @@
 
     // ---- Drawing a widget in its pane.
     const mountCtx = (ref, render, pane) => ({
-      orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, element:pane,
+      orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
       open:(id) => show(id), say:(message) => say(message), close:() => close()
     });
     const mountWidget = (ref, render, pane) => {
@@ -221,7 +232,7 @@
         if (W?.mount && (typeof W.describe !== 'function' || !RENDERERS[ref.widget] || root.FirstMateCompletionWidgets)) { try { draw(W); } catch (error) { unavailable(pane, error?.message); } }
         else platformWidgets(ref.widget, ref.version || '1').then(draw).catch((error) => { if (!state.closed) unavailable(pane, error?.message); });
       } else {
-        const definition = hostWidgets[ref.id];
+        const definition = hostWidgets[ref.id] || (ref.source !== 'host' ? SOURCES.get(text(ref.source)) : null);
         if (typeof definition?.mount !== 'function') unavailable(pane);
         else {
           try { entry.handle = definition.mount(pane, mountCtx(ref, render, pane)) || null; }
@@ -287,6 +298,7 @@
     const first = conversation();
     first.then(async (answer) => {
       if (state.closed) return;
+      state.answer = answer || null;
       state.flow = answer?.flow || null;
       state.thread = answer?.thread || null;
       const agent = state.flow?.agent || {};
@@ -352,8 +364,9 @@
           // widget's label and icon.
           widgetCard:(render, plain) => {
             const ref = refOf(text(render?.widget));
-            const own = ref?.source !== 'platform' ? hostWidgets[text(render?.widget)]?.card : null;
-            if (typeof own === 'function') { const html = own(render, { flow:state.flow, widget:ref }); if (html) return html; }
+            const id = text(render?.widget), source = text(ref?.source);
+            const own = source === 'platform' ? null : hostWidgets[id]?.card || (source !== 'host' ? SOURCES.get(source)?.card : null);
+            if (typeof own === 'function') { const html = own(render, { orgId, subject:{ ...subject }, flow:state.flow, widget:ref, conversation:state.answer }); if (html) return html; }
             return plain({ ...render, title:text(render?.title) || labelOf(ref) || text(render?.widget), icon:text(render?.icon) || text(ref?.icon) });
           },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
@@ -398,5 +411,9 @@
     return api;
   }
 
-  root.FirstMateAgenticFlow = { version:VERSION, open };
+  root.FirstMateAgenticFlow = { version:VERSION, open, registerSource };
+  for (const [name, definition] of Array.isArray(root.__fmAgenticSources) ? root.__fmAgenticSources : []) {
+    try { registerSource(name, definition); } catch (error) { console.warn('[agentic-flow] widget source refused', name, error); }
+  }
+  root.__fmAgenticSources = { push:([name, definition]) => registerSource(name, definition) };
 })(window);
