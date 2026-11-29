@@ -351,6 +351,22 @@ test("left-column choices are saved as personal preferences without operator acc
 
 });
 
+test("window view editor choices are personal preferences, kept per window kind (GP-336)", async () => {
+  const client = createSessionClient();
+  await register(client);
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.window_views, { project: {}, contact: {} });
+  const saved = await client.request("PATCH", "/v1/platform/me/preferences", { window_views: { project: { pinned: ["project.customer_portal", "Project.Customer_Portal"], unpinned: ["project.docs"], header_off: ["activity"] } } });
+  assert.deepEqual(saved.preferences.window_views.project, { pinned: ["project.customer_portal"], unpinned: ["project.docs"], header_off: ["activity"] });
+  await client.request("PATCH", "/v1/platform/me/preferences", { window_views: { contact: { header_on: ["agent"] }, project: { unpinned: [] } } });
+  const views = (await client.request("GET", "/v1/platform/me/preferences")).preferences.window_views;
+  assert.deepEqual(views.project, { pinned: ["project.customer_portal"], header_off: ["activity"] }, "a patch replaces only the lists it names");
+  assert.deepEqual(views.contact, { header_on: ["agent"] });
+  await client.request("PATCH", "/v1/platform/me/preferences", { left_column_behavior: "tooltip" });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.window_views.contact, { header_on: ["agent"] }, "other preference writes keep them");
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { window_views: { project: { pinned: ["not an id"] } } })).statusCode, 400);
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { window_views: { portal: {} } })).statusCode, 400);
+});
+
 test("left-column subview pins are personal preferences that survive a reload", async () => {
   const client = createSessionClient();
   await register(client);
