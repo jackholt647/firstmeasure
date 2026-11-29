@@ -411,7 +411,9 @@ agent: {
   instructions,                  // what the agent is doing and how it guides the person (its prompt in this conversation)
   open?: WidgetId,               // the default open state: the widget shown first
   opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
-  widgets: [{ id, label, icon?, source: "host" | "platform", widget?, version?, config?, description? }],
+  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step", widget?, version?, config?,
+             step?, setup_step?, show_title?, description? }],
+  ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
   subject: "document" | "project" | "none"   // one conversation per person per document, per project, or one only
 }
 Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agent is told about the step, and its widgets
@@ -424,13 +426,19 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
   place, the presentation launch). `platform`: any catalog widget (`platform/widgets/catalog.ts`), mounted with
   `FirstMateWidgets.mount` as anywhere else. A widget can be shown inline in a message as a compact card; a tap opens it
   large on the other side.
+- **Steps as widgets** (Jack, 2026-11-29): a regular flow becomes agentic quickly. `step` shows one of the flow's own
+  steps (its blocks, drawn by the flow player's renderers, with or without its title) as the widget while the agent asks
+  its question beside it; answers go to the flow's run and are checked on the server as in any flow. `setup_step` does
+  the same for a setup step ("What kind of company are you?", select all that apply), answered through its published
+  action. **Ensure rules** stay: a setup step the flow needs (`agent.ensure`, a setup's `requires`) that is unanswered
+  is asked by the agent as a widget in the same conversation, never by switching to a non-agentic flow.
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
   `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
 
 **The conversation** is the shared assistant's, in the person's private thread with subject
-`flow:<flow id>[:<document or project id>]`.
+`agentic-flow:<flow id>[:<document or project id>]` (`flow:<id>` is the flow editor's conversation).
 
 - `POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id? }` makes it (or
   finds it) and answers `{ thread, flow: { id, version, name, agent, steps } }`. A new thread gets the opening lines,

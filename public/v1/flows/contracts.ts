@@ -116,10 +116,20 @@ const widgetRef = z.object({
   id,
   label: label(80),
   icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
-  /** `host`: drawn by the surface that opened the flow; `platform`: a catalog widget. */
-  source: z.enum(["host", "platform"]).default("host"),
+  /**
+   * `host`: drawn by the surface that opened the flow; `platform`: a catalog widget; `step`: one of this flow's own steps,
+   * its blocks drawn by the flow player (answers kept on the flow's run, as in any flow); `setup_step`: a setup step
+   * (setup-steps.md), answered through its published action, as a setup asks it.
+   */
+  source: z.enum(["host", "platform", "step", "setup_step"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
+  /** `step`: the step's id. */
+  step: id.optional(),
+  /** `setup_step`: the setup step's id. */
+  setup_step: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
+  /** `step`, `setup_step`: show the step's title in the widget (default), or only its blocks under the agent's question. */
+  show_title: z.boolean().optional(),
   version: z.string().trim().max(20).optional(),
   config: z.record(z.unknown()).optional(),
   /** What the agent is told the widget is for. */
@@ -145,6 +155,11 @@ export const agentSchema = z.object({
   /** The conversation's first messages, played in when it is new. */
   opening: z.array(openingLine).min(1).max(4),
   widgets: z.array(widgetRef).max(24).default([]),
+  /**
+   * Setup steps the flow needs answered (a setup's `requires`): while one is unanswered the agent asks it by showing it
+   * as a widget (`setup_step`), never by switching to another flow.
+   */
+  ensure: z.array(z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i)).max(12).default([]),
   /** The conversation is one per person per subject (`document`: one per document, `project`, or `none`: one only). */
   subject: z.enum(["document", "project", "none"]).default("none")
 }).strict();
@@ -202,6 +217,8 @@ export const flowSchemaV2 = z.object({
       if (widgets.has(widget.id)) issue(`Widget "${widget.id}" is declared twice.`, ["agent", "widgets", w, "id"]);
       widgets.add(widget.id);
       if (widget.source === "platform" && !widget.widget) issue(`Widget "${widget.id}" needs the catalog widget it shows.`, ["agent", "widgets", w, "widget"]);
+      if (widget.source === "step" && !steps.has(widget.step || "")) issue(`Widget "${widget.id}" shows a step this flow does not have.`, ["agent", "widgets", w, "step"]);
+      if (widget.source === "setup_step" && !widget.setup_step) issue(`Widget "${widget.id}" needs the setup step it asks.`, ["agent", "widgets", w, "setup_step"]);
     });
     const named = (value: string | undefined, path: Array<string | number>) => { if (value && !widgets.has(value)) issue(`"${value}" is not one of this flow's widgets.`, path); };
     named(flow.agent.open, ["agent", "open"]);

@@ -56,6 +56,18 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const { ensureFlowConversation } = await import("./assistant.js");
     return { ok: true, thread: await ensureFlowConversation(await auth(request), param(request, "flowId")) };
   });
+  // An agentic flow's conversation (GP-317, flows.md "Agentic flows"): the person's, for the record it is about.
+  app.post("/organizations/:orgId/agentic/:flowId/conversation", async (request) => {
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional() }).strict().parse(request.body ?? {});
+    const ctx = await auth(request);
+    const { ensureAgenticFlowConversation } = await import("./agentic.js");
+    if (input.document_id) {
+      // The document must be one the person may see (its department), as the documents routes check.
+      const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
+      requireDocumentDepartmentAccess(ctx, await readDocumentInstance(ctx.orgId, input.document_id), "view_projects");
+    }
+    return { ok: true, ...(await ensureAgenticFlowConversation(ctx, param(request, "flowId"), input)) };
+  });
   app.post("/organizations/:orgId/flows/:flowId/push", async (request) => {
     const input = z.object({ run_ids: z.array(z.string().min(1).max(80)).max(500).optional(), open: z.boolean().optional() }).strict().parse(request.body ?? {});
     return { ok: true, ...(await pushRuns(await auth(request), param(request, "flowId"), input)) };
