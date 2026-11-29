@@ -203,3 +203,13 @@ html.fm-em-editing .fm-tooltip { display: none !important; }
 .fm-em-try::backdrop { background: rgba(15, 23, 42, .35); }
 .fm-em-try-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #eff6ff; border-bottom: 1px solid #dbeafe; }
 .fm-em-try-body { padding: 16px; overflow: auto; }
+/* A size parameter (GP-332): its options and Custom, then width and height, and Min and max folded away. */
+.fm-em-size { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.fm-em-size-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.fm-em-size-box { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--em-muted, #667085); }
+.fm-em .fm-em-size-box input { width: 76px; height: 26px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--em-line); border-radius: 7px; font: inherit; font-size: 12px; color: var(--em-ink); background: #fff; }
+.fm-em .fm-em-size-box input[aria-invalid="true"] { border-color: #d92d20; }
+.fm-em-size-adv { flex-basis: 100%; font-size: 12px; }
+.fm-em-size-adv > summary { cursor: pointer; color: var(--em-muted, #667085); width: max-content; }
+.fm-em-size-grid { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 10px; margin-top: 6px; }
+.fm-em-size-grid .fm-em-size-box { justify-content: space-between; }
