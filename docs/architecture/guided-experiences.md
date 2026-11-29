@@ -376,6 +376,13 @@ on screen ended quietly, so it plays again); when the panel closes, the visit is
 again. What the close plays (its `panel_closed` experience) is asked for first, so the
 tab's tour follows it in the queue.
 
+**The agent navigator holds triggers while it drives.** `FirstMateGuides.defer()` (one hold for the whole page, on
+the top window like the lock) makes every frame treat its tab as covered: a visit is not armed and one armed is
+suspended (a tour on screen ends quietly), and a play started by a trigger (tab, panel, surface, `app_loaded`,
+`before_action`, which lets the navigator's click through) is dropped. Plays asked for by name (a replay,
+`require`, a setup from a button) are not held. `release({ quiet })` (quiet by default) leaves the visits shown at
+that moment unarmed until the person announces another tab themselves. See [agent navigation](agent-navigation.md).
+
 **A tour does not go on under a covering panel (GP-34).** The host also names the panel's
 `element`, `closeControl()` and `close()`. When a covering panel opens over the target of
 the step on screen (the window tour's first step points at the title, and tapping it
