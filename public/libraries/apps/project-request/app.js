@@ -8616,7 +8616,7 @@ window.PlatformCommerce.onReady(async function(){
     if (orderTab) tabs.push({ id:'map', label:window.Portal?.terminology?.get?.('reports.report','Report') || 'Report', className:'r-report-order-tab' });
     // The organization's tab order, tabs not started yet last (tab-guides.js order()).
     const apps = allApps.filter((tab) => projectModalAppIsTab(tab) || (!options.opening && tab.id === activePreviewTab));
-    (window.FirstMateTabGuides?.order?.(apps) || apps).forEach((tab) => {
+    projectViewOrder(apps).forEach((tab) => {
       if (!tabs.some((entry) => entry.id === tab.id)) {
         const pill = window.FirstMateTabGuides?.pill?.(tab.appId) || null;
         tabs.push({
@@ -8778,8 +8778,7 @@ window.PlatformCommerce.onReady(async function(){
   }
   function projectViewEditorApps(){
     if (docWorkflowStandaloneActive()) return [];
-    const apps = projectModalApps();
-    return (window.FirstMateTabGuides?.order?.(apps) || apps).map((app) => {
+    return projectViewOrder(projectModalApps()).map((app) => {
       const pill = window.FirstMateTabGuides?.pill?.(app.appId) || null;
       return {
         appId: app.appId,
@@ -8793,6 +8792,12 @@ window.PlatformCommerce.onReady(async function(){
         active: app.id === activePreviewTab
       };
     });
+  }
+  // The tabs' order: the person's own once they have one (the order their window first showed, then as they drag it in
+  // the editor), so an app started later keeps its place; until then the organization's (tab-guides.js order()).
+  function projectViewOrder(apps){
+    const base = window.FirstMateTabGuides?.order?.(apps) || apps;
+    return window.FirstMateWindowViewEditor?.sortByOrder?.('project', base) || base;
   }
   function projectViewEditorHeader(){
     const editor = window.FirstMateWindowViewEditor;
@@ -8809,6 +8814,7 @@ window.PlatformCommerce.onReady(async function(){
   function syncProjectViewEditor(){
     const overlay = $('#rOverlay');
     if (!overlay?.querySelector('#rProjectViewerTabs')) return;
+    if (!projectShellLoading && !docWorkflowStandaloneActive() && window.FirstMateEmbeddableApps?.listApps) void window.FirstMateWindowViewEditor?.ensureOrder?.('project', projectViewOrder(projectModalApps()).map((app) => app.appId));
     if (projectViewEditor) { projectViewEditor.sync(); return; }
     void ensureProjectViewEditorLibrary().then((library) => {
       if (!library || projectViewEditor) { projectViewEditor?.sync(); return; }
@@ -8858,7 +8864,7 @@ window.PlatformCommerce.onReady(async function(){
     if (projectModalAppsShouldInlineMap() && apps.some((app) => app.id === 'measurements')) return 'measurements';
     if (apps.some((app) => app.id === 'map')) return 'map';
     // Otherwise the first tab in the organization's order (Photos, where Overview is not a tab).
-    const ordered = window.FirstMateTabGuides?.order?.(apps) || apps;
+    const ordered = projectViewOrder(apps);
     return ordered.find((app) => !app.disabled)?.id || ordered[0]?.id || 'map';
   }
 
