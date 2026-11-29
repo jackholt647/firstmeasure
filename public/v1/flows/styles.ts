@@ -92,7 +92,17 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
    * docked, a host's title bar and footer). Its params are the decoded workflow's `audiences` (theme, hide_steps).
    */
   document_stepper: { id: "document_stepper", label: ["flows_style_document_stepper", "Document steps"], params: [],
-    offers: { width: [320, 1600], fill: true, agent: false, preview: true, audiences: ["staff", "customer"], surfaces: ["document"] } }
+    offers: { width: [320, 1600], fill: true, agent: false, preview: true, audiences: ["staff", "customer"], surfaces: ["document"] } },
+  /**
+   * Agentic flows (GP-317, flows.md "Agentic flows"): the assistant's workspace (PlatformAssistant.workspace), the
+   * conversation on one side and one widget at a time on the other, a header with the flow's title and the widgets
+   * opened so far. Full screen in its host (the documents tab), or a window over the page.
+   */
+  agentic_workspace: { id: "agentic_workspace", label: ["flows_style_agentic_workspace", "Agent workspace"], params: [
+    { key: "container", label: ["flows_param_container", "Opens"], type: "choice", default: "host", options: [opt("host", "flows_param_container_host", "Full screen in its app"), opt("modal", "flows_param_container_modal", "In a window over the page")] },
+    { key: "chat_side", label: ["flows_param_chat_side", "Conversation"], type: "choice", default: "left", options: [opt("left", "flows_param_chat_side_left", "On the left"), opt("right", "flows_param_chat_side_right", "On the right")] },
+    { key: "chat_width", label: ["flows_param_chat_width", "Conversation width (%)"], type: "number", min: 20, max: 60, default: 32 }],
+    offers: { width: [360, 2400], fill: true, agent: true, preview: true, audiences: ["staff"], surfaces: ["document", "page", "modal"] } }
 };
 /**
  * What a new workflow is saved with (decision 20, flows-slots-decisions.md): the rail's Sheet preset. It plays where the

@@ -1,0 +1,448 @@
+/* libraries/flows/agentic.js
+ * The agentic flow player (GP-317, GP-318; docs/architecture/flows.md, "Agentic flows (GP-317)"): a flow of kind
+ * `agentic` played as the assistant's workspace (PlatformAssistant.workspace, GP-311), the style `agentic_workspace`.
+ * The conversation on one side, one widget at a time on the other; the header has the flow's title on the left and the
+ * widgets opened so far on the right (as the Ops configuration editor switches materials, labor and equipment), an
+ * Agent toggle on phones and a close X. There is no step count: the steps are the agent's checklist, on the server.
+ *
+ *   FirstMateAgenticFlow.open(container, {
+ *     orgId, flowId, subject: { document_id?, project_id? },
+ *     widgets: { <id>: { mount(el, ctx) -> { refresh?(), destroy?() }, card?(render) -> html } },   // the host's widgets
+ *     getContext?() -> {},   // added to ui_context
+ *     onClose?()
+ *   }) -> { show(widgetId), refresh(widgetId?), close(), assistant, flow, element }
+ *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
+ *     answer), open(id), say(text), close() }
+ *   FirstMateAgenticFlow.registerSource(name, { mount(el, ctx), card?(render, ctx) })   widgets of another source (GP-321:
+ *     'step', 'setup_step'), drawn as host widgets are; a host widget with the same id still wins. A file that loads
+ *     first queues its sources in `window.__fmAgenticSources = [[name, def], ...]`.
+ *
+ * `container` given: the workspace fills it (the documents tab, full screen, not a modal). `container` null: it opens in a
+ * window over the page, as the Ops configuration editor does (style param `container: modal`).
+ *
+ * The conversation is the person's private thread for the flow and its subject:
+ * POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id? } answers
+ * { thread, flow: { id, version, name, agent, steps } }. The workspace opens `agent.open` first, then every widget a
+ * reply opens: a render { type: "agentic_widget", widget, open?, inline?, title?, rows?, note? } with `open` shows the
+ * widget (added to the header; one already open is refreshed). `inline` renders are drawn in the message by the
+ * assistant as a compact card (this file gives it the host's `card(render)` when there is one); a tap opens the widget.
+ * A widget is `host` (the opener's `widgets[id].mount`) or `platform` (a catalog widget, `FirstMateWidgets.mount`, as
+ * blocks/widget.js mounts one).
+ */
+(function(root){
+  'use strict';
+  if (root.FirstMateAgenticFlow?.version) return;
+  const VERSION = '20261129-gp318';
+  const SCRIPT_SRC = document.currentScript?.src || '';
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const text = (value) => String(value ?? '').trim();
+  const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
+  const t = (key, fallback, values) => { const value = fill(fallback, values); return root.PlatformLanguage?.text?.('flows', key, value, values) ?? value; };
+  const reduced = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const ICON = /^fa-[a-z0-9-]+$/;
+  // Widget sources besides `host` and `platform`, registered by other files (registerSource).
+  const SOURCES = new Map();
+  function registerSource(name, definition){
+    name = text(name);
+    if (!name || name === 'host' || name === 'platform' || typeof definition?.mount !== 'function') throw new Error('A widget source needs a name and mount(el, ctx).');
+    SOURCES.set(name, definition);
+  }
+
+  // ---- Requests: `/v1/flows`, beside the platform API's base, through PlatformAPI when the page has it.
+  function csrf(){
+    try {
+      const name = text(root.__APP?.platformSessionCookieName || 'fm_platform_session');
+      const found = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${encodeURIComponent(`${name}_csrf`)}=`));
+      return found ? decodeURIComponent(found.split('=').slice(1).join('=')) : '';
+    } catch (_) { return ''; }
+  }
+  const flowsBase = () => new URL((text(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
+  async function request(path, options = {}){
+    const url = `${flowsBase()}/${path.replace(/^\/+/, '')}`;
+    if (root.PlatformAPI?.request) return root.PlatformAPI.request(url, options);
+    const method = text(options.method || 'GET').toUpperCase();
+    const response = await fetch(url, { method, credentials:'include', cache:'no-store', headers:{ Accept:'application/json', ...(options.body ? { 'Content-Type':'application/json' } : {}), ...(method !== 'GET' && csrf() ? { 'X-Platform-CSRF':csrf() } : {}) }, ...(options.body ? { body:JSON.stringify(options.body) } : {}) });
+    const raw = await response.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch (_) {}
+    if (!response.ok || data?.ok === false) { const error = new Error(text(data?.message || data?.error) || `Request failed (${response.status})`); error.status = response.status; error.data = data; throw error; }
+    return data;
+  }
+
+  // ---- Platform widgets on demand: the runtime, the entry (from a fresh catalog when the page cached an older one) and
+  // a renderer that lives in its own file (blocks/widget.js does the same).
+  const RENDERERS = { 'work.completion':'completion-widgets.js', 'project.photos.review':'completion-widgets.js' };
+  const widgetsBase = () => { try { return new URL('../platform-widgets/', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`); } catch (_) { return new URL('/libraries/platform-widgets/', location.href); } };
+  const loaded = new Map();
+  const loadScript = (url) => {
+    if (!loaded.has(url)) loaded.set(url, new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = url; tag.onload = resolve; tag.onerror = () => { loaded.delete(url); reject(new Error('A widget could not load.')); }; document.head.append(tag); }));
+    return loaded.get(url);
+  };
+  let catalog = null;
+  async function platformWidgets(id, version){
+    if (!root.FirstMateWidgets) await loadScript(new URL(`runtime.js?v=${VERSION}`, widgetsBase()).href);
+    const W = root.FirstMateWidgets;
+    await W.ready;
+    if (typeof W.describe === 'function' && !(await W.describe(id, version))) {
+      catalog ||= fetch(new URL('catalog.json', widgetsBase()).href, { credentials:'same-origin' }).then((response) => response.json()).catch(() => []);
+      const def = (await catalog).find((row) => row.id === id && String(row.version) === String(version));
+      if (def && !(await W.describe(def.id, def.version))) W.register(def);
+    }
+    if (RENDERERS[id] && !root.FirstMateCompletionWidgets) await loadScript(new URL(`${RENDERERS[id]}?v=${VERSION}`, widgetsBase()).href);
+    return W;
+  }
+
+  function injectStyles(){
+    if (document.getElementById('fm-agentic-flow-style')) return;
+    const style = document.createElement('style');
+    style.id = 'fm-agentic-flow-style';
+    // The Ops configuration editor's look (materials/calculations-editor.js, .mce-*), with the widget switcher in its
+    // header in place of the lists.
+    style.textContent = `
+      .fmaf-overlay{position:fixed;inset:0;z-index:2147483300;display:flex;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease}
+      .fmaf-overlay.is-open{opacity:1}.fmaf-overlay.is-closing{opacity:0}
+      .fmaf{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;color:#1d2939;font-size:13px;overflow:hidden}
+      .fmaf-overlay>.fmaf{border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
+      .fmaf-overlay.is-open>.fmaf{transform:none}
+      .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
+      .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
+      .fmaf-action{color:#667085}
+      .fmaf-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px;flex:none}
+      .fmaf-titles{min-width:0;flex:1}
+      .fmaf-titles h2{margin:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .fmaf-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#475467;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
+      .fmaf-tool:hover{background:rgba(15,23,42,.06)}
+      .fmaf-close{width:34px;justify-content:center;padding:0;font-size:17px;color:#667085}
+      .fmaf-chips{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#f2f4f7;min-width:0;max-width:60%;overflow-x:auto;scrollbar-width:none}
+      .fmaf-chips::-webkit-scrollbar{display:none}
+      .fmaf-chips:empty,.fmaf-break{display:none}
+      @media(max-width:900px){.fmaf-break{display:block}}
+      .fmaf-chip{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+      .fmaf-chip i{font-size:11px}
+      .fmaf-chip[aria-selected="true"]{background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+      .fmaf-chip.is-new{animation:fmaf-chip-in .34s cubic-bezier(.2,.8,.25,1) both}
+      @keyframes fmaf-chip-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+      .fmaf-body{flex:1;min-height:0;display:flex}
+      .fmaf-ws{--fma-ws-gap:32px;--fma-ws-chat-min:360px}
+      .fmaf-ws>.fma-ws-content{overflow:hidden}
+      .fmaf-content{position:relative;height:100%;box-sizing:border-box;min-height:0}
+      .fmaf-pane{position:absolute;inset:0;overflow:auto;padding:12px 40px 40px 12px;box-sizing:border-box}
+      .fmaf-ws[data-side=right] .fmaf-pane{padding:12px 12px 40px 40px}
+      .fmaf-pane[hidden]{display:none}
+      .fmaf-pane.is-entering{animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
+      @keyframes fmaf-pane-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+      .fmaf-state{padding:60px 20px;text-align:center;color:#667085}
+      .fmaf-ws .fma-ws-agent{background:#fff;padding:6px 0 0 32px}
+      .fmaf-ws[data-side=right] .fma-ws-agent{padding:6px 32px 0 0}
+      .fmaf-agent-off{padding:24px;color:#667085}
+      .fmaf-ws .fma-ws-compose{padding:0 14px 22px 46px}
+      .fmaf-ws[data-side=right] .fma-ws-compose{padding:0 46px 22px 14px}
+      /* The last message's suggested replies sit just above the composer (as in the Ops configuration editor, GP-305). */
+      .fmaf-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.fmaf-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
+      .fmaf-ws .fma-msgs{padding-bottom:10px}
+      @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}}
+      /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
+      @media(max-width:900px){.fmaf-overlay{padding:0}.fmaf-overlay>.fmaf{border-radius:0}.fmaf-head{flex-wrap:wrap;row-gap:8px;padding:14px 14px 6px 18px}.fmaf-break{order:4;flex-basis:100%;height:0}.fmaf-chips{order:5;max-width:100%}.fmaf-pane,.fmaf-ws[data-side=right] .fmaf-pane{padding:8px 12px 32px}.fmaf-ws .fma-ws-agent,.fmaf-ws[data-side=right] .fma-ws-agent{padding:0 8px}.fmaf-ws .fma-ws-compose,.fmaf-ws[data-side=right] .fma-ws-compose{padding:8px 12px 14px}}
+      @media(min-width:901px){.fmaf-agent-toggle{display:none}}
+    `;
+    document.head.appendChild(style);
+  }
+
+  function open(container, options = {}){
+    if (container && !(container instanceof Element)) { options = container; container = null; }
+    const orgId = text(typeof options.orgId === 'function' ? options.orgId() : options.orgId) || text(root.__APP?.userOrgId || root.__APP?.orgId || root.Portal?.state?.orgId);
+    const flowId = text(options.flowId);
+    if (!orgId) throw new Error('An organization is required.');
+    if (!flowId) throw new Error('A flow is required.');
+    const subject = Object.fromEntries(['document_id', 'project_id'].map((key) => [key, text(options.subject?.[key])]).filter(([, value]) => value));
+    const hostWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
+    // The opener's own quiet buttons in the header, before the widgets (documents: "Step by step", "Edit manually").
+    const actions = (Array.isArray(options.actions) ? options.actions : []).filter((action) => text(action?.label) && typeof action.run === 'function').slice(0, 4);
+    // One workspace per container: opening again in the same place replaces it.
+    if (container?.__fmAgenticFlow) container.__fmAgenticFlow.close({ quiet:true });
+    injectStyles();
+    const modal = !container;
+    const frame = document.createElement('section');
+    frame.className = `fmaf${modal ? '' : ' is-host'}`;
+    frame.dataset.flow = flowId;
+    if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
+    frame.setAttribute('aria-labelledby', `fmafTitle-${flowId}`);
+    frame.innerHTML = `
+      <header class="fmaf-head">
+        <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" data-fmaf-icon></i></span>
+        <div class="fmaf-titles"><h2 id="fmafTitle-${esc(flowId)}" data-fmaf-title>${esc(text(options.title))}</h2></div>
+        <span class="fmaf-break" aria-hidden="true"></span>
+        ${actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-action="${index}"${action.title ? ` data-fm-tooltip="${esc(action.title)}"` : ''}>${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(text(action.label))}</button>`).join('')}
+        <div class="fmaf-chips" role="tablist" aria-label="${esc(t('agentic_widgets', 'Widgets'))}" data-fmaf-chips></div>
+        <button type="button" class="fmaf-tool fmaf-agent-toggle" data-fmaf-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button>
+        <button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+      </header>
+      <div class="fmaf-body"><main class="fmaf-content" data-fmaf-content><div class="fmaf-state" data-fmaf-state>${esc(t('agentic_loading', 'Opening…'))}</div></main></div>`;
+    let overlay = null;
+    if (modal) {
+      overlay = document.createElement('div');
+      overlay.className = 'fmaf-overlay';
+      overlay.append(frame);
+      document.body.appendChild(overlay);
+      requestAnimationFrame(() => overlay.classList.add('is-open'));
+    } else container.append(frame);
+    const outer = overlay || frame;
+    const content = frame.querySelector('[data-fmaf-content]');
+    const style = options.style && typeof options.style === 'object' ? options.style : {};
+    const workspace = typeof root.PlatformAssistant?.workspace === 'function'
+      ? root.PlatformAssistant.workspace(frame.querySelector('.fmaf-body'), { side:style.chat_side === 'right' ? 'right' : 'left', content, chatWidth:Number(style.chat_width) || 32, widthKey:`agentic-flow:${flowId}`, className:'fmaf-ws', label:t('agentic_agent', 'Agent') })
+      : null;
+    // A phone starts on the conversation: the agent leads.
+    workspace?.showChat(true);
+
+    // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
+    // time it is shown and kept, so switching back does not draw it again).
+    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set() };
+    const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || null;
+    const labelOf = (ref) => text(ref?.label) || text(ref?.id);
+
+    const drawChips = () => {
+      const chips = frame.querySelector('[data-fmaf-chips]');
+      chips.innerHTML = state.opened.map((id) => { const ref = refOf(id); return `<button type="button" class="fmaf-chip${state.fresh.has(id) && !reduced() ? ' is-new' : ''}" role="tab" aria-selected="${state.current === id}" data-fmaf-widget="${esc(id)}">${ICON.test(text(ref?.icon)) ? `<i class="fas ${esc(ref.icon)}" aria-hidden="true"></i>` : ''}${esc(labelOf(ref))}</button>`; }).join('');
+      state.fresh.clear();
+      chips.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block:'nearest', inline:'nearest' });
+    };
+    const placeholder = (message) => {
+      let element = content.querySelector('[data-fmaf-state]');
+      if (!message) { element?.remove(); return; }
+      if (!element) { element = document.createElement('div'); element.className = 'fmaf-state'; element.dataset.fmafState = ''; content.prepend(element); }
+      element.textContent = message;
+    };
+    const unavailable = (pane, message) => { pane.innerHTML = `<div class="fmaf-state">${esc(message || t('agentic_widget_unavailable', 'This widget is not available here.'))}</div>`; };
+
+    // ---- Drawing a widget in its pane.
+    const mountCtx = (ref, render, pane) => ({
+      orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
+      open:(id) => show(id), say:(message) => say(message), close:() => close()
+    });
+    const mountWidget = (ref, render, pane) => {
+      const entry = { handle:null, ref, render };
+      if (ref.source === 'platform') {
+        const target = subject.project_id ? { scope:'project', organizationId:orgId, projectId:subject.project_id } : { scope:'organization', organizationId:orgId };
+        const surface = text(ref.config?.surface) || (subject.project_id ? 'project' : 'dashboard');
+        const config = { ...(ref.config || {}) }; delete config.surface;
+        const draw = (W) => {
+          if (state.closed || !pane.isConnected) return;
+          pane.replaceChildren();
+          const host = document.createElement('div'); pane.append(host);
+          entry.handle = W.mount(host, { id:ref.widget, version:ref.version || '1', target, config }, { surface, target, flow:{ id:flowId, widget:ref.id } });
+        };
+        const W = root.FirstMateWidgets;
+        if (W?.mount && (typeof W.describe !== 'function' || !RENDERERS[ref.widget] || root.FirstMateCompletionWidgets)) { try { draw(W); } catch (error) { unavailable(pane, error?.message); } }
+        else platformWidgets(ref.widget, ref.version || '1').then(draw).catch((error) => { if (!state.closed) unavailable(pane, error?.message); });
+      } else {
+        const definition = hostWidgets[ref.id] || (ref.source !== 'host' ? SOURCES.get(text(ref.source)) : null);
+        if (typeof definition?.mount !== 'function') unavailable(pane);
+        else {
+          try { entry.handle = definition.mount(pane, mountCtx(ref, render, pane)) || null; }
+          catch (error) { console.warn('[agentic-flow] widget failed', ref.id, error); unavailable(pane, error?.message); }
+        }
+      }
+      return entry;
+    };
+
+    /** Shows a widget the flow declares: added to the header the first time, drawn the first time it is shown. */
+    function show(id, render = null, { reveal = false } = {}){
+      id = text(id);
+      if (state.closed) return false;
+      const ref = refOf(id);
+      if (!ref) { if (state.flow) console.warn('[agentic-flow] not a widget of this flow:', id); return false; }
+      if (!state.opened.includes(id)) { state.opened.push(id); state.fresh.add(id); }
+      const before = state.current;
+      state.current = id;
+      placeholder('');
+      let entry = state.panes.get(id);
+      if (!entry) {
+        const pane = document.createElement('div');
+        pane.className = 'fmaf-pane'; pane.dataset.fmafPane = id; pane.setAttribute('role', 'tabpanel');
+        content.append(pane);
+        entry = mountWidget(ref, render, pane);
+        entry.pane = pane;
+        state.panes.set(id, entry);
+      }
+      for (const [key, other] of state.panes) other.pane.hidden = key !== id;
+      if (before !== id && before && !reduced()) { entry.pane.classList.remove('is-entering'); void entry.pane.offsetWidth; entry.pane.classList.add('is-entering'); }
+      drawChips();
+      // On a phone a widget the person or the agent opens shows at once (not the one the workspace opens on).
+      if (reveal) workspace?.showChat(false);
+      return true;
+    }
+    /** Draws a widget again with what it shows now (the agent changed it): the one shown, or the one named. */
+    function refresh(id = state.current){
+      const entry = state.panes.get(text(id));
+      try { return entry?.handle?.refresh?.(); } catch (error) { console.warn('[agentic-flow] refresh failed', id, error); return undefined; }
+    }
+    /** The person says something to the agent (a widget's own button: "Generate it"). */
+    function say(message){
+      const value = text(message);
+      if (!value || !state.assistant) return;
+      workspace?.showChat(true);
+      if (typeof state.assistant.sendWithFiles === 'function') return state.assistant.sendWithFiles(value, []);
+      state.assistant.setDraft?.(value);
+    }
+    // A reply's renders: `open` shows the widget, and one already open is drawn again with what changed.
+    const applyRenders = (renders, { restoring = false } = {}) => {
+      for (const render of Array.isArray(renders) ? renders : []) {
+        if (render?.type !== 'agentic_widget' || !render.open || !refOf(text(render.widget))) continue;
+        const id = text(render.widget);
+        if (restoring) { if (!state.opened.includes(id)) state.opened.push(id); continue; }
+        const was = state.panes.has(id);
+        show(id, render, { reveal:true });
+        if (was) void refresh(id);
+      }
+    };
+
+    // ---- The flow and its conversation: one request, read by the header and the assistant.
+    const conversation = () => request(`organizations/${encodeURIComponent(orgId)}/agentic/${encodeURIComponent(flowId)}/conversation`, { method:'POST', body:subject });
+    const first = conversation();
+    first.then(async (answer) => {
+      if (state.closed) return;
+      state.answer = answer || null;
+      state.flow = answer?.flow || null;
+      state.thread = answer?.thread || null;
+      const agent = state.flow?.agent || {};
+      frame.querySelector('[data-fmaf-title]').textContent = text(agent.title) || text(options.title) || text(state.flow?.name);
+      const icon = text(agent.icon) || text(state.flow?.icon);
+      if (ICON.test(icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${icon}`;
+      // The flow's own side and width, unless the opener said or the person dragged it.
+      const params = state.flow?.style?.params || {};
+      if (!style.chat_side && params.chat_side === 'right') workspace?.setSide('right');
+      if (!style.chat_width && Number(params.chat_width) && workspace) { let saved = null; try { saved = localStorage.getItem(`fma:ws:agentic-flow:${flowId}`); } catch (_) {} if (!saved) workspace.element.style.setProperty('--fma-ws-chat', `${Math.min(60, Math.max(20, Number(params.chat_width)))}%`); }
+      // Opened again: the widgets its replies opened are in the header again, and the last of them is shown.
+      let messages = Array.isArray(answer?.messages) ? answer.messages : null;
+      if (!messages && text(state.thread?.id) && root.AssistantAPI?.thread) messages = await root.AssistantAPI.thread(orgId, state.thread.id).then((data) => data?.messages || [], () => []);
+      if (state.closed) return;
+      const opening = text(agent.open);
+      if (opening && refOf(opening)) state.opened.push(opening);
+      for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
+      const last = state.opened.at(-1);
+      if (last) show(last); else { placeholder(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+      announce();
+    }).catch((error) => {
+      if (state.closed) return;
+      console.warn('[agentic-flow] could not open', error);
+      placeholder(error?.status === 403 ? t('agentic_forbidden', 'You do not have access to this.') : (text(error?.message) || t('agentic_load_failed', 'This could not be opened.')));
+    });
+
+    // ---- The assistant, in the flow's conversation. Opened by a refresh, the workspace can come before the page's
+    // assistant and its flags: it waits for them a little before saying the agent is unavailable (calculations-editor.js).
+    const host = workspace?.chat || document.createElement('div');
+    const agentOff = (message) => { host.innerHTML = `<p class="fmaf-agent-off">${esc(message || t('agentic_agent_unavailable', 'The agent is unavailable.'))}</p>`; };
+    let loads = 0;
+    const mountAgent = (tries = 0) => {
+      if (state.closed || !workspace) return;
+      const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
+      const assistantOn = !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
+      let unknown = typeof root.PlatformAssistant?.mountSurface !== 'function' || !flags?.current?.();
+      try { if (root.Portal?.can && root.Portal.capabilities?.can && root.Portal.can('apps.assistant') === false) unknown = true; } catch (_) {}
+      if (tries < 60 && assistantOn && unknown) { if (!tries) host.innerHTML = ''; setTimeout(() => mountAgent(tries + 1), 250); return; }
+      if (!assistantOn) { agentOff(t('agentic_agent_off', 'The assistant is off for your company. Turn it on in Settings to work with the agent.')); return; }
+      if (typeof root.PlatformAssistant?.mountSurface !== 'function') { agentOff(); return; }
+      try {
+        state.assistant = workspace.mount({
+          orgId,
+          conversations:false,
+          intro:true,
+          ...(options.welcome ? { welcome:options.welcome } : {}),
+          getContext:() => {
+            let extra = {};
+            try { extra = options.getContext?.() || {}; } catch (_) {}
+            return { surface:'agentic_flow', flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...extra };
+          },
+          // The first read is the conversation the header already asked for; later ones find it again (new messages).
+          loadContext:async () => {
+            const answer = loads++ ? await conversation() : await first;
+            return { main_thread:answer.thread, threads:[answer.thread], agents:[], dashboard:[] };
+          },
+          onReply:(message) => {
+            applyRenders(message?.data?.renders);
+            try { options.onReply?.(message); } catch (error) { console.warn('[agentic-flow] reply hook failed', error); }
+          },
+          ...(typeof options.holdReply === 'function' ? { holdReply:options.holdReply } : {}),
+          ...(typeof options.onTurn === 'function' ? { onTurn:options.onTurn } : {}),
+          // The assistant's compact card for a widget (inline renders): the host's own, else the plain one with the
+          // widget's label and icon.
+          widgetCard:(render, plain) => {
+            const ref = refOf(text(render?.widget));
+            const id = text(render?.widget), source = text(ref?.source);
+            const own = source === 'platform' ? null : hostWidgets[id]?.card || (source !== 'host' ? SOURCES.get(source)?.card : null);
+            if (typeof own === 'function') { const html = own(render, { orgId, subject:{ ...subject }, flow:state.flow, widget:ref, conversation:state.answer }); if (html) return html; }
+            return plain({ ...render, title:text(render?.title) || labelOf(ref) || text(render?.widget), icon:text(render?.icon) || text(ref?.icon) });
+          },
+          onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
+        });
+        Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
+      } catch (error) { agentOff(error?.message); }
+    };
+    mountAgent();
+
+    // ---- The header and the keyboard.
+    outer.addEventListener('click', (event) => {
+      if (overlay && event.target === overlay) return close();
+      if (event.target.closest('[data-fmaf-close]')) return close();
+      if (event.target.closest('[data-fmaf-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
+      const action = event.target.closest('[data-fmaf-action]');
+      if (action) { try { actions[Number(action.dataset.fmafAction)]?.run(); } catch (error) { console.warn('[agentic-flow] action failed', error); } return; }
+      const chip = event.target.closest('[data-fmaf-widget]');
+      if (chip) show(chip.dataset.fmafWidget, null, { reveal:true });
+    });
+    if (modal) outer.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.target.closest('.fma-ws-chat')) { event.preventDefault(); event.stopPropagation(); close(); }
+    }, true);
+
+    // ---- Dev mode (flows.md "Dev mode"): the dev console's Agentic flows section learns the open workspace from these
+    // events, asks with fm:agentic-flow:query when it loads late, and after a save hands back the definition to reload.
+    const key = `${flowId}:${subject.document_id || subject.project_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
+    const announce = () => {
+      if (state.closed || !state.flow) return;
+      const widgets = Object.entries(hostWidgets).map(([id, definition]) => ({ id, ...(refOf(id)?.label ? { label:refOf(id).label } : {}), ...(refOf(id)?.icon ? { icon:refOf(id).icon } : {}), ...(Array.isArray(definition?.files) ? { files:definition.files } : {}) }));
+      root.dispatchEvent(new CustomEvent('fm:agentic-flow:open', { detail:{ key, orgId, flowId, name:text(state.flow?.agent?.title) || text(state.flow?.name), widgets, files:Array.isArray(options.files) ? options.files : [], reload } }));
+    };
+    // A saved definition: the header (title, icon, widget names) follows it; the conversation goes on as it is.
+    function reload(definition){
+      if (state.closed || !definition || typeof definition !== 'object') return;
+      state.flow = { ...(state.flow || {}), name:definition.name || state.flow?.name, icon:definition.icon || state.flow?.icon, agent:definition.agent || state.flow?.agent, steps:Array.isArray(definition.steps) ? definition.steps : state.flow?.steps };
+      frame.querySelector('[data-fmaf-title]').textContent = text(state.flow.agent?.title) || text(state.flow.name);
+      const icon = text(state.flow.agent?.icon) || text(state.flow.icon);
+      if (ICON.test(icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${icon}`;
+      state.opened = state.opened.filter((id) => refOf(id));
+      drawChips();
+    }
+    root.addEventListener('fm:agentic-flow:query', announce);
+
+    function close({ quiet = false } = {}){
+      if (state.closed) return;
+      state.closed = true;
+      root.removeEventListener('fm:agentic-flow:query', announce);
+      root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
+      for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} }
+      state.panes.clear();
+      const remove = () => { try { state.assistant?.destroy?.(); } catch (_) {} outer.remove(); };
+      if (overlay && !quiet && !reduced()) { overlay.classList.add('is-closing'); overlay.classList.remove('is-open'); setTimeout(remove, 220); } else remove();
+      if (container?.__fmAgenticFlow === api) delete container.__fmAgenticFlow;
+      try { options.onClose?.(); } catch (_) {}
+    }
+    const api = {
+      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say,
+      get assistant(){ return state.assistant; },
+      get flow(){ return state.flow; },
+      get opened(){ return [...state.opened]; },
+      get current(){ return state.current; },
+      element:frame
+    };
+    if (container) container.__fmAgenticFlow = api;
+    if (modal) setTimeout(() => { if (!state.closed) frame.querySelector('.fmaf-close')?.focus(); }, 60);
+    return api;
+  }
+
+  root.FirstMateAgenticFlow = { version:VERSION, open, registerSource };
+  for (const [name, definition] of Array.isArray(root.__fmAgenticSources) ? root.__fmAgenticSources : []) {
+    try { registerSource(name, definition); } catch (error) { console.warn('[agentic-flow] widget source refused', name, error); }
+  }
+  root.__fmAgenticSources = { push:([name, definition]) => registerSource(name, definition) };
+})(window);

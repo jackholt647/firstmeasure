@@ -9,6 +9,7 @@ import { scopeTemplateKind } from "./scope_template.js";
 import { formTemplateKind } from "./form_template.js";
 import { flowTemplateKind } from "./flow_template.js";
 import { flowStyleKind } from "./flow_style.js";
+import { flowLaunchDefaultKind } from "./flow_launch_default.js";
 import { automationRuleDefaultKind } from "./automation_rule_default.js";
 import { terminologyNamespaceKind } from "./terminology_namespace.js";
 import { appFlagDefaultsKind } from "./app_flag_defaults.js";
@@ -52,6 +53,7 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(formTemplateKind);
   registerLibraryKind(flowTemplateKind);
   registerLibraryKind(flowStyleKind);
+  registerLibraryKind(flowLaunchDefaultKind);
   registerLibraryKind(automationRuleDefaultKind);
   registerLibraryKind(terminologyNamespaceKind);
   registerLibraryKind(appFlagDefaultsKind);

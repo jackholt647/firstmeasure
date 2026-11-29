@@ -1,0 +1,232 @@
+// GP-318 (GP-317): the agentic flow player (libraries/flows/agentic.js) and the assistant's compact widget card. The
+// workspace fills its container (or opens in a window), the header has the flow's title and the widgets opened so far,
+// `agent.open` shows first, a reply's `agentic_widget` render opens (or refreshes) a widget, an inline render is a card
+// in the message that opens the widget large beside the conversation. A host widget and a platform widget. Runs the real
+// player and the real assistant library in Chromium, with the conversation route stubbed (page.route) and a stub
+// AssistantAPI and widget runtime.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const FILES = {
+  '/firstmate-markdown.js': readFileSync(new URL('../public/libraries/doc-markdown/firstmate-markdown.js', import.meta.url), 'utf8'),
+  '/platform-assistant.js': readFileSync(new URL('../public/libraries/platform-assistant/platform-assistant.js', import.meta.url), 'utf8'),
+  '/libraries/flows/agentic.js': readFileSync(new URL('../public/libraries/flows/agentic.js', import.meta.url), 'utf8')
+};
+const ORIGIN = 'http://fm.test';
+const FLOW = {
+  id: 'proposal_generate', version: 3, name: 'Proposal', icon: 'fa-file-signature',
+  agent: {
+    title: 'Generate Proposal', icon: 'fa-file-signature', instructions: 'Guide the person to a proposal.', open: 'measurements', subject: 'document',
+    opening: [{ content: 'I pulled in the measurements.', widgets: ['measurements'] }],
+    widgets: [
+      { id: 'measurements', label: 'Measurements', icon: 'fa-ruler-combined', source: 'host' },
+      { id: 'preview', label: 'Preview', source: 'host' },
+      { id: 'photos', label: 'Photos', source: 'platform', widget: 'project.photos', version: '1', config: { limit: 4 } }
+    ]
+  },
+  steps: [{ id: 'measure', title: 'Confirm the measurements' }]
+};
+const THREAD = { id: 'thr_1', title: 'Generate Proposal', updated_at: '2026-11-29T00:00:00Z' };
+const OPENING = [{ id: 'msg_1', role: 'assistant', content: 'I pulled in the measurements for your project. What would you like to do?', created_at: '2026-11-29T00:00:00Z',
+  data: { source: 'agentic_flow_opening', flow_id: 'proposal_generate', suggested_replies: ['This is a shingle roof.'],
+    renders: [{ type: 'agentic_widget', widget: 'measurements', inline: true, rows: [{ label: 'Squares', value: '32.4' }, { label: 'Pitch', value: '6/12' }, { label: 'Ridges', value: '48 ft' }] }] } }];
+const PAGE = `<!doctype html><html><head><style>body{margin:0}#host{display:flex;width:100vw;height:100vh}</style><script>
+  window.__log = { mounts: [], refreshes: [], destroys: [], platform: [], sent: [], closed: 0 };
+  window.__messages = ${JSON.stringify(OPENING)};
+  window.__replies = [];
+  window.Portal = { appFlags: { current: () => ({}), has: () => true } };
+  window.AssistantAPI = {
+    context: async () => ({ main_thread: null, threads: [], agents: [], dashboard: [] }),
+    thread: async () => ({ thread: ${JSON.stringify(THREAD)}, messages: JSON.parse(JSON.stringify(window.__messages)) }),
+    send: async (org, thread, body) => {
+      window.__log.sent.push(body);
+      const reply = window.__replies.shift();
+      window.__messages.push({ id: 'u' + window.__log.sent.length, role: 'user', content: body.message, data: {} }, reply);
+      return { assistant_message: reply, thread: ${JSON.stringify(THREAD)} };
+    }
+  };
+  // The widget runtime: a platform widget is mounted with FirstMateWidgets.mount.
+  window.FirstMateWidgets = { ready: Promise.resolve(), describe: async () => ({}), mount: (el, ref, context) => {
+    window.__log.platform.push({ ref, surface: context.surface });
+    el.innerHTML = '<div class="stub-platform">platform ' + ref.id + '</div>';
+    return { refresh: () => { window.__log.refreshes.push('platform:' + ref.id); }, destroy: () => { window.__log.destroys.push('platform:' + ref.id); } };
+  } };
+  // The host's widgets: measurements draws a plain card (none of its own); preview draws its own card.
+  window.__widgets = {
+    measurements: { mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, orgId: ctx.orgId, subject: ctx.subject, flow: ctx.flow?.id, open: typeof ctx.open, say: typeof ctx.say });
+      el.innerHTML = '<div class="stub-measurements">32.4 squares</div>';
+      return { refresh: () => { window.__log.refreshes.push('measurements'); }, destroy: () => { window.__log.destroys.push('measurements'); } }; } },
+    preview: { mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, render: ctx.render?.title }); el.innerHTML = '<div class="stub-preview">the proposal</div>'; return { destroy: () => { window.__log.destroys.push('preview'); } }; },
+      card: (render) => '<div class="stub-card">Proposal card: ' + render.note + '</div>' }
+  };
+</script><script src="/firstmate-markdown.js"></script><script src="/platform-assistant.js"></script><script src="/libraries/flows/agentic.js"></script></head><body><div id="host"></div></body></html>`;
+
+async function withPage(viewport, run){
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+    const conversations = [];
+    await page.route(`${ORIGIN}/**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
+      if (FILES[pathname]) return route.fulfill({ contentType: 'text/javascript', body: FILES[pathname] });
+      if (pathname === '/v1/flows/organizations/org_1/agentic/proposal_generate/conversation' && route.request().method() === 'POST') {
+        conversations.push(route.request().postDataJSON());
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, thread: THREAD, flow: FLOW }) });
+      }
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+    await run(page, conversations);
+  } finally { await browser.close(); }
+}
+
+const openInHost = (page) => page.evaluate(() => { window.__flow = window.FirstMateAgenticFlow.open(document.getElementById('host'), {
+  orgId: 'org_1', flowId: 'proposal_generate', subject: { document_id: 'doc_1', project_id: 'prj_1' }, widgets: window.__widgets,
+  getContext: () => ({ document_tab: 'proposal' }), onClose: () => { window.__log.closed++; } }); });
+const chips = (page) => page.$$eval('[data-fmaf-chips] .fmaf-chip', (rows) => rows.map((row) => `${row.textContent.trim()}${row.getAttribute('aria-selected') === 'true' ? '*' : ''}`));
+const shownPane = (page) => page.$$eval('.fmaf-pane', (panes) => panes.filter((pane) => !pane.hidden).map((pane) => pane.dataset.fmafPane));
+const reply = (page, message) => page.evaluate((m) => { window.__replies.push(m); }, message);
+const send = async (page, value) => { await page.fill('.fma-ws-compose textarea, .fma-ws-compose input', value); await page.keyboard.press('Enter'); };
+
+test('in a container: the title, the opening widget, an inline card, a reply that opens a platform widget, a refresh', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page, conversations) => {
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    assert.deepEqual(conversations, [{ document_id: 'doc_1', project_id: 'prj_1' }], 'one conversation request, for the subject');
+    assert.equal(await page.locator('.fmaf-overlay').count(), 0, 'not a window over the page: it fills the container');
+    assert.equal(await page.evaluate(() => document.querySelector('#host > .fmaf.is-host') !== null), true);
+    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Generate Proposal');
+    assert.deepEqual(await chips(page), ['Measurements*'], 'the header lists only what is open: agent.open first');
+    const mount = await page.evaluate(() => window.__log.mounts[0]);
+    assert.deepEqual(mount, { id: 'measurements', orgId: 'org_1', subject: { document_id: 'doc_1', project_id: 'prj_1' }, flow: 'proposal_generate', open: 'function', say: 'function' });
+    // The conversation is on the left, the widget on the right.
+    const [chatBox, contentBox] = await Promise.all(['.fmaf-ws > .fma-ws-chat', '.fmaf-ws > .fma-ws-content'].map((s) => page.locator(s).boundingBox()));
+    assert.ok(chatBox.x < contentBox.x, 'the conversation is on the left');
+
+    // The opening message's inline render: a compact card with the widget's label and its rows.
+    const card = page.locator('.fma-wcard[data-fma-widget-open="measurements"]');
+    await card.waitFor();
+    assert.equal((await card.locator('.fma-wcard-title').textContent()).trim(), 'Measurements', 'the card takes the widget\'s label');
+    assert.deepEqual(await card.locator('.fma-wcard-row').evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, ' ').trim())), ['Squares 32.4', 'Pitch 6/12', 'Ridges 48 ft']);
+
+    // A reply opens the platform widget: it joins the header and shows; the measurements stay drawn, hidden.
+    await reply(page, { id: 'msg_2', role: 'assistant', content: 'Here are the photos.', data: { renders: [{ type: 'agentic_widget', widget: 'photos', open: true }] } });
+    await send(page, 'Show me the photos.');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="photos"] .stub-platform');
+    assert.deepEqual(await chips(page), ['Measurements', 'Photos*']);
+    assert.deepEqual(await shownPane(page), ['photos']);
+    assert.deepEqual(await page.evaluate(() => window.__log.platform), [{ ref: { id: 'project.photos', version: '1', target: { scope: 'project', organizationId: 'org_1', projectId: 'prj_1' }, config: { limit: 4 } }, surface: 'project' }]);
+    const context = await page.evaluate(() => window.__log.sent[0].ui_context);
+    assert.equal(context.surface, 'agentic_flow');
+    assert.equal(context.flow_id, 'proposal_generate');
+    assert.equal(context.document_tab, 'proposal', 'the host\'s context is added');
+
+    // Tapping the inline card opens the measurements large again, without drawing them again.
+    await card.click();
+    assert.deepEqual(await chips(page), ['Measurements*', 'Photos']);
+    assert.deepEqual(await shownPane(page), ['measurements']);
+    assert.equal(await page.evaluate(() => window.__log.mounts.filter((row) => row.id === 'measurements').length), 1);
+
+    // A reply that opens a widget already open refreshes it; a host card draws the host's own card.
+    await reply(page, { id: 'msg_3', role: 'assistant', content: 'Updated the pitch, and here is the proposal.', data: { renders: [{ type: 'agentic_widget', widget: 'photos', open: true }, { type: 'agentic_widget', widget: 'preview', open: true, inline: true, title: 'Your proposal', note: '2 options' }] } });
+    await send(page, 'Change the pitch to 7/12 and make the proposal.');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="preview"] .stub-preview');
+    assert.deepEqual(await page.evaluate(() => window.__log.refreshes), ['platform:project.photos'], 'the photos, already open, were refreshed');
+    assert.deepEqual(await chips(page), ['Measurements', 'Photos', 'Preview*'], 'one shown at a time; no step count');
+    assert.equal(await page.evaluate(() => window.__log.mounts.find((row) => row.id === 'preview').render), 'Your proposal', 'the widget is told which render opened it');
+    assert.equal((await page.locator('.fma-wcard[data-fma-widget-open="preview"] .stub-card').textContent()).trim(), 'Proposal card: 2 options');
+
+    // The switcher switches; refresh() redraws the one shown; the X closes and destroys every widget.
+    await page.click('.fmaf-chip[data-fmaf-widget="measurements"]');
+    assert.deepEqual(await shownPane(page), ['measurements']);
+    await page.evaluate(() => window.__flow.refresh());
+    assert.deepEqual(await page.evaluate(() => window.__log.refreshes), ['platform:project.photos', 'measurements']);
+    await page.click('[data-fmaf-close]');
+    assert.equal(await page.locator('.fmaf').count(), 0);
+    assert.deepEqual(await page.evaluate(() => ({ closed: window.__log.closed, destroys: window.__log.destroys.sort() })), { closed: 1, destroys: ['measurements', 'platform:project.photos', 'preview'] });
+  });
+});
+
+test('opened again, the widgets its replies opened are back in the header', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.evaluate(() => { window.__messages.push({ id: 'u1', role: 'user', content: 'Photos', data: {} }, { id: 'msg_2', role: 'assistant', content: 'Here.', data: { renders: [{ type: 'agentic_widget', widget: 'photos', open: true }] } }); });
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="photos"] .stub-platform');
+    assert.deepEqual(await chips(page), ['Measurements', 'Photos*'], 'the last one opened is shown');
+    assert.equal(await page.evaluate(() => window.__log.mounts.length), 0, 'a widget not shown is not drawn');
+  });
+});
+
+test('a registered widget source draws its widgets and cards, with the conversation in ctx (GP-321)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/proposal_generate/conversation`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, thread: THREAD, run: { id: 'run_1' },
+      flow: { ...FLOW, agent: { ...FLOW.agent, open: 'roof', widgets: [...FLOW.agent.widgets, { id: 'roof', label: 'Roof type', source: 'step' }] } } }) }));
+    await page.evaluate(() => {
+      window.__messages[0].data.renders.push({ type: 'agentic_widget', widget: 'roof', inline: true });
+      window.FirstMateAgenticFlow.registerSource('step', {
+        mount: (el, ctx) => { el.innerHTML = '<div class="stub-step">step ' + ctx.widget.id + ' in ' + ctx.conversation.run.id + '</div>'; return {}; },
+        card: (render, ctx) => '<div class="stub-step-card">' + ctx.widget.label + '</div>'
+      });
+    });
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="roof"] .stub-step');
+    assert.equal((await page.textContent('.stub-step')).trim(), 'step roof in run_1');
+    assert.equal((await page.locator('.fma-wcard[data-fma-widget-open="roof"] .stub-step-card').textContent()).trim(), 'Roof type');
+  });
+});
+
+test('with no container it opens in a window over the page, and Escape closes it', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.evaluate(() => { window.__flow = window.FirstMateAgenticFlow.open(null, { orgId: 'org_1', flowId: 'proposal_generate', widgets: window.__widgets, onClose: () => { window.__log.closed++; } }); });
+    await page.waitForSelector('.fmaf-overlay .fmaf[role="dialog"] .stub-measurements');
+    await page.locator('[data-fmaf-close]').focus();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.fmaf-overlay'));
+    assert.equal(await page.evaluate(() => window.__log.closed), 1);
+  });
+});
+
+test('on a phone the conversation shows first; a card opens the widget, the Agent toggle goes back', async () => {
+  await withPage({ width: 420, height: 820 }, async (page) => {
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements', { state: 'attached' });
+    const visible = (selector) => page.locator(selector).isVisible();
+    const card = page.locator('.fma-wcard[data-fma-widget-open="measurements"]');
+    await card.waitFor();
+    assert.equal(await visible('.fmaf-ws > .fma-ws-content'), false, 'the conversation first');
+    assert.equal(await visible('.fmaf-agent-toggle'), true);
+    await card.click();
+    assert.equal(await visible('.fmaf-pane[data-fmaf-pane="measurements"]'), true, 'the card opened the widget');
+    assert.equal(await visible('.fmaf-ws > .fma-ws-chat'), false);
+    await page.click('.fmaf-agent-toggle');
+    assert.equal(await visible('.fmaf-ws > .fma-ws-chat'), true);
+  });
+});
+
+test('the opener\'s header actions run, and the workspace announces itself to the dev console (GP-317, GP-319)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.evaluate(() => {
+      window.__events = [];
+      for (const name of ['fm:agentic-flow:open', 'fm:agentic-flow:close']) window.addEventListener(name, (event) => window.__events.push([name, event.detail.flowId, Object.keys(event.detail).sort().join(',')]));
+      window.__flow = window.FirstMateAgenticFlow.open(document.getElementById('host'), { orgId: 'org_1', flowId: 'proposal_generate', subject: { document_id: 'doc_1' }, widgets: window.__widgets,
+        actions: [{ id: 'stepped', label: 'Step by step', icon: 'fa-list-ol', run: () => { window.__log.action = 'stepped'; } }], files: [{ label: 'Tools', path: 'public/v1/documents/proposal-assistant.ts' }] });
+    });
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    await page.click('[data-fmaf-action="0"]');
+    assert.equal(await page.evaluate(() => window.__log.action), 'stepped');
+    await page.waitForFunction(() => window.__events.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.__events[0]), ['fm:agentic-flow:open', 'proposal_generate', 'files,flowId,key,name,orgId,reload,widgets']);
+    // A late dev console asks; a saved definition renames the header.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:agentic-flow:query')));
+    assert.equal(await page.evaluate(() => window.__events.filter((row) => row[0] === 'fm:agentic-flow:open').length), 2);
+    await page.evaluate(() => { const detail = []; window.addEventListener('fm:agentic-flow:open', (event) => detail.push(event.detail), { once: true }); window.dispatchEvent(new CustomEvent('fm:agentic-flow:query')); detail[0].reload({ name: 'Proposal', agent: { ...window.__flow.flow.agent, title: 'Build a proposal' } }); });
+    assert.equal(await page.textContent('[data-fmaf-title]'), 'Build a proposal');
+    await page.evaluate(() => window.__flow.close());
+    assert.equal(await page.evaluate(() => window.__events.at(-1)[0]), 'fm:agentic-flow:close');
+  });
+});

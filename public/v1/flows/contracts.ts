@@ -17,7 +17,8 @@ import { DOCUMENT_BLOCK_KINDS, fillsIssues } from "./blocks/documents.js";
  * and is never rewritten.
  */
 export { ASK_INPUTS, BUTTONS, SAVES_TO };
-export const FLOW_KINDS = ["call", "workflow"] as const;
+/** `agentic` (GP-317): the agent plays it in a workspace (`agent` below); its steps are what the agent works through. */
+export const FLOW_KINDS = ["call", "workflow", "agentic"] as const;
 export const FLOW_AUDIENCES = AUDIENCES;
 /** Where a player is hosted. A surface picks a style unless the flow or the instance says otherwise. */
 export const FLOW_SURFACES = ["modal", "panel", "call", "preview", "page", "setup", "document"] as const;
@@ -54,8 +55,14 @@ export const stepSchema = z.object({
    */
   presentation: z.record(z.unknown()).optional(),
   blocks: z.array(blockSchema).max(60).default([]),
-  /** Lines a style with room for an agent speaks on entering the step (setups); ignored elsewhere. */
-  agent: z.object({ say: z.array(z.string().trim().max(1000)).max(6).default([]) }).strict().optional(),
+  /**
+   * Lines a style with room for an agent speaks on entering the step (setups); ignored elsewhere. In an agentic flow
+   * (GP-317): what the agent is told about this step (`instructions`) and the widgets it uses for it (`widgets`, ids of
+   * the flow's `agent.widgets`).
+   */
+  agent: z.object({ say: z.array(z.string().trim().max(1000)).max(6).default([]),
+    instructions: z.string().trim().max(4000).optional(),
+    widgets: z.array(id).max(12).optional() }).strict().optional(),
   /** A Font Awesome icon a style with a step head shows beside the title (the rail). */
   icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
   /** A line a style shows beside its buttons (the rail's footer note), filled from the run; `when` hides it. */
@@ -97,6 +104,67 @@ export function collectingBlocks(step: { blocks: FlowBlock[] }) {
   return stepBlocks(step).map((entry) => entry.block).filter((block): block is FlowBlock & { key: string } => Boolean(blockKind(block.kind)?.collects && (block as { key?: string }).key));
 }
 
+/**
+ * An agentic flow's agent (GP-317, docs/architecture/flows.md, "Agentic flows"): what its workspace opens on and what the
+ * agent is told. The workspace (`libraries/flows/agentic.js`, style `agentic_workspace`) shows the conversation on one
+ * side and one widget at a time on the other; the header lists the widgets opened so far. A widget is `host` (the
+ * surface that opens the flow draws it: the documents app's proposal preview) or `platform` (any catalog widget,
+ * `platform/widgets/catalog.ts`, mounted with `FirstMateWidgets.mount`). The agent has every assistant tool; the
+ * instructions and steps say how to guide the person.
+ */
+const widgetRef = z.object({
+  id,
+  label: label(80),
+  icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
+  /**
+   * `host`: drawn by the surface that opened the flow; `platform`: a catalog widget; `step`: one of this flow's own steps,
+   * its blocks drawn by the flow player (answers kept on the flow's run, as in any flow); `setup_step`: a setup step
+   * (setup-steps.md), answered through its published action, as a setup asks it.
+   */
+  source: z.enum(["host", "platform", "step", "setup_step"]).default("host"),
+  /** `platform`: the catalog widget's id, version and configuration. */
+  widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
+  /** `step`: the step's id. */
+  step: id.optional(),
+  /** `setup_step`: the setup step's id. */
+  setup_step: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
+  /** `step`, `setup_step`: show the step's title in the widget (default), or only its blocks under the agent's question. */
+  show_title: z.boolean().optional(),
+  version: z.string().trim().max(20).optional(),
+  config: z.record(z.unknown()).optional(),
+  /** What the agent is told the widget is for. */
+  description: z.string().trim().max(600).optional()
+}).strict();
+export type AgenticWidgetRef = z.infer<typeof widgetRef>;
+const openingLine = z.object({
+  content: z.string().trim().min(1).max(2000),
+  /** Short answers to tap, just above the composer while this is the last message. */
+  suggested_replies: z.array(z.string().trim().min(1).max(80)).max(6).optional(),
+  composer_placeholder: z.string().trim().max(80).optional(),
+  /** Widgets shown in the message as compact cards; a tap opens one large on the other side. */
+  widgets: z.array(id).max(4).optional()
+}).strict();
+export const agentSchema = z.object({
+  /** The header's title ("Generate Proposal"); default: the flow's name. */
+  title: z.string().trim().max(80).optional(),
+  icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
+  /** What the agent is doing and how it guides the person: added to its instructions in this conversation. */
+  instructions: z.string().trim().min(1).max(20000),
+  /** The widget the workspace opens on (its default open state); none: the content side waits for the first one. */
+  open: id.optional(),
+  /** The conversation's first messages, played in when it is new. */
+  opening: z.array(openingLine).min(1).max(4),
+  widgets: z.array(widgetRef).max(24).default([]),
+  /**
+   * Setup steps the flow needs answered (a setup's `requires`): while one is unanswered the agent asks it by showing it
+   * as a widget (`setup_step`), never by switching to another flow.
+   */
+  ensure: z.array(z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i)).max(12).default([]),
+  /** The conversation is one per person per subject (`document`: one per document, `project`, or `none`: one only). */
+  subject: z.enum(["document", "project", "none"]).default("none")
+}).strict();
+export type AgenticFlowAgent = z.infer<typeof agentSchema>;
+
 const entry = z.object({ enabled: z.boolean().default(false), label: label(60), icon: z.string().trim().max(60).default(""), role_ids: z.array(z.string().trim().max(120)).max(40).default([]), sort_order: z.number().int().default(0) }).strict();
 export const flowSchemaV2 = z.object({
   schema_version: z.literal(2),
@@ -126,6 +194,8 @@ export const flowSchemaV2 = z.object({
   start_branches: z.array(z.object({ when: conditions, to: id }).strict()).max(10).optional(),
   /** `false`: a run left before it ends is abandoned rather than kept to resume (closeout starts from its checks each time). */
   resume: z.boolean().optional(),
+  /** An agentic flow's agent (kind `agentic`, GP-317). */
+  agent: agentSchema.optional(),
   metadata: z.record(z.unknown()).default({})
 }).strict().superRefine((flow, ctx) => {
   // Every issue names where it is (`path`), so the editor shows it next to the step, block or option it is about.
@@ -138,6 +208,23 @@ export const flowSchemaV2 = z.object({
   const outcomeIds = new Set<string>();
   flow.outcomes.forEach((outcome, o) => { if (outcomeIds.has(outcome.id)) issue(`Outcome "${outcome.id}" is used twice.`, ["outcomes", o, "id"]); outcomeIds.add(outcome.id); });
   if (!steps.has(flow.start)) issue(`The flow starts at "${flow.start}", which is not a step.`, ["start"]);
+  // An agentic flow (GP-317) has an agent, and only it does; every widget it names is one it declares.
+  if (flow.kind === "agentic" && !flow.agent) issue("An agentic flow needs its agent: instructions and an opening.", ["agent"]);
+  if (flow.kind !== "agentic" && flow.agent) issue("Only an agentic flow has an agent.", ["agent"]);
+  if (flow.agent) {
+    const widgets = new Set<string>();
+    flow.agent.widgets.forEach((widget, w) => {
+      if (widgets.has(widget.id)) issue(`Widget "${widget.id}" is declared twice.`, ["agent", "widgets", w, "id"]);
+      widgets.add(widget.id);
+      if (widget.source === "platform" && !widget.widget) issue(`Widget "${widget.id}" needs the catalog widget it shows.`, ["agent", "widgets", w, "widget"]);
+      if (widget.source === "step" && !steps.has(widget.step || "")) issue(`Widget "${widget.id}" shows a step this flow does not have.`, ["agent", "widgets", w, "step"]);
+      if (widget.source === "setup_step" && !widget.setup_step) issue(`Widget "${widget.id}" needs the setup step it asks.`, ["agent", "widgets", w, "setup_step"]);
+    });
+    const named = (value: string | undefined, path: Array<string | number>) => { if (value && !widgets.has(value)) issue(`"${value}" is not one of this flow's widgets.`, path); };
+    named(flow.agent.open, ["agent", "open"]);
+    flow.agent.opening.forEach((line, l) => (line.widgets || []).forEach((widget, w) => named(widget, ["agent", "opening", l, "widgets", w])));
+    flow.steps.forEach((step, s) => (step.agent?.widgets || []).forEach((widget, w) => named(widget, ["steps", s, "agent", "widgets", w])));
+  }
   (flow.start_branches || []).forEach((branch, b) => { if (!steps.has(branch.to)) issue(`The flow starts at "${branch.to}", which is not a step.`, ["start_branches", b, "to"]); });
   const step = (to: string | null | undefined, where: string, path: Array<string | number>) => { if (to && to !== "$finish" && !steps.has(to)) issue(`${where} goes to "${to}", which is not a step.`, path); };
   const outcome = (to: string | undefined, where: string, path: Array<string | number>) => { if (to && !outcomes.has(to)) issue(`${where} ends with "${to}", which is not an outcome.`, path); };
