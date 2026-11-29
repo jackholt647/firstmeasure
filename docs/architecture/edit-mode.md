@@ -219,7 +219,7 @@ an action asks first).
 
 | Pointer | What happens |
 |---|---|
-| Over a slot | The slot's outline turns solid and thicker on a faint wash, a small chip at its top-left corner: "Project header buttons". A **+** at the slot's end, centred on its last button. |
+| Over a slot | The slot's outline turns solid and thicker on a faint wash, a small chip at its top-left corner: "Project header buttons". A **+** at the slot's end, centred on its last button. The + has an invisible bridge across the gap to the last button, and stays 300 ms after the pointer leaves the slot, so moving to it and clicking always works. |
 | Over a button in it | Solid outline round the button; after 150 ms the **item popup** appears above the slot's chip, never over it (below the button if no room). Moving into the popup keeps it. |
 | Click a button | Selects it: the popup stays (pinned) until Esc, a click elsewhere or another selection. |
 | Drag a button | Reorders (below). |
@@ -338,10 +338,19 @@ phone it sits just above the edit bar instead, clear of the flow's title:
   label and its control per row; one is open at a time. The phone sheet shows the same
   groups under their headings. A parameter with one choice (a host that plays only its
   own style) is shown as its name, not as a picker that changes nothing.
-- **Segmented choices.** A choice of up to four options is segmented: every option in
+- **The bar is Preset, Steps and Window.** Style is shown only when it is a choice (a
+  host that plays only its own style has none). Preset is option buttons, one per preset
+  the style declares; **Steps** and **Window** are menus, and each ends with its own
+  **Reset to preset**, which drops this flow's own values in that group only (off when
+  the group has none).
+- **Segmented choices.** A choice of up to eight options is segmented: every option in
   view as a compact pill the height of a dropdown, the chosen one filled in the primary
   colour with contrast-picked text, the same look in the bar, the menus and the phone
   sheet; arrow keys step through it. More options than that is a dropdown.
+- **A button its own app hides** (Operations' Reserve Equipment with no equipment: the
+  handler's `state` says `hidden`) is not drawn outside edit mode, as before. In edit
+  mode it is drawn faded like any hidden item, with its own icon and label when the app
+  has nothing of its own to draw for it, never as an empty box.
 - **Concrete values; the preset sets them all.** No control offers "As the preset": each
   shows the value in force, the flow's own or else what its preset gives (the style
   passes its preset table to edit mode: `registerStyle(id, { presets })`, read through

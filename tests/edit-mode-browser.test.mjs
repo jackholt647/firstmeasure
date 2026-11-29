@@ -233,6 +233,13 @@ test('desktop: refresh keeps the draft, preview, discard, the dev tray, frames, 
     await page.click(`.fm-em-flowbar .fm-em-seg[data-em-param="markers"][data-em-value='"none"']`); await frames(page);
     assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.markers), 'none');
     await page.waitForSelector('.fm-em-flowbar .fm-em-edited');
+    const stepsReset = () => page.$eval('.fm-em-flowbar .fm-em-more [data-em-group-reset="steps"]', (el) => el.disabled);
+    assert.equal(await stepsReset(), false, 'Steps has a value of its own: its reset is on');
+    await page.click('.fm-em-flowbar .fm-em-more [data-em-group-reset="steps"]'); await frames(page);
+    assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.markers), 'letters', 'Reset to preset sets Steps back to the preset');
+    assert.equal(await stepsReset(), true);
+    assert.equal(await page.$('.fm-em-flowbar .fm-em-edited'), null, 'no longer edited');
+    await page.click(`.fm-em-flowbar .fm-em-seg[data-em-param="markers"][data-em-value='"none"']`); await frames(page);
     await page.click('.fm-em-flowbar [data-em-preset="wizard"]'); await frames(page);
     assert.equal(await page.$eval('.flow-frame', (el) => el.dataset.markers), 'numbers', 'a preset sets every control');
     assert.equal(await page.$$eval('.fm-em-flowbar .fm-em-edited', (els) => els.length), 0);
@@ -430,6 +437,33 @@ test('desktop: Ctrl+Shift+E from a frame and a text field; the console toggle ta
     assert.ok(await has('#slot-actions'));
     await page.evaluate(() => document.getElementById('slot-menu').remove());
     await page.waitForFunction((k) => document.querySelectorAll('.fm-em-slot').length === k - 1, n, { timeout: 1000 });
+    await page.evaluate(() => window.FirstMateEditMode.stop());
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('desktop: the + at a slot\'s end is reached across the gap and clicked', async () => {
+  const { page, context, errors } = await open();
+  try {
+    await on(page);
+    const last = await center(page, '#slot-actions [data-fm-slot-item="settings"]');
+    await page.mouse.move(last.x, last.y); await frames(page);
+    await page.waitForSelector('.fm-em-add[data-em-add="slot:project.header.actions"]');
+    const pbox = await page.locator('.fm-em-add[data-em-add="slot:project.header.actions"]').boundingBox();
+    const plus = { x: pbox.x + pbox.width / 2, y: pbox.y + pbox.height / 2 };
+    // In small steps, as a hand moves: every point between the button and the + keeps it there.
+    for (let i = 1; i <= 12; i += 1) {
+      await page.mouse.move(last.x + ((plus.x - last.x) * i) / 12, last.y + ((plus.y - last.y) * i) / 12);
+      await page.waitForTimeout(25);
+      assert.ok(await page.$('.fm-em-add[data-em-add="slot:project.header.actions"]'), `the + stays at step ${i}`);
+    }
+    await page.mouse.down(); await page.mouse.up();
+    await page.waitForFunction(() => window.FirstMateEditMode.state().selected?.id?.startsWith('org:'), null, { timeout: 2000 });
+    // Leaving for the page (not the +): it goes after the grace period.
+    await page.mouse.move(5, 700); await page.waitForTimeout(450); await frames(page);
+    await page.evaluate(() => window.FirstMateEditMode.discard()); await frames(page);
+    await page.evaluate(() => window.FirstMateEditMode.select(null, null)); await page.mouse.move(6, 700); await page.waitForTimeout(450); await frames(page);
+    assert.equal(await page.$$eval('.fm-em-add[data-em-add="slot:project.header.actions"]', (els) => els.length), 0, 'gone once the pointer has left');
     await page.evaluate(() => window.FirstMateEditMode.stop());
     assert.deepEqual(errors, []);
   } finally { await context.close(); }

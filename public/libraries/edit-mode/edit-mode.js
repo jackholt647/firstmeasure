@@ -15,7 +15,7 @@ import * as ops from './ops.js?v=20261127-1';
 const VERSION = '20261129-1';
 const NS = 'edit-mode';
 const STORE = 'fm-edit-mode';
-const SAVE_MS = 500, HOVER_MS = 150, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40, TOOLTIP_MAX = 200;
+const SAVE_MS = 500, HOVER_MS = 150, HOVER_GRACE_MS = 300, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40, TOOLTIP_MAX = 200;
 const ICONS = ['fa-plus', 'fa-circle-plus', 'fa-pen', 'fa-trash', 'fa-box', 'fa-boxes-stacked', 'fa-truck', 'fa-flag-checkered', 'fa-check',
   'fa-clipboard-check', 'fa-list-check', 'fa-file-lines', 'fa-file-signature', 'fa-file-invoice-dollar', 'fa-dollar-sign', 'fa-calendar',
   'fa-calendar-plus', 'fa-clock', 'fa-phone', 'fa-envelope', 'fa-message', 'fa-comments', 'fa-user', 'fa-user-plus', 'fa-users',
@@ -648,7 +648,7 @@ function layout() {
   S.layer.classList.toggle('fm-em-previewing', !!S.preview);
   S.layer.classList.toggle('fm-em-paused', !!S.paused);
   for (const win of [window, ...S.installed.keys()]) { try { win.document.documentElement.classList.toggle('fm-em-editing', !S.preview && !S.paused); } catch (_) {} }
-  if (S.preview || S.paused) { S.outlines.innerHTML = ''; S.bars.innerHTML = ''; S.popup.hidden = true; return; }
+  if (S.preview || S.paused) { S.outlines.innerHTML = ''; S.outlines.__html = ''; S.bars.innerHTML = ''; S.popup.hidden = true; return; }
   S.lastLayoutAt = performance.now();
   applyAccent();
   const parts = [];
@@ -659,7 +659,7 @@ function layout() {
     if (!entry.el.getClientRects().length) continue;
     const r = rectOf(entry.el, entry.offset);
     const info = slotInfo(entry);
-    const hovered = S.hover?.target === entry.target || S.selected?.target === entry.target;
+    const hovered = S.hover?.target === entry.target || S.selected?.target === entry.target || (S.hoverGrace?.target === entry.target && performance.now() < S.hoverGrace.until);
     const dropTarget = S.drag?.lifted && S.drag.dropTargets.includes(entry.target);
     const label = labelOf(entry.label, info.slot_id || entry.target);
     // Only what the page shows: a slot under a modal (or its backdrop) draws nothing; the topmost surface's slots do.
@@ -697,7 +697,9 @@ function layout() {
       if (isHover || isSel) parts.push(`<div class="fm-em-item${isHover ? ' fm-em-hover' : ''}${isSel ? ' fm-em-sel' : ''}" style="left:${ir.left - 2}px;top:${ir.top - 2}px;width:${ir.width + 4}px;height:${ir.height + 4}px"></div>`);
     }
   }
-  S.outlines.innerHTML = parts.join('');
+  // Rewritten only when it changes: a re-measure between pointerdown and click must not replace the + under the pointer.
+  const outlineHtml = parts.join('');
+  if (S.outlines.__html !== outlineHtml) { S.outlines.__html = outlineHtml; S.outlines.innerHTML = outlineHtml; }
   layoutBars(list);
   layoutPopup();
 }
@@ -714,7 +716,7 @@ function layoutBars(list) {
     const d = flowInfo(entry);
     if (!d.ready) continue;
     const narrow = r.width < NARROW_PX || isPhone();
-    const signature = JSON.stringify([d.parameters, d.flow_kind, narrow, S.openSheet === entry.target, S.moreOpen?.startsWith(entry.target + '|') ? S.moreOpen : '', flowPresentation(d), flowFor(d), hotEditing(d), S.draft.destination]);
+    const signature = JSON.stringify([d.parameters, d.flow_kind, narrow, S.openSheet === entry.target, S.moreOpen?.startsWith(entry.target + '|') ? S.moreOpen : '', flowPresentation(d), flowFor(d), currentValue(flowFor(d)), hotEditing(d), S.draft.destination]);
     if (!bar) { bar = document.createElement('div'); bar.className = 'fm-em-flowbar'; bar.setAttribute('data-em-flow', entry.target); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', T('em_flow_bar', 'Flow presentation')); S.bars.append(bar); }
     if (bar.dataset.sig !== signature) {
       // A redraw keeps the focused control focused, so arrow keys keep stepping through the styles.
@@ -789,7 +791,7 @@ function paramControl(param, value, disabled) {
  * the window (frame, header, footer, size). Style and preset stay in the bar; anything a style declares that is in
  * neither group goes in More. Each group is one named menu, so no single control looks special outside it.
  */
-const SEGMENTED_MAX = 4;
+const SEGMENTED_MAX = 8;
 const PARAM_GROUPS = [
   { id: 'steps', icon: 'fa-list-ol', label: ['em_group_steps', 'Steps'], match: /step|list|marker|status|eyebrow|navigation|progress|back/ },
   { id: 'window', icon: 'fa-window-maximize', label: ['em_group_window', 'Window'], match: /frame|window|head|foot|size|width|density/ }
@@ -798,7 +800,7 @@ const INLINE_KEYS = ['style', 'preset'];
 /** A parameter's group: the one it declares (`group`), else what its key names, so whatever a style adds lands in place. */
 const groupOf = (p) => (PARAM_GROUPS.some((g) => g.id === p.group) ? p.group : (PARAM_GROUPS.find((g) => g.match.test(p.key))?.id || 'more'));
 function paramGroups(params) {
-  const inline = params.filter((p) => INLINE_KEYS.includes(p.key));
+  const inline = params.filter((p) => INLINE_KEYS.includes(p.key) && !(p.key === 'style' && (p.options || []).length <= 1));
   const rest = params.filter((p) => !INLINE_KEYS.includes(p.key));
   const groups = [...PARAM_GROUPS, { id: 'more', icon: 'fa-ellipsis', label: ['em_group_more', 'More'] }]
     .map((g) => ({ ...g, params: rest.filter((p) => groupOf(p) === g.id) })).filter((g) => g.params.length);
@@ -825,6 +827,21 @@ function presetView(d) {
 }
 /** Picking a preset: the preset, and this flow's own value of everything it sets dropped, so each follows it again
  *  (what is stored means what it always meant; a flow nobody edited stores nothing). */
+/** This flow's own values in one group (Steps, Window): what that group's "Reset to preset" drops. */
+function groupOwnKeys(entry, groupId) {
+  const d = flowInfo(entry);
+  const own = currentValue(flowFor(d))?.params || {};
+  return (d.parameters || []).filter((p) => !INLINE_KEYS.includes(p.key) && groupOf(p) === groupId && p.key in own).map((p) => p.key);
+}
+function resetGroup(entry, groupId) {
+  const d = flowInfo(entry);
+  const keys = groupOwnKeys(entry, groupId);
+  if (keys.length) changeMany(keys.map((key) => [flowFor(d), presentationPath(key), undefined]));
+}
+function groupResetHtml(entry, g, hot) {
+  const none = !groupOwnKeys(entry, g.id).length;
+  return `<button type="button" class="fm-em-groupreset" data-em-group-reset="${esc(g.id)}"${none || hot ? ' disabled' : ''} title="${esc(F('em_group_reset_tip', 'Set {group} back to the current preset', { group: labelOf(g.label) }))}"><i class="fas fa-rotate-left" aria-hidden="true"></i> ${esc(T('em_reset_to_preset', 'Reset to preset'))}</button>`;
+}
 function applyPreset(entry, presetId) {
   const d = flowInfo(entry);
   const target = flowFor(d);
@@ -855,7 +872,7 @@ function flowBarHtml(entry, d, narrow) {
   }
   if (narrow) {
     // The phone sheet: the same groups, each under its heading.
-    const sections = groups.map((g) => `<div class="fm-em-sheet-group"><i class="fas ${g.icon}" aria-hidden="true"></i> ${esc(labelOf(g.label))}</div>${controls(g.params)}`).join('');
+    const sections = groups.map((g) => `<div class="fm-em-sheet-group"><i class="fas ${g.icon}" aria-hidden="true"></i> ${esc(labelOf(g.label))}</div>${controls(g.params)}${view.presets ? groupResetHtml(entry, g, hot) : ''}`).join('');
     return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(inline)}${sections}${tail}</div>`;
   }
   const openId = S.moreOpen?.startsWith(entry.target + '|') ? S.moreOpen.slice(entry.target.length + 1) : '';
@@ -864,7 +881,7 @@ function flowBarHtml(entry, d, narrow) {
     return `<button type="button" class="fm-em-ibtn fm-em-menubtn${open ? ' fm-em-on' : ''}" data-em-more="${g.id}" aria-haspopup="true" aria-expanded="${open}"><i class="fas ${g.icon}" aria-hidden="true"></i><span>${esc(labelOf(g.label))}</span><i class="fas fa-chevron-down fm-em-caret" aria-hidden="true"></i></button>`;
   }).join('');
   const openGroup = groups.find((g) => g.id === openId);
-  const panel = openGroup ? `<div class="fm-em-more" role="group" aria-label="${esc(labelOf(openGroup.label))}" data-em-menu-of="${openGroup.id}">${controls(openGroup.params)}</div>` : '';
+  const panel = openGroup ? `<div class="fm-em-more" role="group" aria-label="${esc(labelOf(openGroup.label))}" data-em-menu-of="${openGroup.id}">${controls(openGroup.params)}${view.presets ? groupResetHtml(entry, openGroup, hot) : ''}</div>` : '';
   return `${badge}${controls(inline)}${menus}${panel}${tail}${hotLine}`;
 }
 
@@ -873,13 +890,14 @@ function onBarEvent(event) {
   if (!bar || !S) return;
   const entry = bar._entry;
   const d = flowInfo(entry);
-  const control = event.target.closest('[data-em-preset],[data-em-param],[data-em-for],[data-em-reset],[data-em-edit-flow],[data-em-more],[data-em-sheet]');
+  const control = event.target.closest('[data-em-group-reset],[data-em-preset],[data-em-param],[data-em-for],[data-em-reset],[data-em-edit-flow],[data-em-more],[data-em-sheet]');
   if (!control) return;
   if (event.type === 'click') {
     if (control.hasAttribute('data-em-sheet')) { S.openSheet = S.openSheet === entry.target ? '' : entry.target; scheduleLayout(); return; }
     if (control.hasAttribute('data-em-more')) { const key = `${entry.target}|${control.getAttribute('data-em-more')}`; S.moreOpen = S.moreOpen === key ? '' : key; scheduleLayout(); return; }
     if (control.hasAttribute('data-em-reset')) { resetPresentation(entry); return; }
     if (control.hasAttribute('data-em-edit-flow')) { openFlowEditor(d); return; }
+    if (control.hasAttribute('data-em-group-reset')) { resetGroup(entry, control.getAttribute('data-em-group-reset')); return; }
     if (control.hasAttribute('data-em-preset')) { applyPreset(entry, control.getAttribute('data-em-preset')); return; }
     if (control.hasAttribute('data-em-value')) { setPresentation(entry, control.getAttribute('data-em-param'), JSON.parse(control.getAttribute('data-em-value'))); return; }
   }
@@ -1173,6 +1191,10 @@ function makeHover(win) {
     const next = hit ? { target: hit.entry.target, id: hit.item ? itemIdOf(hit.item) : '' } : null;
     // What covers what changes without telling anyone (a modal closing): the pointer moving re-reads it, 4 times a second.
     if (same(next, S.hover)) { if (performance.now() - (S.lastLayoutAt || 0) > 250) scheduleLayout(); return; }
+    // Leaving a slot keeps its + (and outline) for 300 ms, so the pointer can cross the gap to the + and click it; the
+    // + itself is on edit mode's layer, so reaching it (or coming back) keeps the slot hovered.
+    if (S.hover?.target && S.hover.target !== next?.target) { S.hoverGrace = { target: S.hover.target, until: performance.now() + HOVER_GRACE_MS }; setTimeout(() => scheduleLayout(), HOVER_GRACE_MS + 20); }
+    if (next?.target) S.hoverGrace = null;
     S.hover = next; S.hoverReady = false;
     clearTimeout(S.hoverTimer);
     if (next?.id) S.hoverTimer = setTimeout(() => { if (S && same(S.hover, next)) { S.hoverReady = true; scheduleLayout(); } }, HOVER_MS);

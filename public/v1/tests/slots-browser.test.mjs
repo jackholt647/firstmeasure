@@ -167,6 +167,22 @@ test('an overlay saved elsewhere redraws the slot in place; a draft previews; th
   } finally { await browser.close(); }
 });
 
+test('an item its own app hides is not drawn; in edit mode it is drawn faded with its icon and label, never an empty box', async () => {
+  const { browser, tab } = await page();
+  try {
+    await boot(tab);
+    // As Operations' Reserve Equipment with no equipment: the app hides it and has nothing of its own to draw.
+    await tab.evaluate(() => { window.AppSlots.handler('demo.order', { run: () => {}, state: () => ({ hidden: true }), content: () => '' }); window.slot.update({}); });
+    assert.ok(!(await order(tab)).includes('order'), 'not drawn outside edit mode, as before');
+    await tab.evaluate(() => { window.FirstMateEditables.active = true; for (const fn of window.FirstMateEditables.listeners) fn({ type: 'change', active: true }); });
+    await tab.waitForFunction(() => !!document.querySelector('[data-fm-slot-item="order"]'));
+    const drawn = await tab.$eval('[data-fm-slot-item="order"]', (el) => ({ hidden: el.hasAttribute('data-slot-hidden'), icon: !!el.querySelector('i'), text: el.textContent.trim(), opacity: getComputedStyle(el).opacity }));
+    assert.equal(drawn.hidden, true, 'marked hidden, so it is faded');
+    assert.ok(drawn.icon && drawn.text, `its icon and label (${JSON.stringify(drawn)})`);
+    assert.equal(drawn.opacity, '0.4');
+  } finally { await browser.close(); }
+});
+
 test('every declared handler, control and source is registered by the bundle that declares it', async () => {
   // Bundles register handlers when their slot mounts; tests/slots-migration-<app>-browser.test.mjs mounts each migrated
   // slot and checks its bundle's registrations. Here: every declaration names an existing bundle that registers it.
