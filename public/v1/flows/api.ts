@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
-import { requirePlatformAuth } from "../platform/auth.js";
-import { PlatformError } from "../platform/errors.js";
+import { hasPermission, requirePlatformAuth } from "../platform/auth.js";
+import { PlatformError, forbidden } from "../platform/errors.js";
 import { abandonRun, advanceRun, archiveFlow, backRun, canEditFlows, flowActions, flowLibrary, flowTemplates, forwardRun, jumpRun, listFlows, newMenuFlows, previewStep, pushRuns, readFlow, readRunView, rollbackRun, runButtonAction, runEvents, runsFor, saveFlow, startRun } from "./service.js";
 
 /**
@@ -78,10 +78,11 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const { ensureFlowConversation } = await import("./assistant.js");
     return { ok: true, thread: await ensureFlowConversation(await auth(request), param(request, "flowId")) };
   });
-  // An agentic flow's conversation (GP-317, flows.md "Agentic flows"): the person's, for the record it is about.
+  // An agentic flow's conversation (GP-317, flows.md "Agentic flows"): kept with the record it is about (GP-331).
   app.post("/organizations/:orgId/agentic/:flowId/conversation", async (request) => {
     // `continue_thread`: a chained flow goes on in the conversation of the flow before it (GP-317), not a new one.
-    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional() }).strict().parse(request.body ?? {});
+    // `reopen`: the workspace opening it (not refreshing it), so the agent asks how it can help (GP-331).
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
     const { ensureAgenticFlowConversation } = await import("./agentic.js");
     if (input.document_id) {
@@ -89,6 +90,8 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
       const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
       requireDocumentDepartmentAccess(ctx, await readDocumentInstance(ctx.orgId, input.document_id), "view_projects");
     }
+    // A project's conversation is everyone's who may see projects (GP-331).
+    if (input.project_id && !hasPermission(ctx, "view_projects|manage_projects")) throw forbidden("permission_denied", "Project access is required.");
     return { ok: true, ...(await ensureAgenticFlowConversation(ctx, param(request, "flowId"), input)) };
   });
   app.post("/organizations/:orgId/flows/:flowId/push", async (request) => {

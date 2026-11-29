@@ -219,3 +219,54 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   assert.deepEqual(flatLine.quantity_adjustments.map((entry: any) => [entry.id, entry.value]), [["waste", 10]]);
   assert.match(flatLine.description, /3\.17 squares measured, 4 squares after 10% waste/);
 });
+
+test("a document's conversation is the document's: shared, remembered on it, and reopened with one question (GP-331)", async () => {
+  const owner = person("owner"), colleague = person("colleague");
+  const { saveDocumentInstance, readDocumentInstance } = await import("../documents/storage.js");
+  await saveDocumentInstance(ORG, "doc_reopen_1", { id: "doc_reopen_1", organization_id: ORG, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", revision: 1,
+    params: { measurements: { roofSquares: 20 }, scope_pieces: [], scope_items: [] } }, { createOnly: true });
+  const agentic = await import("../flows/agentic.js");
+  const storage = await import("../agents/storage.js");
+  const first = await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_1", reopen: true });
+  const id = String(first.thread.id);
+  // The document remembers the flow that works on it, so opening it again opens that flow.
+  assert.equal((await readDocumentInstance(ORG, "doc_reopen_1")).metadata?.agentic_flow_id, "proposal_generate");
+  // Nobody wrote in it yet: no question beside the opening.
+  const opening = (await storage.listAgentMessages("assistant", ORG, id)).length;
+  assert.equal((await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_1", reopen: true })).thread.id, id);
+  assert.equal((await storage.listAgentMessages("assistant", ORG, id)).length, opening);
+
+  // Someone wrote and the agent answered: opened again, by anyone who may see the document, it is the same conversation
+  // and the agent asks how it can help.
+  await storage.appendAgentMessage("assistant", ORG, id, { role: "user", content: "Make it metal" });
+  await storage.appendAgentMessage("assistant", ORG, id, { role: "assistant", content: "Done: metal roof." });
+  const theirs = await agentic.ensureAgenticFlowConversation(colleague, "proposal_generate", { document_id: "doc_reopen_1", reopen: true });
+  assert.equal(theirs.thread.id, id);
+  const sources = async () => (await storage.listAgentMessages("assistant", ORG, id)).map((message: any) => [message.role, message.data?.source || "", message.content]);
+  let messages = await sources();
+  assert.equal(messages.length, opening + 3);
+  assert.deepEqual(messages.at(-1), ["assistant", "agentic_flow_reopen", "How can I help you edit this?"]);
+  // Not answered: opened again, it is said again rather than stacked; a refresh (no reopen) says nothing.
+  await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_1", reopen: true });
+  await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_1" });
+  messages = await sources();
+  assert.equal(messages.length, opening + 3);
+  assert.equal(messages.filter((message) => message[1] === "agentic_flow_reopen").length, 1);
+  // Answered: the next opening asks again after the answer, and the answered question stays.
+  await storage.appendAgentMessage("assistant", ORG, id, { role: "user", content: "Add gutters" });
+  await storage.appendAgentMessage("assistant", ORG, id, { role: "assistant", content: "Added gutters." });
+  await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_1", reopen: true });
+  messages = await sources();
+  assert.equal(messages.filter((message) => message[1] === "agentic_flow_reopen").length, 2);
+  assert.equal(messages.at(-1)![1], "agentic_flow_reopen");
+  // It is nobody's own, so it is in nobody's list of side chats; the flow's run stays each person's.
+  assert.equal(first.thread.created_by_user_id ?? null, null);
+  assert.equal((await storage.listAgentThreads("assistant", ORG, { created_by_user_id: "owner" })).some((thread: any) => thread.id === id), false);
+
+  // A conversation one person had before GP-331 becomes the document's the first time they open it.
+  await saveDocumentInstance(ORG, "doc_reopen_2", { id: "doc_reopen_2", organization_id: ORG, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", revision: 1, params: {} }, { createOnly: true });
+  const old = await storage.createAgentThread({ agent_id: "assistant", organization_id: ORG, subject_id: "agentic-flow:proposal_generate:doc_reopen_2", title: "Generate Proposal", created_by_user_id: "owner" });
+  await storage.appendAgentMessage("assistant", ORG, String(old.id), { role: "user", content: "Earlier" });
+  assert.equal((await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_2" })).thread.id, old.id);
+  assert.equal((await agentic.ensureAgenticFlowConversation(colleague, "proposal_generate", { document_id: "doc_reopen_2" })).thread.id, old.id);
+});

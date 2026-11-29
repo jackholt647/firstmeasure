@@ -21,8 +21,8 @@
  * `container` given: the workspace fills it (the documents tab, full screen, not a modal). `container` null: it opens in a
  * window over the page, as the Ops configuration editor does (style param `container: modal`).
  *
- * The conversation is the person's private thread for the flow and its subject:
- * POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id? } answers
+ * The conversation is the thread kept with the flow's subject (the document or project, else the organization, GP-331):
+ * POST /v1/flows/organizations/:orgId/agentic/:flowId/conversation { document_id?, project_id?, reopen? } answers
  * { thread, flow: { id, version, name, agent, steps } }. The workspace opens `agent.open` first, then every widget a
  * reply opens: a render { type: "agentic_widget", widget, open?, inline?, title?, rows?, note? } with `open` shows the
  * widget (added to the header; one already open is refreshed). `inline` renders are drawn in the message by the
@@ -385,7 +385,8 @@
     // ---- The flow and its conversation: one request, read by the header and the assistant.
     const conversationOf = (id, about) => request(`organizations/${encodeURIComponent(orgId)}/agentic/${encodeURIComponent(id)}/conversation`, { method:'POST', body:about });
     const conversation = () => conversationOf(flowId, subject);
-    let first = conversation();
+    // The first read opens it (`reopen`: a conversation someone wrote in asks how the agent can help, GP-331); refreshes do not.
+    let first = conversationOf(flowId, { ...subject, reopen:true });
     // `chained`: which flow of the chain this is, so an answer for a flow the workspace already left is dropped.
     const load = (pending, chained = state.chained) => pending.then(async (answer) => {
       if (state.closed || chained !== state.chained) return;

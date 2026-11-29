@@ -1,6 +1,6 @@
 // Agentic flows (GP-317, docs/architecture/flows.md, "Agentic flows"): a flow of kind `agentic` is played by the shared
 // assistant in a workspace (libraries/flows/agentic.js) instead of step by step. This file is its server half: the
-// person's conversation for a flow (and the record it is about), its opening lines, the flow in the assistant's prompt
+// conversation for a flow (kept with the record it is about, or the organization's, GP-331), its opening lines, the flow in the assistant's prompt
 // while that conversation is open, and the two tools every agentic flow uses: showing one of its widgets and offering
 // replies. The agent has every other assistant tool as anywhere; a domain (the proposal builder) adds its own tools and
 // may answer an opening reply itself (registerAgenticPresets).
@@ -14,7 +14,7 @@
 // agent calls `agentic_flow_next`, whose render the workspace hands to its host and then opens the next flow in place.
 
 import { createHash } from "node:crypto";
-import { appendAgentMessage, createAgentThread, getAgentsDatabase } from "../agents/storage.js";
+import { appendAgentMessage, getAgentsDatabase } from "../agents/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
 import { requireCapability, type PlatformAuthContext } from "../platform/auth.js";
@@ -22,12 +22,13 @@ import { badRequest, forbidden } from "../platform/errors.js";
 import { collectingBlocks, type FlowDefinition } from "./contracts.js";
 import { readFlow } from "./service.js";
 import { readRun, type FlowRun } from "./storage.js";
+import { createSharedThread, findSharedThread, sharedThreadLock } from "../assistant/shared-conversations.js";
 
 export const AGENTIC_SUBJECT = "agentic-flow:";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
 type Subject = { document_id?: string; project_id?: string };
-/** `agentic-flow:<flow id>[:<document or project id>]`: one conversation per person, flow and record. */
+/** `agentic-flow:<flow id>[:<document or project id>]`: one conversation per flow and record (per organization without one, GP-331). */
 export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: string, subject: Subject) {
   const kind = flow.agent?.subject || "none";
   const record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : "";
@@ -138,15 +139,25 @@ function runSummary(flow: AgenticFlow, run: FlowRun | null) {
 }
 
 /**
- * The person's conversation for an agentic flow and its record, made with the opening lines the first time (or again,
- * while the person has not written in it, when the flow's opening changed). Returns the thread and the flow's view.
+ * The conversation for an agentic flow and its record, made with the opening lines the first time (or again, while
+ * nobody has written in it, when the flow's opening changed). Returns the thread and the flow's view.
+ *
+ * Its scope is the scope of what the flow sets (GP-331, global-assistant.md "Conversation scope"): a flow about a document
+ * keeps one conversation with that document, a flow about a project one with that project, and a flow about neither
+ * (an organization's setup) one for the organization; everyone who opens it opens the same thread. The flow's run (its
+ * step answers) stays each person's own (agenticRunId).
+ *
+ * Opened again (`reopen`, the workspace's first read; never its refreshes) after someone has written in it, the agent asks
+ * how it can help, once: a reopen line nobody answered is taken out and said again, never stacked.
  */
 type OpeningLine = NonNullable<FlowDefinition["agent"]>["opening"][number];
 /** A flow's opening written from its record (the data's lines are the default, passed in). */
 const OPENINGS = new Map<string, (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>>();
 export function registerAgenticOpening(flowId: string, opening: (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>) { OPENINGS.set(flowId, opening); }
+export const AGENTIC_REOPEN_SOURCE = "agentic_flow_reopen";
+const reopenLine = (kind: string) => kind === "document" ? "How can I help you edit this?" : "How can I help you with this?";
 
-export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string } = {}) {
+export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string; reopen?: boolean } = {}) {
   await requireCapability(ctx, "apps.assistant");
   const flow = await agenticFlow(ctx.orgId, flowId);
   const agent = flow.definition.agent!;
@@ -161,41 +172,70 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     ...(line.widgets?.length ? { renders: line.widgets.map((widget) => ({ type: "agentic_widget", widget, inline: true })) } : {})
   } }));
   const signature = JSON.stringify(opening.map((line) => [line.content, line.data.suggested_replies || [], line.data.composer_placeholder || "", line.data.renders || []]));
-  let fresh = false;
+  let fresh = false, reopened = false;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
-    const existing = await database.prepare("SELECT * FROM agent_threads WHERE agent_id=? AND organization_id=? AND created_by_user_id=? AND subject_id=? ORDER BY created_at LIMIT 1")
-      .get("assistant", ctx.orgId, ctx.userId, subjectId);
+    const existing = await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
     if (existing) {
-      const id = cleanText(asObject(existing).id);
-      const messages = (await database.prepare("SELECT role, content, data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at, id").all(id)).map(asObject);
-      const untouched = messages.every((message) => cleanText(message.role) === "assistant" && cleanText(asObject(safeJson(message.data_json)).source) === "agentic_flow_opening");
+      const id = cleanText(existing.id);
+      const messages = (await database.prepare("SELECT id, role, content, data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at, id").all(id)).map(asObject);
+      const sourceOf = (message: JsonObject | undefined) => cleanText(asObject(safeJson(message?.data_json)).source);
+      const untouched = messages.every((message) => cleanText(message.role) === "assistant" && sourceOf(message) === "agentic_flow_opening");
       const stored = JSON.stringify(messages.map((message) => { const data = asObject(safeJson(message.data_json)); return [String(message.content), data.suggested_replies || [], cleanText(data.composer_placeholder), data.renders || []]; }));
-      if (!untouched || stored === signature) return existing;
-      await database.prepare("DELETE FROM agent_messages WHERE thread_id=?").run(id);
-      fresh = true;
+      if (untouched && stored !== signature) {
+        await database.prepare("DELETE FROM agent_messages WHERE thread_id=?").run(id);
+        fresh = true;
+        return existing;
+      }
+      // Reopened after someone wrote in it, while the agent is not mid-answer and has the last word.
+      const last = messages.at(-1);
+      if (subject.reopen && !untouched && cleanText(existing.status) !== "working" && cleanText(last?.role) === "assistant") {
+        if (sourceOf(last) === AGENTIC_REOPEN_SOURCE) await database.prepare("DELETE FROM agent_messages WHERE id=?").run(cleanText(last!.id));
+        reopened = true;
+      }
       return existing;
     }
     fresh = true;
-    // Chained (GP-317): the flow before this one hands its conversation on. It must be the person's own agentic flow
-    // conversation; it takes this flow's subject, so the prompt is this flow's from now on, and the chat goes on.
+    // Chained (GP-317): the flow before this one hands its conversation on. It must be an agentic flow conversation the
+    // person may open (theirs, or one kept with what its flow set); it takes this flow's subject, so the prompt is this
+    // flow's from now on, and the chat goes on.
     const carried = cleanText(subject.continue_thread);
     if (carried) {
-      const before = asObject(await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND created_by_user_id=?").get(carried, "assistant", ctx.orgId, ctx.userId));
+      const before = asObject(await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND (created_by_user_id=? OR COALESCE(created_by_user_id,'')='')").get(carried, "assistant", ctx.orgId, ctx.userId));
       if (cleanText(before.id) && parseAgenticSubject(cleanText(before.subject_id))) {
-        await database.prepare("UPDATE agent_threads SET subject_id=?, title=? WHERE id=?").run(subjectId, title, carried);
-        return { ...before, subject_id: subjectId, title };
+        await database.prepare("UPDATE agent_threads SET subject_id=?, title=?, created_by_user_id=NULL WHERE id=?").run(subjectId, title, carried);
+        return { ...before, subject_id: subjectId, title, created_by_user_id: null };
       }
     }
-    return createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: subjectId, title, created_by_user_id: ctx.userId });
-  }, `${subjectId}-thread:${ctx.orgId}:${ctx.userId}`));
+    return createSharedThread({ orgId: ctx.orgId, branchId: ctx.branchId, subjectId, title });
+  }, sharedThreadLock(ctx.orgId, subjectId)));
   if (fresh) {
     // One millisecond apart, so the lines keep their order.
     const at = Date.now();
     for (const [index, line] of opening.entries()) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: line.content, created_at: new Date(at + index).toISOString(), data: line.data });
   }
+  if (reopened) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: reopenLine(agent.subject || "none"),
+    data: { source: AGENTIC_REOPEN_SOURCE, flow_id: flow.id, flow_version: flow.version, composer_placeholder: "Say what to change" } });
+  if (agent.subject === "document") await rememberDocumentFlow(ctx, cleanText(subject.document_id), flow.id);
   const setupSteps = await agenticSetupSteps(ctx, flow);
   const run = await ensureAgenticRun(ctx, flow, subjectId, cleanText(thread.id), subject);
   return { thread, flow: agenticFlowView(flow, setupSteps), run: runSummary(flow, run), setup_steps: setupSteps };
+}
+/**
+ * The document remembers the agentic flow working on it (`metadata.agentic_flow_id`, GP-331), so opening it again opens
+ * that flow and its conversation (documents/project.js). The last flow to open it wins; a sent or signed document keeps
+ * the one it had.
+ */
+async function rememberDocumentFlow(ctx: PlatformAuthContext, documentId: string, flowId: string) {
+  if (!documentId) return;
+  try {
+    const { readDocumentInstance } = await import("../documents/storage.js");
+    const document = await readDocumentInstance(ctx.orgId, documentId);
+    if (cleanText(document.status || "draft") !== "draft" || cleanText(asObject(document.metadata).agentic_flow_id) === flowId) return;
+    const { patchDocumentInstance } = await import("../documents/service.js");
+    await patchDocumentInstance(ctx.orgId, documentId, { metadata: { agentic_flow_id: flowId } }, ctx);
+  } catch (error) {
+    if ((error as { code?: string })?.code !== "document_not_found") console.warn("[agentic-flow] could not record the flow on the document", documentId, error);
+  }
 }
 const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "{}")); } catch { return {}; } };
 
@@ -207,6 +247,12 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   let flow;
   try { flow = await agenticFlow(ctx.orgId, parsed.flowId); } catch { return ""; }
   const agent = flow.definition.agent!;
+  // A conversation kept with a document is everyone's who may see it (GP-331): checked again on every turn.
+  if (agent.subject === "document" && parsed.record) {
+    const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
+    const document = await readDocumentInstance(ctx.orgId, parsed.record).catch(() => null);
+    if (document) requireDocumentDepartmentAccess(ctx, document, "view_projects");
+  }
   const record = parsed.record ? `\nThis conversation is about ${agent.subject === "document" ? "the document" : "the project"} ${parsed.record}: pass that id (${agent.subject === "document" ? "document_id" : "project_id"}) to tools that need it.` : "";
   const setupSteps = await agenticSetupSteps(ctx, flow).catch(() => [] as AgenticSetupStep[]);
   const run = hasStepWidgets(flow) ? runSummary(flow, await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, subject)).catch(() => null)) : null;
@@ -228,6 +274,7 @@ Answered so far in this flow:
 ${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
 You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing.${record}
+This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line means it was opened again, so pick up from what was done.
 ${agent.instructions}
 
 Steps to work through with the person, in order (skip what they do not need, go back when they ask):

@@ -49,6 +49,38 @@ older messages across only its caller's own threads with
 window without growing every prompt indefinitely. The user can inspect their
 threads through the existing assistant API.
 
+## Conversation scope (GP-331)
+
+A conversation is kept at the scope of the thing it sets. A side chat, a project chat
+or a stats view is the person's own; a conversation about one record or one
+organization setting is that thing's, and everyone who may open the thing opens the
+same thread and its history:
+
+- an agentic flow about a document (Generate Proposal): one per document
+  (`agentic-flow:<flow>:<document id>`), checked against the document's department
+  access when it is handed out and again on every turn;
+- an agentic flow about a project: one per project; about neither (an
+  organization's setup, `documents_setup`): one for the organization;
+- the organization's own settings: Materials settings (`materials-settings`) and the
+  calculations editor (`material-calculations`, `labor-calculations`,
+  `equipment-calculations`, `material-calculations:<topic>`, with its checklist).
+
+Such a thread has no owner (`created_by_user_id` empty,
+`assistant/shared-conversations.ts`): it is in nobody's list of side chats or
+history search, and the route that hands out its id checks access to what it is
+about. A person's own conversation for the same subject from before GP-331 becomes
+the shared one the first time they open it, so its history stays. An agentic flow's
+run (its step answers) stays each person's. Pick the scope of a new conversation
+the same way: what does it set, and who shares that? The flow editor (`flow:<id>`),
+form editor (`form:<id>`), CRM and Stats conversations are still per person.
+
+**Opened again (agentic flows).** When the workspace opens an agentic flow's
+conversation someone has written in (`reopen: true` on its first read, never on
+the assistant's refreshes), and the agent has the last word and is not mid-turn,
+the agent asks "How can I help you edit this?" (a document; "How can I help you
+with this?" otherwise), `data.source: "agentic_flow_reopen"`. A reopen line nobody
+answered is taken out and said again, so they never stack.
+
 ## API and UI
 
 The `open_scheduling_widget` tool opens `FirstMateBooking.open()` through an
@@ -475,8 +507,8 @@ The old `stats` agent (`stats/agent/definition.ts`) stays registered, with the s
 
 Materials settings (the gear on a project's Materials tab, and Settings › Materials;
 `libraries/apps/materials/settings.js`) put the assistant on the right of every
-sub-tab in the standard workspace (`PlatformAssistant.workspace`), in the person's private
-`materials-settings` conversation (`POST /v1/materials/organizations/:orgId/settings/conversation`,
+sub-tab in the standard workspace (`PlatformAssistant.workspace`), in the organization's
+`materials-settings` conversation (one for everyone, Conversation scope above) (`POST /v1/materials/organizations/:orgId/settings/conversation`,
 `materials/settings-assistant.ts`). Its context names the sub-tabs and says the
 settings are already on screen; the page context carries the open sub-tab. After
 a turn the open panels reload. It can be collapsed.
@@ -486,7 +518,7 @@ a turn the open panels reload. It can be collapsed.
 The material calculations editor (`libraries/apps/materials/calculations-editor.js`, GP-296) shows the
 organization's measurement defaults full screen: the lines in collapsible categories on the right, in plain English
 with their formula as math on click, and the assistant on the left with no border between them, in the standard
-workspace (`PlatformAssistant.workspace`, side `left`), in the person's private `material-calculations` conversation
+workspace (`PlatformAssistant.workspace`, side `left`), in the organization's `material-calculations` conversation
 (`POST /v1/materials/organizations/:orgId/calculations/conversation`, `materials/calculations-assistant.ts`). A new
 conversation starts with an assistant message saying these are the defaults, asking which shingle brands they use
 and offering to turn an attached material sheet into rules. The `material_calculations_*` tools (read, save one
@@ -502,7 +534,7 @@ materials, labor and equipment side by side, and `focus` picks the conversation 
 (one labor item's own formula, or back to the standard sizing) and `calculations_equipment_item` /
 `calculations_equipment_remove` (equipment by formula).
 
-**Setup checklist (GP-308).** Each of the person's own editor conversations (`material-calculations`,
+**Setup checklist (GP-308).** Each of the organization's editor conversations (`material-calculations`,
 `labor-calculations`, `equipment-calculations`; not a launched `material-calculations:<topic>`, which has its own
 purpose) keeps a hidden checklist of what to go through: materials (shingles, starter, hip and ridge cap, drip edge,
 ice and water, underlayment, valley metal, flashing, ventilation, nails, accessories, low slope, the roof's waste), then
@@ -512,7 +544,7 @@ sizes, anything else they bring), starting on the conversation's own list. Roofs
 prompt, not an organization default. The state (each item pending, done or skipped, with a short note, in the current
 order) is stored in the agents database beside the conversation (`agent_meta`, key `calculations_checklist:<thread id>`),
 seeded when the conversation opens (or reopens afresh) and on first use for older ones, and reached only through the
-caller's own thread. It is never shown in the editor: the per-turn prompt lists the next item, the rest in order and
+organization's thread (GP-331: one checklist for everyone, as there is one set of defaults). It is never shown in the editor: the per-turn prompt lists the next item, the rest in order and
 what is done or skipped, and `material_calculations_checklist` (`manage_company_settings`) marks, notes, reopens, adds
 and reorders items; the prompt has the assistant update it with each change and then ask about the next item.
 
@@ -532,7 +564,7 @@ categories a request is about from their plain-English tags. `_show` and every v
 `material_calculations_view` render (`tab`, `groups`, `lists`); the editor follows it at the end of the turn
 (`onReply`) and switches to Workflow as soon as the questions change. **Launch parameters:** `open({ launch })` and the
 conversation route's body `{ launch: { lists, tab, groups, topic, context, opening } }` open the editor on a tab with
-categories brought up; a `topic` gets the person's own conversation `material-calculations:<topic>`, opened with
+categories brought up; a `topic` gets the organization's conversation `material-calculations:<topic>`, opened with
 `opening`, whose assistant context carries `context` (an upsell's "we are setting up roof-type variants").
 
 ## Widget-owned presentation (October 6)
