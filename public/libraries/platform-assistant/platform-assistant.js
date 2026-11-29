@@ -7,8 +7,14 @@
  * Navigation: one main thread (where scheduled agents report), collapsible
  * Agents and Side chats sections, search at the bottom. Opening an agent
  * shows its configuration with a small chat for changing it. In the full
- * workspace, panels (charts, metrics, tables) sit on a dashboard to the
- * left of the conversation; the composer stays centered underneath both.
+ * workspace, panels (charts, metrics, tables) sit on a dashboard beside the
+ * conversation (on the right unless the person moves them), with the
+ * composer under the conversation.
+ *
+ * Two ways to call the assistant in (GP-311): the tray (open / openFull, the
+ * window beside the app, aware of where the person is), or a workspace
+ * (PlatformAssistant.mountWorkspace): the conversation on one side and the
+ * thing it works on on the other, in a modal, an app or anywhere.
  */
 (function(){
   'use strict';
@@ -47,6 +53,127 @@
       tone.start(now); tone.stop(now + 0.18);
     } catch (_) {}
   }
+  // The one drag divider between a conversation and what it works on (the full-screen board and every workspace, GP-311):
+  // invisible until hovered, dragged or focused. `percent` is measured from the side `fromRight()` says; arrows step 3 %.
+  function bindSplit(split, { area, percent, set, commit, fromRight = () => false }){
+    split.addEventListener('pointerdown', (event) => {
+      if (event.button) return;
+      event.preventDefault();
+      split.setPointerCapture?.(event.pointerId);
+      split.classList.add('dragging');
+      const bounds = area().getBoundingClientRect();
+      const move = (moveEvent) => {
+        const share = ((moveEvent.clientX - bounds.left) / Math.max(1, bounds.width)) * 100;
+        set(fromRight() ? 100 - share : share);
+      };
+      const stop = () => {
+        split.classList.remove('dragging');
+        split.removeEventListener('pointermove', move);
+        commit();
+      };
+      split.addEventListener('pointermove', move);
+      split.addEventListener('pointerup', stop, { once:true });
+      split.addEventListener('pointercancel', stop, { once:true });
+    });
+    split.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const grow = (event.key === 'ArrowRight') !== fromRight();
+      set(percent() + (grow ? 3 : -3));
+      commit();
+    });
+  }
+
+  // ── The workspace: a conversation beside the thing it works on (GP-311) ──
+  // The standard "idealized" agent layout: the chat on one side with its composer under it, the content on the other,
+  // told apart by room, not a line (only the drag divider shows, on hover). Hosts keep their own header and tabs above it.
+  function injectWorkspaceCss(doc){
+    if (doc.getElementById('fm-assistant-workspace-css')) return;
+    const style = doc.createElement('style');
+    style.id = 'fm-assistant-workspace-css';
+    style.textContent = `
+      .fma-ws{--fma-ws-chat:32%;--fma-ws-gap:24px;--fma-ws-chat-min:300px;--fma-ws-chat-max:60%;--fma-ws-chat-col:clamp(var(--fma-ws-chat-min),var(--fma-ws-chat),var(--fma-ws-chat-max));flex:1;min-width:0;min-height:0;height:100%;box-sizing:border-box;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:var(--fma-ws-chat-col) var(--fma-ws-gap) minmax(0,1fr);grid-template-areas:"chat split content";transition:grid-template-columns .28s cubic-bezier(.2,.8,.25,1);}
+      .fma-ws[data-side=right]{grid-template-columns:minmax(0,1fr) var(--fma-ws-gap) var(--fma-ws-chat-col);grid-template-areas:"content split chat";}
+      .fma-ws.fma-ws-resizing{transition:none;}
+      .fma-ws[data-chat=hidden]{grid-template-columns:0 0 minmax(0,1fr);}
+      .fma-ws[data-chat=hidden][data-side=right]{grid-template-columns:minmax(0,1fr) 0 0;}
+      .fma-ws-chat{grid-area:chat;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+      .fma-ws[data-chat=hidden] .fma-ws-chat,.fma-ws[data-chat=hidden] .fma-ws-split{visibility:hidden;}
+      .fma-ws-agent{flex:1;min-height:0;display:flex;flex-direction:column;}
+      .fma-ws-agent>*{flex:1;min-height:0;}
+      .fma-ws-compose{flex:0 0 auto;display:flex;min-width:0;}
+      .fma-ws-compose:empty{display:none;}
+      .fma-ws-compose>.fma-composer{width:100%;}
+      .fma-ws-content{grid-area:content;min-width:0;min-height:0;overflow:auto;}
+      .fma-ws>.fma-split{grid-area:split;display:block;flex:none;width:auto;margin:0;}
+      .fma-ws>.fma-split:before{left:calc(50% - 1px);}
+      .fma-ws[data-resizable=false]>.fma-split{pointer-events:none;}
+      @media(max-width:900px){
+        .fma-ws,.fma-ws[data-side=right],.fma-ws[data-chat=hidden]{grid-template-columns:minmax(0,1fr);grid-template-areas:"pane";}
+        .fma-ws-chat,.fma-ws-content{grid-area:pane;}
+        .fma-ws>.fma-split{display:none;}
+        .fma-ws:not([data-pane=chat]) .fma-ws-chat,.fma-ws[data-chat=hidden] .fma-ws-chat,.fma-ws[data-pane=chat]:not([data-chat=hidden]) .fma-ws-content{display:none;}
+      }
+    `;
+    (doc.head || doc.documentElement).appendChild(style);
+  }
+
+  /**
+   * PlatformAssistant.workspace(container, options) draws the layout; .mount(surfaceOptions) puts the assistant in it.
+   *   side: 'left' (default) | 'right'      which side the conversation is on
+   *   content: Element                      moved into the content side (or fill `.content` yourself)
+   *   chatWidth: 32                          the conversation's share of the width, in percent
+   *   resizable: true                        the hover divider can be dragged; widthKey remembers the width per person
+   *   composer: 'under' (default) | 'inside' the composer under the conversation, or in the assistant's own place
+   *   chatOnSend: true                       on a phone (one side at a time) sending shows the conversation
+   * Returns { element, chat, compose, content, setSide, showChat, setChatHidden, mount, surface, destroy }.
+   */
+  function createWorkspace(container, options = {}){
+    if (!container) throw new Error('A container is required.');
+    const doc = container.ownerDocument || document;
+    injectWorkspaceCss(doc);
+    const element = doc.createElement('div');
+    element.className = 'fma-ws';
+    element.dataset.side = options.side === 'right' ? 'right' : 'left';
+    element.dataset.pane = 'content';
+    element.dataset.resizable = String(options.resizable !== false);
+    element.innerHTML = `<aside class="fma-ws-chat" aria-label="${String(options.label || 'Assistant').replace(/[&<>"]/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]))}"><div class="fma-ws-agent"></div><div class="fma-ws-compose"></div></aside><div class="fma-split" role="separator" aria-orientation="vertical" aria-label="Resize the conversation" tabindex="0"></div><div class="fma-ws-content"></div>`;
+    const chat = element.querySelector('.fma-ws-agent'), compose = element.querySelector('.fma-ws-compose'), content = element.querySelector('.fma-ws-content');
+    if (options.className) element.classList.add(...String(options.className).split(/\s+/).filter(Boolean));
+    if (options.content) content.append(options.content);
+    const widthKey = String(options.widthKey || '').trim();
+    let width = Number(options.chatWidth) || 32;
+    if (widthKey) { try { const saved = Number(JSON.parse(localStorage.getItem(`fma:ws:${widthKey}`))); if (saved) width = saved; } catch (_) {} }
+    const setWidth = (percent) => { width = Math.round(Math.min(65, Math.max(20, percent)) * 10) / 10; element.style.setProperty('--fma-ws-chat', `${width}%`); };
+    setWidth(width);
+    bindSplit(element.querySelector('.fma-split'), {
+      area:() => element, percent:() => width, fromRight:() => element.dataset.side === 'right',
+      set:(percent) => { if (element.dataset.resizable === 'false') return; element.classList.add('fma-ws-resizing'); setWidth(percent); },
+      commit:() => { element.classList.remove('fma-ws-resizing'); if (widthKey) { try { localStorage.setItem(`fma:ws:${widthKey}`, JSON.stringify(width)); } catch (_) {} } }
+    });
+    container.append(element);
+    const layout = {
+      element, chat, compose, content, surface:null,
+      setSide(side){ element.dataset.side = side === 'right' ? 'right' : 'left'; },
+      /** On a phone the workspace shows one side at a time: the conversation (true) or the content. */
+      showChat(show = true){ element.dataset.pane = show ? 'chat' : 'content'; },
+      isChatShown(){ return element.dataset.pane === 'chat'; },
+      /** No conversation at all (the assistant is off), or the person closed it: the content takes the whole width. */
+      setChatHidden(hidden){ if (hidden) element.dataset.chat = 'hidden'; else delete element.dataset.chat; },
+      mount(surfaceOptions = {}){
+        const { onTurn } = surfaceOptions;
+        layout.surface = window.PlatformAssistant.mountSurface(chat, {
+          ...surfaceOptions,
+          ...(options.composer === 'inside' || surfaceOptions.composerHost ? {} : { composerHost:compose }),
+          onTurn:(phase, ...rest) => { if (phase === 'sent' && options.chatOnSend !== false) layout.showChat(true); return onTurn?.(phase, ...rest); }
+        });
+        return layout.surface;
+      },
+      destroy(){ try { layout.surface?.destroy?.(); } catch (_) {} element.remove(); }
+    };
+    return layout;
+  }
+
   // Every surface owns its state, but uses this same renderer and controller.
   function createAssistant(surface = {}) {
   let embedded = Boolean(surface.container);
@@ -101,7 +228,7 @@
     collapsed:stored('collapsed', {}),
     boardHidden:stored('boardHidden', false),
     boardWidth:stored('boardWidth', 50),
-    boardSide:stored('boardSide', 'left'),
+    boardSide:stored('boardSide', 'right'),
     mode:'docked',
     returnTab:''
   };
@@ -462,13 +589,16 @@
       .fma-board{display:none;flex:0 0 auto;width:var(--fma-board-w,50%);min-width:280px;max-width:72%;min-height:0;flex-direction:column;background:transparent;border:0;}
       .fma-drawer[data-board=open] .fma-board{display:flex;animation:fmaBoardSlide .42s cubic-bezier(.16,1,.3,1) both;}
       @keyframes fmaBoardSlide{from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:none}}
+      .fma-drawer[data-board-side=right][data-board=open] .fma-board{animation-name:fmaBoardSlideRight;}
+      @keyframes fmaBoardSlideRight{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:none}}
       @media(prefers-reduced-motion:reduce){.fma-drawer[data-board=open] .fma-board{animation:none}}
       .fma-board-items{flex:1;min-height:0;overflow:auto;box-sizing:border-box;padding:76px clamp(28px,4vw,64px) 32px;display:flex;flex-direction:column;gap:24px;scrollbar-width:thin;}
       .fma-split{display:none;flex:0 0 12px;margin:0 -6px;position:relative;z-index:2;cursor:col-resize;touch-action:none;}
       .fma-split:before{content:'';position:absolute;top:0;bottom:0;left:5px;width:2px;background:transparent;transition:background .15s ease;}
       .fma-split:hover:before,.fma-split.dragging:before,.fma-split:focus-visible:before{background:var(--primary-readable,var(--primary,#175cd3));opacity:.55;}
       .fma-split:focus-visible{outline:none;}
-      .fma-drawer[data-board=open] .fma-split{display:none;}
+      /* The divider shows only while hovered or dragged (GP-311). */
+      .fma-drawer[data-board=open] .fma-split{display:block;}
       .fma-panel{position:relative;background:transparent;border:0;padding:0;box-shadow:none;display:flex;flex-direction:column;gap:10px;min-width:0;}
       .fma-panel.inline{align-self:stretch;max-width:calc(100% - 32px);padding:0;}
       .fma-panel>.fma-floating-close{position:absolute;right:-28px;top:0;z-index:2;width:24px;height:24px;min-width:24px;min-height:24px;border-radius:7px;background:#fff;border:1px solid #e4e7ec;box-shadow:0 1px 3px #10182812;color:#667085;}
@@ -983,6 +1113,11 @@
     const next = boardOpen() ? 'open' : (boardAvailable() && count ? 'hidden' : 'none');
     els.drawer.dataset.board = next;
     els.drawer.dataset.boardSide = state.boardSide;
+    // With panels beside it, the composer sits under the conversation as in every workspace (GP-311); otherwise under all.
+    if (!surface.composerHost) {
+      const composerHome = next === 'open' ? els.stage.querySelector('.fma-main') : els.composer.parentElement === els.stage.querySelector('.fma-main') ? els.stage.parentElement : null;
+      if (composerHome && els.composer.parentElement !== composerHome) composerHome.append(els.composer);
+    }
     const sideLabel = state.boardSide === 'right' ? 'Move panels to the left' : 'Move panels to the right';
     const sideButton = els.drawer.querySelector('[data-fma=boardSide]');
     sideButton.hidden = next !== 'open';
@@ -1028,33 +1163,15 @@
   }
 
   function bindSplitter(){
-    const split = els.split;
-    const setWidth = (percent) => {
-      state.boardWidth = Math.round(Math.min(70, Math.max(28, percent)) * 10) / 10;
-      els.drawer.style.setProperty('--fma-board-w', `${state.boardWidth}%`);
-      scheduleBoardRender({ frame:true });
-    };
-    split.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      split.setPointerCapture(event.pointerId);
-      split.classList.add('dragging');
-      const bounds = els.stage.getBoundingClientRect();
-      const move = (moveEvent) => setWidth(((moveEvent.clientX - bounds.left) / bounds.width) * 100);
-      const stop = () => {
-        split.classList.remove('dragging');
-        split.removeEventListener('pointermove', move);
-        store('boardWidth', state.boardWidth);
-        scheduleBoardRender();
-      };
-      split.addEventListener('pointermove', move);
-      split.addEventListener('pointerup', stop, { once:true });
-      split.addEventListener('pointercancel', stop, { once:true });
-    });
-    split.addEventListener('keydown', (event) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      event.preventDefault();
-      setWidth(state.boardWidth + (event.key === 'ArrowRight' ? 3 : -3));
-      store('boardWidth', state.boardWidth);
+    // The board's width is measured from its own side: with the panels on the right, dragging left widens them.
+    bindSplit(els.split, {
+      area:() => els.stage, percent:() => state.boardWidth, fromRight:() => state.boardSide === 'right',
+      set:(percent) => {
+        state.boardWidth = Math.round(Math.min(70, Math.max(28, percent)) * 10) / 10;
+        els.drawer.style.setProperty('--fma-board-w', `${state.boardWidth}%`);
+        scheduleBoardRender({ frame:true });
+      },
+      commit:() => { store('boardWidth', state.boardWidth); scheduleBoardRender(); }
     });
   }
 
@@ -2823,6 +2940,14 @@
     const observer=new MutationObserver(()=>{if(!container.isConnected){observer.disconnect();instance.destroy();}});
     observer.observe(container.ownerDocument.body,{childList:true,subtree:true});
     return {...instance,ready:instance.boot(),destroy(){observer.disconnect();instance.destroy();}};
+  };
+  publicApi.workspace=createWorkspace;
+  /** A workspace with the assistant in it: layout options (side, content, chatWidth, resizable, widthKey, composer, chatOnSend, label) plus mountSurface's. */
+  publicApi.mountWorkspace=(container,options={})=>{
+    const {side,content,chatWidth,resizable,widthKey,composer,chatOnSend,label,className,...surfaceOptions}=options;
+    const layout=createWorkspace(container,{side,content,chatWidth,resizable,widthKey,composer,chatOnSend,label,className});
+    try{layout.mount(surfaceOptions);}catch(error){layout.destroy();throw error;}
+    return layout;
   };
   window.PlatformAssistant = publicApi;
   window.dispatchEvent(new CustomEvent('fm:assistant:ready'));
