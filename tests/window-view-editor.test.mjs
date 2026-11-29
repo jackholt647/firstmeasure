@@ -67,3 +67,17 @@ test('a failed save puts the view back', async () => {
   assert.equal(api.headerShown('project', 'activity', true), true);
   assert.equal(toasts.length, 1);
 });
+
+test('the tab order is the one the window first showed, then the person\'s; new apps join at the end', async () => {
+  const { api, patches } = editor();
+  const apps = ['project.photos', 'project.docs', 'project.comms'].map((appId) => ({ appId }));
+  assert.deepEqual([...api.sortByOrder('project', apps).map((app) => app.appId)], ['project.photos', 'project.docs', 'project.comms'], 'no order: as given');
+  await api.ensureOrder('project', ['project.photos', 'project.docs', 'project.comms']);
+  assert.deepEqual(patches.at(-1), { window_views: { project: { order: ['project.photos', 'project.docs', 'project.comms'] } } });
+  await api.ensureOrder('project', ['project.comms', 'project.photos', 'project.docs']);
+  assert.equal(patches.length, 1, 'frozen once: a later default order does not replace it');
+  const later = [{ appId: 'project.money' }, { appId: 'project.comms' }, { appId: 'project.photos' }, { appId: 'project.docs' }];
+  assert.deepEqual([...api.sortByOrder('project', later).map((app) => app.appId)], ['project.photos', 'project.docs', 'project.comms', 'project.money']);
+  await api.setOrder('project', ['project.comms', 'project.photos']);
+  assert.deepEqual([...api.sortByOrder('project', later).map((app) => app.appId)], ['project.comms', 'project.photos', 'project.money', 'project.docs']);
+});

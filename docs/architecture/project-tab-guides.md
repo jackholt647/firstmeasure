@@ -23,6 +23,9 @@ it is not writable through `/global`.
   started yet ("New"), then "Coming soon" (a pill here or a tab-promos
   `promoBadge`), on desktop and phone alike (FM-502; the left column does the
   same since FM-479). A "New" tab moves to its place once the person opens it.
+  This is the order a person's window first shows; from then on the person's
+  own order ([window view editor](window-view-editor.md), GP-336) holds, so a
+  tab started later keeps its place.
 - `pills`: `new` shows "New" until the person first opens the tab;
   `coming_soon` always shows "Coming soon". The tab-promos replacements
   (`apps/tab-promos/project.js`) keep their own `promoBadge`.

@@ -14,8 +14,8 @@ which apps and buttons it has. It is never an access decision: a window lists on
 - Choosing it opens the editor over the open tab, under a grey translucent scrim, as the portal's More apps does.
   The tab stays where it was. Escape, the close button or a click on the scrim closes it; Escape never closes the
   window.
-- **Apps**: one tile per app of the window, in the window's tab order (tiles keep their places while it is open).
-  A tile's pin makes the app a tab or takes it off the strip. Choosing a tile opens the app: an unpinned app shows
+- **Apps**: one tile per app of the window, in the person's tab order. Dragging a tile moves it; letting go saves
+  the order and the tabs follow at once. A tile's pin makes the app a tab or takes it off the strip. Choosing a tile opens the app: an unpinned app shows
   as a tab while it is open; an offered app shows its welcome, whose Get Started starts it and its setup, as on its
   tab ([app experience](app-experience.md#offered-apps)). Pills are the tabs' own ("New", "Setup required",
   [project tab guides](project-tab-guides.md)).
@@ -25,11 +25,18 @@ which apps and buttons it has. It is never an access decision: a window lists on
 - While it is open each tab carries a pin as well, and the window's left column (the project details tray, the
   contact's details) closes for the width; it opens again when the editor closes, if it was open.
 
+## The tab order
+
+The order is the person's. The first time a window is drawn for someone with no order, the order it showed (the
+organization's, tabs in use before "New" ones, [project tab guides](project-tab-guides.md)) becomes theirs, so an app
+started later keeps its place instead of moving up when it stops being "New"; apps added later join at the end. Only
+the person changes it, by dragging in the editor.
+
 ## Where the choices live
 
 Personal, in the person's preferences: `window_views` on `/v1/platform/me/preferences`,
-`{ project: { pinned, unpinned, header_on, header_off }, contact: { ... } }`, lists of ids. Only differences from
-the window's defaults are kept: an app's default is App experience's "Project window tab" option (`show_as_tab`;
+`{ project: { pinned, unpinned, header_on, header_off, order }, contact: { ... } }`, lists of ids. Pins and buttons
+keep only differences from the window's defaults: an app's default is App experience's "Project window tab" option (`show_as_tab`;
 every other app is a tab), a button's default is the window's (project trays on; the contact Agent will be off).
 A PATCH replaces only the lists it names. The editor shows a choice at once, saves it, and puts it back if the save
 fails; other frames (the project window is its own frame) hear it on the `fm-window-views` broadcast channel and
