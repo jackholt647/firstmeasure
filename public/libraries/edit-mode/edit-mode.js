@@ -649,6 +649,7 @@ function layout() {
   if (!S) return;
   const phone = isPhone();
   S.layer.classList.toggle('fm-em-phone', phone);
+  if (S.lastPhone !== phone) { S.lastPhone = phone; if (S.bar) render(); } // the bar is a handle on a phone, a row elsewhere
   S.layer.classList.toggle('fm-em-previewing', !!S.preview);
   S.layer.classList.toggle('fm-em-paused', !!S.paused);
   for (const win of [window, ...S.installed.keys()]) { try { win.document.documentElement.classList.toggle('fm-em-editing', !S.preview && !S.paused); } catch (_) {} }
@@ -704,6 +705,7 @@ function layout() {
   // Rewritten only when it changes: a re-measure between pointerdown and click must not replace the + under the pointer.
   const outlineHtml = parts.join('');
   if (S.outlines.__html !== outlineHtml) { S.outlines.__html = outlineHtml; S.outlines.innerHTML = outlineHtml; }
+  placeHandle();
   layoutBars(list);
   layoutPopup();
 }
@@ -748,6 +750,44 @@ function layoutBars(list) {
   S.layer.classList.toggle('fm-em-flowsheet-open', !!S.openSheet && seen.has(S.openSheet));
 }
 
+/** Whether a control of the page (any same-origin frame) is at (x, y) in top-page pixels. Edit mode's layer is not the page. */
+const CONTROL = 'button, a[href], input, select, textarea, label, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [onclick], [tabindex]:not([tabindex="-1"])';
+function controlAt(x, y) {
+  let doc = document, px = x, py = y;
+  for (let depth = 0; depth < 4; depth += 1) {
+    let hit = null;
+    try { hit = doc.elementsFromPoint(px, py).find((node) => !S.layer.contains(node)) || null; } catch (_) { return false; }
+    if (!hit) return false;
+    if (hit.tagName === 'IFRAME') {
+      let inner = null; try { inner = hit.contentDocument; } catch (_) {}
+      if (!inner) return true; // an opaque frame: treat as content to keep clear of
+      const r = hit.getBoundingClientRect();
+      doc = inner; px -= r.left + (hit.clientLeft || 0); py -= r.top + (hit.clientTop || 0);
+      continue;
+    }
+    return !!hit.closest(CONTROL) || getComputedStyle(hit).cursor === 'pointer';
+  }
+  return false;
+}
+/**
+ * The phone handle sits on the right edge where none of the page's controls is under it: where it is now when that is
+ * still clear, else the nearest clear place from about two thirds down (a full-width card or a footer button is never
+ * covered). Nothing clear: it keeps its place.
+ */
+function placeHandle() {
+  if (!S.bar.classList.contains('fm-em-handlebar') || !S.layer.classList.contains('fm-em-phone')) { S.bar.style.top = ''; return; }
+  const h = S.bar.offsetHeight || 48, w = S.bar.offsetWidth || 40, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const clear = (top) => [[0.5, 0.5], [0.15, 0.15], [0.15, 0.85], [0.85, 0.15], [0.85, 0.85], [0.5, 0.05], [0.5, 0.95]].every(([fx, fy]) => !controlAt(vw - w + w * fx, top + h * fy));
+  const now = S.bar.getBoundingClientRect().top;
+  if (S.handleTop != null && Math.abs(now - S.handleTop) < 2 && clear(S.handleTop)) return;
+  const start = Math.round(vh * 0.62), step = 12, min = 56, max = vh - h - 72;
+  for (let i = 0; i < 60; i += 1) {
+    for (const top of [start + i * step, start - i * step]) {
+      if (top < min || top > max || !clear(top)) continue;
+      S.handleTop = top; S.bar.style.top = `${top}px`; return;
+    }
+  }
+}
 /** An open group menu sits directly under its trigger, left-aligned with it, and inside the window. */
 function placeMenu(bar) {
   const menu = bar.querySelector('.fm-em-more');
@@ -873,6 +913,7 @@ function flowBarHtml(entry, d, narrow) {
   const hotLine = hot ? `<span class="fm-em-hot-edit"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(T('em_agent_changing', 'An agent is changing this'))}</span>` : '';
   const badge = `<span class="fm-em-flowtag" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></span>`;
   if (narrow && S.openSheet !== entry.target) {
+    if (isPhone()) return '';
     return `${badge}<button type="button" class="fm-em-chipbtn" data-em-sheet>${esc(T('em_style', 'Style'))} ▾</button>${hotLine}`;
   }
   if (narrow) {
@@ -1416,7 +1457,23 @@ function render() {
   if (panel === 'history') panelHtml = `<div class="fm-em-panel"><strong>${esc(T('em_history', 'History'))}</strong>${S.history ? `<ul class="fm-em-hist">${S.history.map((c) => `<li><span><strong>${esc(c.note || c.targets.map((t) => t.label || t.target).join(', '))}</strong><small>${esc(c.author_name)} · ${esc(new Date(c.created_at).toLocaleString())}${c.destination === 'library' ? ' · ' + esc(T('em_library_defaults', 'Library defaults')) : ''}${c.reverts ? ' · ' + esc(T('em_a_revert', 'revert')) : ''}</small></span><button type="button" class="fm-em-pbtn" data-em-revert="${esc(c.id)}">${esc(T('em_revert', 'Revert'))}</button></li>`).join('') || `<li>${esc(T('em_no_history', 'No changes published yet.'))}</li>`}</ul>` : `<p>${esc(T('em_loading', 'Loading…'))}</p>`}</div>`;
   if (panel === 'menu') panelHtml = `<div class="fm-em-panel fm-em-menu">${destHtml}<button type="button" class="fm-em-pbtn" data-em-history-open>${esc(T('em_history', 'History'))}</button><button type="button" class="fm-em-pbtn" data-em-redo${S.redo.length ? '' : ' disabled'}>${esc(T('em_redo', 'Redo'))}</button><button type="button" class="fm-em-pbtn" data-em-discard${count ? '' : ' disabled'}>${esc(T('em_discard', 'Discard draft'))}</button></div>`;
   const focusedNote = document.activeElement?.matches?.('.fm-em-bar [data-em-note]');
-  S.bar.innerHTML = `${noticeHtml}${panelHtml}<div class="fm-em-barrow">
+  // On a phone edit mode never covers the page's own controls (a flow's Next, a header's buttons): it is one small
+  // handle on the right edge, with the change count, until tapped. Open, it is a bottom sheet the person closes again.
+  // Something that needs an answer (a panel, a warning) opens it by itself.
+  const collapsed = phone && !S.phoneBarOpen && !panel && !(S.notice && S.notice.tone !== 'info' && S.notice.tone !== 'ok');
+  S.bar.classList.toggle('fm-em-handlebar', collapsed);
+  S.bar.classList.toggle('fm-em-phonebar', phone && !collapsed);
+  if (collapsed) {
+    const label = F('em_handle', 'Edit mode, {n} changes: open', { n: count });
+    S.bar.innerHTML = `<button type="button" class="fm-em-handle-btn" data-em-expand aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-pen-ruler" aria-hidden="true"></i>${count ? `<span class="fm-em-badge">${count}</span>` : ''}</button>`;
+    S.bar.setAttribute('aria-label', T('em_bar', 'Edit mode'));
+    scheduleLayout();
+    S.sectionRender?.();
+    return;
+  }
+  const flowOnPage = phone && editables().some((entry) => entry.kind === 'flow' && flowInfo(entry).ready);
+  const phoneHead = phone ? `<div class="fm-em-sheet-head"><strong><i class="fas fa-pen-ruler" aria-hidden="true"></i> ${esc(T('em_editing', 'Editing'))} · ${esc(where)}</strong><button type="button" class="fm-em-ibtn" data-em-collapse aria-label="${esc(T('em_collapse', 'Close'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>${flowOnPage ? `<button type="button" class="fm-em-pbtn fm-em-presentation" data-em-presentation><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(T('em_presentation', 'Presentation'))}</span></button>` : ''}` : '';
+  S.bar.innerHTML = `${phoneHead}${noticeHtml}${panelHtml}<div class="fm-em-barrow">
     ${phone ? '' : `<span class="fm-em-title"><i class="fas fa-pen-ruler" aria-hidden="true"></i> ${esc(T('em_editing', 'Editing'))} · ${esc(where)}</span>`}
     <span class="fm-em-count" aria-live="off">${esc(count === 1 ? T('em_one_change', '1 change') : F('em_n_changes', '{n} changes', { n: count }))}${S.saveError ? ' · ' + esc(T('em_not_saved', 'not saved')) : ''}</span>
     <button type="button" class="fm-em-bbtn" data-em-undo${count ? '' : ' disabled'} title="Ctrl+Z">${esc(T('em_undo', 'Undo'))}</button>
@@ -1433,6 +1490,14 @@ function render() {
 function onBarClick(event) {
   const t = event.target;
   if (!isEl(t) || !S) return;
+  if (t.closest('[data-em-expand]')) { S.phoneBarOpen = true; return render(); }
+  if (t.closest('[data-em-collapse]')) { S.phoneBarOpen = false; S.panel = ''; return render(); }
+  if (t.closest('[data-em-presentation]')) {
+    // The flow's presentation sheet, from the bar: on a phone there is no pill over the flow.
+    const flow = editables().find((entry) => entry.kind === 'flow' && flowInfo(entry).ready);
+    if (flow) { S.openSheet = flow.target; S.phoneBarOpen = false; render(); scheduleLayout(); }
+    return;
+  }
   if (t.closest('[data-em-undo]')) return undo();
   if (t.closest('[data-em-redo]')) return redo();
   if (t.closest('[data-em-preview]')) return setPreview(!S.preview);
