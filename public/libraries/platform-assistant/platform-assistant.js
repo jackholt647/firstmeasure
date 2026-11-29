@@ -1062,6 +1062,7 @@
       .fma-send:active{transform:scale(.95);}
       .fma-send:disabled{opacity:.5;cursor:default;}
       .fma-attachments{display:flex;flex-wrap:wrap;gap:6px;}
+      .fma-composer[data-dropping=true] .fma-compose-shell{border-color:var(--primary-readable,var(--primary,#175cd3));border-style:dashed;background:color-mix(in srgb,var(--primary-readable,var(--primary,#175cd3)) 7%,#fff);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,var(--primary,#175cd3)) 18%,transparent);}
       .fma-attachments:empty{display:none;}
       .fma-attachment{display:flex;align-items:center;gap:6px;max-width:100%;border:1px solid #e4e7ec;border-radius:999px;padding:5px 8px;font-size:12px;background:#f8fafc;}
       .fma-attachment span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px;}
@@ -1298,6 +1299,32 @@
     q('pickFile').addEventListener('click', () => { els.attachMenu.hidden = true; els.fileInput.click(); });
     q('pickCamera').addEventListener('click', () => { els.attachMenu.hidden = true; els.cameraInput.click(); });
     for (const picker of [els.fileInput, els.cameraInput]) picker.addEventListener('change', () => { addAttachments(picker.files); picker.value = ''; });
+    // GP-344: files dragged from the desktop onto the conversation, or pasted into the message, are attached like the
+    // + menu's (same limits) and upload only when the message is sent. A file drop anywhere in the drawer never lets
+    // the browser open the file in place of the page.
+    let fileDrags = 0;
+    const carriesFiles = (event) => [...(event.dataTransfer?.types || [])].includes('Files');
+    const canDrop = () => !voiceCall && !recorder && els.composer.getClientRects().length > 0;
+    const setDropping = (on) => { if (!on) fileDrags = 0; els.composer.dataset.dropping = String(on); };
+    drawer.addEventListener('dragenter', (event) => { if (!carriesFiles(event)) return; event.preventDefault(); fileDrags += 1; setDropping(canDrop()); });
+    drawer.addEventListener('dragover', (event) => { if (!carriesFiles(event)) return; event.preventDefault(); event.dataTransfer.dropEffect = canDrop() ? 'copy' : 'none'; });
+    drawer.addEventListener('dragleave', (event) => { if (!carriesFiles(event)) return; fileDrags = Math.max(0, fileDrags - 1); if (!fileDrags) setDropping(false); });
+    drawer.addEventListener('drop', (event) => {
+      if (!carriesFiles(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      if (!canDrop()) return;
+      addAttachments(event.dataTransfer.files);
+      els.input.focus();
+    });
+    // A drop handled (and stopped) inside the drawer, or a drag that ends elsewhere, still clears the highlight.
+    for (const type of ['drop', 'dragend']) (document.defaultView || window).addEventListener(type, () => setDropping(false), {capture:true, signal:lifetime.signal});
+    els.input.addEventListener('paste', (event) => {
+      const data = event.clipboardData, files = [...(data?.files || [])];
+      // Copied rich text (Word, a web page) also carries a picture of itself: that paste is text.
+      if (!files.length || data.types.includes('text/html')) return;
+      event.preventDefault();
+      addAttachments(files);
+    });
     q('mic').addEventListener('click', startRecording);
     q('voice').addEventListener('click', startVoice);
     q('voiceEnd').addEventListener('click', () => stopVoice());
