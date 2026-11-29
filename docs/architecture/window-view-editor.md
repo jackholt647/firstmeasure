@@ -8,9 +8,10 @@ which apps and buttons it has. It is never an access decision: a window lists on
 
 ## What the person sees
 
-- A thin `+` tab at the end of the tab strip, its name only in its tooltip ("Edit view"). It shows only when
-  something is not shown: an app that is not a tab (unpinned, or offered and not started) or a top-right button
-  that is off. With nothing to add there is no `+`.
+- A thin `+` tab at the end of the tab strip, its name only in its tooltip ("Edit view"). It shows whenever the
+  window has apps or buttons to arrange, so a pin, the order or a button can always be changed back; a dot on it
+  says something is not shown yet (an app that is not a tab, unpinned or offered and not started, or a button that
+  is off).
 - Choosing it opens the editor over the open tab, under a grey translucent scrim, as the portal's More apps does.
   The tab stays where it was. Escape, the close button or a click on the scrim closes it; Escape never closes the
   window.
@@ -21,7 +22,9 @@ which apps and buttons it has. It is never an access decision: a window lists on
   [project tab guides](project-tab-guides.md)).
 - **Top right**: the window's header buttons, each with a switch. The project window's are its trays (Notes, To
   Do, Messages, Activity, Agent, ...), all on by default. A button turned off is not drawn; its tray still opens
-  when something asks for it (the agent, a tour). The contact window has none yet.
+  when something asks for it (the agent, a tour). The contact window has the Agent (GP-339), off by default: the person's
+  assistant with the open contact as its context (`surface: 'contact'`, `contactId`), in the person's main
+  conversation.
 - While it is open each tab carries a pin as well, and the window's left column (the project details tray, the
   contact's details) closes for the width; it opens again when the editor closes, if it was open.
 
