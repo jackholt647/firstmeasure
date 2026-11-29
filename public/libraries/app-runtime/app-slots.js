@@ -416,7 +416,10 @@
         if (item.kind === 'menu') { button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false'); }
         if (item.kind === 'popover') { button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', state.open ? 'true' : 'false'); }
         const content = code?.content?.(context, item, { label, icon: item.icon || '', state });
-        button.innerHTML = content != null ? String(content) : `${iconHtml(item.icon)}${labelHtml(label, declaration)}${badgeHtml(item, state)}`;
+        // An item drawn only because edit mode shows hidden ones has nothing of its own to draw (the app did not draw
+        // its part): its icon and label, so the editor sees which button it is, never an empty box.
+        const own = content != null && !(state.hidden === true && String(content) === '');
+        button.innerHTML = own ? String(content) : `${iconHtml(item.icon)}${labelHtml(label, declaration)}${badgeHtml(item, state)}`;
         element = button;
         const wrapper = legacy.item_wrappers?.[item.id];
         if (wrapper || item.kind === 'menu' || item.kind === 'popover') {
@@ -437,7 +440,7 @@
         if (host && !host.querySelector('.fm-slot-test-pill')) host.insertAdjacentHTML('beforeend', `<span class="fm-slot-test-pill" data-fmr-ignore>${esc(text({ key: 'platform.slot_test_pill', fallback: 'Test' }))}</span>`);
         host?.setAttribute('aria-label', `${host.getAttribute('aria-label') || label} (${text({ key: 'platform.slot_test_pill_aria', fallback: 'test, only you see it' })})`);
       }
-      if (item.hidden) element.dataset.slotHidden = '';
+      if (item.hidden || state.hidden === true) element.dataset.slotHidden = ''; // hidden by the overlay or by the app's own state: faded in edit mode
       if (item.origin) element.dataset.slotOrigin = item.origin;
       // Behaviour that used to key on presentation (Settings autosave hid buttons by label) reads these flags instead.
       if (item.locked || declaration.locked) element.dataset.slotLocked = '';

@@ -6,7 +6,7 @@ import path from "node:path";
 import test, { after } from "node:test";
 import { closePlatformFixtureStores, enableExpandedPlatformFixture } from "./helpers/platform-fixture.js";
 
-// GP-132: the Stats header is one row (the views dropdown, the period, the view's pen, the assistant as an icon), and
+// GP-132: the Stats header is one row (the assistant as an icon, the views dropdown, the period, the view's pen), and
 // a first-run tour (`stats.tab_tutorial`, config library) walks it on a computer and a phone alike.
 const dir = await mkdtemp(path.join(os.tmpdir(), "stats-tab-tour-"));
 Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(dir, "platform"), PRICEBOOK_STORAGE_ROOT: path.join(dir, "pricebook"), FIRSTMEASURE_STORAGE_ROOT: path.join(dir, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(dir, "index.sqlite"), PLATFORM_HEARTBEAT_DISABLED: "1" });
@@ -16,9 +16,10 @@ const TOUR = "stats.tab_tutorial", TAB = "portal.stats", ORG = "org_stats_tour";
 const source = await readFile(new URL("../../libraries/apps/stats/app.js", import.meta.url), "utf8");
 const person = (userId: string, capabilities: Record<string, boolean> | null) => ({ orgId: ORG, userId, role: "member", permissions: { view_projects: true }, branchId: "default", organization: { data: {} }, ...(capabilities ? { capabilities: { effectiveByKey: capabilities } } : {}) }) as any;
 
-test("the Stats header is one row: views dropdown, period, pen, then the assistant as an icon", () => {
+test("the Stats header is one row: the assistant as an icon on its conversation's side, views dropdown, period, pen", () => {
   const top = source.slice(source.indexOf('<div class="st-top">'), source.indexOf('<div class="st-body">'));
-  const order = ['data-st="views"', 'data-st="range"', 'data-st="edit-view"', 'data-st="chat-toggle"'].map((hook) => top.indexOf(hook));
+  // GP-316: the conversation is on the left, so the button that opens and closes it is too.
+  const order = ['data-st="chat-toggle"', 'data-st="views"', 'data-st="range"', 'data-st="edit-view"'].map((hook) => top.indexOf(hook));
   assert.ok(order.every((at) => at > 0), "every control is in the header");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "in that order");
   const toggle = top.slice(top.indexOf('data-st="chat-toggle"'), top.indexOf("</button>", top.indexOf('data-st="chat-toggle"')));
@@ -30,7 +31,7 @@ test("the Stats header is one row: views dropdown, period, pen, then the assista
   assert.match(source, new RegExp(`STATS_TOUR = '${TOUR.replace(".", "\\.")}'`));
 });
 
-test("the Stats tour is valid library data on the tab's own hooks, and replays from the tab's questions", async () => {
+test("the Stats tour is valid library data on the tab's own hooks, and replays from the views list", async () => {
   const service = await import("../guided-experiences/service.js"), { experience, tabFaqs } = await import("../guided-experiences/registry.js"), { experienceSchema } = await import("../guided-experiences/contracts.js");
   service.ensureGuidedDefinitions();
   const tour = experience(TOUR)!;
@@ -51,7 +52,7 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
     for (const selector of step.targets) {
       const hook = /^\[data-st="([\w-]+)"\]$/.exec(selector)?.[1];
       assert.ok(hook, `${step.id}: ${selector} is a data-st hook`);
-      assert.ok(source.includes(`data-st="${hook}"`), `${step.id}: ${selector} is drawn by stats/app.js`);
+      assert.ok(source.includes(`data-st="${hook}"`) || source.includes(`.dataset.st = '${hook}'`), `${step.id}: ${selector} is drawn by stats/app.js`);
     }
   }
   assert.match(steps.find((step) => step.id === "views").body.text, /preset/);
@@ -63,32 +64,28 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
   assert.deepEqual([last.id, last.advance, last.targets[0]], ["try", "click", '[data-st="chat-send"]'], "Try it out ends when the person sends a question");
   assert.ok(steps.some((step) => /Show me around Stats/.test(step.body.text)), "a step names the dropdown's replay");
   assert.ok(source.includes("Show me around Stats"));
-  assert.ok(tabFaqs(TAB)!.questions.some((question) => question.action === "play" && question.experience === TOUR));
+  // GP-316: no "Show me the stats tutorial again" chip above the assistant's composer; its own suggestions are there.
+  assert.equal(tabFaqs(TAB)?.questions.some((question) => question.action === "play") ?? false, false);
 });
 
-test("the Stats assistant wears the FirstMate assistant's look and starts open", () => {
-  // GP-191: one stylesheet for every assistant: the chat is drawn with the FirstMate assistant's fma- classes.
-  assert.match(source, /PlatformAssistant\?\.injectStyles\?\.\(\)/);
-  for (const cls of ["fma-head", "fma-msgs", "fma-msg user", "fma-msg assistant", "fma-welcome", "fma-suggest", "fma-composer", "fma-compose-shell", "fma-send"]) assert.ok(source.includes(cls), `${cls} is drawn`);
-  assert.equal(/class="st-msg[ "]|\.st-msg\{|st-composer textarea\{/.test(source), false, "no chat look of its own");
-  const assistant = readFileSync(new URL("../../libraries/platform-assistant/platform-assistant.js", import.meta.url), "utf8");
-  assert.match(assistant, /injectStyles: injectCss/, "the assistant shares its stylesheet");
-  // Every way of asking (Enter, a sample, a tab question) presses Send, which the tour's last step waits on.
-  assert.match(source, /event\.key === 'Enter' && !event\.shiftKey\) \{\s*event\.preventDefault\(\);\s*send\?\.click\(\);/);
-  assert.match(source, /function askSample[\s\S]{0,300}\[data-c="send"\]'\)\?\.click\(\)/);
-  assert.match(source, /data-c="send" data-st="chat-send"/);
-  // Open until closed, and opened for the tour.
-  assert.match(source, /chatOpen: localStorage\.getItem\('fm_stats_chat'\) !== '0'/);
+test("the Stats assistant is the core assistant in the standard workspace, laid out as the calculations editor", () => {
+  // GP-311: the conversation on the left, the dashboard on the right; open until closed, and opened for the tour.
+  assert.match(source, /PlatformAssistant\.workspace\(body, \{ side: 'left'/);
+  assert.match(source, /localStorage\.getItem\('fm_stats_chat'\) !== '0'/);
   assert.match(source, /'fm:guides:playing'/);
-});
-
-test("on a phone the Stats assistant is the shared agent bar at the bottom, never focused by itself", () => {
-  // GP-289: the project window's phone agent bar (FirstMateAgentBar) instead of a stacked full-height panel.
-  assert.match(source, /window\.FirstMateAgentBar\.css\(\{ host: '\.st-body', bar: '\.st-chat'/);
-  assert.match(source, /window\.FirstMateAgentBar\.create\(/);
-  assert.match(source, /<div class="fma-stage"><div class="fma-msgs" data-c="msgs" data-fma="msgs">/, "the conversation folds as the bar's stage");
-  assert.match(source, /if \(!state\.chat\.sending && \(!chatCompact\(\) \|\| typing\)\) input\?\.focus\(\);/, "no keyboard on a phone unless the person was typing");
-  assert.equal(/if \(!state\.chat\.sending\) input\?\.focus\(\)/.test(source), false);
+  assert.equal(/class="st-msg[ "]|\.st-msg\{|st-composer textarea\{/.test(source), false, "no chat look of its own");
+  // GP-316: one white surface told apart only by room (no grey behind the dashboard, no line under the header).
+  const css = (selector: string) => new RegExp(`\\${selector}\\{([^}]*)\\}`).exec(source)?.[1] || "";
+  assert.match(css(".st-shell"), /background:#fff;/);
+  assert.doesNotMatch(css(".st-top"), /border-bottom/);
+  assert.doesNotMatch(source, /#f5f7fa/);
+  // The opening is typed in with its pop, and the last message's suggestions sit just above the composer.
+  const mount = source.slice(source.indexOf("workspace.mount({"), source.indexOf("loadContext:", source.indexOf("workspace.mount({")));
+  assert.match(mount, /intro: true/);
+  assert.ok(source.includes(".st-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto;}"));
+  // Charts are drawn for the card's width, about CHART_HEIGHT tall, so a view fits without scrolling.
+  assert.match(source, /height = chartHeight\(chartWidth\)/);
+  assert.match(source, /new ResizeObserver\(/);
 });
 
 test("a fresh organization's people get the Stats tour where Stats is on, and not where it is off", async () => {

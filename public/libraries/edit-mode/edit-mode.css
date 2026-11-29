@@ -26,6 +26,8 @@
 .fm-em-chip { height: 18px; padding: 0 8px; border: 0; border-radius: 6px 6px 6px 0; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; }
 .fm-em-add { width: 22px; height: 22px; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 2px solid #fff; font-size: 10px; }
 .fm-em-add:hover, .fm-em-empty:hover { filter: brightness(1.08); }
+/* An invisible bridge round the +, across the gap from the slot's last button, so moving to it never leaves hover. */
+.fm-em-add::before { content: ""; position: absolute; inset: -8px -6px -8px -12px; border-radius: 999px; }
 /* An empty slot: a small labelled drop zone, not a box. */
 .fm-em-empty {
   height: 24px; max-width: 200px; padding: 0 10px; border-radius: 999px; display: inline-flex; gap: 6px; align-items: center;
@@ -116,7 +118,7 @@ html.fm-em-editing .fm-tooltip { display: none !important; }
 }
 .fm-em-flowbar.fm-em-narrow { width: auto !important; }
 .fm-em-flowtag { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--em-accent); color: var(--em-on-accent); font-size: 11px; }
-.fm-em-flowbar .fm-em-field select, .fm-em-flowbar .fm-em-field input[type="number"] { height: 26px; border-radius: 999px; padding: 0 6px 0 10px; }
+.fm-em-flowbar .fm-em-field select, .fm-em-flowbar .fm-em-field input[type="number"] { height: 26px; box-sizing: border-box; border: 1px solid var(--em-line); border-radius: 999px; padding: 0 6px 0 10px; background: #fff; }
 .fm-em-flowbar .fm-em-ibtn { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; color: #334155; }
 .fm-em-flowbar .fm-em-chipbtn { height: 26px; }
 .fm-em-from { color: #64748b; font-size: 11px; }
@@ -126,21 +128,38 @@ html.fm-em-editing .fm-tooltip { display: none !important; }
 }
 .fm-em-flowsheet { position: absolute; top: 0; min-width: 260px; }
 /* The parameters past the first three, and the phone sheet: an aligned grid, a label and its control per row. */
-.fm-em-more { display: grid; grid-template-columns: max-content minmax(150px, max-content); gap: 6px 12px; align-items: center; max-height: min(60vh, 420px); overflow: auto; }
+.fm-em-more { display: grid; grid-template-columns: max-content minmax(150px, 460px); gap: 6px 12px; align-items: center; max-height: min(60vh, 420px); overflow: auto; }
 .fm-em-more .fm-em-field, .fm-em-flowsheet .fm-em-field { display: contents; }
 .fm-em-more .fm-em-flabel, .fm-em-flowsheet .fm-em-flabel { font-size: 12px; }
 .fm-em-more select, .fm-em-flowsheet select { width: 100%; }
-.fm-em-flowsheet { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
+.fm-em-flowsheet { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 12px; align-items: center; overflow-x: hidden; }
+.fm-em-flowsheet .fm-em-flabel { white-space: normal; }
+.fm-em-flowsheet .fm-em-segs { padding: 2px 0; }
+.fm-em-flowsheet select { min-width: 0; }
 .fm-em-flowsheet > .fm-em-sheet-head, .fm-em-flowsheet > .fm-em-sep, .fm-em-flowsheet > .fm-em-hot-edit, .fm-em-flowsheet > .fm-em-ibtn { grid-column: 1 / -1; }
 .fm-em-flowsheet > .fm-em-sep { width: auto; height: 1px; margin: 2px 0; }
 .fm-em-fixedval { font-weight: 600; padding: 0 4px; }
-.fm-em-morebtn { width: auto !important; padding: 0 8px !important; gap: 4px; border-radius: 999px !important; }
+/* On a phone the open sheet replaces the pill: nothing of the pill is left over the flow. */
+.fm-em-flowbar:has(> .fm-em-flowsheet) { background: transparent; border-color: transparent; box-shadow: none; }
+/* A group menu's trigger: its icon and name, like a dropdown. */
+.fm-em-flowbar .fm-em-menubtn { width: auto; height: 26px; padding: 0 10px; gap: 6px; border: 1px solid var(--em-line); border-radius: 999px; color: var(--em-ink); background: #fff; }
+.fm-em-flowbar .fm-em-menubtn .fm-em-caret { font-size: 9px; color: #64748b; }
+.fm-em-flowbar .fm-em-menubtn.fm-em-on { border-color: var(--em-accent) !important; }
+.fm-em-sheet-group { grid-column: 1 / -1; margin-top: 6px; padding-top: 8px; border-top: 1px solid #e2e8f0; font-weight: 600; font-size: 13px; color: #334155; }
+.fm-em-sheet-group i { color: var(--em-accent); margin-right: 4px; }
 .fm-em-sheet-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; width: 100%; }
 .fm-em-hot-edit { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 2px 6px; }
-.fm-em-seg { border-color: var(--em-line); height: 26px; padding: 0 8px; border-radius: 0; margin-left: -1px; }
-.fm-em-field .fm-em-seg:nth-child(2) { border-radius: 999px 0 0 999px; }
-.fm-em-field .fm-em-seg:last-child { border-radius: 0 999px 999px 0; }
-.fm-em-seg.fm-em-on { background: var(--em-accent) !important; border-color: var(--em-accent) !important; color: var(--em-on-accent); }
+/* Segmented choices: one look everywhere, the bar, the menus and the phone sheet. Every option in view as a compact
+ * pill the height of a dropdown; the chosen one filled in the primary colour with contrast-picked text. */
+.fm-em-segs { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.fm-em .fm-em-seg { height: 26px; box-sizing: border-box; padding: 0 10px; margin: 0; border: 1px solid var(--em-line); border-radius: 999px; background: #fff; color: var(--em-ink); font-size: 12px; white-space: nowrap; }
+.fm-em .fm-em-seg:hover { border-color: var(--em-accent-mid); background: var(--em-accent-soft); }
+.fm-em .fm-em-seg.fm-em-on { background: var(--em-accent) !important; border-color: var(--em-accent) !important; color: var(--em-on-accent) !important; font-weight: 600; }
+.fm-em-groupreset { grid-column: 1 / -1; justify-self: start; margin-top: 4px; display: inline-flex; gap: 6px; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--em-line); border-radius: 999px; background: #fff; color: var(--em-ink); font-size: 12px; cursor: pointer; }
+.fm-em-groupreset:hover:not([disabled]) { border-color: var(--em-accent-mid); background: var(--em-accent-soft); }
+.fm-em-groupreset[disabled] { opacity: .45; cursor: default; }
+.fm-em-edited { font-size: 11px; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 1px 8px; cursor: help; }
+.fm-em-phone .fm-em .fm-em-seg, .fm-em-phone .fm-em-seg { height: auto; min-height: 34px; max-width: 100%; font-size: 14px; padding: 4px 12px; white-space: normal; text-align: left; line-height: 1.25; }
 
 /* Drag. */
 .fm-em-drag { position: fixed; inset: 0; pointer-events: none; }

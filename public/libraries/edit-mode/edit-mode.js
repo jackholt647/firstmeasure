@@ -15,7 +15,7 @@ import * as ops from './ops.js?v=20261127-1';
 const VERSION = '20261129-1';
 const NS = 'edit-mode';
 const STORE = 'fm-edit-mode';
-const SAVE_MS = 500, HOVER_MS = 150, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40, TOOLTIP_MAX = 200;
+const SAVE_MS = 500, HOVER_MS = 150, HOVER_GRACE_MS = 300, DRAG_PX = 4, LONG_PRESS_MS = 300, NARROW_PX = 420, PHONE_PX = 640, LABEL_MAX = 40, TOOLTIP_MAX = 200;
 const ICONS = ['fa-plus', 'fa-circle-plus', 'fa-pen', 'fa-trash', 'fa-box', 'fa-boxes-stacked', 'fa-truck', 'fa-flag-checkered', 'fa-check',
   'fa-clipboard-check', 'fa-list-check', 'fa-file-lines', 'fa-file-signature', 'fa-file-invoice-dollar', 'fa-dollar-sign', 'fa-calendar',
   'fa-calendar-plus', 'fa-clock', 'fa-phone', 'fa-envelope', 'fa-message', 'fa-comments', 'fa-user', 'fa-user-plus', 'fa-users',
@@ -648,7 +648,7 @@ function layout() {
   S.layer.classList.toggle('fm-em-previewing', !!S.preview);
   S.layer.classList.toggle('fm-em-paused', !!S.paused);
   for (const win of [window, ...S.installed.keys()]) { try { win.document.documentElement.classList.toggle('fm-em-editing', !S.preview && !S.paused); } catch (_) {} }
-  if (S.preview || S.paused) { S.outlines.innerHTML = ''; S.bars.innerHTML = ''; S.popup.hidden = true; return; }
+  if (S.preview || S.paused) { S.outlines.innerHTML = ''; S.outlines.__html = ''; S.bars.innerHTML = ''; S.popup.hidden = true; return; }
   S.lastLayoutAt = performance.now();
   applyAccent();
   const parts = [];
@@ -659,7 +659,7 @@ function layout() {
     if (!entry.el.getClientRects().length) continue;
     const r = rectOf(entry.el, entry.offset);
     const info = slotInfo(entry);
-    const hovered = S.hover?.target === entry.target || S.selected?.target === entry.target;
+    const hovered = S.hover?.target === entry.target || S.selected?.target === entry.target || (S.hoverGrace?.target === entry.target && performance.now() < S.hoverGrace.until);
     const dropTarget = S.drag?.lifted && S.drag.dropTargets.includes(entry.target);
     const label = labelOf(entry.label, info.slot_id || entry.target);
     // Only what the page shows: a slot under a modal (or its backdrop) draws nothing; the topmost surface's slots do.
@@ -697,7 +697,9 @@ function layout() {
       if (isHover || isSel) parts.push(`<div class="fm-em-item${isHover ? ' fm-em-hover' : ''}${isSel ? ' fm-em-sel' : ''}" style="left:${ir.left - 2}px;top:${ir.top - 2}px;width:${ir.width + 4}px;height:${ir.height + 4}px"></div>`);
     }
   }
-  S.outlines.innerHTML = parts.join('');
+  // Rewritten only when it changes: a re-measure between pointerdown and click must not replace the + under the pointer.
+  const outlineHtml = parts.join('');
+  if (S.outlines.__html !== outlineHtml) { S.outlines.__html = outlineHtml; S.outlines.innerHTML = outlineHtml; }
   layoutBars(list);
   layoutPopup();
 }
@@ -714,7 +716,7 @@ function layoutBars(list) {
     const d = flowInfo(entry);
     if (!d.ready) continue;
     const narrow = r.width < NARROW_PX || isPhone();
-    const signature = JSON.stringify([d.parameters, d.flow_kind, narrow, S.openSheet === entry.target, S.moreOpen === entry.target, flowPresentation(d), flowFor(d), hotEditing(d), S.draft.destination]);
+    const signature = JSON.stringify([d.parameters, d.flow_kind, narrow, S.openSheet === entry.target, S.moreOpen?.startsWith(entry.target + '|') ? S.moreOpen : '', flowPresentation(d), flowFor(d), currentValue(flowFor(d)), hotEditing(d), S.draft.destination]);
     if (!bar) { bar = document.createElement('div'); bar.className = 'fm-em-flowbar'; bar.setAttribute('data-em-flow', entry.target); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', T('em_flow_bar', 'Flow presentation')); S.bars.append(bar); }
     if (bar.dataset.sig !== signature) {
       // A redraw keeps the focused control focused, so arrow keys keep stepping through the styles.
@@ -736,11 +738,27 @@ function layoutBars(list) {
     bar.style.top = `${Math.round(dock ? dock.top - H - GAP : outside ? r.top - H - GAP : Math.max(4, r.top) + GAP)}px`;
     const centre = dock ? dock.left + dock.width / 2 : r.left + r.width / 2;
     bar.style.left = `${Math.round(Math.max(4, Math.min(centre - bar.offsetWidth / 2, window.innerWidth - bar.offsetWidth - 4)))}px`;
+    placeMenu(bar);
   }
   for (const bar of [...S.bars.children]) if (!seen.has(bar.getAttribute('data-em-flow'))) bar.remove();
   S.layer.classList.toggle('fm-em-flowsheet-open', !!S.openSheet && seen.has(S.openSheet));
 }
 
+/** An open group menu sits directly under its trigger, left-aligned with it, and inside the window. */
+function placeMenu(bar) {
+  const menu = bar.querySelector('.fm-em-more');
+  const trigger = menu && bar.querySelector(`[data-em-more="${CSS.escape(menu.getAttribute('data-em-menu-of'))}"]`);
+  if (!menu || !trigger) return;
+  const b = bar.getBoundingClientRect(), t = trigger.getBoundingClientRect();
+  menu.style.maxWidth = `${window.innerWidth - 8}px`;
+  const width = menu.offsetWidth, height = menu.offsetHeight;
+  const left = Math.max(4, Math.min(t.left, window.innerWidth - width - 4));
+  const below = t.bottom + 6, above = t.top - 6 - height;
+  const top = below + height <= window.innerHeight - 4 || above < 4 ? below : above;
+  menu.style.left = `${Math.round(left - b.left - bar.clientLeft)}px`; // from inside the bar's border
+  menu.style.top = `${Math.round(top - b.top - bar.clientTop)}px`;
+  menu.style.maxHeight = `${Math.max(120, window.innerHeight - top - 8)}px`;
+}
 function paramControl(param, value, disabled) {
   const key = esc(param.key), label = esc(labelOf(param.label, param.key));
   const dis = disabled ? ' disabled' : '';
@@ -748,11 +766,19 @@ function paramControl(param, value, disabled) {
     // One choice (a host that plays only its own style): named, not a picker that changes nothing.
     return `<span class="fm-em-field fm-em-fixed"><span class="fm-em-flabel">${label}</span><span class="fm-em-fixedval" data-em-param="${key}">${esc(labelOf(param.options[0].label, param.options[0].value))}</span></span>`;
   }
+  if (param.type === 'choice' && (param.options || []).length <= SEGMENTED_MAX) {
+    // A small fixed set: every option in view, one click (one segmented look everywhere).
+    const presetTip = esc(T('em_preset_sets_all', 'Sets every step and window control to this preset'));
+    const buttons = (param.options || []).map((o) => {
+      const on = String(o.value) === String(value);
+      const data = param.sets ? `data-em-preset="${esc(o.value)}" title="${presetTip}"` : `data-em-param="${key}" data-em-value="${esc(JSON.stringify(o.value))}"`;
+      return `<button type="button" class="fm-em-seg${on ? ' fm-em-on' : ''}" role="radio" aria-checked="${on}" ${data}${dis}>${esc(labelOf(o.label, o.value))}</button>`;
+    }).join('');
+    const edited = param.edited ? `<span class="fm-em-edited" title="${esc(T('em_preset_edited_tip', 'Some controls differ from this preset. Pick it again to set them all back.'))}">${esc(T('em_preset_edited', 'edited'))}</span>` : '';
+    return `<span class="fm-em-field" role="radiogroup" aria-label="${label}"><span class="fm-em-flabel">${label}</span><span class="fm-em-segs">${buttons}${edited}</span></span>`;
+  }
   if (param.type === 'choice') {
     const options = (param.options || []).map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(value) ? ' selected' : ''}>${esc(labelOf(o.label, o.value))}</option>`).join('');
-    if ((param.options || []).length <= 4 && param.key === 'size') {
-      return `<span class="fm-em-field" role="radiogroup" aria-label="${label}"><span class="fm-em-flabel">${label}</span>${(param.options || []).map((o) => `<button type="button" class="fm-em-seg${String(o.value) === String(value) ? ' fm-em-on' : ''}" role="radio" aria-checked="${String(o.value) === String(value)}" data-em-param="${key}" data-em-value="${esc(JSON.stringify(o.value))}"${dis}>${esc(labelOf(o.label, o.value))}</button>`).join('')}</span>`;
-    }
     return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><select data-em-param="${key}" data-em-type="choice"${dis}>${options}</select></label>`;
   }
   if (param.type === 'boolean') return `<label class="fm-em-field"><input type="checkbox" data-em-param="${key}" data-em-type="boolean"${value ? ' checked' : ''}${dis}><span>${label}</span></label>`;
@@ -760,14 +786,79 @@ function paramControl(param, value, disabled) {
   if (param.type === 'color') return `<label class="fm-em-field"><span class="fm-em-flabel">${label}</span><input type="color" data-em-param="${key}" data-em-type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(String(value)) ? value : '#2563eb')}"${dis}></label>`;
   return '';
 }
+/**
+ * The bar's parameters by what they change: the steps (markers, list, status, "Step x of y", moving between them) and
+ * the window (frame, header, footer, size). Style and preset stay in the bar; anything a style declares that is in
+ * neither group goes in More. Each group is one named menu, so no single control looks special outside it.
+ */
+const SEGMENTED_MAX = 8;
+const PARAM_GROUPS = [
+  { id: 'steps', icon: 'fa-list-ol', label: ['em_group_steps', 'Steps'], match: /step|list|marker|status|eyebrow|navigation|progress|back/ },
+  { id: 'window', icon: 'fa-window-maximize', label: ['em_group_window', 'Window'], match: /frame|window|head|foot|size|width|density/ }
+];
+const INLINE_KEYS = ['style', 'preset'];
+/** A parameter's group: the one it declares (`group`), else what its key names, so whatever a style adds lands in place. */
+const groupOf = (p) => (PARAM_GROUPS.some((g) => g.id === p.group) ? p.group : (PARAM_GROUPS.find((g) => g.match.test(p.key))?.id || 'more'));
+function paramGroups(params) {
+  const inline = params.filter((p) => INLINE_KEYS.includes(p.key) && !(p.key === 'style' && (p.options || []).length <= 1));
+  const rest = params.filter((p) => !INLINE_KEYS.includes(p.key));
+  const groups = [...PARAM_GROUPS, { id: 'more', icon: 'fa-ellipsis', label: ['em_group_more', 'More'] }]
+    .map((g) => ({ ...g, params: rest.filter((p) => groupOf(p) === g.id) })).filter((g) => g.params.length);
+  return { inline, groups };
+}
+/**
+ * Every control shows a concrete value: the flow's own, or the one its preset gives. The preset is not one more value
+ * of each control: picking one (again, to go back to it) sets them all (applyPreset).
+ */
+function presetView(d) {
+  const presets = d.presets && typeof d.presets === 'object' ? d.presets : null;
+  const raw = flowPresentation(d);
+  const presetId = presets ? (presets[raw.preset] ? raw.preset : Object.keys(presets)[0]) : '';
+  const values = presets ? presets[presetId] || {} : {};
+  const own = (key) => raw[key] !== undefined && raw[key] !== null && raw[key] !== 'preset';
+  const resolved = (key) => (presets && !own(key) && key in values ? values[key] : raw[key]);
+  const edited = !!presets && Object.keys(values).some((key) => own(key) && String(raw[key]) !== String(values[key]));
+  const shape = (p) => {
+    if (!presets) return p;
+    if (p.key === 'preset') return { ...p, sets: true, edited };
+    return p.type === 'choice' ? { ...p, options: (p.options || []).filter((o) => o.value !== 'preset') } : p;
+  };
+  return { presets, presetId, resolved, shape };
+}
+/** Picking a preset: the preset, and this flow's own value of everything it sets dropped, so each follows it again
+ *  (what is stored means what it always meant; a flow nobody edited stores nothing). */
+/** This flow's own values in one group (Steps, Window): what that group's "Reset to preset" drops. */
+function groupOwnKeys(entry, groupId) {
+  const d = flowInfo(entry);
+  const own = currentValue(flowFor(d))?.params || {};
+  return (d.parameters || []).filter((p) => !INLINE_KEYS.includes(p.key) && groupOf(p) === groupId && p.key in own).map((p) => p.key);
+}
+function resetGroup(entry, groupId) {
+  const d = flowInfo(entry);
+  const keys = groupOwnKeys(entry, groupId);
+  if (keys.length) changeMany(keys.map((key) => [flowFor(d), presentationPath(key), undefined]));
+}
+function groupResetHtml(entry, g, hot) {
+  const none = !groupOwnKeys(entry, g.id).length;
+  return `<button type="button" class="fm-em-groupreset" data-em-group-reset="${esc(g.id)}"${none || hot ? ' disabled' : ''} title="${esc(F('em_group_reset_tip', 'Set {group} back to the current preset', { group: labelOf(g.label) }))}"><i class="fas fa-rotate-left" aria-hidden="true"></i> ${esc(T('em_reset_to_preset', 'Reset to preset'))}</button>`;
+}
+function applyPreset(entry, presetId) {
+  const d = flowInfo(entry);
+  const target = flowFor(d);
+  const keys = Object.keys(d.presets?.[presetId] || {});
+  const own = currentValue(target)?.params || {};
+  changeMany([[target, presentationPath('preset'), presetId], ...keys.filter((key) => key in own).map((key) => [target, presentationPath(key), undefined])]);
+  announce(F('em_preset_applied', '{preset}: every control set from the preset', { preset: presetId }));
+}
 function flowBarHtml(entry, d, narrow) {
   const presentation = flowPresentation(d);
   const params = d.parameters || [];
   const hot = hotEditing(d);
   const forValue = flowFor(d);
   const forOptions = [[`flow:${d.flow_id}`, T('em_for_this_flow', 'This flow')], [`flows:${d.flow_kind}`, d.flow_kind === 'call' ? T('em_for_all_calls', 'All call scripts') : T('em_for_all_workflows', 'All workflows')]];
-  const first = params.slice(0, 3), more = params.slice(3);
-  const controls = (list) => list.map((p) => paramControl(p, presentation[p.key], hot)).join('');
+  const { inline, groups } = paramGroups(params);
+  const view = presetView(d);
+  const controls = (list) => list.map((p) => paramControl(view.shape(p), p.key === 'preset' && view.presets ? view.presetId : view.resolved(p.key), hot)).join('');
   const from = F('em_from', 'from {source}', { source: presentationSource(d) });
   const resetTip = `${T('em_reset_presentation', 'Back to what this flow would have without its own change')} (${from})`;
   const editTip = d.editable?.flow === false ? T('em_view_flow', 'View flow ↗') : T('em_edit_flow', 'Edit flow ↗');
@@ -780,9 +871,18 @@ function flowBarHtml(entry, d, narrow) {
     return `${badge}<button type="button" class="fm-em-chipbtn" data-em-sheet>${esc(T('em_style', 'Style'))} ▾</button>${hotLine}`;
   }
   if (narrow) {
-    return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(params)}${tail}</div>`;
+    // The phone sheet: the same groups, each under its heading.
+    const sections = groups.map((g) => `<div class="fm-em-sheet-group"><i class="fas ${g.icon}" aria-hidden="true"></i> ${esc(labelOf(g.label))}</div>${controls(g.params)}${view.presets ? groupResetHtml(entry, g, hot) : ''}`).join('');
+    return `<div class="fm-em-flowsheet"><div class="fm-em-sheet-head"><strong>${esc(T('em_presentation', 'Presentation'))}</strong><button type="button" class="fm-em-ibtn" data-em-sheet aria-label="${esc(T('em_close', 'Close'))}">✕</button></div>${hotLine}${controls(inline)}${sections}${tail}</div>`;
   }
-  return `${badge}${controls(first)}${more.length ? `<button type="button" class="fm-em-ibtn fm-em-morebtn" data-em-more aria-expanded="${S.moreOpen === entry.target}" aria-label="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}" title="${esc(F('em_more_params_n', '{n} more', { n: more.length }))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${more.length}</span></button>` : ''}${S.moreOpen === entry.target ? `<div class="fm-em-more">${controls(more)}</div>` : ''}${tail}${hotLine}`;
+  const openId = S.moreOpen?.startsWith(entry.target + '|') ? S.moreOpen.slice(entry.target.length + 1) : '';
+  const menus = groups.map((g) => {
+    const open = openId === g.id;
+    return `<button type="button" class="fm-em-ibtn fm-em-menubtn${open ? ' fm-em-on' : ''}" data-em-more="${g.id}" aria-haspopup="true" aria-expanded="${open}"><i class="fas ${g.icon}" aria-hidden="true"></i><span>${esc(labelOf(g.label))}</span><i class="fas fa-chevron-down fm-em-caret" aria-hidden="true"></i></button>`;
+  }).join('');
+  const openGroup = groups.find((g) => g.id === openId);
+  const panel = openGroup ? `<div class="fm-em-more" role="group" aria-label="${esc(labelOf(openGroup.label))}" data-em-menu-of="${openGroup.id}">${controls(openGroup.params)}${view.presets ? groupResetHtml(entry, openGroup, hot) : ''}</div>` : '';
+  return `${badge}${controls(inline)}${menus}${panel}${tail}${hotLine}`;
 }
 
 function onBarEvent(event) {
@@ -790,13 +890,15 @@ function onBarEvent(event) {
   if (!bar || !S) return;
   const entry = bar._entry;
   const d = flowInfo(entry);
-  const control = event.target.closest('[data-em-param],[data-em-for],[data-em-reset],[data-em-edit-flow],[data-em-more],[data-em-sheet]');
+  const control = event.target.closest('[data-em-group-reset],[data-em-preset],[data-em-param],[data-em-for],[data-em-reset],[data-em-edit-flow],[data-em-more],[data-em-sheet]');
   if (!control) return;
   if (event.type === 'click') {
     if (control.hasAttribute('data-em-sheet')) { S.openSheet = S.openSheet === entry.target ? '' : entry.target; scheduleLayout(); return; }
-    if (control.hasAttribute('data-em-more')) { S.moreOpen = S.moreOpen === entry.target ? '' : entry.target; scheduleLayout(); return; }
+    if (control.hasAttribute('data-em-more')) { const key = `${entry.target}|${control.getAttribute('data-em-more')}`; S.moreOpen = S.moreOpen === key ? '' : key; scheduleLayout(); return; }
     if (control.hasAttribute('data-em-reset')) { resetPresentation(entry); return; }
     if (control.hasAttribute('data-em-edit-flow')) { openFlowEditor(d); return; }
+    if (control.hasAttribute('data-em-group-reset')) { resetGroup(entry, control.getAttribute('data-em-group-reset')); return; }
+    if (control.hasAttribute('data-em-preset')) { applyPreset(entry, control.getAttribute('data-em-preset')); return; }
     if (control.hasAttribute('data-em-value')) { setPresentation(entry, control.getAttribute('data-em-param'), JSON.parse(control.getAttribute('data-em-value'))); return; }
   }
   if (event.type === 'change' || event.type === 'input') {
@@ -810,7 +912,19 @@ function onBarEvent(event) {
   }
 }
 function onBarKey(event) {
-  // Arrow keys on a focused style choice step through the styles: a second per style.
+  // Arrow keys on a focused choice step through it (styles: a second per style), segmented or a dropdown.
+  const seg = event.target.closest?.('.fm-em-flowbar .fm-em-seg');
+  if (seg && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    const all = [...seg.parentElement.querySelectorAll('.fm-em-seg')];
+    const next = all[all.indexOf(seg) + (event.key === 'ArrowRight' ? 1 : -1)];
+    if (!next) return;
+    const attrs = [...next.attributes].filter((a) => a.name.startsWith('data-em-')).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+    next.click();
+    // The bar redraws; focus follows the choice made.
+    requestAnimationFrame(() => requestAnimationFrame(() => S?.bars.querySelector(`.fm-em-seg${attrs}`)?.focus()));
+    return;
+  }
   const select = event.target.closest?.('.fm-em-flowbar select[data-em-type="choice"]');
   if (!select || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
   event.preventDefault();
@@ -1077,6 +1191,10 @@ function makeHover(win) {
     const next = hit ? { target: hit.entry.target, id: hit.item ? itemIdOf(hit.item) : '' } : null;
     // What covers what changes without telling anyone (a modal closing): the pointer moving re-reads it, 4 times a second.
     if (same(next, S.hover)) { if (performance.now() - (S.lastLayoutAt || 0) > 250) scheduleLayout(); return; }
+    // Leaving a slot keeps its + (and outline) for 300 ms, so the pointer can cross the gap to the + and click it; the
+    // + itself is on edit mode's layer, so reaching it (or coming back) keeps the slot hovered.
+    if (S.hover?.target && S.hover.target !== next?.target) { S.hoverGrace = { target: S.hover.target, until: performance.now() + HOVER_GRACE_MS }; setTimeout(() => scheduleLayout(), HOVER_GRACE_MS + 20); }
+    if (next?.target) S.hoverGrace = null;
     S.hover = next; S.hoverReady = false;
     clearTimeout(S.hoverTimer);
     if (next?.id) S.hoverTimer = setTimeout(() => { if (S && same(S.hover, next)) { S.hoverReady = true; scheduleLayout(); } }, HOVER_MS);
@@ -1327,15 +1445,34 @@ function onBarClick(event) {
 // ── Living beside dialogs, the dev tray and frames ───────────────────────────────────────────────────────────────
 
 /** An app dialog opening: raise the layer above it. A dev tool's (the dev tray, data-fmr-ignore): pause under it. */
+/**
+ * A modal app dialog (a flow's window opened with showModal) makes everything outside it inert, edit mode's layer
+ * included: drawn on top, yet every click falls through to the dialog's backdrop. So the layer lives inside the topmost
+ * open modal dialog while there is one (a popover keeps its own place in the top layer, so it is drawn the same), and
+ * goes back to <html> when the dialog closes or is removed.
+ */
+function homeLayer() {
+  if (!S) return;
+  const modal = [...document.querySelectorAll('dialog[open]')].filter((d) => !S.layer.contains(d) && !d.hasAttribute('data-fmr-ignore') && (() => { try { return d.matches(':modal'); } catch (_) { return false; } })()).pop();
+  const home = modal || document.documentElement;
+  if (S.layer.parentNode === home && S.layer.isConnected) return;
+  const focused = S.layer.contains(document.activeElement) ? document.activeElement : null;
+  home.append(S.layer);
+  try { if (!S.layer.matches(':popover-open')) S.layer.showPopover(); } catch (_) {}
+  focused?.focus?.();
+  scheduleLayout();
+}
 function watchDialogs() {
   const check = () => {
     if (!S) return;
     const open = [...document.querySelectorAll('dialog[open]')];
     const tool = open.some((dialog) => dialog.hasAttribute('data-fmr-ignore') && !S.layer.contains(dialog));
     if (tool !== !!S.paused) { S.paused = tool; if (tool) { S.selected = null; S.hover = null; } scheduleLayout(); }
+    homeLayer();
     if (!tool && open.length) raise();
   };
-  const observer = new MutationObserver((records) => { if (records.some((r) => r.target.nodeName === 'DIALOG' || [...r.addedNodes].some((n) => n.nodeName === 'DIALOG' || (isEl(n) && n.querySelector?.('dialog'))))) check(); });
+  const dialogIn = (nodes) => [...nodes].some((n) => n.nodeName === 'DIALOG' || n === S?.layer || (isEl(n) && n.querySelector?.('dialog')));
+  const observer = new MutationObserver((records) => { if (!S?.layer.isConnected || records.some((r) => r.target.nodeName === 'DIALOG' || dialogIn(r.addedNodes) || dialogIn(r.removedNodes))) check(); });
   observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
   return () => observer.disconnect();
 }
