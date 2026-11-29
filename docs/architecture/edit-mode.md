@@ -75,8 +75,19 @@ untrusted organization editor from day one, even while only we use it.
 ## How it is switched on
 
 - **Desktop:** the dev console's **Edit mode** section (first toggle in it), or
-  **Ctrl+Shift+E** on any page (Ctrl+Shift+F is the flag console). The section also
+  **Ctrl+Shift+E** (Cmd+Shift+E) on any page (Ctrl+Shift+F is the flag console). The
+  shortcut works with focus anywhere the platform owns: the top page, any of its frames
+  (the project window is one), and inside a text field. Every registry listens in the
+  capture phase on its own window, so an app's keydown handler cannot swallow it, and a
+  frame's press goes to the top page's editor. It is not a Chrome shortcut; an extension
+  that binds it (chrome://extensions/shortcuts) would take it first. The section also
   holds the draft, Publish, Undo and History (below).
+- **Turning off while starting.** Switching on loads the draft before the editor is
+  ready (a second or two on dev) while the page already shows edit mode on. A second
+  press or click in that time is not lost: it waits for the start and then turns off.
+  The section's toggle redraws only when its content changes, so the button under the
+  pointer is never replaced between pointerdown and click (that once made Turn off take
+  two clicks whenever a button was selected).
 - **Phone:** the dev tray's header gets an **Edit** button beside the console button,
   and the portal's ⋯ sheet an **Edit mode** entry.
 - Later, for companies: Settings › Company has an **Edit layout** button, and the ⋯
@@ -192,8 +203,12 @@ Everything edit mode draws lives in one **overlay layer**: a `popover="manual"` 
 on `<html>` (outside `<body>`, like the console), shown again after any dialog opens so
 it stays the top of the top layer, `data-fmr-ignore`, `pointer-events: none` except on
 its own controls. Outlines are positioned from `getBoundingClientRect` and redrawn on
-scroll, resize, `ResizeObserver` and `handle.changed()`, so a live-layer CSS swap or a
-re-render never leaves them behind.
+scroll, resize, `ResizeObserver`, `handle.changed()` and any change to the page's tree,
+classes, styles or hidden flags (a `MutationObserver` on the page and on each frame,
+at most every 60 ms; edit mode's own layer is ignored). A tab switch that hides one
+app's slots and shows another's, a slot that unmounts, or a live-layer CSS swap never
+leaves an outline behind; a host that is detached, `display: none` or covered draws
+nothing, and a tab with no slots shows nothing.
 
 **Slots stop working; the rest of the page does not.** A capture-phase listener on the
 document (and each frame) swallows `click`, `pointerdown`, `auxclick` and Enter/Space
@@ -204,22 +219,25 @@ an action asks first).
 
 | Pointer | What happens |
 |---|---|
-| Over a slot | Dashed outline round the slot, a small chip at its top-left corner: "Project header buttons". A ghost **+** at the slot's end. |
-| Over a button in it | Solid outline round the button; after 150 ms the **item popup** appears above it (below if no room), like the document markup hover controls. Moving into the popup keeps it. |
+| Over a slot | The slot's outline turns solid and thicker on a faint wash, a small chip at its top-left corner: "Project header buttons". A **+** at the slot's end, centred on its last button. The + has an invisible bridge across the gap to the last button, and stays 300 ms after the pointer leaves the slot, so moving to it and clicking always works. |
+| Over a button in it | Solid outline round the button; after 150 ms the **item popup** appears above the slot's chip, never over it (below the button if no room). Moving into the popup keeps it. |
 | Click a button | Selects it: the popup stays (pinned) until Esc, a click elsewhere or another selection. |
 | Drag a button | Reorders (below). |
 | Over a flow | The flow's surface gets the **parameter bar** (below), not an outline. Buttons inside a flow (its end buttons) are the flow's, edited in the flow editor, not slots. |
 
-**The item popup** is one row of small controls and a second row that opens for the
-one being changed:
+**The item popup** is one compact row of icon buttons, each named by its tooltip and
+`aria-label` (on a phone, a bottom sheet of icon-over-word tiles, four to a row), and a
+second row that opens for the one being changed:
 
-`⠿ drag · Label · Icon · Emphasis · Action · 👁 Hide · ⋯`
+`⠿ drag | Label · Icon · Tooltip · Emphasis · Action · Hide | ↺ · ⋯`
 
 - **Label**: edited in place on the button itself (the popup's field mirrors it). A
   label is organization text: stored as typed, drawn as text, never markup; a label
   left blank means "icon only" and requires an icon.
 - **Icon**: a searchable picker of the platform icon set (the names the app already
   draws; no uploads, no SVG).
+- **Tooltip**: the item's tooltip (`changes.<id>.tooltip`, at most 200 characters);
+  clearing it drops this organization's tooltip.
 - **Emphasis**: the slot's `accepts.emphasis`, drawn as the slot would draw each.
 - **Action** (below).
 - **Hide / Show**: a hidden button stays in the overlay so code changes never bring it
@@ -228,8 +246,29 @@ one being changed:
   organization's changes to it; for an added button, delete it), and where it came from
   ("Built in", "Library default", "Added by this organization").
 
-A button an organization changed shows a small dot on its outline corner (blue:
-organization; violet: library default) so the editor sees what is not built in.
+A button this organization changed (or added) gets a **↺** in its popup (a bin for an
+added one), named by its tooltip: "Changed by this organization: reset to the default".
+There are no marks on the page itself.
+
+**How it looks.** Edit mode's chrome takes the organization's primary colour (`--primary`),
+with black or white text on it, whichever has more contrast. A slot's outline is dashed
+at rest and solid, thicker and washed when hovered or selected; a drop target is double.
+A white halo keeps outlines readable on any background.
+
+**Only what the page shows.** A slot is outlined only where it is on top: a slot under a
+modal, its backdrop or a frame over it draws nothing (its popup closes), and the topmost
+surface's slots are the ones outlined. This is read with `elementsFromPoint` at each
+button, again whenever the pointer moves (at most four times a second), on scroll and
+resize, and every two seconds. A slot scrolled out of view is not "covered": a selection
+in it stays.
+
+**An empty slot** is drawn as one small labelled drop zone ("+ Footer extras") at the
+end the slot fills from, not as an outlined box; clicking it adds a button, and a drag
+can drop there.
+
+**The page's own tooltips are quiet** while editing (not in Preview): the platform
+tooltip is hidden in the page and its frames (`html.fm-em-editing`), and a native `title`
+under the pointer is set aside and put back when edit mode ends.
 
 ### Drag reorder
 
@@ -277,27 +316,65 @@ flow too**).
 ## The flow parameter bar
 
 When a flow is open (a modal, a panel, the call surface, a public page in preview) and
-edit mode is on, a slim bar (32 px) attaches **outside** the top edge of the flow's
-surface, the width of the surface, never covering the flow:
+edit mode is on, a floating bar (36 px, the edit bar's look) is centred over the flow's
+surface, 8 px above its top edge, or 8 px inside it when there is no room above. On a
+phone it sits just above the edit bar instead, clear of the flow's title:
 
-`Style [Cards ▾] · Size [S M L Full] · Steps [One at a time ▾] · ⋯ · For [This flow ▾] · ↺ · Edit flow ↗`
+`✦ · Style [Cards ▾] · Preset [Closeout ▾] · ☰ Steps ▾ · ▭ Window ▾ | For [This flow ▾] · ↺ · ✎`
 
 - Each control is drawn from `describe().parameters`; a change calls
   `handle.preview(presentation)` at once, so the flow redraws in place, at the same step
   with the same answers. Arrow keys on a focused choice step through styles, so cycling
   through every style takes a second per style.
-- **⋯** holds the parameters past the first three (progress, density, back button,
-  accent colour...).
+- **Steps** and **Window** menus. Style and Preset stay in the bar; every other
+  parameter is in a named menu by what it changes: **Steps** (numbered-list icon: step
+  markers, step list, step status, "Step x of y", moving between steps) and **Window**
+  (window, header, footer, footer note, size). A parameter's group is the `group` it
+  declares, else what its key names (step, list, marker, status, navigation... is
+  Steps; frame, window, head, foot, size... is Window), so a parameter a style adds (the
+  step list's position) appears in its menu with no editor change. Anything in neither
+  goes in **More**. A menu opens directly under its trigger, left-aligned with it,
+  inside the window (above it when there is no room below), as an aligned grid of a
+  label and its control per row; one is open at a time. The phone sheet shows the same
+  groups under their headings. A parameter with one choice (a host that plays only its
+  own style) is shown as its name, not as a picker that changes nothing.
+- **The bar is Preset, Steps and Window.** Style is shown only when it is a choice (a
+  host that plays only its own style has none). Preset is option buttons, one per preset
+  the style declares; **Steps** and **Window** are menus, and each ends with its own
+  **Reset to preset**, which drops this flow's own values in that group only (off when
+  the group has none).
+- **Segmented choices.** A choice of up to eight options is segmented: every option in
+  view as a compact pill the height of a dropdown, the chosen one filled in the primary
+  colour with contrast-picked text, the same look in the bar, the menus and the phone
+  sheet; arrow keys step through it. More options than that is a dropdown.
+- **A button its own app hides** (Operations' Reserve Equipment with no equipment: the
+  handler's `state` says `hidden`) is not drawn outside edit mode, as before. In edit
+  mode it is drawn faded like any hidden item, with its own icon and label when the app
+  has nothing of its own to draw for it, never as an empty box.
+- **Concrete values; the preset sets them all.** No control offers "As the preset": each
+  shows the value in force, the flow's own or else what its preset gives (the style
+  passes its preset table to edit mode: `registerStyle(id, { presets })`, read through
+  the flow player's `describe().presets`). The preset is not one more value of each
+  control: picking a preset, or the current one again, sets it and drops this flow's own
+  value of everything the preset sets, so each follows the preset again. A flow nobody
+  edits stores exactly what it did; an edited one stores the preset plus only the values
+  someone chose. When chosen values differ from the preset, it carries a quiet
+  **edited** mark.
+- **A flow in a modal dialog.** A flow window opened with `showModal()` makes the rest
+  of the page inert, so edit mode's layer moves inside the topmost open modal dialog
+  while it is open (its popover keeps the same place in the top layer) and back to
+  `<html>` when the dialog closes or is removed; otherwise the bar is drawn but every
+  click falls through to the dialog's backdrop.
 - **For**: whom the change is for. **This flow** (`flow:<id>`, default) or **All
   workflows** / **All call scripts** in this organization (`flows:<kind>`), and, for a
   platform administrator with the library destination chosen, **Library default** for
-  this flow template or kind. The bar shows which one is in force now ("from All
-  workflows") so a per-flow override is visible as one.
+  this flow template or kind. Which one is in force now ("from All workflows") is the
+  tooltip of For and of ↺, so a per-flow override is visible as one.
 - **Surface preview**: the ⋯ menu also offers **Show as: modal / panel / page / phone**,
   which mounts the same run in the chosen surface in a preview frame beside it.
   Presentation is per flow, not per surface (see open questions).
 - **↺** resets to what this flow would have without its own override.
-- **Edit flow ↗** opens the flow editor on this flow (read-only for someone who may not
+- **✎ Edit flow** opens the flow editor on this flow (read-only for someone who may not
   edit flows; `describe().editable.flow`) through `FirstMateFlowEditor.edit`, which picks the
   script editor or the map (flows.md, "What both editors share"); saving there redraws the
   flow on the page at its step (`FirstMateFlows.reloadFlow`); the handle it returns says `which` editor opened. A preview that was never saved
@@ -483,8 +560,9 @@ There is no hover. Edit mode on a phone (or any coarse pointer):
 - The popup is a non-modal dialog with a label naming the button and the slot; every
   control has a visible label or `aria-label`; hidden items are marked "hidden" in
   text, not only by fading.
-- Outlines are at least 3:1 against both light and dark backgrounds and differ by line
-  style (slot dashed, button solid, drop target double), not only by colour.
+- Outlines differ by line style and weight (slot dashed, hovered slot and button solid,
+  drop target double), not only by colour, and carry a white halo so they read on light
+  and dark pages in any primary colour.
 - `prefers-reduced-motion` turns off the lift and slide animations.
 - Copy is `PlatformLanguage.text('edit-mode', 'em_…', English)`; reworded copy gets a
   new key.

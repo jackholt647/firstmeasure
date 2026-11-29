@@ -27,7 +27,11 @@ const ICONS = ['fa-plus', 'fa-circle-plus', 'fa-pen', 'fa-trash', 'fa-box', 'fa-
 const T = (key, fallback) => window.PlatformLanguage?.text?.(NS, key, fallback) ?? fallback;
 const F = (key, fallback, vars = {}) => T(key, fallback).replace(/\{(\w+)\}/g, (_m, name) => String(vars[name] ?? ''));
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const labelOf = (label, fallback = '') => Array.isArray(label) ? T(label[0], label[1]) : (label && typeof label === 'object' ? (label.fallback || label.text || '') : String(label ?? fallback));
+/** A label's own catalog: `ns.key` is namespace ns, `flows_*` the flow library's, anything else edit mode's. A label a
+ *  style or a slot declares is read where it was declared, never as one of edit mode's keys. */
+const keyNamespace = (key) => (String(key).includes('.') ? [String(key).slice(0, String(key).indexOf('.')), String(key).slice(String(key).indexOf('.') + 1)] : /^flows_/.test(key) ? ['flows', key] : [NS, key]);
+const labelText = (key, fallback) => { const [ns, k] = keyNamespace(key); return window.PlatformLanguage?.text?.(ns, k, fallback) ?? fallback; };
+const labelOf = (label, fallback = '') => Array.isArray(label) ? labelText(label[0], label[1]) : (label && typeof label === 'object' ? (label.key ? labelText(label.key, label.fallback || '') : (label.fallback || label.text || '')) : String(label ?? fallback));
 const rid = (prefix = 'op') => prefix + '_' + Math.random().toString(36).slice(2, 10);
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const isPhone = () => window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < PHONE_PX;
@@ -816,7 +820,8 @@ function presetView(d) {
   const presetId = presets ? (presets[raw.preset] ? raw.preset : Object.keys(presets)[0]) : '';
   const values = presets ? presets[presetId] || {} : {};
   const own = (key) => raw[key] !== undefined && raw[key] !== null && raw[key] !== 'preset';
-  const resolved = (key) => (presets && !own(key) && key in values ? values[key] : raw[key]);
+  // The player's own concrete values when it gives them (`describe().resolved`), else worked out the same way.
+  const resolved = (key) => (d.resolved && typeof d.resolved === 'object' && key in d.resolved ? d.resolved[key] : presets && !own(key) && key in values ? values[key] : raw[key]);
   const edited = !!presets && Object.keys(values).some((key) => own(key) && String(raw[key]) !== String(values[key]));
   const shape = (p) => {
     if (!presets) return p;

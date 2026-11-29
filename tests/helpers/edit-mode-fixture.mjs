@@ -20,7 +20,7 @@ const SLOT_LIBRARY = `
   const DECLARED = {
     'project.header.actions': { label: ['em_test_header', 'Project header buttons'], layout: 'row', items: [
       { id: 'close', label: 'Close out', icon: 'fa-flag-checkered', emphasis: 'primary', priority: 100, group: 'actions', action: { type: 'handler', id: 'close' } },
-      { id: 'archive', label: 'Archive', icon: 'fa-box-archive', priority: 200, group: 'actions', action: { type: 'handler', id: 'archive' } },
+      { id: 'archive', label: 'Archive', icon: 'fa-box-archive', tooltip: 'Archive this project', priority: 200, group: 'actions', action: { type: 'handler', id: 'archive' } },
       { id: 'share', label: 'Share', icon: 'fa-share', priority: 300, group: 'actions', action: { type: 'handler', id: 'share' } },
       { id: 'settings', label: 'Settings', icon: 'fa-gear', priority: 1000, group: 'settings', action: { type: 'handler', id: 'settings' } }
     ], accepts: { emphasis: ['default', 'primary', 'quiet'], actions: ['flow', 'action', 'route', 'url'] } },
@@ -30,7 +30,8 @@ const SLOT_LIBRARY = `
     'frame.toolbar': { label: ['em_test_frame', 'Frame toolbar'], layout: 'toolbar', items: [
       { id: 'refresh', label: 'Refresh', icon: 'fa-rotate', priority: 100, group: 'actions', action: { type: 'handler', id: 'refresh' } },
       { id: 'filter', label: 'Filter', icon: 'fa-filter', priority: 200, group: 'actions', action: { type: 'handler', id: 'filter' } }
-    ], accepts: { emphasis: ['default', 'primary'], actions: ['flow'] } }
+    ], accepts: { emphasis: ['default', 'primary'], actions: ['flow'] } },
+    'project.footer.extra': { label: ['em_test_empty', 'Footer extras'], layout: 'row', items: [], accepts: { emphasis: ['default'], actions: ['flow'] } }
   };
   window.__clicks = [];
   window.__published = window.__published || {};
@@ -49,14 +50,14 @@ const SLOT_LIBRARY = `
       const overlay = E.draftFor(target) ?? window.__published[target]?.value ?? null;
       items = resolve(slotId, overlay);
       const editing = E.active && !E.previewing;
-      el.innerHTML = items.filter((item) => editing || !item.hidden).map((item) => '<button type="button" class="tb ' + (item.emphasis || 'default') + (item.hidden ? ' is-hidden' : '') + '" data-fm-slot-item="' + item.id + '"><i class="fas ' + (item.icon || '') + '"></i> <span>' + String(item.label || '').replace(/[<>&]/g, '') + '</span></button>').join('');
+      el.innerHTML = items.filter((item) => editing || !item.hidden).map((item) => '<button type="button" class="tb ' + (item.emphasis || 'default') + (item.hidden ? ' is-hidden' : '') + '"' + (item.tooltip ? ' title="' + String(item.tooltip).replace(/[<>&"]/g, '') + '"' : '') + ' data-fm-slot-item="' + item.id + '"><i class="fas ' + (item.icon || '') + '"></i> <span>' + String(item.label || '').replace(/[<>&]/g, '') + '</span></button>').join('');
       handle && handle.changed();
     }
     el.addEventListener('click', (event) => { const b = event.target.closest('[data-fm-slot-item]'); if (b) window.__clicks.push(slotId + ':' + b.getAttribute('data-fm-slot-item')); });
     let handle = null;
     handle = window.FirstMateEditables.register(el, {
       kind: 'slot', target, label: DECLARED[slotId].label,
-      describe: () => ({ kind: 'slot', slot_id: slotId, context: { app: 'project.overview' }, layout: DECLARED[slotId].layout, items: items.map((i) => ({ id: i.id, label: i.label, icon: i.icon, emphasis: i.emphasis, hidden: !!i.hidden, origin: i.origin, action: i.action, priority: i.priority, group: i.group })), accepts: DECLARED[slotId].accepts }),
+      describe: () => ({ kind: 'slot', slot_id: slotId, context: { app: 'project.overview' }, layout: DECLARED[slotId].layout, items: items.map((i) => ({ id: i.id, label: i.label, tooltip: i.tooltip || '', icon: i.icon, emphasis: i.emphasis, hidden: !!i.hidden, origin: i.origin, action: i.action, priority: i.priority, group: i.group })), accepts: DECLARED[slotId].accepts }),
       preview: () => draw(),
       try: (id) => window.__clicks.push('try:' + slotId + ':' + id)
     });
@@ -73,11 +74,14 @@ const FLOW_PLAYER = `
     { key: 'size', label: ['em_test_size', 'Size'], type: 'choice', options: [{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'full', label: 'Full' }] },
     { key: 'steps', label: ['em_test_steps', 'Steps'], type: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'top', label: 'Top' }, { value: 'rail', label: 'Rail' }] },
     { key: 'progress', label: ['em_test_progress', 'Progress'], type: 'boolean' },
-    { key: 'accent', label: ['em_test_accent', 'Accent'], type: 'color' }
+    { key: 'accent', label: ['em_test_accent', 'Accent'], type: 'color' },
+    { key: 'preset', label: ['flows_param_preset', 'Preset'], type: 'choice', options: [{ value: 'closeout', label: ['flows_param_preset_checklist', 'Checklist'] }, { value: 'wizard', label: ['flows_param_preset_sheet', 'Sheet'] }] },
+    { key: 'markers', label: ['em_test_markers', 'Step markers'], type: 'choice', options: [{ value: 'preset', label: 'As the preset' }, { value: 'letters', label: 'Letters' }, { value: 'numbers', label: 'Numbers' }, { value: 'none', label: 'None' }] }
   ];
+  const PRESETS = { closeout: { markers: 'letters' }, wizard: { markers: 'numbers' } };
   window.mountTestFlow = function(el){
     const run = { step: 2, answers: {} };
-    const inherited = { style: 'cards', size: 'm', steps: 'top', progress: false, accent: '#2563eb' };
+    const inherited = { style: 'cards', size: 'm', steps: 'top', progress: false, accent: '#2563eb', preset: 'closeout', markers: 'preset' };
     let presentation = { ...inherited };
     el.innerHTML = '<div class="flow-frame" data-fm-flow-surface><h3 class="flow-title"></h3><label>Name <input id="flow-answer"></label><button type="button" id="flow-next">Next</button></div>';
     const frame = el.querySelector('.flow-frame');
@@ -86,7 +90,7 @@ const FLOW_PLAYER = `
     el.querySelector('#flow-next').addEventListener('click', () => { run.step += 1; draw(); });
     function draw(){
       frame.className = 'flow-frame style-' + presentation.style + ' size-' + presentation.size;
-      frame.dataset.steps = presentation.steps; frame.dataset.progress = String(!!presentation.progress); frame.style.borderColor = presentation.accent;
+      frame.dataset.steps = presentation.steps; frame.dataset.markers = presentation.markers === 'preset' || !presentation.markers ? PRESETS[presentation.preset].markers : presentation.markers; frame.dataset.progress = String(!!presentation.progress); frame.style.borderColor = presentation.accent;
       el.querySelector('.flow-title').textContent = 'Step ' + run.step;
       if (input.value !== (run.answers.name || '')) input.value = run.answers.name || '';
     }
@@ -102,7 +106,7 @@ const FLOW_PLAYER = `
     }
     window.FirstMateEditables.register(el, {
       kind: 'flow', target: 'flow:flow_closeout', label: ['em_test_flow', 'Closeout'],
-      describe: () => Promise.resolve({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: resolve(), parameters: PARAMS, editable: { flow: true }, hot_edit_id: 'flow_closeout' }),
+      describe: () => Promise.resolve({ kind: 'flow', flow_id: 'flow_closeout', flow_kind: 'workflow', surface: 'modal', presentation: resolve(), resolved: (() => { const p = resolve(); return { ...p, markers: p.markers === 'preset' || !p.markers ? PRESETS[p.preset].markers : p.markers }; })(), parameters: PARAMS, presets: PRESETS, editable: { flow: true }, hot_edit_id: 'flow_closeout' }),
       preview: (next) => { presentation = next ? { ...resolve(), ...next } : resolve(); draw(); }
     });
     window.FirstMateEditables.on('change', () => { presentation = resolve(); draw(); });
@@ -123,6 +127,8 @@ const MAIN = PAGE(`<h1>Fixture project</h1>
 <button type="button" id="other">Not a slot</button>
 <iframe id="frame" src="/frame.html"></iframe>
 <div id="flow"></div>
+<div class="row" id="slot-empty" style="justify-content:flex-end;width:520px;max-width:100%;min-height:40px;border:1px solid #eee"></div>
+<div class="fm-tooltip" id="fmTooltip" style="position:fixed;right:8px;top:8px;background:#000;color:#fff">Page tooltip</div>
 <script>${SLOT_LIBRARY}${FLOW_PLAYER}
 window.__otherClicks = 0; document.getElementById('other').addEventListener('click', () => window.__otherClicks++);
 window.__realtime = [];
@@ -131,7 +137,7 @@ window.FirstMateFlowScriptEditor = { open(id){ window.__openedFlow = id; } };
 window.FirstMateFlows = { preview(el, definition){ window.__previewedFlow = definition.id; el.textContent = 'Preview of ' + definition.id; return { destroy(){} }; } };
 fetch('/__test/published').then((r) => r.json()).then((published) => {
   window.__published = published;
-  window.__slots = { actions: mountTestSlot(document.getElementById('slot-actions'), 'project.header.actions'), menu: mountTestSlot(document.getElementById('slot-menu'), 'project.header.menu') };
+  window.__slots = { actions: mountTestSlot(document.getElementById('slot-actions'), 'project.header.actions'), menu: mountTestSlot(document.getElementById('slot-menu'), 'project.header.menu'), empty: mountTestSlot(document.getElementById('slot-empty'), 'project.footer.extra') };
   mountTestFlow(document.getElementById('flow'));
   window.__ready = true;
 });
@@ -142,7 +148,7 @@ fetch('/__test/published').then((r) => r.json()).then((published) => { window.__
 export async function startFixture(port = 0) {
   const state = { published: new Map(), draft: { revision: 0, destination: 'organization', ops: [], bases: {} }, changesets: [], seq: 0, flows: [{ id: 'flow_closeout', name: 'Closeout', kind: 'workflow', icon: 'fa-flag-checkered', status: 'published' }], requests: [] };
   const read = (target) => state.published.get(target) || { value: null, revision: 0 };
-  const LABELS = { 'slot:project.header.actions': 'Project header buttons', 'slot:project.header.menu': 'Project menu', 'slot:frame.toolbar': 'Frame toolbar', 'flow:flow_closeout': 'Closeout', 'flows:workflow': 'All workflows' };
+  const LABELS = { 'slot:project.header.actions': 'Project header buttons', 'slot:project.header.menu': 'Project menu', 'slot:frame.toolbar': 'Frame toolbar', 'slot:project.footer.extra': 'Footer extras', 'flow:flow_closeout': 'Closeout', 'flows:workflow': 'All workflows' };
   function write(target, value, author, note = '', reverts = '') {
     const before = read(target);
     state.published.set(target, { value, revision: before.revision + 1 });
@@ -182,6 +188,7 @@ export async function startFixture(port = 0) {
     if (p === '/__test/publish-as-other' && req.method === 'POST') { const b = await body(req); return json(res, 200, publishOps(b.ops, {}, b.note || '', 'Ben').body); }
     const prefix = `/v1/edit-mode/organizations/${ORG}`;
     if (p === `${prefix}/access`) return json(res, 200, { ok: true, allowed: true, destinations: ['organization'], organization: { id: ORG, name: 'Test Co' } });
+    if (p === `${prefix}/draft` && req.method === 'GET' && state.draftDelayMs) await new Promise((r) => setTimeout(r, state.draftDelayMs)); // a slow start, as on dev
     if (p === `${prefix}/draft` && req.method === 'GET') return json(res, 200, { ok: true, draft: state.draft, published: Object.fromEntries(ops.targetsOf(state.draft.ops).map((t) => [t, { ...read(t), label: LABELS[t] }])) });
     if (p === `${prefix}/draft` && req.method === 'PUT') {
       const b = await body(req);
