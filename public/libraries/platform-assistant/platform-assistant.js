@@ -592,9 +592,11 @@
     catch (_) { return 'default'; }
   }
 
+  // A conversation a page holds under its own agent (the Stats page's, the Stats Agent: surface.capability, GP-326)
+  // opens where that is on; every other one needs the assistant.
   function available(){
     try {
-      if (window.Portal.can && window.Portal.capabilities?.can) return window.Portal.can('apps.assistant') !== false;
+      if (window.Portal.can && window.Portal.capabilities?.can) return window.Portal.can(clean(surface.capability) || 'apps.assistant') !== false;
     } catch (_) {}
     return true;
   }
