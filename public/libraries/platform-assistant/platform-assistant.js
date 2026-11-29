@@ -805,7 +805,8 @@
       .fma-compose-shell{display:flex;align-items:flex-end;gap:2px;min-height:54px;padding:5px 7px;border:1px solid #e4e7ec;border-radius:28px;background:#fff;box-shadow:0 3px 14px #10182812;}
       .fma-compose-shell:focus-within{border-color:var(--primary-readable,var(--primary,#175cd3));}
       .fma-compose-shell textarea{flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;background:transparent;padding:9px 5px;font:inherit;line-height:22px;height:40px;min-height:40px;outline:none;overflow-y:hidden;transition:height .14s ease;}
-      .fma-compose-shell textarea:placeholder-shown{white-space:nowrap;text-overflow:ellipsis;}
+      .fma-compose-shell textarea:placeholder-shown{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+      .fma-compose-shell textarea{overflow-x:hidden;}
       .fma-compose-icon{flex:0 0 auto;align-self:flex-end;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#344054;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:16px;}
       .fma-compose-icon[data-fma=mic],.fma-compose-icon[data-fma=voice]{width:32px;}
       .fma-compose-icon:hover{background:#f2f4f7;}
@@ -1301,7 +1302,8 @@
     if (clean(upload.label)) html += `<div class="fma-actions fma-upload${anim}"><button type="button" class="fma-action" data-fma-upload="${esc(clean(message.id))}"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(clean(upload.label))}</button></div>`;
     // Suggested replies (GP-304): under the last message only; one tap sends it as the person's own message. A reply sets
     // them with a `reply_options` render (GP-310).
-    const replies = last ? array(data.suggested_replies).concat(array(replyOptions(message).suggested_replies)).map(clean).filter(Boolean).slice(0, 4) : [];
+    // Options a host shows as a widget of its own (an agentic flow's question, GP-317) are not chips here too.
+    const replies = last ? array(data.suggested_replies).concat(clean(replyOptions(message).display) === 'widget' ? [] : array(replyOptions(message).suggested_replies)).map(clean).filter(Boolean).slice(0, 4) : [];
     if (replies.length) html += `<div class="fma-actions fma-replies${anim}">${replies.map((reply) => `<button type="button" class="fma-action" data-fma-reply="${esc(reply)}">${esc(reply)}</button>`).join('')}</div>`;
     if (choices.length) html += `<div class="fma-actions fma-choices${anim}">${choices.map((choice) => `<button type="button" class="fma-action" data-fma-choice="${esc(choice.id)}" data-message-id="${esc(clean(message.id))}">${esc(choice.label)}</button>`).join('')}</div>`;
     const actions = array(data.actions);
@@ -1501,7 +1503,12 @@
       return;
     }
     const choice = event.target.closest('[data-fma-choice]');
-    if (choice) { surface.workflow?.onChoice?.(choice.dataset.fmaChoice, choice.dataset.messageId); return; }
+    if (choice) {
+      // A line posted with its own onChoice (an agentic tutorial's Next, GP-326) answers once: its buttons go.
+      const own = choiceHandlers.get(choice.dataset.messageId);
+      if (own) { dropChoices(choice.dataset.messageId); try { own(choice.dataset.fmaChoice); } catch (error) { console.warn('[assistant] line choice hook failed', error); } return; }
+      surface.workflow?.onChoice?.(choice.dataset.fmaChoice, choice.dataset.messageId); return;
+    }
     const reply = event.target.closest('[data-fma-reply]');
     if (reply) { if (!state.pending) { els.input.value = reply.dataset.fmaReply; sendMessage(); } return; }
     const suggest = event.target.closest('.fma-suggest');
@@ -2570,6 +2577,7 @@
     renderMessages({ animateLast:true });
     // A host that shows only the composer (the phone project agent) uses this to reveal the reply; nothing else passes it.
     surface.onTurn?.('sent');
+    tellTurn('sent', state.messages.at(-1));
     let threadId = '';
     let knownMessages = -1;
     try {
@@ -2654,6 +2662,7 @@
       // A host that acts on the reply (the CRM tab applies the view the assistant shows); nothing else passes it.
       if (surface.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] reply hook failed', error); } }
       if (surface.workflow?.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.workflow.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] workflow reply hook failed', error); } }
+      tellTurn('done', state.messages.at(-1));
     }
   }
 
@@ -2861,6 +2870,8 @@
     clearInterval(refreshTimer); clearTimeout(historySearchTimer); cancelAnimationFrame(boardRenderFrame);
     els?.tooltip?.remove(); assistantWindow?.destroy();
     if (els && surface.composerHost) els.composer.remove();
+    // What speaks here (an agentic tutorial) stops with the conversation.
+    tellTurn('closed'); turnWatchers.clear();
   }
 
   // Saves the draft project the first time the person sends something.
@@ -2933,7 +2944,7 @@
   // ── Preprogrammed workflows ─────────────────────────────────────────────
   // A host (a guided setup) speaks in this same conversation with programmatic lines: no model call. The lines are
   // shown here; the host stores them in the thread itself so a later reload, or the agent tray, shows them too.
-  /** Adds one message now: { role: 'assistant' | 'user', content, data: { choices: [{ id, label }] } }. */
+  /** Adds one message now: { role: 'assistant' | 'user', content, data: { choices: [{ id, label }] }, onChoice(id) }; onChoice answers this line's choices itself, once. */
   function workflowPost(message = {}){
     if (disposed) return null;
     // The host also stores its lines in the thread; when a reload already brought this one in, it is not added twice.
@@ -2941,10 +2952,29 @@
     const twin = state.messages.find((m) => !claimedWorkflowMessages.has(m.id) && !String(m.id).startsWith('script_') && !String(m.id).startsWith('local_') && clean(m.role) === role && String(m.content) === String(message.content ?? '') && clean(object(m.data).source) === source);
     if (source && twin) { claimedWorkflowMessages.add(twin.id); return twin; }
     const entry = { id:clean(message.id) || `script_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, role:clean(message.role) === 'user' ? 'user' : 'assistant', content:String(message.content ?? ''), data:{ source:'workflow', ...object(message.data) }, created_at:new Date().toISOString() };
+    if (typeof message.onChoice === 'function') choiceHandlers.set(entry.id, message.onChoice);
     state.messages.push(entry);
     renderMessages({ animateLast:true });
     return entry;
   }
+  /** A posted line's offered answers go (answered, or what offered them ended); the line stays. */
+  const choiceHandlers = new Map();
+  function dropChoices(messageId){
+    const id = clean(messageId);
+    choiceHandlers.delete(id);
+    const message = state.messages.find((m) => clean(m.id) === id);
+    if (!message || !array(object(message.data).choices).length) return;
+    message.data = { ...object(message.data), choices: [] };
+    renderMessages();
+  }
+  /** Listeners told of each turn the person sends here ('sent', then 'done' with the reply) and 'closed' when it goes; returns the unsubscribe. */
+  const turnWatchers = new Set();
+  function watchTurns(listener){
+    if (typeof listener !== 'function') return () => {};
+    turnWatchers.add(listener);
+    return () => turnWatchers.delete(listener);
+  }
+  function tellTurn(phase, message){ for (const listener of [...turnWatchers]) { try { listener(phase, message); } catch (error) { console.warn('[assistant] turn watcher failed', error); } } }
   /** Sends a message with files in this conversation, as if the person attached them and pressed send. */
   function sendWithFiles(text, files = []){
     if (disposed || !els) return;
@@ -2991,6 +3021,8 @@
     injectStyles: injectCss,
     say: workflowSay,
     post: workflowPost,
+    dropChoices,
+    watchTurns,
     sendWithFiles,
     open,
     openFull,

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { scopeItemPriceResult } from "../proposals/scope.js";
-import { evaluateQuantityFormula, generatePieceScope, normalizeScopeMeasurements } from "../pricebook/scope-generation.js";
+import { evaluateQuantityFormula, generatePieceScope, normalizeScopeMeasurements, quantityFromBase } from "../pricebook/scope-generation.js";
 
 const record = (value: unknown) => value as Record<string, any>;
 const catalog = JSON.parse(readFileSync(new URL("../../libraries/pricebook/default-pricebook.json", import.meta.url), "utf8"));
@@ -74,6 +74,17 @@ test("a price book can declare its own modifiers and per-item rounding", () => {
   assert.equal(starter.quantity_adjustments[0].badge, "O");
   const shingle = (root.children as Array<Record<string, any>>).find((child) => refId(child) === "gaf_hd")!;
   assert.equal(shingle.quantity, "30", "waste no longer applies once the book declares its own modifiers");
+});
+
+test("a line no formula sized gets the same waste and rounding up to whole squares (GP-328)", () => {
+  const line = record(quantityFromBase(catalog, { name: "TPO flat roof", unit: "sq" }, 3.17, { wastePercent: 10 }));
+  assert.equal(line.quantity, "4", "3.17 + 10% = 3.49, rounded up");
+  assert.equal(line.base_quantity, 3.17);
+  assert.equal(record(quantityFromBase(catalog, { name: "TPO flat roof", unit: "sq" }, 3.17, {})).quantity, "4", "no waste still rounds up");
+  assert.equal(record(quantityFromBase(catalog, { name: "Flat", unit: "sq" }, 4, { wastePercent: 0 })).quantity, "4", "a whole area stays whole");
+  // Every squares and feet line the default generation makes is already whole.
+  const whole = (item: Record<string, any>): boolean => (!["sq", "lf"].includes(item.unit) || Number.isInteger(Number(item.quantity))) && (item.children || []).every(whole);
+  assert.ok(whole(record(generatePieceScope(catalog, "roof_replacement", { ...measurements, flatRoofSquares: 3.17 }))));
 });
 
 test("unsupported pieces and missing assemblies fail explicitly", () => {

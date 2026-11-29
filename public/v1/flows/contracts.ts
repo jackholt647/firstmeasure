@@ -119,9 +119,11 @@ const widgetRef = z.object({
   /**
    * `host`: drawn by the surface that opened the flow; `platform`: a catalog widget; `step`: one of this flow's own steps,
    * its blocks drawn by the flow player (answers kept on the flow's run, as in any flow); `setup_step`: a setup step
-   * (setup-steps.md), answered through its published action, as a setup asks it.
+   * (setup-steps.md), answered through its published action, as a setup asks it; `guided_step` (GP-327): a page of a
+   * guided setup (`config.experience`, `config.step`), drawn by that step's own module with the setup's `each` rows,
+   * its answers the setup's selections; `config.complete: true` finishes the setup with them (its completion action).
    */
-  source: z.enum(["host", "platform", "step", "setup_step"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */
@@ -160,10 +162,20 @@ export const agentSchema = z.object({
    * as a widget (`setup_step`), never by switching to another flow.
    */
   ensure: z.array(z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i)).max(12).default([]),
+  /**
+   * Chaining (Jack, 2026-11-29): the agentic flow that follows this one in the same workspace. When the agent has done
+   * this flow's work it hands off (`agentic_flow_next`); the host gives the next flow its record (the new draft for
+   * Generate Proposal) and its opening plays on. The documents setup chains into Generate Proposal this way.
+   */
+  next: z.object({ flow: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_.-]*$/i), label: z.string().trim().max(120).optional() }).strict().optional(),
   /** The conversation is one per person per subject (`document`: one per document, `project`, or `none`: one only). */
   subject: z.enum(["document", "project", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;
+/** A flow cannot chain into itself (`agent.next`); the definition has no id of its own, so its save checks this. */
+export function chainIssue(id: string, definition: { agent?: { next?: { flow: string } } }) {
+  return definition.agent?.next && definition.agent.next.flow === id ? `This flow goes on to itself: "next" must name another agentic flow.` : "";
+}
 
 const entry = z.object({ enabled: z.boolean().default(false), label: label(60), icon: z.string().trim().max(60).default(""), role_ids: z.array(z.string().trim().max(120)).max(40).default([]), sort_order: z.number().int().default(0) }).strict();
 export const flowSchemaV2 = z.object({
@@ -219,6 +231,8 @@ export const flowSchemaV2 = z.object({
       if (widget.source === "platform" && !widget.widget) issue(`Widget "${widget.id}" needs the catalog widget it shows.`, ["agent", "widgets", w, "widget"]);
       if (widget.source === "step" && !steps.has(widget.step || "")) issue(`Widget "${widget.id}" shows a step this flow does not have.`, ["agent", "widgets", w, "step"]);
       if (widget.source === "setup_step" && !widget.setup_step) issue(`Widget "${widget.id}" needs the setup step it asks.`, ["agent", "widgets", w, "setup_step"]);
+      if (widget.source === "guided_step" && (typeof widget.config?.experience !== "string" || !widget.config.experience.trim() || typeof widget.config?.step !== "string" || !widget.config.step.trim()))
+        issue(`Widget "${widget.id}" needs the guided setup and its step it shows (config.experience, config.step).`, ["agent", "widgets", w, "config"]);
     });
     const named = (value: string | undefined, path: Array<string | number>) => { if (value && !widgets.has(value)) issue(`"${value}" is not one of this flow's widgets.`, path); };
     named(flow.agent.open, ["agent", "open"]);

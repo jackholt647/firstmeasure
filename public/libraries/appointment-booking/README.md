@@ -20,7 +20,16 @@ responses. The surrounding form owns the submit action. The public forms embed
 slots from the form-scoped, credential-free availability endpoint.
 
 Load `booking.js` to call `FirstMateBooking.open({orgId, projectId?, onBooked?})`
-from any authenticated portal surface. It lazily loads the shared picker. On a
+from any authenticated portal surface. It lazily loads the shared picker and the
+flow library. **The pop-up is a flow** (GP-325, [flows](../../../docs/architecture/flows.md#the-new-appointment-pop-up-gp-325)):
+`flow_template/appointment_new` in the config library holds its steps (type,
+project, new project, time, created), their words and order; each piece is a
+`module` block over `booking-blocks.js` (`options.part`); the dialog, progress,
+footer, sheets and the phone's back are the flow style `booking_dialog`
+(`libraries/flows/styles/booking-dialog.js`). `booking.js` is the flow's host.
+An organization's own copy of the flow (the flow editor) plays instead of the
+library's; another block (a note, say) added to a step is drawn there. On a page
+**Create event** is in the style's footer. On a
 phone (720 px or narrower when it opens) the dialog is a stepped flow: pick an
 appointment type (or Custom, or New type when the person can manage the
 catalog) → search for the project, or type an address and use it without one

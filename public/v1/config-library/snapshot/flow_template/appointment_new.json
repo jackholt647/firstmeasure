@@ -1,0 +1,157 @@
+{
+  "kind": "flow_template",
+  "id": "appointment_new",
+  "revision": 0,
+  "sha256": "3dcef8eaa35da4c9872b21e328893958da8fcbdac9f94da636594b3258934c9f",
+  "title": "New appointment",
+  "updated_at": "",
+  "updated_by": "",
+  "data": {
+    "name": "New appointment",
+    "description": "The New appointment pop-up (Scheduling, a project's schedule, the CRM): its steps as data, each piece a block, drawn by the booking_dialog style. GP-325.",
+    "category": "Workflows",
+    "sort_order": 60,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "New appointment",
+      "description": "Book an appointment: its type, the project (or an address, or none), then a time when someone can go.",
+      "icon": "fa-calendar-plus",
+      "color": "#d93025",
+      "kind": "workflow",
+      "audience": "staff",
+      "style": {
+        "id": "booking_dialog",
+        "params": {
+          "layout": "auto"
+        }
+      },
+      "start": "type",
+      "steps": [
+        {
+          "id": "type",
+          "title": "What kind of appointment?",
+          "presentation": {
+            "progress": "Type",
+            "page": true
+          },
+          "blocks": [
+            {
+              "id": "type",
+              "kind": "module",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "options": {
+                "part": "type"
+              },
+              "required": true
+            }
+          ],
+          "next": "project"
+        },
+        {
+          "id": "project",
+          "title": "Which project?",
+          "presentation": {
+            "progress": "Project",
+            "page": true,
+            "skip_when": [
+              "project_locked"
+            ]
+          },
+          "blocks": [
+            {
+              "id": "project",
+              "kind": "module",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "options": {
+                "part": "project"
+              },
+              "required": true
+            }
+          ],
+          "next": "when"
+        },
+        {
+          "id": "new",
+          "title": "New project",
+          "subtitle": "All optional. Add what you have, or tap Next to skip.",
+          "presentation": {
+            "progress_of": "project",
+            "skip_when": [
+              "project_locked"
+            ]
+          },
+          "blocks": [
+            {
+              "id": "new",
+              "kind": "module",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "options": {
+                "part": "new"
+              },
+              "required": true
+            }
+          ],
+          "next": "when"
+        },
+        {
+          "id": "when",
+          "title": "When?",
+          "presentation": {
+            "progress": "Time",
+            "page": true
+          },
+          "blocks": [
+            {
+              "id": "when",
+              "kind": "module",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "options": {
+                "part": "when"
+              },
+              "required": true
+            }
+          ],
+          "next": null
+        },
+        {
+          "id": "done",
+          "title": "Event created",
+          "presentation": {
+            "done": true
+          },
+          "blocks": [
+            {
+              "id": "done",
+              "kind": "module",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "options": {
+                "part": "done"
+              },
+              "required": true
+            }
+          ],
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "metadata": {
+        "code_files": [
+          {
+            "label": "Host (FirstMateBooking.open)",
+            "path": "public/libraries/appointment-booking/booking.js"
+          },
+          {
+            "label": "Blocks (type, project, new project, time, created)",
+            "path": "public/libraries/appointment-booking/booking-blocks.js"
+          },
+          {
+            "label": "Style booking_dialog",
+            "path": "public/libraries/flows/styles/booking-dialog.js"
+          }
+        ]
+      }
+    }
+  }
+}

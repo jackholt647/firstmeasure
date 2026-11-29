@@ -72,16 +72,16 @@ const mount = (page, source, ctx) => page.evaluate(({ source, ctx }) => {
 }, { source, ctx });
 const shot = async (page, name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 
-test('both sources register with the agentic player, or wait in its queue when it is not loaded yet', async () => {
+test('every source registers with the agentic player, or wait in its queue when it is not loaded yet', async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   try {
     let { page, errors } = await load(browser);
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.registered).sort()), ['setup_step', 'step']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.registered).sort()), ['guided_step', 'setup_step', 'step']);
     assert.equal(await page.evaluate(() => typeof window.FirstMateFlows.prepareStep), 'function', 'the flow player lets a host draw a step');
     assert.deepEqual(errors, []);
     await page.close();
     ({ page, errors } = await load(browser, { player: false }));
-    assert.deepEqual(await page.evaluate(() => (window.__fmAgenticSources || []).map(([name]) => name)), ['step', 'setup_step']);
+    assert.deepEqual(await page.evaluate(() => (window.__fmAgenticSources || []).map(([name]) => name)), ['step', 'setup_step', 'guided_step']);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -159,6 +159,104 @@ test('a setup step as a widget: drawn by its own module, Done saves it with its 
     // A setup step this person does not answer (not in the conversation's setup steps) is not drawn.
     await mount(page, 'setup_step', { widget: { id: 'services', source: 'setup_step', setup_step: 'company.services' }, conversation });
     assert.match(await page.locator('#w .fmafw-state').innerText(), /don’t answer this/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// GP-327: a page of a guided setup as a widget (`guided_step`): the appointments setup's own pages (appointments-setup.js,
+// FLOW_MODULES appointments-kind / -texting / -done), one page per kind (`each`), the answers carried from widget to
+// widget as the setup's selections, and the finish completing the setup through the guided runtime.
+const timing = { mode: 'timed', exact: false, window_minutes: 120, duration_minutes: 60, duration_days: 1 };
+const STATUS = { answered: { kinds: true, types: false }, no_sales: false, workforce: 'crews', kinds: [
+  { id: 'sales_visit', label: 'Sales visit', category: 'sales', custom: false, reminder: false, on_my_way: false, offered: ['me', 'salesperson'], attendees: ['me'], timing, answered: false },
+  { id: 'install', label: 'Install', category: 'production', custom: false, reminder: false, on_my_way: false, offered: ['crews'], attendees: ['crews'], timing: { ...timing, mode: 'days' }, answered: false }] };
+const APPT_CATALOG = { kinds: [{ id: 'sales_visit', label: copy('Sales visit'), category: 'sales', offer: ['me', 'salesperson'] }, { id: 'install', label: copy('Install'), category: 'production', offer: ['crews'] }],
+  categories: [{ id: 'sales', label: copy('Sales') }, { id: 'production', label: copy('Production') }],
+  attendees: [{ id: 'me', label: copy('Me') }, { id: 'salesperson', label: copy('A salesperson') }, { id: 'crews', label: copy('Crews') }] };
+const APPOINTMENTS = { id: 'appointments.setup', steps: [
+  { id: 'types', widget: 'appointments-kind', title: copy('Your appointment types'), options: {}, each: { read: 'appointment-setup.status', args: {}, path: 'kinds', row_key: 'id' } },
+  { id: 'types_texting', widget: 'appointments-texting', title: copy('Set up your business phone'), options: {} },
+  { id: 'types_done', widget: 'appointments-done', title: copy('Your appointment types are ready'), options: {} }] };
+const guidedWidget = (id, step, more = {}) => ({ id, source: 'guided_step', config: { experience: 'appointments.setup', step, ...more } });
+async function appointments(page){
+  await page.evaluate(({ STATUS, APPT_CATALOG, APPOINTMENTS }) => {
+    window.PlatformAPI.publication = {
+      read: async (org, source) => { window.calls.push({ read: `${source.provider}.${source.export}` }); return { status: 'ready', value: structuredClone(source.export === 'catalog' ? APPT_CATALOG : STATUS) }; },
+      invoke: async (org, action, target, input) => { window.calls.push({ action, input: structuredClone(input) }); return { value: action === 'comms.setup.status' ? { phone: { registration: 'none' }, done: {} } : {} }; }
+    };
+    window.FirstMateGuides = { L: (copy, fallback) => copy && typeof copy === 'object' ? copy.text : fallback ?? copy, where: () => ({ tab: 'portal.scheduling', projectId: '' }),
+      experience: (id) => id === APPOINTMENTS.id ? APPOINTMENTS : null,
+      api: { complete: async (id, body) => { window.calls.push({ complete: id, body: structuredClone(body) }); return { result: {} }; }, preview: async () => ({}) } };
+  }, { STATUS, APPT_CATALOG, APPOINTMENTS });
+}
+
+test('a guided setup page as a widget: one page per kind, the business phone offer, and the finish completes the setup', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await load(browser);
+    await appointments(page);
+    // Each kind: its own page from the setup's module, Next between them, Back to the one before.
+    await mount(page, 'guided_step', { widget: guidedWidget('appointment_types', 'types') });
+    await page.waitForSelector('#w [data-gxa-kind="sales_visit"]');
+    assert.equal(await page.locator('#w .fmafw-page-title').innerText(), 'Sales visit');
+    assert.equal(await page.locator('#w [data-fmafw-done]').innerText(), 'Next');
+    assert.equal(await page.locator('#w .gxa-actions').count(), 0, 'the page draws no buttons of its own: the widget\'s are its footer');
+    await page.click('#w [data-gxa-toggle="reminder"]');
+    await shot(page, 'gp327-kind-page');
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForSelector('#w [data-gxa-kind="install"]');
+    assert.equal(await page.locator('#w [data-fmafw-done]').innerText(), 'Done');
+    assert.equal(await page.locator('#w .fmafw-second:not([hidden])').innerText(), 'Back');
+    await page.click('#w .fmafw-second:not([hidden])');
+    await page.waitForSelector('#w [data-gxa-kind="sales_visit"]');
+    assert.equal(await page.locator('#w [data-gxa-toggle="reminder"]').getAttribute('aria-checked'), 'true', 'Back keeps what was answered');
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForSelector('#w [data-gxa-kind="install"]');
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForFunction(() => window.said.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.said), ['Sales visit, Install (Texts need the business phone, which is not set up yet.)']);
+    assert.equal(await page.evaluate(() => window.calls.filter((call) => call.read === 'appointment-setup.status').length), 2, 'the rows, and the first page\'s own read; later pages carry on from it');
+
+    // The business phone offer: the page's own Skip is the widget's second button.
+    await mount(page, 'guided_step', { widget: guidedWidget('business_phone', 'types_texting') });
+    await page.waitForSelector('#w .gxa-texts');
+    assert.equal(await page.locator('#w .gxa-text strong').allInnerTexts().then((list) => list.join()), 'Sales visit', 'the texts waiting on the phone');
+    assert.equal(await page.locator('#w [data-fmafw-done]').innerText(), 'Set up phone');
+    await page.click('#w .fmafw-second:not([hidden])');
+    await page.waitForFunction(() => window.said.length === 2);
+    assert.equal(await page.evaluate(() => window.said[1]), 'Skip for now');
+
+    // The finish: Finish setup completes the setup with the answers (its completion action, on the server), no detour.
+    await mount(page, 'guided_step', { widget: guidedWidget('appointments_finish', 'types_done', { complete: true, skip: false }) });
+    await page.waitForSelector('#w [data-gxa-type="install"]');
+    assert.equal(await page.locator('#w [data-fmafw-done]').innerText(), 'Finish setup');
+    assert.equal(await page.locator('#w .fmafw-second:not([hidden])').count(), 0);
+    await shot(page, 'gp327-finish');
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForFunction(() => window.said.length === 3);
+    assert.equal(await page.evaluate(() => window.said[2]), 'Finished the setup: Sales visit, Install');
+    const done = await page.evaluate(() => window.calls.find((call) => call.complete));
+    assert.equal(done.complete, 'appointments.setup');
+    assert.equal(done.body.tab, 'portal.scheduling');
+    assert.deepEqual(done.body.selections.appointment_types.map((type) => [type.id, type.reminder, type.attendees]), [['sales_visit', true, ['me']], ['install', false, ['crews']]]);
+    assert.equal(await page.evaluate(() => window.calls.some((call) => call.action === 'appointments.setup.apply')), false, 'the guided runtime runs the action, not the widget');
+
+    // No text asked for: the business phone page is passed (said, and the widget goes).
+    await page.evaluate(() => { window.said = []; });
+    await mount(page, 'guided_step', { orgId: 'p', widget: guidedWidget('appointment_types', 'types') });
+    await page.waitForSelector('#w [data-gxa-kind="sales_visit"]');
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForSelector('#w [data-gxa-kind="install"]');
+    await page.click('#w [data-fmafw-done]');
+    await page.waitForFunction(() => window.said.length === 1);
+    assert.equal(await page.evaluate(() => window.said[0]), 'Sales visit, Install');
+    await mount(page, 'guided_step', { orgId: 'p', widget: guidedWidget('business_phone', 'types_texting') });
+    await page.waitForFunction(() => window.said.length === 2);
+    assert.equal(await page.evaluate(() => window.said[1]), 'Nothing to set up here.');
+    // A step the setup does not have says so.
+    await mount(page, 'guided_step', { widget: guidedWidget('nowhere', 'nowhere') });
+    await page.waitForSelector('#w .fmafw-state');
+    assert.match(await page.locator('#w .fmafw-state').innerText(), /not available here/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

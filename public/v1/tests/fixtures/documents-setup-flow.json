@@ -1,0 +1,123 @@
+{
+  "name": "Set up documents (agent)",
+  "description": "The agent sets up your documents with you: what it knows about your company first, then how you write proposals, then your first proposal with Generate Proposal.",
+  "category": "Workflows",
+  "sort_order": 51,
+  "plays": true,
+  "definition": {
+    "schema_version": 2,
+    "name": "Set up documents (agent)",
+    "description": "The agent sets up your documents with you: your company first, then how you write proposals, then your first proposal.",
+    "icon": "fa-wand-magic-sparkles",
+    "color": "#d93025",
+    "kind": "agentic",
+    "audience": "staff",
+    "style": {
+      "id": "agentic_workspace",
+      "params": {
+        "container": "host",
+        "chat_side": "left",
+        "chat_width": 32
+      }
+    },
+    "start": "company",
+    "steps": [
+      {
+        "id": "company",
+        "title": "Know the company",
+        "blocks": [],
+        "next": "proposals",
+        "agent": {
+          "say": [],
+          "widgets": [
+            "company_type",
+            "company_services"
+          ],
+          "instructions": "Make sure you know what kind of company this is, then what work they do: one question at a time, each with its widget (agentic_flow_show). When they pick in the widget and press Done, it saves and closes by itself, and their answer arrives as their message. If they type the answer in the chat instead, save it yourself with platform_invoke: action company-profile.save, target organization, input { company_type: <type id> } or { services: [<service ids>] } (ids from the company-profile catalog), then say you got it in a few words and ask the next question. Never ask two questions at once."
+        }
+      },
+      {
+        "id": "proposals",
+        "title": "Set up proposals",
+        "blocks": [],
+        "next": "first",
+        "agent": {
+          "say": [],
+          "widgets": [],
+          "instructions": "Only after the company's type and work are known: ask how they present a proposal (one estimate, good / better / best options, or a broad estimate) with agentic_flow_reply_options and on_right: true (title \"Proposals\"), so the options show on the right; then call documents_setup_proposals once."
+        }
+      },
+      {
+        "id": "first",
+        "title": "Make the first proposal",
+        "blocks": [],
+        "next": null,
+        "agent": {
+          "say": [],
+          "widgets": [],
+          "instructions": "Once the proposals are set up, say so in one sentence and call agentic_flow_next to go on to their first proposal."
+        }
+      }
+    ],
+    "outcomes": [],
+    "entry": {},
+    "metadata": {
+      "launch_points": [
+        "documents.setup"
+      ],
+      "code_files": [
+        {
+          "label": "Documents setup tool (server)",
+          "path": "public/v1/documents/setup-assistant.ts"
+        }
+      ]
+    },
+    "agent": {
+      "title": "Set up your documents",
+      "icon": "fa-wand-magic-sparkles",
+      "subject": "none",
+      "open": "company_type",
+      "instructions": "You set up the company's documents with the person, one question at a time, then make their first proposal with them in the next workspace. Their company first (what kind of company, then what work they do), then how they write proposals, then on to the first proposal. Acknowledge each answer in a few words before the next question. Use what is already known and do not ask it again. Replies are one or two short sentences, in plain words. A question with a few set answers shows them on the right (agentic_flow_reply_options with on_right: true); answered forms close by themselves.",
+      "opening": [
+        {
+          "content": "Let's get set up."
+        },
+        {
+          "content": "Before we get started, I need to know what kind of company you are.",
+          "widgets": [
+            "company_type"
+          ],
+          "composer_placeholder": "Pick one on the right, or type it here..."
+        }
+      ],
+      "widgets": [
+        {
+          "id": "company_type",
+          "label": "Your company",
+          "icon": "fa-building",
+          "source": "setup_step",
+          "setup_step": "company.type",
+          "show_title": false,
+          "description": "What kind of company they are (roofer, general contractor, ...)."
+        },
+        {
+          "id": "company_services",
+          "label": "Your work",
+          "icon": "fa-list-check",
+          "source": "setup_step",
+          "setup_step": "company.services",
+          "show_title": false,
+          "description": "The kinds of work they do."
+        }
+      ],
+      "ensure": [
+        "company.type",
+        "company.services"
+      ],
+      "next": {
+        "flow": "proposal_generate",
+        "label": "your first proposal"
+      }
+    }
+  }
+}

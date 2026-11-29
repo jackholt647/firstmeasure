@@ -23,7 +23,7 @@ const css = `
 .gxc-input::placeholder{color:#98a2b3}
 .gxc-input:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.14)}
 .gxc-input::-webkit-search-cancel-button{display:none}
-.gxc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.gxc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
 .gxc-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:72px;padding:12px 40px 12px 14px;border:1px solid #e4e7ec;border-radius:13px;background:#fff;font:inherit;text-align:left;color:#101828;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .2s,transform .15s;animation:gxcIn .3s cubic-bezier(.22,1,.36,1) both}
 .gxc-tile:hover{border-color:#c4c9d2;transform:translateY(-1px)}
 .gxc-tile:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
@@ -45,6 +45,9 @@ const css = `
 .gxc-choice[aria-checked=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 1px var(--primary,#d93025)}
 .gxc-icon{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025);font-size:17px}
 .gxc-tile.gxc-other-tile{border-style:dashed}
+.gxc-tile.gxc-type{flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:8px 36px 8px 12px}
+.gxc-tile.gxc-type strong{font-size:13.5px}
+.gxc-type-icon{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025);font-size:13px}
 .gxc-tile.gxc-service{min-height:54px;justify-content:center}
 .gxc-other{display:flex;flex-direction:column;gap:6px;animation:gxcIn .25s ease both}
 .gxc-other label,.gxc-lead{font-size:13px;font-weight:650;color:#344054}
@@ -146,12 +149,15 @@ export function mount(el, ctx){
     const search = el.querySelector('[data-search]'), list = el.querySelector('[data-list]'), box = el.querySelector('[data-other-box]'), otherInput = el.querySelector('[data-other]');
     otherInput.value = other;
     const hint = (entry) => entry.services.slice(0, 3).map((id) => services.get(id)).filter(Boolean).map(label).join(', ');
+    // Compact tiles (GP-317): an icon and the name; what the kind usually does is the tile's tooltip.
+    const TYPE_ICONS = { roofing_contractor:'fa-house-chimney', general_contractor:'fa-helmet-safety', home_improvement:'fa-house', exterior_remodeler:'fa-house-chimney-window', siding_contractor:'fa-layer-group', gutter_contractor:'fa-water', windows_doors:'fa-door-open', solar_installer:'fa-solar-panel', painting_contractor:'fa-paint-roller', hvac_contractor:'fa-fan', plumbing_contractor:'fa-faucet', electrical_contractor:'fa-bolt', landscaping:'fa-tree', moving_company:'fa-truck' };
+    const typeIcon = (id) => `<i class="fas ${TYPE_ICONS[id] || 'fa-briefcase'} gxc-type-icon" aria-hidden="true"></i>`;
     function draw(){
       const query = search.value;
       const found = types.map((entry) => ({ entry, score: score(entry, label(entry), query) })).filter((row) => row.score > 0).sort((a, b) => b.score - a.score || 0);
       const otherText = clean(query) && !found.length ? clean(query) : '';
-      list.innerHTML = found.map(({ entry }) => `<button type="button" class="gxc-tile" role="option" data-type="${esc(entry.id)}" aria-selected="${chosen === entry.id}"><strong>${esc(label(entry))}</strong><small>${esc(hint(entry))}</small>${tick}</button>`).join('')
-        + `<button type="button" class="gxc-tile gxc-other-tile" role="option" data-type="${OTHER}" ${otherText ? `data-words="${esc(otherText)}"` : ''} aria-selected="${chosen === OTHER}"><strong>${otherText ? `${t('company_type_other_named', 'Other:')} “${esc(otherText)}”` : t('company_type_other', 'Other')}</strong><small>${t('company_type_other_hint', 'Something else? Tell us in your own words.')}</small>${tick}</button>`;
+      list.innerHTML = found.map(({ entry }) => `<button type="button" class="gxc-tile gxc-type" role="option" data-type="${esc(entry.id)}" aria-selected="${chosen === entry.id}" data-fm-tooltip="${esc(hint(entry))}" aria-description="${esc(hint(entry))}">${typeIcon(entry.id)}<strong>${esc(label(entry))}</strong>${tick}</button>`).join('')
+        + `<button type="button" class="gxc-tile gxc-type gxc-other-tile" role="option" data-type="${OTHER}" ${otherText ? `data-words="${esc(otherText)}"` : ''} aria-selected="${chosen === OTHER}" data-fm-tooltip="${t('company_type_other_hint', 'Something else? Tell us in your own words.')}"><i class="fas fa-ellipsis gxc-type-icon" aria-hidden="true"></i><strong>${otherText ? `${t('company_type_other_named', 'Other:')} “${esc(otherText)}”` : t('company_type_other', 'Other')}</strong>${tick}</button>`;
       box.hidden = chosen !== OTHER;
     }
     /** Marks the choice on the tiles already drawn. A click never redraws the tile it landed on. */
@@ -271,9 +277,8 @@ export function mount(el, ctx){
     // Shown as tiles: the suggestions for this kind of company, then anything else picked (found in the search).
     const shown = [...suggested, ...[...picked].filter((id) => !suggested.includes(id))];
     const lead = type ? L('gx_step_company_services_lead', 'Common for a {type}').replace('{type}', label(type).toLowerCase()) : L('gx_step_company_services_lead_other', 'Common kinds of work');
-    el.innerHTML = `<div class="gxc"><div class="gxc-lead-row"><p class="gxc-lead">${esc(lead)}</p><button type="button" class="gxc-all" data-all${suggested.length ? '' : ' hidden'}>${t('company_services_all', 'Select all')}</button></div><div class="gxc-grid" role="group" aria-label="${t('company_services_list', 'Kinds of work')}" data-list></div>
-      <div class="gxc-tags" data-tags></div>
-      <div class="gxc-combo"><div class="gxc-search">${searchIcon}<input type="search" class="gxc-input" data-search role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="gxc-service-menu" autocomplete="off" spellcheck="false" placeholder="${t('company_services_search_more', 'Search for something else')}" aria-label="${t('company_services_search_label', 'Search all kinds of work')}"></div><ul class="gxc-menu" id="gxc-service-menu" role="listbox" data-menu hidden></ul></div></div>`;
+    el.innerHTML = `<div class="gxc"><div class="gxc-combo"><div class="gxc-search">${searchIcon}<input type="search" class="gxc-input" data-search role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="gxc-service-menu" autocomplete="off" spellcheck="false" placeholder="${t('company_services_search_more', 'Search, for example “gutters”')}" aria-label="${t('company_services_search_label', 'Search all kinds of work')}"></div><ul class="gxc-menu" id="gxc-service-menu" role="listbox" data-menu hidden></ul></div><div class="gxc-lead-row"><p class="gxc-lead">${esc(lead)}</p><button type="button" class="gxc-all" data-all${suggested.length ? '' : ' hidden'}>${t('company_services_all', 'Select all')}</button></div><div class="gxc-grid" role="group" aria-label="${t('company_services_list', 'Kinds of work')}" data-list></div>
+      <div class="gxc-tags" data-tags></div></div>`;
     const list = el.querySelector('[data-list]'), tags = el.querySelector('[data-tags]'), search = el.querySelector('[data-search]'), menu = el.querySelector('[data-menu]'), allButton = el.querySelector('[data-all]');
     let results = [], active = 0;
     function draw(){

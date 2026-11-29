@@ -8,6 +8,13 @@
  *               (`/runs/:id/steps/:step`), checked on the server as in any flow.
  *   setup_step  a setup step ("What kind of company are you?") drawn by its own module, as a setup draws it
  *               (blocks/module.js, the setup-step module contract), saved through its published action on Done.
+ *   guided_step a page of a guided setup (GP-327; `config.experience`, `config.step`): the step's own module (FLOW_MODULES,
+ *               blocks/module.js) with the setup-step module contract, as the setup draws it. A step repeated per row
+ *               (`each`, e.g. one page per kind of appointment) shows its rows one after the other, Next between them.
+ *               The answers are the setup's selections, one object per setup in this page, carried from one guided
+ *               step widget to the next as the setup carries them from step to step. `config.complete: true`: its Done
+ *               finishes the setup (the guided runtime's complete: its completion action with the selections, and the
+ *               setup marked done). `config.skip: false` leaves out the page's own second button (its `nav().skip`).
  *
  * `show_title: false` leaves the step's title out, so the agent's message is the question. When the answer is saved the
  * person "says" it (ctx.say), so the agent reads it as their next message and goes on.
@@ -20,7 +27,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticWidgets) return;
-  const VERSION = '20261129-gp321';
+  const VERSION = '20261129-gp327';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -47,6 +54,8 @@
     .fmafw-note.is-done{color:var(--success,#067647)}
     .fmafw-done{border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer;background:var(--primary,#1570ef);color:#fff}
     .fmafw-done:disabled{opacity:.5;cursor:default}
+    .fmafw-second{background:var(--surface,#fff);color:var(--text-primary,#344054);box-shadow:inset 0 0 0 1px var(--border,#d0d5dd)}
+    .fmafw-page-title{margin:0;font-size:16px;font-weight:700;color:var(--text-primary,#101828)}
     .fmafw-state{padding:24px;color:var(--text-secondary,#667085);text-align:center}
     .fmafw [hidden]{display:none!important}`;
   function injectStyles(){
@@ -141,6 +150,7 @@
           run.answered = { ...object(run.answered), [stepId]: answers };
           ui.note(t('agentic_widget_saved', 'Saved'), 'done');
           ctx.say?.(words || text(known.title) || t('agentic_widget_answered', 'Done'));
+          setTimeout(() => ctx.done?.(), 600);
         } catch (error) { if (alive) ui.note(text(error?.message) || t('agentic_widget_save_failed', 'This couldn’t be saved. Try again.'), 'error'); }
         finally { busy = false; if (alive) update(); }
       }
@@ -182,6 +192,7 @@
           step.answered = true;
           ui.note(t('agentic_widget_saved', 'Saved'), 'done');
           ctx.say?.(text(handle.summary?.()) || summary || Lg(step.title));
+          setTimeout(() => ctx.done?.(), 600);
         } catch (error) { if (alive) ui.note(text(error?.message) || t('agentic_widget_save_failed', 'This couldn’t be saved. Try again.'), 'error'); }
         finally { busy = false; if (alive) { ui.done.disabled = !handle || handle.valid?.() === false; } }
       }
@@ -208,7 +219,161 @@
     }
   };
 
-  const SOURCES = { step: stepSource, setup_step: setupStepSource };
+  // ---- source: guided_step. A page of a guided setup, drawn by its own module with the setup's selections.
+  const guides = () => root.FirstMateGuides || (() => { try { return root.top?.FirstMateGuides || null; } catch (_) { return null; } })();
+  /** The setup's selections in this page, one object per organization and setup (its modules key their drafts by it). */
+  const guidedSelections = new Map();
+  const selectionsOf = (orgId, experienceId) => { const key = `${orgId}:${experienceId}`; if (!guidedSelections.has(key)) guidedSelections.set(key, {}); return guidedSelections.get(key); };
+  /** The setup as the person gets it (this tab's list, else its preview): its steps, copy and order are config data. */
+  async function guidedExperience(experienceId){
+    const G = guides();
+    const listed = G?.experience?.(experienceId);
+    if (Array.isArray(listed?.steps) && listed.steps.length) return listed;
+    if (!G?.api?.preview) throw new Error(t('agentic_unavailable', 'This is not available here. Reload the page and try again.'));
+    const here = object(G.where?.());
+    return object((await G.api.preview(experienceId, text(here.tab), text(here.projectId)))?.experience);
+  }
+  /** The rows a repeated step is shown for (`each`: a published read, a path into it and the row's key), as the setup reads them. */
+  async function eachRows(orgId, each){
+    const [provider, exportName] = text(each.read).split('.');
+    const value = await readData(orgId, provider, exportName, each.args && typeof each.args === 'object' ? { args: each.args } : {});
+    const list = text(each.path) ? text(each.path).split('.').reduce((node, key) => node && typeof node === 'object' ? node[key] : undefined, value) : value;
+    const key = text(each.row_key) || 'id';
+    const rows = (Array.isArray(list) ? list : []).slice(0, 30);
+    return rows.map((row, at) => ({ key: text(row && typeof row === 'object' ? row[key] : '') || String(at), row, at, count: rows.length }));
+  }
+  const guidedStepSource = {
+    mount(el, ctx){
+      const ref = object(ctx.widget), config = object(ref.config), orgId = text(ctx.orgId);
+      const experienceId = text(config.experience), stepId = text(config.step);
+      const ui = frame(el, ref, '', '');
+      const F = root.FirstMateFlows;
+      if (!experienceId || !stepId || !F?.prepareStep) { ui.unavailable(); return { destroy(){} }; }
+      const selections = selectionsOf(orgId, experienceId);
+      const foot = ui.done.parentElement;
+      const back = document.createElement('button'), skip = document.createElement('button');
+      back.type = skip.type = 'button'; back.className = skip.className = 'fmafw-done fmafw-second'; back.hidden = skip.hidden = true;
+      back.textContent = t('agentic_widget_back', 'Back');
+      foot.insertBefore(back, ui.done); foot.insertBefore(skip, ui.done);
+      const heading = document.createElement('h3'); heading.className = 'fmafw-page-title'; heading.hidden = true;
+      el.querySelector('.fmafw')?.prepend(heading);
+      let alive = true, busy = false, away = false, inCommit = false, handle = null, step = null, items = [null], at = 0, words = '', host = null;
+      const nav = () => { try { return object(handle?.nav?.()); } catch (_) { return {}; } };
+      const last = () => at >= items.length - 1;
+      function update(){
+        const ok = !!handle && handle.valid?.() !== false;
+        const own = nav();
+        // While the page draws pages of its own (the business phone's registration), their buttons are the only ones.
+        foot.hidden = away;
+        ui.done.disabled = busy || !ok;
+        ui.done.textContent = !last() ? t('agentic_widget_next', 'Next') : config.complete === true ? t('agentic_widget_finish', 'Finish setup') : own.next ? Lg(own.next) : t('agentic_widget_done', 'Done');
+        back.hidden = at === 0; back.disabled = busy;
+        skip.hidden = config.skip === false || !own.skip; skip.disabled = busy;
+        if (!skip.hidden) skip.textContent = Lg(own.skip);
+        if (!busy) ui.note(ok ? '' : text(handle?.hint?.()));
+      }
+      const title = (value) => { heading.textContent = text(value); heading.hidden = !text(value); };
+      // What the person says when the page is done: each row's label (a kind of appointment) and the page's own words.
+      const said = () => {
+        const rows = items.filter(Boolean).map((item) => text(object(item.row).label)).filter(Boolean);
+        return text(handle?.summary?.()) || words || (rows.length ? rows.join(', ') : Lg(step?.title));
+      };
+      function draw(){
+        try { handle?.destroy?.(); } catch (_) {}
+        handle = null; away = false;
+        const renderer = F.blockRenderer('module');
+        if (!renderer || !alive) { ui.unavailable(); return; }
+        ui.body.innerHTML = '';
+        host = document.createElement('div'); ui.body.append(host);
+        const item = items[at];
+        title(item ? text(object(item.row).label) : '');
+        const block = { id: 'module', kind: 'module', ...(text(step.widget) === 'module' ? { src: text(step.module) } : { legacy_widget: text(step.widget) }) };
+        const here = object(guides()?.where?.());
+        handle = renderer.mount(host, {
+          block, step, item, options: object(step.options), selections, answer: null, place: null, orgId, where: here, L: Lg, H: Hg, esc,
+          read: (provider, exportName, extra) => readData(orgId, provider, exportName, extra), actions: null, legacyWidget: () => null,
+          change(patch, said){ Object.assign(selections, object(patch)); if (said !== undefined) words = text(said); update(); },
+          setTitle: (value) => title(value), navChanged(){ away = inCommit; update(); }, footer: () => null,
+          advance: () => { away = false; finish(); }, complete: () => complete(),
+          back(){}, syncBack(){}, canBack: () => false, setWide(){}, bringIntoView(){}, checkpoint(){}, reveal(){}
+        }) || null;
+        ui.done.hidden = false;
+        update();
+      }
+      // The step's work is done: the person says it and the widget goes.
+      function finish(extra = ''){
+        ui.note(t('agentic_widget_saved', 'Saved'), 'done');
+        // The finish says the setup is done, not only what it was about.
+        const what = config.complete === true && last() ? t('agentic_guided_finished', 'Finished the setup: {what}', { what: said() }) : said();
+        ctx.say?.([what, extra].filter(Boolean).join(' '));
+        setTimeout(() => ctx.done?.(), 600);
+      }
+      async function complete(){
+        const G = guides();
+        if (!G?.api?.complete) throw new Error(t('agentic_unavailable', 'This is not available here. Reload the page and try again.'));
+        const here = object(G.where?.());
+        await G.api.complete(experienceId, { selections, ...(text(here.tab) ? { tab: text(here.tab) } : {}), ...(text(here.projectId) ? { project_id: text(here.projectId) } : {}),
+          idempotency_key: idem(experienceId, 'agentic') });
+        // Done: a later setup starts from what the server has, not from these answers.
+        guidedSelections.delete(`${orgId}:${experienceId}`);
+      }
+      async function primary(){
+        if (busy || !handle || handle.valid?.() === false) return;
+        if (!last()) { at += 1; draw(); return; }
+        busy = true; update();
+        try {
+          // The page's own primary first (the business phone offer plays its registration here and goes on by itself).
+          inCommit = true;
+          let committed;
+          try { committed = handle.commit?.(); } finally { inCommit = false; }
+          if (committed && typeof committed.then === 'function') committed = await committed;
+          if (committed === false) return;
+          if (config.complete === true) { ui.note(t('agentic_widget_saving', 'Saving…')); await complete(); }
+          if (!alive) return;
+          // A page repeated per row that leads to the business phone says so, so the agent offers it next.
+          const phone = await textingNext();
+          finish(phone);
+        } catch (error) { if (alive) ui.note(text(error?.message) || t('agentic_widget_save_failed', 'This couldn’t be saved. Try again.'), 'error'); }
+        finally { busy = false; if (alive) update(); }
+      }
+      /** After the kinds' pages: whether the setup's business phone page applies now (a text was asked for, texting not ready). */
+      async function textingNext(){
+        const experience = await guidedExperience(experienceId).catch(() => null);
+        const phone = (experience?.steps || []).find((entry) => text(entry.widget) === 'appointments-texting');
+        if (!phone || text(step.widget) !== 'appointments-kind') return '';
+        const applies = await F.blockRenderer('module')?.applies?.({ kind: 'module', legacy_widget: 'appointments-texting' }, { step: phone, selections, orgId, L: Lg }, 1).catch(() => false);
+        return applies ? t('agentic_guided_phone_needed', '(Texts need the business phone, which is not set up yet.)') : '';
+      }
+      ui.done.addEventListener('click', () => primary());
+      back.addEventListener('click', () => { if (busy || at === 0) return; at -= 1; draw(); });
+      skip.addEventListener('click', async () => {
+        if (busy || !handle) return;
+        busy = true; update();
+        try { const skipped = await handle.skip?.(); if (alive && skipped !== false) { words = Lg(nav().skip) || words; finish(); } }
+        catch (error) { if (alive) ui.note(text(error?.message), 'error'); }
+        finally { busy = false; if (alive) update(); }
+      });
+      (async () => {
+        const experience = await guidedExperience(experienceId);
+        step = (experience.steps || []).find((entry) => text(entry.id) === stepId) || null;
+        if (!step) throw new Error(t('agentic_guided_step_missing', 'This part of the setup is not available here.'));
+        if (step.each && typeof step.each === 'object') { const rows = await eachRows(orgId, step.each); items = rows.length ? rows : [null]; }
+        await F.prepareStep({ blocks: [{ kind: 'module' }] });
+        if (!alive) return;
+        // A page that does not apply now (the business phone offer when no text was asked for, or texting is ready) is
+        // passed, as the setup passes it: the person says so and the widget goes.
+        const applies = await F.blockRenderer('module')?.applies?.(text(step.widget) === 'module' ? { kind: 'module', src: text(step.module) } : { kind: 'module', legacy_widget: text(step.widget) },
+          { step, item: items[0], options: object(step.options), selections, orgId, L: Lg }, 1).catch(() => true);
+        if (!alive) return;
+        if (applies === false) { words = t('agentic_guided_not_needed', 'Nothing to set up here.'); ui.body.innerHTML = `<div class="fmafw-state">${esc(words)}</div>`; finish(); return; }
+        // Asked to show it once more after a page of it was done: it starts again at the first row.
+        at = 0; draw();
+      })().catch((error) => { if (alive) ui.unavailable(text(error?.message)); });
+      return { refresh(){}, destroy(){ alive = false; try { handle?.destroy?.(); } catch (_) {} } };
+    }
+  };
+
+  const SOURCES = { step: stepSource, setup_step: setupStepSource, guided_step: guidedStepSource };
   const A = root.FirstMateAgenticFlow;
   if (typeof A?.registerSource === 'function') for (const [name, definition] of Object.entries(SOURCES)) A.registerSource(name, definition);
   else { const queue = root.__fmAgenticSources = root.__fmAgenticSources || []; for (const entry of Object.entries(SOURCES)) queue.push(entry); }

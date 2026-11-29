@@ -279,6 +279,7 @@ drawn by that style with no visible change.
 | `stepped_dialog` | hand-built stepped dialogs (F1, F2, F3) | `header:title+divider`, `steps:segments`, `footer:split`, `sheet:dialog-560…760`, `phone:full`, `transition:slide-x\|none` |
 | `rail` | presets by look (decision 20; stored ids in brackets): **Checklist** (`closeout`, B2), **Sheet** (`wizard`, A1's look; what new workflows play), **Stepper** (`stepper`: for general staff workflows, a task done in order with its progress across the top) | `transition:none`. Checklist: lettered steps in a rail with status icons, a window with `header:icon+title+subtitle+divider`, `eyebrow:step x of y`, a tinted footer with compact buttons and a status note, `sheet:wide-1080`, free navigation. Sheet: numbered steps in a rail with a status line, a sheet with a badge (the flow's icon and name) and the step's title large (no title line, GP-223), a bottom sheet on a phone, a white footer with roomy buttons and no note, `sheet:wide-1180`, `back:history`. Stepper: numbered steps along the top with status icons, a titled window, `eyebrow:step x of y`, roomy buttons, no note, `sheet:wide-1080`, `back:history`. Each part is a parameter that follows the preset unless set, in two groups. Steps: `step_list` (left as a rail, top or bottom as a strip of pills with marker, name and status that shows markers only on a narrow window, or hidden), `markers` (letters, numbers, none), `status` (icon, line, none), `eyebrow`, `navigation`. Window: `frame` (window, sheet), `head` (title, badge), `footer` (tint, sheet), `foot_note`, `size`. Every value draws differently; the description edit mode reads carries `presets`, `preset_groups` and `resolved` (every value concrete). A flow opened in its own window (`FirstMateFlows.open`) plays the style that window belongs to, and edit mode's picker offers only that one |
 | `document_stepper` | document workflows (B3, B3a portal, B3b, the operations module, Money invoice) | `steps:rail` (hidden for one step), `steps_phone:strip\|bottom`, `header:title`, `footer:split`, `sheet:host`, `preview:side-44%`, `transition:per-item`, `theme:platform\|portal` |
+| `booking_dialog` | the New appointment pop-up (GP-325, below) | `layout:auto\|steps\|page`, `header:title+actions+x`, `steps:progress`, `footer:split`, `sheet:dialog-920`, `phone:full`, `transition:slide-x\|none` |
 | `full_screen` | onboarding pager (C1), training (C2), sandbox stage card (C3) | `sheet:full`, column 660–680, `steps:dots\|segments` + `count`, `header:kicker+h1`, `close:none`, `footer:split`, `skip:page`, `transition:slide-x` |
 | `call_script` | v1 player in the call panel (D2) | `steps:none`, `theme:call`, `footer:right`, `sheet:host` |
 | `panel` | v1 player in a host pane (D3) | `steps:none`, `sheet:host`, `footer:right`, host extra action |
@@ -411,9 +412,10 @@ agent: {
   instructions,                  // what the agent is doing and how it guides the person (its prompt in this conversation)
   open?: WidgetId,               // the default open state: the widget shown first
   opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
-  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step", widget?, version?, config?,
+  widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step" | "guided_step", widget?, version?, config?,
              step?, setup_step?, show_title?, description? }],
   ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
+  next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
   subject: "document" | "project" | "none"   // one conversation per person per document, per project, or one only
 }
 Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agent is told about the step, and its widgets
@@ -454,10 +456,42 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
     tap) and `setup_step` (the step's module through the `module` block, the setup-step module contract) with
     `FirstMateAgenticFlow.registerSource`. Tests: `public/v1/tests/agentic-flows.test.ts`,
     `tests/agentic-flow-widgets-browser.test.mjs`.
+  - **Pages of a guided setup** (GP-327): `guided_step` shows one step of a guided setup as the widget, drawn by that
+    step's own module (`FLOW_MODULES`, the setup-step module contract) as the setup draws it: `config: { experience,
+    step, complete?, skip? }` names the experience and step, so the module, its `each` rows and options stay the setup's
+    data. A step repeated per row (`each`) shows its rows one after the other (Next, Back); the answers are the setup's
+    selections, one object per setup in the page, carried from one guided step widget to the next as the setup carries
+    them. The page's own primary runs first (`commit()`: the business phone offer plays its registration in the widget);
+    its `nav().skip` is the second button unless `skip: false`; a page whose `applies()` says no is passed. `complete:
+    true` finishes the setup through the guided runtime (`FirstMateGuides.api.complete`: its completion action with the
+    selections, and the setup marked done), so the agent never calls the action itself. The first is the **agentic
+    appointments setup**, `flow_template/appointments_setup` (config library): the company's type, work, sales team,
+    workforce and appointment kinds ensured as `setup_step` widgets, then `appointment_types` (`appointments.setup` step
+    `types`, one page per kind: its texts, how it is booked, who goes), `business_phone` (`types_texting`, only when a
+    text was asked for and texting is not ready: the kinds' widget says so in its answer) and `appointments_finish`
+    (`types_done`, `complete: true`, which runs `appointments.setup.apply`).
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
   `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
+
+**Chaining** (Jack, 2026-11-29): agentic flows run back to back in one workspace, so a person who picks the agentic
+path stays agentic until the work is done: the documents setup's agentic flow (`documents_setup`: the company's type and
+details ensured first, then the proposal template) chains into Generate Proposal for the first proposal. A flow names its
+successor in `agent.next`; when its work is done the agent calls `agentic_flow_next`, whose render
+`{ type: "agentic_flow_next", flow, label? }` asks the host (`onNext({ flow, from })` in `FirstMateAgenticFlow.open`) for
+the next flow's record (`{ document_id? , project_id? }`, or null to stay); the workspace then opens the next flow in
+place (its header, widgets and conversation) and its opening plays on. Without `onNext`, a next flow whose subject is
+`none` or the same record opens in place by itself.
+The prompt names the next flow and offers the tool only while `agent.next` names an agentic flow; a domain's canned
+answer hands off the same way (`pushNextRender`). A flow that names itself is refused on save; a next flow that is not
+an agentic flow (yet) is a save warning. The old flow's widgets are destroyed, the dev console hears
+`fm:agentic-flow:close` then `open`, and `onClose` still means only that the person closed the workspace.
+
+**Launch points everywhere** (Jack, 2026-11-29): anything that launches a flow with more than one candidate asks its
+launch point (`FirstMateFlowLaunch.choose`, "Launch points"); on development the selector shows. A guided setup is a
+candidate like any flow: an experience that names a `launch_point` is asked before it plays (`documents.setup` for the
+first New document: the guided setup, or the agentic `documents_setup` flow).
 
 **The conversation** is the shared assistant's, in the person's private thread with subject
 `agentic-flow:<flow id>[:<document or project id>]` (`flow:<id>` is the flow editor's conversation).
@@ -560,8 +594,57 @@ development tools audience gets a **flow selector** instead; everyone else launc
   project window). If the route cannot answer, the first candidate launches. The answer carries `source` and
   `is_default`; the caller opens it (a `flow_id` with the flow player or `FirstMateAgenticFlow`, its own ids itself).
 
-Run `tests/flow-launch-points.test.ts` and `tests/flow-launch-selector-browser.test.mjs` in `public/v1` for changes
-here.
+- **Every flow is a point of its own** (GP-324): `flow:<flow id>`, wherever that flow is opened (a slot item's `flow`
+  action, a CRM worklist row's call script). Its candidates are the flow (`{ id: "flow:<id>", flow_id }`) and every flow
+  whose `metadata.launch_points` lists `flow:<id>`; its default can be set per organization like any point's (the
+  platform's `flow_launch_default` entries are for declared points). `FirstMateFlowLaunch.chooseFlow(flowId, { label })`
+  asks it. A Test button tests its own flow and asks nothing.
+- **One candidate opens at once** (GP-324): a launch that offers one candidate of its own at a point no flow is tagged
+  for opens it with no UI and no read of the point. `GET …/launch-points` answers `tagged: { <point id>: ["flow:<id>",
+  …] }` as well, which the browser reads once per organization and keeps a minute (a stale answer is used while it is
+  read again; `fm:flows:changed` drops it; `FirstMateFlowLaunch.warm(orgId)` reads it ahead).
+- **Guided setups are candidates** (GP-324): an experience's `launch_point` ([guided
+  experiences](guided-experiences.md), "Data model"); the runtime offers `{ id: "guided", kind: "guided_setup",
+  experience_id, label, steps }` and plays the setup only when that is the pick. `documents.setup` ("Set up documents:
+  the first New document") is declared for the documents setup, and `appointments.setup` (GP-327: Scheduling's first
+  visit or first New appointment) for the appointments setup, whose platform default is the agentic
+  `flow:appointments_setup` (config `flow_launch_default/appointments.setup`; with no opener registered it opens over
+  the page, style param `container: modal`).
+- **Opening the pick**: `FirstMateFlowLaunch.registerOpener(pointId, (candidate, context) => boolean | Promise)` (returns
+  an unregister; a page that may run before `launch.js` loads queues `(window.__fmFlowLaunchOpeners ||= []).push([pointId,
+  fn])`) lets the app that owns a point open a pick its own way (true: opened; resolve once open, not when closed).
+  `FirstMateFlowLaunch.open(pointId, candidate, context)` tries that opener, else opens a `flow_id` candidate itself: an
+  agentic flow with `FirstMateAgenticFlow.open(null, { orgId, flowId, subject: { project_id } })` over the page, any
+  other with `FirstMateFlows.open`. The guided runtime's context also carries `point`, `experience_id`, `trigger`,
+  `held` (the held element) and `selector`.
+
+Run `tests/flow-launch-points.test.ts`, `tests/flow-launch-selector-browser.test.mjs` and
+`tests/guided-launch-points-browser.test.mjs` in `public/v1` for changes here.
+
+## The New appointment pop-up (GP-325)
+
+Decided by Jack on 2026-11-29: the New appointment pop-up (`FirstMateBooking.open`, opened from Scheduling, a project's
+schedule, the CRM and the assistant) is a flow, so its look can be restyled and steps added without code.
+
+- **The definition** is the library flow `flow_template/appointment_new` (`plays: true`; an organization's own copy
+  plays instead): steps `type`, `project`, `new` (a new project, counted as `project` in the progress), `when` and
+  `done`, each with one `module` block over `/libraries/appointment-booking/booking-blocks.js` naming its piece in
+  `options.part`. A step's `presentation` says what the style reads: `progress` (its name in the progress),
+  `progress_of`, `page` (shown on the one-page layout), `done` (the finish), `skip_when: ["project_locked"]` (left out
+  when the caller fixed the project). Every other block kind still draws where it is put (a `note` on the time step).
+- **The style** `booking_dialog` (`flows/styles.ts`, `libraries/flows/styles/booking-dialog.js`, the look in
+  `appointment-booking/booking.css`): the dialog, the head (the flow's name, a head action a block asks for: Advanced,
+  ×), the progress, the step stage with its slide, the status line, the footer (Previous, a step's own actions such as
+  New project, Next / its submit / Done), the sheets over the dialog and the phone's back. Parameters `layout` (`auto`:
+  steps on a phone, one page on a wider screen; `steps`; `page`), `progress`, `transition`.
+- **The host** (`booking.js`) plays it as a guided setup plays its flow (`FirstMateFlows.host`): it keeps where the
+  booking is, mounts every step's blocks once and moves between them; a block's handle (the setup-step module
+  contract) says if its step is answered (`valid`), what the footer shows (`nav`: `actions`, `submit`, `finish`,
+  `back`) and does its primary (`commit`). The pieces share one booking; it is booked through the appointments writer
+  (`PlatformAPI.appointments.book`) with the type's configuration, as before. The run is not a server run yet: that
+  comes with the `appointment` block kind (forms).
+
+Run `tests/appointment-booking-browser.test.mjs` and `tests/flows.test.ts` in `public/v1` for changes here.
 
 ## Document flows: `produces`
 

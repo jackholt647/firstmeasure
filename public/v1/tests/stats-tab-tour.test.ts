@@ -6,8 +6,9 @@ import path from "node:path";
 import test, { after } from "node:test";
 import { closePlatformFixtureStores, enableExpandedPlatformFixture } from "./helpers/platform-fixture.js";
 
-// GP-132: the Stats header is one row (the assistant as an icon, the views dropdown, the period, the view's pen), and
-// a first-run tour (`stats.tab_tutorial`, config library) walks it on a computer and a phone alike.
+// GP-132, GP-326: the Stats header is one row (the app's icon and title, the assistant as an icon just right of it, then
+// the views dropdown, the period and the view's settings gear), and a first-run tour (`stats.tab_tutorial`, config
+// library, an agentic tutorial told in the Stats conversation) walks it on a computer and a phone alike.
 const dir = await mkdtemp(path.join(os.tmpdir(), "stats-tab-tour-"));
 Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(dir, "platform"), PRICEBOOK_STORAGE_ROOT: path.join(dir, "pricebook"), FIRSTMEASURE_STORAGE_ROOT: path.join(dir, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(dir, "index.sqlite"), PLATFORM_HEARTBEAT_DISABLED: "1" });
 after(async () => { await closePlatformFixtureStores(); await rm(dir, { recursive: true, force: true }).catch(() => {}); });
@@ -16,16 +17,22 @@ const TOUR = "stats.tab_tutorial", TAB = "portal.stats", ORG = "org_stats_tour";
 const source = await readFile(new URL("../../libraries/apps/stats/app.js", import.meta.url), "utf8");
 const person = (userId: string, capabilities: Record<string, boolean> | null) => ({ orgId: ORG, userId, role: "member", permissions: { view_projects: true }, branchId: "default", organization: { data: {} }, ...(capabilities ? { capabilities: { effectiveByKey: capabilities } } : {}) }) as any;
 
-test("the Stats header is one row: the assistant as an icon on its conversation's side, views dropdown, period, pen", () => {
-  const top = source.slice(source.indexOf('<div class="st-top">'), source.indexOf('<div class="st-body">'));
-  // GP-316: the conversation is on the left, so the button that opens and closes it is too.
-  const order = ['data-st="chat-toggle"', 'data-st="views"', 'data-st="range"', 'data-st="edit-view"'].map((hook) => top.indexOf(hook));
+test("the Stats header is one row: icon and title, the assistant just right of it, then views dropdown, period, gear", () => {
+  const top = source.slice(source.indexOf('<div class="st-top" data-app-header>'), source.indexOf('<div class="st-body">'));
+  // GP-326: the standard title (as My Contacts) top left; GP-316: the conversation is on the left, so its toggle is too.
+  const order = ['class="st-title"', 'data-st="chat-toggle"', 'data-st="views"', 'data-st="range"', 'data-st="edit-view"'].map((hook) => top.indexOf(hook));
   assert.ok(order.every((at) => at > 0), "every control is in the header");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "in that order");
   const toggle = top.slice(top.indexOf('data-st="chat-toggle"'), top.indexOf("</button>", top.indexOf('data-st="chat-toggle"')));
   assert.match(toggle, /aria-label=/, "the assistant button is named for screen readers");
   assert.doesNotMatch(toggle.replace(/<i [^>]*><\/i>/g, "").replace(/^[^>]*>/, ""), /\S/, "and shows only its icon");
   assert.equal(source.includes("st-view-pill"), false, "no row of view pills");
+  assert.match(top, /class="st-title"><i class="fas fa-chart-column"[^>]*><\/i><h2>/, "the app's icon and its name");
+  // View settings is the settings gear, turned on hover as the other settings buttons (Materials), never a pen.
+  const settings = top.slice(top.indexOf('data-st="edit-view"'), top.indexOf("</button>", top.indexOf('data-st="edit-view"')));
+  assert.match(settings, /fa-gear/);
+  assert.doesNotMatch(top, /fa-pen/);
+  assert.match(source, /\.st-gear:hover i,\.st-gear:focus-visible i\{transform:rotate\(60deg\);\}/);
   // The dropdown lists the views, adds one from a preset or blank, and replays the tour.
   for (const hook of ['data-st="view-pick"', 'data-st="views-menu"', "data-view=", "data-preset=", 'data-st="add-view"', 'data-st="tour"']) assert.ok(source.includes(hook), `${hook} is drawn`);
   assert.match(source, new RegExp(`STATS_TOUR = '${TOUR.replace(".", "\\.")}'`));
@@ -37,11 +44,15 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
   const tour = experience(TOUR)!;
   assert.ok(tour, `${TOUR} is registered`);
   assert.equal(experienceSchema.safeParse(tour).success, true);
-  assert.deepEqual([tour.kind, tour.scope, tour.replayable, tour.tab], ["overlay", "person", true, TAB]);
+  // GP-326: told in the Stats conversation, an agentic tutorial; the app registers that conversation for its tab.
+  assert.deepEqual([tour.kind, tour.scope, tour.replayable, tour.tab], ["agentic_tutorial", "person", true, TAB]);
+  assert.match(source, /FirstMateGuides\?\.registerChat\?\.\('portal\.stats'/);
+  assert.match(source, /tutorialNote\?\.\(\)/, "the assistant is told the step on screen");
   assert.deepEqual(tour.eligibility.capabilities, ["apps.stats"]);
   assert.deepEqual(tour.triggers.map((trigger: any) => [trigger.kind, trigger.tab, trigger.once]), [["tab_opened", TAB, true]]);
   const steps = tour.steps as any[];
-  assert.deepEqual(steps.map((step) => step.id), ["intro", "views", "period", "pen", "tray", "toggle", "try"]);
+  assert.deepEqual(steps.map((step) => step.id), ["intro", "tray", "views", "period", "settings", "toggle", "try"]);
+  assert.match(steps.find((step) => step.id === "settings").body.text, /gear/, "View settings is the gear, not a pen");
   assert.deepEqual(steps[0].targets, []);
   for (const step of steps) {
     for (const field of ["title", "body"]) {
@@ -56,7 +67,8 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
     }
   }
   assert.match(steps.find((step) => step.id === "views").body.text, /preset/);
-  // GP-191: the assistant tray, what it does and how it opens and closes, then a last step that waits for a question.
+  // GP-191: the assistant tray (first, GP-326: the tour is told there), how it opens and closes, then a last step that
+  // waits for a question.
   assert.deepEqual(steps.find((step) => step.id === "tray").targets, ['[data-st="chat"]']);
   assert.match(steps.find((step) => step.id === "tray").body.text, /assistant/i);
   assert.match(steps.find((step) => step.id === "toggle").body.text, /opens and closes/);

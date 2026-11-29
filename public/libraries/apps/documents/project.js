@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261129-gp317c';
+  const FLOWS_VERSION = '20261129-gp317f';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
@@ -2950,6 +2950,8 @@
         .fmdx-pb-host>*{flex:1;min-height:0}
         .fmdx-pb-pane{height:100%;box-sizing:border-box;overflow:auto;padding:20px 40px 48px 12px}
         .fmdx-pb-pane.flush{padding:0;overflow:hidden}
+        .fmdx-pb-docbar{display:flex;justify-content:flex-end;padding:0 12px 8px}
+        .fmdx-pb-docbar+.fmdx-pb-pane.flush{height:calc(100% - 44px)}
         .fmdx-pb-note{margin:0 6px 16px;color:#667085;font-size:12.5px;line-height:1.45}
         .fmdx-pb-cats{columns:300px 2;column-gap:24px}
         .fmdx-pb-cat{break-inside:avoid;margin:0 0 20px;padding:14px 14px 10px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
@@ -3066,7 +3068,15 @@
             const doc = await freshDoc(docId).catch(() => objectValue(state.doc));
             if (gone) return;
             try { viewer?.destroy?.(); } catch (e) {}
-            el.innerHTML = '<div class="fmdx-pb-pane flush" data-pb-viewer></div>';
+            el.innerHTML = `<div class="fmdx-pb-docbar"><button type="button" class="fmdx-btn" data-pb-edit><i class="fas fa-pen-ruler"></i> ${esc(pbText('pb_edit_manually', 'Edit manually'))}</button></div><div class="fmdx-pb-pane flush" data-pb-viewer></div>`;
+            // The document editor takes the whole space, the agent set aside; leaving it comes back to this conversation.
+            el.querySelector('[data-pb-edit]').addEventListener('click', () => {
+              const record = state.docWorkflow, flowId = state.builderFlowId || PROPOSAL_FLOW_ID;
+              state.backToBuilder = { docId, workflow: record, flowId };
+              const current = state.doc;
+              leaveProposalBuilder();
+              openDocScreen(current, { view: 'editor', manual: true });
+            });
             viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc);
           };
           void show();
@@ -3123,6 +3133,7 @@
 
     /** Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. */
     async function openProposalBuilder(docRecord, workflowRecord, flowId = PROPOSAL_FLOW_ID){
+      state.builderFlowId = cleanText(flowId) || PROPOSAL_FLOW_ID;
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(true);
@@ -3153,11 +3164,7 @@
           flowId: cleanText(flowId) || PROPOSAL_FLOW_ID,
           subject: { document_id: docId },
           widgets: proposalWidgets(docId),
-          // The same draft, step by step or in the editor.
-          actions: [
-            ...(state.docWorkflow ? [{ id: 'stepped', label: pbText('pb_action_stepped', 'Step by step'), icon: 'fa-list-ol', run: () => { const doc = state.doc, record = state.docWorkflow; leaveProposalBuilder(); openWorkflowView(doc, record); } }] : []),
-            { id: 'edit_manually', label: pbText('pb_action_edit', 'Edit manually'), icon: 'fa-pen-ruler', run: () => { const doc = state.doc; leaveProposalBuilder(); openDocScreen(doc, { view: 'editor', manual: true }); } }
-          ],
+          // No header buttons (Jack): editing the document by hand is the Document tab's own Edit manually.
           getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
           files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
           onClose: () => closeProposalBuilder()
@@ -3174,6 +3181,58 @@
       state.proposalBuilder = null;
       try { handle?.close?.({ quiet: true }); } catch (e) {}
       state.view = 'editor';
+    }
+    /**
+     * The agentic documents setup (GP-317, `documents_setup`, launch point `documents.setup`): full screen here like the
+     * builder, chained (agent.next) into Generate Proposal on a new draft of the proposal template it set up.
+     */
+    async function openAgenticSetup(flowId = 'documents_setup'){
+      destroyWorkflowView();
+      destroyEditor();
+      setEditorFocus(true);
+      state.openingDoc = false;
+      state.view = 'proposal_builder';
+      state.doc = null;
+      state.docWorkflow = null;
+      // The workflow takes the window: the project details tray slides away until it ends.
+      syncDetailsTrayHold();
+      ensureProposalBuilderStyles();
+      root.innerHTML = `<div class="fmdx-pb-host" data-fmdx-proposal-builder></div>`;
+      if (embedded) embed.onDocScreen?.();
+      syncBack();
+      if (!await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION)) { closeProposalBuilder(); return false; }
+      if (state.destroyed || state.view !== 'proposal_builder') return false;
+      const host = root.querySelector('[data-fmdx-proposal-builder]');
+      state.proposalBuilder = window.FirstMateAgenticFlow.open(host, {
+        orgId: orgId(),
+        flowId: cleanText(flowId) || 'documents_setup',
+        subject: {},
+        widgets: {},
+        // The first proposal: a draft of the template the setup made (the library proposal when it made none), with the
+        // project's measurements, opened in Generate Proposal in the same workspace.
+        onNext: async () => {
+          let made = null;
+          for (const templateId of ['tpl_setup_proposal', firstText(objectValue(libraryProposalTemplate()).id)].filter(Boolean)) {
+            try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); break; } catch (error) { console.warn('The first proposal could not be made from', templateId, error); }
+          }
+          if (!made?.doc?.id) return null;
+          state.newDocIds.add(cleanText(made.doc.id));
+          state.doc = await pullProposalMeasurements(made.doc);
+          state.docWorkflow = made.workflow || null;
+          syncDetailsTrayHold();
+          return { subject: { document_id: cleanText(made.doc.id) }, widgets: proposalWidgets(cleanText(made.doc.id)) };
+        },
+        getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
+        files: [{ label: 'Documents setup tool (server)', path: 'public/v1/documents/setup-assistant.ts' }],
+        onClose: () => closeProposalBuilder()
+      });
+      return true;
+    }
+    /** The library's default proposal template, from the picker's data (the setup's fallback). */
+    function libraryProposalTemplate(){
+      const templates = arrayValue(objectValue(state.pickerData).templates);
+      const proposals = templates.filter((tpl) => cleanText(tpl.document_type) === 'proposal');
+      return proposals.find((tpl) => objectValue(tpl.metadata).default === true) || proposals.find((tpl) => cleanText(tpl.id) === 'tpl_instant_roofing_detailed') || proposals[0] || null;
     }
     function closeProposalBuilder(){
       if (state.view !== 'proposal_builder') return;
@@ -3211,7 +3270,8 @@
       const type = cleanText(template.document_type) || 'generic';
       // A proposal opens in the flow its launch point picks (GP-317), as New › Proposal does: the documents setup's
       // first proposal included. The selector closed here keeps the steps.
-      const chosen = type === 'proposal' && record ? await chooseProposalFlow() : '';
+      // options.open false: only made (a chained agentic flow opens it, GP-317), handed back through options.onCreated.
+      const chosen = type === 'proposal' && record && options.open !== false ? await chooseProposalFlow() : '';
       const agenticFlow = cleanText(chosen).startsWith('agentic:') ? cleanText(chosen).slice('agentic:'.length) : '';
       const catalogType = arrayValue(state.catalog?.types).find((t) => firstText(t.id, t.type) === type) || {};
       const defs = { ...objectValue(catalogType.param_schema), ...objectValue(definition?.params) };
@@ -3229,6 +3289,8 @@
       if (typeof options.onFinish === 'function') state.returnTo = { onFinish: options.onFinish, docId: cleanText(doc.id), armed: true };
       rememberStandaloneDoc(doc);
       loadDocs({ silent: true });
+      try { options.onCreated?.({ doc, workflow: record }); } catch (error) { console.warn('onCreated failed', error); }
+      if (options.open === false) return doc;
       if (record && agenticFlow) openProposalBuilder(doc, record, agenticFlow);
       else if (record) openWorkflowView(doc, record); else openEditor(doc);
       return doc;
@@ -3866,7 +3928,7 @@
     function syncDetailsTrayHold(){
       const docId = cleanText(state.doc?.id);
       const runs = !state.destroyed && state.active && !(embedded && embed.focus === false)
-        && (state.openingDoc || (['editor', 'proposal_builder'].includes(state.view) && !!docId && state.newDocIds.has(docId)));
+        && (state.openingDoc || state.view === 'proposal_builder' || (state.view === 'editor' && !!docId && state.newDocIds.has(docId)));
       if (runs && !state.trayRelease) {
         const release = context.host?.holdDetailsTray?.('documents.new');
         state.trayRelease = typeof release === 'function' ? release : null;
@@ -4009,6 +4071,16 @@
     }
 
     function closeDocScreen(){
+      // Edit manually from Generate Proposal (GP-317): leaving the editor goes back to that conversation.
+      const back = state.backToBuilder;
+      if (back && cleanText(state.doc?.id) === back.docId) {
+        state.backToBuilder = null;
+        flushAutosave();
+        flushWorkflowWrites();
+        destroyEditor();
+        openProposalBuilder(state.doc, back.workflow, back.flowId);
+        return;
+      }
       const closing = state.doc;
       flushAutosave();
       flushWorkflowWrites();
@@ -6820,6 +6892,13 @@
     }
 
     // ---------------------------------------------------------------- boot
+    // The first New document's setup can be the agentic one (launch point documents.setup, GP-317): this tab opens it.
+    // Registered whether or not the launch library has loaded yet (it takes the queue when it does).
+    if (!(embedded && embed.focus === false)) {
+      const opener = (candidate = {}) => !state.destroyed && cleanText(candidate.kind) === 'agentic' && cleanText(candidate.flow_id) ? openAgenticSetup(cleanText(candidate.flow_id)) : false;
+      if (typeof window.FirstMateFlowLaunch?.registerOpener === 'function') window.FirstMateFlowLaunch.registerOpener('documents.setup', opener);
+      else (window.__fmFlowLaunchOpeners ||= []).push(['documents.setup', opener]);
+    }
     loadCatalog();
     // Once the tab has its documents, warm New document's first step so its tray paints at once (FM-572).
     loadDocs().finally(() => setTimeout(() => { if (!state.destroyed && api()) loadPickerData().catch(() => {}); }, 300));
@@ -6840,6 +6919,8 @@
           return openEditor(objectValue(doc));
         },
         startFromTemplate: (templateId, opts = {}) => startFromTemplate(cleanText(templateId), objectValue(opts)),
+        // The agentic documents setup, chained into Generate Proposal (GP-317).
+        openAgenticSetup: (opts = {}) => openAgenticSetup(cleanText(objectValue(opts).flowId) || 'documents_setup'),
         // A draft proposal in Generate Proposal (GP-317), or another agentic flow offered for proposals (opts.flowId).
         openProposalBuilder: async (doc, opts = {}) => {
           const record = objectValue(doc);

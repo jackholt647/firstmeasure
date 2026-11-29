@@ -56,9 +56,10 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
   // Routes declare their access in their options (as /v1/platform's slots), ready for when /v1/flows is a covered prefix.
   const access = { config: { access: "customer_or_staff" as const } };
   app.get("/organizations/:orgId/launch-points", access, async (request) => {
-    await auth(request);
-    const { LAUNCH_POINTS } = await import("./launch-points.js");
-    return { ok: true, launch_points: LAUNCH_POINTS };
+    const ctx = await auth(request);
+    const { LAUNCH_POINTS, taggedLaunchPoints } = await import("./launch-points.js");
+    // `tagged`: the points that have flow candidates (a launch with one candidate of its own skips the point's read).
+    return { ok: true, launch_points: LAUNCH_POINTS, tagged: await taggedLaunchPoints(ctx.orgId) };
   });
   app.get("/organizations/:orgId/launch-points/:pointId", access, async (request) => {
     const { readLaunchPoint } = await import("./launch-points.js");
@@ -79,7 +80,8 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
   });
   // An agentic flow's conversation (GP-317, flows.md "Agentic flows"): the person's, for the record it is about.
   app.post("/organizations/:orgId/agentic/:flowId/conversation", async (request) => {
-    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional() }).strict().parse(request.body ?? {});
+    // `continue_thread`: a chained flow goes on in the conversation of the flow before it (GP-317), not a new one.
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
     const { ensureAgenticFlowConversation } = await import("./agentic.js");
     if (input.document_id) {

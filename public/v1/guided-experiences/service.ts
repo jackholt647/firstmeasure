@@ -7,7 +7,7 @@ import { evaluateConditions } from "../work/conditions.js";
 import { createHash } from "node:crypto";
 import { appendAgentMessage, listAgentMessages } from "../agents/storage.js";
 import { chooseVariant, regionForState, sizeTierFor, unitIdFor, type ChooserContext } from "./chooser.js";
-import { EVENT_TYPES, FINISH_STEP, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
+import { EVENT_TYPES, FINISH_STEP, isTourKind, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
 import { experience, guidedSource, listExperiences, tabFaqs } from "./registry.js";
 import { lastEvent, listProgress, readProgress, recordEvent, wasExposed, writeProgress, type Progress } from "./store.js";
 import { ensureGuidedSources } from "./sources.js";
@@ -215,6 +215,7 @@ async function resolve(definition: ExperienceDefinition, ctx: PlatformAuthContex
     id: definition.id, version: definition.version, kind, scope: definition.scope, title: definition.title, description: definition.description || null,
     ...(definition.intro ? { intro: definition.intro } : {}), ...(definition.skip_note ? { skip_note: definition.skip_note } : {}),
     tab: definition.tab || "", replayable: definition.replayable, variant: { id: variant.id, bucket, unit },
+    ...(definition.launch_point ? { launch_point: definition.launch_point } : {}),
     triggers: armed, steps: withRequired, ...(flow ? { flow } : {}),
     completion: { action: definition.completion.action ? { id: definition.completion.action.id, target: definition.completion.action.target, input: definition.completion.action.input || {} } : null, screen: definition.completion.screen, say: definition.completion.say, then: definition.completion.then },
     progress: progress ? { status: progress.status, step_id: progress.step_id, data: progress.data, variant_id: progress.variant_id, finished_at: progress.finished_at, ...(progress.status === "started" && progress.place ? { place: progress.place } : {}) } : null
@@ -341,12 +342,12 @@ export async function recordGuidedEvent(ctx: PlatformAuthContext, experienceId: 
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started" });
   } else if (type === "start" || type === "replay") {
     // A tour starting again has carried on from where it was paused (GP-204): that place is used up.
-    const paused = definition.kind === "overlay" && (await readProgress(ctx.orgId, subject, definition.id))?.place?.paused === true;
+    const paused = isTourKind(definition.kind) && (await readProgress(ctx.orgId, subject, definition.id))?.place?.paused === true;
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, status: "started", restart: true, step_id: stepId, ...(paused ? { place: null } : {}) });
   }
   else if (type === "pause") {
     // A tour whose surface went away mid-step (GP-204): it stays to do and carries on from this step next time.
-    if (definition.kind !== "overlay") throw badRequest("guided_pause_unavailable", "Only a tour pauses at a step.");
+    if (!isTourKind(definition.kind)) throw badRequest("guided_pause_unavailable", "Only a tour pauses at a step.");
     if (!own) throw badRequest("guided_pause_step", "A paused tour names the step it was on.");
     progress = await writeProgress(ctx.orgId, subject, definition.id, { ...base, step_id: stepId, place: { step: stepId, paused: true } });
   }
@@ -388,6 +389,19 @@ export async function completeGuided(ctx: PlatformAuthContext, experienceId: str
   const saved = await writeProgress(ctx.orgId, subjectFor(definition, ctx), definition.id, { ...base, status: "completed", data: selections, userId: ctx.userId });
   await recordEvent(ctx.orgId, { ...base, experience_id: definition.id, unit_id: choice.unit, user_id: ctx.userId, type: "complete", properties: { selections: Object.keys(selections), ...(surface.tab ? { tab: surface.tab } : {}) } });
   return { progress: saved, result, then: definition.completion.then };
+}
+
+/**
+ * Marks a setup done for the person without running its completion action: an agentic flow did its work instead
+ * (GP-317, the agentic documents setup chosen at the `documents.setup` launch point), so its trigger stops asking.
+ */
+export async function markGuidedCompleted(ctx: PlatformAuthContext, experienceId: string, data: Record<string, unknown> = {}) {
+  const { definition, choice, progress } = await load(ctx, experienceId, {});
+  if (progress && progress.status === "completed") return progress;
+  const base = { experience_version: definition.version, variant_id: choice.variant.id, bucket: choice.bucket };
+  const saved = await writeProgress(ctx.orgId, subjectFor(definition, ctx), definition.id, { ...base, status: "completed", data: data as never, userId: ctx.userId });
+  await recordEvent(ctx.orgId, { ...base, experience_id: definition.id, unit_id: choice.unit, user_id: ctx.userId, type: "complete", properties: { via: "agentic_flow" } });
+  return saved;
 }
 
 /**

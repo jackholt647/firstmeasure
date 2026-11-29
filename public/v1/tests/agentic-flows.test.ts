@@ -35,6 +35,39 @@ test("the agentic flow contract: an agent only on kind agentic, and only widgets
   assert.ok((flowDefinitionSchema.safeParse(agentless) as any).error.issues.some((issue: any) => /needs its agent/.test(issue.message)));
 });
 
+test("GP-327: the agentic appointments setup: guided step widgets name their setup and step, and the prompt says what each is", async () => {
+  await import("../src/app.js").catch(() => null);
+  const { flowDefinitionSchema } = await import("../flows/contracts.js");
+  // The library entry's data (flow_template/appointments_setup), as saved on dev.
+  const entry = JSON.parse(await readFile(new URL("./fixtures/appointments-setup-flow.json", import.meta.url), "utf8"));
+  const parsed = flowDefinitionSchema.safeParse(entry.definition);
+  assert.ok(parsed.success, JSON.stringify((parsed as any).error?.issues));
+  assert.deepEqual((parsed as any).data.metadata.launch_points, ["appointments.setup"]);
+  const guided = (parsed as any).data.agent.widgets.filter((widget: any) => widget.source === "guided_step");
+  assert.deepEqual(guided.map((widget: any) => widget.config.step), ["types", "types_texting", "types_done"]);
+  assert.equal(guided.at(-1).config.complete, true, "the finish completes the setup");
+  const broken = structuredClone(entry.definition);
+  delete broken.agent.widgets.find((widget: any) => widget.id === "appointment_types").config.step;
+  const issues = (flowDefinitionSchema.safeParse(broken) as any).error.issues.map((issue: any) => issue.message);
+  assert.ok(issues.includes('Widget "appointment_types" needs the guided setup and its step it shows (config.experience, config.step).'));
+
+  const platform = await import("../platform/storage.js");
+  const org = "org_agentic_appointments";
+  await platform.createOrganization({ id: org, name: "Agentic appointments" });
+  const owner = { ...person("owner"), orgId: org, capabilities: { effectiveByKey: { "apps.assistant": true, "platform.scheduling": true } } } as any;
+  const { saveFlow } = await import("../flows/service.js");
+  await saveFlow(owner, { id: "appointments_setup", definition: entry.definition, publish: true });
+  const agentic = await import("../flows/agentic.js");
+  const { thread, flow, run: flowRun } = await agentic.ensureAgenticFlowConversation(owner, "appointments_setup", {});
+  assert.equal(thread.subject_id, "agentic-flow:appointments_setup");
+  assert.equal(flowRun, null, "no step widgets: no flow run");
+  assert.ok(flow.agent.widgets.some((widget: any) => widget.id === "appointments_finish" && widget.source === "guided_step"));
+  const prompt = await agentic.agenticFlowConversationContext(owner, String(thread.subject_id));
+  assert.match(prompt, /- appointment_types: Each kind: .*\(a page of the setup appointments\.setup\)/);
+  assert.match(prompt, /- appointments_finish: Finish: .*\(a page of the setup appointments\.setup; its Done finishes the setup\)/);
+  assert.match(prompt, /Never save appointment types yourself/);
+});
+
 test("Generate Proposal: its conversation, its prompt, the shingle roof answered at once, send and present", async () => {
   await import("../assistant/capabilities.js");
   const platform = await import("../platform/storage.js");
@@ -57,14 +90,15 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   assert.equal(flow.agent?.title, "Generate Proposal");
   assert.deepEqual(flow.steps.map((step) => step.id), ["measurements", "generate", "deliver"]);
   const storage = await import("../agents/storage.js");
-  const opening = (await storage.listAgentMessages("assistant", ORG, String(thread.id))).at(-1) as any;
-  assert.equal(opening.content, "I pulled in the measurements for your project. What would you like to do?");
-  assert.deepEqual(opening.data.renders, [{ type: "agentic_widget", widget: "measurements", inline: true }]);
-  assert.ok(opening.data.suggested_replies.includes("It's a shingle roof"));
+  const [pulled, opening] = (await storage.listAgentMessages("assistant", ORG, String(thread.id))).slice(-2) as any[];
+  assert.equal(pulled.content, "I pulled in the measurements for your project.");
+  assert.deepEqual(pulled.data.renders, [{ type: "agentic_widget", widget: "measurements", inline: true }]);
+  assert.equal(opening.content, "What kind of roof are we installing?");
+  assert.ok(opening.data.suggested_replies.includes("Shingles"));
   // Opened again: the same conversation, not a second opening.
   const again = await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_proposal_1" });
   assert.equal(again.thread.id, thread.id);
-  assert.equal((await storage.listAgentMessages("assistant", ORG, String(thread.id))).length, 1);
+  assert.equal((await storage.listAgentMessages("assistant", ORG, String(thread.id))).length, 2);
 
   const subject = String(thread.subject_id);
   const prompt = await agentic.agenticFlowConversationContext(owner, subject);
@@ -85,13 +119,13 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   // Not one of the offered replies: the model answers.
   assert.equal(await agentic.agenticFlowPresetReply(run(owner, subject), "Make it fancy", opening), null);
   const tapped = run(owner, subject);
-  const answer = await agentic.agenticFlowPresetReply(tapped, "It's a shingle roof", opening);
+  const answer = await agentic.agenticFlowPresetReply(tapped, "Shingles", opening);
   assert.ok(answer);
   const { readDocumentInstance } = await import("../documents/storage.js");
   const generated = await readDocumentInstance(ORG, "doc_proposal_1");
   const items = (generated.params as any).scope_items as any[];
   // The organization's price book priced it: the preview opens with the total, and the next replies are send / present.
-  assert.match(answer.content, /^I generated a proposal from your default configuration: \d+ lines, \$[\d,.]+ in all\. Here's your preview\. What do you think\?$/);
+  assert.match(answer.content, /^I generated the proposal from your default configuration: \d+ lines, \$[\d,.]+ in all\. Here's your preview\. What do you think\?$/);
   assert.ok(items.length > 0);
   assert.equal(items[0].scope_template_id, "roof_replacement");
   assert.equal((generated.params as any).scope_generated_from, JSON.stringify(Object.keys(measurements).sort().map((key) => [key, (measurements as any)[key]])));
@@ -100,7 +134,7 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   // A draft with no roof area says why and shows the measurements.
   await saveDocumentInstance(ORG, "doc_proposal_2", { id: "doc_proposal_2", organization_id: ORG, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", revision: 1, params: { measurements: {} } }, { createOnly: true });
   const empty = run(owner, "agentic-flow:proposal_generate:doc_proposal_2");
-  const refused = await agentic.agenticFlowPresetReply(empty, "It's a shingle roof", opening);
+  const refused = await agentic.agenticFlowPresetReply(empty, "Shingles", opening);
   assert.match(refused!.content, /^I couldn't generate it yet: This proposal has no roof area yet/);
   assert.equal(empty.renders[0].widget, "measurements");
   const sending = run(owner, subject);
@@ -125,4 +159,22 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   const removed = await tool("proposal_builder_lines").execute(run(owner, subject), { changes: [{ line_id: skylight.id, remove: true }, { line_id: "nope" }] }, "w3") as any;
   assert.deepEqual(removed.not_found, ["nope"]);
   assert.ok(!(await tool("proposal_builder_read").execute(run(owner, subject), {}, "r3") as any).line_items.some((line: any) => line.name === "Skylight"));
+  // Squares are bought whole: a line added in squares rounds up (GP-328).
+  await tool("proposal_builder_lines").execute(run(owner, subject), { add: [{ name: "Low slope patch", quantity: 2.1, unit: "sq", unit_price: 100 }] }, "w4");
+  assert.equal((await tool("proposal_builder_read").execute(run(owner, subject), {}, "r4") as any).line_items.find((line: any) => line.name === "Low slope patch").quantity, 3);
+
+  // A flat section priced apart: the measured 3.17 squares plus 10% waste is 3.49, rounded up to 4 (GP-328).
+  await saveDocumentInstance(ORG, "doc_proposal_3", { id: "doc_proposal_3", organization_id: ORG, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", revision: 1,
+    params: { measurements: { ...measurements, roofSquares: 28.4, flatRoofSquares: 3.17 }, scope_items: [] } }, { createOnly: true });
+  const flatSubject = "agentic-flow:proposal_generate:doc_proposal_3";
+  const asking = run(owner, flatSubject);
+  const asked = await agentic.agenticFlowPresetReply(asking, "Shingles", opening);
+  assert.match(asked!.content, /flat section too \(3\.17 squares\)/);
+  const tpo = await agentic.agenticFlowPresetReply(run(owner, flatSubject), "TPO", { role: "assistant", data: { renders: asking.renders } });
+  assert.match(tpo!.content, /The flat section is TPO, 4 squares after 10% waste/);
+  const flatLine = ((await readDocumentInstance(ORG, "doc_proposal_3")).params as any).scope_items.find((item: any) => item.name === "TPO flat roof");
+  assert.equal(Number(flatLine.quantity), 4);
+  assert.equal(flatLine.base_quantity, 3.17);
+  assert.deepEqual(flatLine.quantity_adjustments.map((entry: any) => [entry.id, entry.value]), [["waste", 10]]);
+  assert.match(flatLine.description, /3\.17 squares measured, 4 squares after 10% waste/);
 });

@@ -189,6 +189,9 @@
     {
       id: 'project.docs',
       package: 'docs',
+      // A document's flows need the window's width (GP-317): the project details tray steps aside while Docs shows and
+      // comes back on leaving, as Operations does (project-request/app.js, syncDetailsTrayTab).
+      presentation: { projectModal: { detailsTray: 'aside' } },
       title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_e1f126038d5b27","Docs") ?? "Docs"),
       terminologyKey: 'documents.project_tab',
       kind: 'project_modal_app',
