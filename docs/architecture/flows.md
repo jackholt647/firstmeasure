@@ -414,6 +414,7 @@ agent: {
   widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step", widget?, version?, config?,
              step?, setup_step?, show_title?, description? }],
   ensure: SetupStepId[],         // setup steps it needs answered: asked as widgets while unanswered
+  next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
   subject: "document" | "project" | "none"   // one conversation per person per document, per project, or one only
 }
 Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agent is told about the step, and its widgets
@@ -458,6 +459,20 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agen
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
   `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
+
+**Chaining** (Jack, 2026-11-29): agentic flows run back to back in one workspace, so a person who picks the agentic
+path stays agentic until the work is done: the documents setup's agentic flow (`documents_setup`: the company's type and
+details ensured first, then the proposal template) chains into Generate Proposal for the first proposal. A flow names its
+successor in `agent.next`; when its work is done the agent calls `agentic_flow_next`, whose render
+`{ type: "agentic_flow_next", flow, label? }` asks the host (`onNext({ flow, from })` in `FirstMateAgenticFlow.open`) for
+the next flow's record (`{ document_id? , project_id? }`, or null to stay); the workspace then opens the next flow in
+place (its header, widgets and conversation) and its opening plays on. Without `onNext`, a next flow whose subject is
+`none` or the same record opens in place by itself.
+
+**Launch points everywhere** (Jack, 2026-11-29): anything that launches a flow with more than one candidate asks its
+launch point (`FirstMateFlowLaunch.choose`, "Launch points"); on development the selector shows. A guided setup is a
+candidate like any flow: an experience that names a `launch_point` is asked before it plays (`documents.setup` for the
+first New document: the guided setup, or the agentic `documents_setup` flow).
 
 **The conversation** is the shared assistant's, in the person's private thread with subject
 `agentic-flow:<flow id>[:<document or project id>]` (`flow:<id>` is the flow editor's conversation).
