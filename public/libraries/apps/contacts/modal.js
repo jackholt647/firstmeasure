@@ -477,8 +477,9 @@
       /* Phone: Details is a tab like the others, so each tab shows only its own content. The
          Call/Text/Email bar stays along the bottom in every tab. */
       .fm-contact-details-tab{display:none!important}
+      /* A view the person does not have, or unpinned and not open (GP-336), is not a tab on any device. */
+      .fm-contact-overlay .fm-contact-win .fm-contact-tabs.fm-shell-tabs>button[hidden]{display:none!important}
       @media(max-width:760px){
-        .fm-contact-overlay .fm-contact-win .fm-contact-tabs.fm-shell-tabs>button[hidden]{display:none!important}
         .fm-contact-overlay .fm-contact-details-tab{display:flex!important}
         .fm-contact-overlay[data-contact-view="details"] .fm-contact-right{display:none}
         .fm-contact-overlay[data-contact-view="details"] .fm-contact-content{background:#fff}
