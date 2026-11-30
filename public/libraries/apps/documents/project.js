@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp366h';
+  const FLOWS_VERSION = '20261130-gp383';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -2955,8 +2955,8 @@
         .fmdx-pb-host>*{flex:1;min-height:0}
         .fmdx-pb-pane{height:100%;box-sizing:border-box;overflow:auto;padding:20px 40px 48px 12px}
         .fmdx-pb-pane.flush{padding:0;overflow:hidden}
-        .fmdx-pb-docbar{display:flex;justify-content:flex-end;padding:0 12px 8px}
-        .fmdx-pb-docbar+.fmdx-pb-pane.flush{height:calc(100% - 44px)}
+        /* The document is an expanded widget (GP-383): its zoom tools sit level with the flow's header buttons over it. */
+        .fmdx-pb-docpane .fmdx-viewer-tools{top:19px}
         .fmdx-pb-note{margin:0 6px 16px;color:#667085;font-size:12.5px;line-height:1.45}
         .fmdx-pb-cats{columns:300px 2;column-gap:24px}
         .fmdx-pb-cat{break-inside:avoid;margin:0 0 20px;padding:14px 14px 10px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
@@ -3079,8 +3079,10 @@
         }
       };
       // On a phone the document is the one full-screen pane over the conversation (GP-366); the rest is drawn in it.
+      // A desktop: the document runs to the workspace's edges, the header's buttons over it (GP-383, `layout`).
       const previewWidget = {
         phone: 'pane',
+        layout: 'expanded',
         mount(el, ctx){
           ensureProposalBuilderStyles();
           let viewer = null, gone = false;
@@ -3092,16 +3094,17 @@
             leaveProposalBuilder();
             openDocScreen(current, { view: 'editor', manual: true });
           };
-          // On a phone (GP-366, Jack) Edit manually is a header button beside the chat / document toggle and asks first,
-          // so a stray tap does not leave the conversation; the document has the whole pane.
-          const inHeader = !!ctx?.phone && !ctx?.inline && typeof ctx?.paneAction === 'function';
-          if (inHeader) ctx.paneAction({ icon: 'fa-pen-ruler', label: pbText('pb_edit_manually', 'Edit manually'), confirm: pbText('pb_edit_manually_confirm', 'Open this proposal in the manual editor? You can come back to this conversation after.'), go: pbText('pb_edit_manually_go', 'Open editor'), run: editManually });
+          // Edit manually is the widget's own button (ctx.paneAction), floating over the document with the flow's others
+          // (GP-383): on a desktop in the header, beside the widget tabs; on a phone the icon alone, top right of the pane,
+          // asking first so a stray tap does not leave the conversation (GP-366). The document has the whole pane.
+          const phonePane = !!ctx?.phone && !ctx?.inline;
+          el.classList.add('fmdx-pb-docpane');
+          if (typeof ctx?.paneAction === 'function' && !ctx?.inline) ctx.paneAction({ icon: 'fa-pen-ruler', label: pbText('pb_edit_manually', 'Edit manually'), ...(phonePane ? { confirm: pbText('pb_edit_manually_confirm', 'Open this proposal in the manual editor? You can come back to this conversation after.'), go: pbText('pb_edit_manually_go', 'Open editor') } : {}), run: editManually });
           const show = async () => {
             const doc = await freshDoc(docId).catch(() => objectValue(state.doc));
             if (gone) return;
             try { viewer?.destroy?.(); } catch (e) {}
-            el.innerHTML = `${inHeader ? '' : `<div class="fmdx-pb-docbar"><button type="button" class="fmdx-btn" data-pb-edit><i class="fas fa-pen-ruler"></i> ${esc(pbText('pb_edit_manually', 'Edit manually'))}</button></div>`}<div class="fmdx-pb-pane flush" data-pb-viewer></div>`;
-            el.querySelector('[data-pb-edit]')?.addEventListener('click', editManually);
+            el.innerHTML = '<div class="fmdx-pb-pane flush" data-pb-viewer></div>';
             // Text, values and photos on the page are click to edit (GP-330); the draft follows each save.
             viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc, { edit: true, onSaved: (saved) => { if (cleanText(state.doc?.id) === docId && objectValue(saved).id) state.doc = { ...state.doc, ...objectValue(saved) }; } });
           };
