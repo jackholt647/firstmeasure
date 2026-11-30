@@ -160,3 +160,68 @@ test("photos are the project's stored photos: not its videos or the satellite ma
   const grid = await documentWidgetResolver("doc.photo_grid")!({ organizationId: "org", document: {}, params: {}, project: { photos: [{ id: "top_down_thumbnail", kind: "external_image" }, { id: "media_front" }, { media_id: "media_clip", source: "project_video_upload" }] }, target: "interactive", services: { media } as any }, {}) as Line;
   assert.deepEqual(grid.media.map((item: Line) => item.url), ["/media/media_front/thumb_640"], "the browser widget reads media");
 });
+
+test("an assistant turn is one revision, each save is told to the person's page, and Undo / Redo put it back (GP-373)", async () => {
+  const { ctx, store, id } = await organization();
+  const tools = (await import("../documents/editing-assistant.js")).documentEditingTools;
+  const { listRevisions } = await import("../documents/versions/history.js");
+  const { pollRealtimeEvents } = await import("../platform/realtime.js");
+  const { documentUndoPresetReply } = await import("../documents/agent-turn.js");
+  const { replyOptions } = await import("../flows/agentic.js");
+  const turnRun = () => ({ ctx, orgId: ctx.orgId, userId: ctx.userId, scratch: {}, subjectId: "", changeLog: [] as string[], renders: [] as Line[], actions: [] as Line[], trace: [] as Line[] }) as any;
+  const revisions = () => listRevisions(ctx.orgId, "document", id);
+  const before = await store.readDocumentInstance(ctx.orgId, id);
+  const seqBefore = (await revisions())[0]!.seq;
+  const cursor = (await pollRealtimeEvents(ctx.orgId, ctx.userId, 0)).next;
+
+  // One turn: a read, a text edit and a layout change.
+  const turn = turnRun();
+  const call = async (name: string, args: Line) => (await tools.find((tool) => tool.name === name)!.execute(turn, { document_id: id, ...args })) as Line;
+  const scope = nodeWithText((await call("document_read", {})).pages, /Scope of work/)!;
+  assert.equal((await call("document_edit_text", { edits: [{ node_id: scope.id, text: "What we'll do" }] })).ok, true);
+  const layout = await call("document_layout", { changes: [{ op: "insert_text", before: scope.id, text: "Photos of your roof" }] });
+  assert.equal(layout.ok, true, JSON.stringify(layout));
+  const afterTurn = await store.readDocumentInstance(ctx.orgId, id);
+  const [newest] = await revisions();
+  assert.equal(newest!.seq, seqBefore + 1, "the turn's saves are one revision");
+  assert.equal(newest!.attributes.agent_turn, turn.scratch.documentTurn.id);
+
+  // Each save is a platform event for the person's own page: working once, then one per save with the nodes it changed.
+  const events = (await pollRealtimeEvents(ctx.orgId, ctx.userId, cursor)).events.filter((event) => event.topic.startsWith("documents.agent."));
+  assert.deepEqual(events.map((event) => event.topic), ["documents.agent.working", "documents.agent.changed", "documents.agent.changed"]);
+  assert.ok(events.every((event) => event.payload.document_id === id && JSON.stringify(event.user_ids) === JSON.stringify([ctx.userId])));
+  assert.deepEqual(events[1]!.payload.nodes, [scope.id]);
+  assert.ok((events[2]!.payload.nodes as string[]).includes(layout.new_ids[0]));
+  assert.equal(events[2]!.payload.revision, afterTurn.revision);
+
+  // The reply offers Undo, kept last when the reply sets its own suggestions.
+  assert.ok(turn.renders.some((render: Line) => render.type === "document_turn" && render.document_id === id));
+  assert.deepEqual(turn.renders.find((render: Line) => render.type === "reply_options").suggested_replies, ["Undo"]);
+  replyOptions(turn, ["Looks good, send it to the customer", "Present it to the customer", "Download it", "Change something"], "Or tell me...");
+  assert.deepEqual(turn.renders.find((render: Line) => render.type === "reply_options").suggested_replies, ["Looks good, send it to the customer", "Present it to the customer", "Download it", "Undo"]);
+
+  // Undo: the version from before the turn, as a new revision; then Redo brings the turn back.
+  const reply = { role: "assistant", data: { renders: turn.renders } };
+  const undoRun = turnRun();
+  assert.match(String((await documentUndoPresetReply(undoRun, "Undo", reply))?.content), /back to how it was/);
+  const undone = await store.readDocumentInstance(ctx.orgId, id);
+  assert.deepEqual(undone.overrides, before.overrides);
+  const [restore] = await revisions();
+  assert.equal(restore!.cut, "restore");
+  assert.equal(restore!.attributes.restored_from, seqBefore);
+  assert.equal(undoRun.changeLog.length, 1, "the reply says what changed, so the preview draws again");
+  assert.deepEqual(undoRun.renders.find((render: Line) => render.type === "reply_options").suggested_replies, ["Redo"]);
+  const redoRun = turnRun();
+  assert.match(String((await documentUndoPresetReply(redoRun, "Redo", { role: "assistant", data: { renders: undoRun.renders } }))?.content), /change is back/);
+  assert.deepEqual((await store.readDocumentInstance(ctx.orgId, id)).overrides, afterTurn.overrides);
+
+  // An older reply's Undo does nothing once the document changed since; the model's document_undo undoes the newest turn.
+  const stale = turnRun();
+  assert.match(String((await documentUndoPresetReply(stale, "Undo", reply))?.content), /changed since/);
+  assert.deepEqual((await store.readDocumentInstance(ctx.orgId, id)).overrides, afterTurn.overrides);
+  assert.equal(await documentUndoPresetReply(stale, "Undo", { role: "assistant", data: { renders: [] } }), null, "a reply that changed nothing has no Undo");
+  const model = turnRun();
+  const undo = await tools.find((tool) => tool.name === "document_undo")!.execute(model, { document_id: id }) as Line;
+  assert.equal(undo.ok, true, JSON.stringify(undo));
+  assert.deepEqual((await store.readDocumentInstance(ctx.orgId, id)).overrides, before.overrides);
+});

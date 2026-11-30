@@ -560,6 +560,8 @@
     say(touch ? t("ie_hint_touch", "Tap any text, value or photo to change it.") : t("ie_hint", "Click any text, value or photo to change it."), "hint");
 
     return {
+      /** A fresh resolution (someone else changed the document: the assistant, GP-373), drawn and made editable again. */
+      update(next) { if (!gone && !editing) render(next); },
       destroy() {
         if (gone) return;
         // Leaving with an edit open saves it, as leaving the field would.

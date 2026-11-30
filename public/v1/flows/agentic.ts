@@ -643,7 +643,9 @@ export async function pushNextRender(run: AgentRun, to = "") {
 export function replyOptions(run: AgentRun, replies: string[], placeholder: string, options: { onRight?: boolean; title?: string; prompt?: string } = {}) {
   const earlier = run.renders.findIndex((render) => render.type === "reply_options");
   if (earlier >= 0) run.renders.splice(earlier, 1);
-  const suggested = replies.map((entry) => entry.slice(0, 60)).filter(Boolean).slice(0, 4);
+  // Replies a tool keeps under this reply (a changed document's Undo, documents/agent-turn.ts) stay last, within the four.
+  const extra = (Array.isArray(run.scratch.extraReplies) ? run.scratch.extraReplies : []).map((entry) => cleanText(entry)).filter(Boolean);
+  const suggested = [...replies.map((entry) => entry.slice(0, 60)).filter((entry) => entry && !extra.includes(entry)).slice(0, options.onRight ? 4 : 4 - extra.length), ...(options.onRight ? [] : extra)].slice(0, 4);
   // `onRight`: the workspace shows them as options on the widget side instead of chips (GP-317); a tap still says them.
   run.renders.push({ type: "reply_options", ...(placeholder ? { composer_placeholder: placeholder.slice(0, 80) } : {}), ...(suggested.length ? { suggested_replies: suggested } : {}),
     ...(options.onRight && suggested.length ? { display: "widget", ...(options.title ? { title: options.title.slice(0, 40) } : {}), ...(options.prompt ? { prompt: options.prompt.slice(0, 200) } : {}) } : {}) });

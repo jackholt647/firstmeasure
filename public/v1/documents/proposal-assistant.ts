@@ -18,6 +18,7 @@ import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
 import { presendQuestion } from "./editing-assistant.js";
+import { agentDocumentWrite, announceDocumentWork } from "./agent-turn.js";
 import { documentSetupApplied, readDocumentSetup } from "./setup.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess } from "./service.js";
 import { readDocumentInstance } from "./storage.js";
@@ -130,7 +131,7 @@ export async function generateProposalLines(run: AgentRun, args: JsonObject) {
   }
   if (!roots.length) throw new Error(`Your default configuration cannot price ${skipped.join(", ") || "this work"} yet: add lines by hand.`);
   for (const line of (Array.isArray(args.extra_lines) ? args.extra_lines : []).map(asObject)) roots.push({ id: scopeId(), type: "scope_item", unit: "sq", selection: { mode: "fixed", selected: true }, ...line });
-  const written = await patchDocumentInstance(ctx.orgId, id, { params: { scope_items: roots, scope_generated_from: stampOf(saved), customer_choice_count: choiceCount(roots) } }, ctx);
+  const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: { scope_items: roots, scope_generated_from: stampOf(saved), customer_choice_count: choiceCount(roots) } }, ctx));
   run.changeLog.push(`Generated the proposal's lines from your default configuration.`);
   previewRender(run, written);
   return { saved: written, skipped, roots };
@@ -139,7 +140,11 @@ export async function generateProposalLines(run: AgentRun, args: JsonObject) {
 const read = { effect: "read" as const };
 function tool(name: string, description: string, properties: JsonObject, required: string[], effect: "read" | "write", execute: AgentTool["execute"]): AgentTool {
   return { name, description, parameters: { type: "object", properties, required, additionalProperties: false }, permission: PERMISSION, ...(effect === "read" ? { publication: read } : {}),
-    async execute(run, args, key) { try { return await execute(run, args, key); } catch (error) { return toolError(errorMessage(error)); } } };
+    async execute(run, args, key) {
+      // The open preview shows the assistant is working on this proposal (agent-turn.ts, GP-373).
+      try { announceDocumentWork(run, documentIdOf(run, asObject(args))); } catch { /* never in the way */ }
+      try { return await execute(run, args, key); } catch (error) { return toolError(errorMessage(error)); }
+    } };
 }
 const documentId = { type: "string", description: "The proposal's document id. Default: the one this conversation is about." };
 
@@ -168,7 +173,7 @@ export const proposalBuilderTools: AgentTool[] = [
     const known = new Set(PROPOSAL_MEASUREMENTS.map(([key]) => key));
     const values = Object.fromEntries(Object.entries(asObject(args.values)).filter(([key, value]) => known.has(key) && Number.isFinite(Number(value)) && Number(value) >= 0).map(([key, value]) => [key, Number(value)]));
     if (!Object.keys(values).length) return toolError(`Name at least one of ${[...known].join(", ")}.`);
-    const saved = await patchDocumentInstance(ctx.orgId, id, { params: { measurements: { ...asObject(asObject(document.params).measurements), ...values } } }, ctx);
+    const saved = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: { measurements: { ...asObject(asObject(document.params).measurements), ...values } } }, ctx));
     run.changeLog.push("Changed the proposal's measurements.");
     pushWidgetRender(run, { widget: "measurements", open: true });
     return { ok: true, measurements: proposalMeasurementRows(asObject(asObject(saved.params).measurements)) };
@@ -219,7 +224,7 @@ export const proposalBuilderTools: AgentTool[] = [
       const added = { id: scopeId(), type: "scope_item", name: cleanText(line.name), display_name: cleanText(line.name), description: cleanText(line.description), unit, quantity: rounding.mode === "up" ? roundQuantity(Math.max(0, number(line.quantity) || 1), rounding) : Math.max(0, number(line.quantity) || 1), unit_price: Math.max(0, number(line.unit_price)), base_price: Math.max(0, number(line.unit_price)), selection: { mode: "fixed", selected: true } };
       if (host && Array.isArray(host.children)) host.children.push(added); else items.push(added);
     }
-    const saved = await patchDocumentInstance(ctx.orgId, id, { params: { scope_items: items, customer_choice_count: choiceCount(items) } }, ctx);
+    const saved = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: { scope_items: items, customer_choice_count: choiceCount(items) } }, ctx));
     run.changeLog.push("Changed the proposal's lines.");
     previewRender(run, saved);
     return { ok: true, ...summary(saved), ...(missing.length ? { not_found: missing } : {}) };
@@ -383,7 +388,7 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
     try { await setUpProposals(run, { presentation: "single", customer_changes: "ask", detail: "itemized", scope_write_up: false }); }
     catch (error) { return { content: `I couldn't set up your proposals yet: ${errorMessage(error).replace(/\.$/, "")}.` }; }
     // This draft follows the template just made (its style), as every new proposal will.
-    if (cleanText(asObject(document.template_ref).template_id) !== "tpl_setup_proposal") await patchDocumentInstance(ctx.orgId, id, { template_ref: { template_id: "tpl_setup_proposal" } }, ctx).catch(() => null);
+    if (cleanText(asObject(document.template_ref).template_id) !== "tpl_setup_proposal") await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { template_ref: { template_id: "tpl_setup_proposal" } }, ctx)).catch(() => null);
     const question = await roofQuestion(ctx, id);
     replyOptions(run, question.replies, question.placeholder);
     return { content: `Done: I set up your proposals the way most roofers write them, one estimate with every line priced. You can change that, or the default formula it prices from, any time.\n\n${question.content}` };

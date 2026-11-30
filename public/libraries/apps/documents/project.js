@@ -225,6 +225,8 @@
   const FLOWS_VERSION = '20261130-gp366e';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
+  // The assistant's changes drawn live in the proposal preview (GP-373).
+  const AGENT_LIVE_VERSION = '20261130-gp373';
   const loadedScripts = new Map();
   function loadLibraryScript(path, ready, version = SCANNER_VERSION){
     if (ready()) return Promise.resolve(true);
@@ -3104,7 +3106,14 @@
             viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc, { edit: true, onSaved: (saved) => { if (cleanText(state.doc?.id) === docId && objectValue(saved).id) state.doc = { ...state.doc, ...objectValue(saved) }; } });
           };
           void show();
-          return { refresh: show, destroy(){ gone = true; try { viewer?.destroy?.(); } catch (e) {} } };
+          // The assistant's changes land in the open document as it makes them, pointed out as they appear (GP-373,
+          // libraries/doc-agent-live); a reply that changed it draws it in place, not from scratch.
+          let live = null;
+          loadLibraryScript('doc-agent-live/doc-agent-live.js', () => !!window.FMDocAgentLive?.attach, AGENT_LIVE_VERSION).then((ready) => {
+            if (ready && !gone) live = window.FMDocAgentLive.attach(el, { orgId: orgId(), documentId: docId, reload: () => viewer?.reload?.() ?? false });
+          });
+          const refresh = async () => { if (live && viewer?.reload && await live.refresh()) return; return show(); };
+          return { refresh, destroy(){ gone = true; try { live?.destroy?.(); } catch (e) {} try { viewer?.destroy?.(); } catch (e) {} } };
         }
       };
       const sendWidget = {
@@ -6270,7 +6279,18 @@
         if (gone || !host.isConnected) return;
         host.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-eye-slash"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc865c9558abcb","Preview unavailable") ?? "Preview unavailable")}</strong><span>${String(esc(errorMessage(error, '')))}</span></div>`;
       });
-      return { destroy(){ gone = true; try { inline?.destroy?.(); } catch (e) {} inline = null; try { viewer?.destroy?.(); } catch (e) {} viewer = null; host.innerHTML = ''; } };
+      return {
+        // Resolve again and draw in place, at the same zoom and scroll (the assistant changed it, GP-373); false when it
+        // is not drawn yet or is a frozen version.
+        async reload(){
+          if (gone || !doc.id || !viewer?.update || isReadOnlyStatus(doc.status)) return false;
+          const res = objectValue(await api().documents.resolve(orgId(), doc.id, editable ? { trace: true } : {}));
+          if (gone || !viewer) return false;
+          if (inline?.update) inline.update(res); else viewer.update(optionsFor(res));
+          return true;
+        },
+        destroy(){ gone = true; try { inline?.destroy?.(); } catch (e) {} inline = null; try { viewer?.destroy?.(); } catch (e) {} viewer = null; host.innerHTML = ''; }
+      };
     }
 
     /**

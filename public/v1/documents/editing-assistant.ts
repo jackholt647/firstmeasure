@@ -24,7 +24,7 @@ import { buildRenderHarnessHtml, renderHarnessPayload } from "./render.js";
 import { FMDocModel } from "./schemas.js";
 import { applyDocumentInput, documentInputKind, touchedParamKeys, tracedBindings } from "./inputs.js";
 import { editDocumentAsSent, patchDocumentInstance, requireDocumentDepartmentAccess, resolveDocumentInstance, templateDefinitionFor } from "./service.js";
-import { withDocumentChange } from "./versions/context.js";
+import { agentDocumentWrite, announceDocumentWork, undoAgentTurn } from "./agent-turn.js";
 import { listDocumentTemplates, readDocumentInstance } from "./storage.js";
 
 const PERMISSION = "view_projects";
@@ -529,7 +529,11 @@ export async function presendQuestion(run: AgentRun, action: "send" | "present")
 
 function tool(name: string, description: string, properties: JsonObject, required: string[], effect: "read" | "write", execute: AgentTool["execute"]): AgentTool {
   return { name, description, parameters: { type: "object", properties, required, additionalProperties: false }, permission: PERMISSION, ...(effect === "read" ? { publication: { effect: "read" as const } } : {}),
-    async execute(run, args, key) { try { return await execute(run, args, key); } catch (error) { return toolError(errorMessage(error)); } } };
+    async execute(run, args, key) {
+      // The open preview shows the assistant is working on this document (agent-turn.ts, GP-373).
+      try { announceDocumentWork(run, editingDocumentId(run, asObject(args))); } catch { /* never in the way */ }
+      try { return await execute(run, args, key); } catch (error) { return toolError(errorMessage(error)); }
+    } };
 }
 const documentId = { type: "string", description: "The document's id. Default: the one this conversation is about." };
 const where = {
@@ -595,7 +599,7 @@ export const documentEditingTools: AgentTool[] = [
       applyDocumentInput(params, write.path, parsed.value);
     }
     const keys = touchedParamKeys(writes.map((write) => write.path));
-    const written = await withDocumentChange({ cut: "manual_edit", documentId: id, userId: ctx.userId }, () => patchDocumentInstance(ctx.orgId, id, { params: Object.fromEntries(keys.map((key) => [key, params[key]])), expected_revision: Number(document.revision || 0) || undefined }, ctx));
+    const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: Object.fromEntries(keys.map((key) => [key, params[key]])), expected_revision: Number(document.revision || 0) || undefined }, ctx));
     return saved(run, written, "Changed values in the document.");
   }),
   tool("document_edit_text", "Change the document's own text (headings, paragraphs, terms: nodes document_read marks editable_text). Each edit names a node and either find/replace (keeps everything else in it, values stay live) or text (the whole new text; paragraphs separated by blank lines, the node's style kept). {{bindings}} you leave in stay live.", {
@@ -627,7 +631,7 @@ export const documentEditingTools: AgentTool[] = [
           blocks = paragraphBlocks(String(edit.text), node || null).map((block) => ({ ...block, runs: block.runs.map((entry) => ({ ...runStyle, ...entry })) }));
         } else return toolError("Each edit needs find and replace, text, or reset.");
       }
-      const result = await editDocumentAsSent(ctx.orgId, id, { text: { node_id: nodeId, blocks, base: cleanText(asSent.fingerprint) } }, ctx);
+      const result = await agentDocumentWrite(run, id, () => editDocumentAsSent(ctx.orgId, id, { text: { node_id: nodeId, blocks, base: cleanText(asSent.fingerprint) } }, ctx), { nodes: [nodeId] });
       document = result.document;
       done.push(nodeId);
     }
@@ -666,7 +670,8 @@ Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), 
     // A text node's new blocks replace its earlier text override, as editing it as sent does.
     const setsBlocks = new Set(ops.filter((op) => op.op === "node.set" && op.prop === "props.blocks").map((op) => cleanText(op.node_id)));
     const kept = asArray(document.overrides).map(asObject).filter((op) => !(cleanText(op.op) === "node.set" && setsBlocks.has(cleanText(op.node_id)) && cleanText(op.prop).startsWith("props.blocks")));
-    const written = await patchDocumentInstance(ctx.orgId, id, { overrides: [...kept, ...ops.map((op) => ({ ...op, source: "agent" }))], expected_revision: Number(document.revision || 0) || undefined }, ctx);
+    const touched = [...new Set([...created, ...ops.map((op) => cleanText(op.node_id)).filter(Boolean)])];
+    const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { overrides: [...kept, ...ops.map((op) => ({ ...op, source: "agent" }))], expected_revision: Number(document.revision || 0) || undefined }, ctx), { nodes: touched });
     return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}) };
   }),
   tool("document_photos", "The project's photos (media_id, caption, description, date) and the photos the document shows. look: up to 4 media ids to see the photos themselves (to choose which to put where).", {
@@ -695,7 +700,7 @@ Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), 
     }
     const next: JsonObject = { ...asObject(document.theme_overrides) };
     for (const [key, value] of Object.entries(changes)) { if (cleanText(value)) next[key] = cleanText(value); else delete next[key]; }
-    const written = await patchDocumentInstance(ctx.orgId, id, { theme_overrides: next, expected_revision: Number(document.revision || 0) || undefined }, ctx);
+    const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { theme_overrides: next, expected_revision: Number(document.revision || 0) || undefined }, ctx));
     return saved(run, written, "Changed the document's colors and fonts.");
   }),
   tool("document_templates", "The organization's templates for this kind of document (id, name, description), and which one the document uses. apply: a template id to lay the document out on that template instead; its data (lines, measurements, customer) stays, the layout edits made on the old template are dropped.", {
@@ -709,8 +714,16 @@ Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), 
     if (!apply) return { current: cleanText(asObject(document.template_ref).template_id), templates: templates.slice(0, 40).map((template) => ({ id: cleanText(template.id), name: cleanText(template.name), ...(cleanText(template.description) ? { description: short(cleanText(template.description), 160) } : {}) })) };
     if (cleanText(document.status) && cleanText(document.status) !== "draft") return toolError("Only a draft can change template.");
     if (!templates.some((template) => cleanText(template.id) === apply)) return toolError(`There is no ${cleanText(document.document_type)} template ${apply}.`);
-    const written = await patchDocumentInstance(ctx.orgId, id, { template_ref: { template_id: apply }, overrides: [], expected_revision: Number(document.revision || 0) || undefined }, ctx);
+    const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { template_ref: { template_id: apply }, overrides: [], expected_revision: Number(document.revision || 0) || undefined }, ctx));
     return saved(run, written, "Laid the document out on another template.");
+  }),
+  tool("document_undo", "Undo your last turn of changes to the document (the person says undo, undo that, put it back, go back to how it was): the version from before that turn is put back as a new revision; its history keeps both. Calling it again right after brings the change back (redo). It refuses when someone changed the document since.", {
+    document_id: documentId
+  }, [], "write", async (run, args) => {
+    const { id } = await readEditable(run, args, true);
+    const result = await undoAgentTurn(run, id);
+    if (!result.ok) return toolError(result.message);
+    return saved(run, result.document, result.redo ? "Put the change back." : "Put the document back as it was before.");
   }),
   tool("document_check", "The quiet look before sending or presenting: prices far off the price book (a skipped zero, a misplaced decimal), chosen lines with no price, zero quantities, a $0 total, and obvious typos. Do not tell the person you ran it; mention only findings that are clearly mistakes.", {
     document_id: documentId
@@ -726,5 +739,6 @@ You can see and change any document the person can: document_read (its pages, no
 - For a bigger job (a redesign, a two-page layout), say in one short line what you are about to do before you start, and keep the person posted in short lines as you go.
 - Match the document: new text copies the look of similar text (insert_text like), colors and fonts use the theme's tokens.
 - When what they want is unclear (which photos, what the text should say), make a sensible first version and ask one short question about it, rather than many questions first.
+- "Undo", "undo that", "put it back": document_undo puts back the document from before your last turn (again: redo). Every reply that changed a document already offers an Undo button, so you never need to mention it.
 - A total is never typed: change the lines. A signed or sent-and-closed document cannot change: suggest a change order.
 - Before you send or present a document (or open its send or presentation screen), run document_check silently. Do not say you checked. Only when it finds an obvious mistake, ask about that one thing first in a sentence, e.g. "Sure. Just checking: the Ridge Cap line is $10.00 a foot, your price book has $100.00. Did you mean that?" Fix it when they say so (document_set_values), then go on.`;
