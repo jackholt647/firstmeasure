@@ -407,8 +407,8 @@ export const agenticFlowTools: AgentTool[] = [
       inline: { type: "boolean", description: "Also show a small card of it in your reply. Default false." },
       title: { type: "string", description: "Optional: the card's title." },
       rows: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"], additionalProperties: false }, description: "Optional: up to 6 label/value rows for the card." },
-      set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), confirm_location (true).",
-        properties: { property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, confirm_location: { type: "boolean" } }, additionalProperties: false }
+      set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), addons (the add-ons wanted, comma separated, or none), notes (the note for the technician), confirm_location (true), place (true: place the order that waited for credit).",
+        properties: { property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, addons: { type: "string" }, notes: { type: "string" }, confirm_location: { type: "boolean" }, place: { type: "boolean" } }, additionalProperties: false }
     }, required: ["widget"], additionalProperties: false },
     publication: { effect: "read" },
     gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
@@ -434,7 +434,9 @@ export const agenticFlowTools: AgentTool[] = [
         if (!step) return toolError(`The person does not answer "${ref.setup_step}" (or it does not exist): do not ask it.`);
         said = { asks_setup_step: step.id, answered: step.answered };
       }
-      pushWidgetRender(run, { widget, open: args.open !== false, inline: args.inline === true, title: cleanText(args.title), rows: Array.isArray(args.rows) ? args.rows as JsonObject[] : [], set: asObject(args.set) });
+      // A part of the report order's left column (GP-364) lives in the conversation: always its card, never the right side.
+      const part = ref.source === "report_order" && !["", "map", "location"].includes(cleanText(asObject(ref.config).section));
+      pushWidgetRender(run, { widget, open: part ? false : args.open !== false, inline: part || args.inline === true, title: cleanText(args.title), rows: Array.isArray(args.rows) ? args.rows as JsonObject[] : [], set: asObject(args.set) });
       return { ok: true, shown: widget, ...said };
     }
   },

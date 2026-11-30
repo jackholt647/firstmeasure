@@ -87,7 +87,8 @@ test("a flow that ensures a project: opened without one, the project found, the 
   const show = agentic.agenticFlowTools.find((tool) => tool.name === "agentic_flow_show")!;
   const showing = run(owner, String(carried.thread.subject_id));
   await show.execute(showing, { widget: "order_type", set: { property_type: "commercial" } }, "w1");
-  assert.deepEqual(showing.renders[0], { type: "agentic_widget", widget: "order_type", open: true, set: { property_type: "commercial" } });
+  // A part of the order's left column (GP-364) is always a card in the conversation, never the right side.
+  assert.deepEqual(showing.renders[0], { type: "agentic_widget", widget: "order_type", inline: true, set: { property_type: "commercial" } });
 
   // From the global assistant: the flow opens over the page, about a project, a contact or neither.
   const start = agentic.agenticFlowTools.find((tool) => tool.name === "agentic_flow_start")!;
@@ -107,4 +108,38 @@ test("a flow that ensures a project: opened without one, the project found, the 
   assert.equal((await agentic.pushNextRender(named, "strict_it"))?.id, "strict_it");
   assert.deepEqual(named.renders, [{ type: "agentic_flow_next", flow: "strict_it" }]);
   assert.equal(await agentic.pushNextRender(run(owner, String(carried.thread.subject_id)), "nothing_here"), null);
+});
+
+test("the report order answers its own parts at once (GP-364): the next part, no model", async () => {
+  const owner = person("owner");
+  const { saveFlow } = await import("../flows/service.js");
+  await import("../firstmeasure/order-agent.js");
+  const parts = ["type", "report", "pins", "addons", "delivery", "notes", "review", "resume"].map((section) => ({ id: `order_${section}`, label: section, source: "report_order", config: { section } }));
+  await saveFlow(owner, { id: "measurement_order", definition: order({ widgets: [{ id: "project_picker", label: "Project", source: "project_picker" }, { id: "order_map", label: "Map", source: "report_order", config: { section: "map" } }, ...parts, { id: "report_status", label: "Report", source: "report_status" }] }), publish: true });
+  const agentic = await import("../flows/agentic.js");
+  const subject = "agentic-flow:measurement_order:project_smith";
+  const turn = (ui: Record<string, string>) => { const value = run(owner, subject); value.input = { ui_context: { flow_id: "measurement_order", ...ui } }; return value; };
+  const previous = { role: "assistant", content: "What kind of property is it?", data: {} };
+
+  // A tap on a type: the order said what it asks next, and the next part follows as a card.
+  const typed = turn({ order_said: "Residential", order_next: "report" });
+  assert.match(String((await agentic.agenticFlowPresetReply(typed, "Residential", previous))?.content), /roof report, or a full exterior/);
+  assert.deepEqual(typed.renders[0], { type: "agentic_widget", widget: "order_report", inline: true });
+  // The review says the price, and that Order opens the checkout when the credit is short.
+  const review = turn({ order_said: "No notes.", order_next: "review", order_price: "$7", order_balance: "$0", order_short: "1" });
+  assert.match(String((await agentic.agenticFlowPresetReply(review, "No notes.", previous))?.content), /\$7.*You have \$0 in credit, so Order opens the checkout/);
+  // Placed: the report's status on the other side.
+  const placed = turn({ order_said: "I placed the order: Roof report, $7.", order_next: "placed" });
+  assert.match(String((await agentic.agenticFlowPresetReply(placed, "I placed the order: Roof report, $7.", previous))?.content), /that's ordered/);
+  assert.deepEqual(placed.renders[0], { type: "agentic_widget", widget: "report_status", open: true });
+  // Typed words (not what the part said) go to the model.
+  assert.equal(await agentic.agenticFlowPresetReply(turn({ order_said: "Residential", order_next: "report" }), "it's commercial", previous), null);
+
+  // Back from the checkout: asked, then "Yes, place it" places the waiting order (the resume part does, in the browser).
+  const back = turn({ order_said: "I topped up my credits.", order_next: "topped_up", order_balance: "$20" });
+  assert.match(String((await agentic.agenticFlowPresetReply(back, "I topped up my credits.", previous))?.content), /topped up \(you have \$20\)\. Should I place the order now\?/);
+  const asked = { role: "assistant", content: "Should I place the order now?", data: { renders: back.renders } };
+  const yes = turn({});
+  assert.equal((await agentic.agenticFlowPresetReply(yes, "Yes, place it", asked))?.content, "Placing it now.");
+  assert.deepEqual(yes.renders[0], { type: "agentic_widget", widget: "order_resume", set: { place: true } });
 });

@@ -513,12 +513,32 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
     asked about, "Yes, that one" is answered at once) and adds to every turn the project's address and report and what
     the company may order (`firstmeasure.report_orders`, `firstmeasure.exteriors`, `order_reports`), through
     `registerAgenticContext(flowId, (ctx, { project_id?, contact_id? }) => string)`.
-  - **The order's widgets** (`libraries/flows/agentic-order-widgets.js`, loaded by agentic.js for these sources):
-    `report_order` (`config.section`: `type`, `location`, `options`, `review`) is the report order workflow itself
-    (project-request) in a project pane, and `report_status` the project's measurement report (pending, expedite, the
-    3D model). A widget the person answers in words takes the agent's values: `agentic_flow_show { set: { property_type?,
-    scope?, expedite?, confirm_location? } }` puts `set` on the render, given to the widget on mount (`ctx.render`) and to
-    `refresh(render)`. Tests: `public/v1/tests/agentic-flow-project.test.ts`.
+  - **The order's widgets** (`libraries/flows/agentic-order-widgets.js`, loaded by agentic.js before the conversation
+    draws). Jack (GP-364): the conversation **is** the normal order's left column, one part at a time with the agent's
+    lines between them, and the other side is what the order shows on its right. `report_order` with `config.section`
+    `map` is the other side: the project pane (the report workflow itself, `options.agentic`) showing only its right
+    side, the map with its pins (the address field over it while the project has none), a Full Exterior's walkaround
+    once its pins are placed, then `report_status` (the project's report: pending, expedite, the 3D model). The other
+    sections are **parts**, drawn only in the conversation (the source's `inline(ref)`; agentic.js never opens them on
+    the right): `type`, `report` (Roof or Full Exterior, where offered), `pins` (the pin count and **Pins placed**),
+    `addons`, `delivery`, `notes` (and CC), `review` (what will be ordered and the order's own Order button) and
+    `resume` (below). Each part is the workflow's own markup as it stands (`agenticOrder.parts()` in project-request:
+    the same classes, so the same buttons, prices, selection and disabled states; the type buttons without prices),
+    and a tap presses the same control in the pane (`press`, `input`, or the setters by value).
+  - **Answered at once** (GP-364): a tap that answers a part (a type, Roof or Full Exterior, Pins placed, Continue) is
+    said as the person's message with what the order asks next in that message's ui_context (`order_said`,
+    `order_next`: the next part the order offers now, `order_price`, `order_balance`, `order_short`), and
+    `firstmeasure/order-agent.ts` (`registerAgenticFollowUps`) answers it with the next part's line and card, with no
+    model call. A type already picked (the project's) is said as it is. Anything typed goes to the model, which shows
+    a part with `agentic_flow_show` (a part is always inline, never open) and `set` (`property_type`, `scope`,
+    `addons`, `expedite`, `notes`, `confirm_location`, `place`).
+  - **Credit** (GP-364): Order with too little credit opens the order's own top-up (billing, over the workspace) and its
+    checkout. The waiting order carries `agentic: { flow, project_id }`; back from the checkout billing places nothing
+    by itself: it marks it `topped_up` and opens the same flow about the project, whose map says "I topped up my
+    credits." once; the order answers "I see your credits are topped up. Should I place the order now?" with the
+    `resume` part (the waiting order and Place order). "Yes, place it" (or Place order) places it through billing
+    (`tryAutoSubmitPending('agentic')`), and the reply shows the report's status. Tests:
+    `public/v1/tests/agentic-flow-project.test.ts`.
 - **The agent has every assistant tool**, as everywhere; an agentic flow adds instructions, not powers. Domain tools
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,

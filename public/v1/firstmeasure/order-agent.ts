@@ -7,7 +7,7 @@
 
 import { asObject, cleanText, type JsonObject } from "../agents/util.js";
 import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
-import { projectRender, registerAgenticContext, registerAgenticOpening, registerAgenticPresets, agenticAbout, parseAgenticSubject } from "../flows/agentic.js";
+import { projectRender, pushWidgetRender, registerAgenticContext, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, agenticAbout, parseAgenticSubject } from "../flows/agentic.js";
 import type { AgentRun } from "../agents/types.js";
 
 export const MEASUREMENT_ORDER_FLOW_ID = "measurement_order";
@@ -69,7 +69,7 @@ registerAgenticOpening(MEASUREMENT_ORDER_FLOW_ID, async (ctx, subject, lines) =>
     if (project.report && !DONE.has(project.report)) return [{ content: `${project.title} already has a measurement report ordered (${project.report}). Here it is.`, widgets: ["report_status"], suggested_replies: ["Order another one", "That's all"] }];
     if (!project.address) return [{ content: `Let's order a measurement report for ${project.title}.` }, { content: "What's the property's address?", composer_placeholder: "Type the address...", widgets: ["order_map"] }];
     return [{ content: `Let's order a measurement report for ${project.title}${project.address && project.address !== project.title ? ` at ${project.address}` : ""}.` },
-      { content: "What kind of property is it?", widgets: ["order_type"], composer_placeholder: "Pick one, or type it..." }];
+      { content: "What kind of property is it?", widgets: ["order_type"], composer_placeholder: "Or type it..." }];
   }
   // No project yet: the contact's, or which one.
   const contact = await contactOf(ctx, cleanText(subject.contact_id));
@@ -105,4 +105,54 @@ registerAgenticPresets(MEASUREMENT_ORDER_FLOW_ID, async (run: AgentRun, said) =>
   if (contact?.projects.length !== 1) return null;
   projectRender(run, contact.projects[0]!);
   return { content: `Great, ${contact.projects[0]!.title} it is.` };
+});
+
+/*
+ * The order's answers, said by its parts in the conversation (GP-364, libraries/flows/agentic-order-widgets.js): a tap
+ * on a part is the person's message, and the order says in that message's ui_context what it asks next (`order_next`,
+ * from what it offers now: exteriors, add-ons, delivery speeds) with the price and the person's credit. The next part
+ * follows at once, with no model call. Only a message that is exactly what the part said is answered here; anything
+ * typed goes to the model.
+ */
+type OrderNext = { content: (ui: JsonObject) => string; widget?: string; open?: boolean; replies?: string[]; placeholder?: string };
+const PLACE = "Yes, place it", NOT_YET = "Not yet";
+const ORDER_NEXT: Record<string, OrderNext> = {
+  type: { content: () => "What kind of property is it?", widget: "order_type", placeholder: "Or type it..." },
+  report: { content: () => "Do you want a roof report, or a full exterior?", widget: "order_report", placeholder: "Or type it..." },
+  pins: { content: () => "Okay, place a pin on each building you want measured on the map, then press Pins placed.", widget: "order_pins", placeholder: "Or tell me when the pins are placed..." },
+  addons: { content: () => "Do you want any add-ons?", widget: "order_addons", placeholder: "Or tell me which..." },
+  delivery: { content: () => "How fast do you need it?", widget: "order_delivery", placeholder: "Or tell me how fast..." },
+  notes: { content: () => "Anything the technician should know about this property? Add a note, or just press Continue.", widget: "order_notes", placeholder: "Or type the note..." },
+  walkaround: { content: () => "Now the walkaround, on the right: record or upload a video of the whole house (or skip it), then check the photos, add any notes for the technician and place the order there.", placeholder: "Ask me anything..." },
+  review: {
+    content: (ui) => {
+      const price = cleanText(ui.order_price), balance = cleanText(ui.order_balance);
+      const head = `Here's the order${price ? `: ${price}` : ""}. Press Order when it looks right.`;
+      return ui.order_short === "1" && balance ? `${head} You have ${balance} in credit, so Order opens the checkout to top up first; you'll come back here after.` : head;
+    },
+    widget: "order_review", placeholder: "Or ask me anything..."
+  },
+  placed: { content: () => "Okay, that's ordered. What do you want to do next?", widget: "report_status", open: true, replies: ["That's all"], placeholder: "Or tell me what's next..." },
+  topped_up: {
+    content: (ui) => `I see your credits are topped up${cleanText(ui.order_balance) ? ` (you have ${cleanText(ui.order_balance)})` : ""}. Should I place the order now?`,
+    widget: "order_resume", replies: [PLACE, NOT_YET], placeholder: "Or tell me what to change..."
+  }
+};
+const said = (value: unknown) => cleanText(value).replace(/\s+/g, " ");
+registerAgenticFollowUps(MEASUREMENT_ORDER_FLOW_ID, async (run: AgentRun, message, { previous }) => {
+  const ui = asObject(run.input?.ui_context);
+  const data = asObject(previous.data);
+  // After a top-up: "Yes, place it" places the order that waited (the resume part does, in the browser).
+  const offered = (Array.isArray(data.renders) ? data.renders : []).map(asObject).some((render) => render.type === "agentic_widget" && render.widget === "order_resume");
+  if (offered && said(message).toLowerCase() === PLACE.toLowerCase()) {
+    pushWidgetRender(run, { widget: "order_resume", set: { place: true } });
+    return { content: "Placing it now." };
+  }
+  if (offered && said(message).toLowerCase() === NOT_YET.toLowerCase()) return { content: "Okay. It's waiting here: press Place order when you're ready." };
+  if (cleanText(ui.flow_id) !== MEASUREMENT_ORDER_FLOW_ID || !said(ui.order_said) || said(ui.order_said) !== said(message)) return null;
+  const next = ORDER_NEXT[cleanText(ui.order_next)];
+  if (!next) return null;
+  if (next.widget) pushWidgetRender(run, { widget: next.widget, ...(next.open ? { open: true } : { inline: true }) });
+  if (next.replies || next.placeholder) replyOptions(run, next.replies || [], next.placeholder || "");
+  return { content: next.content(ui) };
 });

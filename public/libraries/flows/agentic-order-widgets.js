@@ -1,42 +1,51 @@
 /* libraries/flows/agentic-order-widgets.js
- * Ordering a FirstMeasure report in an agentic flow (GP-346, part of GP-342; docs/architecture/flows.md, "Agentic flows
- * (GP-317)"). The agent asks each order question in the conversation; the order itself is the project's own report
- * workflow (apps/project-request, never a copy), in a project pane (FirstMateProjectLayout.frame) with its agentic
- * presentation: no window chrome, one part of the order at a time. Its feature flags, prices, checks and payment dialogs
- * are the normal order's. Two widget sources, for the agentic player (agentic.js loads this file the first time one shows):
+ * Ordering a FirstMeasure report in an agentic flow (GP-346, GP-364; docs/architecture/flows.md, "Ordering a report as an
+ * agentic flow"). The conversation is the order's left column, one part at a time with the agent's lines between them,
+ * and the other side is what the order shows on its right: the map, a Full Exterior's walkaround, then the report. The
+ * order itself is the project's own report workflow (apps/project-request, never a copy) in a project pane
+ * (FirstMateProjectLayout.frame) showing only its right side; its feature flags, prices, checks and payment are the
+ * normal order's. Two widget sources, for the agentic player (agentic.js loads this file before the conversation draws):
  *
  *   report_order  `config.section`:
- *                   type      the property type. Shown `inline`, its card draws the workflow's type buttons (icon, label,
- *                             description, price) in the agent's message; a tap sets the type and says its label.
- *                   location  the map as a floating card, pins as in the order, and its "I have placed a pin on every
- *                             structure" check (with the address field while the project has no location, and Roof or Full
- *                             Exterior first where the workflow asks that before the pins). Picking the address says
- *                             "The address is <address>."; checking the box says "I placed N pins and confirmed the
- *                             location." (plus "It is a roof report." / "It is a full exterior report." where both are offered).
- *                   options   add-ons and delivery (expedite) as the workflow offers and prices them; Continue says what
- *                             was picked ("Roof report, standard delivery").
- *                   review    what will be ordered and its price, and the workflow's own Order button. Placed, it says
- *                             "I placed the order: <what>, <price>." and shows the report's status.
+ *     map (or location)  the other side: the order's map with its pins (the address field over it while the project has
+ *                        none), a Full Exterior's walkaround once its pins are placed.
+ *     The parts of the left column, drawn in the conversation only (`inline`), each the workflow's own markup as it stands
+ *     (the same buttons, look, selection and prices), where a tap presses the same control in the order:
+ *       type      Residential, Commercial, Multi-Family. A tap says its label.
+ *       report    Roof or Full Exterior, where the company offers both. A tap says its label.
+ *       pins      how many pins are placed, and "Pins placed", which confirms them and says so.
+ *       addons    the add-ons the order offers, and Continue, which says what was picked.
+ *       delivery  the wait and the delivery options, and Continue.
+ *       notes     notes for the technician and CC for reports, and Continue.
+ *       review    what will be ordered, and the order's own Order button (its credit check and checkout as they are).
+ *       resume    back from the checkout: the order that waited for credit, and Place order.
  *  report_status  the project's measurement report as the details tray shows it, larger: pending (with expedite and
  *                 cancel), then the 3D model once it is ready.
  *
- * All report_order widgets of a workspace share one order: one project pane, kept in one place (an iframe moved in the
- * DOM reloads) and laid over the widget shown. report_status uses the same pane. A render's `set`
- * ({ property_type, scope, expedite, confirm_location }, GP-342) applies what the person typed instead of tapping; a
- * value the agent set is never said back.
+ * What the person picks is said as their message with what the order needs next (`order_said`, `order_next`, the price
+ * and their credit) in that message's ui_context, so the order's domain answers it at once with the next part
+ * (firstmeasure/order-agent.ts), never waiting for the model. A render's `set` ({ property_type, scope, expedite, addons,
+ * notes, confirm_location, place }) applies what the person typed instead of tapping; a value the agent set is never said
+ * back. All widgets of a workspace share one order pane, kept in one place (an iframe moved in the DOM reloads) and laid
+ * over the widget shown on the other side.
  */
 (function(root){
   'use strict';
   if (root.FirstMateAgenticOrderWidgets) return;
-  const VERSION = '20261129-gp346';
+  const VERSION = '20261130-gp364';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
   const t = (key, fallback, values) => { const value = fill(fallback, values); return root.PlatformLanguage?.text?.('flows', key, value, values) ?? value; };
-  const SECTIONS = ['type', 'location', 'options', 'review'];
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // The left column's parts, in the order the order asks them; `walkaround` is a Full Exterior's right side.
+  const PARTS = ['type', 'report', 'pins', 'addons', 'delivery', 'notes', 'review', 'resume'];
   const TYPES = ['residential', 'commercial', 'multifamily'];
   const LAYOUT_URL = '/libraries/window-manager/project-layout.js?v=20261119-gp19-order-pane';
+  const PENDING_ORDER_KEY = 'fm_pending_order_v1';
+  const sectionOf = (ref) => text(ref?.config?.section);
+  const isPart = (ref) => PARTS.includes(sectionOf(ref));
 
   function injectStyles(){
     if (document.getElementById('fm-agentic-order-style')) return;
@@ -45,46 +54,55 @@
     style.textContent = `
       .fmao{display:flex;flex-direction:column;gap:12px;height:100%;min-height:380px;box-sizing:border-box}
       .fmao-slot{position:relative;flex:1;min-height:0;border-radius:18px;background:#f2f4f7;display:grid;place-items:center;color:#667085;font-size:13px}
-      .fmao-slot[data-section="options"],.fmao-slot[data-section="review"],.fmao-slot[data-section="status"]{background:#fff;border:1px solid #eaecf0}
-      .fmao-foot{display:flex;justify-content:flex-end;gap:8px;flex:none}
-      .fmao-foot[hidden]{display:none}
-      .fmao-go{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border:0;border-radius:11px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
-      .fmao-go:disabled{opacity:.5;cursor:default}
-      .fmao-note{margin:0;color:#667085;font-size:12.5px;text-align:center}
+      .fmao-slot[data-section="status"]{background:#fff;border:1px solid #eaecf0}
       .fmao-host{position:absolute;z-index:3;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 18px 48px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.06);visibility:hidden;pointer-events:none}
       .fmao-host.is-shown{visibility:visible;pointer-events:auto}
-      .fmao-host[data-section="options"],.fmao-host[data-section="review"],.fmao-host[data-section="status"]{box-shadow:none;border:1px solid #eaecf0;box-sizing:border-box}
+      .fmao-host[data-section="status"]{box-shadow:none;border:1px solid #eaecf0;box-sizing:border-box}
       .fmao-host>.r-project-docked-pane{position:absolute;inset:0}
       .fmao-host iframe{display:block;width:100%;height:100%;border:0}
       .fmao-host .r-project-pane-status{position:absolute;inset:0;display:grid;place-content:center;gap:10px;background:#fff;color:#667085;font-size:13px;text-align:center}
       .fmao-host .r-project-pane-status[hidden]{display:none}
       .fmao-host .r-project-pane-status button{display:none}
-      .fmao-types{display:grid;gap:4px;min-width:240px}
-      .fmao-types-q{margin:0 0 4px;font-size:12px;font-weight:700;color:#667085}
-      .fmao-type{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:48px;padding:7px 8px;border:0;border-radius:11px;background:transparent;color:#344054;font:inherit;text-align:left;cursor:pointer;transition:background .14s ease,color .14s ease}
-      .fmao-type:hover,.fmao-type:focus-visible{background:#f2f6fa;outline:none}
-      .fmao-type[aria-pressed="true"]{background:#edf5fc;color:#194f78}
-      .fmao-type:disabled{cursor:default}
-      .fmao-type-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#eef2f6;color:#526274}
-      .fmao-type[data-type="residential"] .fmao-type-icon{background:#eaf3fb;color:#1769aa}
-      .fmao-type[data-type="commercial"] .fmao-type-icon{background:#fff3e8;color:#b45309}
-      .fmao-type[data-type="multifamily"] .fmao-type-icon{background:#f1edff;color:#6941c6}
-      .fmao-type-copy{min-width:0}
-      .fmao-type-copy strong{display:block;font-size:12.5px;line-height:1.2}
-      .fmao-type-copy small{display:block;margin-top:3px;color:#8491a3;font-size:10.5px;font-weight:700;line-height:1.2}
-      .fmao-type-price{color:#475467;font-size:11.5px;font-weight:700;white-space:nowrap}
-      .fmao-type[aria-pressed="true"] .fmao-type-price::after{content:"\\f00c";font-family:"Font Awesome 6 Free","Font Awesome 5 Free";font-weight:900;margin-left:8px;color:#1769aa}
-      .fmao-pane-types{align-self:center;width:min(440px,100%);padding:18px;border:1px solid #eaecf0;border-radius:18px;background:#fff;box-sizing:border-box}
+      /* A part of the order's left column in the conversation: the column's width and look, no card around it. */
+      .fma-wcard:has(>.fmao-part){width:min(380px,100%);padding:0;border:0;background:none;box-shadow:none;cursor:default;border-radius:0}
+      .fmao-part{display:grid;gap:10px;width:100%;font-size:13px;color:#344054;text-align:left}
+      .fmao-part>.r-choice-row,.fmao-part .r-choice-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+      .fmao-part .r-type-btn{min-width:0}
+      .fmao-part .r-type-price{display:none!important}
+      .fmao-part .ext-choices{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+      .fmao-part .ext-choice-wrap .ext-choice{padding-right:12px}
+      .fmao-part .r-group{margin:0}
+      .fmao-part .r-group>label{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#475467}
+      .fmao-part .r-tip-bubble{display:none}
+      .fmao-part textarea{width:100%;box-sizing:border-box}
+      .fmao-part .r-report-submit{display:flex!important;width:100%}
+      .fmao-part .r-expedite-options{display:grid;gap:10px}
+      .fmao-part .r-expedite-btn:not(.r-expedite-default){min-width:0}
+      .fmao-part .r-expedite-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .fmao-part .r-expedite-default{grid-column:1/-1}
+      .fmao-actions{display:flex;justify-content:flex-end;gap:8px}
+      .fmao-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 18px;border:0;border-radius:12px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+      .fmao-go.is-wide{width:100%}
+      .fmao-go.is-quiet{background:#f2f4f7;color:#344054}
+      .fmao-go:disabled{opacity:.5;cursor:default}
+      .fmao-wait{color:#667085;font-size:12.5px}
+      .fmao-summary{margin:0;padding:14px 16px;border:1px solid #eaecf0;border-radius:14px;background:#f9fafb;font-size:13px;color:#344054}
+      .fmao-summary div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+      .fmao-summary span{color:#667085}
+      .fmao-summary b{text-align:right;font-weight:650}
+      .fmao-summary .total{margin-top:6px;padding-top:9px;border-top:1px solid #eaecf0;font-size:15px}
+      .fmao-credit{margin:0;color:#b42318;font-size:12.5px}
+      /* The order's own top-up dialog opens over the workspace. */
+      body:has(.fmaf-overlay) .b-overlay{z-index:2147483600}
     `;
     document.head.appendChild(style);
   }
 
   // ---- The order panes: one per workspace and project.
   const panes = new WeakMap();           // the workspace element (.fmaf) -> Map(project id -> pane)
-  const latest = new Map();              // project id -> the pane opened last (what an inline card draws)
-  const says = new WeakMap();            // the workspace element -> ctx.say of a widget mounted in it
-  const pendingTypes = new WeakMap();    // the workspace element -> a type tapped in a card before any widget could say it
-  const workspaceOf = (element) => element?.closest?.('.fmaf') || null;
+  const latest = new Map();              // project id -> the pane opened last
+  const says = new WeakMap();            // the workspace element -> the person says (text, context)
+  const workspaceOf = (element) => element?.closest?.('.fmaf') || (element?.classList?.contains('fmaf') ? element : null);
   const contentOf = (workspace) => workspace?.querySelector?.('[data-fmaf-content]') || null;
 
   let layoutLoading = null;
@@ -100,7 +118,7 @@
     return layoutLoading;
   }
 
-  /** The workspace's order pane for a project, opened the first time a widget of the order (or its report) needs it. */
+  /** The workspace's order pane for a project, opened the first time a part of the order (or its report) needs it. */
   function paneFor(workspace, projectId, { status = false } = {}){
     projectId = text(projectId);
     const content = contentOf(workspace);
@@ -115,25 +133,24 @@
     content.append(host);
     const pane = {
       projectId, workspace, content, host, frame:null, child:null, api:null, state:null, closed:false,
-      widgets:new Set(), section:'', desired:{}, picked:{}, placedSaid:false, lastOrder:null, offChange:null, timers:[]
+      widgets:new Set(), section:'', desired:{}, placedSaid:false, lastOrder:null, offChange:null, timers:[], waiting:[]
     };
     byProject.set(projectId, pane);
     latest.set(projectId, pane);
     // A tab's tour in the pane would cover the order (and block its map): guides are held while the order is open.
     try { pane.guides = root.FirstMateGuides?.defer?.() || null; } catch (_) { pane.guides = null; }
-    const label = t('agentic_order_pane', 'Report order');
     projectLayout().then((layout) => {
       if (pane.closed) return;
       pane.frame = layout.frame(host, {
         project:{ id:projectId },
         tab:'map',
         options:{ agentic:true, ...(status ? { agenticSection:'status' } : { workflow:'report', agenticSection:'location' }) },
-        label,
+        label:t('agentic_order_pane', 'Report order'),
         loading:t('agentic_order_opening', 'Opening the order…'),
         onReady:(child) => attach(pane, child),
         onClosed:() => { if (!pane.closed) teardown(pane); }
       });
-    }).catch((error) => { console.warn('[agentic-order] the project pane could not open', error); for (const entry of pane.widgets) entry.failed?.(error); });
+    }).catch((error) => { console.warn('[agentic-order] the project pane could not open', error); pane.error = error; for (const entry of pane.widgets) entry.failed?.(error); redrawParts(pane); });
     // The pane follows the widget shown: panes come and go, are hidden and shown, and the side is resized.
     const place = () => { if (!pane.closed) placePane(pane); };
     const soon = () => { cancelAnimationFrame(pane.frameRequest); pane.frameRequest = requestAnimationFrame(place); };
@@ -150,11 +167,17 @@
     return pane;
   }
 
+  /** The order's stylesheets in this page (as project windows have them), so its parts look the same in the chat. */
+  function orderStyles(){
+    try { root.Portal?.modules?.request?.ensureStyles?.(); } catch (error) { console.warn('[agentic-order] the order styles could not be added', error); }
+  }
+
   function attach(pane, child){
     pane.child = child;
     const api = child?.Portal?.modules?.request?.agenticOrder;
     if (!api) { console.warn('[agentic-order] the project pane has no agentic order'); return; }
     pane.api = api;
+    orderStyles();
     pane.offChange = api.onChange((state) => changed(pane, state));
     // Placed (GP-19's signal): the project's next save says it was ordered.
     const placed = (event) => {
@@ -166,19 +189,21 @@
     pane.offPlaced = () => { try { child.removeEventListener('fm:projects:optimistic-update', placed); } catch (_) {} };
     try { changed(pane, api.state()); } catch (_) {}
     placePane(pane);
+    for (const resolve of pane.waiting.splice(0)) resolve(pane);
   }
+  const ready = (pane) => pane.api && pane.state?.ready ? Promise.resolve(pane) : new Promise((resolve) => pane.waiting.push(resolve));
 
-  /** Lays the pane over the widget shown on the right (or hides it while none of its widgets is shown). */
+  /** Lays the pane over the widget shown on the other side (or hides it while none of its widgets is shown). */
   function placePane(pane){
-    const shown = [...pane.widgets].find((entry) => entry.section !== 'type' && entry.element.isConnected && !entry.element.closest('[hidden]') && entry.element.closest('.fmaf-pane'));
+    const shown = [...pane.widgets].find((entry) => entry.element.isConnected && !entry.element.closest('[hidden]') && entry.element.closest('.fmaf-pane'));
     const hide = () => { if (pane.host.classList.contains('is-shown')) pane.host.classList.remove('is-shown'); };
     if (!shown) { hide(); return; }
     const outer = pane.content.getBoundingClientRect(), slot = shown.slot.getBoundingClientRect();
     if (!slot.width || !slot.height) { hide(); return; }
     const box = { left:`${Math.round(slot.left - outer.left + pane.content.scrollLeft)}px`, top:`${Math.round(slot.top - outer.top + pane.content.scrollTop)}px`, width:`${Math.round(slot.width)}px`, height:`${Math.round(slot.height)}px` };
     for (const [key, value] of Object.entries(box)) if (pane.host.style[key] !== value) pane.host.style[key] = value;
-    // Once the order is placed (or the project already has one) every part of it shows the report's status.
-    const section = pane.placed || pane.state?.ordered ? 'status' : shown.section;
+    // Once the order is placed (or the project already has one) the other side shows the report's status.
+    const section = pane.placed || pane.state?.ordered || shown.section === 'status' ? 'status' : 'location';
     if (pane.host.dataset.section !== section) pane.host.dataset.section = section;
     if (!pane.host.classList.contains('is-shown')) pane.host.classList.add('is-shown');
     if (pane.api && pane.section !== section) {
@@ -187,20 +212,42 @@
     }
   }
 
-  // ---- What the person did, said in the conversation (the agent reads it as their next message).
+  // ---- What the person did, said in the conversation (the order's domain answers it with the next part).
   const typeLabel = (state, key) => text(state?.types?.find((type) => type.key === key)?.label) || ({ residential:t('agentic_order_residential', 'Residential'), commercial:t('agentic_order_commercial', 'Commercial'), multifamily:t('agentic_order_multifamily', 'Multi-Family') }[key] || key);
   const joinWords = (words) => words.length < 2 ? (words[0] || '') : `${words.slice(0, -1).join(', ')} ${t('agentic_order_and', 'and')} ${words.at(-1)}`;
+  const scopeWords = (state) => state?.scope === 'exterior' ? t('agentic_order_say_exterior', 'Full exterior report') : t('agentic_order_say_roof', 'Roof report');
+  const deliveryOf = (state) => state?.scope !== 'exterior' && state?.expedite ? state.expedite.options.find((option) => option.key === state.expedite.selected) || null : null;
   function orderWords(state){
-    const scope = state?.scope === 'exterior' ? t('agentic_order_say_exterior', 'Full exterior report') : t('agentic_order_say_roof', 'Roof report');
     const addons = (state?.addons || []).filter((addon) => addon.on).map((addon) => text(addon.label).toLowerCase()).filter(Boolean);
-    let words = addons.length ? t('agentic_order_say_with', '{scope} with {addons}', { scope, addons:joinWords(addons) }) : scope;
-    const delivery = state?.scope !== 'exterior' && state?.expedite ? state.expedite.options.find((option) => option.key === state.expedite.selected) : null;
+    let words = addons.length ? t('agentic_order_say_with', '{scope} with {addons}', { scope:scopeWords(state), addons:joinWords(addons) }) : scopeWords(state);
+    const delivery = deliveryOf(state);
     if (delivery) words += delivery.standard ? t('agentic_order_say_standard', ', standard delivery') : t('agentic_order_say_rush', ', delivery in {time}', { time:text(delivery.label).toLowerCase() });
     return words;
   }
-  function sayIn(pane, message){
+  /** The part the order asks next after `after`: only what it offers now (exteriors, add-ons, delivery speeds). */
+  function nextPart(after, state){
+    const parts = object(state?.parts);
+    const steps = state?.scope === 'exterior' ? ['type', 'report', 'pins', 'walkaround'] : ['type', 'report', 'pins', 'addons', 'delivery', 'notes', 'review'];
+    const from = steps.indexOf(after);
+    for (const step of steps.slice(from + 1)) {
+      if (step === 'report' && !(state?.scope_offered && parts.report?.shown)) continue;
+      if ((step === 'addons' || step === 'delivery') && !parts[step]?.shown) continue;
+      return step;
+    }
+    return '';
+  }
+  function sayIn(pane, message, context = {}){
     const say = says.get(pane.workspace);
-    if (typeof say === 'function' && text(message)) say(message);
+    if (typeof say !== 'function' || !text(message)) return;
+    const state = pane.state || {};
+    say(message, { order_said:text(message).slice(0, 200), order_price:text(state.price).slice(0, 40), order_balance:text(state.balance_label).slice(0, 40), order_short:state.short ? '1' : '', order_scope:text(state.scope), ...context });
+  }
+  /** Says the person's answer once the order has taken it, with the part it asks next. */
+  async function answer(pane, after, message){
+    await wait(160);
+    if (pane.closed || !pane.api) return;
+    try { pane.state = pane.api.state(); } catch (_) {}
+    sayIn(pane, message, { order_next:nextPart(after, pane.state) });
   }
 
   function changed(pane, state){
@@ -208,22 +255,12 @@
     const before = pane.state;
     pane.state = state;
     if (state.ready) applyDesired(pane);
-    const mapShown = [...pane.widgets].some((entry) => entry.section === 'location');
     // The person found the address in the map's address field (a project that had none).
-    if (before?.ready && state.ready && mapShown && !before.has_location && state.has_location && text(state.address) && !state.ordered) sayIn(pane, t('agentic_order_say_address', 'The address is {address}.', { address:text(state.address) }));
-    // The person checked "I have placed a pin on every structure" while the map was shown.
-    if (before?.ready && state.ready && mapShown && !before.location_confirmed && state.location_confirmed && !state.ordered) {
-      if (pane.desired.confirmBy === 'agent') delete pane.desired.confirmBy;
-      else {
-        const pins = Number(state.pins) || 0;
-        let message = pins === 1 ? t('agentic_order_say_pin', 'I placed 1 pin and confirmed the location.') : t('agentic_order_say_pins', 'I placed {count} pins and confirmed the location.', { count:pins });
-        if (state.scope_offered && state.scope) message += ` ${state.scope === 'exterior' ? t('agentic_order_say_is_exterior', 'It is a full exterior report.') : t('agentic_order_say_is_roof', 'It is a roof report.')}`;
-        sayIn(pane, message);
-      }
-    }
+    if (state.ready && pane.noAddress === undefined) pane.noAddress = !text(state.address);
+    if (pane.noAddress && before?.ready && state.ready && !before.has_location && state.has_location && text(state.address) && !state.ordered) sayIn(pane, t('agentic_order_say_address', 'The address is {address}.', { address:text(state.address) }), { order_next:'type' });
     if (!state.ordered) pane.lastOrder = state;
     for (const entry of pane.widgets) entry.update?.(state);
-    redrawCards(pane);
+    redrawParts(pane);
     if (state.ordered && pane.section && pane.section !== 'status') placePane(pane);
   }
 
@@ -232,20 +269,23 @@
     pane.placedSaid = true;
     const state = pane.lastOrder || pane.state || {};
     const words = orderWords(state);
-    sayIn(pane, state.price ? t('agentic_order_say_placed_price', 'I placed the order: {order}, {price}.', { order:words, price:state.price }) : t('agentic_order_say_placed', 'I placed the order: {order}.', { order:words }));
+    sayIn(pane, state.price ? t('agentic_order_say_placed_price', 'I placed the order: {order}, {price}.', { order:words, price:state.price }) : t('agentic_order_say_placed', 'I placed the order: {order}.', { order:words }), { order_next:'placed' });
     pane.placed = true;
+    redrawParts(pane);
     pane.timers.push(setTimeout(() => { if (!pane.closed) placePane(pane); }, 400));
   }
 
-  /** Values the agent set (render.set) or the person tapped before the order was open, applied once it is. */
-  function want(pane, set, by = 'agent'){
+  /** Values the agent set (render.set): the person said them instead of tapping. Applied once the order is open. */
+  function want(pane, set){
     const values = object(set);
     const type = text(values.property_type).toLowerCase().replace(/[^a-z]/g, '');
-    if (TYPES.includes(type)) { pane.desired.type = type; pane.picked.type = type; }
+    if (TYPES.includes(type)) pane.desired.type = type;
     const scope = text(values.scope).toLowerCase();
-    if (['roof', 'exterior'].includes(scope)) pane.desired.scope = scope;
+    if (['roof', 'exterior', 'full_exterior', 'full_house'].includes(scope)) pane.desired.scope = scope === 'roof' ? 'roof' : 'exterior';
     if (text(values.expedite)) pane.desired.expedite = text(values.expedite);
-    if (typeof values.confirm_location === 'boolean') { pane.desired.confirm = values.confirm_location; pane.desired.confirmBy = by; }
+    if (typeof values.addons === 'string') pane.desired.addons = text(values.addons).toLowerCase().split(/[\s,]+/).filter(Boolean);
+    if (typeof values.notes === 'string') pane.desired.notes = values.notes;
+    if (typeof values.confirm_location === 'boolean') pane.desired.confirm = values.confirm_location;
     if (pane.state?.ready) applyDesired(pane);
   }
   function applyDesired(pane){
@@ -255,8 +295,10 @@
     try {
       if (desired.type) { if (state.type !== desired.type) api.setType(desired.type); delete desired.type; }
       if (desired.scope && state.type) { if (state.scope !== desired.scope) api.setScope(desired.scope); delete desired.scope; }
+      if (typeof desired.confirm === 'boolean' && (state.pins > 0 || !desired.confirm)) { if (state.location_confirmed !== desired.confirm) api.confirmLocation(desired.confirm); delete desired.confirm; }
+      if (desired.addons && state.addons?.length) { for (const addon of state.addons) api.setAddon(addon.key, desired.addons.some((word) => addon.key.includes(word) || text(addon.label).toLowerCase().includes(word))); delete desired.addons; }
       if (desired.expedite && state.expedite) { if (state.expedite.selected !== desired.expedite) api.setExpedite(desired.expedite); delete desired.expedite; }
-      if (typeof desired.confirm === 'boolean' && (state.pins > 0 || !desired.confirm)) { if (state.location_confirmed !== desired.confirm) api.confirmLocation(desired.confirm); else delete desired.confirmBy; delete desired.confirm; }
+      if (typeof desired.notes === 'string') { api.setNotes?.(desired.notes); delete desired.notes; }
     } catch (error) { console.warn('[agentic-order] could not apply', error); }
     finally { pane.applying = false; }
   }
@@ -275,57 +317,189 @@
     if (latest.get(pane.projectId) === pane) latest.delete(pane.projectId);
   }
   // A workspace that closes (or goes on about another project) destroys its widgets right after it says so: the panes
-  // no widget holds any more go with them. A widget closed mid-order keeps its pane, so nothing typed or pinned is lost.
+  // whose workspace is gone go with them. A widget closed mid-order keeps its pane, so nothing typed or pinned is lost.
   root.addEventListener('fm:agentic-flow:close', () => {
     setTimeout(() => {
-      for (const pane of [...latest.values()]) if (!pane.closed && (!pane.widgets.size || !pane.workspace.isConnected)) teardown(pane);
+      for (const pane of [...latest.values()]) if (!pane.closed && !pane.workspace.isConnected) teardown(pane);
     }, 0);
   });
+  // An order billing placed (back from the checkout) tells this page; the order's pane hears it as its own save.
+  root.addEventListener('fm:projects:optimistic-update', (event) => {
+    const record = object(event?.detail?.project);
+    for (const pane of latest.values()) {
+      if (pane.closed || !pane.child || ![record.id, record.platform_project_id, record.base_project_id].some((id) => text(id) === pane.projectId)) continue;
+      try { pane.child.dispatchEvent(new pane.child.CustomEvent('fm:projects:optimistic-update', { detail:event.detail })); } catch (_) {}
+    }
+  });
 
-  // ---- The property type: buttons in the agent's message (and on the right when the widget is opened).
-  function typeButtons(projectId, { pane = latest.get(text(projectId)) || null, question = false } = {}){
-    const state = pane?.state;
-    const credit = (value) => { try { return root.PlatformCommerce?.credit?.(value) ?? ''; } catch (_) { return ''; } };
-    const price = (key) => { try { const value = root.PlatformCommerce?.price?.(key); return value == null ? '' : credit(value); } catch (_) { return ''; } };
-    const icons = { residential:'fa-house', commercial:'fa-building', multifamily:'fa-city' };
-    const descriptions = { residential:t('agentic_order_residential_note', 'Houses and single-family homes'), commercial:t('agentic_order_commercial_note', 'Business and industrial properties'), multifamily:t('agentic_order_multifamily_note', 'Apartments and shared housing') };
-    const types = Array.isArray(state?.types) && state.types.length ? state.types : TYPES.map((key) => ({ key, label:typeLabel(null, key), icon:icons[key], description:descriptions[key], price:price(key) }));
-    const picked = pane?.picked?.type || '';
-    const locked = !!state?.ordered;
-    return `<div class="fmao-types" role="group" aria-label="${esc(t('agentic_order_type', 'Property type'))}" data-fmao-types="${esc(projectId)}">${question ? `<p class="fmao-types-q">${esc(t('agentic_order_type', 'Property type'))}</p>` : ''}${types.map((type) => `<button type="button" class="fmao-type" data-type="${esc(type.key)}" data-fmao-type="${esc(type.key)}" data-fmao-label="${esc(type.label)}" aria-pressed="${picked === type.key}"${locked ? ' disabled' : ''}><span class="fmao-type-icon"><i class="fas ${esc(/^fa-[a-z0-9-]+$/.test(text(type.icon)) ? type.icon : icons[type.key] || 'fa-house')}" aria-hidden="true"></i></span><span class="fmao-type-copy"><strong>${esc(type.label)}</strong>${type.description ? `<small>${esc(type.description)}</small>` : ''}</span><span class="fmao-type-price">${esc(type.price || '')}</span></button>`).join('')}</div>`;
+  // ---- The order that waited for credit (GP-364): back from the checkout, the chat asks before placing it.
+  function pendingOrder(projectId){
+    try {
+      const pending = JSON.parse(localStorage.getItem(PENDING_ORDER_KEY) || 'null');
+      const app = root.__APP || {};
+      const user = text(app.userId) || text(app.userEmail).toLowerCase();
+      if (!pending?.fields?.address || text(pending.organization_id) !== text(app.userOrgId) || text(pending.user_id) !== user) return null;
+      return text(pending.agentic?.project_id) === text(projectId) ? pending : null;
+    } catch (_) { return null; }
   }
-  /** Cards already in the conversation follow the order (its prices, the type picked). */
-  function redrawCards(pane){
-    const html = typeButtons(pane.projectId, { pane });
-    for (const node of pane.workspace.querySelectorAll(`[data-fmao-types="${CSS.escape(pane.projectId)}"]`)) {
-      const next = document.createElement('div'); next.innerHTML = html;
-      const fresh = next.firstElementChild;
-      if (fresh && node.innerHTML !== fresh.innerHTML) { const question = node.querySelector('.fmao-types-q'); node.innerHTML = fresh.innerHTML; if (question) node.prepend(question); }
+  function pendingRows(pending){
+    const f = object(pending?.fields);
+    const yes = (value) => value === true || value === '1' || text(value).toLowerCase() === 'true';
+    const addons = [yes(f.gutter_addon) || yes(f.include_gutter_measurements) ? t('agentic_order_gutters', 'Gutters') : '', yes(f.include_holiday_lights) ? t('agentic_order_holiday_lights', 'Holiday Lights') : '', yes(f.weather_addon) || yes(f.include_weather_report) ? t('agentic_order_weather', 'Historical Weather') : ''].filter(Boolean);
+    let price = '';
+    try { const amount = Number(f.order_quoted_amount); if (Number.isFinite(amount) && text(f.order_quoted_amount)) price = root.PlatformCommerce?.credit?.(amount) || ''; } catch (_) {}
+    return {
+      rows:[
+        [t('agentic_order_property', 'Property'), text(f.address)],
+        [t('agentic_order_type', 'Type'), typeLabel(null, text(f.project_type))],
+        [t('agentic_order_report', 'Report'), f.measurement_scope === 'full_house' ? t('agentic_order_say_exterior', 'Full exterior report') : t('agentic_order_say_roof', 'Roof report')],
+        [t('agentic_order_addons', 'Add-ons'), addons.join(', ')],
+        [t('agentic_order_delivery', 'Delivery'), text(f.report_expedite_label || f.report_due_window_label)]
+      ].filter(([, value]) => value),
+      price,
+      words:`${f.measurement_scope === 'full_house' ? t('agentic_order_say_exterior', 'Full exterior report') : t('agentic_order_say_roof', 'Roof report')}${addons.length ? ` ${t('agentic_order_with', 'with')} ${joinWords(addons.map((word) => word.toLowerCase()))}` : ''}`
+    };
+  }
+  /** Back from the checkout with the credit in (billing marks it): the person says so once, and the chat asks. */
+  function resumeToppedUp(workspace, projectId){
+    const pending = pendingOrder(projectId);
+    if (!pending?.agentic?.topped_up) return;
+    try { localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify({ ...pending, agentic:{ ...pending.agentic, topped_up:0 } })); } catch (_) {}
+    const tell = (tries = 0) => {
+      const say = says.get(workspace);
+      if (typeof say === 'function' && workspace.querySelector('.fma-msgs')) { say(t('agentic_order_say_topped_up', 'I topped up my credits.'), { order_said:t('agentic_order_say_topped_up', 'I topped up my credits.'), order_next:'topped_up', order_balance:(() => { try { return root.PlatformCommerce?.credit?.(Number(root.Portal?.credits?.lastCredits)) || ''; } catch (_) { return ''; } })() }); return; }
+      if (tries < 40) setTimeout(() => tell(tries + 1), 250);
+    };
+    setTimeout(() => tell(), 1200);
+  }
+  let placingPending = false;
+  async function placePending(workspace, projectId){
+    if (placingPending) return;
+    const pending = pendingOrder(projectId);
+    const billing = root.Portal?.modules?.billing;
+    if (!pending || typeof billing?.tryAutoSubmitPending !== 'function') return;
+    placingPending = true;
+    redrawResume(workspace, projectId);
+    try {
+      const { words, price } = pendingRows(pending);
+      if (await billing.tryAutoSubmitPending('agentic')) {
+        const say = says.get(workspace);
+        const message = price ? t('agentic_order_say_placed_price', 'I placed the order: {order}, {price}.', { order:words, price }) : t('agentic_order_say_placed', 'I placed the order: {order}.', { order:words });
+        if (typeof say === 'function') say(message, { order_said:message.slice(0, 200), order_next:'placed' });
+      }
+    } finally { placingPending = false; redrawResume(workspace, projectId); }
+  }
+  function resumeHtml(projectId){
+    const pending = pendingOrder(projectId);
+    if (!pending) return `<p class="fmao-wait">${esc(t('agentic_order_no_pending', 'Nothing is waiting to be ordered.'))}</p>`;
+    const { rows, price } = pendingRows(pending);
+    return `<div class="fmao-summary">${rows.map(([label, value]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}${price ? `<div class="total"><span>${esc(t('agentic_order_total', 'Total'))}</span><b>${esc(price)}</b></div>` : ''}</div>
+      <button type="button" class="fmao-go is-wide" data-fmao-go="place"${placingPending ? ' disabled' : ''}>${esc(placingPending ? t('agentic_order_placing', 'Placing the order…') : t('agentic_order_place', 'Place order'))}</button>`;
+  }
+  function redrawResume(workspace, projectId){
+    for (const node of workspace?.querySelectorAll?.(`.fmao-part[data-fmao-part="resume"][data-fmao-project="${CSS.escape(projectId)}"]`) || []) node.innerHTML = resumeHtml(projectId);
+  }
+
+  // ---- The left column's parts, drawn in the conversation.
+  function summaryHtml(state){
+    const type = state.types?.find((entry) => entry.key === state.type);
+    const delivery = deliveryOf(state);
+    const rows = [
+      [t('agentic_order_property', 'Property'), state.address],
+      [t('agentic_order_type', 'Type'), type?.label || ''],
+      [t('agentic_order_report', 'Report'), scopeWords(state)],
+      [t('agentic_order_pins', 'Structures'), String(state.pins || '')],
+      [t('agentic_order_addons', 'Add-ons'), (state.addons || []).filter((addon) => addon.on).map((addon) => addon.label).join(', ')],
+      [t('agentic_order_delivery', 'Delivery'), delivery?.label || '']
+    ].filter(([, value]) => value);
+    return `<div class="fmao-summary">${rows.map(([label, value]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}${state.price ? `<div class="total"><span>${esc(t('agentic_order_total', 'Total'))}</span><b>${esc(state.price)}</b></div>` : ''}</div>`;
+  }
+  function partHtml(pane, part){
+    if (part === 'resume') return resumeHtml(pane?.projectId || '');
+    if (!pane || pane.error) return `<p class="fmao-wait">${esc(text(pane?.error?.message) || t('agentic_order_unavailable', 'The order is not available here.'))}</p>`;
+    const state = pane.state;
+    if (!state?.ready) return `<p class="fmao-wait">${esc(t('agentic_order_opening', 'Opening the order…'))}</p>`;
+    if (!state.enabled) return `<p class="fmao-wait">${esc(t('agentic_order_off', 'Report ordering is not available for your company.'))}</p>`;
+    if (state.ordered || pane.placed) return part === 'review' ? summaryHtml(pane.lastOrder || state) : `<div class="fmao-done" aria-disabled="true" style="pointer-events:none;opacity:.6">${object(state.parts?.[part]).html || ''}</div>`;
+    const own = object(state.parts?.[part]);
+    const go = (action, label, { disabled = false, quiet = false } = {}) => `<div class="fmao-actions"><button type="button" class="fmao-go${quiet ? ' is-quiet' : ''}" data-fmao-go="${action}"${disabled ? ' disabled' : ''}>${esc(label)}<i class="fas fa-arrow-right" aria-hidden="true"></i></button></div>`;
+    switch (part) {
+      case 'type': return own.html || '';
+      case 'report': return own.shown ? own.html : `<p class="fmao-wait">${esc(t('agentic_order_report_after_type', 'Pick the property type first.'))}</p>`;
+      case 'pins': return `${own.html || ''}<button type="button" class="fmao-go is-wide" data-fmao-go="pins"${state.pins > 0 ? '' : ' disabled'}><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(state.pins > 0 ? (state.pins === 1 ? t('agentic_order_pins_placed_one', 'Pin placed') : t('agentic_order_pins_placed', '{count} pins placed', { count:state.pins })) : t('agentic_order_place_pins', 'Place a pin on the map'))}</button>`;
+      case 'addons': return own.shown ? `${own.html}${go('addons', t('agentic_order_continue', 'Continue'))}` : `<p class="fmao-wait">${esc(t('agentic_order_no_addons', 'No add-ons are offered for this order.'))}</p>`;
+      case 'delivery': return own.shown ? `${own.html}${go('delivery', t('agentic_order_continue', 'Continue'))}` : `<p class="fmao-wait">${esc(t('agentic_order_no_delivery', 'Delivery is standard for this order.'))}</p>`;
+      case 'notes': return `${own.html || ''}${go('notes', t('agentic_order_continue', 'Continue'))}`;
+      case 'review': return `${summaryHtml(state)}${state.short && state.balance_label ? `<p class="fmao-credit">${esc(t('agentic_order_credit_short', 'You have {balance} in credit. Order opens the checkout to top up first; you come back here after.', { balance:state.balance_label }))}</p>` : ''}${own.shown ? own.html : `<p class="fmao-wait">${esc(t('agentic_order_not_ready', 'The order is not complete yet: place the pins and pick what to order first.'))}</p>`}`;
+      default: return '';
     }
   }
-  /** A tap on a type, in a card or in the widget: the order takes it and the person says it. */
-  function pickType(workspace, projectId, key, label){
-    const pane = paneFor(workspace, projectId);
-    if (!pane || pane.state?.ordered) return false;
-    pane.picked.type = key;
-    pane.desired.type = key;
-    if (pane.state?.ready) applyDesired(pane);
-    redrawCards(pane);
-    const say = says.get(workspace);
-    if (typeof say !== 'function') return false;
-    say(label || typeLabel(pane.state, key));
-    return true;
+  function redrawParts(pane){
+    for (const node of pane.workspace.querySelectorAll(`.fmao-part[data-fmao-project="${CSS.escape(pane.projectId)}"]`)) {
+      const part = node.dataset.fmaoPart;
+      // Never under the person's fingers: a field they are typing in keeps its caret.
+      if (node.contains(document.activeElement) && document.activeElement?.matches?.('input,textarea,select')) continue;
+      const html = partHtml(pane, part);
+      if (node.innerHTML !== html) node.innerHTML = html;
+    }
   }
-  // The assistant opens a card's widget on any click in it (surface.onWidgetOpen). A type button is answered here when a
-  // widget of this workspace can already say it; otherwise the click goes on and opens the widget, which says it.
+
+  // Taps and typing in the parts drawn in the conversation: the order's own control, then what the person said.
   document.addEventListener('click', (event) => {
-    const button = event.target.closest?.('.fma-wcard [data-fmao-type]');
-    if (!button || button.disabled) return;
-    const workspace = workspaceOf(button);
-    const projectId = text(button.closest('[data-fmao-types]')?.dataset.fmaoTypes);
+    const node = event.target.closest?.('.fmao-part');
+    if (!node) return;
+    event.stopPropagation();
+    const workspace = workspaceOf(node), projectId = text(node.dataset.fmaoProject), part = node.dataset.fmaoPart;
     if (!workspace || !projectId) return;
-    if (pickType(workspace, projectId, button.dataset.fmaoType, button.dataset.fmaoLabel)) { event.preventDefault(); event.stopPropagation(); return; }
-    pendingTypes.set(workspace, { projectId, key:button.dataset.fmaoType, label:button.dataset.fmaoLabel });
+    if (part === 'resume') { if (event.target.closest('[data-fmao-go="place"]:not(:disabled)')) void placePending(workspace, projectId); return; }
+    const pane = paneFor(workspace, projectId);
+    if (!pane?.api || !pane.state?.ready || pane.state.ordered || pane.placed) return;
+    const action = event.target.closest('[data-fmao-go]:not(:disabled)')?.dataset.fmaoGo;
+    if (action === 'pins') {
+      pane.api.confirmLocation(true);
+      const pins = Number(pane.state.pins) || 0;
+      void answer(pane, 'pins', pins === 1 ? t('agentic_order_say_pin', 'I placed 1 pin.') : t('agentic_order_say_pins', 'I placed {count} pins.', { count:pins }));
+      return;
+    }
+    if (action === 'addons') {
+      const on = (pane.state.addons || []).filter((addon) => addon.on).map((addon) => text(addon.label));
+      void answer(pane, 'addons', on.length ? t('agentic_order_say_addons', 'Add {addons}.', { addons:joinWords(on) }) : t('agentic_order_say_no_addons', 'No add-ons.'));
+      return;
+    }
+    if (action === 'delivery') {
+      const delivery = deliveryOf(pane.state);
+      void answer(pane, 'delivery', !delivery || delivery.standard ? t('agentic_order_say_standard_delivery', 'Standard delivery.') : t('agentic_order_say_rush_delivery', 'Delivery in {time}.', { time:text(delivery.label).toLowerCase() }));
+      return;
+    }
+    if (action === 'notes') {
+      const notes = text(pane.state.notes);
+      void answer(pane, 'notes', notes ? t('agentic_order_say_notes', 'Note for the technician: {notes}', { notes:notes.slice(0, 160) }) : t('agentic_order_say_no_notes', 'No notes.'));
+      return;
+    }
+    const control = event.target.closest('[data-agentic-ref]');
+    if (!control || control.disabled || event.target.closest('.r-info-tip')) return;
+    event.preventDefault();
+    // The type and the report are answers: said as soon as they are picked, the next part coming with the reply. One
+    // already picked (the project's type) is said as it is, so a tap on it goes on too.
+    const answers = (part === 'type' && control.matches('.r-type-btn')) || (part === 'report' && control.matches('[data-scope]'));
+    const was = control.classList.contains('selected') || control.getAttribute('aria-pressed') === 'true';
+    // The order's choices are pressed by their value (a Full Exterior's buttons are drawn again on every change); other
+    // controls (Clear All, Add CC) by the control.
+    if (answers && was) { /* already picked: said below */ }
+    else if (control.matches('.r-type-btn[data-type]')) pane.api.setType(control.dataset.type);
+    else if (control.matches('[data-scope]')) pane.api.setScope(control.dataset.scope === 'full_house' ? 'exterior' : 'roof');
+    else if (control.matches('[data-report-addon]')) pane.api.setAddon(control.dataset.reportAddon, !control.classList.contains('selected'));
+    else if (control.matches('[data-expedite-option]')) pane.api.setExpedite(control.dataset.expediteOption);
+    else pane.api.press(control.dataset.agenticRef);
+    if (part === 'type' && answers) void answer(pane, 'type', text(control.querySelector('.r-type-label')?.textContent) || typeLabel(pane.state, control.dataset.type));
+    if (part === 'report' && answers) void answer(pane, 'report', control.dataset.scope === 'full_house' ? t('agentic_order_say_full_exterior', 'Full Exterior') : t('agentic_order_say_roof_only', 'Roof'));
+  }, true);
+  document.addEventListener('input', (event) => {
+    const field = event.target.closest?.('.fmao-part [data-agentic-ref]');
+    if (!field || !('value' in field)) return;
+    const node = field.closest('.fmao-part');
+    const pane = paneFor(workspaceOf(node), text(node.dataset.fmaoProject));
+    pane?.api?.input(field.dataset.agenticRef, field.value);
   }, true);
 
   // ---- The widget sources.
@@ -333,7 +507,7 @@
     injectStyles();
     const workspace = workspaceOf(element);
     const projectId = text(ctx?.subject?.project_id);
-    const section = sourceSection || (SECTIONS.includes(text(ctx?.widget?.config?.section)) ? text(ctx.widget.config.section) : 'location');
+    const section = sourceSection === 'status' ? 'status' : 'location';
     if (typeof ctx?.say === 'function' && workspace) says.set(workspace, ctx.say);
     if (!projectId || !workspace) {
       element.innerHTML = `<div class="fmao"><div class="fmao-slot">${esc(t('agentic_order_no_project', 'Pick the project first.'))}</div></div>`;
@@ -341,55 +515,45 @@
     }
     const pane = paneFor(workspace, projectId, { status:section === 'status' });
     if (!pane) { element.innerHTML = `<div class="fmao"><div class="fmao-slot">${esc(t('agentic_order_unavailable', 'The order is not available here.'))}</div></div>`; return { refresh(){}, destroy(){} }; }
-    const foot = section === 'options' ? `<div class="fmao-foot"><button type="button" class="fmao-go" data-fmao-continue disabled>${esc(t('agentic_order_continue', 'Continue'))}<i class="fas fa-arrow-right" aria-hidden="true"></i></button></div>` : '';
-    element.innerHTML = section === 'type'
-      ? `<div class="fmao"><div class="fmao-pane-types">${typeButtons(projectId, { pane, question:true })}</div></div>`
-      : `<div class="fmao"><div class="fmao-slot" data-section="${esc(section)}" data-fmao-slot>${esc(t('agentic_order_opening', 'Opening the order…'))}</div>${foot}</div>`;
+    element.innerHTML = `<div class="fmao"><div class="fmao-slot" data-section="${esc(section)}" data-fmao-slot>${esc(t('agentic_order_opening', 'Opening the order…'))}</div></div>`;
     const entry = {
       section, element, slot:element.querySelector('[data-fmao-slot]'),
-      update(state){
-        const go = element.querySelector('[data-fmao-continue]');
-        if (go) go.disabled = !state?.ready || state.ordered || !state.scope || (state.scope === 'roof' && !state.location_confirmed);
-        if (section === 'type') { const list = element.querySelector('[data-fmao-types]'); if (list) { const question = list.querySelector('.fmao-types-q'); const next = document.createElement('div'); next.innerHTML = typeButtons(projectId, { pane }); list.innerHTML = next.firstElementChild.innerHTML; if (question) list.prepend(question); } }
-        if (!state?.enabled && state?.ready && entry.slot && section !== 'status') entry.slot.textContent = t('agentic_order_off', 'Report ordering is not available for your company.');
-      },
+      update(state){ if (!state?.enabled && state?.ready && entry.slot && section !== 'status') entry.slot.textContent = t('agentic_order_off', 'Report ordering is not available for your company.'); },
       failed(error){ if (entry.slot) entry.slot.textContent = text(error?.message) || t('agentic_order_unavailable', 'The order is not available here.'); }
     };
     pane.widgets.add(entry);
-    const onClick = (event) => {
-      const type = event.target.closest('[data-fmao-type]');
-      if (type && !type.disabled) { pickType(workspace, projectId, type.dataset.fmaoType, type.dataset.fmaoLabel); return; }
-      if (event.target.closest('[data-fmao-continue]')) ctx.say?.(orderWords(pane.state));
-    };
-    element.addEventListener('click', onClick);
-    // `set` values the agent gave with the render that opened it.
     if (ctx?.render?.set) want(pane, ctx.render.set);
-    // A type tapped in a card before this workspace could say it: said now.
-    const pending = pendingTypes.get(workspace);
-    if (pending && pending.projectId === projectId) {
-      pendingTypes.delete(workspace);
-      pickType(workspace, projectId, pending.key, pending.label);
-      // The question was answered in the chat: the type widget it opened leaves the side again.
-      if (section === 'type') setTimeout(() => ctx.done?.(), 0);
-    }
     if (pane.state) entry.update(pane.state);
+    if (section === 'location') resumeToppedUp(workspace, projectId);
     requestAnimationFrame(() => { if (!pane.closed) placePane(pane); });
     return {
       refresh(render){ if (render?.set) want(pane, render.set); if (pane.state) entry.update(pane.state); placePane(pane); },
-      destroy(){ element.removeEventListener('click', onClick); pane.widgets.delete(entry); if (pane.section === section) pane.section = ''; if (!pane.closed) placePane(pane); }
+      destroy(){ pane.widgets.delete(entry); if (!pane.closed) placePane(pane); }
     };
   }
 
   const SOURCES = {
     report_order:{
       mount:(element, ctx) => mountOrder(element, ctx),
-      // Inline (the property type, GP-342): the workflow's type buttons in the agent's message.
+      // The left column's parts live in the conversation (agentic.js never opens them on the other side).
+      inline:(ref) => isPart(ref),
       card(render, ctx){
-        const section = text(ctx?.widget?.config?.section);
+        const part = sectionOf(ctx?.widget);
         const projectId = text(ctx?.subject?.project_id);
-        if (section !== 'type' || !projectId) return '';
+        if (!PARTS.includes(part) || !projectId) return '';
         injectStyles();
-        return typeButtons(projectId);
+        const workspace = workspaceOf(ctx.element);
+        if (workspace && typeof ctx.say === 'function') says.set(workspace, ctx.say);
+        const pane = part === 'resume' ? null : paneFor(workspace, projectId);
+        return `<div class="fmao-part" data-fmao-part="${esc(part)}" data-fmao-project="${esc(projectId)}">${part === 'resume' ? resumeHtml(projectId) : partHtml(pane, part)}</div>`;
+      },
+      // What the person typed instead of tapping, set by the agent on the part's render.
+      apply(render, ctx){
+        const workspace = workspaceOf(ctx?.element), projectId = text(ctx?.subject?.project_id);
+        if (!workspace || !projectId) return;
+        if (render?.set?.place === true && sectionOf(ctx.widget) === 'resume') { void placePending(workspace, projectId); return; }
+        const pane = paneFor(workspace, projectId);
+        if (pane) want(pane, render.set);
       }
     },
     report_status:{ mount:(element, ctx) => mountOrder(element, ctx, 'status') }
@@ -398,5 +562,5 @@
   const A = root.FirstMateAgenticFlow;
   if (typeof A?.registerSource === 'function') for (const [name, definition] of Object.entries(SOURCES)) A.registerSource(name, definition);
   else { const queue = root.__fmAgenticSources = root.__fmAgenticSources || []; for (const entry of Object.entries(SOURCES)) queue.push(entry); }
-  root.FirstMateAgenticOrderWidgets = { version:VERSION, sources:SOURCES };
+  root.FirstMateAgenticOrderWidgets = { version:VERSION, sources:SOURCES, ready };
 })(window);
