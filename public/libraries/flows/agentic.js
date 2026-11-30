@@ -282,7 +282,7 @@
     frame.setAttribute('aria-labelledby', `fmafTitle-${flowId}`);
     frame.innerHTML = `
       <header class="fmaf-head">
-        <button type="button" class="fmaf-tool fmaf-back" data-fmaf-close aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+        ${phone ? `<button type="button" class="fmaf-tool fmaf-back" data-fmaf-close aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>` : ''}
         <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" data-fmaf-icon></i></span>
         <div class="fmaf-titles"><h2 id="fmafTitle-${esc(flowId)}" data-fmaf-title>${esc(text(options.title))}</h2></div>
         <span class="fmaf-break" aria-hidden="true"></span>
