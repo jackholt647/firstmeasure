@@ -254,7 +254,9 @@
     const view = element?.ownerDocument?.defaultView || window;
     for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
       const color = view.getComputedStyle(node).backgroundColor;
-      if (color && color !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(color)) return color;
+      // A see-through colour (a 22% white wash) is not the background people see: keep looking further out.
+      const alpha = /^rgba\(/.test(color) ? Number(color.replace(/^rgba\(|\)$/g, '').split(',')[3]) : 1;
+      if (color && color !== 'transparent' && alpha >= 0.9) return color;
     }
     return '#fff';
   }
@@ -319,6 +321,8 @@
       .fma-dock-col .fma-composer{padding-bottom:4px;}
       /* One set of suggestions: while the greeting's questions show, the tab's suggested questions wait. */
       :is(.fma-dock-col .fma-drawer,.fma-drawer.fma-docked):has([data-fma-opener]) .gx-faqs-wrap{display:none!important;}
+      /* A long question wraps, left-aligned like the rest of the conversation. */
+      :is(.fma-dock-col,.fma-drawer.fma-docked) .fma-opener-replies .fma-action{text-align:left;}
       .fma-dock-col .fma-body,.fma-dock-col .fma-content,.fma-dock-col .fma-main,.fma-dock-col .fma-stage,.fma-dock-col .fma-msgs,.fma-dock-col .fma-composer{background:transparent;}
       .fma-dock-col .fma-sidebar{background:var(--fma-dock-bg,#fff);}
       .fma-dock-col .fma-msg.assistant{background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);}
@@ -396,8 +400,9 @@
       if (!saved) return;
       element.style.removeProperty(saved.property);
       if (saved.inline) element.style.setProperty(saved.property, saved.inline[0], saved.inline[1]);
-      element.removeAttribute('data-fma-dock-push');
       pushedElements.delete(element);
+      // The content slides back as it slid over: the transition stays until it has run.
+      view.setTimeout(() => { if (!pushedElements.has(element)) element.removeAttribute('data-fma-dock-push'); }, 420);
     }
     let floated = null;
     function unfloat(){
@@ -411,16 +416,42 @@
       pushedPanel?.removeAttribute('data-fma-docked');
       pushedPanel = null; pushedSide = '';
     }
+    // Without a marked header, a window (options.guessHeader) takes the row at the top of the tab that holds its title:
+    // a heading, the app header slot, or a box named a title, head or toolbar (project tabs mark no header), grown to the
+    // outermost short, wide row around it.
+    const HEADER_WORDS = new Set(['title', 'head', 'header', 'heading', 'toolbar']);
+    const namedLikeHeader = (element) => /^H[1-3]$/.test(element.tagName) || element.getAttribute('role') === 'heading' || element.classList.contains('fm-slot-app_header')
+      || [...element.classList].some((name) => name.toLowerCase().split(/[-_]/).some((word) => HEADER_WORDS.has(word)));
+    function guessedHeader(panel){
+      const box = panel.getBoundingClientRect();
+      const top = box.top + (parseFloat(getComputedStyle(panel).paddingTop) || 0);
+      for (const candidate of panel.querySelectorAll('h1,h2,h3,[role=heading],app-slot,[class*=title],[class*=head],[class*=toolbar],[class*=Title],[class*=Head]')) {
+        if (drawer.contains(candidate) || !namedLikeHeader(candidate) || !candidate.getClientRects().length) continue;
+        const rect = candidate.getBoundingClientRect();
+        if (!rect.height || rect.top > top + 90 || rect.height > 140) continue;
+        let row = candidate;
+        for (let parent = row.parentElement; parent && parent !== panel; parent = parent.parentElement) {
+          const r = parent.getBoundingClientRect();
+          if (r.height > 140 || r.top > top + 90) break;
+          row = parent;
+        }
+        // A tab's header starts at its left edge and runs most of the way across (not one card's title, Overview).
+        const rowBox = row.getBoundingClientRect(), left = box.left + (parseFloat(getComputedStyle(panel).paddingLeft) || 0);
+        if (rowBox.width >= box.width * 0.6 && rowBox.left <= left + 48) return row;
+      }
+      return null;
+    }
     function appHeader(panel){
       const header = [...panel.querySelectorAll('[data-app-header]')].find((element) => !drawer.contains(element) && (element.getClientRects().length || element.parentElement?.getClientRects().length));
-      if (!header) return null;
+      if (!header) return options.guessHeader ? guessedHeader(panel) : null;
       // A header drawn as its children only (display:contents, the projects map's floating bar) is its box's.
       let box = header;
       while (box && box !== panel && !(box.getClientRects().length && box.getBoundingClientRect().height > 0)) box = box.parentElement;
       return box && box !== panel ? box : null;
     }
     function targetsOf(panel, header){
-      if (!header) return [[panel, 'padding']];
+      // No header: the whole panel moves over (padding), and so does anything laid out over it (absolute, inset 0).
+      if (!header) return [[panel, 'padding'], ...[...panel.children].filter((child) => child !== drawer && getComputedStyle(child).position === 'absolute' && child.getClientRects().length).map((child) => [child, 'margin'])];
       const list = [];
       for (let node = header; node && node !== panel; node = node.parentElement) {
         for (let sibling = node.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
@@ -468,7 +499,12 @@
         let saved = pushedElements.get(element);
         if (!saved) {
           const value = element.style.getPropertyValue(property);
-          saved = { property, inline:value ? [value, element.style.getPropertyPriority(property)] : null, base:parseFloat(getComputedStyle(element)[kind === 'padding' ? (near === 'left' ? 'paddingLeft' : 'paddingRight') : (near === 'left' ? 'marginLeft' : 'marginRight')]) || 0 };
+          // Measured at rest: an element still sliding back from a column that just left would read part-way.
+          const transition = element.style.getPropertyValue('transition'), transitionPriority = element.style.getPropertyPriority('transition');
+          element.style.setProperty('transition', 'none', 'important');
+          const base = parseFloat(getComputedStyle(element)[kind === 'padding' ? (near === 'left' ? 'paddingLeft' : 'paddingRight') : (near === 'left' ? 'marginLeft' : 'marginRight')]) || 0;
+          if (transition) element.style.setProperty('transition', transition, transitionPriority); else element.style.removeProperty('transition');
+          saved = { property, inline:value ? [value, element.style.getPropertyPriority(property)] : null, base };
           pushedElements.set(element, saved);
           element.setAttribute('data-fma-dock-push', '');
         }
@@ -487,7 +523,9 @@
       Object.assign(drawer.style, { left:`${left - hostBox.left}px`, top:`${top - hostBox.top}px`, width:`${w}px`, height:`${Math.max(240, bottom - top)}px` });
       show_();
       // The column is the page: it borrows the background it covers, and fades over a map.
-      drawer.style.setProperty('--fma-dock-bg', dockOpaqueBackground(header?.parentElement || panel));
+      // What shows in the gap beside the column: the box the moved content sits in.
+      const firstMoved = targets.find(([, kind]) => kind === 'margin')?.[0];
+      drawer.style.setProperty('--fma-dock-bg', dockOpaqueBackground(header ? (firstMoved?.parentElement || header.parentElement) : panel));
       const fade = [...panel.querySelectorAll('[data-fma-dock-edge="fade"]')].some((element) => element.getClientRects().length);
       if (fade) drawer.dataset.edge = 'fade'; else delete drawer.dataset.edge;
       syncDockButton();
@@ -3683,7 +3721,7 @@
      */
     inline(element, options = {}){
       const side = typeof options.side === 'function' ? options.side : () => options.side || 'right';
-      return createInlineDock(element, { ...options, side, className:'fma-dock-col', removeOnDestroy:false, widthKey:options.widthKey || 'fma:dock:window-width', width:options.width || 380 });
+      return createInlineDock(element, { guessHeader:true, ...options, side, className:'fma-dock-col', removeOnDestroy:false, widthKey:options.widthKey || 'fma:dock:window-width', width:options.width || 380 });
     },
     /** An app changed what its page looks like (a header appeared, a map opened): place the column again. */
     refresh(){ dockWindow?.settle(); syncDockButton(); },
