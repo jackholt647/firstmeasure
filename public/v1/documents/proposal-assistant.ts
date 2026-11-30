@@ -259,7 +259,7 @@ const FIRST_TIME = { replies: ["Give it your best shot", "Let's talk it through"
 const firstTimeContent = "Looks like we haven't made a proposal before. Do you want me to give it my best shot, or do you have one I can use as a reference, or do you want to talk it through?";
 async function roofQuestion(ctx: PlatformAuthContext, documentId: string) {
   const shape = roofShape(asObject(asObject((await readDocumentInstance(ctx.orgId, documentId)).params).measurements));
-  if (!(shape.total > 0)) return { content: "This project has no roof measurements yet. Enter them on the right, or tell me the roof's size, and I'll build the proposal from them.", replies: [] as string[], placeholder: "Or tell me the roof size..." };
+  if (!(shape.total > 0)) return { content: "This project has no roof measurements yet. Enter them in the measurements, or tell me the roof's size, and I'll build the proposal from them.", replies: [] as string[], placeholder: "Or tell me the roof size..." };
   if (shape.steep < 0.5) return { content: "It looks like this is a flat roof. What are we installing?", replies: FLAT, placeholder: "Or tell me what we're installing..." };
   return { content: "What kind of roof are we installing?", replies: STEEP, placeholder: "Or tell me what we're installing..." };
 }
@@ -276,13 +276,13 @@ async function canOrderReport(ctx: PlatformAuthContext, documentId: string) {
 async function noMeasurementsLine(ctx: PlatformAuthContext, documentId: string) {
   return await canOrderReport(ctx, documentId)
     ? { content: "We build proposals from the project's measurements, and this project doesn't have any yet. Do you want to order a measurement report, or enter them manually now?", replies: [ORDER_REPORT, ENTER_MANUALLY], placeholder: "Or tell me the roof size..." }
-    : { content: "We build proposals from the project's measurements, and this project doesn't have any yet. Enter them on the right, or tell me the roof's size, and I'll build the proposal from them.", replies: [] as string[], placeholder: "Or tell me the roof size..." };
+    : { content: "We build proposals from the project's measurements, and this project doesn't have any yet. Enter them in the measurements, or tell me the roof's size, and I'll build the proposal from them.", replies: [] as string[], placeholder: "Or tell me the roof size..." };
 }
 registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
   const id = cleanText(subject.document_id);
   if (!id) return lines;
   const profile = await readCompanyProfile(ctx.orgId);
-  if (!(profile.answered as { type?: boolean }).type) return [{ content: "Let's get set up." }, { content: "Before we get started, I need to know what kind of company you are.", widgets: ["company_type"], composer_placeholder: "Pick one on the right, or type it here..." }];
+  if (!(profile.answered as { type?: boolean }).type) return [{ content: "Let's get set up." }, { content: "Before we get started, I need to know what kind of company you are. Select one from the list, or let me know in the chat.", widgets: ["company_type"], composer_placeholder: "Type something that's not in the list..." }];
   const shape = roofShape(asObject(asObject((await readDocumentInstance(ctx.orgId, id)).params).measurements));
   if (!(shape.total > 0)) {
     const none = await noMeasurementsLine(ctx, id);
@@ -366,7 +366,7 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
   if (words === ENTER_MANUALLY.toLowerCase()) {
     pushWidgetRender(run, { widget: "measurements", open: true, inline: true });
     replyOptions(run, [], "Or tell me the roof size...");
-    return { content: "Enter them on the right, or tell me the roof's size, and I'll build the proposal from them." };
+    return { content: "Enter them in the measurements, or tell me the roof's size, and I'll build the proposal from them." };
   }
   // The first proposal (GP-317): set up the way most roofers write them, then the roof.
   if (words === "give it your best shot") {
@@ -392,7 +392,7 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
   if (words === "show me other styles" || words === "show me the other options") {
     pushWidgetRender(run, { widget: "styles", open: true });
     replyOptions(run, ["This one's good"], "Or tell me what to change...");
-    return { content: "Here are the styles on the right, each with this proposal. Pick one to try it on, and tell me when it's the one." };
+    return { content: "Here are the styles, each with this proposal. Pick one to try it on, and tell me when it's the one." };
   }
   const shapeNow = async () => roofShape(asObject(asObject((await readProposal(run, {})).document.params).measurements));
   // The steep part: shingles are the default configuration; with a flat section, that is asked next.
@@ -431,7 +431,7 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
   if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead", "send it as it is"].includes(words)) {
     pushWidgetRender(run, { widget: "send", open: true });
     replyOptions(run, ["Present it instead", "Download it"], "Or tell me what to change first...");
-    return { content: "Here's the send screen on the right: check who it goes to and the message, then press Send." };
+    return { content: "Here's the send screen: check who it goes to and the message, then press Send." };
   }
   if (["present it to the customer", "present it", "present it instead"].includes(words)) {
     const asked = await presendQuestion(run, "present");
@@ -440,13 +440,13 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
   if (["present it to the customer", "present it", "present it instead", "present it as it is"].includes(words)) {
     pushWidgetRender(run, { widget: "present", open: true });
     replyOptions(run, ["Send it instead", "Change something"], "Or tell me what to change first...");
-    return { content: "Here's the presentation on the right: check what it shows, then press Launch presentation." };
+    return { content: "Here's the presentation: check what it shows, then press Launch presentation." };
   }
   if (words === "download it" || words === "print it") {
     const { document } = await readProposal(run, {});
     previewRender(run, document);
     replyOptions(run, ["Looks good, send it to the customer", "Present it to the customer"], "Or tell me what to change...");
-    return { content: "The preview on the right has Download and Print in its top left corner." };
+    return { content: "The preview has Download and Print in its top left corner." };
   }
   return null;
 });

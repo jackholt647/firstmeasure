@@ -360,7 +360,7 @@ ${ensured.map((step) => `- ${step.title.text} (${step.id}): ${step.answered ? "a
 Answered so far in this flow:
 ${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
-You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing.${record}${domain ? `\n${domain}` : ""}${projectFirst}
+You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing. On a phone (the navigation metadata says layout: phone) there is no right side: every widget is drawn in the conversation under your message and the document opens full screen, so never say where a widget is on the screen ("on the right", "on the left"): name it ("pick one from the list", "the measurements").${record}${domain ? `\n${domain}` : ""}${projectFirst}
 This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line means it was opened again, so pick up from what was done.
 ${agent.instructions}
 

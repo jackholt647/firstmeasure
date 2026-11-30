@@ -247,7 +247,7 @@ test("GP-359: tapping order or enter after the company's work is that answer, no
   // A chip tapped on that message is its answer, not the same "Got it" again.
   const manual = turn();
   const entered = await agentic.agenticFlowPresetReply(manual, "Enter them manually", { role: "assistant", data: { renders: services.renders } });
-  assert.match(entered!.content, /^Enter them on the right/);
+  assert.match(entered!.content, /^Enter them in the measurements/);
   assert.equal(manual.renders[0].widget, "measurements");
 });
 

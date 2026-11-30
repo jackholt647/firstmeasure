@@ -61,7 +61,7 @@ const PAGE = `<!doctype html><html><head><style>body{margin:0}#host{display:flex
     measurements: { mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, orgId: ctx.orgId, subject: ctx.subject, flow: ctx.flow?.id, open: typeof ctx.open, say: typeof ctx.say });
       el.innerHTML = '<div class="stub-measurements">32.4 squares</div>';
       return { refresh: () => { window.__log.refreshes.push('measurements'); }, destroy: () => { window.__log.destroys.push('measurements'); } }; } },
-    preview: { mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, render: ctx.render?.title }); el.innerHTML = '<div class="stub-preview">the proposal</div>'; return { destroy: () => { window.__log.destroys.push('preview'); } }; },
+    preview: { phone: 'pane', mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, render: ctx.render?.title }); el.innerHTML = '<div class="stub-preview">the proposal</div>'; return { destroy: () => { window.__log.destroys.push('preview'); } }; },
       card: (render) => '<div class="stub-card">Proposal card: ' + render.note + '</div>' }
   };
 </script><script src="/firstmate-markdown.js"></script><script src="/platform-assistant.js"></script><script src="/libraries/flows/agentic.js"></script></head><body><div id="host"></div></body></html>`;
@@ -208,20 +208,44 @@ test('with no container it opens in a window over the page, and Escape closes it
   });
 });
 
-test('on a phone the conversation shows first; a card opens the widget, the Agent toggle goes back', async () => {
+test('on a phone it is one chat: widgets in the conversation, one full-screen pane behind a toggle, a back arrow (GP-366)', async () => {
   await withPage({ width: 420, height: 820 }, async (page) => {
     await openInHost(page);
-    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements', { state: 'attached' });
-    const visible = (selector) => page.locator(selector).isVisible();
-    const card = page.locator('.fma-wcard[data-fma-widget-open="measurements"]');
-    await card.waitFor();
-    assert.equal(await visible('.fmaf-ws > .fma-ws-content'), false, 'the conversation first');
-    assert.equal(await visible('.fmaf-agent-toggle'), true);
-    await card.click();
-    assert.equal(await visible('.fmaf-pane[data-fmaf-pane="measurements"]'), true, 'the card opened the widget');
-    assert.equal(await visible('.fmaf-ws > .fma-ws-chat'), false);
-    await page.click('.fmaf-agent-toggle');
-    assert.equal(await visible('.fmaf-ws > .fma-ws-chat'), true);
+    const visible = (selector) => page.locator(selector).first().isVisible();
+    // The opening widget is drawn in its card in the conversation, not on another side.
+    await page.waitForSelector('.fma-wcard[data-fma-widget-open="measurements"] .fmaf-slot.is-live .fmaf-live .stub-measurements');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.fmafPhone), 'open', 'the page knows: its bottom bar steps aside');
+    assert.equal(await visible('.fmaf-back'), true, 'a back arrow');
+    for (const gone of ['.fmaf-agent-toggle', '.fmaf-close', '.fmaf-mark', '.fmaf-chips']) assert.equal(await visible(gone), false, `${gone} is not on a phone`);
+    assert.equal(await visible('[data-fmaf-toggle]'), false, 'no toggle until there is a pane');
+    assert.equal(await visible('.fmaf-slot.is-live .fmaf-slot-card'), false, 'the live widget takes its card\'s place');
+    // A tap inside the widget is the widget's own: it does not reopen anything.
+    await page.click('.stub-measurements');
+    assert.equal(await page.evaluate(() => window.__log.mounts.filter((row) => row.id === 'measurements').length), 1);
+    // A reply that shows the measurements again: the live widget moves to the newest card, the old one is compact.
+    await reply(page, { id: 'msg_2', role: 'assistant', content: 'Changed the pitch.', data: { renders: [{ type: 'agentic_widget', widget: 'measurements', open: true }] } });
+    await send(page, 'Make the pitch 7/12.');
+    await page.waitForFunction(() => document.querySelectorAll('[data-fmaf-slot="measurements"]').length === 2);
+    assert.deepEqual(await page.$$eval('[data-fmaf-slot="measurements"]', (slots) => slots.map((slot) => slot.classList.contains('is-live'))), [false, true]);
+    assert.equal(await page.evaluate(() => window.__log.mounts.filter((row) => row.id === 'measurements').length), 1, 'moved, not drawn again');
+    // A pane widget (the document) opens full screen over the conversation; the message box stays.
+    await reply(page, { id: 'msg_3', role: 'assistant', content: 'Here is the proposal.', data: { renders: [{ type: 'agentic_widget', widget: 'preview', open: true }] } });
+    await send(page, 'Make the proposal.');
+    await page.waitForSelector('.fmaf-content .fmaf-pane[data-fmaf-pane="preview"] .stub-preview');
+    await page.waitForFunction(() => document.querySelector('.fmaf').dataset.view === 'pane');
+    assert.equal(await visible('[data-fmaf-toggle]'), true, 'the chat / pane toggle');
+    assert.equal(await visible('.fma-ws-compose textarea, .fma-ws-compose input'), true, 'the message box stays under the pane');
+    // Said over the pane, the reply peeks in; the toggle goes back to the chat.
+    await reply(page, { id: 'msg_4', role: 'assistant', content: 'It has two options.', data: {} });
+    await send(page, 'What does it show?');
+    await page.waitForSelector('.fmaf-peek:has-text("It has two options.")');
+    await page.click('[data-fmaf-view="chat"]');
+    assert.equal(await page.evaluate(() => document.querySelector('.fmaf').dataset.view), 'chat');
+    assert.equal(await page.locator('.fmaf-peek').count(), 0);
+    // Back closes the workflow, and the page's bottom bar comes back.
+    await page.click('.fmaf-back');
+    assert.equal(await page.evaluate(() => window.__log.closed), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.fmafPhone ?? null), null);
   });
 });
 

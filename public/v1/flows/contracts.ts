@@ -157,7 +157,12 @@ const widgetRef = z.object({
   /** What the agent is told the widget is for. */
   description: z.string().trim().max(600).optional(),
   /** `step`, `setup_step`: the question said when a step's answer from its data opens it (GP-356); default: a setup step's title. */
-  ask: z.string().trim().max(600).optional()
+  ask: z.string().trim().max(600).optional(),
+  /**
+   * On a phone (GP-366) the workspace is one chat: `inline` (the default) draws the widget in the conversation, `pane`
+   * makes it the one full-screen pane over it (a document to look at). Default: what the widget itself says.
+   */
+  phone: z.enum(["inline", "pane"]).optional()
 }).strict();
 export type AgenticWidgetRef = z.infer<typeof widgetRef>;
 const openingLine = z.object({
