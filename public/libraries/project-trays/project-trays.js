@@ -619,7 +619,7 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
    up above it instead of under it, and there is no line between them, so the tab reads as part of the conversation. */
 .fm-project-content[data-agent-compact=true][data-tray-open=true]{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto}
 .fm-project-content[data-agent-compact=true][data-tray-open=true]>:not(.fm-project-tray):not(.fm-project-tray-scrim){grid-row:1;grid-column:1}
-.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray:not([data-pin-only=true]){position:relative;inset:auto;grid-row:2;grid-column:1;max-height:none;border-radius:0;box-shadow:none;border:0;transform:none;animation:fmAgentBarIn .34s cubic-bezier(.16,1,.3,1)}
+.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray:not([data-pin-only=true]){position:relative;inset:auto;grid-row:2;grid-column:1;max-height:78%;border-radius:0;box-shadow:none;border:0;transform:none;animation:fmAgentBarIn .34s cubic-bezier(.16,1,.3,1)}
 .fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray:not([data-pin-only=true])::before{display:none}
 .fm-project-tray-tabs[data-placement=footer][data-agent-compact=true]{display:none!important}
 @keyframes fmAgentBarIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}

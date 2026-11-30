@@ -466,13 +466,7 @@
       if (!phone || !msgs || state.closed) return;
       const active = document.activeElement;
       if (typesText(active) && msgs.contains(active)) { active.scrollIntoView?.({ block:'nearest' }); return; }
-      if (!following) return;
-      // As far down as it goes, but never past the top of the newest message (Jack): a reply and its widget that do not
-      // fit (or a keyboard that took the room) show the reply from its first line, then as much of the widget as fits.
-      const newest = [...msgs.querySelectorAll(':scope > .fma-msg.assistant:not(.fma-typing)')].at(-1);
-      const bottom = msgs.scrollHeight - msgs.clientHeight;
-      const top = newest ? msgs.scrollTop + newest.getBoundingClientRect().top - msgs.getBoundingClientRect().top - 8 : bottom;
-      msgs.scrollTop = Math.max(0, Math.min(bottom, top));
+      if (following) msgs.scrollTop = msgs.scrollHeight;
     };
     const grew = typeof ResizeObserver === 'function' ? new ResizeObserver(() => follow()) : null;
     const watch = (msgs) => {
@@ -654,8 +648,6 @@
       for (const render of Array.isArray(renders) ? renders : []) {
         // A finished form is taken away (`close`); a question's options shown on the right (`reply_options` as a widget).
         if (!restoring && render?.type === 'agentic_widget' && render.close) { dismiss(text(render.widget)); continue; }
-        // Opened again (GP-366): a widget the flow closed (a question answered) is done, never shown again as if it waited.
-        if (restoring && render?.type === 'agentic_widget' && render.close) { state.opened = state.opened.filter((other) => other !== text(render.widget)); continue; }
         if (render?.type === 'reply_options' && render.display === 'widget' && Array.isArray(render.suggested_replies) && render.suggested_replies.length) {
           // A phone shows them as the conversation's own answers to tap (the assistant's `inChat`).
           if (restoring || phone) continue;
@@ -806,8 +798,7 @@
           },
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
           inChat:phone,
-          // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
-          onRender:(msgs) => { placeLive(msgs); if (phone) requestAnimationFrame(() => follow(msgs)); },
+          onRender:(msgs) => placeLive(msgs),
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
