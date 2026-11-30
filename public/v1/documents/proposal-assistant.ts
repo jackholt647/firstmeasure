@@ -274,6 +274,12 @@ async function roofQuestion(ctx: PlatformAuthContext, documentId: string) {
  * hand. It never says it pulled measurements in when there are none.
  */
 const ORDER_REPORT = "Order a measurement report", ENTER_MANUALLY = "Enter them manually";
+// Entering them by hand (Jack, GP-381): the widget opens only then, with a reply for when they are in and one to order a
+// report after all.
+const ENTERED = "I entered the measurements", ORDER_INSTEAD = "Let's just order a report";
+async function manualReplies(ctx: PlatformAuthContext, documentId: string) {
+  return [ENTERED, ...(await canOrderReport(ctx, documentId) ? [ORDER_INSTEAD] : [])];
+}
 async function canOrderReport(ctx: PlatformAuthContext, documentId: string) {
   if (!hasPermission(ctx, "order_reports") || (await can(ctx, "firstmeasure.report_orders").catch(() => true)) === false) return false;
   return !!cleanText(asObject(await readDocumentInstance(ctx.orgId, documentId).catch(() => null)).project_id);
@@ -372,15 +378,32 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
     }
   };
   // No measurements yet (GP-342): order the report in this workspace (the agentic report order), or enter them by hand.
-  if (words === ORDER_REPORT.toLowerCase()) {
+  if (words === ORDER_REPORT.toLowerCase() || words === ORDER_INSTEAD.toLowerCase()) {
     const next = await pushNextRender(run, "measurement_order");
     if (!next) return null;
     return { content: "Let's order the measurement report. When it's in, we'll come back to the proposal." };
   }
   if (words === ENTER_MANUALLY.toLowerCase()) {
     pushWidgetRender(run, { widget: "measurements", open: true, inline: true });
-    replyOptions(run, [], "Or tell me the roof size...");
+    replyOptions(run, await manualReplies(auth(run), documentIdOf(run, {})), "Or tell me the roof size...");
     return { content: "Enter them in the measurements, or tell me the roof's size, and I'll build the proposal from them." };
+  }
+  // They are in (GP-381): read again, then on as with a project that had them (the first-time question, or the roof).
+  if (words === ENTERED.toLowerCase()) {
+    const ctx = auth(run), { id, document } = await readProposal(run, {});
+    if (!(roofShape(asObject(asObject(document.params).measurements)).total > 0)) {
+      pushWidgetRender(run, { widget: "measurements", open: true });
+      replyOptions(run, await manualReplies(ctx, id), "Or tell me the roof size...");
+      return { content: "I don't see a roof area yet. Enter it in the measurements, or tell me the roof's size." };
+    }
+    if (!(await documentSetupApplied(ctx.orgId, "proposal"))) {
+      replyOptions(run, FIRST_TIME.replies, FIRST_TIME.placeholder);
+      uploadOfferRender(run, FIRST_TIME.upload);
+      return { content: `Got them.\n\n${firstTimeContent}` };
+    }
+    const question = await roofQuestion(ctx, id);
+    replyOptions(run, question.replies, question.placeholder);
+    return { content: `Got them.\n\n${question.content}` };
   }
   // The first proposal (GP-317): set up the way most roofers write them, then the roof.
   if (words === "give it your best shot") {

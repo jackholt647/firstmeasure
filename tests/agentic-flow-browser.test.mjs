@@ -180,6 +180,21 @@ test('a fresh conversation opens on the widget its opening names, not agent.open
   });
 });
 
+test('an opening that asks with replies and names no widget opens none, not agent.open (GP-381)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => {
+      window.__messages = [{ id: 'msg_1', role: 'assistant', content: 'This project has no measurements yet. Order a report, or enter them manually?',
+        data: { source: 'agentic_flow_opening', suggested_replies: ['Order a measurement report', 'Enter them manually'] } }];
+    });
+    await openInHost(page);
+    await page.getByText('Enter them manually').first().waitFor();
+    await page.waitForTimeout(400);
+    assert.deepEqual(await chips(page), [], 'nothing is open before the person picks');
+    assert.equal(await page.evaluate(() => window.__log.mounts.length), 0, 'measurements not drawn');
+  });
+});
+
 test('a registered widget source draws its widgets and cards, with the conversation in ctx (GP-321)', async () => {
   await withPage({ width: 1400, height: 820 }, async (page) => {
     await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/proposal_generate/conversation`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, thread: THREAD, run: { id: 'run_1' },
