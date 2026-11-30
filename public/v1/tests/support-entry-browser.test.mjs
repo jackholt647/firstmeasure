@@ -65,7 +65,10 @@ const helpState = page => page.evaluate(() => {
     launcher: !!launcher, label: launcher?.getAttribute('aria-label'),
     launcherVisible: !!rect && rect.width > 0 && rect.height > 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
     open: !!popup && popup.classList.contains('fm-open') && style.visibility === 'visible',
-    email: popup?.querySelector('a.fmHelp-email')?.getAttribute('href'),
+    links: [...(popup?.querySelectorAll('a.fmHelp-link') || [])].map(a => {
+      const r = a.getBoundingClientRect();
+      return { text: a.textContent.trim(), href: a.getAttribute('href'), target: a.getAttribute('target') || '', rel: a.getAttribute('rel') || '', fits: r.width > 0 && a.scrollWidth <= a.clientWidth };
+    }),
     cardInView: !!card && card.left >= 0 && card.top >= 0 && card.right <= innerWidth && card.bottom <= innerHeight,
     clearOfSidebar: !!card && card.left >= document.getElementById('mainSidebar').getBoundingClientRect().right,
     floatingButton: !!document.getElementById('fmHelpBtn')
@@ -82,7 +85,13 @@ async function opensSupport(page, errors) {
   await page.waitForTimeout(350);
   state = await helpState(page);
   assert.ok(state.open && state.cardInView && state.clearOfSidebar, JSON.stringify(state));
-  assert.equal(state.email, 'mailto:support@1m8.ai');
+  // FM-643: Help Center and the free live classes open in a new tab, above the support address.
+  assert.deepEqual(state.links.map(({ text, href, target, rel }) => ({ text, href, target, rel })), [
+    { text: 'Help Center', href: 'https://1m8.ai/help-center/', target: '_blank', rel: 'noopener' },
+    { text: 'Free live classes', href: 'https://1m8.ai/classes/', target: '_blank', rel: 'noopener' },
+    { text: 'support@1m8.ai', href: 'mailto:support@1m8.ai', target: '', rel: '' }
+  ]);
+  assert.ok(state.links.every(link => link.fits), JSON.stringify(state.links));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(350);
   assert.equal((await helpState(page)).open, false, 'Escape closes it');
@@ -96,7 +105,7 @@ async function opensSupport(page, errors) {
   return state;
 }
 
-test('1M8-243: a customer without Settings access has Help & support, which opens support@1m8.ai', async () => {
+test('1M8-243, FM-643: a customer without Settings access has Help & support: Help Center, free live classes and support@1m8.ai', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     // The default sidebar: launchers share one row with the user icon.
@@ -132,6 +141,8 @@ test('1M8-243: on a phone the card opens in the corner and closes the sidebar dr
     await page.waitForTimeout(350);
     const state = await helpState(page);
     assert.ok(state.open && state.cardInView, JSON.stringify(state));
+    assert.equal(state.links.length, 3);
+    assert.ok(state.links.every(link => link.fits), JSON.stringify(state.links));
     assert.equal(await page.evaluate(() => window.drawerClosed), 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
