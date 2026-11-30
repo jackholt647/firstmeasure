@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp383';
+  const FLOWS_VERSION = '20261130-gp379b';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -2956,7 +2956,7 @@
         .fmdx-pb-pane{height:100%;box-sizing:border-box;overflow:auto;padding:20px 40px 48px 12px}
         .fmdx-pb-pane.flush{padding:0;overflow:hidden}
         /* The document is an expanded widget (GP-383): its zoom tools sit level with the flow's header buttons over it. */
-        .fmdx-pb-docpane .fmdx-viewer-tools{top:19px}
+        .fmdx-pb-docpane .fmdx-viewer-tools{top:20px}
         .fmdx-pb-note{margin:0 6px 16px;color:#667085;font-size:12.5px;line-height:1.45}
         /* The line items widget (GP-388): the stepped workflow's line item editor, its variables without its layout. */
         .fmdx-pb-lines.fmdw{display:block;height:auto;overflow:visible;background:transparent}

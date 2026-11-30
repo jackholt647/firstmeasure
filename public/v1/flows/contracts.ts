@@ -162,7 +162,13 @@ const widgetRef = z.object({
    * On a phone (GP-366) the workspace is one chat: `inline` (the default) draws the widget in the conversation, `pane`
    * makes it the one full-screen pane over it (a document to look at). Default: what the widget itself says.
    */
-  phone: z.enum(["inline", "pane"]).optional()
+  phone: z.enum(["inline", "pane"]).optional(),
+  /**
+   * On a desktop (GP-383): `padded` (the default) sits in its side with room around it; `expanded` (a viewer, the
+   * proposal's document) runs to the frame's top, right and bottom, the header's buttons floating over it. Default:
+   * what the widget itself says.
+   */
+  layout: z.enum(["padded", "expanded"]).optional()
 }).strict();
 export type AgenticWidgetRef = z.infer<typeof widgetRef>;
 const openingLine = z.object({
