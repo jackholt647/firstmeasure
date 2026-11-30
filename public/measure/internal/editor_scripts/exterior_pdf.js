@@ -54,10 +54,12 @@ function drawCompass(doc,cx,cy,r){
 /* Elevation pages carry a small key in the header beside the page title: the footprint, north-up,
  with the side this elevation looks at marked by a bar (the viewing plane) and an arrow toward the
  house, and a small compass. */
-function drawElevationKey(doc,model,settings,rect,view,colors){
- const {text,accent}=writer(doc,colors),ps=planShapes(model),all=ps.flat();if(!all.length)return;
+// With `focus` (one structure's model, FM-641) the whole footprint is drawn pale and the bar and arrow mark that structure.
+function drawElevationKey(doc,model,settings,rect,view,colors,focus=null){
+ const {text,accent}=writer(doc,colors),site=focus?planShapes(model):[],ps=planShapes(focus||model),all=[...ps,...site].flat();if(!ps.length)return;
  const size=rect.h,cx=rect.x+size/2,cy=rect.y+size/2,minX=Math.min(...all.map(p=>p.x)),maxX=Math.max(...all.map(p=>p.x)),minY=Math.min(...all.map(p=>p.y)),maxY=Math.max(...all.map(p=>p.y)),scale=size*.42/Math.max(maxX-minX,maxY-minY,.01);
- const len=Math.hypot(view.x,view.y)||1,vx=view.x/len,vy=view.y/len,px=-vy,py=vx,map=p=>({x:cx+(p.x-(minX+maxX)/2)*scale,y:cy+(p.y-(minY+maxY)/2)*scale}),pts=all.map(map);
+ const len=Math.hypot(view.x,view.y)||1,vx=view.x/len,vy=view.y/len,px=-vy,py=vx,map=p=>({x:cx+(p.x-(minX+maxX)/2)*scale,y:cy+(p.y-(minY+maxY)/2)*scale}),pts=ps.flat().map(map);
+ if(site.length){doc.setFillColor(242,244,246);doc.setDrawColor(190,198,206);doc.setLineWidth(.15);for(const shape of site){const q=shape.map(map);doc.lines(q.slice(1).concat(q[0]).map((p,i)=>[p.x-q[i].x,p.y-q[i].y]),q[0].x,q[0].y,[1,1],'FD',true);}}
  doc.setFillColor(215,223,230);doc.setDrawColor(125,140,153);doc.setLineWidth(.15);
  for(const shape of ps){const q=shape.map(map);doc.lines(q.slice(1).concat(q[0]).map((p,i)=>[p.x-q[i].x,p.y-q[i].y]),q[0].x,q[0].y,[1,1],'FD',true);}
  const along=pts.map(p=>(p.x-cx)*vx+(p.y-cy)*vy),across=pts.map(p=>(p.x-cx)*px+(p.y-cy)*py),reach=Math.max(...along)+1.4,lo=Math.min(...across)-1,hi=Math.max(...across)+1;
@@ -462,6 +464,20 @@ function elevationPlan(model,settings,rect,{fit=true}={}){
  }
  return {views,hidden};
 }
+/* Elevation pages are drawn per structure (FM-641). model.structures (pdf.js exteriorReportForPdf) is each roof
+ structure, merges applied, as its outlines in the model's metric plan. Every face of the house goes to the
+ structure whose outline is nearest its plan centre (0 inside), and each structure's elevations draw and count
+ only its own faces, so one structure never hides or counts another's walls. Every other page shows the whole
+ house. One structure (or none) is the whole model, untitled. */
+function structureParts(model){
+ const list=(model?.structures||[]).filter(s=>s?.outlines?.some(r=>r?.length>1));if(list.length<2)return [{model}];
+ const segment=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l)):0;return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);};
+ const inRing=(p,r)=>{let inside=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;}return inside;};
+ const distance=(p,s)=>Math.min(...s.outlines.filter(r=>r?.length>1).map(r=>r.length>2&&inRing(p,r)?0:Math.min(...r.map((a,i)=>segment(p,a,r[(i+1)%r.length])))));
+ const parts=list.map(s=>({id:s.id,model:{...model,walls:[],returns:[],caps:[],roofTrim:[],roof:[]}}));
+ for(const key of ['walls','returns','caps','roofTrim','roof'])for(const f of model[key]||[]){if(!f.points?.length)continue;const c=centroid(f.points);let best=0,d=Infinity;list.forEach((s,i)=>{const v=distance(c,s);if(v<d){d=v;best=i;}});parts[best].model[key].push(f);}
+ const used=parts.filter(p=>p.model.walls.length);return used.length<2?[{model}]:used;
+}
 /* Wall dimension drawings show the rest of the house, dimmed, behind the measured face. The
  organization turns this off with report_settings.general.exterior_dimension_context = false
  (Company > Reports); a report can override it with exteriorSettings.dimensionContext. Default on. */
@@ -497,25 +513,30 @@ function drawExteriorReportPages(doc,model,settings,begin,colors,pages={}){
   continuation pages. */
  const MIN_DRAWING=70,sideGap=landscape?SIDE_GAP:6,faceRow=a=>[a.id,material(a),area(a.gross),openings(a.openingArea)],tiny=model.walls.filter(a=>a.gross<SMALL_PIECE_SF);
  const side=landscape?sideWidth(headers,[...model.walls.map(faceRow),...(tiny.length?[smallRow(tiny)]:[])],totalRow(model.walls),w*SIDE_MIN,w*SIDE_MAX):null,drawW=landscape?w-side.pw-sideGap:w;
- const diagram=landscape?{x:x+DRAWING_INSET,y:33,w:drawW-DRAWING_INSET,h:bottom-33}:{x,y:33,w,h:110},plan=elevationPlan(model,settings,diagram,{fit:!landscape}),elevationOf=new Map(plan.hidden.map(id=>[id,'Hidden']));
- for(const {view:direction,rect:planned,scene:plannedScene,ids,small}of plan.views){
-  for(const id of [...ids,...small])elevationOf.set(id,direction.name);
-  if(!want('elevations'))continue;
-  const counted=new Set(ids),walls=ids.map(id=>byId.get(id)).sort((a,b)=>a.id.localeCompare(b.id)),pieces=small.map(id=>byId.get(id)),all=walls.concat(pieces),title=reportText(direction.name)+reportText(' Elevation');
-  const rows=walls.map(faceRow);
-  if(pieces.length)rows.push(smallRow(pieces));
-  const more=()=>{begin(title+reportText(' - continued'));return note(reportText('Wall data continued. See the first ')+reportText(direction.name)+reportText(' elevation page for the diagram.'),38)+4;};
-  const blockTop=evenBottom(doc)-(boxHeight(Math.ceil(rows.length/2))+4+10),even=!landscape&&rows.length>0&&blockTop-sideGap-33>=MIN_DRAWING;
-  let drawing=planned,scene=plannedScene;
-  if(even){drawing={x,y:33,w,h:blockTop-sideGap-33};scene=rasterScene(houseFaces(model),direction,Math.ceil(drawing.w*DENSITY),Math.ceil(drawing.h*DENSITY),false,5*DENSITY);}
-  begin(title);drawElevationKey(doc,model,settings,headerKeyRect(doc,title),direction,colors);
-  paintScene(scene,face=>!counted.has(face.id),face=>!counted.has(face.id)&&farSide(face,scene.camera));drawDiagram(doc,houseFaces(model),drawing,direction,{scene,labelIds:counted});
-  if(!rows.length){note(reportText('No wall face is counted on this elevation. Its walls are counted on the neighboring elevations that face them more directly.'),landscape?33:drawing.y+drawing.h+10,landscape?w-drawW-sideGap:w,landscape?x+drawW+sideGap:x);continue;}
-  if(landscape)sideTable(headers,rows,x+drawW+sideGap,33,side.pw,side.widths,totalRow(all),more);
-  else columns(headers,rows,even?blockTop:drawing.y+drawing.h+4,widths,totalRow(all),more);
+ const diagram=landscape?{x:x+DRAWING_INSET,y:33,w:drawW-DRAWING_INSET,h:bottom-33}:{x,y:33,w,h:110},elevationOf=new Map();
+ // Each structure has its own elevations and Hidden Wall Faces page, titled "Structure 2 – Front Elevation" (FM-641).
+ for(const part of structureParts(model)){
+  const own=part.model,prefix=part.id!=null?reportText('Structure {value1}',{value1:part.id})+' – ':'',plan=elevationPlan(own,settings,diagram,{fit:!landscape});
+  for(const id of plan.hidden)elevationOf.set(id,'Hidden');
+  for(const {view:direction,rect:planned,scene:plannedScene,ids,small}of plan.views){
+   for(const id of [...ids,...small])elevationOf.set(id,direction.name);
+   if(!want('elevations'))continue;
+   const counted=new Set(ids),walls=ids.map(id=>byId.get(id)).sort((a,b)=>a.id.localeCompare(b.id)),pieces=small.map(id=>byId.get(id)),all=walls.concat(pieces),title=prefix+reportText(direction.name)+reportText(' Elevation');
+   const rows=walls.map(faceRow);
+   if(pieces.length)rows.push(smallRow(pieces));
+   const more=()=>{begin(title+reportText(' - continued'));return note(reportText('Wall data continued. See the first ')+reportText(direction.name)+reportText(' elevation page for the diagram.'),38)+4;};
+   const blockTop=evenBottom(doc)-(boxHeight(Math.ceil(rows.length/2))+4+10),even=!landscape&&rows.length>0&&blockTop-sideGap-33>=MIN_DRAWING;
+   let drawing=planned,scene=plannedScene;
+   if(even){drawing={x,y:33,w,h:blockTop-sideGap-33};scene=rasterScene(houseFaces(own),direction,Math.ceil(drawing.w*DENSITY),Math.ceil(drawing.h*DENSITY),false,5*DENSITY);}
+   begin(title);drawElevationKey(doc,model,settings,headerKeyRect(doc,title),direction,colors,own===model?null:own);
+   paintScene(scene,face=>!counted.has(face.id),face=>!counted.has(face.id)&&farSide(face,scene.camera));drawDiagram(doc,houseFaces(own),drawing,direction,{scene,labelIds:counted});
+   if(!rows.length){note(reportText('No wall face is counted on this elevation. Its walls are counted on the neighboring elevations that face them more directly.'),landscape?33:drawing.y+drawing.h+10,landscape?w-drawW-sideGap:w,landscape?x+drawW+sideGap:x);continue;}
+   if(landscape)sideTable(headers,rows,x+drawW+sideGap,33,side.pw,side.widths,totalRow(all),more);
+   else columns(headers,rows,even?blockTop:drawing.y+drawing.h+4,widths,totalRow(all),more);
+  }
+  if(plan.hidden.length&&want('elevations')){const hidden=plan.hidden.map(id=>byId.get(id)).sort((a,b)=>a.id.localeCompare(b.id)),heading=prefix+reportText('Hidden Wall Faces'),intro=reportText('These faces are not visible in any elevation drawing because other walls or the roof cover them.');
+   begin(heading);columns(headers,hidden.map(a=>[a.id,material(a),area(a.gross),openings(a.openingArea)]),note(intro,38)+4,widths,totalRow(hidden),()=>{begin(heading+reportText(' - continued'));return 38;});}
  }
- if(plan.hidden.length&&want('elevations')){const hidden=plan.hidden.map(id=>byId.get(id)).sort((a,b)=>a.id.localeCompare(b.id)),heading=reportText('Hidden Wall Faces'),intro=reportText('These faces are not visible in any elevation drawing because other walls or the roof cover them.');
-  begin(heading);columns(headers,hidden.map(a=>[a.id,material(a),area(a.gross),openings(a.openingArea)]),note(intro,38)+4,widths,totalRow(hidden),()=>{begin(heading+reportText(' - continued'));return 38;});}
  const house=dimensionContext(settings)?houseFaces(model):null;
  for(const [heading,faces]of want('dimensions')?[['Wall Dimensions',model.walls.filter(a=>!isTrim(a))],['Trim Dimensions',model.walls.filter(isTrim)]]:[]){
   // The panels are page fractions; a landscape page has at most two rows (dimensionPages), so its
@@ -664,6 +685,6 @@ async function drawReportImagery(doc,state,begin,colors){
   doc.addImage(r.aspect>aspects[index]+1e-6?reportImageData(img,r.aspect):item.dataUrl||reportImageData(img),'JPEG',r.x,r.y,r.w,r.h);
  });}
 }
-const api={trimTotals,openingTrimLength,openingSize,directions,photoSlots,houseDirections,relativeSide,initializePhotoSlots,selectedPhotos,photosComplete,planShapes,frontBearing,dimensionPages,mosaicPlace,mosaicRows,mosaicLayout,mosaicPages,fitHeight,rasterScene,paintScene,farSide,placeLabels,elevationPlan,elevationViews,houseFaces,roofDepthBias,ROOF_DEPTH_BIAS,dimensionContext,reportOrientation,evenBottom,writer,coverView,drawDiagram,drawOrientationKey,drawElevationKey,drawRoofElevations,drawExteriorCover,drawExteriorSummaryPage,drawExteriorReportPages,drawExteriorNotes,drawReportImagery,prepareImagerySnapshot};
+const api={trimTotals,openingTrimLength,openingSize,directions,photoSlots,houseDirections,relativeSide,initializePhotoSlots,selectedPhotos,photosComplete,planShapes,frontBearing,dimensionPages,mosaicPlace,mosaicRows,mosaicLayout,mosaicPages,fitHeight,rasterScene,paintScene,farSide,placeLabels,elevationPlan,elevationViews,houseFaces,roofDepthBias,ROOF_DEPTH_BIAS,dimensionContext,reportOrientation,structureParts,evenBottom,writer,coverView,drawDiagram,drawOrientationKey,drawElevationKey,drawRoofElevations,drawExteriorCover,drawExteriorSummaryPage,drawExteriorReportPages,drawExteriorNotes,drawReportImagery,prepareImagerySnapshot};
 if(typeof module==='object'&&module.exports)module.exports=api;else {root.ExteriorPDF=api;Object.assign(root,{drawExteriorReportPages,drawExteriorNotes,drawExteriorCover,drawReportImagery});}
 })(typeof window==='undefined'?globalThis:window);

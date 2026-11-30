@@ -97,6 +97,18 @@ wall dimension drawings: very light grey, light-grey edges, no labels (FM-402). 
 only repaints the drawing; which elevation counts each face does not change. The
 Wall Dimensions headings name the elevation each face is counted on.
 
+A house with more than one roof structure (a detached garage or barn) gets each
+structure's elevations on pages of their own (FM-641): "Structure 2 – Front
+Elevation" and so on, then that structure's Hidden Wall Faces. `pdf.js`
+`exteriorReportForPdf` passes each structure (merges applied, the same numbers as the
+Structure Breakdown page) as its roof outlines in the report's metric plan, and
+`structureParts` gives every face to the structure whose outline is nearest its plan
+centre. A structure's elevations draw and count only its own faces, so another
+structure never hides or counts them, and its header key draws the whole footprint
+pale with that structure marked. With one structure nothing changes. Every other page
+(cover, Exterior Summary, wall dimensions, schedules, quantities, Wall Notes) and the
+3D viewer show all structures together.
+
 An elevation page has no explanatory note. Its header carries a small key beside the
 page title: the north-up footprint with the viewed side marked by an accent bar (the
 viewing plane) and an arrow toward the house, and a small compass. When the faces fit
