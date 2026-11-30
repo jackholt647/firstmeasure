@@ -770,6 +770,28 @@
     button.setAttribute('aria-expanded', 'false');
     if (focusButton) button.focus({ preventScroll: true });
   }
+  /** A menu under a slot that scrolls or clips (a header row that scrolls sideways on a phone, a short pane with
+      overflow hidden) would be cut off: it is drawn fixed under its button instead, measured against where fixed
+      (0, 0) really lands. */
+  function placeOverClip(popup, button, slotEl){
+    let clipped = false;
+    for (let node = popup.parentElement; node && !clipped; node = node === slotEl ? null : node.parentElement) {
+      const style = root.getComputedStyle?.(node);
+      clipped = !!style && (style.overflowX !== 'visible' || style.overflowY !== 'visible');
+    }
+    if (!clipped && typeof doc.elementFromPoint === 'function') {
+      // Cut off further out: its top or bottom edge is not what the page shows there.
+      const box = popup.getBoundingClientRect(), x = box.left + box.width / 2;
+      clipped = [box.top + 4, box.bottom - 4].some((y) => y >= 0 && y < root.innerHeight && !popup.contains(doc.elementFromPoint(x, y)));
+    }
+    if (!clipped) return;
+    Object.assign(popup.style, { position: 'fixed', left: '0px', top: '0px', right: 'auto' });
+    const origin = popup.getBoundingClientRect(), at = button.getBoundingClientRect();
+    const view = doc.documentElement.clientWidth;
+    const left = Math.max(8, Math.min(at.right - popup.offsetWidth, view - popup.offsetWidth - 8));
+    Object.assign(popup.style, { left: `${Math.round(left - origin.left)}px`, top: `${Math.round(at.bottom + 6 - origin.top)}px` });
+    popup.dataset.slotFixed = '';
+  }
   function openMenu(instance, item, button, entries){
     if (openMenuState?.button === button) { closeMenu(true); return; }
     closeMenu(false);
@@ -781,6 +803,7 @@
     popup.setAttribute('aria-label', button.getAttribute('aria-label') || '');
     popup.innerHTML = menuItems.map((entry) => `<button type="button" role="menuitem" class="fm-slot-menuitem" data-slot-menuitem="${esc(entry.id)}"${entry.emphasis && entry.emphasis !== 'default' ? ` data-emphasis="${esc(entry.emphasis)}"` : ''}>${iconHtml(entry.icon)}<span>${esc(text(entry.label))}</span></button>`).join('');
     button.parentElement.appendChild(popup);
+    placeOverClip(popup, button, instance.el);
     button.setAttribute('aria-expanded', 'true');
     openMenuState = { popup, button, instance, entries: menuItems, context };
     popup.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
@@ -790,6 +813,9 @@
     openMenu(instance, null, button, entries);
   }
 
+  // A menu drawn fixed (placeOverClip) does not follow its button: it closes when anything under it scrolls.
+  doc?.addEventListener('scroll', (event) => { if (openMenuState?.popup.dataset.slotFixed != null && !openMenuState.popup.contains(event.target)) closeMenu(false); }, true);
+  root.addEventListener?.('resize', () => { if (openMenuState?.popup.dataset.slotFixed != null) closeMenu(false); });
   doc?.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
