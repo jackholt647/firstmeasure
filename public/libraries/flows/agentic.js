@@ -70,7 +70,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp379b';
+  const VERSION = '20261130-gp392';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -236,7 +236,8 @@
       .fmaf-replies-slot{flex:none;padding:0 14px 8px 46px}
       .fmaf-ws[data-side=right] .fmaf-replies-slot{padding:0 46px 8px 14px}
       .fmaf-replies-slot:empty{display:none}
-      .fmaf-replies-slot>.fma-replies{max-width:none;margin:0}
+      .fmaf-replies-slot:not(:empty){display:flex;flex-wrap:wrap;gap:7px}
+      .fmaf-replies-slot>.fma-actions{max-width:none;margin:0}
       .fmaf.is-phone .fmaf-replies-slot,.fmaf.is-phone .fmaf-ws[data-side=right] .fmaf-replies-slot{position:relative;z-index:6;padding:6px 10px 0;background:#fff}
       @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-msg.fma-typing{animation-duration:0s}}
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
@@ -270,8 +271,14 @@
       .fmaf.is-phone .fmaf-pane-actions .fmaf-action:hover{background:rgba(255,255,255,.12);color:#fff}
       /* Under the pane only the newest reply and its answers, tight: no "What changed" (Jack). */
       .fmaf.is-phone[data-view=pane] .fma-msg-changes{display:none}
-      .fmaf.is-phone[data-view=pane] .fmaf-replies-slot>.fma-replies{gap:6px}
+      .fmaf.is-phone[data-view=pane] .fmaf-replies-slot,.fmaf.is-phone[data-view=pane] .fmaf-replies-slot>.fma-actions{gap:6px}
       .fmaf.is-phone[data-view=pane] .fmaf-replies-slot .fma-action{padding:6px 11px;font-size:13px;min-height:0}
+      /* The mini chat is the newest message, not a chat (Jack, GP-392): it does not scroll (no scrollbar, no fade, no shadow
+         over it from the pane), and the card of the widget already open in the pane is not shown again. */
+      .fmaf.is-phone[data-view=pane] .fmaf-content{box-shadow:none}
+      .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs{overflow:hidden;-webkit-mask-image:none;mask-image:none;scrollbar-width:none}
+      .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs::-webkit-scrollbar{display:none}
+      .fmaf.is-phone[data-view=pane] .fma-wcard.fmaf-in-pane{display:none}
       .fmaf-confirm{position:absolute;top:64px;right:12px;z-index:9;width:min(300px,calc(100% - 20px));padding:14px;border-radius:14px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.22),0 0 0 1px rgba(16,24,40,.06);animation:fmaf-pane-in .22s cubic-bezier(.2,.8,.25,1) both}
       .fmaf-confirm p{margin:0 0 12px;font-size:14px;line-height:1.4;color:#101828}
       .fmaf-confirm div{display:flex;justify-content:flex-end;gap:8px}
@@ -513,6 +520,8 @@
       if (!phone || !workspace) return;
       const msgs = msgsOf(), area = workspace.chat.parentElement;
       if (!msgs || !area) return;
+      // The widget open in the pane is not shown again as a card under it (GP-392).
+      msgs.querySelectorAll('[data-fma-widget-open]').forEach((card) => card.classList.toggle('fmaf-in-pane', !!state.paneId && card.dataset.fmaWidgetOpen === state.paneId));
       const from = [...msgs.querySelectorAll(':scope > .fma-msg')].at(-1);
       const offset = (node) => node.getBoundingClientRect().top - msgs.getBoundingClientRect().top + msgs.scrollTop;
       const need = from ? msgs.scrollHeight - offset(from) + 8 : 96;
@@ -523,12 +532,20 @@
       if (frame.dataset.view === 'pane') msgs.scrollTop = from ? Math.min(msgs.scrollHeight, offset(from) - (msgs.clientHeight - height) - 4) : msgs.scrollHeight;
     }
     const msgsOf = () => host.querySelector('[data-fma="msgs"]');
-    /** The last message's answers to tap move from the conversation to the slot over the message box (Jack, GP-366). */
+    /**
+     * The last message's answers to tap move from the conversation to the slot over the message box (Jack, GP-366), its
+     * upload offer with them, all in one place (GP-392).
+     */
     function placeReplies(msgs){
       const replies = msgs?.querySelector(':scope > .fma-replies');
-      if (replies) replySlot.replaceChildren(replies); else replySlot.replaceChildren();
+      const said = msgs ? [...msgs.querySelectorAll(':scope > .fma-msg')].at(-1) : null;
+      let upload = null;
+      for (let node = said?.nextElementSibling; node && !node.matches('.fma-msg'); node = node.nextElementSibling) if (node.matches('.fma-upload')) upload = node;
+      if (typeof state.assistant?.handleClick !== 'function') upload = null;
+      replySlot.replaceChildren(...[upload, replies].filter(Boolean));
     }
     replySlot.addEventListener('click', (event) => {
+      if (event.target.closest('[data-fma-upload]')) { state.assistant?.handleClick?.(event); return; }
       const reply = event.target.closest('[data-fma-reply]');
       if (!reply) return;
       replySlot.replaceChildren();

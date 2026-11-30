@@ -97,8 +97,8 @@ test("GP-385: the first proposal goes over its wording after its style, once per
   // The style liked: then the wording, with the sections every proposal has and an upload for their own.
   const liked = run(owner, subject);
   const answer = await agentic.agenticFlowPresetReply(liked, "I like it", styleAsked);
-  assert.match(answer!.content, /^Great, that's your style from now on\.\n\nThis is your first proposal, so let's go over the wording\./);
-  assert.match(answer!.content, /proposal or contract you already use, upload it/);
+  assert.match(answer!.content, /^Great, that's your style from now on\.\n\nNext, the wording\./);
+  assert.match(answer!.content, /upload a proposal you already use and I'll match it\.$/);
   assert.deepEqual(offered(liked.renders), ["The wording's good"]);
   assert.equal(liked.renders.find((render: any) => render.type === "upload_offer")?.label, "Upload a proposal or contract");
   assert.equal(await setupModule.proposalWordingReviewed(ORG), true);

@@ -357,8 +357,9 @@ async function wordingQuestion(ctx: PlatformAuthContext) {
   if (!wording) return null;
   await markProposalWordingReviewed(ctx.orgId, ctx.userId).catch((error) => console.warn("[proposal-assistant] the wording could not be marked reviewed", error));
   const headings = wording.sections.filter((section) => section.heading && !section.title && section.texts.length).map((section) => wording.fields.find((field) => field.node_id === section.heading)?.text.trim() || "").filter(Boolean);
-  const sections = headings.length > 1 ? `A few sections show up on every proposal: ${headings.slice(0, -1).join(", ")} and ${headings.at(-1)}.` : headings.length ? `The wording in ${headings[0]} shows up on every proposal.` : "A few sections show up on every proposal.";
-  return `This is your first proposal, so let's go over the wording. ${sections} Tell me what to change, or change it in the document and I'll keep it for every proposal. If you have a proposal or contract you already use, upload it and I'll use its wording on this one and every proposal after it.`;
+  // Short (Jack, GP-392): which sections, and the three ways to change them.
+  const sections = headings.length > 1 ? `The ${headings.slice(0, -1).join(", ")} and ${headings.at(-1)} sections go on every proposal.` : headings.length ? `The ${headings[0]} section goes on every proposal.` : "A few sections go on every proposal.";
+  return `Next, the wording. ${sections} Tell me what to change, edit it in the document, or upload a proposal you already use and I'll match it.`;
 }
 registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
   const id = cleanText(subject.document_id);

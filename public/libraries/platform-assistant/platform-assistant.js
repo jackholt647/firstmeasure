@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp379b', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp392', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
@@ -3623,6 +3623,8 @@
     provideContext,
     watchTurns,
     sendWithFiles,
+    // A tap on a message's button a host moved out of the conversation (an agentic flow's answers above the message box, GP-392).
+    handleClick:onMessagesClick,
     open,
     openFull,
     openConversation,

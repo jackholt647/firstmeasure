@@ -568,7 +568,7 @@ window.PlatformCommerce.onReady(function(){
   async function reopenAgenticOrder(agentic){
     for (let waited = 0; !window.Portal.modules?.request?.openProject && waited < 20000; waited += 250) await wait(250);
     try {
-      if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = '/libraries/flows/agentic.js?v=20261130-gp379b'; tag.onload = resolve; tag.onerror = reject; document.head.appendChild(tag); });
+      if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = '/libraries/flows/agentic.js?v=20261130-gp392'; tag.onload = resolve; tag.onerror = reject; document.head.appendChild(tag); });
       window.FirstMateAgenticFlow.open(null, { orgId:String(window.__APP?.userOrgId || '').trim(), flowId:String(agentic.flow), subject:{ project_id:String(agentic.project_id) }, ...(String(agentic.thread_id || '').trim() ? { thread:String(agentic.thread_id).trim() } : {}) });
     } catch (error) {
       console.warn('The order chat could not be reopened', error);
