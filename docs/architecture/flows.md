@@ -579,6 +579,50 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
 **The title never changes** (Jack, GP-366): the workspace's header is the workflow the person started, read once from
 the conversation's own title (which a chain keeps, so reopening the chained conversation shows it too). A flow it goes
 on into (a proposal ordering its measurement report, the documents setup going on to the first proposal) never renames it.
+A **switch** to another kind of document (below) does: the work is that document now.
+
+**Switching between document flows** (Jack, GP-390): the document flows (a proposal, an invoice, a change order, a
+completion certificate) are one family, so one conversation serves them all. Where it was started ("New Proposal") only
+sets where it begins; when the person says they meant another kind ("actually I need an invoice"), the agent says "No
+worries, let's do the invoice instead." and switches, keeping everything said so far.
+
+- A domain registers each member with `registerAgenticSwitch({ flow, label, about, document_type?, host? })`
+  (`flows/agentic.ts`; the proposal and the invoice in `documents/invoice-assistant.ts`). Every member's prompt lists
+  the others this organization has, and the agent calls `agentic_flow_switch { flow }`, which pushes
+  `{ type: "agentic_flow_next", flow, switch: true, document_type?, project_id }` (the conversation's project, or the
+  project of the document it is about).
+- `host: true`: the flow works on a draft its host makes (a proposal's document), so the tool refuses it unless the
+  workspace said it can make one: its ui_context `switch_to` (a comma-separated list of flow ids; the documents tab sends
+  `proposal_generate,invoice_generate`). A flow about the project (Generate Invoice) opens anywhere.
+- The player asks the host (`onNext({ flow, from, render })`, `render.switch`); a host that makes no draft (null) still
+  goes on to a flow about the project with the render's `project_id`. The conversation route takes `switch: true`: the
+  carried thread takes the new flow's subject **and title**, and the header follows it. The documents tab archives the
+  draft it leaves when the switch left it empty (no lines).
+
+**Generate Invoice** (GP-390), `flow_template/invoice_generate` (config library), about the project (`ensure: ["project"]`):
+opened from Finances › Generate invoice (`money/project.js`, over the page; the GP-104 dialog stays for a company with the
+assistant off), Documents › New › Invoice (full screen in the tab, as the proposal builder), a switch, or the global
+assistant. It always makes the **Finances invoice** (`payments/invoices.ts`), as Finances' dialog does.
+
+- **The draft** is kept on the server per project (platform collection `invoice_flow_drafts`, `documents/invoice-assistant.ts`):
+  `POST /v1/payments/organizations/:orgId/projects/:projectId/invoices/draft { flow: true, params?, fresh?, made? }`
+  reads it (a new one the first time, or after one was made when `fresh`), saves `params`, and answers what
+  `resolveInvoiceDraft` resolves (the same workflow, template and figures as Finances' dialog) with `invoice`, the Finances
+  invoice it describes (`invoiceInputFromDraft`), and `made`. The form, the invoice and the agent read and write that one
+  draft, so a conversation opened again finds it as it was.
+- **The widgets** are the source `invoice` (`libraries/flows/agentic-invoice-widgets.js`, loaded by the player on
+  demand), `config.section`: `settings` is **the invoice form itself** (the invoice document's workflow `wfl_invoice`,
+  drawn by `FMDocWorkflow` as Finances draws it), always in the conversation (the source's `inline`), the newest card
+  live and earlier ones folded, with **These look right**; `preview` is the invoice (a phone's pane), drawn again after
+  every change; `send` emails it (to, message, the pay link) or downloads it, and pressing Send or Download makes the
+  Finances invoice, records it on the draft (`made`) and says "I sent the invoice." or "I downloaded the invoice."
+- **The agent** reads and changes the draft with `invoice_flow_read` and `invoice_flow_set` (what it bills, other
+  charges, the dates, sales tax, paid in full, the note; `new_invoice` starts the next one), and every turn's prompt
+  carries the draft (`registerAgenticContext`). The opening asks "Let's generate your invoice. First, a few questions
+  for you." with the form; These look right, Send it, Download it, Change something and Make another invoice are
+  answered without the model, and so is what the send widget says. Its work is done once the draft was made into an
+  invoice; opened again then (`registerAgenticReopen`, a domain's own line instead of "How can I help"), it starts the
+  next invoice. Tests: `public/v1/tests/agentic-flow-switch.test.ts`.
 
 **Chaining** (Jack, 2026-11-29): agentic flows run back to back in one workspace, so a person who picks the agentic
 path stays agentic until the work is done: the documents setup's agentic flow (`documents_setup`: the company's type and
