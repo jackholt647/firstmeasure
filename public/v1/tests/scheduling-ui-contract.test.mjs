@@ -1591,3 +1591,34 @@ test('the event editor offers the organization\'s appointment types, and the gea
   assert.match(open, /onClose:\(\) => \{ void loadAppointmentTypes\(true\); \}/);
   assert.match(companySettingsSource, /FirstMateAppointmentSettings\.mount\(presetHost, orgId\)/);
 });
+
+test('GP-354: the layout follows the app width and the empty waiting rail folds to a button', () => {
+  const slice = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+  // The breakpoint helpers copy each rule under a data-dash-width token
+  // without changing its specificity, beside the window @media rule.
+  const helpers = slice(schedulingSource, '  function splitSelectorList(list){', '\n  const css = `');
+  const context = {};
+  vm.runInNewContext(`${helpers}\nthis.appWidthCss = appWidthCss; this.notPhoneCss = notPhoneCss;`, context);
+  const phone = context.appWidthCss('phone', 'max-width:720px', '/* note */ .a .b:has(.c,.d),.e{color:red}\n.f{top:0}');
+  assert.match(phone, /^@media\(max-width:720px\)\{/);
+  assert.match(phone, /:where\(\[data-dash-width~="phone"\]\) \.a \.b:has\(\.c,\.d\),:where\(\[data-dash-width~="phone"\]\) \.e\{color:red\}/);
+  assert.match(phone, /:where\(\[data-dash-width~="phone"\]\) \.f\{top:0\}/);
+  assert.equal(context.notPhoneCss('min-width:721px', '.x>.y{left:0}'), '@media(min-width:721px){.x>.y:not(:where([data-dash-width~="phone"] *)){left:0}}');
+  // No window-only phone or narrow breakpoints are left in the app's CSS.
+  const css = slice(schedulingSource, '  const css = `', '\n  `;');
+  assert.doesNotMatch(css, /@media\(max-width:(720|1100|1320)px\)/);
+  for (const token of ['compact', 'narrow', 'phone']) assert.match(css, new RegExp(`\\$\\{appWidthCss\\('${token}'`));
+  // The phone layout follows the measured app width (the docked assistant narrows the tab, not the window).
+  assert.match(schedulingSource, /function isMobileScheduleLayout\(\)\{\n    if \(window\.matchMedia\?\.\('\(max-width: 720px\)'\)\.matches === true\) return true;\n    return !!appWidth && appWidth <= 720;/);
+  assert.match(schedulingSource, /new ResizeObserver\(/);
+  assert.match(schedulingSource, /rootEl\.toggleAttribute\('data-prs-phone', !!appWidth && appWidth <= 720\)/);
+  assert.match(scheduleViewSource, /\$\{phoneCss\(`\n        \.prs-mobile-toolbar\{/);
+  assert.match(scheduleViewSource, /`:where\(\[data-prs-phone\]\) \$\{selector\}`/);
+  // Desktop week and day grids fit the calendar instead of scrolling sideways.
+  assert.match(css, /#dashEventCalendarView \.prs-time-grid,#dashEventCalendarView \.prs-all-day-grid\{min-width:0\}/);
+  // With nothing waiting the rail folds (never while loading, placing or on a phone).
+  assert.match(schedulingSource, /function schedulingRailEmpty\(\)\{\n    if \(scheduleInitialLoading\(\) \|\| placementWaitingItem\(\) \|\| vehicleBankShown\(\)\) return false;/);
+  assert.match(schedulingSource, /const railFolded = !showLoading && viewMode !== 'gantt' && !isMobileScheduleLayout\(\) && !railShownWhenEmpty && schedulingRailEmpty\(\);/);
+  assert.match(schedulingSource, /data-rail-reopen/);
+  assert.match(schedulingSource, /\[data-rail-reopen\]'\)\?\.addEventListener\('click', \(\) => \{ railShownWhenEmpty = true; render\(\);/);
+});
