@@ -11,7 +11,7 @@
  *     getContext?() -> {},   // added to ui_context
  *     onNext?({ flow, from, render }) -> Promise<{ document_id?, project_id? } | { subject, widgets? } | null>,
  *     onClose?()             // the person closed the workspace (never a handoff to the next flow)
- *   }) -> { show(widgetId), refresh(widgetId?), close(), assistant, flow, flowId, element }
+ *   }) -> { show(widgetId), refresh(widgetId?), close(), restart(), assistant, flow, flowId, element }
  *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
  *     answer), open(id), say(text), close(), setProject(projectId) }; a widget's refresh(render) gets the render that showed
  *     it again (its `set` values, GP-342)
@@ -44,7 +44,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp361';
+  const VERSION = '20261130-gp363';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -140,7 +140,7 @@
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
       .fmaf-action{color:#667085}
       .fmaf-edit-agent{color:#7a5af8}
-      .fmaf-editor{position:absolute;top:0;right:0;bottom:0;width:min(760px,62%);z-index:5;display:flex;flex-direction:column;background:#fff;box-shadow:-24px 0 60px rgba(15,23,42,.18);border-left:1px solid #eaecf0}
+      .fmaf-editor{position:absolute;top:0;right:0;bottom:0;width:min(1180px,90%);z-index:5;display:flex;flex-direction:column;background:#fff;box-shadow:-24px 0 60px rgba(15,23,42,.18);border-left:1px solid #eaecf0}
       .fmaf-editor-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eaecf0}
       .fmaf-editor-body{flex:1;min-height:0;overflow:auto}
       .fmaf-choices{display:grid;gap:8px;max-width:520px;margin:8px auto 0}
@@ -580,7 +580,7 @@
     const announce = () => {
       if (state.closed || !state.flow) return;
       const widgets = Object.entries(hostWidgets).map(([id, definition]) => ({ id, ...(refOf(id)?.label ? { label:refOf(id).label } : {}), ...(refOf(id)?.icon ? { icon:refOf(id).icon } : {}), ...(Array.isArray(definition?.files) ? { files:definition.files } : {}) }));
-      root.dispatchEvent(new CustomEvent('fm:agentic-flow:open', { detail:{ key, orgId, flowId, name:text(state.flow?.agent?.title) || text(state.flow?.name), widgets, files:Array.isArray(options.files) ? options.files : [], reload } }));
+      root.dispatchEvent(new CustomEvent('fm:agentic-flow:open', { detail:{ key, orgId, flowId, name:text(state.flow?.agent?.title) || text(state.flow?.name), widgets, files:Array.isArray(options.files) ? options.files : [], subject:{ ...subject }, reload, restart } }));
     };
     // A saved definition: the header (title, icon, widget names) follows it; the conversation goes on as it is.
     function reload(definition){
@@ -593,6 +593,18 @@
       drawChips();
     }
     root.addEventListener('fm:agentic-flow:query', announce);
+    // Restart (GP-363, development tools audience): the conversation is set aside on the server and the flow opens again
+    // in place, its opening playing from the beginning (answers already saved stay; they are the organization's).
+    async function restart(){
+      if (state.closed || state.handing) return false;
+      state.handing = true;
+      try {
+        const answer = await conversationOf(flowId, { ...subject, restart:true });
+        if (state.closed) return false;
+        switchTo(flowId, subject, hostWidgets, answer);
+        return true;
+      } finally { state.handing = false; }
+    }
 
     // ---- Edit mode (Ctrl+Shift+E, GP-317): "Edit agent" opens the flow's agent (instructions, opening, steps, widgets,
     // the files behind them) in the agentic flow editor (GP-319) over the right side; saving reloads the header here.
@@ -611,7 +623,7 @@
       panel.querySelector('[data-fmaf-editor-close]').addEventListener('click', done);
       agentEditor = { destroy(){} };
       try {
-        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
+        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js?v=20261130-gp363', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
         const csrf = () => { const name = text(root.__APP?.platformSessionCookieName) || 'fm_platform_session'; const prefix = `${encodeURIComponent(`${name}_csrf`)}=`; let jar = ''; try { jar = document.cookie; } catch (_) {} const cookie = jar.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix)); try { return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : ''; } catch (_) { return ''; } };
         const api = async (path, opts = {}) => {
           const method = (opts.method || 'GET').toUpperCase();
@@ -620,7 +632,7 @@
           if (!response.ok || data?.ok === false) throw Object.assign(new Error(String(data?.message || data?.error || `Request failed (${response.status})`)), { status:response.status, body:data });
           return data || {};
         };
-        const host = { widgets:Object.entries(hostWidgets).map(([id, definition]) => ({ id, ...(Array.isArray(definition?.files) ? { files:definition.files } : {}) })), files:Array.isArray(options.files) ? options.files : [], reload };
+        const host = { widgets:Object.entries(hostWidgets).map(([id, definition]) => ({ id, ...(Array.isArray(definition?.files) ? { files:definition.files } : {}) })), files:Array.isArray(options.files) ? options.files : [], get subject(){ return { ...subject }; }, reload, restart };
         agentEditor = mountAgenticFlowEditor(panel.querySelector('.fmaf-editor-body'), { api, orgId:() => orgId, flowId, host, T:(key, fallback) => t(key, fallback), toast:(message, tone) => (root.Portal?.ui?.showToast || ((m) => console.info(m)))(message, tone), onBack:done }) || agentEditor;
       } catch (error) { panel.querySelector('.fmaf-editor-body').innerHTML = `<p class="fmaf-state">${esc(error?.message || t('agentic_load_failed', 'This could not be opened.'))}</p>`; }
     }
@@ -699,7 +711,7 @@
       try { options.onClose?.(); } catch (_) {}
     }
     const api = {
-      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say, setProject,
+      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say, setProject, restart,
       get assistant(){ return state.assistant; },
       get flow(){ return state.flow; },
       get flowId(){ return flowId; },

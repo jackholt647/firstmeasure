@@ -15,17 +15,30 @@
  * the library entry; **Save to the library** writes the `flow_template` entry's definition through the config library
  * (the default for every organization without its own copy).
  *
+ * **Talking to it** (GP-363): the chat column (libraries/flows/agentic-flow-chat.js) is the shared assistant in the
+ * person's own conversation about this flow: ask about it, have it changed. The agent saves each change at once where
+ * the flow lives, marked as an in-app tweak, and the editor reloads it (unsaved edits here are kept). Beside the tabs on
+ * a wide panel, its own tab on a narrow one. **Beginning** shows what a conversation of the flow starts from (subject,
+ * opening, the widget it opens on, what it ensures and whether this organization answered it, the next flow, the
+ * flow's part of the agent's prompt) and edits the parts that are data; **Restart** sets the open workspace's
+ * conversation aside so it plays again from its opening. Every save from here is marked in `metadata.in_app_tweaks`.
+ *
  *   mountAgenticFlowEditor(root, { api, orgId, flowId, host?, T?, toast?, onBack? }) -> { destroy(), reload() }
  *   host: what the open workspace announced (`fm:agentic-flow:open`): { widgets: [{ id, label?, icon?, files? }] or
- *         { <id>: { label?, files? } }, files?: [{ label, path }], reload?(definition) }
+ *         { <id>: { label?, files? } }, files?: [{ label, path }], subject?: { document_id?, project_id?, contact_id? },
+ *         reload?(definition), restart?() -> Promise<boolean> }
  */
+import { mountAgenticFlowChat, savedLine } from './agentic-flow-chat.js?v=20261130-gp363';
 
 const REPO = 'https://github.com/jackholt647/firstmeasure/blob/codex/consolidated-firstmeasure-20260923/';
 const CATALOG = '/libraries/platform-widgets/catalog.json';
 // Drawn with the dev console's classes: mounted anywhere else (the agentic workspace's Edit agent, GP-343) it loads the
 // console's stylesheet into its own document and wears .fm-dc-scope for the console's colours and form defaults.
-const STYLES = '../dev-console/dev-console.css?v=20261129-gp343';
-const TABS = [['agent', 'dc_af_tab_agent', 'Agent'], ['steps', 'dc_af_tab_steps', 'Steps'], ['widgets', 'dc_af_tab_widgets', 'Widgets'], ['code', 'dc_af_tab_code', 'Code'], ['json', 'dc_af_tab_json', 'JSON']];
+const STYLES = '../dev-console/dev-console.css?v=20261130-gp363';
+// `chat` is a tab only on a narrow panel; a wide one shows the conversation beside the tabs.
+const TABS = [['chat', 'dc_af_tab_chat', 'Chat'], ['agent', 'dc_af_tab_agent', 'Agent'], ['beginning', 'dc_af_tab_beginning', 'Beginning'], ['steps', 'dc_af_tab_steps', 'Steps'], ['widgets', 'dc_af_tab_widgets', 'Widgets'], ['code', 'dc_af_tab_code', 'Code'], ['json', 'dc_af_tab_json', 'JSON']];
+const WIDE = 760;
+const TWEAKS_KEPT = 30;
 // Files every agentic flow runs on (flows.md, "Agentic flows").
 const PLATFORM_FILES = [
   ['dc_af_file_contract', 'The contract (agentSchema, flowSchemaV2 checks)', 'public/v1/flows/contracts.ts'],
@@ -98,6 +111,7 @@ function write(target, path, value) {
 export function tabOfPath(path) {
   const text = String(path || '');
   if (/^agent\.widgets/.test(text)) return 'widgets';
+  if (/^agent\.(ensure|next)/.test(text)) return 'beginning';
   if (/^steps\.\d+\.(agent|title)/.test(text)) return 'steps';
   if (/^agent/.test(text)) return 'agent';
   return 'json';
@@ -108,6 +122,13 @@ export function fileLinks(path) {
   const file = clean(path).replace(/^\/+/, '');
   const served = /^public\//.test(file) && !/^public\/v1\//.test(file) ? '/' + file.replace(/^public\//, '') : '';
   return { path: file, served, repo: REPO + file.split('/').map(encodeURIComponent).join('/') };
+}
+
+/** Marks a save as a tweak made in the app (GP-363; the server marks the agent's the same way): the newest last. */
+export function markTweak(flow, { via = 'editor', by = '', note = '', savedTo = '' } = {}) {
+  const metadata = object(flow?.metadata);
+  const list = array(metadata.in_app_tweaks).filter((entry) => entry && typeof entry === 'object');
+  return { ...flow, metadata: { ...metadata, in_app_tweaks: [...list, { at: new Date().toISOString(), via, by: clean(by).slice(0, 200), saved_to: savedTo, note: clean(note).slice(0, 500) || 'Edited in the agentic flow editor.' }].slice(-TWEAKS_KEPT) } };
 }
 
 /** Removes a widget from the flow and every place that names it (open, opening lines, steps). */
@@ -159,14 +180,31 @@ export function mountAgenticFlowEditor(root, options) {
   const T = options.T || ((_key, fallback) => fallback);
   const toast = options.toast || (() => {});
   const host = () => hostWidgets(options.host);
-  const view = { tab: 'agent', flow: null, draft: null, library: null, catalog: [], issues: [], dirty: false, error: '' };
+  const view = { tab: '', flow: null, draft: null, library: null, catalog: [], issues: [], dirty: false, error: '', wide: false, beginning: null };
+  const hostOf = () => object(options.host);
   const flowsPath = (suffix = '') => `/v1/flows/organizations/${encodeURIComponent(orgId())}/flows${suffix}`;
   const libraryPath = `/v1/config-library/entries/flow_template/${encodeURIComponent(flowId)}`;
   styleOutsideConsole(root);
+  root.classList.add('fm-dc-af');
+  // The editor (main) and the conversation (chat), side by side when wide; the chat is kept across redraws.
+  root.innerHTML = `<div class="fm-dc-af-layout"><div class="fm-dc-af-main" data-af-main></div><aside class="fm-dc-af-chatcol" data-af-chatcol></aside></div>`;
+  const main = root.querySelector('[data-af-main]');
+  const chat = mountAgenticFlowChat(root.querySelector('[data-af-chatcol]'), { api, orgId, flowId, T, onSaved: (render) => { void agentSaved(render); } });
+  const measure = () => {
+    const wide = root.getBoundingClientRect().width >= WIDE;
+    if (wide === view.wide && view.tab) return;
+    view.wide = wide;
+    root.classList.toggle('is-wide', wide);
+    if (!view.tab || (wide && view.tab === 'chat')) view.tab = wide ? 'agent' : 'chat';
+    if (view.flow || view.error) render();
+  };
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => measure()) : null;
+  resize?.observe(root);
+  measure();
 
-  async function load() {
+  async function load({ quiet = false } = {}) {
     view.error = '';
-    root.innerHTML = `<p class="fm-dc-empty">${esc(T('dc_af_loading', 'Reading the flow…'))}</p>`;
+    if (!quiet) main.innerHTML = `<p class="fm-dc-empty">${esc(T('dc_af_loading', 'Reading the flow…'))}</p>`;
     try {
       const [found, library, catalog] = await Promise.all([
         api(flowsPath(`/${encodeURIComponent(flowId)}?latest=1`)).then((r) => ({ flow: r.flow }), (error) => ({ error })),
@@ -223,6 +261,34 @@ export function mountAgenticFlowEditor(root, options) {
       <div class="fm-dc-actions"><button type="button" class="fm-dc-btn" data-af-add-line ${opening.length >= 4 ? 'disabled' : ''}><i class="fas fa-plus" aria-hidden="true"></i> ${esc(T('dc_af_add_line', 'Add an opening line'))}</button></div>`;
   }
 
+  /**
+   * The beginning conditions (GP-363): what the definition says a conversation starts from (edited here, with the rest of
+   * the draft), and what it starts from now for this organization and record, as saved (the server's answer).
+   */
+  function beginningTab() {
+    const agent = object(view.draft.agent);
+    const live = view.beginning?.data;
+    const about = object(hostOf().subject);
+    const record = ['document_id', 'project_id', 'contact_id'].map((key) => clean(about[key]) ? `${key.replace('_id', '')} ${clean(about[key])}` : '').filter(Boolean).join(', ');
+    const opening = array(agent.opening);
+    const lineHtml = (line) => `<li>${esc(line.content)}${array(line.suggested_replies).length ? `<small class="fm-dc-sub">${esc(T('dc_af_replies_short', 'Replies'))}: ${array(line.suggested_replies).map(esc).join(' · ')}</small>` : ''}${array(line.widgets).length ? `<small class="fm-dc-sub">${esc(T('dc_af_inline', 'Widgets shown in the message'))}: ${array(line.widgets).map((id) => esc(widgetName(id))).join(', ')}</small>` : ''}</li>`;
+    return `<p class="fm-dc-sub">${esc(T('dc_af_beginning_intro', 'What a conversation of this flow starts from. The opening, the widget it opens on, what it ensures and the next flow are the definition’s: change them here or ask in the chat, save, then Restart to play it again. Answers already saved (setup steps) are the organization’s and stay.'))}</p>
+      <div class="fm-dc-actions" style="margin-top:0">${restartButton()}<button type="button" class="fm-dc-btn" data-af-beginning-refresh>${esc(T('dc_af_beginning_refresh', 'Read again'))}</button></div>
+      <h3 class="fm-dc-h">${esc(T('dc_af_beginning_opening', 'The opening'))}</h3>
+      <ol class="fm-dc-af-opening">${opening.map(lineHtml).join('') || `<li class="fm-dc-empty">${esc(T('dc_af_no_opening', 'No opening lines.'))}</li>`}</ol>
+      <div class="fm-dc-actions" style="margin-top:4px"><button type="button" class="fm-dc-btn" data-af-tab="agent">${esc(T('dc_af_edit_opening', 'Edit the opening lines'))}</button></div>
+      ${live?.written ? `<p class="fm-dc-sub">${esc(T('dc_af_opening_written', 'For this record a domain writes the opening itself:'))}</p><ol class="fm-dc-af-opening">${array(live.opening).map(lineHtml).join('')}</ol>` : ''}
+      <div class="fm-dc-fields"><label class="fm-dc-field">${esc(T('dc_af_open', 'Opens on'))}<select data-af-path="agent.open"${invalid('agent.open')}><option value="">${esc(T('dc_af_open_none', 'Nothing until the first widget'))}</option>${widgets().map((w) => `<option value="${esc(w.id)}" ${w.id === agent.open ? 'selected' : ''}>${esc(w.label || w.id)}</option>`).join('')}</select>${mark('agent.open')}</label>
+        <label class="fm-dc-field">${esc(T('dc_af_subject', 'One conversation per'))}<select data-af-path="agent.subject">${[['none', T('dc_af_subject_none', 'person (one only)')], ['document', T('dc_af_subject_document', 'document')], ['project', T('dc_af_subject_project', 'project')]].map(([value, label]) => `<option value="${value}" ${value === (agent.subject || 'none') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label></div>
+      ${lines(T('dc_af_ensure', 'Ensures first (setup step ids, or project; one per line)'), 'agent.ensure', agent.ensure, T('dc_af_ensure_hint', 'Asked as widgets, in order, while unanswered.'))}
+      <div class="fm-dc-fields">${field(T('dc_af_next', 'Goes on to (flow id)'), 'agent.next.flow', object(agent.next).flow)}${field(T('dc_af_next_label', 'Its label'), 'agent.next.label', object(agent.next).label)}</div>
+      <h3 class="fm-dc-h">${esc(T('dc_af_beginning_live', 'Here, now'))}${record ? ` <small class="fm-dc-sub">${esc(record)}</small>` : ''}</h3>
+      ${!view.beginning || view.beginning.loading ? `<p class="fm-dc-empty">${esc(T('dc_af_loading_beginning', 'Reading what it starts from…'))}</p>`
+        : view.beginning.error ? `<p class="fm-dc-error">${esc(view.beginning.error)}</p>`
+        : `<ul class="fm-dc-list">${array(live.setup_steps).map((step) => `<li class="fm-dc-row"><span>${esc(step.title)}<small><code>${esc(step.id)}</code>${step.ensured ? ' · ' + esc(T('dc_af_ensured', 'ensured')) : ''}</small></span><span class="fm-dc-badge ${step.answered ? 'fm-dc-ok' : 'fm-dc-changed'}">${esc(step.answered ? T('dc_af_answered', 'answered') : T('dc_af_unanswered', 'not answered'))}</span></li>`).join('') || `<li class="fm-dc-empty">${esc(T('dc_af_no_setup_steps', 'It asks no setup steps.'))}</li>`}</ul>
+        ${live.prompt ? `<details class="fm-dc-af-prompt"><summary>${esc(T('dc_af_prompt', 'What the agent is told about this flow (as saved)'))}</summary><pre class="fm-dc-code">${esc(live.prompt)}</pre></details>` : `<p class="fm-dc-sub">${esc(live.prompt_note || '')}</p>`}`}`;
+  }
+
   function stepsTab() {
     const steps = array(view.draft.steps);
     return `<p class="fm-dc-sub">${esc(T('dc_af_steps_intro', 'The agent works through the steps in order; the person never sees them. Blocks, branches and the rest are in JSON.'))}</p>
@@ -255,11 +321,19 @@ export function mountAgenticFlowEditor(root, options) {
     return `<p class="fm-dc-sub">${esc(T('dc_af_code_intro', 'The instructions and widgets are data, edited here. What they run is code: change it in a checkout and ship it.'))}</p>
       <h3 class="fm-dc-h">${esc(T('dc_af_code_definition', 'Where this definition lives'))}</h3>
       <ul class="fm-dc-list"><li class="fm-dc-row"><span>${esc(view.flow.version ? T('dc_af_org_copy', "This organization's copy") : T('dc_af_library', 'The library entry'))}<small>${view.flow.version ? `flows ${esc(flowId)} v${Number(view.flow.version)}` : `config library flow_template/${esc(flowId)}${view.library ? ' r' + Number(view.library.revision) : ''}`}</small></span></li></ul>
+      ${tweaksList()}
       ${named.length || announced.length ? `<h3 class="fm-dc-h">${esc(T('dc_af_code_domain', 'Domain tools and modules'))}</h3><ul class="fm-dc-list">${[...announced, ...named].map((file) => fileRow(clean(file.label) || clean(file.path).split('/').pop(), file.path)).join('')}</ul>` : ''}
       ${hostRows.length ? `<h3 class="fm-dc-h">${esc(T('dc_af_code_host', "The surface's widgets"))}</h3><ul class="fm-dc-list">${hostRows.map(([label, path]) => fileRow(label, path)).join('')}</ul>` : ''}
       ${platformUsed.length ? `<h3 class="fm-dc-h">${esc(T('dc_af_code_catalog_used', 'Catalog widgets it uses'))}</h3><ul class="fm-dc-list">${platformUsed.map((w) => { const entry = view.catalog.find((c) => c.id === w.widget) || {}; return `<li class="fm-dc-row"><span>${esc(w.label || w.id)}<small>${esc(w.widget)} v${esc(w.version || '1')} · ${esc(T('dc_af_sources', 'data'))}: ${esc(array(entry.providers).join(', ') || '?')}</small></span></li>`; }).join('')}</ul>` : ''}
       <h3 class="fm-dc-h">${esc(T('dc_af_code_platform', 'Every agentic flow'))}</h3><ul class="fm-dc-list">${[...PLATFORM_FILES, ...CATALOG_FILES].map(([key, label, path]) => fileRow(T(key, label), path)).join('')}</ul>
       <p class="fm-dc-sub">${esc(T('dc_af_code_more', 'A flow names more files in metadata.code_files ([{ label, path }]) in JSON.'))}</p>`;
+  }
+
+  /** The in-app tweaks saved into the definition (GP-363), newest first. */
+  function tweaksList() {
+    const tweaks = array(object(view.flow?.definition?.metadata).in_app_tweaks).slice(-10).reverse();
+    if (!tweaks.length) return '';
+    return `<h3 class="fm-dc-h">${esc(T('dc_af_tweaks', 'Tweaks made in the app'))}</h3><ul class="fm-dc-list">${tweaks.map((tweak) => `<li class="fm-dc-row"><span>${esc(tweak.note)}<small>${[tweak.via === 'agent' ? T('dc_af_tweak_agent', 'the agent') : T('dc_af_tweak_editor', 'the editor'), tweak.by, tweak.saved_to, String(tweak.at || '').replace('T', ' ').slice(0, 16)].map(clean).filter(Boolean).map(esc).join(' · ')}</small></span></li>`).join('')}</ul>`;
   }
 
   function jsonTab() {
@@ -269,18 +343,20 @@ export function mountAgenticFlowEditor(root, options) {
   }
 
   function render() {
+    root.dataset.afTab = view.tab;
     if (view.error || !view.flow) {
-      root.innerHTML = `${back()}<p class="fm-dc-error">${esc(view.error || T('dc_af_missing', 'This flow could not be read.'))}</p>`;
+      main.innerHTML = `${back()}<p class="fm-dc-error">${esc(view.error || T('dc_af_missing', 'This flow could not be read.'))}</p>`;
       return;
     }
     const isLibrary = !view.flow.version;
-    root.innerHTML = `${back()}
+    main.innerHTML = `${back()}
       <p class="fm-dc-intro"><strong>${esc(view.draft.agent?.title || view.draft.name || flowId)}</strong><span class="fm-dc-sub">${esc(flowId)} · ${isLibrary
         ? esc(T('dc_af_from_library', 'the library default: this organization has no copy yet'))
         : esc(T('dc_af_from_org', "this organization's copy")) + ` v${Number(view.flow.version)}${view.flow.status === 'draft' ? ' (' + esc(T('dc_af_draft', 'draft')) + ')' : ''}`}${view.draft.kind !== 'agentic' ? ' · ' + esc(T('dc_af_not_agentic', 'not an agentic flow')) : ''}</span>
-        <span class="fm-dc-badge fm-dc-changed" data-af-dirty ${view.dirty ? '' : 'hidden'}>${esc(T('dc_af_unsaved', 'Unsaved changes'))}</span></p>
-      <nav class="fm-dc-tabs">${TABS.map(([id, key, label]) => `<button type="button" data-af-tab="${id}" aria-pressed="${id === view.tab}">${esc(T(key, label))}${view.issues.some((issue) => tabOfPath(issue.path) === id) ? ' •' : ''}</button>`).join('')}</nav>
-      <div data-af-pane>${({ agent: agentTab, steps: stepsTab, widgets: widgetsTab, code: codeTab, json: jsonTab })[view.tab]()}</div>
+        <span class="fm-dc-badge fm-dc-changed" data-af-dirty ${view.dirty ? '' : 'hidden'}>${esc(T('dc_af_unsaved', 'Unsaved changes'))}</span>
+        ${restartButton()}</p>
+      <nav class="fm-dc-tabs">${TABS.filter(([id]) => id !== 'chat' || !view.wide).map(([id, key, label]) => `<button type="button" data-af-tab="${id}" aria-pressed="${id === view.tab}">${esc(T(key, label))}${view.issues.some((issue) => tabOfPath(issue.path) === id) ? ' •' : ''}</button>`).join('')}</nav>
+      <div class="fm-dc-af-work"><div data-af-pane>${({ chat: () => '', agent: agentTab, beginning: beginningTab, steps: stepsTab, widgets: widgetsTab, code: codeTab, json: jsonTab })[view.tab]()}</div>
       <div data-af-issues></div>
       <label class="fm-dc-field" style="margin-top:10px">${esc(T('dc_af_note', 'Note (optional)'))}<input data-af-note maxlength="2000"></label>
       <div class="fm-dc-actions fm-dc-af-save">
@@ -291,19 +367,25 @@ export function mountAgenticFlowEditor(root, options) {
       <p class="fm-dc-sub">${esc(view.library ? (isLibrary
         ? T('dc_af_save_hint_library', 'Saving for this organization makes its own copy, which then wins over the library entry. Saving to the library changes the default for every organization without a copy.')
         : T('dc_af_save_hint_org', 'This organization plays its own copy; a library save does not reach it.'))
-        : T('dc_af_save_hint_plain', 'Saved as a new published version of this organization’s flow.'))}</p>`;
+        : T('dc_af_save_hint_plain', 'Saved as a new published version of this organization’s flow.'))}</p></div>`;
     // Every issue is also listed under the tabs, so one on another tab (or on a field no tab draws) is not missed.
     if (view.issues.length) root.querySelector('[data-af-issues]').innerHTML = `<ul class="fm-dc-error fm-dc-af-issues">${view.issues.map((issue) => `<li><button type="button" class="fm-dc-link" data-af-goto="${esc(issue.path)}"><code>${esc(issue.path || T('dc_af_flow', 'flow'))}</code> ${esc(issue.message)}</button></li>`).join('')}</ul>`;
   }
+  /** Restart: the open workspace's conversation starts again from its opening (only while one is open on this page). */
+  const restartButton = () => `<button type="button" class="fm-dc-btn fm-dc-af-restart" data-af-restart ${typeof hostOf().restart === 'function' ? '' : `disabled title="${esc(T('dc_af_restart_none', 'Open this flow on this page to restart its conversation.'))}"`}><i class="fas fa-rotate-left" aria-hidden="true"></i> ${esc(T('dc_af_restart', 'Restart'))}</button>`;
   const back = () => options.onBack ? `<div class="fm-dc-actions" style="margin-top:0"><button type="button" class="fm-dc-btn" data-af-back><i class="fas fa-arrow-left" aria-hidden="true"></i> ${esc(T('dc_af_back', 'Agentic flows'))}</button></div>` : '';
 
   // ── Editing ─────────────────────────────────────────────────────────────
   // Typing never redraws (the field keeps its focus); adding or removing something does, at the same scroll.
   const changed = (redraw = false) => {
     view.dirty = true;
-    if (redraw) { const scroller = root.closest('.fm-dc-body') || root, y = scroller.scrollTop; render(); scroller.scrollTop = y; return; }
+    if (redraw) return redrawKeepingScroll();
     root.querySelectorAll('[data-af-dirty], [data-af-discard]').forEach((node) => { node.hidden = false; });
   };
+  function redrawKeepingScroll() {
+    const scroller = view.wide ? main : (root.closest('.fm-dc-body') || root.closest('.fmaf-editor-body') || root), y = scroller.scrollTop;
+    render(); scroller.scrollTop = y;
+  }
   const optional = (value) => clean(value) === '' ? undefined : value;
   function onInput(event) {
     const target = event.target;
@@ -312,6 +394,8 @@ export function mountAgenticFlowEditor(root, options) {
       // Required text stays as typed (the check names it); an empty optional field is left out.
       const required = /^agent\.instructions$|^agent\.opening\.\d+\.content$|^agent\.widgets\.\d+\.(id|label)$|^steps\.\d+\.title$/.test(path);
       write(view.draft, path, required ? target.value : optional(target.value));
+      // A next flow without its id is no next flow (its label alone is left out with it).
+      if (/^agent\.next\./.test(path) && !clean(view.draft.agent?.next?.flow)) delete view.draft.agent.next;
       return changed(target.tagName === 'SELECT');
     }
     if (target.dataset.afLines) {
@@ -349,7 +433,9 @@ export function mountAgenticFlowEditor(root, options) {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.matches('[data-af-back]')) return options.onBack?.();
-    if (target.dataset.afTab) { view.tab = target.dataset.afTab; return render(); }
+    if (target.dataset.afTab) { view.tab = target.dataset.afTab; if (view.tab === 'beginning' && !view.beginning) void loadBeginning(); if (view.tab === 'chat') setTimeout(() => chat.focus(), 0); return render(); }
+    if (target.matches('[data-af-restart]')) return restart(target);
+    if (target.matches('[data-af-beginning-refresh]')) return loadBeginning();
     if (target.dataset.afGoto !== undefined) {
       view.tab = tabOfPath(target.dataset.afGoto); render();
       root.querySelector(`[data-af-path="${CSS.escape(target.dataset.afGoto)}"], [data-af-lines="${CSS.escape(target.dataset.afGoto)}"], [data-af-json="${CSS.escape(target.dataset.afGoto)}"]`)?.focus();
@@ -398,18 +484,21 @@ export function mountAgenticFlowEditor(root, options) {
     view.issues = [];
     toast(T('dc_af_check_ok', 'No problems found'));
   }
-  async function saveOrg() {
-    const { flow } = await api(flowsPath(`/${encodeURIComponent(flowId)}`), { method: 'PUT', body: { definition: view.draft, publish: true, expected_version: Number(view.flow.version) || 0 } });
+  const me = () => clean(window.__APP?.userEmail || window.__APP?.email || window.__APP?.userName);
+  async function saveOrg(note) {
+    const definition = markTweak(view.draft, { by: me(), note, savedTo: 'organization' });
+    const { flow } = await api(flowsPath(`/${encodeURIComponent(flowId)}`), { method: 'PUT', body: { definition, publish: true, expected_version: Number(view.flow.version) || 0 } });
     Object.assign(view, { flow, draft: clone(flow.definition), issues: [], dirty: false });
     toast(T('dc_af_saved_org', "Saved as this organization's copy") + ` v${Number(flow.version)}`);
     announceSaved(flow.definition, flow.version);
   }
   async function saveLibrary(note) {
     const entry = view.library;
-    const result = await api(libraryPath, { method: 'PUT', body: { data: { ...object(entry.data), definition: view.draft }, expected_revision: Number(entry.revision) || 0, ...(note ? { note } : {}) } });
+    const definition = markTweak(view.draft, { by: me(), note, savedTo: 'library' });
+    const result = await api(libraryPath, { method: 'PUT', body: { data: { ...object(entry.data), definition }, expected_revision: Number(entry.revision) || 0, note: `In-app tweak: ${note || 'edited in the agentic flow editor'}` } });
     view.library = result.entry || (await api(libraryPath)).entry;
     view.issues = [];
-    if (!view.flow.version) { view.flow = { ...view.flow, definition: clone(view.draft) }; view.dirty = false; announceSaved(view.draft, 0); }
+    if (!view.flow.version) { view.flow = { ...view.flow, definition: clone(definition) }; view.draft = clone(definition); view.dirty = false; announceSaved(definition, 0); }
     toast(result.changed === false ? T('dc_af_unchanged', 'Nothing changed') : T('dc_af_saved_library', 'Saved to the library'));
   }
   /** The open workspace reads the flow again (its `reload`), and anything else listening hears of the save. */
@@ -418,13 +507,50 @@ export function mountAgenticFlowEditor(root, options) {
     window.dispatchEvent(new CustomEvent('fm:agentic-flow:saved', { detail: { orgId: orgId(), flowId, version: Number(version) || 0, definition: clone(definition) } }));
   }
 
+  // ── The agent's saves, the beginning conditions and Restart (GP-363) ───
+  /** The agent saved a change: read the flow again and tell the workspace. Unsaved edits here are kept. */
+  async function agentSaved(render) {
+    const draft = view.dirty ? view.draft : null;
+    await load({ quiet: true });
+    if (view.error) return;
+    if (draft) { view.draft = draft; view.dirty = true; toast(T('dc_af_agent_saved_dirty', 'The agent saved a change. Your unsaved edits are kept: Discard changes to see its version.')); }
+    else toast(savedLine(render, T));
+    view.beginning = null;
+    if (view.tab === 'beginning') void loadBeginning();
+    redrawKeepingScroll();
+    announceSaved(view.flow.definition, view.flow.version);
+  }
+  async function loadBeginning() {
+    const about = object(hostOf().subject);
+    const query = new URLSearchParams(Object.entries(about).filter(([key, value]) => ['document_id', 'project_id', 'contact_id'].includes(key) && clean(value)).map(([key, value]) => [key, clean(value)])).toString();
+    view.beginning = { loading: true };
+    if (view.tab === 'beginning') redrawKeepingScroll();
+    try { view.beginning = { data: (await api(`/v1/flows/organizations/${encodeURIComponent(orgId())}/agentic/${encodeURIComponent(flowId)}/beginning${query ? `?${query}` : ''}`)).beginning }; }
+    catch (error) { view.beginning = { error: error.message }; }
+    if (view.tab === 'beginning') redrawKeepingScroll();
+  }
+  async function restart(button) {
+    const host = hostOf();
+    if (typeof host.restart !== 'function') return toast(T('dc_af_restart_none', 'Open this flow on this page to restart its conversation.'));
+    if (view.dirty) toast(T('dc_af_restart_unsaved', 'Restarted with the saved flow: your unsaved changes here are not in it yet.'));
+    button.disabled = true;
+    try {
+      const done = await host.restart();
+      if (done !== false) toast(T('dc_af_restarted', 'Restarted: the conversation plays again from its opening.'));
+      view.beginning = null;
+      if (view.tab === 'beginning') void loadBeginning();
+    } catch (error) { toast(error.message || T('dc_af_restart_failed', 'It could not be restarted.')); }
+    finally { button.disabled = false; }
+  }
+
   root.addEventListener('input', onInput);
   root.addEventListener('change', onChange);
   root.addEventListener('click', onClick);
   load();
   return {
     reload: load,
-    destroy() { root.removeEventListener('input', onInput); root.removeEventListener('change', onChange); root.removeEventListener('click', onClick); root.innerHTML = ''; },
+    chat,
+    destroy() { resize?.disconnect(); chat.destroy(); root.removeEventListener('input', onInput); root.removeEventListener('change', onChange); root.removeEventListener('click', onClick); root.innerHTML = ''; root.classList.remove('fm-dc-af', 'is-wide'); },
     get state() { return view; }
   };
 }

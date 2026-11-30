@@ -204,3 +204,108 @@ test('agentic flow editor: list, edit, widget picker, contract issues, save the 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-363: talking to the editor. The chat column (libraries/flows/agentic-flow-chat.js) beside the tabs on a wide panel
+// (its own tab on a narrow one), what the agent is doing while it works (platform events, a stubbed PlatformRealtime),
+// the editor reading the flow again the moment the agent saves (before its reply) and telling the workspace, the
+// Beginning tab (the definition's beginning conditions and the server's answer), Restart through the workspace, and a
+// manual save marked as an in-app tweak.
+test('agentic flow editor: the chat changes the flow while it works, the beginning conditions and Restart', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/srv/agents/cache/ms-playwright/chromium-1217/chrome-linux64/chrome', headless: true });
+  const calls = [];
+  let version = 1, current = structuredClone(FLOW);
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1300, height: 860 } }), errors = [];
+    tab.on('pageerror', (error) => errors.push(error.message));
+    const flows = `/v1/flows/organizations/${ORG}/flows`, agentic = `/v1/flows/organizations/${ORG}/agentic/proposal_generate`;
+    await tab.route('http://agentic.test/**', async (route) => {
+      const request = route.request(), url = new URL(request.url()), p = url.pathname, method = request.method();
+      const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+      const body = request.postData() ? JSON.parse(request.postData()) : null;
+      if (p.startsWith('/libraries/')) return route.fulfill({ contentType: p.endsWith('.css') ? 'text/css' : p.endsWith('.json') ? 'application/json' : 'application/javascript', body: await lib(p.replace(/^\/libraries\//, '')) });
+      calls.push({ method, path: p + url.search, body });
+      if (p === `${flows}/proposal_generate` && method === 'GET') return json({ ok: true, flow: { id: 'proposal_generate', version, status: 'published', definition: parsed(current).data } });
+      if (p === `${flows}/proposal_generate` && method === 'PUT') { version += 1; current = body.definition; return json({ ok: true, flow: { id: 'proposal_generate', version, status: 'published', definition: parsed(current).data } }); }
+      if (p === `${agentic}/editor/conversation`) return json({ ok: true, where: 'organization', thread: { id: 'thr_1' }, messages: [{ role: 'assistant', content: 'Ask me anything about **Generate Proposal**.', data: { suggested_replies: ['What does it do first?'] } }] });
+      if (p === `/v1/agents/organizations/${ORG}/agents/assistant/threads/thr_1/messages`) {
+        // While the turn runs: a step, then the save (the editor reloads from it), then the reply.
+        await tab.evaluate(() => window.__rt.handler({ payload: { flow_id: 'proposal_generate', at: Date.now(), kind: 'tool_start', name: 'agentic_editor_change', label: 'Changing the flow' } }));
+        await tab.locator('.fm-dc-afc-steps li.is-running').waitFor();
+        version += 1;
+        current = { ...structuredClone(current), agent: { ...structuredClone(current.agent), instructions: 'Shorter instructions.' } };
+        const render = { type: 'agentic_editor_saved', flow_id: 'proposal_generate', saved_to: 'organization', version, revision: 0, note: 'Shorter instructions' };
+        await tab.evaluate((render) => { window.__rt.handler({ payload: { flow_id: 'proposal_generate', at: Date.now(), kind: 'tool_end', name: 'agentic_editor_change', ok: true, label: 'Changing the flow' } }); window.__rt.handler({ payload: { flow_id: 'proposal_generate', at: Date.now(), kind: 'saved', label: 'Saved this organization\'s copy (v2)', render } }); }, render);
+        await tab.waitForFunction(() => document.querySelector('[data-af-path="agent.instructions"]')?.value === 'Shorter instructions.');
+        return json({ ok: true, user_message: { role: 'user', content: body.message }, assistant_message: { role: 'assistant', content: 'I shortened the instructions.', data: { renders: [render], trace: [{ tool: 'agentic_editor_change', ok: true }] } }, renders: [render] });
+      }
+      if (p === `${agentic}/beginning`) return json({ ok: true, beginning: { flow_id: 'proposal_generate', where: 'organization', subject: 'document', opening: current.agent.opening, written: false,
+        setup_steps: [{ id: 'company.type', title: 'What kind of company are you?', widget: 'setup_step.company.type', answered: true, ensured: true }], prompt: '## Generate Proposal (an agentic flow)\nYou are the left side…' } });
+      if (p.startsWith('/v1/')) return json({ ok: false, error: 'not_found', message: `Route ${method}:${p} not found` }, 404);
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px Arial"><main></main>' });
+    });
+    await tab.goto('http://agentic.test/');
+    await tab.evaluate(async (org) => {
+      // Both editors watch the same topic: an event reaches each, as the stream delivers it.
+      const handlers = [];
+      window.PlatformRealtime = { subscribe: (orgId, prefix, handler) => { handlers.push(handler); window.__rt = { orgId, prefix, handler: (message) => handlers.forEach((each) => each(message)) }; return () => {}; } };
+      window.reloads = []; window.restarts = 0; window.toasts = [];
+      const { mountAgenticFlowEditor } = await import('/libraries/flows/agentic-flow-editor.js');
+      const api = async (path, opts = {}) => { const response = await fetch(path, { method: opts.method || 'GET', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }); const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.message), { status: response.status, body: data }); return data; };
+      const host = { widgets: [{ id: 'measurements' }, { id: 'preview' }], subject: { document_id: 'doc_1' }, reload: (d) => window.reloads.push(d), restart: async () => { window.restarts += 1; return true; } };
+      const wide = document.createElement('div'); wide.style.cssText = 'width:1180px;height:780px'; document.querySelector('main').append(wide);
+      window.editor = mountAgenticFlowEditor(wide, { api, orgId: org, flowId: 'proposal_generate', host, toast: (m) => window.toasts.push(m) });
+      const narrow = document.createElement('div'); narrow.style.cssText = 'width:420px'; narrow.id = 'narrow'; document.querySelector('main').append(narrow);
+      mountAgenticFlowEditor(narrow, { api, orgId: org, flowId: 'proposal_generate', host });
+    }, ORG);
+    const wide = tab.locator('main > div').first();
+    await wide.locator('[data-af-path="agent.instructions"]').waitFor();
+
+    // Wide: the conversation beside the tabs (no Chat tab), its intro and suggested replies; it watches its own topic.
+    assert.equal(await wide.locator('.fm-dc-af-chatcol').isVisible(), true);
+    assert.equal(await wide.locator('[data-af-tab="chat"]').count(), 0);
+    await wide.locator('.fm-dc-afc-msg.is-assistant strong', { hasText: 'Generate Proposal' }).waitFor();
+    assert.equal(await wide.locator('[data-afc-reply]').innerText(), 'What does it do first?');
+    assert.deepEqual(await tab.evaluate(() => [window.__rt.orgId, window.__rt.prefix]), [ORG, 'flows.agentic-editor.proposal_generate']);
+    // Narrow: the chat is its own tab, open first.
+    const narrow = tab.locator('#narrow');
+    await narrow.locator('[data-af-tab="chat"][aria-pressed="true"]').waitFor();
+    assert.equal(await narrow.locator('.fm-dc-af-chatcol').isVisible(), true);
+    assert.equal(await narrow.locator('[data-af-pane]').isVisible(), false);
+
+    // A change: the step shows while it runs, the editor reloads at the save and tells the workspace, then the reply.
+    await wide.locator('[data-afc-input]').fill('Shorten the instructions');
+    await wide.locator('[data-afc-input]').press('Enter');
+    await wide.locator('.fm-dc-afc-msg.is-assistant', { hasText: 'I shortened the instructions.' }).waitFor();
+    const sent = calls.find((call) => call.path.endsWith('/threads/thr_1/messages'));
+    assert.deepEqual(sent.body, { message: 'Shorten the instructions' });
+    assert.equal(await tab.evaluate(() => window.reloads.length), 1, 'the workspace hears of the save once (stream and reply)');
+    assert.equal(await tab.evaluate(() => window.reloads[0].agent.instructions), 'Shorter instructions.');
+    assert.match(await wide.locator('.fm-dc-afc-saved').innerText(), /Saved this organization's copy \(v2\): Shorter instructions/);
+    assert.match(await wide.locator('.fm-dc-intro').innerText(), /v2/);
+    assert.ok((await tab.evaluate(() => window.toasts)).some((message) => /Shorter instructions/.test(message)));
+
+    // Beginning: the opening, what it opens on, what it ensures (answered here), the prompt; Restart restarts the workspace.
+    await wide.locator('[data-af-tab="beginning"]').click();
+    await wide.locator('.fm-dc-af-prompt').waitFor();
+    assert.ok(calls.some((call) => call.path === `${agentic}/beginning?document_id=doc_1`));
+    const beginning = await wide.locator('[data-af-pane]').innerText();
+    assert.match(beginning, /I pulled in the measurements/);
+    assert.match(beginning, /What kind of company are you\?\s*company\.type · ensured\s*answered/);
+    assert.equal(await wide.locator('[data-af-path="agent.open"]').inputValue(), 'measurements');
+    await wide.locator('[data-af-lines="agent.ensure"]').fill('company.type');
+    await wide.locator('[data-af-pane] [data-af-restart]').click();
+    await tab.waitForFunction(() => window.restarts === 1);
+
+    // A manual save from the editor is marked as an in-app tweak, with its note.
+    await wide.locator('[data-af-note]').fill('Ensure the company type');
+    await wide.locator('[data-af-save-org]').click();
+    await tab.waitForFunction(() => window.reloads.length === 2);
+    const put = calls.filter((call) => call.method === 'PUT').at(-1);
+    assert.deepEqual(put.body.definition.agent.ensure, ['company.type']);
+    assert.deepEqual(put.body.definition.metadata.in_app_tweaks.map((tweak) => [tweak.via, tweak.note, tweak.saved_to]), [['editor', 'Ensure the company type', 'organization']]);
+    await wide.locator('[data-af-tab="code"]').click();
+    assert.match(await wide.locator('[data-af-pane]').innerText(), /Tweaks made in the app\s*Ensure the company type/i);
+    if (SHOTS) await tab.screenshot({ path: `${SHOTS}/6-chat.png` });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

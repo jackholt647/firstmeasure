@@ -82,7 +82,8 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/agentic/:flowId/conversation", async (request) => {
     // `continue_thread`: a chained flow goes on in the conversation of the flow before it (GP-317), not a new one.
     // `reopen`: the workspace opening it (not refreshing it), so the agent asks how it can help (GP-331).
-    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional() }).strict().parse(request.body ?? {});
+    // `restart` (development tools audience, GP-363): the conversation is set aside, so it starts again from the opening.
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
     const { ensureAgenticFlowConversation } = await import("./agentic.js");
     if (input.document_id) {
@@ -92,7 +93,23 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     }
     // A project's conversation is everyone's who may see projects (GP-331).
     if (input.project_id && !hasPermission(ctx, "view_projects|manage_projects")) throw forbidden("permission_denied", "Project access is required.");
-    return { ok: true, ...(await ensureAgenticFlowConversation(ctx, param(request, "flowId"), input)) };
+    const { restart, ...about } = input;
+    if (restart) await (await import("./agentic-editor.js")).restartAgenticConversation(ctx, param(request, "flowId"), about);
+    return { ok: true, ...(await ensureAgenticFlowConversation(ctx, param(request, "flowId"), restart ? { ...about, reopen: false } : about)) };
+  });
+  // The agentic flow editor's conversation and beginning conditions (GP-363, flows.md "Dev mode"): development, and the
+  // development tools audience only (agentic-editor.ts checks both).
+  app.post("/organizations/:orgId/agentic/:flowId/editor/conversation", access, async (request) => {
+    const input = z.object({ fresh: z.boolean().optional() }).strict().parse(request.body ?? {});
+    const { ensureEditorConversation } = await import("./agentic-editor.js");
+    return { ok: true, ...(await ensureEditorConversation(await auth(request), param(request, "flowId"), input)) };
+  });
+  app.get("/organizations/:orgId/agentic/:flowId/beginning", access, async (request) => {
+    const ctx = await auth(request);
+    const about = Object.fromEntries(["document_id", "project_id", "contact_id"].map((key) => [key, query(request, key).slice(0, 160)]).filter(([, value]) => value));
+    if (about.project_id && !hasPermission(ctx, "view_projects|manage_projects")) throw forbidden("permission_denied", "Project access is required.");
+    const { agenticBeginning } = await import("./agentic-editor.js");
+    return { ok: true, beginning: await agenticBeginning(ctx, param(request, "flowId"), about) };
   });
   app.post("/organizations/:orgId/flows/:flowId/push", async (request) => {
     const input = z.object({ run_ids: z.array(z.string().min(1).max(80)).max(500).optional(), open: z.boolean().optional() }).strict().parse(request.body ?? {});

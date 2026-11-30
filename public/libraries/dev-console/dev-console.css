@@ -302,3 +302,48 @@ html.fm-dc-docked ::backdrop{right:var(--fm-dc-width)}
 .fm-dc-af-issues .fm-dc-link{font-size:11.5px;color:#b42318}
 .fm-dc-af-issues code{font-size:10.5px;background:#fef3f2;padding:0 4px;border-radius:4px}
 .fm-dc [data-af-dirty][hidden],.fm-dc [data-af-discard][hidden],.fm-dc-scope [data-af-dirty][hidden],.fm-dc-scope [data-af-discard][hidden]{display:none}
+
+/* The agentic flow editor's chat column, Beginning tab and Restart (GP-363, libraries/flows/agentic-flow-chat.js) */
+.fm-dc-af-layout{display:flex;flex-direction:column;gap:12px;min-width:0}
+.fm-dc-af-main{min-width:0}
+.fm-dc-af-chatcol{display:none}
+.fm-dc-af:not(.is-wide)[data-af-tab=chat] .fm-dc-af-chatcol{display:flex;height:min(560px,70vh)}
+.fm-dc-af:not(.is-wide)[data-af-tab=chat] .fm-dc-af-work{display:none}
+.fm-dc-af.is-wide{height:100%;min-height:0}
+.fm-dc-af.is-wide .fm-dc-af-layout{flex-direction:row-reverse;align-items:stretch;height:100%;min-height:0;gap:0}
+.fm-dc-af.is-wide .fm-dc-af-main{flex:1;overflow:auto;padding:0 14px 14px 16px}
+.fm-dc-af.is-wide .fm-dc-af-chatcol{display:flex;flex:0 0 min(400px,42%);border-right:1px solid var(--dc-line,#eaecf0);background:#fcfcfd}
+.fm-dc-afc{flex-direction:column;min-height:0;min-width:0;border:1px solid var(--dc-line,#eaecf0);border-radius:8px;background:#fcfcfd;overflow:hidden}
+.fm-dc-af.is-wide .fm-dc-afc{border:0;border-radius:0}
+.fm-dc-afc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--dc-line,#eaecf0);font-size:12.5px}
+.fm-dc-afc-head i{color:#7a5af8}
+.fm-dc-afc-log{flex:1;min-height:0;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.fm-dc-afc-msg{max-width:92%;padding:7px 10px;border-radius:10px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.fm-dc-afc-msg p{margin:0 0 6px}.fm-dc-afc-msg p:last-child{margin-bottom:0}
+.fm-dc-afc-msg ul{margin:0 0 6px;padding-left:18px}
+.fm-dc-afc-msg code{font:11px ui-monospace,monospace;background:rgba(16,24,40,.06);padding:0 3px;border-radius:3px}
+.fm-dc-afc-msg.is-user{align-self:flex-end;background:#7a5af8;color:#fff}
+.fm-dc-afc-msg.is-user code{background:rgba(255,255,255,.2)}
+.fm-dc-afc-msg.is-assistant{align-self:flex-start;background:#fff;border:1px solid var(--dc-line,#eaecf0)}
+.fm-dc-afc-msg.is-working{border-style:dashed;min-width:60%}
+.fm-dc-afc-status{color:var(--dc-muted,#667085);font-weight:600}
+.fm-dc-afc-dots{display:inline-flex;gap:3px;margin-right:4px;vertical-align:middle}
+.fm-dc-afc-dots i{width:5px;height:5px;border-radius:50%;background:#7a5af8;animation:fm-dc-afc-dot 1s infinite ease-in-out}
+.fm-dc-afc-dots i:nth-child(2){animation-delay:.15s}.fm-dc-afc-dots i:nth-child(3){animation-delay:.3s}
+@keyframes fm-dc-afc-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.fm-dc-afc-dots i{animation:none;opacity:.7}.fm-dc-afc-steps .fa-spin{animation:none}}
+.fm-dc-afc-steps{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-size:11.5px}
+.fm-dc-afc-steps li{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.fm-dc-afc-steps li i{width:12px;text-align:center;color:#12b76a}
+.fm-dc-afc-steps li.is-running i{color:#7a5af8}.fm-dc-afc-steps li.is-failed i{color:#f04438}.fm-dc-afc-steps li.is-text{color:var(--dc-muted,#667085)}.fm-dc-afc-steps li.is-text i{color:#98a2b3}
+.fm-dc-afc-steps small{flex-basis:100%;padding-left:18px;color:#b42318}
+.fm-dc-afc-saved{display:block;margin-top:6px;padding:4px 8px;border-radius:6px;background:#ecfdf3;color:#067647;font-size:11.5px;font-weight:600}
+.fm-dc-afc-trace{margin-top:4px;font-size:11px;color:var(--dc-muted,#667085)}.fm-dc-afc-trace summary{cursor:pointer}.fm-dc-afc-trace ul{margin:4px 0 0;padding-left:16px}
+.fm-dc-afc-replies{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px}.fm-dc-afc-replies:empty{display:none}.fm-dc-afc-replies .fm-dc-btn{font-size:11.5px}
+.fm-dc-afc-compose{display:flex;gap:6px;align-items:flex-end;padding:8px 10px;border-top:1px solid var(--dc-line,#eaecf0)}
+.fm-dc-afc-compose textarea{flex:1;min-width:0;resize:vertical;min-height:38px;max-height:180px;font-size:12.5px}
+.fm-dc-af-restart{margin-left:auto}
+.fm-dc-af-opening{margin:0 0 6px;padding-left:18px;display:grid;gap:6px;font-size:12.5px}
+.fm-dc-af-opening small{display:block}
+.fm-dc-af-prompt{margin-top:10px}.fm-dc-af-prompt summary{cursor:pointer;font-size:12px;font-weight:600}
+.fm-dc-af-prompt pre{white-space:pre-wrap;max-height:420px;overflow:auto;font-size:11px}
