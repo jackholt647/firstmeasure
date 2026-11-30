@@ -86,7 +86,42 @@ test("cancel_project cancels without a refund and never loads the full project d
 
     const again = await cancel("canceller@example.test", { folder: "cancel-big-roof", refund_mode: "no_refund" });
     assert.equal(again.statusCode, 400);
-    assert.equal(again.json().error, "Only active projects can be cancelled");
+    assert.equal(again.json().error, "Only active projects or completed projects still holding for release can be cancelled");
+
+    // FM-650: the editor sends Cancel Project here, not to PHP. A completed report still held for
+    // its release window has not reached the customer, so it is cancelled and its hold ended; once
+    // released (or past its release time) it is refused.
+    const future = new Date(Date.now() + 3 * 3600_000).toISOString();
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const completedWithHold = async (id: string, holdStatus: string, releaseAt: string) => {
+      await storage.createProject({ id, address: `${id} Sago Ave W`, project_type: "residential" });
+      await storage.patchManifest(id, {
+        status: "completed",
+        amount_charged: 12,
+        delivery_hold_status: holdStatus,
+        delivery_hold_scheduled_release_at: releaseAt,
+        delivery: { release_hold: { status: holdStatus, scheduled_release_at: releaseAt, reason: "standard_release_window" } }
+      });
+      assert.equal((await storage.readManifest(id)).status, "completed");
+    };
+    await completedWithHold("cancel-held", "holding", future);
+    await completedWithHold("cancel-released", "released", "");
+    await completedWithHold("cancel-hold-due", "holding", past);
+
+    const held = await cancel("canceller@example.test", { folder: "cancel-held", refund_mode: "no_refund" });
+    assert.equal(held.statusCode, 200, held.body);
+    const heldManifest = await storage.readManifest("cancel-held") as Record<string, any>;
+    assert.equal(heldManifest.status, "cancelled", "a held completed report becomes cancelled, not left completed");
+    assert.equal(heldManifest.delivery_hold_status, "cancelled");
+    assert.equal(heldManifest.delivery.release_hold.status, "cancelled");
+    assert.equal(heldManifest.delivery.release_hold.scheduled_release_at, future, "the rest of the hold is kept");
+    assert.equal(heldManifest.delivery.release_hold.cancelled_by, "canceller@example.test");
+
+    for (const id of ["cancel-released", "cancel-hold-due"]) {
+      const refused = await cancel("canceller@example.test", { folder: id, refund_mode: "no_refund" });
+      assert.equal(refused.statusCode, 400, `${id}: ${refused.body}`);
+      assert.equal((await storage.readManifest(id)).status, "completed");
+    }
 
     await app.close();
   } finally {
