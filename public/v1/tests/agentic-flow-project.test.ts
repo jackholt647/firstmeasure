@@ -121,6 +121,18 @@ test("the report order answers its own parts at once (GP-364): the next part, no
   const turn = (ui: Record<string, string>) => { const value = run(owner, subject); value.input = { ui_context: { flow_id: "measurement_order", ...ui } }; return value; };
   const previous = { role: "assistant", content: "What kind of property is it?", data: {} };
 
+  // The opening asks the property type only while the project has none (GP-380); one it has is said and the order goes on.
+  const platform = await import("../platform/storage.js");
+  const orders = { ...owner, capabilities: { effectiveByKey: { ...owner.capabilities.effectiveByKey, "firstmeasure.report_orders": true } } };
+  const opening = async () => (await agentic.agenticOpeningLines(orders, "measurement_order", { project_id: "project_smith" } as any, [])).map((line: any) => [line.content, line.widgets]);
+  assert.deepEqual((await opening())[1], ["What kind of property is it?", ["order_type"]]);
+  await platform.upsertDocument(ORG, "projects", { id: "project_smith", data: { title: "Smith roof", address: "1 Main St, Springfield", project_type: "commercial" } });
+  assert.deepEqual((await opening())[1], ["Commercial, as before. Place a pin on each building you want measured on the map, then check the box.", ["order_pins"]]);
+  await platform.upsertDocument(ORG, "projects", { id: "project_smith", data: { title: "Smith roof", address: "1 Main St, Springfield", project_type: "residential" } });
+  orders.capabilities.effectiveByKey["firstmeasure.exteriors"] = true;
+  assert.deepEqual((await opening())[1], ["Residential, as before. Do you want a roof report, or a full exterior?", ["order_report"]]);
+  await platform.upsertDocument(ORG, "projects", { id: "project_smith", data: { title: "Smith roof", address: "1 Main St, Springfield" } });
+
   // A tap on a type: the order said what it asks next, and the next part follows as a card.
   const typed = turn({ order_said: "Residential", order_next: "report" });
   assert.match(String((await agentic.agenticFlowPresetReply(typed, "Residential", previous))?.content), /roof report, or a full exterior/);

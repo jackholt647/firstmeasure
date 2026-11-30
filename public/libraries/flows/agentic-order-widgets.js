@@ -30,7 +30,8 @@
  * (firstmeasure/order-agent.ts), never waiting for the model. A render's `set` ({ property_type, scope, expedite, addons,
  * notes, confirm_location, place }) applies what the person typed instead of tapping; a value the agent set is never said
  * back. The parts have no Continue buttons (GP-378): what a part can answer at once ("No add-ons", "Both", each delivery
- * speed, "No notes", "No", and Continue, which says what is picked) are the message's suggested replies, sent along
+ * speed (no Continue there, GP-380: a tap on a speed in the part goes on too), "No notes", "No", and Continue, which says
+ * what is picked) are the message's suggested replies, sent along
  * (`order_replies`) for the order's domain to offer, and a tap on one is answered here, in the order, before the
  * assistant sends it. All widgets of a workspace share one order pane, kept in one place (an iframe moved in the DOM reloads) and laid
  * over the widget shown on the other side.
@@ -38,7 +39,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticOrderWidgets) return;
-  const VERSION = '20261130-gp377';
+  const VERSION = '20261130-gp380';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -302,6 +303,7 @@
       void answer(pane, 'addons', on.length ? t('agentic_order_say_addons', 'Add {addons}.', { addons:joinWords(on) }) : t('agentic_order_say_no_addons', 'No add-ons.'));
     },
     delivery(pane){
+      try { pane.state = pane.api.state(); } catch (_) {}
       const delivery = deliveryOf(pane.state);
       void answer(pane, 'delivery', !delivery || delivery.standard ? t('agentic_order_say_standard_delivery', 'Standard delivery.') : t('agentic_order_say_rush_delivery', 'Delivery in {time}.', { time:text(delivery.label).toLowerCase() }));
     },
@@ -323,7 +325,8 @@
     }
     if (part === 'delivery' && state.expedite?.options?.length) {
       const speed = (option) => ({ label:option.standard ? t('agentic_order_reply_no_rush', 'No rush') : text(option.label), run:() => { pane.api.setExpedite(option.key); sayPart.delivery(pane); } });
-      return [...state.expedite.options.slice(0, 3).map(speed), continueReply(pane, part)];
+      // A speed is the answer (GP-380): no Continue, as a tap on a speed in the part goes on too.
+      return state.expedite.options.slice(0, 3).map(speed);
     }
     if (part === 'notes') return [{ label:t('agentic_order_reply_no_notes', 'No notes'), run:() => { pane.api.setNotes?.(''); sayPart.notes(pane); } }, continueReply(pane, part)];
     if (part === 'cc') return [{ label:t('agentic_order_reply_no_cc', 'No'), run:() => void answer(pane, 'cc', t('agentic_order_say_no_cc', 'No CC.')) }, continueReply(pane, part)];
@@ -343,7 +346,7 @@
     if (state.ready) applyDesired(pane);
     // The person found the address in the map's address field (a project that had none).
     if (state.ready && pane.noAddress === undefined) pane.noAddress = !text(state.address);
-    if (pane.noAddress && before?.ready && state.ready && !before.has_location && state.has_location && text(state.address) && !state.ordered) sayIn(pane, t('agentic_order_say_address', 'The address is {address}.', { address:text(state.address) }), { order_next:'type' });
+    if (pane.noAddress && before?.ready && state.ready && !before.has_location && state.has_location && text(state.address) && !state.ordered) sayIn(pane, t('agentic_order_say_address', 'The address is {address}.', { address:text(state.address) }), { order_next:state.type_chosen === true ? nextPart('type', state) : 'type' });
     if (!state.ordered) pane.lastOrder = state;
     if (state.ready) keepSession(pane);
     for (const entry of pane.widgets) entry.update?.(state);
@@ -513,6 +516,15 @@
     return [...holder.content.children].find((node) => node.matches(selector) || node.querySelector(selector))?.outerHTML || '';
   }
   const notesHtml = (html) => groupOf(html, 'textarea');
+  // The type buttons with none selected (GP-380): a project with no type yet waits for the person's pick, not the default.
+  function unpicked(html){
+    if (!html) return '';
+    const holder = document.createElement('template');
+    holder.innerHTML = html;
+    for (const node of holder.content.querySelectorAll('.r-type-btn.selected')) node.classList.remove('selected');
+    for (const node of holder.content.querySelectorAll('.r-type-btn[aria-pressed="true"]')) node.setAttribute('aria-pressed', 'false');
+    return holder.innerHTML;
+  }
   const ccHtml = (html) => groupOf(html, '.r-cc-list,.r-cc-add');
   function partHtml(pane, part){
     if (part === 'resume') return resumeHtml(pane?.projectId || '', pane?.threadId);
@@ -526,7 +538,7 @@
     }
     const own = object(state.parts?.[part]);
     switch (part) {
-      case 'type': return own.html || '';
+      case 'type': return state.type_chosen === false ? unpicked(own.html) : own.html || '';
       case 'report': return own.shown ? own.html : `<p class="fmao-wait">${esc(t('agentic_order_report_after_type', 'Pick the property type first.'))}</p>`;
       case 'pins': {
         // The order's own check: ticked, the pins are confirmed and said (GP-378: no separate Pins placed button).
@@ -587,8 +599,8 @@
     const control = event.target.closest('[data-agentic-ref]');
     if (!control || control.disabled || event.target.closest('.r-info-tip')) return;
     event.preventDefault();
-    // The type and the report are answers: said as soon as they are picked, the next part coming with the reply. One
-    // already picked (the project's type) is said as it is, so a tap on it goes on too.
+    // The type, the report and a delivery speed are answers: said as soon as they are picked, the next part coming with
+    // the reply. One already picked is said as it is, so a tap on it goes on too.
     const answers = (part === 'type' && control.matches('.r-type-btn')) || (part === 'report' && control.matches('[data-scope]'));
     const was = control.classList.contains('selected') || control.getAttribute('aria-pressed') === 'true';
     // The order's choices are pressed by their value (a Full Exterior's buttons are drawn again on every change); other
@@ -600,6 +612,7 @@
     else if (control.matches('[data-expedite-option]')) pane.api.setExpedite(control.dataset.expediteOption);
     else pane.api.press(control.dataset.agenticRef);
     if (part === 'type' && answers) void answer(pane, 'type', text(control.querySelector('.r-type-label')?.textContent) || typeLabel(pane.state, control.dataset.type));
+    if (part === 'delivery' && control.matches('[data-expedite-option]')) sayPart.delivery(pane);
     if (part === 'report' && answers) void answer(pane, 'report', control.dataset.scope === 'full_house' ? t('agentic_order_say_full_exterior', 'Full Exterior') : t('agentic_order_say_roof_only', 'Roof'));
   }, true);
   // A suggested reply under the newest part is its answer (GP-378): taken here, in the order, and said with what comes next.

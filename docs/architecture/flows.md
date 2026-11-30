@@ -545,7 +545,10 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
     said as the person's message with what the order asks next in that message's ui_context (`order_said`,
     `order_next`: the next part the order offers now, `order_price`, `order_balance`, `order_short`), and
     `firstmeasure/order-agent.ts` (`registerAgenticFollowUps`) answers it with the next part's line and card, with no
-    model call. A type already picked (the project's) is said as it is. Anything typed goes to the model, which shows
+    model call. A project that already has a property type is not asked it (GP-380): the opening says it in one line
+    ("Residential, as before.") and goes on to the report choice or the pins; with none, the type buttons show none
+    selected (the order's `type_chosen`), not the residential default. A delivery speed tapped in the part or as its
+    reply goes on at once, with no Continue. Anything typed goes to the model, which shows
     a part with `agentic_flow_show` (a part is always inline, never open) and `set` (`property_type`, `scope`,
     `addons`, `expedite`, `notes`, `confirm_location`, `place`).
   - **Credit** (GP-364): Order with too little credit opens the order's own top-up (billing, over the workspace) and its
