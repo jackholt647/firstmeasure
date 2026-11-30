@@ -271,6 +271,21 @@ test("GP-359: tapping order or enter after the company's work is that answer, no
   const entered = await agentic.agenticFlowPresetReply(manual, "Enter them manually", { role: "assistant", data: { renders: services.renders } });
   assert.match(entered!.content, /^Enter them in the measurements/);
   assert.equal(manual.renders[0].widget, "measurements");
+  // Entering them by hand offers a reply for when they are in, and ordering a report after all (GP-381).
+  const offered = (renders: any[]) => renders.filter((render) => render.type === "reply_options").flatMap((render) => render.suggested_replies || []);
+  assert.deepEqual(offered(manual.renders), ["I entered the measurements", "Let's just order a report"]);
+  // Said with none in: asked again, the widget shown.
+  const early = turn();
+  const none = await agentic.agenticFlowPresetReply(early, "I entered the measurements", { role: "assistant", data: { renders: manual.renders } });
+  assert.match(none!.content, /^I don't see a roof area yet/);
+  assert.deepEqual(offered(early.renders), ["I entered the measurements", "Let's just order a report"]);
+  // In: read again and on to the next question.
+  const { proposalBuilderTools } = await import("../documents/proposal-assistant.js");
+  await proposalBuilderTools.find((entry) => entry.name === "proposal_builder_measurements")!.execute(turn(), { values: { roofSquares: 20 } }, "w1");
+  const done = turn();
+  const next = await agentic.agenticFlowPresetReply(done, "I entered the measurements", { role: "assistant", data: { renders: early.renders } });
+  assert.match(next!.content, /^Got them\.\n\n/);
+  assert.ok(offered(done.renders).length > 0);
 });
 
 test("a document's conversation is the document's: shared, remembered on it, and reopened with one question (GP-331)", async () => {

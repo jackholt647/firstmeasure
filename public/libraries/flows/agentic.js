@@ -813,10 +813,14 @@
       await preloadSources(state.flow);
       if (state.closed || chained !== state.chained) return;
       // The widget it opens on: the last one its opening lines name (the company's question while that is unanswered,
-      // the measurements once the flow reaches the roof, GP-341), else the flow's `agent.open`.
+      // the measurements once the flow reaches the roof, GP-341), else the flow's `agent.open`. An opening that asks with
+      // replies and names no widget opens none (Jack, GP-381: "order a report or enter them manually?" shows the
+      // measurements only once the person picks entering them).
       const openingLines = (messages || []).filter((message) => text(message?.data?.source) === 'agentic_flow_opening');
-      const named = openingLines.flatMap((message) => Array.isArray(message?.data?.renders) ? message.data.renders : []).filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget)) && !inlineOnly(refOf(text(render.widget)))).map((render) => text(render.widget)).at(-1);
-      const opening = named || text(agent.open);
+      const openingRenders = openingLines.flatMap((message) => Array.isArray(message?.data?.renders) ? message.data.renders : []);
+      const named = openingRenders.filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget)) && !inlineOnly(refOf(text(render.widget)))).map((render) => text(render.widget)).at(-1);
+      const asksWithReplies = Array.isArray(openingLines.at(-1)?.data?.suggested_replies) && openingLines.at(-1).data.suggested_replies.length > 0 && !openingRenders.some((render) => render?.type === 'agentic_widget');
+      const opening = named || (asksWithReplies ? '' : text(agent.open));
       // A new conversation plays its opening lines in first (the assistant's intro): the widget it opens on comes up
       // once they have been said, not before the question is asked (Jack, GP-317).
       const fresh = (messages || []).length > 0 && openingLines.length === messages.length && messages.every((message) => text(message?.role) === 'assistant');
