@@ -140,7 +140,7 @@ test("the report order answers its own parts at once (GP-364): the next part, no
   // A part's answers to tap come from the order, in the person's words (GP-378): offered as the reply's suggested replies.
   const pinned = turn({ order_said: "I placed 1 pin.", order_next: "addons", order_replies: "No add-ons\nBoth\nContinue" });
   assert.equal((await agentic.agenticFlowPresetReply(pinned, "I placed 1 pin.", previous))?.content, "Do you want any add-ons?");
-  assert.deepEqual(pinned.renders.find((render) => render.type === "reply_options")?.suggested_replies, ["No add-ons", "Both", "Continue"]);
+  assert.deepEqual(pinned.renders.find((render: any) => render.type === "reply_options")?.suggested_replies, ["No add-ons", "Both", "Continue"]);
   const noted = turn({ order_said: "No notes.", order_next: "cc", order_replies: "No\nContinue" });
   assert.equal((await agentic.agenticFlowPresetReply(noted, "No notes.", previous))?.content, "Do you want to CC anybody else on this report?");
   assert.deepEqual(noted.renders[0], { type: "agentic_widget", widget: "order_cc", inline: true });
