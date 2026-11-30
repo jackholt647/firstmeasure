@@ -30,7 +30,7 @@ const TEMPLATES = [
   template('tpl_old', 'contract', 'Retired contract', { status: 'archived' })
 ];
 
-async function open(browser, { pinned = null, viewport = { width: 1280, height: 860 }, windows = false, templates = TEMPLATES, guides = false, prefill = null } = {}) {
+async function open(browser, { pinned = null, viewport = { width: 1280, height: 860 }, windows = false, templates = TEMPLATES, guides = false, prefill = null, agentic = true } = {}) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -39,8 +39,9 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
   if (windows) await page.evaluate((code) => { new Function(code)(); window.FirstMateWindows.backdrops.setEffect('blur'); }, windowManager);
   // project.js sets this on a phone (syncPhoneFlag); the harness loads only the picker.
   if (viewport.width <= 760) await page.evaluate(() => document.documentElement.setAttribute('data-fm-doc-phone', ''));
-  await page.evaluate(({ typeCode, modalCode, createCode, pickerDataCode, TEMPLATES, pinned, guides, proposalSetupCode }) => {
+  await page.evaluate(({ typeCode, modalCode, createCode, pickerDataCode, TEMPLATES, pinned, guides, proposalSetupCode, agentic }) => {
     window.calls = [];
+    window.__agentic = agentic;
     window.__proposalSetup = import(URL.createObjectURL(new Blob([proposalSetupCode], { type: 'text/javascript' })));
     const helpers = `
       function cleanText(value){ return String(value ?? '').trim(); }
@@ -71,6 +72,9 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
       const capabilityEnabled = () => false;
       // The guided experiences runtime, with the documents setup this person may run (or none).
       const loadProposalSetup = () => window.__proposalSetup;
+      // Generate Proposal, the proposal's setup (GP-389): opened, or not (the guided setup then plays).
+      const PROPOSAL_FLOW_ID = 'proposal_generate';
+      const openFirstProposal = async (flowId, options = {}) => { window.calls.push(['firstProposal', flowId]); if (!window.__agentic) return false; window.leaveProposal = () => options.onFinish?.(null); return true; };
       const guidesRuntime = () => window.__guides ? { experience: (id) => (id === 'documents.setup' ? { id } : null), play: async (id, opts) => { window.calls.push(['play', id, opts]); await window.__setupEnds; return { status: 'completed' }; } } : null;
     `;
     window.__templates = TEMPLATES; window.__pinned = pinned; window.__guides = guides;
@@ -80,7 +84,7 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
     const create = createCode.replace('      async function renderStepTwo(){', '      async function renderStepTwo(){ window.calls.push([\'create\', wizard.type, wizard.template && wizard.template.id]); return;');
     // eslint-disable-next-line no-new-func
     window.openCreate = new Function(`${helpers}\n${typeCode}\n${modalCode}\n${pickerDataCode}\n${create}\nreturn openCreateModal;`)();
-  }, { typeCode, modalCode, createCode, pickerDataCode, TEMPLATES: templates, pinned, guides, proposalSetupCode });
+  }, { typeCode, modalCode, createCode, pickerDataCode, TEMPLATES: templates, pinned, guides, proposalSetupCode, agentic });
   // A host asking for a type (Ops' Create proposal) with its return; the setup ends when the test says so.
   if (prefill) {
     await page.evaluate((prefill) => { window.__setupEnds = new Promise((resolve) => { window.endSetup = resolve; }); window.openCreate(prefill, { onFinish: (doc) => window.calls.push(['finish', doc]) }); }, prefill);
@@ -458,7 +462,7 @@ const LIBRARY = [
   template('tpl_setup_insurance_agreement', 'contract', 'Insurance · Contingency agreement', { metadata: { short_name: 'Contingency Agreement', default_for_type: true, document_setup: { document_kind: 'proposal', proposal_kinds: 'insurance' } } })
 ];
 
-test('the library\'s proposals are one Proposal until the organization has its own, and it opens the proposal setup (GP-98)', async () => {
+test('the library\'s proposals are one Proposal until the organization has its own, and it opens Generate Proposal as their setup (GP-98, GP-389)', async () => {
   const browser = await launch();
   try {
     const pinned = ['tpl_setup_insurance_agreement', 'tpl_invoice_default', 'tpl_change_order_default', 'tpl_roofing_completion_certificate'];
@@ -474,17 +478,29 @@ test('the library\'s proposals are one Proposal until the organization has its o
     assert.deepEqual(await names(page, '.fmdx-tpl-grid'), [], 'nor found by a library proposal\'s name');
     await page.locator('[data-tpl-search]').fill('propos');
     assert.deepEqual(await names(page, '.fmdx-tpl-grid'), ['Proposal']);
-    // Starting it opens the documents setup at how they write proposals, asked afresh, and nothing is made.
+    // The kind is picked here first (GP-389): starting it opens Generate Proposal, the agentic setup, with no selector and
+    // no guided setup; the picker makes nothing of its own.
     await page.locator('.fmdx-tpl-grid [data-pick-template="__proposal__"]').click();
-    const play = await page.evaluate(() => window.calls.find((call) => call[0] === 'play'));
-    assert.equal(play[1], 'documents.setup');
-    assert.equal(play[2].start, 'proposal_kinds');
-    assert.equal(play[2].selections.document_kind, 'proposal');
-    assert.ok('proposal_kinds' in play[2].selections && play[2].selections.proposal_kinds === undefined, 'the last run\'s kinds are not carried in');
+    await page.waitForFunction(() => window.calls.some((call) => call[0] === 'firstProposal'));
+    assert.deepEqual(await page.evaluate(() => window.calls.find((call) => call[0] === 'firstProposal')), ['firstProposal', 'proposal_generate']);
+    assert.equal(await page.evaluate(() => window.calls.some((call) => call[0] === 'play')), false, 'the guided setup does not play');
     assert.equal(await page.locator('.fmdx-modal-back').count(), 0, 'the picker made way for it');
     assert.equal(await page.evaluate(() => window.calls.some((call) => call[0] === 'create')), false);
     assert.deepEqual(errors, []);
     await page.close();
+    // When Generate Proposal cannot open, the documents setup plays at how they write proposals, asked afresh.
+    const guided = await open(browser, { templates: LIBRARY, pinned, guides: true, agentic: false });
+    await guided.page.locator('[data-library-toggle]').click();
+    await guided.page.locator('.fmdx-tpl-grid [data-pick-template="__proposal__"]').click();
+    await guided.page.waitForFunction(() => window.calls.some((call) => call[0] === 'play'));
+    const play = await guided.page.evaluate(() => window.calls.find((call) => call[0] === 'play'));
+    assert.equal(play[1], 'documents.setup');
+    assert.equal(play[2].start, 'proposal_kinds');
+    assert.equal(play[2].selections.document_kind, 'proposal');
+    assert.ok('proposal_kinds' in play[2].selections && play[2].selections.proposal_kinds === undefined, 'the last run\'s kinds are not carried in');
+    assert.equal(await guided.page.evaluate(() => window.calls.some((call) => call[0] === 'create')), false);
+    assert.deepEqual(guided.errors, []);
+    await guided.page.close();
     // Someone who may not run the setup starts the library's default proposal.
     const plain = await open(browser, { templates: LIBRARY, pinned });
     await plain.page.locator('[data-library-toggle]').click();
@@ -493,10 +509,11 @@ test('the library\'s proposals are one Proposal until the organization has its o
     await plain.page.waitForFunction(() => window.calls.some((call) => call[0] === 'create'));
     assert.deepEqual(await plain.page.evaluate(() => window.calls.find((call) => call[0] === 'create')), ['create', 'proposal', 'tpl_instant_roofing_detailed']);
     await plain.page.close();
-    // A pinned library proposal opens the setup the same way while there is no proposal of their own.
+    // A pinned library proposal opens Generate Proposal the same way while there is no proposal of their own.
     const pinnedLibrary = await open(browser, { templates: LIBRARY, pinned: ['tpl_instant_roofing_detailed'], guides: true });
     await pinnedLibrary.page.locator('.fmdx-tpl-row [data-pick-template="tpl_instant_roofing_detailed"]').click();
-    assert.equal(await pinnedLibrary.page.evaluate(() => window.calls.find((call) => call[0] === 'play')?.[1]), 'documents.setup');
+    await pinnedLibrary.page.waitForFunction(() => window.calls.some((call) => call[0] === 'firstProposal'));
+    assert.equal(await pinnedLibrary.page.evaluate(() => window.calls.some((call) => call[0] === 'play')), false);
     await pinnedLibrary.page.close();
     // With a proposal of their own, theirs is the library's proposal and it opens as any template does.
     const own = await open(browser, { templates: [...LIBRARY, template('tpl_setup_proposal', 'proposal', 'Proposal · Itemized', { metadata: { default_for_type: true, document_setup: { document_kind: 'proposal' } } })], pinned, guides: true });
@@ -504,15 +521,25 @@ test('the library\'s proposals are one Proposal until the organization has its o
     assert.deepEqual(await names(own.page, '.fmdx-tpl-grid'), ['Proposal · Itemized']);
     await own.page.locator('.fmdx-tpl-grid [data-pick-template="tpl_setup_proposal"]').click();
     await own.page.waitForFunction(() => window.calls.some((call) => call[0] === 'create'));
-    assert.equal(await own.page.evaluate(() => window.calls.some((call) => call[0] === 'play')), false);
+    assert.equal(await own.page.evaluate(() => window.calls.some((call) => call[0] === 'play' || call[0] === 'firstProposal')), false);
     assert.deepEqual(own.errors, []);
   } finally { await browser.close(); }
 });
 
-test('a proposal asked for by type (Ops\' Create proposal) opens the proposal setup too, and returns once it ends (GP-159)', async () => {
+test('a proposal asked for by type (Ops\' Create proposal) opens the proposal setup too, and returns once it ends (GP-159, GP-389)', async () => {
   const browser = await launch();
   try {
-    const { page, errors } = await open(browser, { templates: LIBRARY, guides: true, prefill: { document_type: 'proposal' } });
+    // Generate Proposal: the host's return runs when the person leaves that proposal.
+    const agentic = await open(browser, { templates: LIBRARY, guides: true, prefill: { document_type: 'proposal' } });
+    await agentic.page.waitForFunction(() => window.calls.some((call) => call[0] === 'firstProposal'));
+    await agentic.page.waitForSelector('.fmdx-modal-back', { state: 'detached' });
+    assert.equal(await agentic.page.evaluate(() => window.calls.some((call) => call[0] === 'play' || call[0] === 'create' || call[0] === 'finish')), false, 'the host waits while it is open');
+    await agentic.page.evaluate(() => window.leaveProposal());
+    assert.equal(await agentic.page.evaluate(() => window.calls.filter((call) => call[0] === 'finish').length), 1);
+    assert.deepEqual(agentic.errors, []);
+    await agentic.page.close();
+    // When it cannot open, the guided setup plays, and the host returns once it ends.
+    const { page, errors } = await open(browser, { templates: LIBRARY, guides: true, prefill: { document_type: 'proposal' }, agentic: false });
     await page.waitForFunction(() => window.calls.some((call) => call[0] === 'play'));
     const play = await page.evaluate(() => window.calls.find((call) => call[0] === 'play'));
     assert.equal(play[1], 'documents.setup');
