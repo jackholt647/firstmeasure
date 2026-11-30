@@ -3212,6 +3212,9 @@
             if (flow === PROPOSAL_FLOW_ID) { state.doc = await pullProposalMeasurements(state.doc).catch(() => state.doc); return { subject: { document_id: docId }, widgets: proposalWidgets(docId) }; }
             return null;
           },
+          // A reply that changed something (its "What changed") draws the open document again (GP-366: the preview kept
+          // the old document after the agent changed its text and layout).
+          onReply: (message) => { if (arrayValue(objectValue(message?.data).changes).length && state.proposalBuilder?.opened?.includes?.('preview')) void state.proposalBuilder.refresh?.('preview'); },
           // No header buttons (Jack): editing the document by hand is the Document tab's own Edit manually.
           getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}), ...(state.pickedStyle?.label ? { style: state.pickedStyle.label } : {}) }),
           files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
