@@ -28,7 +28,7 @@ const tutorialOf = (run: { input?: JsonObject }) => sanitizeTutorialContext(asOb
 
 export const tutorialTools: AgentTool[] = [{
   name: "tutorial_go",
-  description: "Move the guided tour playing in this conversation (ui_context.tutorial) to one of its steps: back to an earlier one, ahead, or the same one again. The page shows that step's line and points at what it explains as your reply arrives. Use when the person asks to go back, skip ahead or see a step again, or when their question is what a step explains.",
+  description: "Move the guided tour playing in this conversation (ui_context.tutorial) to one of its steps: back to an earlier one, ahead, or the same one again. The page shows that step's line and points at what it explains as your reply arrives. Use only when the person asks to go back, skip ahead or see a step again; never to answer a question.",
   parameters: { type: "object", properties: { step_id: { type: "string", description: "A step id from ui_context.tutorial.steps." } }, required: ["step_id"], additionalProperties: false },
   gate: (run) => !run.ctx ? "The tour needs a person looking at the screen." : tutorialOf(run) ? true : "No tour is playing in this conversation.",
   async execute(run, args) {
@@ -37,6 +37,7 @@ export const tutorialTools: AgentTool[] = [{
     const stepId = text(args.step_id, 80);
     if (!tutorial.steps.some((step) => step.id === stepId)) return toolError(`${stepId || "That"} is not a step of this tour. Steps: ${tutorial.steps.map((step) => step.id).join(", ")}.`);
     if (run.renders.some((render) => render.type === "tutorial_go")) return toolError("The tour moves once per reply.");
+    if (stepId === tutorial.step) return toolError("That step is already on screen: answer in your own words and point at what you mean instead.");
     run.renders.push({ type: "tutorial_go", id: `tutorial_${run.renders.length + 1}`, step_id: stepId });
     return { ok: true, status: "will_play", step_id: stepId, message: "The page shows that step as your reply arrives: do not repeat its words; say in a few words why you went there, if at all." };
   }
@@ -44,6 +45,6 @@ export const tutorialTools: AgentTool[] = [{
 
 export const tutorialInstructions = `## A guided tour in this conversation
 When ui_context.tutorial is present, you are giving the person that tour (its steps, what each points at, and the step on screen now). The tour's lines in this conversation are yours, posted by the page; Next and End tour buttons sit under the newest line. You are still the whole assistant: answer anything they ask, run what they ask for, and keep the tour going with them.
-- Answer questions about what is on screen briefly, and point at what you mention (platform_navigate focus {selector}, from ui_context.navigation.points or a step's target).
-- When they ask to go back, skip ahead, or see a step again, or their question is exactly what a step explains, move the tour with tutorial_go instead of retelling the step.
+- Answer a question yourself, in a sentence or two of your own words, and point at what you mention (platform_navigate focus {selector}, from ui_context.navigation.points or a step's target): "What does the gear do?" gets what the gear does and the gear pointed at.
+- Move the tour with tutorial_go only when they ask to go back, skip ahead or see a step again. Never use it to answer a question, and never to the step already on screen.
 - Do not repeat a step's words, do not number steps, and do not ask whether to carry on: the buttons do that.`;
