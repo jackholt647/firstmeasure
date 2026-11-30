@@ -4934,6 +4934,14 @@ async function applyFreeExpediteDelta(orgId: string, body: JsonObject, actorEmai
   return { ...outcome, document };
 }
 
+function projectReleaseHoldActive(manifest: JsonObject, nowMs = Date.now()) {
+  const hold = asObject(asObject(manifest.delivery).release_hold);
+  const holdStatus = cleanText(manifest.delivery_hold_status || hold.status).toLowerCase();
+  if (holdStatus !== "holding") return false;
+  const releaseAt = Date.parse(cleanText(manifest.delivery_hold_scheduled_release_at || hold.scheduled_release_at));
+  return Number.isFinite(releaseAt) && releaseAt > nowMs;
+}
+
 function internalUserCanCancelProjects(user: JsonObject | null) {
   if (!user) return false;
   const role = cleanText(user.role).toLowerCase();
@@ -4959,8 +4967,11 @@ async function handleCancelProjectLegacyAction(app: FastifyInstance, body: JsonO
   const manifest = asObject(await readManifest(projectId).catch(() => null));
   if (!Object.keys(manifest).length) return { ok: false, success: false, status_code: 404, error: "Project not found" };
   const status = cleanText(manifest.status).toLowerCase();
-  if (["completed", "rejected", "rejected_no_coverage", "cancelled"].includes(status)) {
-    return { ok: false, success: false, status_code: 400, error: "Only active projects can be cancelled" };
+  // A completed report still held for its release window has not reached the customer yet, so it
+  // can be cancelled; the cancel ends the hold so the scheduled release skips it (FM-649, FM-650).
+  const cancelsReleaseHold = status === "completed" && projectReleaseHoldActive(manifest);
+  if (!cancelsReleaseHold && ["completed", "rejected", "rejected_no_coverage", "cancelled"].includes(status)) {
+    return { ok: false, success: false, status_code: 400, error: "Only active projects or completed projects still holding for release can be cancelled" };
   }
 
   const ownerRef = asObject(manifest.owner_ref);
@@ -5055,7 +5066,20 @@ async function handleCancelProjectLegacyAction(app: FastifyInstance, body: JsonO
       ...workflow,
       history: workHistory,
       work_history: workHistory
-    }
+    },
+    ...(cancelsReleaseHold ? {
+      // Completed is terminal: without this the manifest writer keeps the status "completed".
+      __allow_terminal_status_transition: true,
+      delivery_hold_status: "cancelled",
+      delivery: {
+        release_hold: {
+          ...asObject(asObject(manifest.delivery).release_hold),
+          status: "cancelled",
+          cancelled_at: now,
+          cancelled_by: actorEmail || null
+        }
+      }
+    } : {})
   };
   const updated = await injectJson(app, "PATCH", `/v1/firstmeasure/projects/${encodeURIComponent(projectId)}`, patch);
   if (asObject(updated).success === false || asObject(updated).ok === false) {
