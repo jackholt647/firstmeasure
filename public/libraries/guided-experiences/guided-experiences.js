@@ -852,7 +852,9 @@
   }
   const frameHooks = {
     window: root,
-    suspend: () => suspendVisit('the navigator is driving'),
+    // An agentic tutorial is the assistant's own tour: its pointing (a spotlight) is part of it, so it plays on; a tab
+    // the navigator then opens ends it as any tab change does (GP-326).
+    suspend: () => { if (state.current?.experience?.kind !== 'agentic_tutorial') suspendVisit('the navigator is driving'); },
     arrived: (quiet) => { if (quiet && state.visit.key) deferral.quiet.add(state.visit.key); armVisit(); }
   };
   deferral.frames.add(frameHooks);
