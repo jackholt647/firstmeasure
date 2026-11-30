@@ -144,9 +144,11 @@ const widgetRef = z.object({
    * project's measurement report: pending, expedite, the 3D model). `invoice` (GP-390): Generate Invoice's parts over the
    * project's saved invoice draft (`config.section`: settings, the invoice form itself in the conversation; preview, the
    * invoice; send, its email or download, which makes the Finances invoice). `payments_setup` (GP-394): Forward's hosted
-   * merchant application, embedded; the person says they submitted it when its finishing page returns.
+   * merchant application, embedded; the person says they submitted it when its finishing page returns. `document`
+   * (GP-395): one step of the workflow of the document the flow is about (`config.step`), the form in the conversation,
+   * each change saved on the draft (a change order's or a completion certificate's).
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */

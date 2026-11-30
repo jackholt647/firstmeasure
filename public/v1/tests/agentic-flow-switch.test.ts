@@ -97,3 +97,84 @@ test("Generate Invoice: the agent's changes to the draft, and the Finances invoi
   assert.equal(input.tax_base, "charges");
   assert.equal(input.due_date, "2026-12-15");
 });
+
+test("Generate Change Order and Completion Certificate (GP-395): switches, the opening on the draft, a step at a time, the agent's changes", async () => {
+  await import("../src/app.js").catch(() => null);
+  const agentic = await import("../flows/agentic.js");
+  const flows = await import("../documents/document-flows.js");
+  // Both are document flows its host makes a draft for, offered to every other flow of the family.
+  const offered = agentic.switchesFrom("invoice_generate");
+  for (const [flow, type] of [["change_order_generate", "change_order"], ["completion_certificate_generate", "completion_certificate"]]) {
+    const entry = offered.find((switched) => switched.flow === flow);
+    assert.equal(entry?.document_type, type);
+    assert.equal(entry?.host, true);
+  }
+  assert.deepEqual(agentic.agenticAbout({ agent: { subject: "document" } } as any, "doc_1"), { document_id: "doc_1" });
+
+  const owner = person("owner");
+  const { saveFlow } = await import("../flows/service.js");
+  const stepWidget = (id: string, step: string) => ({ id, label: id, source: "document", config: { step } });
+  await saveFlow(owner, { id: flows.CHANGE_ORDER_FLOW_ID, definition: flow("Generate Change Order", { subject: "document", widgets: [stepWidget("change_details", "change"), stepWidget("change_payment", "payment"), { id: "preview", label: "Document" }, { id: "send", label: "Send" }] }), publish: true });
+  const service = await import("../documents/service.js");
+  const { document } = await service.createDocumentInstance(ORG, "proj_change_1", { document_type: "change_order", template_id: "tpl_change_order_default", params: {} }, owner) as any;
+  const id = String(document.id);
+
+  // The opening asks the first step with its form in the conversation, and the date starts as today.
+  const opened = await agentic.ensureAgenticFlowConversation(owner, flows.CHANGE_ORDER_FLOW_ID, { document_id: id });
+  const subject = String(opened.thread.subject_id);
+  const store = await import("../documents/storage.js");
+  assert.equal((await store.readDocumentInstance(ORG, id) as any).params.change_date, new Date().toISOString().slice(0, 10));
+  const lines = await agentic.agenticOpeningLines(owner, flows.CHANGE_ORDER_FLOW_ID, { document_id: id }, []);
+  assert.match(String(lines[0]!.content), /Let's make the change order/);
+  assert.deepEqual(lines[1]!.widgets, ["change_details"]);
+  assert.deepEqual(lines[1]!.suggested_replies, [flows.STEP_DONE]);
+  // The prompt carries the draft every turn.
+  assert.match(await agentic.agenticFlowConversationContext(owner, subject), /The change order being made now/);
+
+  const asked = (widget: string) => ({ data: { renders: [{ type: "agentic_widget", widget, inline: true }, { type: "reply_options", suggested_replies: [flows.STEP_DONE] }] } });
+  // Through the first step with nothing on it: it says what is missing.
+  let turn = run(owner, subject);
+  let reply = await agentic.agenticFlowPresetReply(turn, flows.STEP_DONE, asked("change_details")) as any;
+  assert.match(reply.content, /I still need what is changing and why/);
+
+  // The agent writes it from what the person said; the form and the document are drawn again.
+  const tools = Object.fromEntries(flows.documentFlowTools.map((entry) => [entry.name, entry])) as Record<string, (typeof flows.documentFlowTools)[number]>;
+  assert.notEqual(tools.document_flow_set!.gate!(run(owner, "material-calculations")), true);
+  turn = run(owner, subject);
+  const set = await tools.document_flow_set!.execute(turn, { reason: "Rotted decking along the back eave.", add_lines: [{ name: "Replace decking", quantity: 3, unit_price: 85 }], payment: "half", date: "soon" }, "k1") as any;
+  assert.equal(set.ok, true);
+  assert.equal(set.change_total, "$255.00");
+  assert.deepEqual(set.not_changed, ['change_date "soon" (a date is YYYY-MM-DD)']);
+  assert.ok(turn.renders.some((render: any) => render.widget === "change_payment" && render.set?.changed === true), "the step it changed redraws");
+  assert.ok(turn.renders.some((render: any) => render.widget === "preview" && render.open === true));
+  const saved = await store.readDocumentInstance(ORG, id) as any;
+  assert.equal(saved.params.reason, "Rotted decking along the back eave.");
+  assert.deepEqual(saved.params.payment_schedule.map((row: any) => [row.percent, row.due_rule, row.payment_kind]), [[50, "on_signature", "change_order"], [50, "project_completion", "change_order"]]);
+  assert.match(JSON.stringify(await tools.document_flow_read!.execute(run(owner, subject), {}, "k2")), /Replace decking/);
+
+  // The next question, then the document once every step is answered.
+  turn = run(owner, subject);
+  reply = await agentic.agenticFlowPresetReply(turn, flows.STEP_DONE, asked("change_details")) as any;
+  assert.match(reply.content, /When does the customer pay/);
+  assert.ok(turn.renders.some((render: any) => render.widget === "change_payment"));
+  turn = run(owner, subject);
+  reply = await agentic.agenticFlowPresetReply(turn, flows.STEP_DONE, asked("change_payment")) as any;
+  assert.match(reply.content, /here's the change order: \$255\.00/);
+  assert.ok(turn.renders.some((render: any) => render.widget === "preview" && render.open === true));
+  turn = run(owner, subject);
+  const offered2 = { data: { renders: [{ type: "reply_options", suggested_replies: ["Send it to the customer", "Download it", "Change something"] }] } };
+  reply = await agentic.agenticFlowPresetReply(turn, "Download it", offered2) as any;
+  assert.match(reply.content, /Download and Print/);
+});
+
+test("Completion certificate changes: dates checked, only what was said", async () => {
+  const { DOCUMENT_FLOW_KINDS, changePaymentSchedule } = await import("../documents/document-flows.js");
+  const certificate = DOCUMENT_FLOW_KINDS.find((kind) => kind.type === "completion_certificate")!;
+  const { patch, skipped } = certificate.apply({}, { completed_at: "2026-11-28", warranty_start: "next week", punch_list: "Touch up the fascia", collect_final_payment: false });
+  assert.deepEqual(patch, { completed_at: "2026-11-28", punch_list: "Touch up the fascia", collect_final_payment: false });
+  assert.deepEqual(skipped, ['warranty_start "next week" (a date is YYYY-MM-DD)']);
+  assert.equal(certificate.steps[0]!.missing({ completed_at: "2026-11-28" }), "the work completed");
+  assert.equal(certificate.steps[1]!.missing({ warranty_start: "2026-11-28" }), "");
+  assert.equal(changePaymentSchedule("someday"), null);
+  assert.equal(changePaymentSchedule("with_final")![0]!.due_rule, "project_completion");
+});

@@ -10,6 +10,7 @@ import { agenticFlowConversationContext, agenticFlowFinishReply, agenticFlowPres
 import { AGENTIC_EDITOR_TOOL_NAMES, agenticEditorContext, agenticEditorProgress, agenticEditorTools, editorFlowOf } from '../../flows/agentic-editor.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 import { invoiceFlowInstructions, invoiceFlowTools } from '../../documents/invoice-assistant.js';
+import { documentFlowInstructions, documentFlowTools } from '../../documents/document-flows.js';
 import { documentStyleInstructions, documentStyleTools } from '../../documents/style-assistant.js';
 // The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
 import '../../firstmeasure/order-agent.js';
@@ -193,6 +194,8 @@ const TOOLS: AgentTool[] = [
   ...proposalBuilderTools,
   // Generate Invoice (GP-390): the invoice being made, read and changed.
   ...invoiceFlowTools,
+  // Generate Change Order and Generate Completion Certificate (GP-395): the draft being made, read and changed.
+  ...documentFlowTools,
   // A document's style (GP-335): the styles it can have and changing it, as the Styles pane's picker does.
   ...documentStyleTools,
   ...documentsSetupTools,
@@ -818,6 +821,7 @@ ${scopeVariantsInstructions}
 ${run.scratch.materialCalculationsContext || ''}
 ${proposalBuilderInstructions}
 ${invoiceFlowInstructions}
+${documentFlowInstructions}
 ${documentStyleInstructions}
 ${documentsSetupInstructions}
 ${documentEditingInstructions}
