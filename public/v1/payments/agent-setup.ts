@@ -64,21 +64,22 @@ async function submittedOutcome(run: AgentRun) {
 registerAgenticSubflow("payments", async (run, input): Promise<AgenticSubflow | null> => {
   if (!run.ctx || !hasPermission(run.ctx, "manage_company_settings")) return null;
   const { state } = await paymentsSetupState(run.orgId);
-  if (state !== "not_started" && state !== "started") return null;
   const about = cleanText(input.about) || "it", form = cleanText(input.stage) === "form";
   const skip = { label: SKIP, answer: async () => ({ content: "Great.", done: "skipped" }) };
-  // The form is open: they say when they are done, or skip it.
-  if (form) return { id: "payments", state, input, why: "The payments form is open.", opening: "Fill out the form, submit it, and tell me when you're done.", steps: [], placeholder: "Or ask me anything about it...",
-    replies: [{ label: DONE, answer: async (turn) => (await submittedOutcome(turn)) || { content: "It doesn't look submitted yet. Finish the form and submit it, or skip it for now." } }, skip] };
-  const start = async (turn: AgentRun) => {
-    await startPaymentsSetup(userPublicationContext(turn.ctx!, { executionKind: "agent", mode: "command" }));
-    turn.changeLog.push("Started your payment setup.");
-    if (!(await flowHasWidget(turn, PAYMENTS_WIDGET))) return { content: "Great. Open Settings, Payments, and fill out the application there; tell me when you're done.", done: "settings" };
-    const next = await agenticSubflow(turn, "payments", { ...input, stage: "form" });
-    if (next) startAgenticSubflow(turn, next); else replyOptions(turn, [DONE, SKIP], "Or ask me anything about it...");
-    pushWidgetRender(turn, { widget: PAYMENTS_WIDGET, open: true });
-    return { content: "Great, let me load up the payments form. This is the setup for payments through our partner: fill out the form, submit it, add your bank account, and we'll go from there." };
-  };
+  // The form is open: they say when they are done, or skip it. In any state (GP-396): once it is submitted, the state is
+  // waiting (or ready), and "I'm done" is exactly when it must still answer. Not submitted yet: say so, and offer both again.
+  if (form) {
+    const flow: AgenticSubflow = { id: "payments", state, input, why: "The payments form is open.", opening: "Fill out the form, submit it, and tell me when you're done.", steps: [], placeholder: "Or ask me anything about it...",
+      replies: [{ label: DONE, answer: async (turn) => {
+        const outcome = await submittedOutcome(turn);
+        if (outcome) return outcome;
+        startAgenticSubflow(turn, flow);
+        return { content: "It doesn't look submitted yet. Finish the form and submit it, or skip it for now." };
+      } }, skip] };
+    return flow;
+  }
+  if (state !== "not_started" && state !== "started") return null;
+  const start = (turn: AgentRun) => startPaymentsForm(turn, input);
   const remind = { label: REMIND, answer: async (turn: AgentRun) => {
     const made = await remindTomorrow(turn, "Set Up Payments", "Remind the person, in one or two friendly sentences, to finish setting up payments so customers can pay proposals and invoices online, and say they can do it in Settings, Payments or by asking you.");
     const reaches = (made.notifications as JsonObject | undefined)?.on !== false;
@@ -94,6 +95,28 @@ registerAgenticSubflow("payments", async (run, input): Promise<AgenticSubflow | 
       steps: ["Offer to set up payments so the customer can pay from the link.", `Set them up: the payments form (${PAYMENTS_WIDGET}), the partner's application, full width: fill it out, submit it, add a bank account.`, "Or skip for now (it goes without a payment link), or remind them tomorrow (a reminder for tomorrow morning)."],
       placeholder: "Or tell me what you'd like to do...", replies: [{ label: SET_UP, answer: start }, skip, remind] };
 });
+
+/** Set up (or finish): online processing on as the person, then the payments form with its replies, else Settings, Payments. */
+async function startPaymentsForm(turn: AgentRun, input: JsonObject) {
+  await startPaymentsSetup(userPublicationContext(turn.ctx!, { executionKind: "agent", mode: "command" }));
+  turn.changeLog.push("Started your payment setup.");
+  if (!(await flowHasWidget(turn, PAYMENTS_WIDGET))) return { content: "Great. Open Settings, Payments, and fill out the application there; tell me when you're done.", done: "settings" };
+  const next = await agenticSubflow(turn, "payments", { ...input, stage: "form" });
+  if (next) startAgenticSubflow(turn, next); else replyOptions(turn, [DONE, SKIP], "Or ask me anything about it...");
+  pushWidgetRender(turn, { widget: PAYMENTS_WIDGET, open: true });
+  return { content: "Great, let me load up the payments form. This is the setup for payments through our partner: fill out the form, submit it, add your bank account, and we'll go from there." };
+}
+/**
+ * Payment setup asked for in words in a flow that has the payments form (GP-396: "let's finish setting up payments"):
+ * the form opens with its replies, as the tapped reply does. Null when this flow has no form or they may not set it up.
+ */
+export async function openPaymentsForm(run: AgentRun, about = "this proposal") {
+  if (!run.ctx || !hasPermission(run.ctx, "manage_company_settings") || !(await flowHasWidget(run, PAYMENTS_WIDGET))) return null;
+  const { state } = await paymentsSetupState(run.orgId);
+  if (state === "ready") return { content: "Payments are already set up: customers can pay right from the link." };
+  if (state !== "not_started" && state !== "started") return { content: paymentsNote(state, about) || "Payments can't be set up here right now." };
+  return startPaymentsForm(run, { about });
+}
 
 /** After the form says it was submitted (its own message): where it stands now, said as the sub-workflow's end. */
 export async function paymentsSubmitted(run: AgentRun) {

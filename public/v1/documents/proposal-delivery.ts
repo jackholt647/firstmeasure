@@ -176,43 +176,81 @@ export async function scheduleStillToAsk(ctx: PlatformAuthContext, document: Jso
 export async function deliveryNext(run: AgentRun, ctx: PlatformAuthContext, documentId: string, lead = ""): Promise<{ content: string }> {
   const document = await readDocumentInstance(ctx.orgId, documentId);
   const defaults = await readProposalDelivery(ctx.orgId), asked = asObject(defaults.asked), marks = asObject(asObject(defaults.proposals)[documentId]);
-  const said = (...lines: string[]) => lines.filter(Boolean).join("\n\n");
   // 1. The payment schedule, once.
-  if (await scheduleStillToAsk(ctx, document)) return scheduleQuestion(run, ctx, said(lead, "Before I send it, one question."));
-  // 2. Payments: set up, finish, skip or a reminder (once per proposal); waiting or declined is one line.
+  if (await scheduleStillToAsk(ctx, document)) {
+    await markProposal(ctx, documentId, { open: "schedule" });
+    return scheduleQuestion(run, ctx, said(lead, "Before I send it, one question."));
+  }
+  // 2. Payments: set up, finish, skip or a reminder (once per proposal); waiting or declined is one line, said once per
+  // proposal (GP-396: not again before the e-signature, the send mode and the send screen).
   const payments = await paymentsSetupState(ctx.orgId).catch(() => null);
-  const note = payments ? paymentsNote(payments.state, "this one") : "";
+  const note = payments && !marks.payments_noted ? paymentsNote(payments.state, "this one") : "";
+  if (note) await markProposal(ctx, documentId, { payments_noted: new Date().toISOString() });
   if (!marks.payments_asked && payments && (payments.state === "not_started" || payments.state === "started")) {
     const flow = await agenticSubflow(run, "payments", { about: "this proposal" });
     if (flow) {
-      await markProposal(ctx, documentId, { payments_asked: new Date().toISOString() });
+      await markProposal(ctx, documentId, { payments_asked: new Date().toISOString(), open: "payments" });
       return { content: said(lead, startAgenticSubflow(run, flow)) };
     }
   }
   // 3. E-signature, once per company.
   if (!asked.esign) {
     await markAsked(ctx.orgId, "esign");
-    deliveryReplies(run, [ESIGN.yes, ESIGN.no], "Or ask me anything about it...", "esign");
-    return { content: said(lead, note, `${note ? "They'll" : "Either way, they'll"} be able to sign it right from the link, which works as an e-signature. Do you want to leave that on so they can sign it? I'll let you know when it's signed.`) };
+    await markProposal(ctx, documentId, { open: "esign" });
+    return { content: said(lead, note, esignQuestion(run, !!note)) };
   }
   // 4. How it is sent, the first time.
   if (!asked.send_mode) {
     await markAsked(ctx.orgId, "send_mode");
-    const pay = payments?.state === "ready" ? ", and pay it right there" : ", and pay it once payments are set up";
-    deliveryReplies(run, [SEND_MODE.portal, SEND_MODE.pdf], "Or tell me how you'd like to send it...", "send_mode");
-    return { content: said(lead, note, `Last thing: we can send it as a PDF, but how I like to send it is a link to your customer portal. They can view it and sign it there${pay}, and see the rest of their project too.`) };
+    await markProposal(ctx, documentId, { open: "send_mode" });
+    return { content: said(lead, note, sendModeQuestion(run, payments?.state === "ready")) };
   }
   // 5. The send screen.
-  await markProposal(ctx, documentId, { sending: false });
+  await markProposal(ctx, documentId, { sending: false, open: "" });
   pushWidgetRender(run, { widget: "send", open: true });
   replyOptions(run, ["Present it instead", "Download it"], "Or tell me what to change first...");
   const send = await readDocumentDeliveryDefaults(ctx.orgId, cleanText(document.branch_id) || ctx.branchId || "default").catch(() => null);
-  const pays = payments?.state === "ready" && send?.send_include_portal !== false ? " They can pay the deposit right from the link." : "";
+  // "The deposit" only when the schedule takes one at signing (GP-396: paid in full when done has none).
+  const deposit = normalizeScheduleRows(asObject(document.params).payment_schedule)[0]?.due_rule === "on_signature";
+  const pays = payments?.state === "ready" && send?.send_include_portal !== false ? ` They can pay ${deposit ? "the deposit" : "it"} right from the link.` : "";
   return { content: said(lead, note, `Here's the send screen: check who it goes to and the message, then press Send.${pays}`) };
+}
+const said = (...lines: string[]) => lines.filter(Boolean).join("\n\n");
+function esignQuestion(run: AgentRun, noted: boolean) {
+  deliveryReplies(run, [ESIGN.yes, ESIGN.no], "Or ask me anything about it...", "esign");
+  return `${noted ? "They'll" : "Either way, they'll"} be able to sign it right from the link, which works as an e-signature. Do you want to leave that on so they can sign it? I'll let you know when it's signed.`;
+}
+function sendModeQuestion(run: AgentRun, ready: boolean) {
+  deliveryReplies(run, [SEND_MODE.portal, SEND_MODE.pdf], "Or tell me how you'd like to send it...", "send_mode");
+  return `Last thing: we can send it as a PDF, but how I like to send it is a link to your customer portal. They can view it and sign it there${ready ? ", and pay it right there" : ", and pay it once payments are set up"}, and see the rest of their project too.`;
+}
+/**
+ * The question the delivery last asked on this proposal, asked again with its replies and nothing marked (GP-396): after
+ * the agent answered a side question in the middle of a step ("what's the fee?"), so the step's answers are back under
+ * its reply. Nothing open (or it no longer applies, e.g. payments got set up): the next step.
+ */
+export async function deliveryAgain(run: AgentRun, ctx: PlatformAuthContext, documentId: string, lead = ""): Promise<{ content: string }> {
+  const marks = asObject(asObject((await readProposalDelivery(ctx.orgId)).proposals)[documentId]);
+  const open = cleanText(marks.open);
+  if (open === "schedule") {
+    deliveryReplies(run, Object.keys(SCHEDULE_REPLIES), SCHEDULE_QUESTION.placeholder, "schedule");
+    return { content: said(lead, SCHEDULE_QUESTION.content) };
+  }
+  if (open === "payments") {
+    const flow = await agenticSubflow(run, "payments", { about: "this proposal" });
+    if (flow) return { content: said(lead, startAgenticSubflow(run, flow)) };
+  }
+  if (open === "esign") return { content: said(lead, esignQuestion(run, true)) };
+  if (open === "send_mode") {
+    const payments = await paymentsSetupState(ctx.orgId).catch(() => null);
+    return { content: said(lead, sendModeQuestion(run, payments?.state === "ready")) };
+  }
+  return deliveryNext(run, ctx, documentId, lead);
 }
 
 /** The answer to "Yes, leave it on": the notification check for a signed document, then on. */
 export async function esignOn(run: AgentRun, ctx: PlatformAuthContext, documentId: string) {
+  await markAsked(ctx.orgId, "esign");
   const reach = await notificationReach(ctx.orgId, ctx.userId, ctx.branchId || "default", { event: "document.signed" }, ctx).catch(() => null);
   if (reach && !reach.on) {
     const flow = await agenticSubflow(run, "notifications", { event: "document.signed", about: "the signature comes through" });
@@ -222,6 +260,7 @@ export async function esignOn(run: AgentRun, ctx: PlatformAuthContext, documentI
 }
 /** The answer to "No signature needed": proposals always go out ready to sign (the customer's acceptance), so it stays on. */
 export async function esignOff(run: AgentRun, ctx: PlatformAuthContext, documentId: string) {
+  await markAsked(ctx.orgId, "esign");
   return deliveryNext(run, ctx, documentId, "Okay. Proposals always go out ready to sign, since signing is how the customer accepts it, but they don't have to sign it from the link: they can tell you yes however they like.");
 }
 /** How it is sent from now on (document settings, the send screen's defaults): the portal link alone, or with the PDF. */

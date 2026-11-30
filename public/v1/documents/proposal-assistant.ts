@@ -14,7 +14,7 @@ import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, 
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
 import { closeWidgetRender, parseAgenticSubject, pushNextRender, pushWidgetRender, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, registerAgenticSubflowDone, replyOptions, uploadOfferRender } from "../flows/agentic.js";
-import { defaultScheduleParams, deliveryNext, deliveryStepOf, ESIGN, esignOff, esignOn, isSending, proposalDeliveryState, saveSendMode, SCHEDULE_REPLIES, scheduleQuestion, scheduleStillToAsk, scheduleWords, SEND_MODE, setProposalSchedule, startSending, type SchedulePayment } from "./proposal-delivery.js";
+import { defaultScheduleParams, deliveryAgain, deliveryNext, deliveryStepOf, ESIGN, esignOff, esignOn, isSending, proposalDeliveryState, saveSendMode, SCHEDULE_REPLIES, scheduleQuestion, scheduleStillToAsk, scheduleWords, SEND_MODE, setProposalSchedule, startSending, type SchedulePayment } from "./proposal-delivery.js";
 import { PAYMENTS_SUBMITTED, paymentsSubmitted } from "../payments/agent-setup.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
@@ -303,24 +303,38 @@ export const proposalBuilderTools: AgentTool[] = [
     previewRender(run, saved);
     const sending = await isSending(ctx.orgId, id);
     const next = sending ? await deliveryNext(run, ctx, id) : null;
+    // Not sending yet (GP-396: a schedule typed at the first preview): back to the preview's question, not on to sending.
+    if (!next) replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
     return { ok: true, schedule: words, kept_as_default: !onlyThis, ...(onlyThis && args.only_this_proposal !== true ? { not_default: "They may not change company settings, so it is on this proposal only." } : {}),
-      ...(next ? { next_step: next.content, note: "Say one short line that you updated it (and that you'll use it from now on, when kept as the default), then next_step as written: its replies are already shown." } : {}) };
+      ...(next ? { next_step: next.content, note: "Say one short line that you updated it (and that you'll use it from now on, when kept as the default), then next_step as written: its replies are already shown." }
+        : { next_step: "Anything else you'd like to change, or does the rest look good?", note: "They have not asked to send it: say one short line that you updated it (and that you'll use it from now on, when kept as the default), then next_step; its replies are already shown. Do not call proposal_builder_delivery until they ask to send it." }) };
   }),
-  tool("proposal_builder_delivery", "Before sending a proposal: where its delivery stands (payment schedule, payments set up or not, e-signature, portal link or PDF) and, with next, the next thing to ask (each is asked once, in order: the usual payment schedule, payments, e-signature, how to send it), else the send screen. Call it with next when they want to send it, and again after you handled an answer in your own words. send_mode keeps how they send proposals from now on.", {
+  tool("proposal_builder_delivery", "Before sending a proposal: where its delivery stands (payment schedule, payments set up or not, e-signature, portal link or PDF) and, with next, the next thing to ask (each is asked once, in order: the usual payment schedule, payments, e-signature, how to send it), else the send screen. Call it with next when they want to send it, and again after you handled an answer in your own words. e_signature is their answer to the e-signature question (on checks that their notifications will tell them when it is signed). After you answered a side question in the middle of a step (a fee, who the partner is), call it with again: the open question is asked again with its replies. send_mode keeps how they send proposals from now on.", {
     document_id: documentId,
     next: { type: "boolean", description: "Say the next step: its line and replies are put under your reply." },
-    send_mode: { type: "string", enum: ["portal", "pdf"], description: "Optional: a link to the customer portal alone, or the link with the PDF attached, from now on." }
+    again: { type: "boolean", description: "Ask the open question again (after a side question): its line and replies are put under your reply." },
+    e_signature: { type: "string", enum: ["on", "off"], description: "Their answer to the e-signature question: on (keep it, and check their notifications for a signed proposal) or off. Goes on to the next step." },
+    send_mode: { type: "string", enum: ["portal", "pdf"], description: "Optional: a link to the customer portal alone, or the link with the PDF attached, from now on. The link always goes (it is where they sign): there is no PDF without it." }
   }, [], "write", async (run, args) => {
     const { ctx, id, document } = await readProposal(run, args);
-    if (cleanText(args.send_mode) === "portal" || cleanText(args.send_mode) === "pdf") {
+    const mode = cleanText(args.send_mode);
+    if (mode === "portal" || mode === "pdf") {
       if (!hasPermission(ctx, "manage_company_settings")) return toolError("Changing how proposals are sent needs permission to manage company settings: they can choose for this one in the send screen.");
-      await saveSendMode(ctx, cleanText(args.send_mode) as "portal" | "pdf");
-      run.changeLog.push(cleanText(args.send_mode) === "pdf" ? "Proposals now go with the PDF attached and the portal link." : "Proposals now go as a link to your customer portal.");
+      await saveSendMode(ctx, mode);
+      run.changeLog.push(mode === "pdf" ? "Proposals now go with the PDF attached and the portal link." : "Proposals now go as a link to your customer portal.");
     }
+    // GP-396: what was saved, in words, so a "PDF only" is never said: the link goes on every proposal, it is where they sign.
+    const sends = mode === "pdf" ? { sends: "The PDF attached and the link to the customer portal: the link always goes, since it is where they sign (and pay). Say that; never say it goes without the link." } : mode === "portal" ? { sends: "A link to the customer portal, without the PDF attached." } : {};
+    const said = (next: { content: string }) => ({ ok: true, ...sends, say: next.content, note: "Say `say` word for word (you may lead with one short line of your own); its replies are already shown. Never say it was sent: they press Send." });
+    // Their answer to the e-signature question, as a tap on its replies is answered (the notification check when on).
+    if (cleanText(args.e_signature) === "on" || cleanText(args.e_signature) === "off") {
+      await startSending(ctx, id);
+      return said(cleanText(args.e_signature) === "on" ? await esignOn(run, ctx, id) : await esignOff(run, ctx, id));
+    }
+    if (args.again === true) return said(await deliveryAgain(run, ctx, id));
     if (args.next === true) {
       await startSending(ctx, id);
-      const next = await deliveryNext(run, ctx, id);
-      return { ok: true, say: next.content, note: "Say `say` as written (you may lead with one short line of your own); its replies are already shown. Never say it was sent: they press Send." };
+      return said(await deliveryNext(run, ctx, id));
     }
     return { ok: true, ...(await proposalDeliveryState(run, ctx, document)) };
   })
@@ -331,7 +345,7 @@ export const proposalBuilderInstructions = `## Proposals
 proposal_builder_read reads a draft proposal (measurements, lines, total); proposal_builder_measurements corrects its measurements, proposal_builder_generate prices it from the organization's default configuration, and proposal_builder_lines changes its lines. Talk about them in plain words: never ids or JSON.
 proposal_builder_wording reads and changes the wording every proposal starts with (their proposal template's sections): a change there is on this proposal and every one after it, while document_edit_text changes only this one. The first proposal goes over the wording once, after its style: when they say what to change, or say they changed it in the document (read it with document_read and carry their words over), use proposal_builder_wording. To match a proposal or contract they upload, read it, then put its wording into the matching sections, add sections it has that theirs lack and remove ones it leaves out only if they say so; then say in one short line what you changed.
 A proposal by line items (GP-388): only when the person asks for it themselves (an estimate without measurements, "just do it by line items"; never offer it as a suggested reply), build it from lines you write: skip the measurements, the report order and the first-time proposal setup, add the lines with proposal_builder_lines (a line with no price is priced from their price book; ask what they charge for any it lists as having no price), and never generate from measurements on it unless they give you measurements and ask. In the Generate Proposal workspace they can also type the lines into its line items widget.
-Delivering it (GP-393): when they want to send it, call proposal_builder_delivery with next and say what it answers: it asks, once each, their usual payment schedule (kept as the default for every proposal), payments (set them up in the payments form, skip, or a reminder tomorrow; waiting for approval goes without the payment link), the e-signature (they sign from the link; you let them know when it is signed, so their notifications must be on) and, the first time, a customer portal link or a PDF, then shows the send screen. When they answer one of those in their own words, do what they said (proposal_builder_payment_schedule for a schedule, proposal_builder_delivery send_mode, the payments or notifications sub-workflow, create_agent for a reminder at another time) and call proposal_builder_delivery with next again. A schedule they mention any time is proposal_builder_payment_schedule. They can skip any of it: then go on.
+Delivering it (GP-393): when they want to send it, call proposal_builder_delivery with next and say what it answers: it asks, once each, their usual payment schedule (kept as the default for every proposal), payments (set them up in the payments form, skip, or a reminder tomorrow; waiting for approval goes without the payment link), the e-signature (they sign from the link; you let them know when it is signed, so their notifications must be on) and, the first time, a customer portal link or a PDF, then shows the send screen. When they answer one of those in their own words, do what they said (proposal_builder_payment_schedule for a schedule, proposal_builder_delivery e_signature or send_mode, the payments or notifications sub-workflow, create_agent for a reminder at another time) and, while they are sending it, call proposal_builder_delivery with next again; never before they ask to send it. When they ask something else in the middle of a step (a fee, who the partner is), answer it, then call proposal_builder_delivery with again so the question and its replies are back. A schedule they mention any time is proposal_builder_payment_schedule. They can skip any of it: then go on.
 Material is bought whole: a line's squares (and feet) are the measured area plus waste, rounded up to a whole number (3.17 squares with 10% waste is 4 squares). Quote the line's quantity, never the measured area as what goes on the proposal; when you add or change a squares line yourself, add the waste and round up the same way.`;
 
 /*
@@ -420,9 +434,15 @@ registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
   const question = await roofQuestion(ctx, id);
   return [pulled, { content: question.content, ...(question.replies.length ? { suggested_replies: question.replies } : {}), composer_placeholder: question.placeholder }];
 });
-/** Its work is done once the proposal has lines (generated) or has left draft: opened again, it asks how to edit it (GP-370). */
-registerAgenticDone(PROPOSAL_FLOW_ID, async (ctx, { record }) => {
+/**
+ * Its work is done once the proposal has lines (generated) or has left draft: opened again, it asks how to edit it (GP-370).
+ * A delivery question still open (GP-396: the schedule, payments, e-signature or send mode, or a sub-workflow they started)
+ * is not done: opened again, it is asked again with its replies.
+ */
+registerAgenticDone(PROPOSAL_FLOW_ID, async (ctx, { record }, data) => {
   if (!record) return null;
+  const renders = (Array.isArray(data.renders) ? data.renders : []).map(asObject);
+  if (deliveryStepOf({ data }) || renders.some((render) => render.type === "reply_options" && cleanText(asObject(render.subflow).id))) return false;
   const document = asObject(await readDocumentInstance(ctx.orgId, record).catch(() => null));
   if (!cleanText(document.id)) return null;
   const items = asObject(document.params).scope_items;

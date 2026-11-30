@@ -141,8 +141,11 @@ test("payments before sending: not started, started, waiting; skip goes on, set 
   const { isCapabilityEnabled } = await import("../platform/capabilities.js");
   assert.equal(await isCapabilityEnabled(ORG, "money.merchant_processing"), true);
   // Not submitted yet: "I'm done" says so and stays.
-  const early = await agentic.agenticFlowPresetReply(run(owner, subject2), "I'm done", under(setting.renders));
+  const earlyTurn = run(owner, subject2);
+  const early = await agentic.agenticFlowPresetReply(earlyTurn, "I'm done", under(setting.renders));
   assert.match(early!.content, /doesn't look submitted yet/);
+  // ...with its replies again, so the form can still be finished or skipped with a tap (GP-396).
+  assert.deepEqual(replies(earlyTurn.renders), ["I'm done", "Skip for now"]);
   // Submitted (the form's own message): waiting for approval, so it goes without the payment link, and on to sending.
   await upsertMerchantConfig(ORG, { provider: "mock", forward: { application_id: "app_1", boarding_status: "UNDER_REVIEW" } });
   assert.equal((await paymentsSetupState(ORG)).state, "waiting");
@@ -151,6 +154,9 @@ test("payments before sending: not started, started, waiting; skip goes on, set 
   assert.match(done!.content, /^Thanks, it's submitted\. Our partner reviews it/);
   assert.match(done!.content, /Here's the send screen/);
   assert.ok(submitted.renders.some((render: any) => render.type === "agentic_widget" && render.widget === "payments_setup" && render.close));
+  // "I'm done" tapped once it is submitted (waiting for approval) is still the sub-workflow's to answer (GP-396), not the model's.
+  const tappedDone = await agentic.agenticFlowPresetReply(run(owner, await proposal("doc_pay_2b")), "I'm done", under(setting.renders));
+  assert.match(tappedDone!.content, /^Thanks, it's submitted\. Our partner reviews it/);
 
   // Started and not finished: the other words; waiting says its line and asks nothing.
   await upsertMerchantConfig(ORG, { forward: { boarding_status: "DRAFT" } });
@@ -172,6 +178,22 @@ test("payments before sending: not started, started, waiting; skip goes on, set 
   const subject4 = await proposal("doc_pay_4");
   const waiting = await agentic.agenticFlowPresetReply(run(owner, subject4), "Send it", under([{ type: "reply_options", suggested_replies: ["Send it"] }]));
   assert.match(waiting!.content, /^It looks like your payments account hasn't been fully approved yet, so I'll send this one without the payment link for now\.\n\nHere's the send screen/);
+
+  // Waiting for approval is said once per proposal (GP-396), not again before the e-signature, the send mode and the send screen.
+  const platform = await import("../platform/storage.js");
+  const kept = (await import("../documents/proposal-delivery.js")).readProposalDelivery;
+  await platform.saveBranchModule(ORG, "default", "proposal_delivery", { data: { ...(await kept(ORG)), asked: { schedule: "2026-11-30" } } as any }, { replace: true });
+  const subject6 = await proposal("doc_pay_6");
+  const noted = run(owner, subject6);
+  const once = await agentic.agenticFlowPresetReply(noted, "Send it", under([{ type: "reply_options", suggested_replies: ["Send it"] }]));
+  assert.match(once!.content, /^It looks like your payments account hasn't been fully approved yet[^]*Do you want to leave that on/);
+  const signedOn = run(owner, subject6);
+  const twice = await agentic.agenticFlowPresetReply(signedOn, "Yes, leave it on", under(noted.renders));
+  assert.match(twice!.content, /^Great, your notifications are on[^]*Last thing: we can send it as a PDF/);
+  assert.doesNotMatch(twice!.content, /fully approved/);
+  const sent = await agentic.agenticFlowPresetReply(run(owner, subject6), "Send it as a PDF", under(signedOn.renders));
+  assert.match(sent!.content, /^Got it: the PDF goes attached[^]*Here's the send screen/);
+  assert.doesNotMatch(sent!.content, /fully approved/);
 
   // Someone who may not set up payments is not asked.
   const seller = person("seller", { view_projects: true, view_documents: true });
@@ -224,4 +246,80 @@ test("the agent's own words: a schedule it writes, and the next step from the de
   const nextTurn = run(owner, subject);
   const next = await tool("proposal_builder_delivery").execute(nextTurn, { next: true }, "d2") as any;
   assert.match(next.say, /Here's the send screen|I see you already started/);
+});
+
+test("off-script answers (GP-396): a schedule before sending, the e-signature in words, PDF, and the question again after a side question", async () => {
+  const { proposalBuilderTools } = await import("../documents/proposal-assistant.js");
+  const { isSending, readProposalDelivery } = await import("../documents/proposal-delivery.js");
+  const tool = (name: string) => proposalBuilderTools.find((entry) => entry.name === name)!;
+  // A schedule typed at the first preview: saved, then back to the preview's question; nothing about sending yet.
+  const subject = await proposal("doc_off_1");
+  const typed = run(owner, subject);
+  const schedule = await tool("proposal_builder_payment_schedule").execute(typed, { payments: [{ percent: 25, when: "signing" }, { percent: 25, when: "start" }, { percent: 50, when: "completion" }] }, "o1") as any;
+  assert.equal(schedule.next_step, "Anything else you'd like to change, or does the rest look good?");
+  assert.match(schedule.note, /Do not call proposal_builder_delivery until they ask to send it/);
+  assert.deepEqual(replies(typed.renders).slice(0, 3), ["Looks good, send it to the customer", "Present it to the customer", "Download it"]);
+  assert.equal(await isSending(ORG, "doc_off_1"), false);
+
+  // Sending: payments were started here, so they are asked; a side question, then the same question again with its replies.
+  const asked = run(owner, subject);
+  const next = await tool("proposal_builder_delivery").execute(asked, { next: true }, "o2") as any;
+  assert.match(next.say, /^I see you already started setting up payments/);
+  const again = run(owner, subject);
+  const repeated = await tool("proposal_builder_delivery").execute(again, { again: true }, "o3") as any;
+  assert.match(repeated.say, /^I see you already started setting up payments/);
+  assert.deepEqual(replies(again.renders), replies(asked.renders));
+  assert.equal(again.renders.find((render: any) => render.type === "reply_options").subflow.id, "payments");
+  // "Let's finish setting up payments" in words: the flow's payments form opens with its replies (not another setup).
+  await import("../assistant/agent/definition.js");
+  const { requireAgentDefinition } = await import("../agents/registry.js");
+  const opening = run(owner, subject);
+  const tools = requireAgentDefinition("assistant").tools;
+  const opener = (typeof tools === "function" ? tools(opening) : tools).find((entry) => entry.name === "open_payment_setup")!;
+  const opened = await opener.execute(opening, {}, "o2b") as any;
+  assert.match(opened.say, /^Great, let me load up the payments form/);
+  assert.ok(opening.renders.some((render: any) => render.type === "agentic_widget" && render.widget === "payments_setup" && render.open));
+  assert.deepEqual(replies(opening.renders), ["I'm done", "Skip for now"]);
+
+  // "Keep the signature" in their own words: the same notification check as the tap (theirs are off here).
+  const platform = await import("../platform/storage.js");
+  const identity = await platform.createIdentity({ email: "signer@proposal-delivery.test", name: "signer" });
+  await platform.addIdentityMembership(String(identity.id), ORG, "signer", "owner");
+  await platform.upsertDocument(ORG, "users", { id: "signer", data: { identity_id: identity.id, name: "signer", status: "active", role: "owner", org_permissions: { level: "owner", items: {} } } });
+  const signer = person("signer");
+  const keep = run(signer, subject);
+  const on = await tool("proposal_builder_delivery").execute(keep, { e_signature: "on" }, "o4") as any;
+  assert.match(on.say, /^Great\. You'll just need to turn on your notifications so I can let you know when the signature comes through\.$/);
+  assert.deepEqual(replies(keep.renders), ["Turn them on", "Not now"]);
+  const off = await tool("proposal_builder_delivery").execute(run(signer, subject), { e_signature: "off" }, "o5") as any;
+  assert.match(off.say, /^Okay\. Proposals always go out ready to sign/);
+  assert.ok((await readProposalDelivery(ORG)).asked?.esign);
+
+  // "PDF only": saved as the PDF with the link, and the answer says so.
+  const pdf = await tool("proposal_builder_delivery").execute(run(owner, subject), { send_mode: "pdf", next: true }, "o6") as any;
+  assert.match(pdf.sends, /the link always goes/);
+});
+
+test("opened again in the middle of sending (GP-396): the open delivery question is asked again with its replies, though the proposal has lines", async () => {
+  const subject = await proposal("doc_reopen_send");
+  await storage.saveDocumentInstance(ORG, "doc_reopen_send", { ...(await storage.readDocumentInstance(ORG, "doc_reopen_send")), params: { scope_items: [{ id: "line_1", name: "Shingles", quantity: 20, unit: "sq", unit_price: 300 }] } });
+  const reopen = () => agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_send", reopen: true });
+  const id = String((await reopen()).thread.id);
+  const agents = await import("../agents/storage.js");
+  const messages = async () => (await agents.listAgentMessages("assistant", ORG, id)) as any[];
+  // The payments question (a sub-workflow), as "Send it" asks it.
+  const asking = run(owner, subject);
+  const asked = await agentic.agenticFlowPresetReply(asking, "Send it", under([{ type: "reply_options", suggested_replies: ["Send it"] }]));
+  await agents.appendAgentMessage("assistant", ORG, id, { role: "user", content: "Send it" });
+  await agents.appendAgentMessage("assistant", ORG, id, { role: "assistant", content: asked!.content, data: { renders: asking.renders } });
+  await reopen();
+  let last = (await messages()).at(-1);
+  assert.equal(last.content, asked!.content);
+  assert.deepEqual(replies(last.data.renders), replies(asking.renders));
+  // The send screen is the end: opened again after it, how it can help.
+  await agents.appendAgentMessage("assistant", ORG, id, { role: "user", content: "Skip for now" });
+  await agents.appendAgentMessage("assistant", ORG, id, { role: "assistant", content: "Here's the send screen", data: { renders: [{ type: "agentic_widget", widget: "send", open: true }, { type: "reply_options", suggested_replies: ["Present it instead", "Download it"] }] } });
+  await reopen();
+  last = (await messages()).at(-1);
+  assert.equal(last.content, "How can I help you edit this?");
 });

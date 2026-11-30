@@ -223,6 +223,9 @@ const TOOLS: AgentTool[] = [
     permission: "manage_projects",
     gate: run => run.ctx && actionsAllowed(run) ? true : ACTIONS_DISABLED,
     async execute(run) {
+      // In a flow that has the payments form (GP-396: the proposal flow), that form, full width, with its replies.
+      const form = await (await import('../../payments/agent-setup.js')).openPaymentsForm(run).catch(() => null);
+      if (form) return { ok:true, widget:'payments_setup', say:form.content, note:'Say `say`; the form and its replies are already shown. It is not submitted until they submit it.' };
       if (process.env.FIRSTMEASURE_DATA_ENVIRONMENT !== 'development' || !env.forwardApiBase.includes('sandbox')) return toolError('Streamed payment setup is only available in development.');
       if (!process.env.PAYMENTS_BROWSER_URL) return toolError('The signup browser is not configured yet.');
       const { isAppFlagEnabled } = await import('../../platform/app_flags.js');
