@@ -47,4 +47,15 @@ definitions may return `inline(context) -> {host, panel(), bounds()}` (contacts/
 `platform.assistant_window_tray` (off by default) keeps the old tray. Phones keep the agent bar. A guided setup's
 agentic workspace keeps its own side.
 
+## Comparing them live
+
+The dev console's **Assistant** section sets a preview in this browser only (`PlatformAssistant.dock.preview`, local
+storage `fma:dock:preview`): Tray, Docked left or Docked right, and in windows inside the tab or the old tray. It
+applies at once: the page's assistant moves between the tray and the column, and an open window agent moves between
+the tab and the tray (both listen for `fm:assistant:dock`). The organization's values stay as they are.
+
+In a window, a tab's header is its `[data-app-header]`, else the row at the top holding its title (a heading, the app
+header slot, or a box named a title, head or toolbar) that starts at the tab's left edge; with neither, the whole tab
+moves over. The column takes the background of the box the moved content sits in, skipping see-through colours.
+
 Run `tests/assistant-placement.test.ts` for changes here.

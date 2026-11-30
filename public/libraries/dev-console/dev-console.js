@@ -14,7 +14,7 @@
  */
 import { dock, windowWidth } from './dock.js?v=20261112-tray3';
 
-const VERSION = '20261129-agentic';
+const VERSION = '20261130-assistant-dock';
 const NS = 'dev-console';
 const STORE = 'fm-dev-console';
 // The page keeps at least APP_MIN px beside the console.
@@ -62,6 +62,7 @@ const SECTIONS = [
   { id: 'test-run', icon: 'fa-flask', label: ['dc_section_test_run', 'Test run'], when: (s) => s.test_run, load: () => import(`./sections/test-run.js?v=${VERSION}`) },
   { id: 'leads', icon: 'fa-user-plus', label: ['dc_section_leads', 'Leads'], when: (s) => s.synthetic_leads, load: () => import(`./sections/leads.js?v=${VERSION}`) },
   { id: 'org-state', icon: 'fa-toggle-on', label: ['dc_section_org_state', 'Flags and settings'], load: () => import(`./sections/org-state.js?v=${VERSION}`) },
+  { id: 'assistant-dock', icon: 'fa-wand-magic-sparkles', label: ['dc_section_assistant_dock', 'Assistant'], when: () => !!window.PlatformAssistant?.dock?.preview, load: () => import(`./sections/assistant-dock.js?v=${VERSION}`) },
   { id: 'guided', icon: 'fa-route', label: ['dc_section_guided', 'Guided experiences'], when: (s) => s.guided && !!window.FirstMateGuides?.devPanel, load: () => import(`./sections/guided.js?v=${VERSION}`) },
   { id: 'agentic-flows', icon: 'fa-robot', label: ['dc_section_agentic_flows', 'Agentic flows'], load: () => import(`./sections/agentic-flows.js?v=${VERSION}`) },
   { id: 'config', icon: 'fa-book', label: ['dc_section_config', 'Config library'], load: () => import(`./sections/config-library.js?v=${VERSION}`) },
