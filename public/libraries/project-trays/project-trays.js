@@ -452,7 +452,10 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
     const agentInline=()=>{try{return !trayPhone() && root.PlatformAssistant?.dock?.windowInline?.()===true && typeof root.PlatformAssistant?.dock?.inline==='function';}catch(_){return false;}};
     function activeTabPanel(){
       const main=preview.querySelector('.r-project-main-pane') || preview;
-      return [...main.querySelectorAll('.r-preview-panel.active')].find(node=>node.getClientRects().length) || main;
+      const shown=[...main.querySelectorAll('.r-preview-panel.active')].filter(node=>{const r=node.getBoundingClientRect();return r.width>0 && r.height>0;});
+      // More than one can be marked active (an app's panel and its stand-in): the one on screen is the one hit at its corner.
+      if(shown.length>1)for(const node of shown){const r=node.getBoundingClientRect(),hit=document.elementFromPoint(r.left+24,r.top+24);if(hit && node.contains(hit))return node;}
+      return shown[0] || main;
     }
     function syncAgentDock(){
       const node=panels.get('agent');
@@ -469,6 +472,10 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       if(!agentInline()){agentDock.destroy();agentDock=null;tray.insertBefore(node,pin);}
     }
     const inlineAgentOpen=()=>selected==='agent' && !!agentDock?.visible;
+    // The placement changed (a setting, or the dev console's preview): an open agent moves between the tab and the tray.
+    const dockTop=(()=>{try{return root.top;}catch(_){return root;}})();
+    const dockChanged=()=>{if(!disposed && selected==='agent')syncAgentPin();};
+    dockTop.addEventListener('fm:assistant:dock',dockChanged);
     function syncAgentPin(){
       if(disposed)return;
       syncAgentDock();
@@ -682,7 +689,7 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
     const selectRequested = event => {const key = clean(event.detail?.key); if (key && available().includes(key) && selected !== key) {interactionVersion++; void open(key);}};
     root.addEventListener('fm:project-trays:updated',changed); root.addEventListener('fm:project-trays:tabs',renderTabs); root.addEventListener('fm:window-views:updated',renderTabs); root.addEventListener('fm:project-trays:select',selectRequested); root.addEventListener('fm:capabilities:updated',changed); root.addEventListener('fm:project-notes:refreshed',activityChanged); root.addEventListener('fm:projects:refresh',activityChanged);
     update();
-    return {requestClose,update,close,open,available,interactionVersion:()=>interactionVersion,select(key){if(key===null){close();return;}if(!available().includes(key))throw Error('Unavailable project tray: '+key);update();return selected===key?Promise.resolve():open(key);},destroy() {disposed = true;clearTimeout(agentHideTimer);agentDock?.destroy();agentCleanup();root.removeEventListener('fm:project-camera',cameraChanged);root.removeEventListener('fm:route-state:updated',contextChanged);root.removeEventListener('fm:project-window:placement',contextChanged);closeMenu?.remove();pinStyle.remove();clearTimeout(activityTimer);handles.forEach(handle => handle.destroy?.());root.removeEventListener('fm:project-trays:updated',changed); root.removeEventListener('fm:project-trays:tabs',renderTabs); root.removeEventListener('fm:window-views:updated',renderTabs); root.removeEventListener('fm:project-trays:select',selectRequested); root.removeEventListener('fm:capabilities:updated',changed);root.removeEventListener('fm:project-notes:refreshed',activityChanged);root.removeEventListener('fm:projects:refresh',activityChanged);content.before(preview);content.remove();tabs.remove();tabsAnchor.remove();style.remove();}};
+    return {requestClose,update,close,open,available,interactionVersion:()=>interactionVersion,select(key){if(key===null){close();return;}if(!available().includes(key))throw Error('Unavailable project tray: '+key);update();return selected===key?Promise.resolve():open(key);},destroy() {disposed = true;clearTimeout(agentHideTimer);dockTop.removeEventListener('fm:assistant:dock',dockChanged);agentDock?.destroy();agentCleanup();root.removeEventListener('fm:project-camera',cameraChanged);root.removeEventListener('fm:route-state:updated',contextChanged);root.removeEventListener('fm:project-window:placement',contextChanged);closeMenu?.remove();pinStyle.remove();clearTimeout(activityTimer);handles.forEach(handle => handle.destroy?.());root.removeEventListener('fm:project-trays:updated',changed); root.removeEventListener('fm:project-trays:tabs',renderTabs); root.removeEventListener('fm:window-views:updated',renderTabs); root.removeEventListener('fm:project-trays:select',selectRequested); root.removeEventListener('fm:capabilities:updated',changed);root.removeEventListener('fm:project-notes:refreshed',activityChanged);root.removeEventListener('fm:projects:refresh',activityChanged);content.before(preview);content.remove();tabs.remove();tabsAnchor.remove();style.remove();}};
   }
   root.FirstMateProjectTrays = {mount,definitions,register,mountWidget,registerWidgets};
   root.FirstMateAgentBar = {css:agentBarCss,create:createAgentBar};
