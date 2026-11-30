@@ -1378,6 +1378,11 @@ window.PlatformCommerce.onReady(function(){
       return;
     }
     card.style.display = 'block';
+    // An order from the agentic order's chat (GP-364) is placed there, once the person says so.
+    const hint = card.querySelector('.b-msg');
+    if (hint) hint.textContent = po.agentic
+      ? (globalThis.PlatformLanguage?.text("billing","agentic_order_after_payment","After payment you come back to the chat, which asks before placing this order.") ?? "After payment you come back to the chat, which asks before placing this order.")
+      : (globalThis.PlatformLanguage?.text("billing","m_d2d68d1ba00317","After payment goes through, this report order will submit automatically. You do not need to place it again.") ?? "After payment goes through, this report order will submit automatically. You do not need to place it again.");
     $('#bPendingAddr').textContent = po.fields.address || '-';
     const rn = po.fields.residentName || '';
     const em = po.fields.residentEmail || '';
@@ -1405,6 +1410,11 @@ window.PlatformCommerce.onReady(function(){
       return;
     }
     card.style.display = 'block';
+    // An order from the agentic order's chat (GP-364) is placed there, once the person says so.
+    const hint = card.querySelector('.b-msg');
+    if (hint) hint.textContent = po.agentic
+      ? (globalThis.PlatformLanguage?.text("billing","agentic_order_after_payment","After payment you come back to the chat, which asks before placing this order.") ?? "After payment you come back to the chat, which asks before placing this order.")
+      : (globalThis.PlatformLanguage?.text("billing","m_d2d68d1ba00317","After payment goes through, this report order will submit automatically. You do not need to place it again.") ?? "After payment goes through, this report order will submit automatically. You do not need to place it again.");
     $('#bPendingAddr').textContent = po.fields.address || '—';
     const rn = po.fields.residentName || '';
     const em = po.fields.residentEmail || '';
