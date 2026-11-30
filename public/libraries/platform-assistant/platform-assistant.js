@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp361', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp363', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;

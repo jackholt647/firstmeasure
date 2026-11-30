@@ -634,7 +634,48 @@ and the library's (`flow_template` entries of kind `agentic`), and opens one in 
   After a save the editor calls `reload(definition)` and dispatches `fm:agentic-flow:saved` `{ orgId, flowId, version,
   definition }`.
 
-Run `tests/agentic-flow-editor-browser.test.mjs` in `public/v1` (`--import tsx`) for changes to the editor or section.
+**Talking to the editor** (GP-363, Jack: "restart the chat, see the beginning conditions, alter them, alter the entire
+flow, and do it all agentically, within seconds, with feedback while it happens"). Development and the development tools
+audience only (`guidedDevAccess`, as the dev console; everyone else gets 404 or 403), in `flows/agentic-editor.ts`:
+
+- **The chat column** (`libraries/flows/agentic-flow-chat.js`): beside the tabs on a wide panel (the workspace's Edit
+  agent panel), its own **Chat** tab on a narrow one (the dev console). It is the shared assistant (there is no flows
+  agent, and it is the assistant's model, recorded in the AI usage ledger by the agent runtime) in the person's own
+  conversation with subject `agentic-editor:<flow id>` (`POST …/agentic/:flowId/editor/conversation { fresh? }`; New
+  chat sets the last one aside). Multi-turn: ask about the flow, then have it changed. While that conversation is open
+  the prompt carries the whole definition (up to 40,000 characters; longer: `agentic_editor_read`), where it lives and
+  what the beginning conditions are, so a question needs no tool round and a change is one, and a plain reply ends the
+  turn (`textAnswers`).
+- **Its tools**, offered only in that conversation (`allowTool`): `agentic_editor_read` (the definition, where it lives,
+  the live beginning conditions) and `agentic_editor_change { changes: [{ op: set|remove|insert, path, value (JSON) }] |
+  definition, note, save_to: auto|organization|library }`, which applies dotted-path changes to the stored definition,
+  checks it with the contract and saves it at once where it lives: this organization's copy (`saveFlow`, published) or
+  the library's `flow_template` entry (`saveEntry`, note `In-app agent tweak: …`, author kind `agent`). A refusal
+  returns the contract's issues for the agent to fix.
+- **In-app tweaks** (Jack: something to denote they were tweaks made in the app): every save from the editor, the
+  agent's and the person's, appends `{ at, via: agent|editor, by, saved_to, note }` to `metadata.in_app_tweaks` (the
+  last 30), listed on the **Code** tab; library saves also say so in the revision's note.
+- **Feedback while it works**: the assistant's `onProgress` (agents/runtime.ts) publishes each tool it starts and ends,
+  its interim text and the save itself as platform events, topic `flows.agentic-editor.<flow id>`, to that person only
+  (never another stream, [realtime](realtime.md)); the column shows them as steps with a clock. The save event carries
+  the render `{ type: "agentic_editor_saved", flow_id, saved_to, version, revision, note }`, so the editor reads the flow
+  again and calls the workspace's `reload(definition)` the moment it is saved, before the reply (the reply's renders
+  carry it again; each save is applied once). Unsaved edits in the editor are kept (Discard shows the agent's version).
+- **Beginning** tab: what a conversation of the flow starts from. The definition's part is edited with the draft (the
+  opening lines, `agent.open`, `agent.subject`, `agent.ensure`, `agent.next`); `GET …/agentic/:flowId/beginning
+  { document_id?, project_id?, contact_id? }` (the open workspace's record) answers what it starts from here, as saved:
+  the opening as a domain writes it (`agenticOpeningLines`), the setup steps it asks or ensures and whether this
+  organization answered them, and the flow's part of the agent's prompt.
+- **Restart**: `POST …/agentic/:flowId/conversation { …, restart: true }` (development tools audience) sets the
+  conversation of the flow and record aside (its subject becomes `restarted:<time>:<subject>`, kept) and opens a new
+  one with the opening; the workspace's `restart()` (announced with `fm:agentic-flow:open` beside `reload` and
+  `subject`) opens it in place. Answers already saved (setup steps, a run's step answers) are the organization's data
+  and stay.
+- A Claude model was asked for: dev web has no Anthropic key and the agent runtime speaks the OpenAI Responses API, so
+  the chat runs on the assistant's model until a provider is added there.
+
+Run `tests/agentic-flow-editor-browser.test.mjs` in `public/v1` (`--import tsx`) for changes to the editor, its chat or
+the section, and `tests/agentic-flow-editor-agent.test.ts` for the editor's conversation, tools, beginning and Restart.
 
 ## Launch points (GP-320)
 

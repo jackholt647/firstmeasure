@@ -7,6 +7,7 @@ import { materialsSettingsConversationContext } from '../../materials/settings-a
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
 import { agenticFlowConversationContext, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
+import { AGENTIC_EDITOR_TOOL_NAMES, agenticEditorContext, agenticEditorProgress, agenticEditorTools, editorFlowOf } from '../../flows/agentic-editor.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 // The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
 import '../../firstmeasure/order-agent.js';
@@ -182,6 +183,7 @@ const TOOLS: AgentTool[] = [
   ...scopeVariantsTools,
   // Agentic flows (GP-317): showing a widget and offering replies in the flow's workspace; the proposal builder's tools.
   ...agenticFlowTools,
+  ...agenticEditorTools,
   ...proposalBuilderTools,
   ...documentsSetupTools,
   // Seeing and editing any document (GP-329): its model, its pages as pictures, values, text, layout, photos, style, template.
@@ -713,7 +715,10 @@ registerAgent({
     timeoutMs: env.openaiAssistantAgentTimeoutMs
   }),
   // An agentic flow's turn is a conversation of short questions: a plain reply without report_result is the answer (GP-352).
-  loop: { maxRounds: 16, textAnswers: (run) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId)) },
+  // So is a turn in the agentic flow editor's conversation (GP-363).
+  loop: { maxRounds: 16, textAnswers: (run) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId)) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId)) },
+  // What the agent is doing, told to the agentic flow editor while it works (GP-363; other conversations say nothing).
+  onProgress: agenticEditorProgress,
   settings: {
     defaults: () => defaultAssistantSettings() as unknown as JsonObject,
     normalize: (raw) => {
@@ -736,6 +741,7 @@ registerAgent({
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.agenticFlowContext = await agenticFlowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.agenticEditorContext = await agenticEditorContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.projectContext = await projectConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.channelContext = await channelConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     // A guided setup open beside this conversation (docs/architecture/guided-experiences.md).
@@ -751,7 +757,8 @@ registerAgent({
     // There the person needs stats, not the assistant's own permission, to use it (the runtime's per-tool use check).
     if (run.scratch.statsOnly) run.scratch.usePermission = "view_stats";
   },
-  allowTool: (run, name) => run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name),
+  // The agentic flow editor's tools exist only in its conversation (GP-363).
+  allowTool: (run, name) => (run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name)) && (!AGENTIC_EDITOR_TOOL_NAMES.has(name) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId))),
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   presetReply: async (run, message, previous) => (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
@@ -800,6 +807,7 @@ ${proposalBuilderInstructions}
 ${documentsSetupInstructions}
 ${documentEditingInstructions}
 ${run.scratch.agenticFlowContext || ''}
+${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}

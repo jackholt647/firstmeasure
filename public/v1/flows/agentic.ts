@@ -181,6 +181,10 @@ type OpeningLine = NonNullable<FlowDefinition["agent"]>["opening"][number];
 /** A flow's opening written from its record (the data's lines are the default, passed in). */
 const OPENINGS = new Map<string, (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>>();
 export function registerAgenticOpening(flowId: string, opening: (ctx: PlatformAuthContext, subject: Subject, lines: OpeningLine[]) => Promise<OpeningLine[]>) { OPENINGS.set(flowId, opening); }
+/** The opening lines for a record: the domain's (registerAgenticOpening), else the data's. */
+export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, subject: Subject, lines: OpeningLine[]) {
+  return (OPENINGS.get(flowId)?.(ctx, subject, lines) ?? Promise.resolve(lines)).catch(() => lines);
+}
 /**
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
@@ -204,7 +208,7 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
   const subjectId = agenticSubject(flow.definition, flow.id, subject, ctx.userId);
   const title = (agent.title || flow.definition.name).slice(0, 80);
   // A domain may write the opening from what it knows (GP-317: the proposal asks about the roof the measurements show).
-  const lines = await (OPENINGS.get(flow.id)?.(ctx, subject, agent.opening) ?? Promise.resolve(agent.opening)).catch(() => agent.opening);
+  const lines = await agenticOpeningLines(ctx, flow.id, subject, agent.opening);
   const opening = lines.map((line) => ({ content: line.content, data: {
     source: "agentic_flow_opening", flow_id: flow.id, flow_version: flow.version,
     ...(line.suggested_replies?.length ? { suggested_replies: line.suggested_replies } : {}),
