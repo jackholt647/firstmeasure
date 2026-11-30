@@ -2970,7 +2970,16 @@
         .fmdx-pb-row input{width:96px;height:30px;box-sizing:border-box;padding:0 9px;border:0;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.12);font:inherit;font-size:13px;text-align:right;color:#101828}
         .fmdx-pb-row input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--primary,#d93025)}
         .fmdx-pb-row small{width:22px;color:#98a2b3;font-size:11.5px}
-        .fmdx-pb-saved{margin-left:6px;color:#12b76a;font-size:12px;opacity:0;transition:opacity .3s ease}
+        .fmdx-pb-pane:not(.flush){position:relative}
+        .fmdx-pb-saved{position:absolute;top:2px;right:8px;z-index:1;padding:2px 8px;border-radius:999px;background:#ecfdf3;color:#12b76a;font-size:12px;opacity:0;pointer-events:none;transition:opacity .3s ease}
+        /* The measurements read-only (GP-391): a tap expands them into the form. */
+        .fmdx-pb-summary{display:grid;gap:10px;width:100%;margin:0;padding:12px 14px;border:0;border-radius:14px;background:#f9fafb;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05);font:inherit;text-align:left;color:inherit;cursor:pointer}
+        .fmdx-pb-summary:hover{box-shadow:inset 0 0 0 1px rgba(16,24,40,.14)}
+        .fmdx-pb-sgroup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px}
+        .fmdx-pb-shead{grid-column:1/-1;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+        .fmdx-pb-srow{display:flex;justify-content:space-between;gap:8px;min-width:0;font-size:13px;color:#475467}
+        .fmdx-pb-srow strong{color:#101828;font-weight:650;white-space:nowrap}
+        .fmdx-pb-sedit{display:inline-flex;align-items:center;gap:7px;justify-self:start;color:var(--primary,#d93025);font-size:12.5px;font-weight:650}
         .fmdx-pb-saved.on{opacity:1}
         .fmdx-pb-present{max-width:560px;margin:8px auto 0;display:grid;gap:14px}
         .fmdx-pb-present h3{margin:0;font-size:17px;color:#101828}
@@ -2987,6 +2996,9 @@
         .fmaf-live .fmdx-pb-pane.flush{overflow:visible}
         .fmaf-live .fmdx-pb-note{margin:0 2px 10px}
         .fmaf-live .fmdx-pb-cats{columns:auto}
+        /* No room above the first group or under the last (Jack, GP-391): the card's own padding is the frame. */
+        .fmaf-live .fmdx-pb-cat:last-child{margin-bottom:0}
+        .fmaf-live .fmdx-pb-summary{padding:2px 2px 0;background:transparent;box-shadow:none}
         /* Two measurements a row: the name over its box, the unit beside it (Jack: one per line was hard to read). */
         .fmaf-live .fmdx-pb-cat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;margin:0 0 10px;padding:10px 10px 8px}
         .fmaf-live .fmdx-pb-cat h3{grid-column:1/-1;margin:0 2px 4px}
@@ -3054,11 +3066,22 @@
         mount(el){
           ensureProposalBuilderStyles();
           let doc = objectValue(state.doc), timer = 0, gone = false;
+          // Measurements the project already has are shown read-only, a tap expands them into the form (Jack, GP-391); the
+          // form is what shows only when there are none (they chose to enter them by hand).
+          let editing = !(Number(proposalMeasurements(doc).roofSquares) > 0);
           const draw = () => {
             const values = proposalMeasurements(doc);
             const measured = Number(values.roofSquares) > 0;
+            if (!editing && measured) {
+              const groups = PROPOSAL_FIELDS.map(([id, title, fields]) => [id, title, fields.filter(([key]) => Number(values[key]) > 0)]).filter(([, , fields]) => fields.length);
+              el.innerHTML = `<div class="fmdx-pb-pane"><button type="button" class="fmdx-pb-summary" data-pb-expand aria-expanded="false">
+                ${groups.map(([id, title, fields]) => `<span class="fmdx-pb-sgroup" data-pb-cat="${esc(id)}"><span class="fmdx-pb-shead">${esc(pbText(`pb_group_${id}`, title))}</span>${fields.map(([key, label, unit]) => `<span class="fmdx-pb-srow"><span>${esc(pbText(`pb_field_${key}`, label))}</span><strong>${esc(measuredNumber(values[key]))} ${esc(unit)}</strong></span>`).join('')}</span>`).join('')}
+                <span class="fmdx-pb-sedit"><i class="fas fa-pen" aria-hidden="true"></i>${esc(pbText('pb_measure_edit', 'Edit the measurements'))}</span>
+              </button></div>`;
+              return;
+            }
             el.innerHTML = `<div class="fmdx-pb-pane">
-              <p class="fmdx-pb-note">${measured ? '' : esc(pbText('pb_measure_none', 'This project has no measurement report yet. Enter the measurements here, or tell the agent.'))}<span class="fmdx-pb-saved" data-pb-saved>${esc(pbText('pb_saved', 'Saved'))}</span></p>
+              ${measured ? '' : `<p class="fmdx-pb-note">${esc(pbText('pb_measure_none', 'This project has no measurement report yet. Enter the measurements here, or tell the agent.'))}</p>`}<span class="fmdx-pb-saved" data-pb-saved>${esc(pbText('pb_saved', 'Saved'))}</span>
               <div class="fmdx-pb-cats">${PROPOSAL_FIELDS.map(([id, title, fields]) => `<section class="fmdx-pb-cat" data-pb-cat="${esc(id)}"><h3>${esc(pbText(`pb_group_${id}`, title))}</h3>${fields.map(([key, label, unit]) => `<label class="fmdx-pb-row"><span>${esc(pbText(`pb_field_${key}`, label))}</span><input type="number" inputmode="decimal" min="0" step="any" data-pb-measure="${esc(key)}" value="${values[key] === undefined || values[key] === null ? '' : esc(measuredNumber(values[key]))}"><small>${esc(unit)}</small></label>`).join('')}</section>`).join('')}</div>
             </div>`;
           };
@@ -3074,6 +3097,11 @@
             } catch (error) { showToast(pbText('pb_title', 'Generate Proposal'), errorMessage(error, 'The measurements could not be saved.'), false); }
           };
           el.addEventListener('input', (event) => { if (!event.target.closest('[data-pb-measure]')) return; clearTimeout(timer); timer = setTimeout(save, 600); });
+          el.addEventListener('click', (event) => {
+            if (!event.target.closest('[data-pb-expand]')) return;
+            editing = true; draw();
+            el.querySelector('[data-pb-measure]')?.focus({ preventScroll: true });
+          });
           draw();
           return {
             async refresh(){ doc = await freshDoc(docId).catch(() => doc); if (!gone && !el.contains(document.activeElement)) draw(); },
