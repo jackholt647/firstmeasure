@@ -1,6 +1,6 @@
 /**
  * public/libraries/apps/help/app.js
- * Self-contained help & support card (support@1m8.ai).
+ * Self-contained help & support card: Help Center, free live classes and support@1m8.ai (FM-643).
  * Injects its own styles + markup; uses the app's CSS custom properties
  * (--primary, --primary-rgb, --on-primary, --primary-dark) for theming.
  * It is opened by the sidebar's Help launcher (window.FirstMateHelp.toggle), which every
@@ -52,7 +52,7 @@
     }
     .fmHelp-header h3{
       margin:0;
-      font-size:15px;
+      font-size:17px;
       font-weight:800;
       letter-spacing:-.15px;
     }
@@ -67,7 +67,7 @@
       align-items:center;
       justify-content:center;
       cursor:pointer;
-      font-size:16px;
+      font-size:20px;
       line-height:1;
       transition:background .16s ease;
       flex-shrink:0;
@@ -76,30 +76,37 @@
       background:rgba(var(--on-primary-rgb,255,255,255),.3);
     }
 
-    /* body */
+    /* body: one row per way to get help */
     .fmHelp-body{
-      padding:20px 18px 22px;
+      padding:4px 18px;
     }
-    .fmHelp-body p{
-      margin:0 0 14px;
-      font-size:13.5px;
-      line-height:1.55;
-      color:#444;
-    }
-    .fmHelp-body p:last-child{ margin-bottom:0; }
-
-    .fmHelp-email{
-      display:inline-flex;
+    .fmHelp-link{
+      display:flex;
       align-items:center;
-      gap:7px;
-      font-weight:700;
-      font-size:13.5px;
-      color:var(--primary-readable,#d93025);
+      gap:14px;
+      padding:15px 0;
+      color:#222;
+      font-size:14px;
+      font-weight:600;
       text-decoration:none;
       transition:opacity .14s;
     }
-    .fmHelp-email:hover{ opacity:.78; }
-    .fmHelp-email i{ font-size:13px; }
+    .fmHelp-link + .fmHelp-link{ border-top:1px solid #ececec; }
+    .fmHelp-link:hover{ opacity:.78; }
+    .fmHelp-link:focus-visible{ outline:2px solid var(--primary,#d93025); outline-offset:2px; border-radius:6px; }
+    .fmHelp-link svg{
+      width:20px;
+      height:20px;
+      flex-shrink:0;
+      fill:none;
+      stroke:currentColor;
+      stroke-width:1.8;
+      stroke-linecap:round;
+      stroke-linejoin:round;
+    }
+    .fmHelp-icon{ color:var(--primary-readable,#d93025); }
+    .fmHelp-label{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .fmHelp-link .fmHelp-go{ width:16px; height:16px; color:#b3b3b3; }
 
     /* ----- Mobile tweak ----- */
     @media(max-width:820px){
@@ -110,11 +117,12 @@
         border-radius:14px;
       }
       .fmHelp-header{padding:13px 14px 11px}
-      .fmHelp-header h3{font-size:14px}
-      .fmHelp-close{width:28px;height:28px;font-size:15px}
-      .fmHelp-body{padding:14px 14px 16px}
-      .fmHelp-body p{font-size:12.5px;line-height:1.45;margin-bottom:10px}
-      .fmHelp-email{font-size:12.5px}
+      .fmHelp-header h3{font-size:15px}
+      .fmHelp-close{width:28px;height:28px;font-size:18px}
+      .fmHelp-body{padding:2px 14px}
+      .fmHelp-link{padding:13px 0;gap:12px;font-size:13.5px}
+      .fmHelp-link svg{width:18px;height:18px}
+      .fmHelp-link .fmHelp-go{width:15px;height:15px}
     }
   `;
 
@@ -132,11 +140,21 @@
         <button class="fmHelp-close" id="fmHelpCloseBtn" aria-label="${(globalThis.PlatformLanguage?.htmlText("help","m_3742924668fb10","Close") ?? "Close")}">${(globalThis.PlatformLanguage?.htmlText("help","m_dd0c616953d455","&times;") ?? "&times;")}</button>
       </div>
       <div class="fmHelp-body">
-        <p>${(globalThis.PlatformLanguage?.htmlText("help","m_cbc949dace2ec7","We're here to help! Whether you have a question about your account, reports, or anything else, don't hesitate to reach out.") ?? "We're here to help! Whether you have a question about your account, reports, or anything else, don't hesitate to reach out.")}</p>
-        <p>
-          <a class="fmHelp-email" href="mailto:support@1m8.ai">
-            <i class="fas fa-envelope"></i>${(globalThis.PlatformLanguage?.htmlText("help","m_6132b3067588fe","\n            support@1m8.ai\n          ") ?? "\n            support@1m8.ai\n          ")}</a>
-        </p>
+        <a class="fmHelp-link" href="https://1m8.ai/help-center/" target="_blank" rel="noopener">
+          <svg class="fmHelp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 7h8"/><path d="M8 11h6"/></svg>
+          <span class="fmHelp-label">${(globalThis.PlatformLanguage?.htmlText("help","m_e787c575fd450b","Help Center") ?? "Help Center")}</span>
+          <svg class="fmHelp-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        </a>
+        <a class="fmHelp-link" href="https://1m8.ai/classes/" target="_blank" rel="noopener">
+          <svg class="fmHelp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>
+          <span class="fmHelp-label">${(globalThis.PlatformLanguage?.htmlText("help","m_3943a4539c22f1","Free live classes") ?? "Free live classes")}</span>
+          <svg class="fmHelp-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        </a>
+        <a class="fmHelp-link" href="mailto:support@1m8.ai">
+          <svg class="fmHelp-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+          <span class="fmHelp-label">${(globalThis.PlatformLanguage?.htmlText("help","m_6132b3067588fe","\n            support@1m8.ai\n          ") ?? "\n            support@1m8.ai\n          ")}</span>
+          <svg class="fmHelp-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </a>
       </div>
     </div>
   `;
