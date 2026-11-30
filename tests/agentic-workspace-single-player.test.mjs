@@ -16,9 +16,7 @@ const ALLOWED = new Set([
   'flows/flow-script-editor.js'   // development tools audience: the flow script editor's chat
 ]);
 // Agentic workflows still drawing their own workspace, each with the issue moving it onto the player.
-const PENDING = new Map([
-  ['apps/materials/settings.js', 'GP-375']
-]);
+const PENDING = new Map([]);
 
 function files(dir){
   return readdirSync(dir).flatMap((name) => {
