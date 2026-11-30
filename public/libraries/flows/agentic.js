@@ -174,7 +174,7 @@
       .fmaf-state{padding:60px 20px;text-align:center;color:#667085}
       /* Between widgets while the agent answers (GP-357): the assistant's own typing dots, centred, after a moment so a fast reply never flickers. */
       .fmaf-loading{display:flex;align-items:center;justify-content:center}
-      .fmaf-loading>.fma-typing{border-radius:12px;opacity:0;animation:fmaf-loading-in .24s ease .35s forwards}
+      .fmaf-loading>.fma-msg.fma-typing{align-self:center;border-radius:12px;opacity:0;animation:fmaf-loading-in .24s ease .35s forwards}
       @keyframes fmaf-loading-in{to{opacity:1}}
       .fmaf-ws .fma-ws-agent{background:#fff;padding:6px 0 0 32px}
       .fmaf-ws[data-side=right] .fma-ws-agent{padding:6px 32px 0 0}
@@ -185,7 +185,7 @@
       /* The last message's suggested replies sit just above the composer (as in the Ops configuration editor, GP-305). */
       .fmaf-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.fmaf-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
       .fmaf-ws .fma-msgs{padding-bottom:10px}
-      @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-typing{animation-duration:0s}}
+      @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-msg.fma-typing{animation-duration:0s}}
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
       @media(max-width:900px){.fmaf-overlay{padding:0}.fmaf-overlay>.fmaf{border-radius:0}.fmaf-head{flex-wrap:wrap;row-gap:8px;padding:14px 14px 6px 18px}.fmaf-break{order:4;flex-basis:100%;height:0}.fmaf-chips{order:5;max-width:100%}.fmaf-pane,.fmaf-ws[data-side=right] .fmaf-pane{padding:8px 12px 32px}.fmaf-ws .fma-ws-agent,.fmaf-ws[data-side=right] .fma-ws-agent{padding:0 8px}.fmaf-ws .fma-ws-compose,.fmaf-ws[data-side=right] .fma-ws-compose{padding:8px 12px 14px}}
       @media(min-width:901px){.fmaf-agent-toggle{display:none}}

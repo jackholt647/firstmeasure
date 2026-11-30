@@ -383,6 +383,11 @@ test('a widget that finishes while the agent answers leaves the typing dots in i
     const dots = page.locator('.fmaf-pane.fmaf-loading > .fma-msg.fma-typing[role="status"]');
     await dots.waitFor();
     assert.equal(await dots.locator('span').count(), 3, 'the assistant\'s three typing dots');
+    // Centred where a widget draws (the pane's content box), not at the top as the chat's bubble sits (flex-start).
+    const off = await page.evaluate(() => { const pane = document.querySelector('.fmaf-loading'), box = pane.getBoundingClientRect(), css = getComputedStyle(pane), dots = pane.firstElementChild.getBoundingClientRect();
+      const px = (name) => parseFloat(css[name]) || 0;
+      return [dots.x + dots.width / 2 - (box.x + px('paddingLeft') + (box.width - px('paddingLeft') - px('paddingRight')) / 2), dots.y + dots.height / 2 - (box.y + px('paddingTop') + (box.height - px('paddingTop') - px('paddingBottom')) / 2)]; });
+    assert.ok(off.every((value) => Math.abs(value) < 2), `centred in the pane (${off})`);
     assert.equal(await page.evaluate(() => document.querySelector('.fma-ws').dataset.content), undefined, 'the widget side keeps its place');
     assert.deepEqual(await chips(page), ['Measurements'], 'the answered question left the header');
     await page.waitForSelector('.fmaf-pane[data-fmaf-pane="photos"] .stub-platform');
