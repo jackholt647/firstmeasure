@@ -86,7 +86,8 @@ test('Full Exterior outside the US and Canada uses the international list by pro
  for(const [org,country] of [['US','US'],['US','CA'],['CA','US']] as const)assert.deepEqual(amounts(org,country),us,org+'/'+country);
  // Outside them: €60, +€10 under 6 hours, +€25 under 3 hours, not the old 2x of the US numbers.
  for(const [org,country] of [['FR','FR'],['GB','DE'],['FR','US'],['JP','JP']] as const)assert.deepEqual(amounts(org,country),{...us,fees:[0,10,25],amounts:[60,70,85],base:60,revision:3002},org+'/'+country);
- assert.deepEqual(amounts('FR','FR',2).amounts,[120,140,170]);
+ // FM-647: the market sets the price level only; every structure on the property is included, as in the US.
+ for(const count of [2,3,5]){assert.deepEqual(amounts('FR','FR',count).amounts,[60,70,85]);assert.deepEqual(amounts('US','US',count).amounts,[25,30,35]);}
  // A US account ordering for a European property pays the euro prices at the reference rate (1.16): whole dollars for the base, cents for fees.
  const usd=amounts('US','FR');
  assert.deepEqual(usd.fees,[0,11.6,29]);assert.deepEqual(usd.amounts,[70,81.6,99]);assert.equal(usd.base,70);

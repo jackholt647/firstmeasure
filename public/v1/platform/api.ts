@@ -21,7 +21,7 @@ import { signupCommercialProfile, profileFromGlobal, organizationProfile, curren
 import { exchangeEstimate } from "../commerce/exchange.js";
 import { isReceiptMedia, canReadReceiptMedia, canWriteReceiptMedia, publicMediaMetadata } from "./media_access.js";
 import { reportPreferencesSchema, resolveOrderReportPreferences } from "../firstmeasure/report_preferences.js";
-import { exteriorQuote, exteriorVideoFormat, EXTERIOR_VIDEO_MAX_BYTES, requireExteriorAccess, validateExteriorOrder } from "../firstmeasure/exteriors.js";
+import { exteriorQuote, exteriorVideoFormat, EXTERIOR_MAX_STRUCTURES, EXTERIOR_VIDEO_MAX_BYTES, requireExteriorAccess, validateExteriorOrder } from "../firstmeasure/exteriors.js";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -9213,7 +9213,7 @@ async function handlePortalAction(app: FastifyInstance, action: string, body: Js
     case "exteriors_quote":
       await requirePlatformAuth(request, {csrf:true,permission:"order_reports"});
       await requireExteriorAccess(ctx.orgId, cleanText(body.project_type)||"residential");
-      return withReportPropertyMarket(body, async () => ({success:true,allow_incomplete_photo_review:!env.isProduction && await isCapabilityEnabled(ctx.orgId,"firstmeasure.exteriors_photo_review_test"),...exteriorQuote(Math.max(1,Math.min(10,Number(body.structure_count)||1)))}),false);
+      return withReportPropertyMarket(body, async () => ({success:true,allow_incomplete_photo_review:!env.isProduction && await isCapabilityEnabled(ctx.orgId,"firstmeasure.exteriors_photo_review_test"),...exteriorQuote(Math.max(1,Math.min(EXTERIOR_MAX_STRUCTURES,Number(body.structure_count)||1)))}),false);
     case "exteriors_upload": {
       await requirePlatformAuth(request, {csrf:true,permission:"order_reports"});
       await requireExteriorAccess(ctx.orgId, cleanText(body.project_type)||"residential");
@@ -12951,7 +12951,7 @@ async function portalQueueProjectForMarket(portal: PortalCaller, body: JsonObjec
     headers: { "content-type": "application/json" },
     payload: {...normalizedPortalQueuePayload(body, actor, orgId, projectType, reportMode, chargeQuote),...(exteriorOrder ? {
       measurement_scope:"full_house",exterior_references:exteriorOrder.references,include_gutter_measurements:true,
-      exteriors_base_amount:Math.round(exteriorOrder.quote.base_price*pins.length*100)/100,
+      exteriors_base_amount:Math.round(exteriorOrder.quote.base_price*100)/100,
       report_expedite_option:exteriorOrder.option.key,report_expedite_label:exteriorOrder.option.label,
       report_due_window_label:exteriorOrder.option.label,report_due_window_start:new Date().toISOString(),report_due_window_end:exteriorOrder.option.deadline,
       report_production_deadline_at:exteriorOrder.option.deadline,is_expedited:exteriorOrder.option.fee>0,
