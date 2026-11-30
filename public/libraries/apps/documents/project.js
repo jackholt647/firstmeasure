@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp392';
+  const FLOWS_VERSION = '20261130-gp390';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -3309,7 +3309,9 @@
           widgets: proposalWidgets(docId),
           // A proposal with no measurements orders its report in the same workspace (GP-342, the agentic report order about
           // this project), and comes back to this proposal after.
-          onNext: async ({ flow }) => {
+          onNext: async ({ flow, render }) => {
+            // Another kind of document (GP-390, agentic_flow_switch): the same conversation goes on in that flow.
+            if (render?.switch === true) return switchDocumentFlow(flow);
             if (flow === 'measurement_order') return projectId() ? { subject: { project_id: projectId() } } : null;
             if (flow === PROPOSAL_FLOW_ID) { state.doc = await pullProposalMeasurements(state.doc).catch(() => state.doc); return { subject: { document_id: docId }, widgets: proposalWidgets(docId) }; }
             return null;
@@ -3318,7 +3320,7 @@
           // the old document after the agent changed its text and layout).
           onReply: (message) => { if (arrayValue(objectValue(message?.data).changes).length && state.proposalBuilder?.opened?.includes?.('preview')) void state.proposalBuilder.refresh?.('preview'); },
           // No header buttons (Jack): editing the document by hand is the Document tab's own Edit manually.
-          getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}), ...(state.pickedStyle?.label ? { style: state.pickedStyle.label } : {}) }),
+          getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}), ...(state.pickedStyle?.label ? { style: state.pickedStyle.label } : {}), switch_to: DOCUMENT_FLOW_SWITCHES }),
           files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
           onClose: () => closeProposalBuilder()
         });
@@ -3406,6 +3408,81 @@
       const templates = arrayValue(objectValue(state.pickerData).templates);
       const proposals = templates.filter((tpl) => cleanText(tpl.document_type) === 'proposal');
       return proposals.find((tpl) => objectValue(tpl.metadata).default === true) || proposals.find((tpl) => cleanText(tpl.id) === 'tpl_instant_roofing_detailed') || proposals[0] || null;
+    }
+    /*
+     * One conversation for every document (GP-390, flows.md "Switching between document flows"): a proposal that turns
+     * out to be an invoice (or back) switches in this same workspace, the chat going on. Generate Invoice
+     * (`invoice_generate`) is about the project, its widgets its own source (flows/agentic-invoice-widgets.js); a
+     * proposal gets a new draft here, with the builder's widgets. A draft left empty by the switch is archived.
+     */
+    const INVOICE_FLOW_ID = 'invoice_generate';
+    const DOCUMENT_FLOW_SWITCHES = [PROPOSAL_FLOW_ID, INVOICE_FLOW_ID].join(',');
+    async function switchDocumentFlow(flow){
+      const leaving = objectValue(state.doc);
+      const leave = async () => {
+        const id = cleanText(leaving.id);
+        if (!id || !state.flowDocIds.has(id) || cleanText(leaving.status || 'draft') !== 'draft') return;
+        const doc = await freshDoc(id).catch(() => leaving);
+        if (arrayValue(objectValue(doc.params).scope_items).length) return;
+        state.flowDocIds.delete(id);
+        await api().documents.archive(orgId(), id).catch((error) => console.warn('The empty draft could not be archived', error));
+        loadDocs({ silent: true });
+      };
+      if (flow === INVOICE_FLOW_ID) {
+        if (!projectId()) return null;
+        await leave();
+        state.doc = null;
+        state.docWorkflow = null;
+        state.builderFlowId = INVOICE_FLOW_ID;
+        syncDetailsTrayHold();
+        return { subject: { project_id: projectId() } };
+      }
+      if (flow !== PROPOSAL_FLOW_ID) return null;
+      let made = null;
+      for (const templateId of ['tpl_setup_proposal', firstText(objectValue(libraryProposalTemplate()).id, 'tpl_instant_roofing_detailed')]) {
+        try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); if (made?.doc?.id) break; } catch (error) { /* the next one */ }
+      }
+      if (!made?.doc?.id) return null;
+      await leave();
+      state.flowDocIds.add(cleanText(made.doc.id));
+      state.doc = await pullProposalMeasurements(made.doc).catch(() => made.doc);
+      state.docWorkflow = made.workflow || null;
+      state.builderFlowId = PROPOSAL_FLOW_ID;
+      syncDetailsTrayHold();
+      return { subject: { document_id: cleanText(made.doc.id) }, widgets: proposalWidgets(cleanText(made.doc.id)) };
+    }
+    /** Generate Invoice (GP-390) full screen in this tab, as the builder; false when the player is not there. */
+    async function openInvoiceFlow(){
+      if (!projectId()) return false;
+      destroyWorkflowView();
+      destroyEditor();
+      setEditorFocus(true);
+      state.openingDoc = false;
+      state.view = 'proposal_builder';
+      state.doc = null;
+      state.docWorkflow = null;
+      state.builderFlowId = INVOICE_FLOW_ID;
+      syncDetailsTrayHold();
+      ensureProposalBuilderStyles();
+      root.innerHTML = `<div class="fmdx-pb-host" data-fmdx-proposal-builder></div>`;
+      if (embedded) embed.onDocScreen?.();
+      syncBack();
+      if (!await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION)) { closeProposalBuilder(); return false; }
+      if (state.destroyed || state.view !== 'proposal_builder') return false;
+      const host = root.querySelector('[data-fmdx-proposal-builder]');
+      const windowed = (embedded && embed.focus === false) || phoneWorkflow();
+      if (windowed) host.innerHTML = `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-file-invoice-dollar"></i><strong>${esc(pbText('pb_invoice_open_elsewhere', 'Generate Invoice is open.'))}</strong></div>`;
+      state.proposalBuilder = window.FirstMateAgenticFlow.open(windowed ? null : host, {
+        orgId: orgId(),
+        flowId: INVOICE_FLOW_ID,
+        subject: { project_id: projectId() },
+        widgets: {},
+        onNext: async ({ flow, render }) => (render?.switch === true ? switchDocumentFlow(flow) : null),
+        getContext: () => ({ projectId: projectId(), switch_to: DOCUMENT_FLOW_SWITCHES }),
+        files: [{ label: 'Invoice flow (server)', path: 'public/v1/documents/invoice-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
+        onClose: () => closeProposalBuilder()
+      });
+      return true;
     }
     function closeProposalBuilder(){
       if (state.view !== 'proposal_builder') return;
@@ -3883,6 +3960,11 @@
           if (proceeding) return;
           // A proposal starts in the flow its launch point picks (GP-317): the agentic Generate Proposal, or its
           // template's own steps. On development a selector asks; closing it stays in the dialog.
+          // An invoice is Generate Invoice (GP-390): the agent makes the project's invoice with the person, in this tab.
+          if (wizard.type === 'invoice' && projectId() && window.Portal?.can?.('apps.assistant') !== false) {
+            modal.close();
+            if (await openInvoiceFlow()) return;
+          }
           const flow = wizard.type === 'proposal' ? await chooseProposalFlow() : 'stepped';
           const agenticFlow = flow && flow.startsWith('agentic:') ? flow.slice('agentic:'.length) : '';
           if (!flow || !modal.el.isConnected) return;
