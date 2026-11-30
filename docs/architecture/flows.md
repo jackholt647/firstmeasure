@@ -587,17 +587,20 @@ sets where it begins; when the person says they meant another kind ("actually I 
 worries, let's do the invoice instead." and switches, keeping everything said so far.
 
 - A domain registers each member with `registerAgenticSwitch({ flow, label, about, document_type?, host? })`
-  (`flows/agentic.ts`; the proposal and the invoice in `documents/invoice-assistant.ts`). Every member's prompt lists
+  (`flows/agentic.ts`; the proposal and the invoice in `documents/invoice-assistant.ts`, the change order and the
+  completion certificate in `documents/document-flows.ts`). Every member's prompt lists
   the others this organization has, and the agent calls `agentic_flow_switch { flow }`, which pushes
   `{ type: "agentic_flow_next", flow, switch: true, document_type?, project_id }` (the conversation's project, or the
   project of the document it is about).
 - `host: true`: the flow works on a draft its host makes (a proposal's document), so the tool refuses it unless the
   workspace said it can make one: its ui_context `switch_to` (a comma-separated list of flow ids; the documents tab sends
-  `proposal_generate,invoice_generate`). A flow about the project (Generate Invoice) opens anywhere.
+  all four, `DOCUMENT_FLOW_SWITCHES`). A flow about the project (Generate Invoice) opens anywhere.
 - The player asks the host (`onNext({ flow, from, render })`, `render.switch`); a host that makes no draft (null) still
   goes on to a flow about the project with the render's `project_id`. The conversation route takes `switch: true`: the
-  carried thread takes the new flow's subject **and title**, and the header follows it. The documents tab archives the
-  draft it leaves when the switch left it empty (no lines).
+  carried thread takes the new flow's subject **and title**, and the header follows it. The documents tab
+  (`switchDocumentFlow`) makes the new draft from the company's default template of the type (`startFromTemplate(...,
+  { open: false })`), and archives the draft it leaves when the switch left it empty (no lines, no change described, no
+  items still to finish).
 
 **Generate Invoice** (GP-390), `flow_template/invoice_generate` (config library), about the project (`ensure: ["project"]`):
 opened from Finances › Generate invoice (`money/project.js`, over the page; the GP-104 dialog stays for a company with the
@@ -623,6 +626,31 @@ assistant. It always makes the **Finances invoice** (`payments/invoices.ts`), as
   answered without the model, and so is what the send widget says. Its work is done once the draft was made into an
   invoice; opened again then (`registerAgenticReopen`, a domain's own line instead of "How can I help"), it starts the
   next invoice. Tests: `public/v1/tests/agentic-flow-switch.test.ts`.
+
+**Generate Change Order and Generate Completion Certificate** (GP-395), `flow_template/change_order_generate` and
+`flow_template/completion_certificate_generate` (config library), about a document (`subject: "document"`): each works on
+a real draft of its type (`change_order` from `tpl_change_order_default`, `completion_certificate` from
+`tpl_roofing_completion_certificate`) that the documents tab makes: Documents › New › Change order / Completion
+certificate opens it (with the assistant on; else the template's steps), as does a switch from any other document flow.
+Built as Generate Invoice is (`documents/document-flows.ts`, one entry per kind):
+
+- **The questions are the document's own workflow steps**, one at a time, in the conversation: the widget source
+  `document` (`libraries/flows/agentic-document-widgets.js`, `config.step`) draws that step of the draft's workflow with
+  `FMDocWorkflow` (a workflow of one step: no step list, title or Previous / Next), always inline, the newest card live
+  and earlier ones folded, with **These look right**. Each change is a `PATCH` of the draft's params and tells the page
+  (`fm:agentic-document:saved`), which draws the open document again. The host lends the form its services (the price
+  book picker) with `window.__fmAgenticDocumentHosts.set(documentId, () => ({ services, scope }))`. A change order asks
+  `change` (what is changing and why, the work it adds) then `payment` (wfl_change_order); a certificate asks
+  `st_completion_details` then `st_completion_terms` (wfl_roofing_completion_signoff). Its dates start as today.
+- **The document and Send** are the proposal builder's own host widgets (`proposalWidgets`: `preview`, `send`):
+  the document with Print, Download and Edit manually, and the Send dialog; the customer signs from the email.
+- **The agent** reads and changes the draft with `document_flow_read` and `document_flow_set` (a change order's reason,
+  date, lines, payment `on_receipt` / `with_final` / `half` from the workflow's presets, tax; a certificate's dates, work
+  completed, items still to finish, warranty, collecting the balance), each a `patchDocumentInstance`; the step it changed
+  and the document are drawn again, and every turn's prompt carries the draft (`registerAgenticContext`, which gets the
+  `document_id` of a flow about a document). These look right (the next step, or what is still missing, then the
+  document), Send it (after the quiet pre-send check), Download it and Change something are answered without the
+  model. Its work is done once the document leaves draft. Tests: `public/v1/tests/agentic-flow-switch.test.ts`.
 
 **Chaining** (Jack, 2026-11-29): agentic flows run back to back in one workspace, so a person who picks the agentic
 path stays agentic until the work is done: the documents setup's agentic flow (`documents_setup`: the company's type and

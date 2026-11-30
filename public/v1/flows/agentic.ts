@@ -201,13 +201,17 @@ export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, su
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
  */
-type About = { project_id?: string; contact_id?: string };
+type About = { project_id?: string; contact_id?: string; document_id?: string };
 const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
 export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
-/** What a conversation's record is about: its project, or (before it has one) the contact it was opened from (GP-342). */
+/**
+ * What a conversation's record is about: its project, or (before it has one) the contact it was opened from (GP-342); a
+ * flow about a document, the document (GP-395: a change order's or a completion certificate's draft).
+ */
 export function agenticAbout(flow: FlowDefinition, record: string): About {
   const personal = personalParts(record);
   if (personal) return personal.contactId ? { contact_id: personal.contactId } : {};
+  if (flow.agent?.subject === "document" && record) return { document_id: record };
   return flow.agent?.subject === "project" && record ? { project_id: record } : {};
 }
 export const AGENTIC_REOPEN_SOURCE = "agentic_flow_reopen";

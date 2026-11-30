@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp394';
+  const FLOWS_VERSION = '20261130-gp395';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -3282,21 +3282,24 @@
       syncDetailsTrayHold();
       if (state.returnTo?.armed && !state.returnTo.docId) state.returnTo.docId = cleanText(state.doc.id);
       ensureProposalBuilderStyles();
-      root.innerHTML = `<div class="fmdx-pb-host" data-fmdx-proposal-builder><div class="fmdx-state" style="margin:64px auto"><div class="fmdx-spinner"></div><strong>${esc(pbText('pb_opening', 'Pulling in your measurements…'))}</strong></div></div>`;
+      // A change order or completion certificate (GP-395) plays its own flow over this draft: its form in the
+      // conversation, the document and Send from here; it has no measurements to pull in.
+      const docFlow = DOCUMENT_FLOWS[state.builderFlowId] || null;
+      root.innerHTML = `<div class="fmdx-pb-host" data-fmdx-proposal-builder><div class="fmdx-state" style="margin:64px auto"><div class="fmdx-spinner"></div><strong>${esc(docFlow ? pbText('pb_opening_document', 'Opening the document…') : pbText('pb_opening', 'Pulling in your measurements…'))}</strong></div></div>`;
       if (embedded) embed.onDocScreen?.();
       syncBack();
       const docId = cleanText(state.doc.id);
       const ready = await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION);
       if (state.destroyed || state.view !== 'proposal_builder' || cleanText(state.doc?.id) !== docId) return;
       if (!ready) { state.view = 'editor'; openWorkflowView(state.doc, workflowRecord); return; }
-      state.doc = await pullProposalMeasurements(state.doc);
+      if (!docFlow) state.doc = await pullProposalMeasurements(state.doc);
       if (state.destroyed || state.view !== 'proposal_builder' || cleanText(state.doc?.id) !== docId) return;
       const host = root.querySelector('[data-fmdx-proposal-builder]');
       // A host that shows documents in a frame of its own (embed.focus false: the documents setup's first proposal) is too
       // small for the workspace: it opens in a window over the page, and closing it ends the document as leaving it does.
       // A phone (GP-366, Jack): the workflow is full screen over the project (no project header or tabs), for the room.
       const windowed = (embedded && embed.focus === false) || phoneWorkflow();
-      host.innerHTML = windowed ? `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-wand-magic-sparkles"></i><strong>${esc(pbText('pb_open_elsewhere', 'Generate Proposal is open.'))}</strong></div>` : '';
+      host.innerHTML = windowed ? `<div class="fmdx-state" style="margin:64px auto"><i class="fas ${docFlow ? docFlow.icon : 'fa-wand-magic-sparkles'}"></i><strong>${esc(docFlow ? docFlow.open() : pbText('pb_open_elsewhere', 'Generate Proposal is open.'))}</strong></div>` : '';
       try {
         state.proposalBuilder = window.FirstMateAgenticFlow.open(windowed ? null : host, {
           orgId: orgId(),
@@ -3305,7 +3308,7 @@
           // report" when it ordered one, opened again or not).
           ...((cleanText(flowId) || PROPOSAL_FLOW_ID) === PROPOSAL_FLOW_ID ? { title: pbText('pb_title', 'Generate Proposal') } : {}),
           subject: { document_id: docId },
-          widgets: proposalWidgets(docId),
+          widgets: docFlow ? documentFlowWidgets(docId) : proposalWidgets(docId),
           // A proposal with no measurements orders its report in the same workspace (GP-342, the agentic report order about
           // this project), and comes back to this proposal after.
           onNext: async ({ flow, render }) => {
@@ -3320,7 +3323,7 @@
           onReply: (message) => { if (arrayValue(objectValue(message?.data).changes).length && state.proposalBuilder?.opened?.includes?.('preview')) void state.proposalBuilder.refresh?.('preview'); },
           // No header buttons (Jack): editing the document by hand is the Document tab's own Edit manually.
           getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}), ...(state.pickedStyle?.label ? { style: state.pickedStyle.label } : {}), switch_to: DOCUMENT_FLOW_SWITCHES }),
-          files: [{ label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
+          files: [docFlow ? { label: 'Document flows (server)', path: 'public/v1/documents/document-flows.ts' } : { label: 'Proposal tools (server)', path: 'public/v1/documents/proposal-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
           onClose: () => closeProposalBuilder()
         });
       } catch (error) {
@@ -3415,14 +3418,46 @@
      * proposal gets a new draft here, with the builder's widgets. A draft left empty by the switch is archived.
      */
     const INVOICE_FLOW_ID = 'invoice_generate';
-    const DOCUMENT_FLOW_SWITCHES = [PROPOSAL_FLOW_ID, INVOICE_FLOW_ID].join(',');
+    /*
+     * Generate Change Order and Generate Completion Certificate (GP-395, documents/document-flows.ts): each on a draft of
+     * its type made here from the company's default template; its questions are the draft's own workflow steps in the
+     * conversation (the widget source `document`, flows/agentic-document-widgets.js), the document and Send are the
+     * builder's (proposalWidgets: preview, send). New › Change order / Completion certificate opens it.
+     */
+    const DOCUMENT_FLOWS = {
+      change_order_generate: { type: 'change_order', template: 'tpl_change_order_default', icon: 'fa-pen-to-square', open: () => pbText('pb_change_order_open_elsewhere', 'Generate Change Order is open.') },
+      completion_certificate_generate: { type: 'completion_certificate', template: 'tpl_roofing_completion_certificate', icon: 'fa-flag-checkered', open: () => pbText('pb_completion_open_elsewhere', 'Generate Completion Certificate is open.') }
+    };
+    const documentFlowFor = (type) => Object.keys(DOCUMENT_FLOWS).find((flow) => DOCUMENT_FLOWS[flow].type === cleanText(type)) || '';
+    const DOCUMENT_FLOW_SWITCHES = [PROPOSAL_FLOW_ID, INVOICE_FLOW_ID, ...Object.keys(DOCUMENT_FLOWS)].join(',');
+    /** A document flow's widgets: the builder's document and Send; the form lends the draft's workflow this host's services. */
+    function documentFlowWidgets(docId){
+      (window.__fmAgenticDocumentHosts ||= new Map()).set(docId, () => ({ services: workflowServices(), scope: { project: project() } }));
+      if (!state.documentFlowSaves) {
+        // The form saved the draft: the open document is drawn again.
+        state.documentFlowSaves = (event) => {
+          if (state.destroyed || state.view !== 'proposal_builder' || cleanText(event?.detail?.documentId) !== cleanText(state.doc?.id)) return;
+          if (state.proposalBuilder?.opened?.includes?.('preview')) void state.proposalBuilder.refresh?.('preview');
+        };
+        window.addEventListener('fm:agentic-document:saved', state.documentFlowSaves);
+      }
+      const { preview, send } = proposalWidgets(docId);
+      return { preview, send };
+    }
+    /** The company's default template for a kind of document (the picker's), else the library's. */
+    function defaultTemplateFor(type, fallback){
+      const templates = arrayValue(objectValue(state.pickerData).templates).filter((tpl) => cleanText(tpl.document_type) === type);
+      return firstText(objectValue(templates.find((tpl) => objectValue(tpl.metadata).default === true)).id, fallback, objectValue(templates[0]).id);
+    }
     async function switchDocumentFlow(flow){
       const leaving = objectValue(state.doc);
       const leave = async () => {
         const id = cleanText(leaving.id);
         if (!id || !state.flowDocIds.has(id) || cleanText(leaving.status || 'draft') !== 'draft') return;
         const doc = await freshDoc(id).catch(() => leaving);
-        if (arrayValue(objectValue(doc.params).scope_items).length) return;
+        // Only one nothing was put on: no lines, no change described, no items still to finish (GP-395).
+        const params = objectValue(doc.params);
+        if (arrayValue(params.scope_items).length || cleanText(params.reason) || cleanText(params.punch_list)) return;
         state.flowDocIds.delete(id);
         await api().documents.archive(orgId(), id).catch((error) => console.warn('The empty draft could not be archived', error));
         loadDocs({ silent: true });
@@ -3435,6 +3470,19 @@
         state.builderFlowId = INVOICE_FLOW_ID;
         syncDetailsTrayHold();
         return { subject: { project_id: projectId() } };
+      }
+      if (DOCUMENT_FLOWS[flow]) {
+        const kind = DOCUMENT_FLOWS[flow];
+        let made = null;
+        try { await startFromTemplate(defaultTemplateFor(kind.type, kind.template), { open: false, onCreated: (created) => { made = created; } }); } catch (error) { console.warn('The draft could not be made for', flow, error); }
+        if (!made?.doc?.id) return null;
+        await leave();
+        state.flowDocIds.add(cleanText(made.doc.id));
+        state.doc = made.doc;
+        state.docWorkflow = made.workflow || null;
+        state.builderFlowId = flow;
+        syncDetailsTrayHold();
+        return { subject: { document_id: cleanText(made.doc.id) }, widgets: documentFlowWidgets(cleanText(made.doc.id)) };
       }
       if (flow !== PROPOSAL_FLOW_ID) return null;
       let made = null;
@@ -3498,7 +3546,7 @@
       setEditorFocus(false);
       state.view = 'list';
       state.doc = null;
-      if (closing?.id) state.flowDocIds.delete(cleanText(closing.id));
+      if (closing?.id) { state.flowDocIds.delete(cleanText(closing.id)); window.__fmAgenticDocumentHosts?.delete?.(cleanText(closing.id)); }
       syncDetailsTrayHold();
       state.docWorkflow = null;
       render();
@@ -3971,7 +4019,9 @@
             modal.close();
             if (await openInvoiceFlow()) return;
           }
-          const flow = wizard.type === 'proposal' ? await chooseProposalFlow() : 'stepped';
+          // A change order or completion certificate is its agentic flow (GP-395), on the draft made here.
+          const documentFlow = documentFlowFor(wizard.type) && assistantOnForFlows() && await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION) ? documentFlowFor(wizard.type) : '';
+          const flow = wizard.type === 'proposal' ? await chooseProposalFlow() : documentFlow ? `agentic:${documentFlow}` : 'stepped';
           const agenticFlow = flow && flow.startsWith('agentic:') ? flow.slice('agentic:'.length) : '';
           if (!flow || !modal.el.isConnected) return;
           proceeding = true;
@@ -7265,6 +7315,7 @@
         state.destroyed = true;
         clearTimeout(state.saveTimer);
         window.removeEventListener('resize', onWindowResize);
+        if (state.documentFlowSaves) window.removeEventListener('fm:agentic-document:saved', state.documentFlowSaves);
         flushAutosave();
         flushWorkflowWrites();
         try { state.previewCleanup?.(); } catch (e) {}

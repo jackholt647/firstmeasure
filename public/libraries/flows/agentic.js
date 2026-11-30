@@ -144,8 +144,12 @@
   let invoiceLoading = null;
   const loadInvoiceSources = () => invoiceLoading ||= script(`agentic-invoice-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticInvoiceWidgets)
     .catch((error) => { invoiceLoading = null; throw error; });
+  // A document flow's form (GP-395): one step of the document's own workflow, in the conversation.
+  let documentLoading = null;
+  const loadDocumentSources = () => documentLoading ||= script(`agentic-document-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticDocumentWidgets)
+    .catch((error) => { documentLoading = null; throw error; });
   // Which file draws each on-demand source.
-  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, payments_setup:loadSources, report_order:loadOrderSources, report_status:loadOrderSources, invoice:loadInvoiceSources };
+  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, payments_setup:loadSources, report_order:loadOrderSources, report_status:loadOrderSources, invoice:loadInvoiceSources, document:loadDocumentSources };
   // The files of every source a flow declares, loaded before its conversation is drawn (GP-364): its cards are the
   // source's own from the first message, never the plain card while the file is still on its way.
   const preloadSources = (flow) => Promise.all([...new Set((flow?.agent?.widgets || []).map((widget) => text(widget?.source)))]
