@@ -234,7 +234,7 @@ async function executeLoop(
       }
       outcome.toolCalls += 1;
       progress({ kind: "tool_start", name, args });
-      const toolOutput = await executeTool(run, tools, name, args, `${actionTurnId}:${cleanText(callObject.call_id) || outcome.toolCalls}`, definition.usePermission);
+      const toolOutput = await executeTool(run, tools, name, args, `${actionTurnId}:${cleanText(callObject.call_id) || outcome.toolCalls}`, cleanText(run.scratch.usePermission) || definition.usePermission);
       run.trace.push({
         tool: name,
         args: traceValue(args, 4_000),
@@ -261,6 +261,11 @@ async function executeLoop(
 
 export type AgentTurnInput = {
   orgId: string;
+  /**
+   * The capability this turn runs under, when the route authorized the conversation under another one than the
+   * agent's own: the Stats page's conversation under the Stats Agent (platform.stats_agent, GP-326). Server only.
+   */
+  capability?: string;
   branchId?: string;
   threadId: string;
   message: string;
@@ -306,7 +311,8 @@ export async function runAgentTurn(agentId: string, turn: AgentTurnInput): Promi
 
 async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkLease: () => void): Promise<AgentTurnResult> {
   const definition = requireAgentDefinition(agentId);
-  if (definition.capability && !(await (await import("../platform/capabilities.js")).isCapabilityEnabled(turn.orgId, definition.capability))) {
+  const capability = turn.capability || definition.capability;
+  if (capability && !(await (await import("../platform/capabilities.js")).isCapabilityEnabled(turn.orgId, capability))) {
     throw badRequest("agent_capability_disabled", "This agent is not available for this organization.");
   }
   const startedAt = Date.now();

@@ -748,6 +748,8 @@ registerAgent({
     // The Stats page's conversation is the Stats Agent (a feature of Stats): where the company-wide assistant is off it
     // runs with the stats tools, pointing and its tour only (GP-326).
     run.scratch.statsOnly = !!capabilities && effective["apps.assistant"] !== true && isStatsSubject(run.scratch.threadSubjectId || run.subjectId);
+    // There the person needs stats, not the assistant's own permission, to use it (the runtime's per-tool use check).
+    if (run.scratch.statsOnly) run.scratch.usePermission = "view_stats";
   },
   allowTool: (run, name) => run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name),
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.

@@ -496,6 +496,8 @@ export const registerAssistantApi: FastifyPluginAsync = async (app) => {
     }
     const result = await runAgentTurn(ASSISTANT_AGENT_ID, {
       orgId,
+      // Let in as the Stats Agent (conversationAuth): the turn runs under it, with its own tools only (allowTool).
+      ...(!(await can(ctx, "apps.assistant")) ? { capability: "platform.stats_agent" } : {}),
       branchId: cleanText(body.branch_id) || ctx.branchId || "default",
       threadId,
       message: rawMessage,
