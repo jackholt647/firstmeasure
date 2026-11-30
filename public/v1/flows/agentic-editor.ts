@@ -170,15 +170,24 @@ export async function agenticBeginning(ctx: PlatformAuthContext, flowId: string,
   };
 }
 
-/** Restart (GP-363): the conversation of the flow and record is set aside, so the next open plays the opening again. */
-export async function restartAgenticConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject) {
+/**
+ * Restart (GP-363): the conversation of the flow and record is set aside, so the next open plays the opening again. A
+ * chained conversation with a subject of its own (`continue_thread`, GP-377) is set aside for a new, empty one with that
+ * subject, whose id is returned for the open to continue in.
+ */
+export async function restartAgenticConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string }) {
   await requireAgenticEditor(ctx);
   const flow = await readFlow(ctx.orgId, flowId);
   if (flow.definition.kind !== "agentic") throw badRequest("agentic_flow_not_agentic", "This flow is not an agentic flow.");
   const subjectId = agenticSubject(flow.definition, flow.id, subject, ctx.userId);
-  await getAgentsDatabase().transaction(async (database) => {
-    const existing = await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
-    if (existing) await database.prepare("UPDATE agent_threads SET subject_id=? WHERE id=?").run(`restarted:${new Date().toISOString()}:${subjectId}`.slice(0, 400), cleanText(existing.id));
+  return getAgentsDatabase().transaction(async (database) => {
+    const carried = cleanText(subject.continue_thread);
+    const own = carried ? await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND (created_by_user_id=? OR COALESCE(created_by_user_id,'')='')").get(carried, "assistant", ctx.orgId, ctx.userId) as JsonObject | undefined : undefined;
+    const chained = cleanText(own?.subject_id).startsWith(`${subjectId}@`) ? cleanText(own!.subject_id) : "";
+    const existing = chained ? own! : await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
+    if (existing) await database.prepare("UPDATE agent_threads SET subject_id=? WHERE id=?").run(`restarted:${new Date().toISOString()}:${cleanText(existing.subject_id) || subjectId}`.slice(0, 400), cleanText(existing.id));
+    if (!chained) return "";
+    return cleanText((await createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: chained, title: cleanText(existing!.title) }) as JsonObject).id);
   }, sharedThreadLock(ctx.orgId, subjectId));
 }
 

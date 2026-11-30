@@ -568,6 +568,11 @@ successor in `agent.next`; when its work is done the agent calls `agentic_flow_n
 the next flow's record (`{ document_id? , project_id? }`, or null to stay); the workspace then opens the next flow in
 place (its header, widgets and conversation) and its opening plays on. Without `onNext`, a next flow whose subject is
 `none` or the same record opens in place by itself.
+The chat goes on (`continue_thread`): it never jumps to another conversation (GP-377). When the next flow's record
+already has a conversation someone wrote in (a second proposal ordering its report for the same project), the carried
+chat keeps its own subject, `agentic-flow:<flow>:<record>@<thread id>` (its run, and the report order's saved state and
+waiting order in the browser, are that chat's own too); the workspace names its thread on every later read, and opening
+the flow about the record alone still opens the record's own conversation.
 The prompt names the next flow and offers the tool only while `agent.next` names an agentic flow; a domain's canned
 answer hands off the same way (`pushNextRender`). A flow that names itself is refused on save; a next flow that is not
 an agentic flow (yet) is a save warning. The old flow's widgets are destroyed, the dev console hears

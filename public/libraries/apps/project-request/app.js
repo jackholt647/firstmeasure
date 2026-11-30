@@ -123,6 +123,7 @@ window.PlatformCommerce.onReady(async function(){
   let addressSelected = false;
   let locationConfirmed = false;
   let agenticOrderActive = false; // the report order in an agentic flow workspace (GP-346)
+  let agenticOrderThread = ''; // the conversation it is ordered in (GP-377): back from the checkout, billing reopens that chat
   let selectedType = null;
   let headerPropertyTypeMenu = null;
   let headerPropertyTypeGlobalEventsBound = false;
@@ -11580,7 +11581,7 @@ window.PlatformCommerce.onReady(async function(){
       user_id: String(window.__APP?.userId || '').trim() || String(window.__APP?.userEmail || '').trim().toLowerCase(),
       // Ordered in the agentic order's chat (GP-364): back from the checkout, billing reopens that chat, which asks before
       // placing it, rather than placing it by itself.
-      ...(agenticOrderActive && activeBaseProject?.id ? { agentic:{ flow:'measurement_order', project_id:String(activeBaseProject.id) } } : {}),
+      ...(agenticOrderActive && activeBaseProject?.id ? { agentic:{ flow:'measurement_order', project_id:String(activeBaseProject.id), ...(agenticOrderThread ? { thread_id:agenticOrderThread } : {}) } } : {}),
       fields: {
         // Names this order to the server, which places it once however many copies of it are submitted.
         client_order_id: `order_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
@@ -13410,6 +13411,7 @@ window.PlatformCommerce.onReady(async function(){
     if (!projectContentPane || !options.agentic) return false;
     injectCSS('request-agentic-order', agenticOrderCss);
     agenticOrderActive = true;
+    agenticOrderThread = String(options.agenticThread || '').trim();
     $('#rOverlay')?.classList.add('agentic-order');
     agenticOrderShow(options.agenticSection === 'status' ? 'status' : (agenticOrderSection || (options.workflow === 'report' ? 'location' : 'status')), { quiet:true });
     return true;

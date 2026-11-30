@@ -99,7 +99,7 @@ test('in a container: the title, the opening widget, an inline card, a reply tha
   await withPage({ width: 1400, height: 820 }, async (page, conversations) => {
     await openInHost(page);
     await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
-    assert.deepEqual(conversations, [{ document_id: 'doc_1', project_id: 'prj_1' }], 'one conversation request, for the subject');
+    assert.deepEqual(conversations, [{ document_id: 'doc_1', project_id: 'prj_1', reopen: true }], 'one conversation request, for the subject');
     assert.equal(await page.locator('.fmaf-overlay').count(), 0, 'not a window over the page: it fills the container');
     assert.equal(await page.evaluate(() => document.querySelector('#host > .fmaf.is-host') !== null), true);
     assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Generate Proposal');
@@ -339,7 +339,7 @@ test('chaining: agentic_flow_next opens the next flow in place with the record t
     await handOff(page);
     await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
     assert.deepEqual(await page.evaluate(() => window.__nextAsked), [{ flow: 'proposal_generate', from: 'documents_setup', render: 'agentic_flow_next' }]);
-    assert.deepEqual(asked, [['documents_setup', { project_id: 'prj_1' }], ['proposal_generate', { document_id: 'doc_new', project_id: 'prj_1' }]], 'the next conversation is for the record the host gave');
+    assert.deepEqual(asked, [['documents_setup', { project_id: 'prj_1', reopen: true }], ['proposal_generate', { document_id: 'doc_new', project_id: 'prj_1', continue_thread: 'thr_setup' }]], 'the next conversation is for the record the host gave, in the same chat');
     assert.equal(await page.evaluate((el) => el === document.querySelector('#host > .fmaf') && document.querySelectorAll('.fmaf').length === 1, frame), true, 'the same workspace, in place');
     assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Generate Proposal');
     assert.equal(await page.evaluate(() => window.__flow.flowId), 'proposal_generate');
@@ -371,7 +371,7 @@ test('chaining: without onNext the next flow gets the same record; a host that a
     await handOff(page);
     // The opener's widgets only (none of the proposal's): its pane says so.
     await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .fmaf-state', { state: 'attached' });
-    assert.deepEqual(asked.at(-1), ['proposal_generate', { project_id: 'prj_1' }]);
+    assert.deepEqual(asked.at(-1), ['proposal_generate', { project_id: 'prj_1', continue_thread: 'thr_setup' }]);
     assert.equal(await page.locator('.fmaf-ws > .fma-ws-chat').isVisible(), true, 'on a phone the next flow\'s conversation shows first');
   });
   await withChain({ width: 1400, height: 820 }, async (page, asked) => {

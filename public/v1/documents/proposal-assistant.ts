@@ -13,7 +13,7 @@ import { forbidden } from "../platform/errors.js";
 import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, scopeGenerationSupports } from "../pricebook/scope-generation.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
-import { closeWidgetRender, pushNextRender, pushWidgetRender, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
+import { closeWidgetRender, parseAgenticSubject, pushNextRender, pushWidgetRender, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
@@ -43,8 +43,8 @@ function auth(run: AgentRun): PlatformAuthContext {
 function documentIdOf(run: AgentRun, args: JsonObject) {
   const named = cleanText(args.document_id);
   if (named) return named;
-  const subject = cleanText(run.scratch.threadSubjectId || run.subjectId);
-  return subject.startsWith(`agentic-flow:${PROPOSAL_FLOW_ID}:`) ? subject.slice(`agentic-flow:${PROPOSAL_FLOW_ID}:`.length) : "";
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  return parsed?.flowId === PROPOSAL_FLOW_ID ? parsed.record : "";
 }
 async function readProposal(run: AgentRun, args: JsonObject) {
   const ctx = auth(run);
