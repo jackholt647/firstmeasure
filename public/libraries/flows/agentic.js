@@ -397,6 +397,8 @@
         }
         if (render?.type !== 'agentic_widget' || !render.open || !refOf(text(render.widget))) continue;
         const id = text(render.widget);
+        // The project picker's work is done once the flow has its project (GP-342): carried on, it is not shown again.
+        if (subject.project_id && text(refOf(id)?.source) === 'project_picker') continue;
         if (restoring) { if (!state.opened.includes(id)) state.opened.push(id); continue; }
         const was = state.panes.has(id);
         show(id, render, { reveal:true });
