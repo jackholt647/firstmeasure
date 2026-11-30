@@ -576,7 +576,9 @@ in it, the agent asks how it can help, once (`agentic_flow_reopen`, never stacke
     as the person's message): "Got it." and the step's next unanswered question (the widget's `ask`, else the setup
     step's title), or the step's `done` lines and the next step.
 
-  Entering a step says its `say` lines, opens its first unanswered question and offers its replies. A step is passed
+  Entering a step says its `say` lines, opens its first unanswered question and offers its replies; when an earlier
+  answer already settled its first question, the open one is asked instead, and a step with no question left and no
+  replies opens its first other widget (a page of a setup). A step is passed
   when its `when` is false (a published read, as the person, and the one condition contract over its value) or its
   questions are all answered (an earlier answer settled them). A step with no `say`, a reply with nothing to say, and
   anything typed go to the model, which reads the conversation as always. Only a flow whose steps declare `say` or
