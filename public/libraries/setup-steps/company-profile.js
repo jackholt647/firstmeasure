@@ -138,15 +138,27 @@ export function mount(el, ctx){
   });
 
   // ── What kind of company are you? ─────────────────────────────────────
+  // The kinds in order of how likely they are (GP-366): the step's options list them as `likely` and `unlikely`, data
+  // in its config entry; a kind it does not list comes last, in the catalog's order. A phone in an agentic flow
+  // (ctx.phone, drawn in the conversation) shows only the likely ones and no search: anything else is typed in the chat.
+  function orderedTypes(){
+    const all = array(catalog.company_types), byId = new Map(all.map((entry) => [entry.id, entry]));
+    const listed = (name) => array(ctx.options[name]).map(clean).filter((id) => byId.has(id));
+    const likely = [...new Set(listed('likely'))], unlikely = listed('unlikely').filter((id) => !likely.includes(id));
+    const order = [...new Set([...likely, ...unlikely, ...all.map((entry) => entry.id)])].map((id) => byId.get(id));
+    return { all: order, likely: new Set(likely.length ? likely : order.slice(0, 6).map((entry) => entry.id)) };
+  }
   function typePart(){
-    const types = array(catalog.company_types);
+    const ordered = orderedTypes(), short = !!ctx.phone;
+    const types = ordered.all;
     const services = new Map(array(catalog.services).map((entry) => [entry.id, entry]));
     let chosen = clean(answer.company_type) || clean(profile.company_type);
     let other = clean(answer.company_type_other) || clean(profile.company_type_other);
-    el.innerHTML = `<div class="gxc"><div class="gxc-search">${searchIcon}<input type="search" class="gxc-input" data-search autocomplete="off" spellcheck="false" placeholder="${t('company_type_search', 'Search, for example “roofer”')}" aria-label="${t('company_type_search_label', 'Search kinds of company')}"></div>
+    el.innerHTML = `<div class="gxc${short ? ' gxc-short' : ''}">${short ? '' : `<div class="gxc-search">${searchIcon}<input type="search" class="gxc-input" data-search autocomplete="off" spellcheck="false" placeholder="${t('company_type_search', 'Search, for example “roofer”')}" aria-label="${t('company_type_search_label', 'Search kinds of company')}"></div>`}
       <div class="gxc-grid" role="listbox" aria-label="${t('company_type_list', 'Kinds of company')}" data-list></div>
       <div class="gxc-other" data-other-box hidden><label for="gxc-other-input">${t('company_type_other_label', 'What kind of company are you?')}</label><input id="gxc-other-input" class="gxc-input plain" data-other maxlength="120" autocomplete="off" placeholder="${t('company_type_other_placeholder', 'For example, chimney sweep')}"></div></div>`;
-    const search = el.querySelector('[data-search]'), list = el.querySelector('[data-list]'), box = el.querySelector('[data-other-box]'), otherInput = el.querySelector('[data-other]');
+    // No search on a phone: a stand-in that is always empty, so the list is the likely kinds in their order.
+    const search = el.querySelector('[data-search]') || { value: '', focus(){} }, list = el.querySelector('[data-list]'), box = el.querySelector('[data-other-box]'), otherInput = el.querySelector('[data-other]');
     otherInput.value = other;
     const hint = (entry) => entry.services.slice(0, 3).map((id) => services.get(id)).filter(Boolean).map(label).join(', ');
     // Compact tiles (GP-317): an icon and the name; what the kind usually does is the tile's tooltip.
@@ -154,7 +166,8 @@ export function mount(el, ctx){
     const typeIcon = (id) => `<i class="fas ${TYPE_ICONS[id] || 'fa-briefcase'} gxc-type-icon" aria-hidden="true"></i>`;
     function draw(){
       const query = search.value;
-      const found = types.map((entry) => ({ entry, score: score(entry, label(entry), query) })).filter((row) => row.score > 0).sort((a, b) => b.score - a.score || 0);
+      const shown = short ? types.filter((entry) => ordered.likely.has(entry.id) || entry.id === chosen) : types;
+      const found = shown.map((entry) => ({ entry, score: score(entry, label(entry), query) })).filter((row) => row.score > 0).sort((a, b) => b.score - a.score || 0);
       const otherText = clean(query) && !found.length ? clean(query) : '';
       list.innerHTML = found.map(({ entry }) => `<button type="button" class="gxc-tile gxc-type" role="option" data-type="${esc(entry.id)}" aria-selected="${chosen === entry.id}" data-fm-tooltip="${esc(hint(entry))}" aria-description="${esc(hint(entry))}">${typeIcon(entry.id)}<strong>${esc(label(entry))}</strong>${tick}</button>`).join('')
         + `<button type="button" class="gxc-tile gxc-type gxc-other-tile" role="option" data-type="${OTHER}" ${otherText ? `data-words="${esc(otherText)}"` : ''} aria-selected="${chosen === OTHER}" data-fm-tooltip="${t('company_type_other_hint', 'Something else? Tell us in your own words.')}"><i class="fas fa-ellipsis gxc-type-icon" aria-hidden="true"></i><strong>${otherText ? `${t('company_type_other_named', 'Other:')} “${esc(otherText)}”` : t('company_type_other', 'Other')}</strong>${tick}</button>`;
