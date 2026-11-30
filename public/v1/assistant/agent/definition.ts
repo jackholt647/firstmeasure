@@ -13,6 +13,7 @@ import { proposalBuilderInstructions, proposalBuilderTools } from '../../documen
 import '../../firstmeasure/order-agent.js';
 import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
+import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
@@ -761,8 +762,9 @@ registerAgent({
   allowTool: (run, name) => (run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name)) && (!AGENTIC_EDITOR_TOOL_NAMES.has(name) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId))),
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
-  presetReply: async (run, message, previous) => (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
-  finishReply: agenticFlowFinishReply,
+  // Undo / Redo under a reply that changed a document (GP-373) first: they answer for any conversation.
+  presetReply: async (run, message, previous) => (await documentUndoPresetReply(run, message, previous)) ?? (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
+  finishReply: (run, text) => { finishDocumentTurn(run); return agenticFlowFinishReply(run, text); },
   // An agentic flow's taps and finished questions are answered before the prompt is prepared (GP-356).
   presetFirst: agenticFlowPresetFirst,
   async systemPrompt(run) {

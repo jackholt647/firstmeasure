@@ -175,6 +175,37 @@ there) opens the History panel: the list, what changed since the version
 before (or any other, or the current document), View, Restore and Save
 version. The editor's Tools ▸ Compare reads the same history.
 
+## The assistant's turns
+
+Every save the assistant makes to a document goes through `agentDocumentWrite`
+(`documents/agent-turn.ts`, GP-373): the editing tools (`editing-assistant.ts`)
+and the proposal builder (`proposal-assistant.ts`). All saves of one turn are
+one operation (`withDocumentChange`, operation id = the turn, cut
+`manual_edit`, attribute `agent_turn`), so a turn is one revision and the state
+before it is the revision just before.
+
+- **Undo.** A reply that changed a document carries a `document_turn` render
+  (document id and turn) and offers "Undo" as its last suggested reply (kept by
+  `replyOptions` through `run.scratch.extraReplies`). Tapping it is answered
+  without the model (`documentUndoPresetReply`): the version from before the
+  turn is restored as a new `restore` revision (`restoreDocumentRevision`, plus
+  the template when the turn changed it). It refuses when the document changed
+  since that turn. An undo is a turn too, so the next reply offers "Redo", which
+  undoes the undo. The model's `document_undo` tool does the same for "undo
+  that" typed in words.
+- **Live preview.** Each save is a platform event for the person the assistant
+  works for: `documents.agent.working` (once per document per turn, from any
+  document tool), `documents.agent.changed` (document id, revision, the nodes a
+  save named) and `documents.agent.done` (the reply is written). The browser
+  library `libraries/doc-agent-live` subscribes with `PlatformRealtime.subscribe`
+  (no stream of its own, [realtime](realtime.md)), shows a working state on the
+  preview, draws the document again in place and points out what changed (new
+  blocks reveal and fade in, changed ones glow, a grown one opens to its new
+  height; an outline only under `prefers-reduced-motion`). Generate Proposal's
+  preview widget attaches it.
+
+Run `tests/document-editing-assistant.test.ts` for changes here.
+
 ## Relation to project change history
 
 [Project change history](project-history.md) is a separate append-only log of
