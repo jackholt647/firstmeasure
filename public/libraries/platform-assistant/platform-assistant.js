@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp366', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp366b', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
@@ -2886,9 +2886,12 @@
   }
 
   /** Picks up agent results that arrived while the assistant was open. */
+  // Sends started (GP-366): a background refresh that fetched the thread before a send never puts its older copy back.
+  let sendsStarted = 0;
   async function refresh(){
     if (disposed || !state.booted || !window.AssistantAPI) return;
     try {
+      const sends = sendsStarted;
       const previousMain = clean(state.mainThread?.updated_at);
       const result = await loadContext();
       if (disposed) return;
@@ -2899,7 +2902,9 @@
       const mainId = clean(state.mainThread?.id);
       if (!state.pending && !introPlaying && state.view === 'chat' && state.threadId === mainId && clean(state.mainThread?.updated_at) !== previousMain) {
         const thread = await window.AssistantAPI.thread(orgId(), mainId);
-        if (!state.pending && !introPlaying && state.threadId === mainId) {
+        // Only a copy newer than what is shown: nothing was sent meanwhile and it has at least as many messages (GP-366:
+        // a refresh that crossed a tap rolled the last exchange back until the window was opened again).
+        if (!state.pending && !introPlaying && state.threadId === mainId && sends === sendsStarted && array(thread.messages).length >= state.messages.length) {
           state.messages = mapThreadMessages(thread.messages);
           renderMessages({ animateLast:true });
         }
@@ -3072,7 +3077,7 @@
     if (!channelRecap && !widgetAnswer) { els.input.value = ''; state.attachments = []; }
     renderAttachments();
     state.messages.push({ id:`local_${Date.now()}`, role:'user', content:[text, ...files.map((file) => `📎 ${file.name}`)].filter(Boolean).join('\n'), data:channelRecap ? {automatic_channel_recap:true,channel_source_revision:channelRevision} : {} });
-    state.pending = true;
+    state.pending = true; sendsStarted++;
     els.send.disabled = true;
     renderMessages({ animateLast:true });
     // A host that shows only the composer (the phone project agent) uses this to reveal the reply; nothing else passes it.

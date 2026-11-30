@@ -59,7 +59,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp366';
+  const VERSION = '20261130-gp366b';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -418,6 +418,7 @@
      */
     function placeLive(msgs = msgsOf()){
       if (!phone || state.closed || !msgs) return;
+      watch(msgs);
       const focused = document.activeElement;
       tail ||= Object.assign(document.createElement('div'), { className:'fmaf-tail' });
       if (tail.parentElement !== msgs) msgs.insertBefore(tail, msgs.querySelector(':scope > .fma-typing'));
@@ -428,12 +429,58 @@
         const target = slots.filter((slot) => slot.dataset.fmafSlot === id).at(-1) || tail;
         if (target !== tail) target.classList.add('is-live');
         if (entry.pane.parentElement !== target) target.append(entry.pane);
+        if (!entry.watched) { entry.watched = true; grew?.observe(entry.pane); }
       }
       // A redraw takes the widgets out for a moment: the field someone was typing in keeps the focus.
       const again = lastFocus && (!focused || focused === document.body || !focused.isConnected) ? lastFocus : null;
-      if (again?.isConnected && again.closest('.fmaf-live')) { try { again.focus({ preventScroll:true }); } catch (_) {} }
+      if (again?.isConnected && again.closest('.fmaf-live')) { tapped = again; tappedAt = Date.now(); try { again.focus({ preventScroll:true }); } catch (_) {} }
     }
     if (phone) frame.addEventListener('focusin', (event) => { lastFocus = event.target.closest?.('.fmaf-live') ? event.target : null; });
+    /*
+     * The keyboard on a phone (GP-366): a text field takes the focus only when the person asked for it, a tap in that
+     * same widget (or the message box) a moment ago, or the keyboard is already up (focus moving from one field to
+     * another). A widget that focuses its search when it opens, or the message box after a tap on a button, would open
+     * the keyboard over the form the person is meant to tap: that focus is undone.
+     */
+    const typesText = (node) => !!node && node.nodeType === 1 && (node.isContentEditable || node.matches?.('textarea,input:not([type=button],[type=checkbox],[type=radio],[type=submit],[type=reset],[type=file],[type=range],[type=color],[type=hidden])'));
+    const areaOf = (node) => node?.closest?.('.fmaf-live,.fma-ws-compose,.fmaf-content,.fmaf-head') || null;
+    let tapped = null, tappedAt = 0;
+    if (phone) {
+      frame.addEventListener('pointerdown', (event) => { tapped = event.target; tappedAt = Date.now(); }, true);
+      frame.addEventListener('keydown', () => { tappedAt = Date.now(); tapped = document.activeElement; }, true);
+      frame.addEventListener('focusin', (event) => {
+        const field = event.target;
+        if (!typesText(field) || typesText(event.relatedTarget)) return;
+        const asked = tapped && Date.now() - tappedAt < 1500 && (field.contains(tapped) || (areaOf(field) && areaOf(field) === areaOf(tapped)));
+        if (!asked) field.blur();
+      }, true);
+    }
+    /*
+     * Following the conversation on a phone (GP-366): while the person is at the bottom, a widget that grows (it draws
+     * after its data loads) or a keyboard that takes room keeps its bottom in view; a field being typed in stays in view.
+     * Scrolling up stops it until they are back at the bottom (or a widget is shown to them).
+     */
+    let following = true;
+    const watched = new WeakSet();
+    const follow = (msgs = msgsOf()) => {
+      if (!phone || !msgs || state.closed) return;
+      const active = document.activeElement;
+      if (typesText(active) && msgs.contains(active)) { active.scrollIntoView?.({ block:'nearest' }); return; }
+      if (!following) return;
+      // As far down as it goes, but never past the top of the newest message (Jack): a reply and its widget that do not
+      // fit (or a keyboard that took the room) show the reply from its first line, then as much of the widget as fits.
+      const newest = [...msgs.querySelectorAll(':scope > .fma-msg.assistant:not(.fma-typing)')].at(-1);
+      const bottom = msgs.scrollHeight - msgs.clientHeight;
+      const top = newest ? msgs.scrollTop + newest.getBoundingClientRect().top - msgs.getBoundingClientRect().top - 8 : bottom;
+      msgs.scrollTop = Math.max(0, Math.min(bottom, top));
+    };
+    const grew = typeof ResizeObserver === 'function' ? new ResizeObserver(() => follow()) : null;
+    const watch = (msgs) => {
+      if (!phone || !msgs || watched.has(msgs)) return;
+      watched.add(msgs);
+      msgs.addEventListener('scroll', () => { following = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 48; }, { passive:true });
+      grew?.observe(msgs);
+    };
     /** On a phone: a widget opens in the conversation, or in the pane (its ref says `pane`). */
     function showOnPhone(id, ref, render, reveal){
       if (!state.opened.includes(id)) state.opened.push(id);
@@ -456,7 +503,8 @@
         if (reveal) setView('pane');
       } else {
         placeLive();
-        if (reveal) { setView('chat'); requestAnimationFrame(() => { if (entry.pane.isConnected) entry.pane.scrollIntoView?.({ block:'nearest', behavior:reduced() ? 'auto' : 'smooth' }); }); }
+        // Shown to the person: the conversation follows it to its bottom, as it draws.
+        if (reveal) { setView('chat'); following = true; requestAnimationFrame(() => follow()); }
       }
       return true;
     }
@@ -606,6 +654,8 @@
       for (const render of Array.isArray(renders) ? renders : []) {
         // A finished form is taken away (`close`); a question's options shown on the right (`reply_options` as a widget).
         if (!restoring && render?.type === 'agentic_widget' && render.close) { dismiss(text(render.widget)); continue; }
+        // Opened again (GP-366): a widget the flow closed (a question answered) is done, never shown again as if it waited.
+        if (restoring && render?.type === 'agentic_widget' && render.close) { state.opened = state.opened.filter((other) => other !== text(render.widget)); continue; }
         if (render?.type === 'reply_options' && render.display === 'widget' && Array.isArray(render.suggested_replies) && render.suggested_replies.length) {
           // A phone shows them as the conversation's own answers to tap (the assistant's `inChat`).
           if (restoring || phone) continue;
@@ -756,7 +806,8 @@
           },
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
           inChat:phone,
-          onRender:(msgs) => placeLive(msgs),
+          // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
+          onRender:(msgs) => { placeLive(msgs); if (phone) requestAnimationFrame(() => follow(msgs)); },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
@@ -916,7 +967,7 @@
       root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} }
       state.panes.clear();
-      composeWatch?.disconnect();
+      composeWatch?.disconnect(); grew?.disconnect();
       if (phone) phoneOpened(false);
       const remove = () => { try { state.assistant?.destroy?.(); } catch (_) {} outer.remove(); };
       if (overlay && !quiet && !reduced()) { overlay.classList.add('is-closing'); overlay.classList.remove('is-open'); setTimeout(remove, 220); } else remove();
