@@ -380,6 +380,13 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
 .fm-window-resize:focus-visible{background:#66708555;outline:2px solid #175cd3;outline-offset:-2px}
 .fm-window-menu{position:fixed;z-index:2147483647;background:#fff;color:#101828;border:1px solid #d0d5dd;border-radius:10px;box-shadow:0 12px 36px #10182830;padding:6px;width:230px;font:13px Arial,sans-serif}
 .fm-window-dock-options{display:flex;gap:4px;align-items:center}.fm-window-dock-options button{display:grid!important;place-items:center;width:34px!important;height:32px;padding:5px!important}.fm-window-dock-options svg{width:22px;height:18px}.fm-window-dock-options hr{align-self:stretch;border:0!important;border-left:1px solid #e4e7ec!important;margin:3px 2px!important}.fm-window-menu button{display:block;width:100%;padding:9px 10px;text-align:left;border:0;border-radius:6px;background:none;color:inherit;cursor:pointer}.fm-window-menu button:hover,.fm-window-menu button:focus{background:#f2f4f7}
+/* An agent at work in a minimized window (GP-382): the assistant's typing dots beside the name, and once a reply came
+   while it was minimized, the same bubble with one dot until it is restored. Only a minimized bar shows it. */
+.fm-window-activity{display:none}.fm-window[data-window=minimized] .fm-window-activity{display:inline-flex;align-items:center;justify-content:center;gap:2px;flex:none;height:14px;min-width:22px;padding:0 5px;border-radius:7px;background:#eaecf0;vertical-align:middle}
+.fm-window-activity>span{width:4px;height:4px;border-radius:50%;background:#667085;animation:fm-window-activity-dot 1.1s ease-in-out infinite}.fm-window-activity>span:nth-child(2){animation-delay:.15s}.fm-window-activity>span:nth-child(3){animation-delay:.3s}
+.fm-window-activity[data-activity=new]{background:var(--primary,#d93025)}.fm-window-activity[data-activity=new]>span{width:5px;height:5px;background:#fff;animation:none}
+@keyframes fm-window-activity-dot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-2px);opacity:1}}
+@media(prefers-reduced-motion:reduce){.fm-window-activity>span{animation:none;opacity:.8}}
 .fm-window[data-theme=dark]{background:#111827;color:#fff;border-color:#344054}.fm-window[data-theme=dark] .fm-window-header{border-color:#344054}
 `;
     document.head.append(style);
@@ -630,7 +637,28 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       if(options.presentationModes) { for(const [action,mode] of Object.entries({modal:'modal',floating:'floating',place:'docked',maximize:'full',fullscreen:'fullscreen'})) buttons[action]?.setAttribute('aria-pressed',String(win.mode===mode)); buttons.modal.style.order='0';buttons.floating.style.order='1';buttons.place.style.order='2';buttons.maximize.style.order='3';if(buttons.fullscreen)buttons.fullscreen.style.order='4';buttons.minimize.style.order='5'; }
       if (mobile) buttons.maximize.setAttribute('aria-pressed', String(win.mode === 'fullscreen'));
       buttons.minimize.innerHTML=`<i class="fas fa-${win.mode === 'minimized' ? 'window-restore' : 'minus'}" aria-hidden="true"></i>`;
+      paintActivity();
     }
+    // An agent working in the window (GP-382): typing dots beside the minimized name; a reply that came while it was
+    // minimized leaves a new-message dot until the window is restored. `key` is the agent (its element), one entry each.
+    win.activity=new Map();win.unread=false;
+    function paintActivity(){
+      const value=win.activity.size ? 'working' : win.unread ? 'new' : '';
+      const anchor=options.activityAnchor?.() || title;
+      let marker=win.activityMarker;
+      if(!value || !anchor){marker?.remove();return;}
+      if(!marker || marker.ownerDocument!==anchor.ownerDocument){marker?.remove();marker=win.activityMarker=anchor.ownerDocument.createElement('span');marker.className='fm-window-activity';marker.setAttribute('role','img');}
+      if(marker.parentNode!==anchor)anchor.append(marker);
+      if(marker.dataset.activity===value)return;
+      marker.dataset.activity=value;marker.innerHTML=value==='working' ? '<span></span><span></span><span></span>' : '<span></span>';
+      marker.setAttribute('aria-label',value==='working' ? (globalThis.PlatformLanguage?.text("window-manager","agent_working","Agent working") ?? "Agent working") : (globalThis.PlatformLanguage?.text("window-manager","agent_new_message","New message") ?? "New message"));
+    }
+    win.setActivity=(key,value)=>{
+      const was=win.activity.delete(key);
+      if(value==='working')win.activity.set(key,true);
+      else if(value==='done' && was && win.mode==='minimized')win.unread=true;
+      paintActivity();
+    };
     function notify(reason){ options.onChange?.({mode:win.mode,dockSide:win.dockSide,pinned:win.pinned,reason}); }
     // allowFullscreen lets the app fill the screen with a window that offers no Fullscreen control (a phone held sideways, FM-621).
     function setMode(mode,{silent=false,allowFullscreen=false,animate=true}={}){
@@ -639,6 +667,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       if (mode !== win.mode) {
         options.onBeforeModeChange?.({mode,previous:win.mode});
         if (mode === 'minimized') win.previous = win.mode;
+        if (win.mode === 'minimized') win.unread = false;
         if(mode==='floating' && (win.rect.width>=win.host.clientWidth*.9 || win.rect.height>=Math.max(0,win.host.clientHeight-win.topInset())*.9))fitFloatingSize();
         if(mode==='floating' && options.compactCall && !win.floated){win.floated=true;const bars=[...windows].filter(w=>w!==win&&w.visible&&w.mode==='minimized'&&w.host===win.host);win.rect.top=Math.max(win.topInset(),win.host.clientHeight-win.rect.height-8-(bars.length?44:0));win.rect.left=Math.max(0,win.host.clientWidth-win.rect.width-8);}
         win.mode=mode;
@@ -886,8 +915,19 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       setVisible,
       rehost(nextHost,contentTarget){if(nextHost===win.host)return;const old=win.host;registerHost(nextHost);win.host=nextHost;win.contentTarget=contentTarget;nextHost.append(element);if(win.ownedBackdrop)nextHost.append(win.ownedBackdrop);layout(old);releaseHost(old);layout(nextHost);},
       refresh(){layout(win.host);},
-      destroy(){win.animation?.cancel();if(headerDocument!==document){headerDocument.removeEventListener('keydown',keydown);headerDocument.removeEventListener('pointerdown',dismissMenuOnPointer);headerDocument.defaultView?.removeEventListener('keydown',dismissMenuOnKey,true);}window.removeEventListener('resize',refreshViewport);endGesture?.();closeMenu();windows.delete(win);controls.remove();grips.forEach(grip=>grip.remove());header.removeEventListener('pointerdown',drag);header.removeEventListener('pointerdown',sheetDrag);header.removeEventListener('contextmenu',showMenu);header.removeEventListener('click',titleClick);element.removeEventListener('keydown',keydown);element.removeEventListener('pointerdown',focus);win.ownedBackdrop?.remove();win.stackElement?.removeAttribute('data-fm-window-backdrop');element.remove();layout(win.host);releaseHost(win.host);announceCovering();}
+      destroy(){win.animation?.cancel();win.activityMarker?.remove();if(headerDocument!==document){headerDocument.removeEventListener('keydown',keydown);headerDocument.removeEventListener('pointerdown',dismissMenuOnPointer);headerDocument.defaultView?.removeEventListener('keydown',dismissMenuOnKey,true);}window.removeEventListener('resize',refreshViewport);endGesture?.();closeMenu();windows.delete(win);controls.remove();grips.forEach(grip=>grip.remove());header.removeEventListener('pointerdown',drag);header.removeEventListener('pointerdown',sheetDrag);header.removeEventListener('contextmenu',showMenu);header.removeEventListener('click',titleClick);element.removeEventListener('keydown',keydown);element.removeEventListener('pointerdown',focus);win.ownedBackdrop?.remove();win.stackElement?.removeAttribute('data-fm-window-backdrop');element.remove();layout(win.host);releaseHost(win.host);announceCovering();}
     };
   }
-  root.FirstMateWindows={attach, covering, ensureStyles:styles, minimizedTooltip, backdrops, opening, reloadPlacements, takeReloadPlacement, savePlacementsForReload};
+  // An agent reports what it is doing (GP-382): 'working', 'done' (its reply is in) or null (gone). Every window that holds
+  // it hears, in this document and, through the frames it sits in, every window around those (a project window).
+  function markWindows(node,key,value){for(const win of windows)if(win.element.contains(node))win.setActivity(key,value);}
+  function activity(node,value){
+    if(!node)return;
+    for(let el=node,depth=0;el && depth<8;depth++){
+      const view=el.ownerDocument?.defaultView;
+      try{(view?.FirstMateWindows?.markWindows ? view.FirstMateWindows : view===root ? {markWindows} : null)?.markWindows(el,node,value);}catch(_){}
+      try{el=view && view.parent!==view ? view.frameElement : null;}catch(_){el=null;}
+    }
+  }
+  root.FirstMateWindows={attach, covering, ensureStyles:styles, minimizedTooltip, backdrops, opening, reloadPlacements, takeReloadPlacement, savePlacementsForReload, activity, markWindows};
 })(window);
