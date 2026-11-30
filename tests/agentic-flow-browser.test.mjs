@@ -419,3 +419,22 @@ test('a widget that finishes while the agent answers leaves the typing dots in i
     assert.equal(await page.locator('.fmaf-loading').count(), 0);
   });
 });
+
+test('a widget whose source file is missing says it is not available and the page stays responsive (GP-361)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    let loads = 0;
+    // A file missing on dev answers with the portal page (a redirect to HTML), which still fires the script's load.
+    await page.route(`${ORIGIN}/libraries/flows/agentic-order-widgets.js*`, (route) => { loads++; return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body>portal</body></html>' }); });
+    await page.route(`${ORIGIN}/v1/flows/organizations/org_1/agentic/proposal_generate/conversation`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, thread: THREAD,
+      flow: { ...FLOW, agent: { ...FLOW.agent, widgets: [...FLOW.agent.widgets, { id: 'order_type', label: 'Property type', source: 'report_order', config: { section: 'type' } }] } } }) }));
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    await reply(page, { id: 'msg_o', role: 'assistant', content: 'What kind of property is it?', data: { renders: [{ type: 'agentic_widget', widget: 'order_type', open: true }] } });
+    await send(page, 'Order a measurement report');
+    await page.waitForFunction(() => /not available/.test(document.querySelector('.fmaf-pane[data-fmaf-pane="order_type"]')?.textContent || ''), null, { timeout: 5000 });
+    // Before GP-361 it loaded once and mounted again without end, in microtasks: the page never answered again.
+    const answered = await Promise.race([page.evaluate(() => 'yes'), new Promise((resolve) => setTimeout(() => resolve('hung'), 3000))]);
+    assert.equal(answered, 'yes', 'the page still answers');
+    assert.equal(loads, 1, 'the file was asked for once');
+  });
+});

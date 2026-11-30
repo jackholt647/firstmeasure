@@ -44,7 +44,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp357';
+  const VERSION = '20261130-gp361';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -90,7 +90,9 @@
     if (ready()) return resolve();
     const element = document.createElement('script');
     try { element.src = new URL(file, SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href; } catch (_) { element.src = `/libraries/flows/${file}`; }
-    element.onload = () => resolve(); element.onerror = () => reject(new Error(`Could not load ${file}`));
+    // A file missing on the server answers with the portal page (a redirect, HTML), which still fires `load` (GP-361):
+    // it only counts as loaded when it set what it defines.
+    element.onload = () => (ready() ? resolve() : reject(new Error(`Could not load ${file}`))); element.onerror = () => reject(new Error(`Could not load ${file}`));
     document.head.appendChild(element);
   });
   const loadSources = () => sourcesLoading ||= script('flow-player.js', () => !!root.FirstMateFlows)
@@ -300,7 +302,7 @@
       // The widget's work is done (a question answered): it leaves the header and the side it was on.
       done:() => dismiss(ref.id)
     });
-    const mountWidget = (ref, render, pane) => {
+    const mountWidget = (ref, render, pane, sourceLoaded = false) => {
       const entry = { handle:null, ref, render };
       if (ref.source === '__choices') {
         // A question's options as tiles; a tap says the answer (as typing it would) and the options go away.
@@ -327,9 +329,11 @@
         // A step, setup step, guided step, automations, project picker or report order widget (GP-321, GP-327, GP-337,
         // GP-342): its sources (and the flow player) load the first time one is shown.
         const loader = SOURCE_FILES[text(ref.source)];
-        if (!definition && loader) {
+        // Loaded once: a source its file did not register is not available, never loaded again (that loops without end
+        // and hangs the page, GP-361).
+        if (!definition && loader && !sourceLoaded) {
           pane.innerHTML = `<div class="fmaf-state">${esc(t('agentic_loading', 'Opening…'))}</div>`;
-          loader().then(() => { if (state.closed || !pane.isConnected) return; const again = mountWidget(ref, render, pane); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
+          loader().then(() => { if (state.closed || !pane.isConnected) return; const again = mountWidget(ref, render, pane, true); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
           return entry;
         }
         if (typeof definition?.mount !== 'function') unavailable(pane);
