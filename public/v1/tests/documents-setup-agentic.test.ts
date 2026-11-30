@@ -76,3 +76,62 @@ test("the agentic documents setup: company first, then the opening's answer sets
   const result = await documentsSetupTools[0]!.execute(run(owner, subject), { presentation: "options", detail: "itemized" }, "t1") as any;
   assert.equal(result.ok, true, JSON.stringify(result));
 });
+
+test("GP-385: the first proposal goes over its wording after its style, once per organization, and a change is every proposal's", async () => {
+  await setup();
+  const { saveFlow } = await import("../flows/service.js");
+  await saveFlow(owner, { id: "proposal_generate", definition: JSON.parse(await readFile(new URL("./fixtures/proposal-generate-flow.json", import.meta.url), "utf8")).definition, publish: true });
+  await invoke(owner, "company-profile.save", { company_type: "roofing_contractor", services: ["roof_replacement"], sales_team: "just_me" }, "profile-gp385");
+  const { documentsSetupTools } = await import("../documents/setup-assistant.js");
+  await documentsSetupTools[0]!.execute(run(owner, "agentic-flow:documents_setup"), { presentation: "single", detail: "itemized" }, "gp385-setup");
+  const setupModule = await import("../documents/setup.js");
+  assert.equal(await setupModule.proposalWordingReviewed(ORG), false);
+  const { saveDocumentInstance, readDocumentInstance } = await import("../documents/storage.js"), { patchDocumentInstance } = await import("../documents/service.js");
+  await saveDocumentInstance(ORG, "doc_gp385", { id: "doc_gp385", organization_id: ORG, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", revision: 1, params: { measurements: { roofSquares: 20 } } }, { createOnly: true });
+  await patchDocumentInstance(ORG, "doc_gp385", { template_ref: { template_id: "tpl_setup_proposal" } }, owner);
+  const agentic = await import("../flows/agentic.js");
+  await import("../documents/proposal-assistant.js");
+  const subject = "agentic-flow:proposal_generate:doc_gp385";
+  const styleAsked = { role: "assistant", data: { renders: [{ type: "reply_options", suggested_replies: ["I like it", "Show me other styles"] }] } };
+  const offered = (renders: any[]) => renders.filter((render) => render.type === "reply_options").flatMap((render) => render.suggested_replies || []);
+  // The style liked: then the wording, with the sections every proposal has and an upload for their own.
+  const liked = run(owner, subject);
+  const answer = await agentic.agenticFlowPresetReply(liked, "I like it", styleAsked);
+  assert.match(answer!.content, /^Great, that's your style from now on\.\n\nThis is your first proposal, so let's go over the wording\./);
+  assert.match(answer!.content, /proposal or contract you already use, upload it/);
+  assert.deepEqual(offered(liked.renders), ["The wording's good"]);
+  assert.equal(liked.renders.find((render: any) => render.type === "upload_offer")?.label, "Upload a proposal or contract");
+  assert.equal(await setupModule.proposalWordingReviewed(ORG), true);
+  // Once per organization: someone else liking a style is not asked again.
+  const other = run(person("second"), subject);
+  const again = await agentic.agenticFlowPresetReply(other, "I like it", styleAsked);
+  assert.equal(again!.content, "Great, that's your style from now on. Anything else you'd like to change, or does the rest look good?");
+  assert.ok(!other.renders.some((render: any) => render.type === "upload_offer"));
+  const good = run(owner, subject);
+  assert.match((await agentic.agenticFlowPresetReply(good, "The wording's good", { role: "assistant", data: { renders: liked.renders } }))!.content, /^Good\./);
+  assert.ok(offered(good.renders).includes("Looks good, send it to the customer"));
+
+  // The tool reads the sections and rewrites one: the template is published again and this draft follows it.
+  const { proposalBuilderTools } = await import("../documents/proposal-assistant.js");
+  const wording = proposalBuilderTools.find((entry) => entry.name === "proposal_builder_wording")!;
+  const read = await wording.execute(run(owner, subject), {}, "gp385-r1") as any;
+  assert.equal(read.template_id, "tpl_setup_proposal");
+  const section = read.sections.find((entry: any) => entry.heading && !entry.title && entry.text.length);
+  assert.ok(section, JSON.stringify(read.sections));
+  const { readDocumentTemplate } = await import("../documents/storage.js");
+  const before = Number((await readDocumentTemplate(ORG, "tpl_setup_proposal")).current_version);
+  const changed = await wording.execute(run(owner, subject), { changes: { [section.text[0].node_id]: "We replace the roof with the products listed, as our contract says." }, add: [{ after: section.section_id, heading: "Permits", text: "We pull every permit the city requires before work starts." }] }, "gp385-w1") as any;
+  assert.equal(changed.ok, true, JSON.stringify(changed));
+  assert.equal(changed.sections.find((entry: any) => entry.section_id === section.section_id).text[0].text, "We replace the roof with the products listed, as our contract says.");
+  assert.ok(changed.sections.some((entry: any) => entry.heading?.text === "Permits" && entry.text[0]?.text === "We pull every permit the city requires before work starts."));
+  const after = Number((await readDocumentTemplate(ORG, "tpl_setup_proposal")).current_version);
+  assert.ok(after > before);
+  assert.equal(Number(((await readDocumentInstance(ORG, "doc_gp385")).template_ref as any).version), after);
+  // Its setup answers and the wording marker are kept.
+  const status = await setupModule.readDocumentSetup(ORG);
+  assert.equal((status.kinds.proposal as any).presentation, "single");
+  assert.equal(await setupModule.proposalWordingReviewed(ORG), true);
+  // Someone who cannot manage company settings changes only this proposal's text.
+  const crew = person("crew", { role: "member", permissions: { view_projects: true } });
+  assert.match(JSON.stringify(await wording.execute(run(crew, subject), { changes: { [section.text[0].node_id]: "No" } }, "gp385-w2")), /manage company settings/);
+});

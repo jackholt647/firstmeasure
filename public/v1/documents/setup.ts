@@ -817,7 +817,10 @@ export async function applyDocumentSetup(ctx: PublicationContext, auth: Platform
   // The first style chosen, whatever the kind, becomes the style for new documents (GP-102); a later choice changes only
   // its own kind.
   const defaultThemeId = documentSetupDefaultThemeId(data) || parsed.theme_id;
+  // Going over the wording once (GP-385) outlasts setting the kind up again.
+  const had = object(object(data.kinds)[plan.kind]);
   const kindRecord = {
+    ...(text(had.wording_reviewed_at) ? { wording_reviewed_at: had.wording_reviewed_at, wording_reviewed_by: had.wording_reviewed_by ?? null } : {}),
     ...first.setup, template_id: plan.template_id, workflow_id: first.workflowId || null,
     ...(agreement ? { insurance_template_id: agreement.plan.template_id, insurance_workflow_id: agreement.workflowId || null } : {})
   };
@@ -829,8 +832,43 @@ export async function applyDocumentSetup(ctx: PublicationContext, auth: Platform
   };
 }
 
+// ── The wording, after the first proposal (GP-385) ──────────────────────
+/** Whether the first proposal has gone over the wording every proposal starts with. Once per organization, not per person. */
+export async function proposalWordingReviewed(orgId: string) {
+  return !!text(object(object(object((await stored(orgId))?.data).kinds).proposal).wording_reviewed_at);
+}
+export async function markProposalWordingReviewed(orgId: string, userId: string) {
+  const record = await stored(orgId);
+  const data = object(record?.data), kinds = object(data.kinds), proposal = object(kinds.proposal);
+  if (!text(proposal.applied_at) || text(proposal.wording_reviewed_at)) return;
+  await saveBranchModule(orgId, "default", DOCUMENT_SETUP_MODULE, { data: { ...data, kinds: { ...kinds, proposal: { ...proposal, wording_reviewed_at: new Date().toISOString(), wording_reviewed_by: userId } } } as JsonObject, expected_revision: Number(record?.revision || 0) }, { replace: true });
+}
+/** The proposal kind as set up: its answers, style and template; none before the setup. */
+async function proposalSetup(orgId: string) {
+  const record = object(object(object((await stored(orgId))?.data).kinds).proposal);
+  if (!text(record.applied_at)) throw badRequest("document_setup_wording", "Set up proposals first: their wording is their proposal template's.");
+  return record;
+}
+/** The wording of the organization's own proposal template as published now: its fields and parts, as the copy step reads them. */
+export async function proposalWording(orgId: string) {
+  const id = text((await proposalSetup(orgId)).template_id) || setupTemplateId("proposal");
+  const template = await readDocumentTemplate(orgId, id);
+  const version = await readDocumentTemplateVersion(orgId, id, Number(template.current_version || 0));
+  if (!version) throw badRequest("document_setup_wording", "Your proposal template has no published version yet.");
+  return { template_id: id, ...copyIndex(object(version.definition)) };
+}
+/**
+ * Changes the wording of the organization's own proposal template, every proposal from now on: the copy step's finish
+ * again with the answers it was set up with, from the template as published (keep_edits), so nothing else changes.
+ */
+export async function changeProposalWording(ctx: PublicationContext, auth: PlatformAuthContext, input: { copy: Record<string, string>; copy_sections: CopySections }) {
+  const record = await proposalSetup(auth.orgId);
+  const answers = Object.fromEntries(["presentation", "customer_changes", "detail", "scope_write_up", "proposal_kinds"].filter((key) => record[key] !== undefined && record[key] !== null).map((key) => [key, record[key]]));
+  return applyDocumentSetup(ctx, auth, { document_kind: "proposal", ...answers, theme_id: text(record.theme_id), copy: input.copy, copy_sections: input.copy_sections, keep_edits: true, insurance_keep_edits: true });
+}
+
 // ── Publication ─────────────────────────────────────────────────────────
-const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
+const json =(schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
 const statusSchema = z.object({
   answered: z.record(z.boolean()),
   kinds: z.record(z.record(z.unknown())),
