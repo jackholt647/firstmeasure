@@ -785,7 +785,7 @@
       clipped = [box.top + 4, box.bottom - 4].some((y) => y >= 0 && y < root.innerHeight && !popup.contains(doc.elementFromPoint(x, y)));
     }
     if (!clipped) return;
-    Object.assign(popup.style, { position: 'fixed', left: '0px', top: '0px', right: 'auto' });
+    Object.assign(popup.style, { position: 'fixed', left: '0px', top: '0px', right: 'auto', width: 'max-content', maxWidth: 'calc(100vw - 16px)' });
     const origin = popup.getBoundingClientRect(), at = button.getBoundingClientRect();
     const view = doc.documentElement.clientWidth;
     const left = Math.max(8, Math.min(at.right - popup.offsetWidth, view - popup.offsetWidth - 8));
