@@ -11578,6 +11578,9 @@ window.PlatformCommerce.onReady(async function(){
       // 1M8-204).
       organization_id: String(window.__APP?.userOrgId || '').trim(),
       user_id: String(window.__APP?.userId || '').trim() || String(window.__APP?.userEmail || '').trim().toLowerCase(),
+      // Ordered in the agentic order's chat (GP-364): back from the checkout, billing reopens that chat, which asks before
+      // placing it, rather than placing it by itself.
+      ...(agenticOrderActive && activeBaseProject?.id ? { agentic:{ flow:'measurement_order', project_id:String(activeBaseProject.id) } } : {}),
       fields: {
         // Names this order to the server, which places it once however many copies of it are submitted.
         client_order_id: `order_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
@@ -13368,47 +13371,38 @@ window.PlatformCommerce.onReady(async function(){
     syncProjectModalAppActivation();
   }
 
-  // ---- The agentic report order (GP-346; docs/architecture/flows.md, "Agentic flows (GP-317)"). An agentic flow workspace
-  // (libraries/flows/agentic-order-widgets.js) holds the report workflow in a project pane:
-  // FirstMateProjectLayout.frame(container, { project, tab:'map', options:{ workflow:'report', agentic:true } }). The pane has
-  // no window chrome and shows one part of the order at a time (`section`: location, options, review, or status for the
-  // project's report), while the chat asks each question. Every change goes through the workflow's own controls, so its
-  // prices, feature flags and checks are the normal order's.
-  const AGENTIC_ORDER_SECTIONS = ['location', 'options', 'review', 'status'];
-  let agenticOrderSection = '', agenticOrderObserver = null, agenticOrderTimer = 0, agenticOrderLast = '';
+  // ---- The agentic report order (GP-346, GP-364; docs/architecture/flows.md, "Ordering a report as an agentic flow"). An
+  // agentic flow workspace (libraries/flows/agentic-order-widgets.js) holds the report workflow in a project pane:
+  // FirstMateProjectLayout.frame(container, { project, tab:'map', options:{ workflow:'report', agentic:true } }). The pane
+  // shows only the order's right side (the map, a Full Exterior's walkaround, `section` location; or the project's report,
+  // `section` status). Its left column stays laid out but out of sight: the chat draws each of its parts as it is, one at a
+  // time between the agent's lines (`parts()`), and a tap there presses the same control here (`press`, `input`). Every
+  // change goes through the workflow's own controls, so its prices, feature flags, checks and payment are the normal order's.
+  const AGENTIC_ORDER_SECTIONS = ['location', 'status'];
+  let agenticOrderSection = '', agenticOrderObserver = null, agenticOrderTimer = 0, agenticOrderLast = '', agenticOrderRefs = 0;
   const agenticOrderListeners = new Set();
   const agenticOrderCss = `
-    #rOverlay.agentic-order .r-window-bar,#rOverlay.agentic-order .r-mobile-project-title,#rOverlay.agentic-order #rContactContextBar,#rOverlay.agentic-order .r-mobile-pager,#rOverlay.agentic-order #rMobileClose,#rOverlay.agentic-order .r-mobile-project-notes-launcher,#rOverlay.agentic-order .r-left-bottom,#rOverlay.agentic-order .r-bottom-notes,#rOverlay.agentic-order .r-group:has(>#rContactList),#rOverlay.agentic-order #rInlineNotesMount,#rOverlay.agentic-order #rCustomerPortalLinkMount,#rOverlay.agentic-order #rProjectCustomFields,#rOverlay.agentic-order #rWorkflowDock,#rOverlay.agentic-order #rProjectStageBar,#rOverlay.agentic-order .r-details-tray-head,#rOverlay.agentic-order .r-details-tray-handle,#rOverlay.agentic-order .r-project-tray-rail,#rOverlay.agentic-order .r-report-choice-row,#rOverlay.agentic-order .r-inline-label,#rOverlay.agentic-order #rViewerSummary,#rOverlay.agentic-order #rProjectionCard{display:none!important}
+    #rOverlay.agentic-order .r-window-bar,#rOverlay.agentic-order .r-mobile-project-title,#rOverlay.agentic-order #rContactContextBar,#rOverlay.agentic-order .r-mobile-pager,#rOverlay.agentic-order #rMobileClose,#rOverlay.agentic-order .r-mobile-project-notes-launcher,#rOverlay.agentic-order .r-left-bottom,#rOverlay.agentic-order .r-bottom-notes,#rOverlay.agentic-order .r-group:has(>#rContactList),#rOverlay.agentic-order #rInlineNotesMount,#rOverlay.agentic-order #rCustomerPortalLinkMount,#rOverlay.agentic-order #rProjectCustomFields,#rOverlay.agentic-order #rWorkflowDock,#rOverlay.agentic-order #rProjectStageBar,#rOverlay.agentic-order .r-details-tray-head,#rOverlay.agentic-order .r-details-tray-handle,#rOverlay.agentic-order .r-project-tray-rail,#rOverlay.agentic-order .r-report-choice-row,#rOverlay.agentic-order .r-inline-label,#rOverlay.agentic-order #rViewerSummary,#rOverlay.agentic-order #rProjectionCard,#rOverlay.agentic-order .r-overview-map-toggle{display:none!important}
     #rOverlay.agentic-order,#rOverlay.agentic-order .r-win{background:transparent!important}
     #rOverlay.agentic-order .r-win{padding:0!important;border-radius:0!important;box-shadow:none!important}
     #rOverlay.agentic-order .r-project-body{position:absolute!important;inset:0!important;left:0!important;width:auto!important;height:auto!important;margin:0!important}
     #rOverlay.agentic-order #rDetailsTray{transition:none!important}
-    #rOverlay.agentic-order .r-agentic-summary{display:none}
-    /* The map: the whole pane, the order's location controls floating over it. */
-    #rOverlay.agentic-order[data-agentic-section="location"] #rDetailsTray{position:absolute!important;left:14px!important;top:14px!important;right:auto!important;bottom:auto!important;width:min(340px,calc(100% - 28px))!important;height:auto!important;max-height:calc(100% - 28px)!important;transform:none!important;z-index:30;border:1px solid rgba(15,23,42,.08)!important;border-radius:16px!important;background:#fff!important;box-shadow:0 18px 44px rgba(15,23,42,.18)!important;overflow:auto!important}
-    #rOverlay.agentic-order[data-agentic-section="location"] .r-details-tray-body,#rOverlay.agentic-order[data-agentic-section="location"] .r-overview-details,#rOverlay.agentic-order[data-agentic-section="location"] #rForm,#rOverlay.agentic-order[data-agentic-section="location"] .r-scroll{position:static!important;width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important;padding-bottom:0!important}
-    #rOverlay.agentic-order[data-agentic-section="location"] #rForm{padding:12px 14px 4px!important}
-    #rOverlay.agentic-order[data-agentic-section="location"]:not(.agentic-no-location) #rStepAddress,#rOverlay.agentic-order[data-agentic-section="location"] #rStepReport .r-group,#rOverlay.agentic-order[data-agentic-section="location"] .r-addon-toggle,#rOverlay.agentic-order[data-agentic-section="location"] #rExpeditePanel,#rOverlay.agentic-order[data-agentic-section="location"] .r-report-submit,#rOverlay.agentic-order[data-agentic-section="location"] #rScheduleChoiceCard,#rOverlay.agentic-order[data-agentic-section="location"] #rPricingNote,#rOverlay.agentic-order[data-agentic-section="location"] #rReferralDiscount,#rOverlay.agentic-order[data-agentic-section="location"] #rTrayMeasurements{display:none!important}
-    #rOverlay.agentic-order[data-agentic-section="location"] .r-step{margin:0!important}
-    #rOverlay.agentic-order[data-agentic-section="location"] #rConfirm{margin-bottom:0}
-    #rOverlay.agentic-order.agentic-roof[data-agentic-section="location"] #rExteriorOrder,#rOverlay.agentic-order[data-agentic-section="location"] #rMobileInternalNotesMount{display:none!important}
-    #rOverlay.agentic-order[data-agentic-section="location"] .r-scroll{display:flex!important;flex-direction:column;gap:10px;padding:0 0 4px!important}
+    /* The order's left column is the chat's: laid out at its normal width (so what is shown and hidden is the workflow's
+       own), out of sight. */
+    #rOverlay.agentic-order[data-agentic-section="location"] #rDetailsTray{display:flex!important;position:fixed!important;left:-12000px!important;top:0!important;right:auto!important;bottom:auto!important;width:380px!important;height:auto!important;max-height:none!important;transform:none!important;visibility:visible!important;pointer-events:none}
+    #rOverlay.agentic-order[data-agentic-section="location"] :is(.r-details-tray-body,.r-overview-details,#rForm,.r-scroll){position:static!important;width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important}
+    /* A project without an address: its address field is the one part on the map, as a card. */
+    #rOverlay.agentic-order.agentic-no-location[data-agentic-section="location"] #rDetailsTray{left:14px!important;top:14px!important;width:min(340px,calc(100% - 28px))!important;z-index:30;border:1px solid rgba(15,23,42,.08)!important;border-radius:16px!important;background:#fff!important;box-shadow:0 18px 44px rgba(15,23,42,.18)!important;pointer-events:auto}
+    #rOverlay.agentic-order.agentic-no-location[data-agentic-section="location"] #rForm{padding:12px 14px 4px!important}
+    #rOverlay.agentic-order.agentic-no-location[data-agentic-section="location"] :is(#rStepType,#rStepReport,#rExteriorOrder,#rPinInfo,#rConfirm,#rMobilePinStage,#rMobilePinCount,#rTrayMeasurements,#rMobileInternalNotesMount){display:none!important}
     #rOverlay.agentic-order[data-agentic-section="location"] #rMapHint{top:auto!important;bottom:40px!important}
-    /* Options, review and the report: the order column, the whole pane, without the map. */
-    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]):not(.exteriors-capture) .r-project-body{visibility:hidden!important}
-    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]):not(.exteriors-capture) #rDetailsTray{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;transform:none!important;border:0!important;box-shadow:none!important;background:#fff!important;overflow:auto!important;z-index:30}
-    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-overview-details{flex:1 1 auto!important;width:100%!important;height:auto!important;max-height:none!important;max-width:560px!important;margin:0 auto!important;box-sizing:border-box;overflow:visible!important}
-    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-details-tray-body,#rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) #rForm,#rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-scroll{width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important}
-    #rOverlay.agentic-order[data-agentic-section="options"] #rStepAddress,#rOverlay.agentic-order[data-agentic-section="options"] #rPinInfo,#rOverlay.agentic-order[data-agentic-section="options"] #rMobilePinStage,#rOverlay.agentic-order[data-agentic-section="options"] #rMobilePinCount,#rOverlay.agentic-order[data-agentic-section="options"] .r-report-submit,#rOverlay.agentic-order[data-agentic-section="options"] #rTrayMeasurements{display:none!important}
-    #rOverlay.agentic-order[data-agentic-section="review"] #rStepCustomer,#rOverlay.agentic-order[data-agentic-section="review"] #rStepAddress,#rOverlay.agentic-order[data-agentic-section="review"] #rStepType,#rOverlay.agentic-order[data-agentic-section="review"] #rExteriorOrder:not(:has(.ext-desk,.ext-review-section)),#rOverlay.agentic-order[data-agentic-section="review"] #rPinInfo,#rOverlay.agentic-order[data-agentic-section="review"] #rMobilePinStage,#rOverlay.agentic-order[data-agentic-section="review"] #rMobilePinCount,#rOverlay.agentic-order[data-agentic-section="review"] #rStepReport .r-group,#rOverlay.agentic-order[data-agentic-section="review"] .r-addon-toggle:not(.selected),#rOverlay.agentic-order[data-agentic-section="review"] #rExpediteWait,#rOverlay.agentic-order[data-agentic-section="review"] .r-expedite-btn:not(.selected),#rOverlay.agentic-order[data-agentic-section="review"] #rTrayMeasurements{display:none!important}
-    #rOverlay.agentic-order[data-agentic-section="review"] .r-agentic-summary{display:block;margin:4px 0 14px;padding:14px 16px;border:1px solid #eaecf0;border-radius:14px;background:#f9fafb;font-size:13px;color:#344054}
-    .r-agentic-summary h3{margin:0 0 10px;font-size:15px;color:#101828}.r-agentic-summary div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.r-agentic-summary span{color:#667085}.r-agentic-summary b{text-align:right;font-weight:650}.r-agentic-summary .total{margin-top:6px;padding-top:9px;border-top:1px solid #eaecf0;font-size:15px}
-    /* A Full Exterior's walkaround, delivery and order (exteriors.js) take the map's place: the whole pane is theirs. */
-    #rOverlay.agentic-order.exteriors-capture:not([data-agentic-section="status"]) #rDetailsTray{display:none!important}
-    /* The project's report: the details tray's measurements, larger, alone. */
+    /* The project's report (status). */
+    #rOverlay.agentic-order[data-agentic-section="status"]:not(.exteriors-capture) .r-project-body{visibility:hidden!important}
+    #rOverlay.agentic-order[data-agentic-section="status"] #rDetailsTray{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;transform:none!important;border:0!important;box-shadow:none!important;background:#fff!important;overflow:auto!important;z-index:30}
+    #rOverlay.agentic-order[data-agentic-section="status"] .r-overview-details{flex:1 1 auto!important;width:100%!important;height:auto!important;max-height:none!important;max-width:none!important;margin:0 auto!important;box-sizing:border-box;overflow:visible!important}
+    #rOverlay.agentic-order[data-agentic-section="status"] :is(.r-details-tray-body,#rForm,.r-scroll){width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important}
     #rOverlay.agentic-order[data-agentic-section="status"] .r-overview-details>*:not(#rForm),#rOverlay.agentic-order[data-agentic-section="status"] #rForm>*:not(.r-scroll),#rOverlay.agentic-order[data-agentic-section="status"] .r-scroll>*:not(#rStepCustomer):not(#rTrayMeasurements),#rOverlay.agentic-order[data-agentic-section="status"] #rStepCustomer .r-step-body>*:not(#rTrayMeasurements),#rOverlay.agentic-order[data-agentic-section="status"] #rTrayMeasurements>header{display:none!important}
     #rOverlay.agentic-order[data-agentic-section="status"] #rStepCustomer,#rOverlay.agentic-order[data-agentic-section="status"] #rStepCustomer :is(.r-step-shell,.r-step-inner,.r-step-body){display:block!important;margin:0!important;padding:0!important;border:0!important;background:none!important}
-    #rOverlay.agentic-order[data-agentic-section="status"] .r-overview-details{max-width:none!important}
     #rOverlay.agentic-order[data-agentic-section="status"] #rTrayMeasurements{display:block!important;margin:0!important}
   `;
   /** Puts the pane in the agentic presentation (only a project pane asked for it). */
@@ -13417,7 +13411,7 @@ window.PlatformCommerce.onReady(async function(){
     injectCSS('request-agentic-order', agenticOrderCss);
     agenticOrderActive = true;
     $('#rOverlay')?.classList.add('agentic-order');
-    agenticOrderShow(options.agenticSection || agenticOrderSection || (options.workflow === 'report' ? 'location' : 'status'), { quiet:true });
+    agenticOrderShow(options.agenticSection === 'status' ? 'status' : (agenticOrderSection || (options.workflow === 'report' ? 'location' : 'status')), { quiet:true });
     return true;
   }
   /** The project is read: a report order starts as it does from the tray's "Order measurement report" (the person places
@@ -13455,21 +13449,27 @@ window.PlatformCommerce.onReady(async function(){
   }
   const agenticVisible = (node) => !!node && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
   const agenticText = (node) => String(node?.textContent || '').replace(/\s+/g, ' ').trim();
+  /** The person's credit and what the order costs, as the order's own gate reads them. */
+  function agenticOrderCredit(){
+    let amount = NaN;
+    try { amount = Number(currentPrice()); } catch (_) {}
+    const balance = Number(window.Portal?.credits?.lastCredits);
+    const known = Number.isFinite(balance) && Number.isFinite(amount);
+    let label = '';
+    try { label = Number.isFinite(balance) ? fmtCredit(balance) : ''; } catch (_) {}
+    return { balance:Number.isFinite(balance) ? balance : null, balance_label:label, short:known && amount > 0 && balance < amount };
+  }
   /** What the order is now, for the widgets in the chat and on the right. */
   function agenticOrderState(){
-    const descriptions = {
-      residential:(globalThis.PlatformLanguage?.text("project-request","audit_0a2d38987b9aa3","Houses and single-family homes") ?? "Houses and single-family homes"),
-      commercial:(globalThis.PlatformLanguage?.text("project-request","audit_114820134036e1","Business and industrial properties") ?? "Business and industrial properties"),
-      multifamily:(globalThis.PlatformLanguage?.text("project-request","audit_9e05435948dfbb","Apartments and shared housing") ?? "Apartments and shared housing")
-    };
     const scope = agenticOrderScope();
     const expediteOn = reportExpediteOptionsEnabled() && hasSelectedAddons();
     const expedite = expediteOn ? selectedReportExpediteOption() : null;
     let price = '';
     try {
-      if (scope === 'roof' && selectedType) price = expedite && !selectedReportExpeditePricingPending() ? reportExpediteTotalPriceLabel(expedite, selectedType) : fmtCredit(currentPriceQuote().final_amount);
+      if (window.Portal.ExteriorOrder?.active?.()) price = fmtCredit(window.Portal.ExteriorOrder.price());
+      else if (scope === 'roof' && selectedType) price = expedite && !selectedReportExpeditePricingPending() ? reportExpediteTotalPriceLabel(expedite, selectedType) : fmtCredit(currentPriceQuote().final_amount);
     } catch (_) { price = ''; }
-    const addons = [...document.querySelectorAll('#rOverlay .r-addon-toggle[data-report-addon]')].filter((node) => node.style.display !== 'none' && !node.hidden && (agenticVisible(node) || agenticOrderSection !== 'options'))
+    const addons = [...document.querySelectorAll('#rOverlay .r-addon-toggle[data-report-addon]')].filter((node) => node.style.display !== 'none' && !node.hidden && agenticVisible(node))
       .map((node) => ({ key:node.dataset.reportAddon, label:agenticText(node.querySelector('.r-addon-title')), price:agenticText(node.querySelector('[data-addon-price]')), on:node.classList.contains('selected') }));
     const submit = activeSubmitButton();
     return {
@@ -13482,53 +13482,86 @@ window.PlatformCommerce.onReady(async function(){
       address:String($('#rAddress')?.value || activeBaseProject?.address || '').trim(),
       has_location:!!addressSelected && !!String($('#rLat')?.value || '').trim(),
       type:selectedType || null,
-      types:Object.entries(TYPE_META).map(([key, meta]) => ({ key, label:meta.label, icon:meta.icon, description:descriptions[key] || '', price:typePriceLabel(key) })),
+      types:Object.entries(TYPE_META).map(([key, meta]) => ({ key, label:meta.label })),
       pins:pinCount(),
       location_confirmed:!!locationConfirmed,
       scope_offered:!!(selectedType && window.Portal.ExteriorOrder?.offersChoice?.(selectedType)),
       scope,
+      exterior_capture:!!$('#rOverlay')?.classList.contains('exteriors-capture'),
       addons,
       expedite:expediteOn ? { selected:expedite?.key || '', options:reportExpediteOptions.map((option) => ({ key:option.key, label:reportExpediteDurationLabel(option), standard:!option.expedited })) } : null,
+      notes:String($('#rTechNotes')?.value || '').trim(),
       price,
+      ...agenticOrderCredit(),
       can_submit:!!submit && agenticVisible(submit) && !submit.disabled,
       report_pending:hasReportOrdered() && !!reportOrderIsActivelyPending(),
-      report_done:hasReportOrdered() && !!reportOrderIsCompleteLike()
+      report_done:hasReportOrdered() && !!reportOrderIsCompleteLike(),
+      parts:agenticOrderParts()
     };
   }
-  /** The review's summary: what will be ordered and its price, from the order as it stands. */
+  /**
+   * The order's left column, part by part, as the chat draws it (GP-364): each part is the workflow's own markup as it
+   * stands (the same classes, so the same look, prices, selection and disabled states), its controls marked with
+   * `data-agentic-ref` so a tap in the chat presses the same control here. `shown`: the workflow shows that part now.
+   */
+  function agenticOrderParts(){
+    const mark = (root) => {
+      for (const node of root ? [root, ...root.querySelectorAll('button,input,textarea,select,[role="button"],[role="checkbox"],[data-report-addon],[data-expedite-option]')] : []) {
+        if (!node.matches?.('button,input,textarea,select,[role="button"],[role="checkbox"],[data-report-addon],[data-expedite-option]')) continue;
+        if (!node.dataset.agenticRef) node.dataset.agenticRef = `r${++agenticOrderRefs}`;
+      }
+    };
+    // A copy with what is typed in its fields, without what only works here (information pop-ups, the phone's pickers).
+    const copy = (nodes) => nodes.filter(Boolean).map((node) => {
+      mark(node);
+      const clone = node.cloneNode(true);
+      const fields = [...node.querySelectorAll('textarea,input,select')], copies = [...clone.querySelectorAll('textarea,input,select')];
+      fields.forEach((field, index) => {
+        const target = copies[index];
+        if (!target) return;
+        if (field.tagName === 'TEXTAREA') target.textContent = field.value;
+        else if (field.tagName === 'SELECT') [...target.options].forEach((option) => { if (option.value === field.value) option.setAttribute('selected', ''); else option.removeAttribute('selected'); });
+        else if (field.type === 'checkbox' || field.type === 'radio') { if (field.checked) target.setAttribute('checked', ''); else target.removeAttribute('checked'); }
+        else target.setAttribute('value', field.value);
+      });
+      clone.querySelectorAll('[data-addon-info-trigger],.ext-choice-info,[data-details],.ext-choice-control,select[data-property-type]').forEach((extra) => extra.remove());
+      clone.querySelectorAll('[style*="display: none"],[style*="display:none"],[hidden]').forEach((hidden) => hidden.remove());
+      // A choice already made is drawn as its buttons, the pick selected (the order shows it as a pill).
+      clone.removeAttribute('style'); clone.removeAttribute('hidden'); clone.classList.remove('compact');
+      return clone.outerHTML;
+    }).join('');
+    const shown = (node) => !!node && node.style.display !== 'none' && !node.hidden && agenticVisible(node);
+    const ordered = hasReportOrdered();
+    const types = $('#rTypeGroup');
+    const scopes = $('#rExteriorOrder .ext-choices');
+    const addons = [...document.querySelectorAll('#rOverlay .r-addon-toggle[data-report-addon]')].filter(shown);
+    const wait = $('#rExpediteWait'), options = $('#rExpediteOptions'), panel = $('#rExpeditePanel');
+    const notes = $('#rTechNotes')?.closest('.r-group'), cc = $('#rCcAdd')?.closest('.r-group');
+    const submit = activeSubmitButton();
+    return {
+      type:{ shown:!ordered && !!types, html:copy([types]) },
+      report:{ shown:!ordered && !!selectedType && !!window.Portal.ExteriorOrder?.offersChoice?.(selectedType) && !!scopes?.querySelector('[data-scope]'), html:copy([scopes]) },
+      pins:{ shown:!ordered && !!$('#rPinInfo'), html:copy([$('#rPinInfo')]) },
+      addons:{ shown:!ordered && addons.length > 0, html:copy(addons) },
+      delivery:{ shown:!ordered && shown(panel) && shown(options), html:copy([wait, options, $('#rExpediteCouponNotice')]) },
+      notes:{ shown:!ordered && !!notes, html:copy([notes, cc]) },
+      review:{ shown:!ordered && shown(submit), html:copy([submit]) }
+    };
+  }
   function agenticOrderSync(){
     const overlay = $('#rOverlay');
     if (!overlay || !agenticOrderActive) return;
-    const state = agenticOrderState();
-    overlay.classList.toggle('agentic-no-location', !state.has_location);
-    overlay.classList.toggle('agentic-roof', state.scope === 'roof');
-    if (agenticOrderSection !== 'review') return;
-    const report = $('#rStepReport .r-report-order-group') || $('#rStepReport');
-    if (!report) return;
-    let summary = report.querySelector('.r-agentic-summary');
-    if (!summary) { summary = document.createElement('section'); summary.className = 'r-agentic-summary'; report.prepend(summary); }
-    const word = (key, fallback) => globalThis.PlatformLanguage?.text("project-request", key, fallback) ?? fallback;
-    const type = state.types.find((entry) => entry.key === state.type);
-    const delivery = state.expedite?.options.find((option) => option.key === state.expedite.selected);
-    const rows = [
-      [word('agentic_order_property', 'Property'), state.address],
-      [word('agentic_order_type', 'Type'), type?.label || ''],
-      [word('agentic_order_report', 'Report'), state.scope === 'exterior' ? word('agentic_order_exterior', 'Full exterior report') : word('agentic_order_roof', 'Roof report')],
-      [word('agentic_order_pins', 'Structures'), String(state.pins)],
-      [word('agentic_order_addons', 'Add-ons'), state.addons.filter((addon) => addon.on).map((addon) => addon.label).join(', ')],
-      [word('agentic_order_delivery', 'Delivery'), delivery?.label || '']
-    ].filter(([, value]) => value);
-    const html = `<h3>${escapeHtml(word('agentic_order_review', 'Your order'))}</h3>${rows.map(([label, value]) => `<div><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></div>`).join('')}${state.price ? `<div class="total"><span>${escapeHtml(word('agentic_order_total', 'Total'))}</span><b>${escapeHtml(state.price)}</b></div>` : ''}`;
-    if (summary.innerHTML !== html) summary.innerHTML = html;
+    overlay.classList.toggle('agentic-no-location', !(!!addressSelected && !!String($('#rLat')?.value || '').trim()));
   }
   function agenticOrderWatch(){
     const overlay = $('#rOverlay');
     if (agenticOrderObserver || !overlay) return;
-    const soon = () => { clearTimeout(agenticOrderTimer); agenticOrderTimer = setTimeout(agenticOrderNotify, 120); };
+    const soon = () => { clearTimeout(agenticOrderTimer); agenticOrderTimer = setTimeout(agenticOrderNotify, 80); };
     agenticOrderObserver = new MutationObserver(soon);
-    agenticOrderObserver.observe(overlay, { subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['class', 'disabled', 'hidden', 'style'] });
+    agenticOrderObserver.observe(overlay, { subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['class', 'disabled', 'hidden', 'style', 'aria-pressed', 'aria-checked'] });
     overlay.addEventListener('input', soon);
     overlay.addEventListener('change', soon);
+    window.addEventListener('fm:credits:updated', soon);
   }
   function agenticOrderNotify(){
     if (!agenticOrderActive) return;
@@ -13540,6 +13573,7 @@ window.PlatformCommerce.onReady(async function(){
     for (const listener of [...agenticOrderListeners]) { try { listener(state); } catch (error) { console.warn('[agentic-order] listener failed', error); } }
   }
   const agenticClick = (node) => { if (!node || node.disabled) return false; node.click(); return true; };
+  const agenticRef = (ref) => document.querySelector(`#rOverlay [data-agentic-ref="${String(ref || '').replace(/[^a-z0-9]/gi, '')}"]`);
   /** The pane's API for the workspace (Portal.modules.request.agenticOrder). Setters press the workflow's own controls. */
   const agenticOrder = {
     state:() => agenticOrderState(),
@@ -13547,6 +13581,23 @@ window.PlatformCommerce.onReady(async function(){
     /** Opens the order session in a pane that was opened for the report (`status`) of a project without one. */
     start(){ const started = startMeasurementOrder(); setDetailsTrayOpen(true); agenticOrderNotify(); return started; },
     onChange(listener){ if (typeof listener !== 'function') return () => {}; agenticOrderListeners.add(listener); return () => agenticOrderListeners.delete(listener); },
+    /** A tap on a part drawn in the chat (GP-364): the same control here. */
+    press(ref){
+      const node = agenticRef(ref);
+      if (!node || hasReportOrdered()) return false;
+      const done = agenticClick(node);
+      agenticOrderNotify();
+      return done;
+    },
+    /** What was typed in a field of a part drawn in the chat, typed here. */
+    input(ref, value){
+      const node = agenticRef(ref);
+      if (!node || !('value' in node) || hasReportOrdered()) return false;
+      node.value = String(value ?? '');
+      node.dispatchEvent(new Event('input', { bubbles:true }));
+      node.dispatchEvent(new Event('change', { bubbles:true }));
+      return true;
+    },
     setType(type){
       if (hasReportOrdered() || !TYPE_META[normalizedProjectType(type)]) return false;
       const done = selectProjectType(type, { reveal:false, persist:true }) !== false;
@@ -13581,6 +13632,14 @@ window.PlatformCommerce.onReady(async function(){
       agenticClick(button);
       agenticOrderNotify();
       return button.classList.contains('selected') === !!on;
+    },
+    setNotes(value){
+      const field = $('#rTechNotes');
+      if (!field || hasReportOrdered()) return false;
+      field.value = String(value ?? '');
+      field.dispatchEvent(new Event('input', { bubbles:true }));
+      agenticOrderNotify();
+      return true;
     },
     /** The workflow's own Order button: its checks, payment and credit dialogs as they are. */
     submit(){
