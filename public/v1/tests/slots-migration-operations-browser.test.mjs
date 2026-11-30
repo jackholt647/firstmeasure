@@ -107,7 +107,8 @@ test('Operations header (P25): the slot draws the same markup and pixels as the 
 });
 
 test('Operations header (P25): items in each state, Closeout by its condition, overlay items before the gear, clicks reach the app', async () => {
-  const ids = (page) => page.evaluate(() => [...document.querySelector('app-slot').children].filter((el) => !el.hidden).map((el) => el.dataset.fmSlotItem || (el.matches('.fm-slot-more') ? 'more' : el.tagName)));
+  // What is drawn, not the hidden attribute: the header's own button rules set display (GP-376).
+  const ids = (page) => page.evaluate(() => [...document.querySelector('app-slot').children].filter((el) => el.getClientRects().length > 0).map((el) => el.dataset.fmSlotItem || (el.matches('.fm-slot-more') ? 'more' : el.tagName)));
   const menu = async (page) => { await page.click('[data-slot-more]'); const entries = await page.$$eval('[data-slot-menuitem]', (els) => els.map((el) => el.dataset.slotMenuitem)); await page.keyboard.press('Escape'); return entries; };
   // GP-376: the row keeps the units toggle, Order Materials, Schedule and the organization's own buttons; everything else
   // (the work order document, Regenerate, Category, Reserve Equipment, Closeout and Settings) is in the More menu.
