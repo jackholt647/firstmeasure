@@ -370,16 +370,22 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
     // On a phone a closing tray keeps its panel showing while it slides away (`lingering`).
     let lingering = '', lingerTimer = 0;
     const reducedMotion = () => {try {return root.matchMedia('(prefers-reduced-motion: reduce)').matches;} catch (_) {return false;}};
+    let agentHideTimer = 0;
     function close() {
-      const was = selected; selected = ''; handles.forEach(handle=>handle.setVisible?.(false));
+      const was = selected; selected = '';
       clearTimeout(lingerTimer); lingering = '';
       // A voice call pins the agent instead, so its bar has nothing left to slide away.
       const pins = was === 'agent' && handles.has('agent') && (manualPin || agentState.voice);
+      // The agent inside the tab (GP-338) slides out like it slid in: it stays drawn until the column has gone.
+      const docked = was === 'agent' && !pins && !!agentDock?.visible;
+      handles.forEach((handle,name)=>{if(!(docked && name==='agent'))handle.setVisible?.(false);});
+      clearTimeout(agentHideTimer);
+      if (docked) agentHideTimer = setTimeout(() => {if (!disposed && selected !== 'agent') handles.get('agent')?.setVisible?.(false);}, 300);
       if (was && panels.has(was) && trayPhone() && !pins && !reducedMotion()) {
         lingering = was;
         lingerTimer = setTimeout(() => {if (disposed || selected) return; lingering = ''; panels.forEach(node=>node.hidden=true); setSheetSize(''); syncAgentPin();}, 460);
       }
-      panels.forEach((node,key)=>node.hidden=key!==lingering); renderTabs(); syncAgentPin();
+      panels.forEach((node,key)=>{if(!(docked && key==='agent'))node.hidden=key!==lingering;}); renderTabs(); syncAgentPin();
     }
     // A tray that comes and goes (GP-155: Call) can say how it stands on its button: `state(project)` is the
     // button's data-tray-state, `title(project)` its name.
@@ -421,6 +427,7 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       update(); if (!available().includes(key)) throw Error('Unavailable project tray: '+key);
       if (selected === key) {close(); return;}
       clearTimeout(lingerTimer); if (lingering && lingering !== key) setSheetSize(''); lingering = '';
+      clearTimeout(agentHideTimer);
       selected = key; content.dataset.trayOpen = String(!(key === 'agent' && agentInline())); tray.inert = false; tray.setAttribute('aria-hidden','false');
       tray.querySelector('header').hidden = key === 'agent';
       tray.querySelector('strong').textContent = registry.get(key).label;
@@ -675,7 +682,7 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
     const selectRequested = event => {const key = clean(event.detail?.key); if (key && available().includes(key) && selected !== key) {interactionVersion++; void open(key);}};
     root.addEventListener('fm:project-trays:updated',changed); root.addEventListener('fm:project-trays:tabs',renderTabs); root.addEventListener('fm:window-views:updated',renderTabs); root.addEventListener('fm:project-trays:select',selectRequested); root.addEventListener('fm:capabilities:updated',changed); root.addEventListener('fm:project-notes:refreshed',activityChanged); root.addEventListener('fm:projects:refresh',activityChanged);
     update();
-    return {requestClose,update,close,open,available,interactionVersion:()=>interactionVersion,select(key){if(key===null){close();return;}if(!available().includes(key))throw Error('Unavailable project tray: '+key);update();return selected===key?Promise.resolve():open(key);},destroy() {disposed = true;agentDock?.destroy();agentCleanup();root.removeEventListener('fm:project-camera',cameraChanged);root.removeEventListener('fm:route-state:updated',contextChanged);root.removeEventListener('fm:project-window:placement',contextChanged);closeMenu?.remove();pinStyle.remove();clearTimeout(activityTimer);handles.forEach(handle => handle.destroy?.());root.removeEventListener('fm:project-trays:updated',changed); root.removeEventListener('fm:project-trays:tabs',renderTabs); root.removeEventListener('fm:window-views:updated',renderTabs); root.removeEventListener('fm:project-trays:select',selectRequested); root.removeEventListener('fm:capabilities:updated',changed);root.removeEventListener('fm:project-notes:refreshed',activityChanged);root.removeEventListener('fm:projects:refresh',activityChanged);content.before(preview);content.remove();tabs.remove();tabsAnchor.remove();style.remove();}};
+    return {requestClose,update,close,open,available,interactionVersion:()=>interactionVersion,select(key){if(key===null){close();return;}if(!available().includes(key))throw Error('Unavailable project tray: '+key);update();return selected===key?Promise.resolve():open(key);},destroy() {disposed = true;clearTimeout(agentHideTimer);agentDock?.destroy();agentCleanup();root.removeEventListener('fm:project-camera',cameraChanged);root.removeEventListener('fm:route-state:updated',contextChanged);root.removeEventListener('fm:project-window:placement',contextChanged);closeMenu?.remove();pinStyle.remove();clearTimeout(activityTimer);handles.forEach(handle => handle.destroy?.());root.removeEventListener('fm:project-trays:updated',changed); root.removeEventListener('fm:project-trays:tabs',renderTabs); root.removeEventListener('fm:window-views:updated',renderTabs); root.removeEventListener('fm:project-trays:select',selectRequested); root.removeEventListener('fm:capabilities:updated',changed);root.removeEventListener('fm:project-notes:refreshed',activityChanged);root.removeEventListener('fm:projects:refresh',activityChanged);content.before(preview);content.remove();tabs.remove();tabsAnchor.remove();style.remove();}};
   }
   root.FirstMateProjectTrays = {mount,definitions,register,mountWidget,registerWidgets};
   root.FirstMateAgentBar = {css:agentBarCss,create:createAgentBar};
