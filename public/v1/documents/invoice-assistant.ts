@@ -163,7 +163,8 @@ export function applyInvoiceChanges(params: JsonObject, resolvedParams: JsonObje
 
 /** The settings and the invoice drawn again after a change (the form in the conversation, the invoice beside it). */
 function showDraft(run: AgentRun, summary: ReturnType<typeof summaryOf>) {
-  pushWidgetRender(run, { widget: "invoice_settings", inline: true });
+  // `changed`: the form in the conversation reads the saved draft again (an inline widget hears only a render with `set`).
+  pushWidgetRender(run, { widget: "invoice_settings", inline: true, set: { changed: true } });
   pushWidgetRender(run, { widget: "invoice_preview", open: true, inline: true, title: "Invoice", rows: [{ label: "Total", value: summary.total }, { label: "Due", value: summary.due_date || "on receipt" }] });
 }
 
