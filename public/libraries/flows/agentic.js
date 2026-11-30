@@ -63,7 +63,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp366g';
+  const VERSION = '20261130-gp366h';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -789,15 +789,20 @@
     // The first read opens it (`reopen`: a conversation someone wrote in asks how the agent can help, GP-331); refreshes do not.
     let first = conversationOf(flowId, { ...subject, ...(text(options.thread) ? { continue_thread:text(options.thread) } : {}), reopen:true });
     // `chained`: which flow of the chain this is, so an answer for a flow the workspace already left is dropped.
+    let heading = null;
     const load = (pending, chained = state.chained) => pending.then(async (answer) => {
       if (state.closed || chained !== state.chained) return;
       state.answer = answer || null;
       state.flow = answer?.flow || null;
       state.thread = answer?.thread || null;
       const agent = state.flow?.agent || {};
-      frame.querySelector('[data-fmaf-title]').textContent = text(agent.title) || (chained ? '' : text(options.title)) || text(state.flow?.name);
-      const icon = text(agent.icon) || text(state.flow?.icon);
-      if (ICON.test(icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${icon}`;
+      // The header is the workflow the person started (Jack, GP-366): set once, from the conversation's own title (kept
+      // through a chain and a relaunch of it), and never renamed by a flow it goes on into (a proposal ordering its report).
+      if (!heading) {
+        heading = { title:text(options.title) || text(state.thread?.title) || text(agent.title) || text(state.flow?.name), icon:text(agent.icon) || text(state.flow?.icon), flowId };
+        frame.querySelector('[data-fmaf-title]').textContent = heading.title;
+        if (ICON.test(heading.icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${heading.icon}`;
+      }
       // The flow's own side and width, unless the opener said or the person dragged it.
       const params = state.flow?.style?.params || {};
       if (!style.chat_side && params.chat_side === 'right') workspace?.setSide('right');
@@ -952,9 +957,13 @@
     function reload(definition){
       if (state.closed || !definition || typeof definition !== 'object') return;
       state.flow = { ...(state.flow || {}), name:definition.name || state.flow?.name, icon:definition.icon || state.flow?.icon, agent:definition.agent || state.flow?.agent, steps:Array.isArray(definition.steps) ? definition.steps : state.flow?.steps };
-      frame.querySelector('[data-fmaf-title]').textContent = text(state.flow.agent?.title) || text(state.flow.name);
-      const icon = text(state.flow.agent?.icon) || text(state.flow.icon);
-      if (ICON.test(icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${icon}`;
+      // Only the workflow the header names renames it (a dev save of the flow it went on into does not, GP-366).
+      if (heading?.flowId === flowId) {
+        heading.title = text(state.flow.agent?.title) || text(state.flow.name);
+        frame.querySelector('[data-fmaf-title]').textContent = heading.title;
+        const icon = text(state.flow.agent?.icon) || text(state.flow.icon);
+        if (ICON.test(icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${icon}`;
+      }
       state.opened = state.opened.filter((id) => refOf(id));
       drawChips();
     }

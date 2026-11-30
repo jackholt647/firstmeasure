@@ -345,7 +345,7 @@ test('chaining: agentic_flow_next opens the next flow in place with the record t
     assert.deepEqual(await page.evaluate(() => window.__nextAsked), [{ flow: 'proposal_generate', from: 'documents_setup', render: 'agentic_flow_next' }]);
     assert.deepEqual(asked, [['documents_setup', { project_id: 'prj_1', reopen: true }], ['proposal_generate', { document_id: 'doc_new', project_id: 'prj_1', continue_thread: 'thr_setup' }]], 'the next conversation is for the record the host gave, in the same chat');
     assert.equal(await page.evaluate((el) => el === document.querySelector('#host > .fmaf') && document.querySelectorAll('.fmaf').length === 1, frame), true, 'the same workspace, in place');
-    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Generate Proposal');
+    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Set up your documents', 'the header keeps the workflow the person started (Jack, GP-366)');
     assert.equal(await page.evaluate(() => window.__flow.flowId), 'proposal_generate');
     assert.deepEqual(await chips(page), ['Measurements*'], 'the next flow\'s widgets only');
     assert.equal(await page.locator('.fmaf-pane[data-fmaf-pane="company"]').count(), 0);
