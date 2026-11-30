@@ -476,3 +476,11 @@ test("a widget ref's layout (GP-383): padded or expanded, nothing else", async (
   assert.ok(agent("padded").success);
   assert.ok(!agent("full").success);
 });
+
+test("a widget's size pairs its desktop layout and phone place; payments_setup is a source (GP-394)", async () => {
+  await import("../src/app.js").catch(() => null);
+  const { agentSchema } = await import("../flows/contracts.js");
+  const parsed = agentSchema.parse({ instructions: "Set up payments.", opening: [{ content: "Hi." }], widgets: [{ id: "payments_setup", label: "Payments", source: "payments_setup", size: "large" }, { id: "notes", label: "Notes", size: "normal", layout: "expanded" }] });
+  assert.deepEqual(parsed.widgets.map((widget) => [widget.source, widget.size, widget.layout]), [["payments_setup", "large", undefined], ["host", "normal", "expanded"]]);
+  assert.equal(agentSchema.safeParse({ instructions: "x", opening: [{ content: "Hi." }], widgets: [{ id: "a", label: "A", size: "huge" }] }).success, false);
+});

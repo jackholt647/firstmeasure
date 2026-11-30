@@ -675,6 +675,21 @@ the look of the document viewer's zoom tools. The ref's `layout` says which, els
 `ctx.paneAction({ icon, label, confirm?, go?, run })` on a desktop too: in the header, before the widget tabs, while
 it is shown (Edit manually). A phone keeps its pane (below), where those buttons float top right of it.
 
+**Widget size** (GP-394, Jack: "those styles should probably be paired"). The two big styles go together: `size:
+"large"` (on the ref, the host's widget or the source, or the source's `size(ref)`) is `expanded` on a desktop and a
+pane on a phone (`phone: "pane"`); `size: "normal"` is `padded` and inline. A `layout` or `phone` at the same place
+wins over its `size`, and each is looked up ref first, then the host's widget, then the source. The proposal's
+document (`preview`) and the payments setup (`payments_setup`) are `large`; a new viewer or embedded page should say
+`size: "large"` rather than the two settings apart.
+
+**Payments setup** (GP-394): the `payments_setup` source embeds Forward's hosted merchant application, the same embed
+as the payment setup window (`FirstMatePaymentsSetup.embed(container, { orgId, onReturn, onStatus })`,
+`libraries/payments-setup/payments-setup.js`; [payments](payments.md)). It is `large`. When Forward's finishing page
+(`/portal/payments-setup-complete.html`) asks to go back, the widget reads Forward's answer
+(`FirstMatePaymentsSetup.outcome`) and the person says "I submitted the payments application"; an application already
+submitted shows that with Continue, which says the same (never by itself on mount). A refusal (no company settings
+access) says who can. The server turns online processing on before it shows the widget (`payments.setup.start`).
+
 **Agentic flows on a phone** (GP-366, Jack 2026-11-30). On a phone (900px wide or less, decided when the workspace
 opens) an agentic flow is one chat, never two sides to switch between:
 
@@ -695,8 +710,8 @@ opens) an agentic flow is one chat, never two sides to switch between:
   none under a phone's pane) so its end shows. After a reply it rests at the bottom with that room when the newest message and its
   widget fit with it, tight to the bottom when they fit only without it, else at the newest message's first line.
 - At most one widget is a **pane**: something to look at (the proposal's document and styles, the report order's map).
-  A widget is a pane when its ref says `phone: "pane"`, else when the host's widget or the source says so (`phone`, or
-  the source's `phone(ref)`). The header's chat / pane toggle grows it down over the conversation (its height
+  A widget is a pane when its ref says `phone: "pane"` (or `size: "large"`, above), else when the host's widget or the
+  source says so (`phone` or `size`, or the source's `phone(ref)`). The header's chat / pane toggle grows it down over the conversation (its height
   animates) and leaves a mini chat under it: the newest reply (or the typing dots) and its answers, at most a third
   of the room, without "What changed", then the message box. A pane widget's own buttons (`ctx.paneAction({ icon,
   label, confirm?, run })`, the document's Edit manually, which asks first) float in the pane's top right, so they

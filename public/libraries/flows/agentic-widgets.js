@@ -22,6 +22,10 @@
  *   project_picker the project a flow that ensures one is for (GP-342): search, recent projects and New project. A pick
  *               goes on about that project in place (ctx.setProject); New project says "It's a new one." so the agent
  *               asks its address.
+ *   payments_setup Forward's hosted merchant application (GP-394), embedded as the payment setup window embeds it
+ *               (FirstMatePaymentsSetup.embed). Large (`size: 'large'`): to the workspace's edges, a phone's pane. Its
+ *               finishing page records Forward's answer and the person says "I submitted the payments application"; an
+ *               application already in shows that, and Continue says the same.
  *
  * `show_title: false` leaves the step's title out, so the agent's message is the question. When the answer is saved the
  * person "says" it (ctx.say), so the agent reads it as their next message and goes on.
@@ -34,7 +38,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticWidgets) return;
-  const VERSION = '20261129-gp342';
+  const VERSION = '20261130-gp394';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -80,6 +84,12 @@
     .fmafw-projects .fm-project-results button:hover,.fmafw-projects .fm-project-results button:focus-visible{border-color:var(--primary,#1570ef);background:rgba(var(--primary-rgb,21,112,239),.04)}
     .fmafw-projects .fm-project-results button[data-project-id=""]:not([data-extra-row]){display:none}
     .fmafw-projects .fm-project-results small{margin-top:2px;font-weight:500}
+    /* The payments setup (GP-394): Forward's page fills the widget, to the workspace's edges; a state sits in the middle. */
+    .fmafw.fmafw-pay{position:relative;max-width:none;height:100%;min-height:460px;padding:0;gap:0}
+    .fmafw-pay-frame{position:absolute;inset:0}
+    .fmafw-pay-frame>iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+    .fmafw-pay-state{position:relative;margin:auto;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px;font-size:14px}
+    .fmafw-pay-state p{margin:0}
     /* In the conversation on a phone (GP-366, agentic.js .fmaf-live): the card is the frame, the form its width. */
     .fmaf-live .fmafw{padding:0;gap:10px;max-width:none}
     .fmaf-live .fmafw-head h3{font-size:15px}
@@ -502,7 +512,70 @@
     }
   };
 
-  const SOURCES = { step: stepSource, setup_step: setupStepSource, guided_step: guidedStepSource, automations: automationsSource, project_picker: projectPickerSource };
+  // ---- source: payments_setup (GP-394). Forward's hosted merchant application, embedded as the payment setup window embeds
+  // it (FirstMatePaymentsSetup.embed, payments-setup.js: the application link, Forward's address checked, its finishing
+  // page heard). Card and bank details are typed only into Forward's page. Large (`size`): to the workspace's edges on a
+  // desktop, a phone's pane. Forward's finishing page asks to go back: the person says they submitted it.
+  const loadingFiles = new Map();
+  const loadFile = (path, ready) => ready() ? Promise.resolve(true) : (loadingFiles.get(path) || loadingFiles.set(path, new Promise((resolve) => {
+    const tag = document.createElement('script');
+    tag.src = new URL(path, SCRIPT_BASE).href;
+    tag.onload = () => resolve(!!ready()); tag.onerror = () => { loadingFiles.delete(path); resolve(false); };
+    document.head.append(tag);
+  })).get(path));
+  /** The payments API and the shared embed in this window (Forward's finishing page asks its parent for the outcome). */
+  const paymentsReady = async () => (await loadFile('../payments-api/payments-api.js?v=20261119-gp69', () => !!root.PaymentsAPI?.merchantBoarding))
+    && (await loadFile('../payments-setup/payments-setup.js?v=20261130-gp394', () => !!root.FirstMatePaymentsSetup?.embed));
+  const PAYMENTS_SUBMITTED = () => t('agentic_payments_said', 'I submitted the payments application');
+  const paymentsSetupSource = {
+    size: 'large',
+    mount(el, ctx){
+      injectStyles();
+      const ref = object(ctx.widget), orgId = text(ctx.orgId);
+      el.innerHTML = `<section class="fmafw fmafw-pay" data-fmafw="${esc(ref.id)}"><div class="fmafw-pay-frame" data-fmafw-pay-frame></div>
+        <div class="fmafw-state fmafw-pay-state" data-fmafw-pay-state role="status"><p data-fmafw-pay-text>${esc(t('agentic_payments_opening', 'Opening the secure application…'))}</p>
+          <button type="button" class="fmafw-done" data-fmafw-pay-continue hidden>${esc(t('agentic_payments_continue', 'Continue'))}</button>
+          <button type="button" class="fmafw-done fmafw-second" data-fmafw-pay-retry hidden>${esc(t('agentic_payments_retry', 'Try again'))}</button></div></section>`;
+      const find = (selector) => el.querySelector(selector);
+      const box = find('[data-fmafw-pay-state]'), words = find('[data-fmafw-pay-text]'), cont = find('[data-fmafw-pay-continue]'), retry = find('[data-fmafw-pay-retry]');
+      let alive = true, embedded = null, said = false;
+      const show = (message, { cont: withContinue = false, retry: withRetry = false } = {}) => {
+        box.hidden = !message; words.textContent = message || ''; cont.hidden = !withContinue; retry.hidden = !withRetry;
+      };
+      const unavailable = () => show(t('agentic_payments_unavailable', 'You can’t set up payments here. Someone who manages your company settings can.'));
+      function submitted(){
+        if (said || !alive) return;
+        said = true;
+        ctx.say?.(PAYMENTS_SUBMITTED());
+        setTimeout(() => { if (alive) ctx.done?.(); }, 600);
+      }
+      cont.addEventListener('click', submitted);
+      retry.addEventListener('click', () => embedded?.retry());
+      paymentsReady().then((ready) => {
+        if (!alive) return;
+        if (!ready) { unavailable(); return; }
+        embedded = root.FirstMatePaymentsSetup.embed(find('[data-fmafw-pay-frame]'), { orgId,
+          // Forward's finishing page (payments-setup-complete.html) asks to go back: record what Forward says now, then say it.
+          onReturn(){
+            if (said) return;
+            show(t('agentic_payments_checking', 'Checking your application with Forward…'));
+            Promise.resolve(root.FirstMatePaymentsSetup.outcome?.({ orgId })).catch(() => null).finally(submitted);
+          },
+          onStatus({ state, message, code }){
+            if (!alive || said) return;
+            if (state === 'open') show('');
+            else if (state === 'opening') show(t('agentic_payments_opening', 'Opening the secure application…'));
+            // Already in: nothing to fill; Continue tells the agent (never said by itself on mount).
+            else if (state === 'submitted') show(t('agentic_payments_submitted', 'Your application is submitted. Forward will review it.'), { cont: true });
+            else if (code === 401 || code === 403) unavailable();
+            else show(message || t('agentic_payments_failed', 'The application could not open.'), { retry: true });
+          } });
+      }).catch(() => { if (alive) unavailable(); });
+      return { refresh(){}, destroy(){ alive = false; try { embedded?.destroy(); } catch (_) {} } };
+    }
+  };
+
+  const SOURCES = { step: stepSource, setup_step: setupStepSource, guided_step: guidedStepSource, automations: automationsSource, project_picker: projectPickerSource, payments_setup: paymentsSetupSource };
   const A = root.FirstMateAgenticFlow;
   if (typeof A?.registerSource === 'function') for (const [name, definition] of Object.entries(SOURCES)) A.registerSource(name, definition);
   else { const queue = root.__fmAgenticSources = root.__fmAgenticSources || []; for (const entry of Object.entries(SOURCES)) queue.push(entry); }
