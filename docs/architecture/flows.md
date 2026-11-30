@@ -667,6 +667,14 @@ opens `agent.open`, and opens or refreshes a widget for each `agentic_widget` re
 through the surface (`surface.widgetCard(render)`, else a plain card with the title and rows) and tells the surface when
 one is tapped (`surface.onWidgetOpen(id, render)`).
 
+**Widget layout** (GP-383, Jack 2026-11-30). On a desktop a widget is `padded` (the default: it sits in its side
+with room around it) or `expanded`: a viewer that runs to the frame's top (under the header), right and bottom, with
+the header's buttons (the widget tabs, Edit agent, the widget's own buttons and the X) floating over it as dark pills,
+the look of the document viewer's zoom tools. The ref's `layout` says which, else the host's widget or the source
+(`layout`, or the source's `layout(ref)`); the proposal's document is `expanded`. A widget's own buttons come from
+`ctx.paneAction({ icon, label, confirm?, go?, run })` on a desktop too: in the header, before the widget tabs, while
+it is shown (Edit manually). A phone keeps its pane (below), where those buttons float top right of it.
+
 **Agentic flows on a phone** (GP-366, Jack 2026-11-30). On a phone (900px wide or less, decided when the workspace
 opens) an agentic flow is one chat, never two sides to switch between:
 

@@ -426,3 +426,14 @@ test("GP-370: opened again mid-question it asks that question again with its wid
   // The prompt says either line means it was opened again.
   assert.match(await agenticFlowConversationContext(owner, "agentic-flow:proposal_generate:doc_reopen_3"), /"How can I help you \.\.\." line, or your last question said again right after itself, means it was opened again/);
 });
+
+test("a widget ref's layout (GP-383): padded or expanded, nothing else", async () => {
+  await import("../src/app.js").catch(() => null);
+  const { agentSchema } = await import("../flows/contracts.js");
+  const agent = (layout: unknown) => agentSchema.safeParse({ instructions: "Help.", opening: [{ content: "Hi." }], widgets: [{ id: "preview", label: "Document", layout }] });
+  const parsed = agent("expanded");
+  assert.ok(parsed.success);
+  assert.equal((parsed as any).data.widgets[0].layout, "expanded");
+  assert.ok(agent("padded").success);
+  assert.ok(!agent("full").success);
+});
