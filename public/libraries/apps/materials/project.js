@@ -3128,7 +3128,7 @@
   function markGenerateButtonLoading(button){
     if (!button) return;
     button.disabled = true;
-    button.innerHTML = `<i class="fas fa-rotate mt-spin"></i>${button.closest('.mt-icon-toggles') ? '' : ' Regenerating'}`;
+    button.innerHTML = `<i class="fas fa-rotate mt-spin"></i>${button.closest('.mt-icon-toggles,app-slot') ? '' : ' Regenerating'}`;
   }
 
   // Material an accepted document published waits for someone to generate it. Generates every such set; reports each.
@@ -8377,10 +8377,13 @@
   // organization's overlay. Each built-in item's handler gives back the markup renderResourceHeader made for it this
   // render (classes, data attributes, tooltips, the entering/leaving and done states), so the row, its compact rules,
   // tests and tours are unchanged; an organization may hide, move, relabel or re-icon them and add its own items before
-  // the gear. The units and Regenerate toggles are one registered control. The click is the slot's: the app's own
+  // the gear. The units toggle is a registered control; Regenerate is its own item when the defaults list one
+  // (`regenerate`, GP-376: in the More menu by default), else it stays in that control beside it. The click is the slot's: the app's own
   // binders skip buttons inside it. Who sees a built-in item is unchanged: the same code decides (handler state
   // `hidden`); the gear still hides without settings sections the person may open (a permission, listed in slots.md).
   const OPERATIONS_SLOT = 'project.operations.header.end';
+  // The icon each work order item shows when it is listed in the More menu (in the row, its own markup's icon shows).
+  const WORK_ORDER_ICONS = { work_order_generate: 'fa-clipboard-list', work_order_open: 'fa-file-lines', work_order_download: 'fa-file-arrow-down', work_order_update: 'fa-rotate' };
   const WORK_ORDER_VERBS = { 'data-mt-work-order-generate': 'generate', 'data-mt-work-order-open': 'open', 'data-mt-work-order-download': 'download' };
   function operationsPartId(element){
     if (element.matches('[data-mt-new-category]')) return 'new_category';
@@ -8464,6 +8467,13 @@
     slots.handler('materials.closeout', { ...partHooks('closeout'), run: () => openCloseoutFromSlot(),
       openFlow: (action) => (action.flow_id === 'project_closeout' ? openCloseoutFromSlot(true) : null) });
     slots.handler('materials.settings', { ...partHooks('settings'), run: (ctx, item, event) => openMaterialsSettings(event?.target?.closest?.('button')) });
+    slots.handler('materials.regenerate', { ...partHooks('regenerate'), run: async (ctx, item, event) => {
+      if (state.generatingMaterials || state.saving) return;
+      // A draft project is saved first, as the row's own Regenerate click is (holdDraftWrite).
+      if (draftProject() && !(await saveDraftProject())) return;
+      markGenerateButtonLoading(event?.target?.closest?.('[data-mt-generate-materials]'));
+      setTimeout(() => regenerateMaterialListsFromScope(), 0);
+    } });
     // One handler for the work order document's actions; which one is the item (from the source below).
     slots.handler('materials.work_order', {
       state: (ctx, item) => (operationsPart(item.id) ? {} : { hidden: true }),
@@ -8477,7 +8487,7 @@
     });
     // The work order document's actions for the whole project (Generate, or Open, Download and Update), as items.
     slots.source('materials.work_order_actions', () => Object.keys(state.operationsParts || {}).filter((id) => id.startsWith('work_order_')).map((id, index) => ({
-      id, kind: 'button', group: 'actions', priority: 300 + index,
+      id, kind: 'button', group: 'actions', priority: 300 + index, icon: WORK_ORDER_ICONS[id],
       label: { key: `materials.slot_${id}`, fallback: operationsPart(id)?.attributes['aria-label'] || id },
       action: { type: 'handler', id: 'materials.work_order' }
     })));
@@ -8498,7 +8508,15 @@
     const host = document.createElement('app-slot');
     row.replaceWith(host);
     const laborLines = state.lists.filter((list) => resourceType(list) === 'labor').reduce((sum, list) => sum + listItems(list).length, 0);
-    slots.mount(host, OPERATIONS_SLOT, { context: { project: { id: projectId(), labor_line_count: laborLines } } });
+    const context = { project: { id: projectId(), labor_line_count: laborLines } };
+    // Regenerate leaves the units control for an item of its own when the defaults (or the organization) list one.
+    const toggles = state.operationsParts.icon_toggles;
+    if (toggles && slots.items(OPERATIONS_SLOT, context, { includeHidden: true }).some((item) => item.id === 'regenerate')) {
+      partTemplate.innerHTML = toggles;
+      const regenerate = partTemplate.content.querySelector('[data-mt-generate-materials]');
+      if (regenerate) { state.operationsParts.regenerate = regenerate.outerHTML; regenerate.remove(); state.operationsParts.icon_toggles = partTemplate.innerHTML; }
+    }
+    slots.mount(host, OPERATIONS_SLOT, { context });
   }
 
   // ---- Operations settings (materials/settings.js, GP-15): the gear at the top right opens the organization's materials
@@ -8921,7 +8939,7 @@
       input.addEventListener('input', updateMeasurement);
       input.addEventListener('change', commitMeasurement);
     });
-    root.querySelector('[data-mt-generate-materials]')?.addEventListener('click', (event) => {
+    root.querySelector('[data-mt-generate-materials]:not([data-slot-item])')?.addEventListener('click', (event) => {
       markGenerateButtonLoading(event.currentTarget);
       setTimeout(() => regenerateMaterialListsFromScope(), 0);
     });

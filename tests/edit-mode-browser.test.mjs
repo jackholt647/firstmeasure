@@ -472,6 +472,24 @@ test('desktop: Ctrl+Shift+E from a frame and a text field; the console toggle ta
   } finally { await context.close(); }
 });
 
+test('desktop: a button goes into the slot\'s More (⋯) menu and back into the row (GP-376)', async () => {
+  const { page, context, errors } = await open();
+  try {
+    await on(page);
+    await select(page, SLOT, 'share'); await frames(page);
+    const presentation = () => page.evaluate((target) => window.FirstMateEditables.draftFor(target)?.changes?.share?.presentation ?? null, SLOT);
+    assert.equal(await page.getAttribute('.fm-em-popup [data-em-in-more]', 'aria-pressed'), 'false');
+    await page.click('.fm-em-popup [data-em-in-more]'); await frames(page);
+    assert.deepEqual(await presentation(), [{ below: 4000, show: 'overflow' }], 'into the More menu: always, whatever the width');
+    assert.equal(await page.getAttribute('.fm-em-popup [data-em-in-more]', 'aria-pressed'), 'true');
+    await page.click('.fm-em-popup [data-em-in-more]'); await frames(page);
+    assert.deepEqual(await presentation(), [], 'back into the row: kept there explicitly');
+    await page.evaluate(() => window.FirstMateEditMode.discard());
+    await page.evaluate(() => window.FirstMateEditMode.stop());
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
 test('desktop: the + at a slot\'s end is reached across the gap and clicked', async () => {
   const { page, context, errors } = await open();
   try {

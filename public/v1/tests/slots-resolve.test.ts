@@ -37,11 +37,20 @@ const FIXTURE_LIST: Array<[string, ResolveSlotInput]> = [
     draft: { changes: { desk: { hidden: true } } } }],
   ["edit mode keeps hidden items", { slot, defaults, device: "desktop", context: {}, overlay: { changes: { order: { hidden: true } } }, includeHidden: true }],
   ["segmented option by role", { slot, defaults, device: "desktop", context: { person: { role_ids: ["role_sales"] } } }],
-  ["stale changes", { slot, defaults, context: {}, overlay: { changes: { removed: { hidden: true } } } }]
+  ["stale changes", { slot, defaults, context: {}, overlay: { changes: { removed: { hidden: true } } } }],
+  ["into and out of the More menu", { slot, device: "desktop", context: {},
+    defaults: defaults.map((item) => (item.id === "settings" ? { ...item, presentation: [{ below: 4000, show: "overflow" }] } : item)),
+    library: { changes: { order: { presentation: [{ below: 4000, show: "overflow" }] } } }, overlay: { changes: { settings: { presentation: [] } } } }]
 ];
 
 /** By position, as the tests below name them. */
 const input = (index: number) => FIXTURE_LIST[index]![1];
+
+test("an overlay puts an item in the More menu or takes it out (GP-376): its presentation", () => {
+  const items = resolveSlot(input(FIXTURE_LIST.length - 1)).items;
+  assert.deepEqual(items.find((item) => item.id === "order")?.presentation, [{ below: 4000, show: "overflow" }], "the library puts Order in More");
+  assert.deepEqual(items.find((item) => item.id === "settings")?.presentation, [], "the organization keeps Settings in the row");
+});
 
 test("groups first, then priority, then arrival", () => {
   assert.deepEqual(ids(input(0)), ["views", "regenerate", "order", "desk", "closeout", "settings"]);

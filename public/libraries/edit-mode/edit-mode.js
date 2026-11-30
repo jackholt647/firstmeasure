@@ -381,6 +381,14 @@ function isAdded(target, id) {
 function itemPath(target, id, prop) { return isAdded(target, id) ? ['added', '@' + id, prop] : ['changes', id, prop]; }
 function setItem(target, id, prop, value, coalesce) { return change(target, itemPath(target, id, prop), value, coalesce ? { coalesce } : {}); }
 
+/** Always in the slot's More (⋯) menu: the slot library's `presentation` with `below` the widest a slot gets. */
+const IN_MORE_MENU = [{ below: 4000, show: 'overflow' }];
+const inMoreMenu = (presentation) => Array.isArray(presentation) && presentation.some((rule) => rule?.show === 'overflow' && rule.below >= 4000);
+/** Into the More menu, or back into the row (an added button drops the field; a built-in one keeps it out explicitly). */
+function setInMoreMenu(entry, id, inMore) {
+  return setItem(entry.target, id, 'presentation', inMore ? IN_MORE_MENU.map((rule) => ({ ...rule })) : isAdded(entry.target, id) ? undefined : []);
+}
+
 function setHidden(entry, id, hidden) {
   const target = entry.target;
   if (hidden) return setItem(target, id, 'hidden', true);
@@ -1059,6 +1067,7 @@ function popupHtml(entry, item, info) {
   const patch = added ? value?.added?.find?.((i) => i.id === id) || {} : value?.changes?.[id] || {};
   const label = patch.label ?? labelOf(item.label);
   const hidden = patch.hidden ?? item.hidden;
+  const inMore = inMoreMenu(patch.presentation ?? item.presentation);
   const emphasis = patch.emphasis ?? item.emphasis ?? 'default';
   const icon = patch.icon ?? item.icon ?? '';
   const locked = !!info.locked;
@@ -1074,6 +1083,7 @@ function popupHtml(entry, item, info) {
     ${phone ? '' : `<button type="button" class="fm-em-pbtn fm-em-handle" data-em-drag${tip(T('em_drag', 'Drag to move'))}><i class="fas fa-grip-vertical" aria-hidden="true"></i></button><span class="fm-em-sep" aria-hidden="true"></span>`}
     ${btn('label', T('em_label', 'Label'), 'fa-font')}${btn('icon', T('em_icon', 'Icon'), /^fa-[a-z0-9-]+$/.test(icon) ? icon : 'fa-icons')}${btn('tooltip', T('em_tooltip', 'Tooltip'), 'fa-message')}${btn('emphasis', T('em_emphasis', 'Emphasis'), 'fa-circle-half-stroke')}${btn('action', T('em_action', 'Action'), 'fa-bolt')}
     <button type="button" class="fm-em-pbtn${hidden ? ' fm-em-on' : ''}" data-em-hide aria-pressed="${!!hidden}"${tip(hidden ? T('em_show', 'Show') : T('em_hide', 'Hide'))}><i class="fas ${hidden ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i>${words(hidden ? T('em_show', 'Show') : T('em_hide', 'Hide'))}</button>
+    ${item.kind === 'button' && !item.restyle_only ? `<button type="button" class="fm-em-pbtn${inMore ? ' fm-em-on' : ''}" data-em-in-more aria-pressed="${inMore}"${tip(inMore ? T('em_out_of_more', 'Show in the row') : T('em_into_more', 'Put in the ⋯ menu'))}><i class="fas fa-ellipsis" aria-hidden="true"></i>${words(inMore ? T('em_out_of_more', 'Show in the row') : T('em_into_more', 'Put in the ⋯ menu'))}</button>` : ''}
     ${phone ? btn('move', T('em_move', 'Move'), 'fa-arrows-left-right') : ''}
     ${changed && !phone ? `<span class="fm-em-sep" aria-hidden="true"></span><button type="button" class="fm-em-pbtn fm-em-changed" data-em-reset-item${tip(added ? T('em_delete_added', 'Added by this organization: delete') : T('em_reset_changed', 'Changed by this organization: reset to the default'))}><i class="fas ${added ? 'fa-trash' : 'fa-rotate-left'}" aria-hidden="true"></i></button>` : ''}
     ${btn('more', T('em_more', 'More'), 'fa-ellipsis')}
@@ -1186,6 +1196,7 @@ function onPopupEvent(event) {
     if (open) { const key = open.getAttribute('data-em-open'); if (!S.selected) S.selected = { target, id, open: '' }; S.pinned = true; S.selected.open = S.selected.open === key ? '' : key; S.itemHistory = null; if (key === 'action') flowChoices().then(render); render(); return; }
     if (t.closest('[data-em-close]')) { select(null, null); return; }
     if (t.closest('[data-em-hide]')) { const info = itemInfo(entry, id); const v = currentValue(target); const patch = isAdded(target, id) ? v?.added?.find?.((i) => i.id === id) : v?.changes?.[id]; const hidden = patch?.hidden ?? info?.hidden; setHidden(entry, id, !hidden); announce(hidden ? T('em_shown', 'Shown') : T('em_hidden', 'Hidden')); return; }
+    if (t.closest('[data-em-in-more]')) { const info = itemInfo(entry, id); const v = currentValue(target); const patch = isAdded(target, id) ? v?.added?.find?.((i) => i.id === id) : v?.changes?.[id]; const inMore = inMoreMenu(patch?.presentation ?? info?.presentation); setInMoreMenu(entry, id, !inMore); announce(inMore ? T('em_in_row', 'In the row') : T('em_in_more', 'In the ⋯ menu')); return; }
     const icon = t.closest('[data-em-icon]'); if (icon) { setItem(target, id, 'icon', icon.getAttribute('data-em-icon')); return; }
     const emph = t.closest('[data-em-emphasis]'); if (emph) { setItem(target, id, 'emphasis', emph.getAttribute('data-em-emphasis')); return; }
     const type = t.closest('[data-em-action-type]'); if (type) { S.actionType = type.getAttribute('data-em-action-type'); render(); return; }

@@ -57,7 +57,7 @@ const SLOT_LIBRARY = `
     let handle = null;
     handle = window.FirstMateEditables.register(el, {
       kind: 'slot', target, label: DECLARED[slotId].label,
-      describe: () => ({ kind: 'slot', slot_id: slotId, context: { app: 'project.overview' }, layout: DECLARED[slotId].layout, items: items.map((i) => ({ id: i.id, label: i.label, tooltip: i.tooltip || '', icon: i.icon, emphasis: i.emphasis, hidden: !!i.hidden, origin: i.origin, action: i.action, priority: i.priority, group: i.group })), accepts: DECLARED[slotId].accepts }),
+      describe: () => ({ kind: 'slot', slot_id: slotId, context: { app: 'project.overview' }, layout: DECLARED[slotId].layout, items: items.map((i) => ({ id: i.id, kind: i.kind || 'button', label: i.label, tooltip: i.tooltip || '', icon: i.icon, emphasis: i.emphasis, hidden: !!i.hidden, presentation: i.presentation || [], origin: i.origin, action: i.action, priority: i.priority, group: i.group })), accepts: DECLARED[slotId].accepts }),
       preview: () => draw(),
       try: (id) => window.__clicks.push('try:' + slotId + ':' + id)
     });

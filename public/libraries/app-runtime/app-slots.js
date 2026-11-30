@@ -501,7 +501,8 @@
       if (this.el.parentElement) this.resize.observe(this.el.parentElement);
     }
     scheduleFit(){
-      if (this.fitFrame || (this.declaration.overflow === 'none' && !this.items.some((item) => item.presentation))) return;
+      // A slot that never gives way fits only while an item has a presentation, or to undo the last fit's.
+      if (this.fitFrame || (this.declaration.overflow === 'none' && !this.items.some((item) => item.presentation?.length) && !this.fitted)) return;
       this.fitFrame = root.requestAnimationFrame(() => { this.fitFrame = 0; this.fit(); });
     }
     /** The room the slot has: its own width when it fills its row, else its parent's (a content-sized slot). */
@@ -524,14 +525,19 @@
       // Per-width presentation first (data on the item), then the style's own giving way.
       const room = this.room();
       const forced = [];
+      // While editing, an item its presentation puts in More stays in the row (marked), so it can be picked and moved.
+      const editing = this.editing();
+      const fixed = new Set(['segmented', 'control', 'status', 'select', 'date_range', 'filter', 'search']);
       for (const item of this.items) {
         const node = this.nodes.get(item.id);
-        const show = node ? this.presentationFor(item, room) : 'label';
+        let show = node ? this.presentationFor(item, room) : 'label';
+        if (show === 'overflow' && fixed.has(item.kind)) show = 'label'; // only what a menu can list goes into More
         if (show === 'label') continue;
         node.dataset.slotShow = show;
-        if (show === 'hidden') node.hidden = true;
-        if (show === 'overflow') forced.push(item);
+        if (show === 'hidden' && !editing) node.hidden = true;
+        if (show === 'overflow' && !editing) forced.push(item);
       }
+      this.fitted = this.items.some((item) => item.presentation?.length);
       el.dataset.fit = 'full';
       const tooWide = () => el.scrollWidth > el.clientWidth + 1;
       const tooltips = (on) => el.querySelectorAll('[data-slot-item],[data-slot-option]').forEach((button) => {
@@ -547,7 +553,6 @@
       if (!forced.length && !tooWide()) { this.overflowed = []; return; }
       // Into a trailing More menu: first what `presentation` sends there, then by `overflow_priority` (lower first) and
       // from the end of the actions; never Settings, a primary item, a segmented group, a control or a status.
-      const fixed = new Set(['segmented', 'control', 'status', 'select', 'date_range', 'filter', 'search']);
       const movable = this.items.map((item, index) => ({ item, index }))
         .filter(({ item }) => item.group !== 'settings' && item.emphasis !== 'primary' && !fixed.has(item.kind) && this.nodes.get(item.id) && !forced.includes(item))
         .sort((a, b) => ((a.item.overflow_priority ?? 500) - (b.item.overflow_priority ?? 500)) || (b.index - a.index))
@@ -600,6 +605,7 @@
         layout: style === 'menu' ? 'menu' : style === 'tab_strip' ? 'tabs' : style === 'section_toolbar' ? 'toolbar' : 'row',
         items: resolveItems(this.declaration, context, { includeHidden: true }).map((item) => ({
           id: item.id, label: text(item.label), tooltip: item.tooltip ? text(item.tooltip) : '', icon: item.icon || '', emphasis: item.emphasis || 'default', hidden: item.hidden === true,
+          presentation: Array.isArray(item.presentation) ? item.presentation : [],
           origin: item.origin, group: item.group, priority: item.priority, kind: item.kind, action: item.action || null,
           locked: item.group === 'settings' || item.origin === 'code' || item.locked === true || (!!this.declaration.locked && item.origin !== 'organization'),
           restyle_only: item.locked === true || (!!this.declaration.locked && item.origin !== 'organization')
@@ -1015,9 +1021,9 @@
     return end ? mount(slot, end, { context }) : null;
   }
   /** The resolved items of a slot for a context (menus drawn elsewhere, agents, tests). */
-  function items(slotId, context = {}){
+  function items(slotId, context = {}, options = {}){
     const declaration = data.declarations.get(slotId);
-    return declaration ? resolveItems(declaration, merge(commonContext(declaration), context)) : [];
+    return declaration ? resolveItems(declaration, merge(commonContext(declaration), context), { includeHidden: !!options.includeHidden }) : [];
   }
 
   // Zero specificity, so an app's legacy classes win while they exist (slots.md, "Keeping today's exact look").
@@ -1117,7 +1123,7 @@
       :where(.fm-slot-menuitem){display:flex;width:100%;align-items:center;gap:10px;min-height:34px;padding:8px 10px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;text-align:left;color:#101828;cursor:pointer}
       :where(.fm-slot-menuitem:hover,.fm-slot-menuitem:focus-visible){background:#f2f4f7;outline:none}
       :where(.fm-slot-menuitem[data-emphasis=danger]){color:#b42318}
-      :where(app-slot [data-slot-hidden]){opacity:.4}
+      :where(app-slot [data-slot-hidden]){opacity:.4}:where(app-slot [data-slot-show="overflow"]){outline:1px dashed #98a2b3;outline-offset:2px}
       :where(.fm-slot-badge){min-width:16px;padding:0 5px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:10px;line-height:16px}
       :where(.fm-slot-badge[data-badge=dot]){min-width:0;width:8px;height:8px;padding:0}
       :where(.fm-slot-test-pill){display:inline-flex;align-items:center;margin-left:6px;padding:0 6px;height:16px;border-radius:999px;border:1px dashed currentColor;font-size:10px;font-weight:600;letter-spacing:.02em;line-height:1;opacity:.85;text-transform:uppercase}

@@ -141,6 +141,15 @@ test("a locked item, and every built-in item of a locked slot, can only be resty
   assert.equal(validateSlotOverlay("projects.header.end", { changes: { manage_view: { label: "View", icon: "fa-eye", emphasis: "danger" } } }, { locked: () => true }).ok, true);
 });
 
+test("an overlay may put an item in the More menu or keep it in the row, but not a locked one (GP-376)", async () => {
+  const { validateSlotOverlay } = await import("../platform/slots/validate.js");
+  const more = [{ below: 4000, show: "overflow" }];
+  assert.equal(validateSlotOverlay("project.operations.header.end", { changes: { work_order_open: { presentation: more }, settings: { presentation: [] } } }, {}, "library").ok, true);
+  const locked = validateSlotOverlay("projects.header.end", { changes: { manage_view: { presentation: more } } }, { locked: (id) => id === "manage_view" });
+  assert.ok(!locked.ok && locked.problems.some((p) => /slot_item_locked/.test(p) && /presentation/.test(p)));
+  assert.equal(validateSlotOverlay("project.operations.header.end", { changes: { settings: { presentation: [{ below: 4000, show: "sideways" }] } } }).ok, false);
+});
+
 test("group wrappers: declaration data only (a known group, a plain tag, a class, a role, aria and data attributes)", async () => {
   const { groupWrapperProblems } = await import("../platform/slots/contracts.js");
   const groups = ["status", "host", "danger", "settings"];

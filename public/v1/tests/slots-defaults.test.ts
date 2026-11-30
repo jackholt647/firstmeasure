@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SLOT_DECLARATIONS } from "../platform/slots/registry.js";
-import { validateSlotDefaults } from "../platform/slots/validate.js";
+import { validateSlotDefaults, validateSlotOverlay } from "../platform/slots/validate.js";
 import { resolveSlot } from "../platform/slots/resolve.js";
 import { declarationsForClient } from "../platform/slots/registry.js";
 import type { SlotDefaults } from "../platform/slots/contracts.js";
@@ -30,7 +30,7 @@ const fixture = (slot: string): SlotDefaults => readJson(path.join(fixtures, `${
  */
 const SHIPPED: Record<string, Record<string, string>> = {
   "projects.header.end": { views: "segmented", manage_view: "button" },
-  "project.operations.header.end": { new_category: "button", icon_toggles: "control", reserve_equipment: "button", order_materials: "button", schedule_job: "button", closeout: "button", settings: "button",
+  "project.operations.header.end": { new_category: "button", icon_toggles: "control", regenerate: "button", reserve_equipment: "button", order_materials: "button", schedule_job: "button", closeout: "button", settings: "button",
     // From the source materials.work_order_actions.
     work_order_generate: "button", work_order_open: "button", work_order_download: "button", work_order_update: "button" },
   "project.money.header.end": { take_payment: "button", upload_receipts: "button", receipt_input: "control", invoice: "button", separator: "control", reports: "button", add_menu: "button", settings: "button" },
@@ -80,6 +80,19 @@ test("the exported snapshot, when it has slot defaults, is valid and keeps every
     const data = (entry.data || entry) as SlotDefaults;
     assert.deepEqual(validateSlotDefaults(data.slot, data.items), [], file);
     for (const item of data.items) if (SHIPPED[data.slot]?.[item.id]) assert.equal(item.kind, SHIPPED[data.slot]![item.id], `${data.slot}/${item.id}`);
+  }
+});
+
+// The library's own overlays (config library kind `slot_overlay`): tests/fixtures/slot-overlays/<slot>.json is what the
+// CLI `put` sends. They change only items a slot has (its defaults, or its sources' ids listed in SHIPPED).
+test("every library overlay fixture is valid and names only shipped items", () => {
+  const folder = path.join(v1, "tests/fixtures/slot-overlays");
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".json"))) {
+    const entry = readJson(path.join(folder, file)) as { slot: string; added: unknown[]; changes: Record<string, unknown> };
+    assert.equal(`${entry.slot}.json`, file);
+    const checked = validateSlotOverlay(entry.slot, { added: entry.added, changes: entry.changes }, {}, "library");
+    assert.ok(checked.ok, `${file}: ${checked.ok ? "" : checked.problems.join("; ")}`);
+    for (const id of Object.keys(entry.changes)) assert.ok(SHIPPED[entry.slot]?.[id], `${file}: ${id} is not a shipped item of ${entry.slot}`);
   }
 });
 
