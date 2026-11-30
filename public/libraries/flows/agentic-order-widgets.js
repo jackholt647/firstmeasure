@@ -14,7 +14,8 @@
  *       type      Residential, Commercial, Multi-Family. A tap says its label.
  *       report    Roof or Full Exterior, where the company offers both. A tap says its label.
  *       pins      how many pins are placed, and "Pins placed", which confirms them and says so.
- *       addons    the add-ons the order offers, and Continue, which says what was picked.
+ *       addons    the add-ons the order offers, and Continue, which says what was picked; "No add-ons" and "Both" (or
+ *                 "All of them", "Add Gutters") beside it turn them all off or on and say so at once (GP-378).
  *       delivery  the wait and the delivery options, and Continue.
  *       notes     notes for the technician and CC for reports, and Continue.
  *       review    what will be ordered, and the order's own Order button (its credit check and checkout as they are).
@@ -101,6 +102,9 @@
       .fmao-actions{display:flex;justify-content:flex-end;gap:8px}
       .fmao-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 18px;border:0;border-radius:12px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
       .fmao-go.is-wide{width:100%}
+      .fmao-actions .fmao-gap{flex:1}
+      .fmao-reply{display:inline-flex;align-items:center;align-self:center;padding:7px 12px;border-radius:999px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+      .fmao-reply:hover{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.06)}
       .fmao-go.is-quiet{background:#f2f4f7;color:#344054}
       .fmao-go:disabled{opacity:.5;cursor:default}
       .fmao-wait{color:#667085;font-size:12.5px}
@@ -452,12 +456,19 @@
       case 'type': return own.html || '';
       case 'report': return own.shown ? own.html : `<p class="fmao-wait">${esc(t('agentic_order_report_after_type', 'Pick the property type first.'))}</p>`;
       case 'pins': return `${own.html || ''}<button type="button" class="fmao-go is-quiet is-wide fmao-phone" data-fmao-go="map"><i class="fas fa-map-location-dot" aria-hidden="true"></i>${esc(t('agentic_order_show_map', 'Show the map'))}</button><button type="button" class="fmao-go is-wide" data-fmao-go="pins"${state.pins > 0 ? '' : ' disabled'}><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(state.pins > 0 ? (state.pins === 1 ? t('agentic_order_pins_placed_one', 'Pin placed') : t('agentic_order_pins_placed', '{count} pins placed', { count:state.pins })) : t('agentic_order_place_pins', 'Place a pin on the map'))}</button>`;
-      case 'addons': return own.shown ? `${own.html}${go('addons', t('agentic_order_continue', 'Continue'))}` : `<p class="fmao-wait">${esc(t('agentic_order_no_addons', 'No add-ons are offered for this order.'))}</p>`;
+      case 'addons': return own.shown ? `${own.html}${addonShortcuts(state, go('addons', t('agentic_order_continue', 'Continue')))}` : `<p class="fmao-wait">${esc(t('agentic_order_no_addons', 'No add-ons are offered for this order.'))}</p>`;
       case 'delivery': return own.shown ? `${own.html}${go('delivery', t('agentic_order_continue', 'Continue'))}` : `<p class="fmao-wait">${esc(t('agentic_order_no_delivery', 'Delivery is standard for this order.'))}</p>`;
       case 'notes': return `${own.html || ''}${go('notes', t('agentic_order_continue', 'Continue'))}`;
       case 'review': return `${summaryHtml(state)}${state.short && state.balance_label ? `<p class="fmao-credit">${esc(t('agentic_order_credit_short', 'You have {balance} in credit. Order opens the checkout to top up first; you come back here after.', { balance:state.balance_label }))}</p>` : ''}${own.shown ? own.html : `<p class="fmao-wait">${esc(t('agentic_order_not_ready', 'The order is not complete yet: place the pins and pick what to order first.'))}</p>`}`;
       default: return '';
     }
+  }
+  // The add-ons' answers to tap (GP-378): none, or every one offered, picked and said at once; Continue says what is toggled.
+  const allAddonsLabel = (addons) => addons.length === 1 ? t('agentic_order_addon_one', 'Add {addon}', { addon:text(addons[0].label) }) : addons.length === 2 ? t('agentic_order_addons_both', 'Both') : t('agentic_order_addons_all', 'All of them');
+  function addonShortcuts(state, continueHtml){
+    const addons = state.addons || [];
+    const chip = (which, label) => `<button type="button" class="fmao-reply" data-fmao-go="addons_${which}">${esc(label)}</button>`;
+    return continueHtml.replace('<div class="fmao-actions">', `<div class="fmao-actions">${chip('none', t('agentic_order_addons_none', 'No add-ons'))}${addons.length ? chip('all', allAddonsLabel(addons)) : ''}<span class="fmao-gap"></span>`);
   }
   function redrawParts(pane){
     for (const node of pane.workspace.querySelectorAll(`.fmao-part[data-fmao-project="${CSS.escape(pane.projectId)}"]`)) {
@@ -490,6 +501,12 @@
     if (action === 'addons') {
       const on = (pane.state.addons || []).filter((addon) => addon.on).map((addon) => text(addon.label));
       void answer(pane, 'addons', on.length ? t('agentic_order_say_addons', 'Add {addons}.', { addons:joinWords(on) }) : t('agentic_order_say_no_addons', 'No add-ons.'));
+      return;
+    }
+    if (action === 'addons_none' || action === 'addons_all') {
+      const all = action === 'addons_all', addons = pane.state.addons || [];
+      for (const addon of addons) pane.api.setAddon(addon.key, all);
+      void answer(pane, 'addons', all && addons.length ? t('agentic_order_say_addons', 'Add {addons}.', { addons:joinWords(addons.map((addon) => text(addon.label))) }) : t('agentic_order_say_no_addons', 'No add-ons.'));
       return;
     }
     if (action === 'delivery') {
