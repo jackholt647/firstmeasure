@@ -110,6 +110,9 @@
       .fmao-summary b{text-align:right;font-weight:650}
       .fmao-summary .total{margin-top:6px;padding-top:9px;border-top:1px solid #eaecf0;font-size:15px}
       .fmao-credit{margin:0;color:#b42318;font-size:12.5px}
+      /* A phone shows one side at a time: the pins part offers the map. */
+      .fmao-phone{display:none}
+      @media(max-width:900px){.fmao-phone{display:inline-flex}}
       /* The order's own top-up dialog opens over the workspace. */
       body:has(.fmaf-overlay) .b-overlay{z-index:2147483600!important}
     `;
@@ -120,6 +123,7 @@
   const panes = new WeakMap();           // the workspace element (.fmaf) -> Map(project id -> pane)
   const latest = new Map();              // project id -> the pane opened last
   const says = new WeakMap();            // the workspace element -> the person says (text, context)
+  const opens = new WeakMap();           // the workspace element -> shows a widget on the other side
   const workspaceOf = (element) => element?.closest?.('.fmaf') || (element?.classList?.contains('fmaf') ? element : null);
   const contentOf = (workspace) => workspace?.querySelector?.('[data-fmaf-content]') || null;
 
@@ -392,13 +396,13 @@
     };
     setTimeout(() => tell(), 1200);
   }
-  let placingPending = false;
+  let placingPending = false, pendingFailed = false;
   async function placePending(workspace, projectId){
     if (placingPending) return;
     const pending = pendingOrder(projectId);
     const billing = root.Portal?.modules?.billing;
     if (!pending || typeof billing?.tryAutoSubmitPending !== 'function') return;
-    placingPending = true;
+    placingPending = true; pendingFailed = false;
     redrawResume(workspace, projectId);
     try {
       const { words, price } = pendingRows(pending);
@@ -406,7 +410,7 @@
         const say = says.get(workspace);
         const message = price ? t('agentic_order_say_placed_price', 'I placed the order: {order}, {price}.', { order:words, price }) : t('agentic_order_say_placed', 'I placed the order: {order}.', { order:words });
         if (typeof say === 'function') say(message, { order_said:message.slice(0, 200), order_next:'placed' });
-      }
+      } else pendingFailed = true;
     } finally { placingPending = false; redrawResume(workspace, projectId); }
   }
   function resumeHtml(projectId){
@@ -414,6 +418,7 @@
     if (!pending) return `<p class="fmao-wait">${esc(t('agentic_order_no_pending', 'Nothing is waiting to be ordered.'))}</p>`;
     const { rows, price } = pendingRows(pending);
     return `<div class="fmao-summary">${rows.map(([label, value]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}${price ? `<div class="total"><span>${esc(t('agentic_order_total', 'Total'))}</span><b>${esc(price)}</b></div>` : ''}</div>
+      ${pendingFailed ? `<p class="fmao-credit">${esc(t('agentic_order_place_failed', 'It was not placed: the credit still does not cover it, or it could not be sent. Top up, or try again.'))}</p>` : ''}
       <button type="button" class="fmao-go is-wide" data-fmao-go="place"${placingPending ? ' disabled' : ''}>${esc(placingPending ? t('agentic_order_placing', 'Placing the order…') : t('agentic_order_place', 'Place order'))}</button>`;
   }
   function redrawResume(workspace, projectId){
@@ -446,7 +451,7 @@
     switch (part) {
       case 'type': return own.html || '';
       case 'report': return own.shown ? own.html : `<p class="fmao-wait">${esc(t('agentic_order_report_after_type', 'Pick the property type first.'))}</p>`;
-      case 'pins': return `${own.html || ''}<button type="button" class="fmao-go is-wide" data-fmao-go="pins"${state.pins > 0 ? '' : ' disabled'}><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(state.pins > 0 ? (state.pins === 1 ? t('agentic_order_pins_placed_one', 'Pin placed') : t('agentic_order_pins_placed', '{count} pins placed', { count:state.pins })) : t('agentic_order_place_pins', 'Place a pin on the map'))}</button>`;
+      case 'pins': return `${own.html || ''}<button type="button" class="fmao-go is-quiet is-wide fmao-phone" data-fmao-go="map"><i class="fas fa-map-location-dot" aria-hidden="true"></i>${esc(t('agentic_order_show_map', 'Show the map'))}</button><button type="button" class="fmao-go is-wide" data-fmao-go="pins"${state.pins > 0 ? '' : ' disabled'}><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(state.pins > 0 ? (state.pins === 1 ? t('agentic_order_pins_placed_one', 'Pin placed') : t('agentic_order_pins_placed', '{count} pins placed', { count:state.pins })) : t('agentic_order_place_pins', 'Place a pin on the map'))}</button>`;
       case 'addons': return own.shown ? `${own.html}${go('addons', t('agentic_order_continue', 'Continue'))}` : `<p class="fmao-wait">${esc(t('agentic_order_no_addons', 'No add-ons are offered for this order.'))}</p>`;
       case 'delivery': return own.shown ? `${own.html}${go('delivery', t('agentic_order_continue', 'Continue'))}` : `<p class="fmao-wait">${esc(t('agentic_order_no_delivery', 'Delivery is standard for this order.'))}</p>`;
       case 'notes': return `${own.html || ''}${go('notes', t('agentic_order_continue', 'Continue'))}`;
@@ -475,6 +480,7 @@
     const pane = paneFor(workspace, projectId);
     if (!pane?.api || !pane.state?.ready || pane.state.ordered || pane.placed) return;
     const action = event.target.closest('[data-fmao-go]:not(:disabled)')?.dataset.fmaoGo;
+    if (action === 'map') { opens.get(workspace)?.('order_map'); return; }
     if (action === 'pins') {
       pane.api.confirmLocation(true);
       const pins = Number(pane.state.pins) || 0;
@@ -564,6 +570,7 @@
         injectStyles();
         const workspace = workspaceOf(ctx.element);
         if (workspace && typeof ctx.say === 'function') says.set(workspace, ctx.say);
+        if (workspace && typeof ctx.open === 'function') opens.set(workspace, ctx.open);
         const pane = part === 'resume' ? null : paneFor(workspace, projectId);
         return `<div class="fmao-part" data-fmao-part="${esc(part)}" data-fmao-project="${esc(projectId)}">${part === 'resume' ? resumeHtml(projectId) : partHtml(pane, part)}</div>`;
       },

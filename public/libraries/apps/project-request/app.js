@@ -13420,7 +13420,8 @@ window.PlatformCommerce.onReady(async function(){
     if (!agenticOrderPresent(options)) return;
     setTimeout(() => {
       if (generation !== projectOpenGeneration) return;
-      if (options.workflow === 'report' && agenticOrderSection !== 'status') startMeasurementOrder();
+      // Reopened with the order as it stood (its session, GP-364): kept, not started again (which unconfirms the pins).
+      if (options.workflow === 'report' && agenticOrderSection !== 'status') { if (options.orderSession) { setActivePreviewTab('map'); renderWorkflowState(); } else startMeasurementOrder(); }
       setDetailsTrayOpen(true);
       agenticOrderShow(agenticOrderSection);
       agenticOrderWatch();
