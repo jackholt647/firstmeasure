@@ -424,16 +424,20 @@ test('on a phone a flow leaves the tray sheet alone',async()=>{
   }finally{await browser.close();}
 });
 
-test('tab apps reach the flows through their host, and a new document is one',async()=>{
+test('tab apps reach the flows through their host, and building a document is one',async()=>{
   assert.match(source,/holdDetailsTray: \(owner, options = \{\}\) => holdDetailsTray\(owner, options\)/);
   const documents=(await readFile(new URL('../../libraries/apps/documents/project.js',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
   assert.match(documents,/context\.host\?\.holdDetailsTray\?\.\('documents\.new'\)/);
-  // Made here and not yet left, opening it, leaving it, the tab and the end of the engine all say so.
-  assert.match(documents,/if \(id\) state\.newDocIds\.add\(id\);/);
+  // Made here and not yet left, opened on its steps, opening it, leaving it, the tab and the end of the engine all say so.
+  assert.match(documents,/if \(id\) state\.flowDocIds\.add\(id\);/);
   assert.match(documents,/state\.openingDoc = true;\n\s+setEditorFocus\(true\);\n\s+syncDetailsTrayHold\(\);/);
-  assert.match(documents,/state\.doc = objectValue\(docRecord\);\n\s+syncDetailsTrayHold\(\);/);
-  assert.match(documents,/state\.newDocIds\.delete\(cleanText\(closing\.id\)\);\n\s+syncDetailsTrayHold\(\);/);
+  assert.match(documents,/state\.docView = stepsFirst\(\) \|\| expectsSteps \? 'workflow' : 'editor';\n\s+if \(state\.docView === 'workflow'\) state\.flowDocIds\.add\(cleanText\(state\.doc\.id\)\);\n\s+syncDetailsTrayHold\(\);/);
+  assert.match(documents,/state\.flowDocIds\.delete\(cleanText\(closing\.id\)\);\n\s+syncDetailsTrayHold\(\);/);
   assert.ok((documents.match(/syncDetailsTrayHold\(\);/g) || []).length>=6);
+  // Browsing documents is not a flow (GP-358): the Docs tab keeps the tray, as Photos does; building one takes it.
+  const manifest=(await readFile(new URL('../../libraries/apps/firstmate-apps-manifest.js',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+  const docs=manifest.slice(manifest.indexOf("id: 'project.docs'"),manifest.indexOf("id: 'project.documents'"));
+  assert.doesNotMatch(docs,/detailsTray/);
 });
 
 test('the window tells the tray about every tab change and app mount, and Operations declares its tab takes it',async()=>{

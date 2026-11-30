@@ -1344,7 +1344,7 @@
       active: context.active !== false,
       view: 'list',                    // 'list' | 'editor'
       returnTo: null,                  // { onFinish, docId, armed }: the host that started a document takes the person back (finishDocumentReturn)
-      newDocIds: new Set(),            // documents made here and not yet left: a new document is a flow (syncDetailsTrayHold, GP-100)
+      flowDocIds: new Set(),           // documents being built here and not yet left: made here, or opened on their steps (syncDetailsTrayHold, GP-100, GP-358)
       trayRelease: null,               // the project window's release while that flow holds its details tray
       docs: [],
       loading: false,
@@ -1451,7 +1451,7 @@
       ).then((res) => {
         const created = objectValue(objectValue(res).document || objectValue(res).doc || res);
         const id = cleanText(created.id);
-        if (id) state.newDocIds.add(id);
+        if (id) state.flowDocIds.add(id);
         // The host hears of every document made here (the Docs tab files it in the open folder, GP-272).
         if (id && embedded) { try { embed.onDocumentCreated?.(created); } catch (error) { console.warn('Host could not take the new document', error); } }
         return res;
@@ -3241,7 +3241,7 @@
             try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); break; } catch (error) { console.warn('The first proposal could not be made from', templateId, error); }
           }
           if (!made?.doc?.id) return null;
-          state.newDocIds.add(cleanText(made.doc.id));
+          state.flowDocIds.add(cleanText(made.doc.id));
           state.doc = await pullProposalMeasurements(made.doc);
           state.docWorkflow = made.workflow || null;
           syncDetailsTrayHold();
@@ -3260,7 +3260,7 @@
         try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); if (made?.doc?.id) break; } catch (error) { /* the next one */ }
       }
       if (!made?.doc?.id || state.destroyed) return false;
-      state.newDocIds.add(cleanText(made.doc.id));
+      state.flowDocIds.add(cleanText(made.doc.id));
       openProposalBuilder(made.doc, made.workflow, flowId);
       return true;
     }
@@ -3278,7 +3278,7 @@
       setEditorFocus(false);
       state.view = 'list';
       state.doc = null;
-      if (closing?.id) state.newDocIds.delete(cleanText(closing.id));
+      if (closing?.id) state.flowDocIds.delete(cleanText(closing.id));
       syncDetailsTrayHold();
       state.docWorkflow = null;
       render();
@@ -3956,15 +3956,16 @@
       if (active) setTimeout(() => { try { state.editorHandle?.zoom?.('fit-width'); } catch (e) {} }, 620);
     }
 
-    // A new document is a flow that needs the window's width (GP-100): from the moment a picked kind starts opening one
-    // until the person leaves it, the project window's details tray steps aside (its host's holdDetailsTray) and opens
-    // again after if this closed it. Leaving the tab ends that run; coming back to the document starts another. A
-    // document opened from the list is not new. Hosts without the tray (no holdDetailsTray, or a frame of their own)
-    // keep the window as it is.
+    // Building a document is a flow that needs the window's width (GP-100): from the moment a picked kind starts opening
+    // one, the proposal builder opens, or a document opens on its steps, until the person leaves it, the project window's
+    // details tray steps aside (its host's holdDetailsTray) and opens again after if this closed it. Leaving the tab ends
+    // that run; coming back to the document starts another. Browsing the documents (the Docs tab's gallery) is not a
+    // flow and keeps the tray (GP-358), nor is a document opened from it straight into the editor, a locked one among
+    // them. Hosts without the tray (no holdDetailsTray, or a frame of their own) keep the window as it is.
     function syncDetailsTrayHold(){
       const docId = cleanText(state.doc?.id);
       const runs = !state.destroyed && state.active && !(embedded && embed.focus === false)
-        && (state.openingDoc || state.view === 'proposal_builder' || (state.view === 'editor' && !!docId && state.newDocIds.has(docId)));
+        && (state.openingDoc || state.view === 'proposal_builder' || (state.view === 'editor' && !!docId && state.flowDocIds.has(docId)));
       if (runs && !state.trayRelease) {
         const release = context.host?.holdDetailsTray?.('documents.new');
         state.trayRelease = typeof release === 'function' ? release : null;
@@ -3984,7 +3985,6 @@
       state.openingDoc = false;
       state.view = 'editor';
       state.doc = objectValue(docRecord);
-      syncDetailsTrayHold();
       // The document a host's create wizard just made is the one to come back from; any other one ends that return.
       if (state.returnTo?.armed && !state.returnTo.docId) state.returnTo.docId = cleanText(state.doc.id);
       else if (state.returnTo?.docId && state.returnTo.docId !== cleanText(state.doc.id)) state.returnTo = null;
@@ -3998,6 +3998,8 @@
       // shows at once instead of after the workflow has been fetched.
       const expectsSteps = !!firstText(objectValue(state.doc.workflow_ref).workflow_id) && options.manual !== true && !isReadOnlyStatus(state.doc?.status);
       state.docView = stepsFirst() || expectsSteps ? 'workflow' : 'editor';
+      if (state.docView === 'workflow') state.flowDocIds.add(cleanText(state.doc.id));
+      syncDetailsTrayHold();
       state.canPresent = false;
       state.presentOptions = null;
       state.resolved = null;
@@ -4029,6 +4031,7 @@
         const next = stepsFirst() ? 'workflow' : 'editor';
         if (next !== state.docView) {
           state.docView = next;
+          if (next === 'workflow') { state.flowDocIds.add(cleanText(opened)); syncDetailsTrayHold(); }
           if (waiting) waiting.innerHTML = '';
           updateModeToggle();
           syncDocViewVisibility();
@@ -4128,7 +4131,7 @@
       setEditorFocus(false);
       state.view = 'list';
       state.doc = null;
-      if (closing?.id) state.newDocIds.delete(cleanText(closing.id));
+      if (closing?.id) state.flowDocIds.delete(cleanText(closing.id));
       syncDetailsTrayHold();
       state.docWorkflow = null;
       state.resolved = null;

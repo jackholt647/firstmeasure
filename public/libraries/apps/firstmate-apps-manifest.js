@@ -189,9 +189,8 @@
     {
       id: 'project.docs',
       package: 'docs',
-      // A document's flows need the window's width (GP-317): the project details tray steps aside while Docs shows and
-      // comes back on leaving, as Operations does (project-request/app.js, syncDetailsTrayTab).
-      presentation: { projectModal: { detailsTray: 'aside' } },
+      // The tab itself keeps the project details tray, as Photos does (GP-358): building a document steps it aside
+      // (documents/project.js, syncDetailsTrayHold), not browsing them.
       title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_e1f126038d5b27","Docs") ?? "Docs"),
       terminologyKey: 'documents.project_tab',
       kind: 'project_modal_app',
@@ -224,7 +223,7 @@
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
-        versionedBundle('documents/project.js', '20261125-gp273-review')
+        versionedBundle('documents/project.js', '20261130-gp358-tray')
       ]
     },
     {
