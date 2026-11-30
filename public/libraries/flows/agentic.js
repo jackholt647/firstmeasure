@@ -15,9 +15,14 @@
  *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
  *     answer), open(id), say(text), close(), setProject(projectId) }; a widget's refresh(render) gets the render that showed
  *     it again (its `set` values, GP-342)
- *   FirstMateAgenticFlow.registerSource(name, { mount(el, ctx), card?(render, ctx) })   widgets of another source (GP-321:
- *     'step', 'setup_step'), drawn as host widgets are; a host widget with the same id still wins. A file that loads
- *     first queues its sources in `window.__fmAgenticSources = [[name, def], ...]`.
+ *   FirstMateAgenticFlow.registerSource(name, { mount(el, ctx), card?(render, ctx), inline?(ref), apply?(render, ctx) })
+ *     widgets of another source (GP-321: 'step', 'setup_step'), drawn as host widgets are; a host widget with the same id
+ *     still wins. A file that loads first queues its sources in `window.__fmAgenticSources = [[name, def], ...]`.
+ *     `inline(ref)` true (GP-364): the widget lives only in the conversation, as its card (the report order's parts, between
+ *     the agent's lines); it never opens on the other side, and a reply's `set` for it goes to `apply(render, ctx)`.
+ *     A card's ctx has `element` (the workspace) and `say(text, context?)`.
+ *   say(text, context?)   the person says it; `context` (short plain values) goes with that one message in ui_context, so a
+ *     domain can answer it at once (GP-364).
  *
  * `container` given: the workspace fills it (the documents tab, full screen, not a modal). `container` null: it opens in a
  * window over the page, as the Ops configuration editor does (style param `container: modal`).
@@ -44,7 +49,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp363';
+  const VERSION = '20261130-gp364';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -104,6 +109,11 @@
     .catch((error) => { orderLoading = null; throw error; });
   // Which file draws each on-demand source.
   const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, report_order:loadOrderSources, report_status:loadOrderSources };
+  // The files of every source a flow declares, loaded before its conversation is drawn (GP-364): its cards are the
+  // source's own from the first message, never the plain card while the file is still on its way.
+  const preloadSources = (flow) => Promise.all([...new Set((flow?.agent?.widgets || []).map((widget) => text(widget?.source)))]
+    .map((source) => SOURCE_FILES[source]?.().catch(() => null))).catch(() => null);
+  const inlineOnly = (ref) => { try { return !!ref && SOURCES.get(text(ref.source))?.inline?.(ref) === true; } catch (_) { return false; } };
   const widgetsBase = () => { try { return new URL('../platform-widgets/', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`); } catch (_) { return new URL('/libraries/platform-widgets/', location.href); } };
   const loaded = new Map();
   const loadScript = (url) => {
@@ -250,7 +260,7 @@
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
     // `turn`: a reply on its way (the assistant's onTurn 'sent', until the reply's renders are applied), numbered.
-    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), failed:false, chained:0, handing:false, turn:0 };
+    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), failed:false, chained:0, handing:false, turn:0, sayContext:null, queued:null };
     let turns = 0;
     // Built-in widgets the flow does not declare: `__choices`, a question's options on the right (GP-317).
     const extraRefs = new Map();
@@ -290,13 +300,21 @@
     // Nothing (more) to show: the widget opened before, else the waiting note.
     const fallBack = () => { const previous = state.opened.at(-1); if (previous) show(previous); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); } };
     // The reply is in and its renders applied: one that opened nothing falls back to what was there.
-    const settle = () => { state.turn = 0; if (!state.closed && !state.current && content.querySelector('[data-fmaf-loading]')) fallBack(); };
+    const settle = () => {
+      state.turn = 0;
+      if (!state.closed && !state.current && content.querySelector('[data-fmaf-loading]')) fallBack();
+      // Said while the last reply was on its way: said now.
+      const queued = state.queued; state.queued = null;
+      if (queued && !state.closed) setTimeout(() => say(...queued), 0);
+    };
     const unavailable = (pane, message) => { pane.innerHTML = `<div class="fmaf-state">${esc(message || t('agentic_widget_unavailable', 'This widget is not available here.'))}</div>`; };
 
+    // A card's ctx (inline renders, GP-364): the workspace it is drawn in, and saying the person's answer.
+    const cardCtx = (ref) => ({ orgId, subject:{ ...subject }, flow:state.flow, widget:ref, conversation:state.answer, element:frame, say:(message, context) => say(message, context), open:(id) => show(id, null, { reveal:true }) });
     // ---- Drawing a widget in its pane.
     const mountCtx = (ref, render, pane) => ({
       orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
-      open:(id) => show(id), say:(message) => say(message), close:() => close(),
+      open:(id) => show(id), say:(message, context) => say(message, context), close:() => close(),
       // A flow that ensures a project (GP-342): the project picker's pick, the conversation going on about it.
       setProject:(projectId) => setProject(projectId),
       // The widget's work is done (a question answered): it leaves the header and the side it was on.
@@ -351,6 +369,8 @@
       if (state.closed) return false;
       const ref = refOf(id);
       if (!ref) { if (state.flow) console.warn('[agentic-flow] not a widget of this flow:', id); return false; }
+      // A widget that lives in the conversation (GP-364) is never opened on the other side.
+      if (inlineOnly(ref)) return false;
       if (!state.opened.includes(id)) { state.opened.push(id); state.fresh.add(id); }
       const before = state.current;
       state.current = id;
@@ -406,9 +426,12 @@
       try { return entry?.handle?.refresh?.(render); } catch (error) { console.warn('[agentic-flow] refresh failed', id, error); return undefined; }
     }
     /** The person says something to the agent (a widget's own button: "Generate it"). */
-    function say(message){
+    function say(message, context = null){
       const value = text(message);
       if (!value || !state.assistant) return;
+      // One message at a time: while a reply is on its way, this waits for it.
+      if (state.turn) { state.queued = [value, context]; return; }
+      state.sayContext = context && typeof context === 'object' ? context : null;
       workspace?.showChat(true);
       if (typeof state.assistant.sendWithFiles === 'function') return state.assistant.sendWithFiles(value, []);
       state.assistant.setDraft?.(value);
@@ -423,6 +446,12 @@
           dismiss('__choices');
           extraRefs.set('__choices', { id:'__choices', label:text(render.title) || t('agentic_choices', 'Your answer'), icon:'fa-list-ul', source:'__choices', size:'narrow', options:render.suggested_replies, prompt:text(render.prompt) });
           show('__choices', render, { reveal:true });
+          continue;
+        }
+        // A widget that lives in the conversation (GP-364): values the agent set for it go to its source.
+        const inlineRef = render?.type === 'agentic_widget' ? refOf(text(render.widget)) : null;
+        if (inlineOnly(inlineRef)) {
+          if (!restoring && render.set) { try { SOURCES.get(text(inlineRef.source))?.apply?.(render, cardCtx(inlineRef)); } catch (error) { console.warn('[agentic-flow] could not apply', inlineRef.id, error); } }
           continue;
         }
         if (render?.type !== 'agentic_widget' || !render.open || !refOf(text(render.widget))) continue;
@@ -458,11 +487,12 @@
       // Opened again: the widgets its replies opened are in the header again, and the last of them is shown.
       let messages = Array.isArray(answer?.messages) ? answer.messages : null;
       if (!messages && text(state.thread?.id) && root.AssistantAPI?.thread) messages = await root.AssistantAPI.thread(orgId, state.thread.id).then((data) => data?.messages || [], () => []);
+      await preloadSources(state.flow);
       if (state.closed || chained !== state.chained) return;
       // The widget it opens on: the last one its opening lines name (the company's question while that is unanswered,
       // the measurements once the flow reaches the roof, GP-341), else the flow's `agent.open`.
       const openingLines = (messages || []).filter((message) => text(message?.data?.source) === 'agentic_flow_opening');
-      const named = openingLines.flatMap((message) => Array.isArray(message?.data?.renders) ? message.data.renders : []).filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget))).map((render) => text(render.widget)).at(-1);
+      const named = openingLines.flatMap((message) => Array.isArray(message?.data?.renders) ? message.data.renders : []).filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget)) && !inlineOnly(refOf(text(render.widget)))).map((render) => text(render.widget)).at(-1);
       const opening = named || text(agent.open);
       // A new conversation plays its opening lines in first (the assistant's intro): the widget it opens on comes up
       // once they have been said, not before the question is asked (Jack, GP-317).
@@ -515,11 +545,12 @@
             let extra = {};
             try { extra = options.getContext?.() || {}; } catch (_) {}
             // `tab`: the flow is where the person is, so the frame's project tab offers none of its questions here.
-            return { surface:'agentic_flow', tab:`agentic.${flowId}`.slice(0, 80), flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...extra };
+            return { surface:'agentic_flow', tab:`agentic.${flowId}`.slice(0, 80), flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...extra, ...(state.sayContext || {}) };
           },
           // The first read is the conversation the header already asked for; later ones find it again (new messages).
           loadContext:async () => {
             const answer = loads++ ? await conversation() : await first;
+            await preloadSources(answer?.flow);
             return { main_thread:answer.thread, threads:[answer.thread], agents:[], dashboard:[] };
           },
           onReply:(message) => {
@@ -537,7 +568,7 @@
           // A reply on its way (GP-357): a widget that finishes meanwhile leaves the typing dots in its place. The reply
           // settles it (onReply, which comes after 'done'); a turn that ends with no reply settles a moment later.
           onTurn:(phase, ...rest) => {
-            if (phase === 'sent') state.turn = ++turns;
+            if (phase === 'sent') { state.turn = ++turns; state.sayContext = null; }
             else if (phase === 'done' && state.turn) { const turn = state.turn; setTimeout(() => { if (state.turn === turn && !state.handing) settle(); }, 1000); }
             return typeof options.onTurn === 'function' ? options.onTurn(phase, ...rest) : undefined;
           },
@@ -547,7 +578,7 @@
             const ref = refOf(text(render?.widget));
             const id = text(render?.widget), source = text(ref?.source);
             const own = source === 'platform' ? null : hostWidgets[id]?.card || (source !== 'host' ? SOURCES.get(source)?.card : null);
-            if (typeof own === 'function') { const html = own(render, { orgId, subject:{ ...subject }, flow:state.flow, widget:ref, conversation:state.answer }); if (html) return html; }
+            if (typeof own === 'function') { const html = own(render, cardCtx(ref)); if (html) return html; }
             return plain({ ...render, title:text(render?.title) || labelOf(ref) || text(render?.widget), icon:text(render?.icon) || text(ref?.icon) });
           },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
@@ -711,7 +742,7 @@
       try { options.onClose?.(); } catch (_) {}
     }
     const api = {
-      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say, setProject, restart,
+      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say:(message, context) => say(message, context), setProject, restart,
       get assistant(){ return state.assistant; },
       get flow(){ return state.flow; },
       get flowId(){ return flowId; },

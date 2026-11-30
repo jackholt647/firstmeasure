@@ -554,6 +554,27 @@ window.PlatformCommerce.onReady(function(){
     try { await window.Portal.modules?.request?.openProject?.({ id: projectId }); }
     catch (error) { console.warn('Ordered project could not be reopened', error); }
   }
+  // The waiting order's agentic chat (GP-364): { flow, project_id } when it was ordered in the agentic order.
+  function agenticPending(){
+    const agentic = readPending()?.agentic;
+    return agentic && typeof agentic === 'object' && String(agentic.flow || '').trim() && String(agentic.project_id || '').trim() ? agentic : null;
+  }
+  // The credit it waited for is in: the chat says so when it opens again (libraries/flows/agentic-order-widgets.js).
+  function markAgenticToppedUp(){
+    const pending = readPending();
+    if (!pending?.agentic) return;
+    savePending({ ...pending, agentic:{ ...pending.agentic, topped_up:Date.now() } });
+  }
+  async function reopenAgenticOrder(agentic){
+    for (let waited = 0; !window.Portal.modules?.request?.openProject && waited < 20000; waited += 250) await wait(250);
+    try {
+      if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = '/libraries/flows/agentic.js?v=20261130-gp364'; tag.onload = resolve; tag.onerror = reject; document.head.appendChild(tag); });
+      window.FirstMateAgenticFlow.open(null, { orgId:String(window.__APP?.userOrgId || '').trim(), flowId:String(agentic.flow), subject:{ project_id:String(agentic.project_id) } });
+    } catch (error) {
+      console.warn('The order chat could not be reopened', error);
+      void reopenOrderProject(String(agentic.project_id));
+    }
+  }
   function hasPendingOrder(){
     const pending = readPending();
     return !!pending?.fields?.address;
@@ -1477,6 +1498,9 @@ window.PlatformCommerce.onReady(function(){
     try{
       const po = readPending();
       if (!po?.fields?.address) return false;
+      // An order from the agentic order's chat (GP-364) is placed only when the person says so there (or presses Order
+      // with the credit it needs): never by a page load or the checkout's return.
+      if (po.agentic && reason !== 'agentic' && reason !== 'credit_gate') return false;
 
       await window.Portal.credits.refreshCredits().catch(()=>null);
       const bal = window.Portal.credits.lastCredits ?? 0;
@@ -1689,7 +1713,10 @@ window.PlatformCommerce.onReady(function(){
         close();
         // The boot attempt may still be running (it found no order before the checkout's order was restored).
         for (let waited = 0; inFlightAutoSubmit && waited < 10000; waited += 250) await wait(250);
-        if (!suppressAutoSubmit) await tryAutoSubmitPending(reason || 'stripe_return');
+        // Ordered from the agentic order's chat (GP-364): the chat opens again where it was and asks before placing it.
+        const agentic = agenticPending();
+        if (agentic) { markAgenticToppedUp(); orderProjectId = ''; void reopenAgenticOrder(agentic); }
+        else if (!suppressAutoSubmit) await tryAutoSubmitPending(reason || 'stripe_return');
         reconciled = true;
         return true;
       } finally {

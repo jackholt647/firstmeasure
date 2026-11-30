@@ -140,7 +140,7 @@ const widgetRef = z.object({
    * `automations` (GP-337): a mini Automations hub, the organization's boards, where new leads go and the flows that
    * start them, with the hub's setup, built in place. The report order (GP-342): `project_picker` (search, recent projects
    * and New project, for a flow that ensures a project), `report_order` (a part of FirstMeasure's report order,
-   * `config.section`: type, location, options, review; drawn by the order workflow itself) and `report_status` (the
+   * `config.section`: map, the right side; type, report, pins, addons, delivery, notes, review, resume, parts of its left column drawn in the conversation, GP-364; drawn by the order workflow itself) and `report_status` (the
    * project's measurement report: pending, expedite, the 3D model).
    */
   source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status"]).default("host"),
