@@ -313,6 +313,10 @@
       .fma-dock-col.fma-dock-resizing{transition:none;}
       .fma-dock-col>.fma-drawer,.fma-dock-col .fma-drawer.fma-embedded{flex:1;min-height:0;background:transparent;}
       .fma-dock-col .fma-head{border-bottom:0;background:transparent;}
+      /* As the page's column (GP-348): no title, threads, pin or close bar; the window's Agent button opens and closes it. */
+      .fma-dock-col .fma-drawer:not([data-voice=true]) .fma-head{display:none;}
+      .fma-dock-col{padding:4px 4px 0 0;}
+      .fma-dock-col .fma-composer{padding-bottom:4px;}
       .fma-dock-col .fma-body,.fma-dock-col .fma-content,.fma-dock-col .fma-main,.fma-dock-col .fma-stage,.fma-dock-col .fma-msgs,.fma-dock-col .fma-composer{background:transparent;}
       .fma-dock-col .fma-sidebar{background:var(--fma-dock-bg,#fff);}
       .fma-dock-col .fma-msg.assistant{background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);}
@@ -1749,14 +1753,20 @@
   // the bottom drawn like a workflow's suggested replies. Surfaces with their own welcome or suggestions keep the block.
   let openerSaid = false, openerTimer = 0;
   const OPENER_QUESTIONS = ['Set up payments', 'What happened in the business this week?', 'What’s overdue on my to-do list?'];
-  function openerSurface(){ return !embedded && !projectSurface() && !surface.welcome && !surface.suggestions; }
-  function openerText(){ return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener', 'Hi, what can I help you with today?') ?? 'Hi, what can I help you with today?'; }
+  // A window's agent inside its open tab (project, contact; GP-338) looks the same: the greeting, the questions at the bottom.
+  function dockedInWindow(){ return !!els?.drawer?.closest?.('.fma-dock-col'); }
+  function openerSurface(){ return !surface.welcome && !surface.suggestions && ((!embedded && !projectSurface()) || dockedInWindow()); }
+  function openerQuestions(){ return projectSurface() ? ['What needs attention in this project?', 'Review this project’s scope, progress and blockers.', 'Summarize recent project activity and suggest next steps.'] : OPENER_QUESTIONS; }
+  function openerText(){
+    if (embedded) return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener_window', 'How can I help you?') ?? 'How can I help you?';
+    return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener', 'Hi, what can I help you with today?') ?? 'Hi, what can I help you with today?';
+  }
   function openerHtml(){
     const said = openerSaid;
     if (!said && !openerTimer) openerTimer = setTimeout(sayOpener, 550);
     const typing = globalThis.PlatformLanguage?.htmlText('platform-assistant', 'assistant_typing', 'Typing') ?? 'Typing';
     return `<div class="fma-msg assistant fma-opener${said ? '' : ' fma-typing'}" data-fma-opener${said ? '' : ` role="status" aria-label="${typing}"`}>${said ? esc(openerText()) : '<span></span><span></span><span></span>'}</div>
-      <div class="fma-actions fma-replies fma-opener-replies${said ? '' : ' fma-opener-wait'}">${OPENER_QUESTIONS.map((question) => `<button type="button" class="fma-action" data-fma-reply="${esc(question)}">${esc(question)}</button>`).join('')}</div>`;
+      <div class="fma-actions fma-replies fma-opener-replies${said ? '' : ' fma-opener-wait'}">${openerQuestions().map((question) => `<button type="button" class="fma-action" data-fma-reply="${esc(question)}">${esc(question)}</button>`).join('')}</div>`;
   }
   function sayOpener(){
     openerTimer = 0; openerSaid = true;
