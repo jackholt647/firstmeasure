@@ -114,7 +114,7 @@
       presentation: { phoneSearch: 'icon' },
       params: { crmView: { history:'push' }, crmPanel: { values:['reports','duplicates','sources','settings'], history:'push' }, crmSettings: { values:['general','flows'], history:'replace' } },
       access: { capability: 'apps.crm' },
-      bundles: [bookingBundle, versionedBundle('crm/app.js', '20261123-crm-flows')]
+      bundles: [bookingBundle, versionedBundle('crm/app.js', '20261130-gp360-views-menu')]
     },
     {
       id: 'portal.contacts',
