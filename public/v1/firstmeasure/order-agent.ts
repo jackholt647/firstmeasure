@@ -7,7 +7,7 @@
 
 import { asObject, cleanText, type JsonObject } from "../agents/util.js";
 import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
-import { projectRender, pushWidgetRender, registerAgenticContext, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, agenticAbout, parseAgenticSubject } from "../flows/agentic.js";
+import { agenticAskedWith, projectRender, pushWidgetRender, registerAgenticContext, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, agenticAbout, parseAgenticSubject } from "../flows/agentic.js";
 import type { AgentRun } from "../agents/types.js";
 
 export const MEASUREMENT_ORDER_FLOW_ID = "measurement_order";
@@ -139,6 +139,8 @@ const ORDER_NEXT: Record<string, OrderNext> = {
   }
 };
 const said = (value: unknown) => cleanText(value).replace(/\s+/g, " ");
+/** The order is placed (or the project already had one) when the message shows the report's status (GP-370). */
+registerAgenticDone(MEASUREMENT_ORDER_FLOW_ID, (_ctx, _about, data) => agenticAskedWith(data).some((render) => render.type === "agentic_widget" && cleanText(render.widget) === "report_status") || null);
 registerAgenticFollowUps(MEASUREMENT_ORDER_FLOW_ID, async (run: AgentRun, message, { previous }) => {
   const ui = asObject(run.input?.ui_context);
   const data = asObject(previous.data);

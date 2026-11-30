@@ -13,7 +13,7 @@ import { forbidden } from "../platform/errors.js";
 import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, scopeGenerationSupports } from "../pricebook/scope-generation.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
-import { closeWidgetRender, pushNextRender, pushWidgetRender, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
+import { closeWidgetRender, pushNextRender, pushWidgetRender, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
@@ -292,6 +292,14 @@ registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
   if (!(await documentSetupApplied(ctx.orgId, "proposal"))) return [pulled, { content: firstTimeContent, suggested_replies: FIRST_TIME.replies, composer_placeholder: FIRST_TIME.placeholder, upload: FIRST_TIME.upload }];
   const question = await roofQuestion(ctx, id);
   return [pulled, { content: question.content, ...(question.replies.length ? { suggested_replies: question.replies } : {}), composer_placeholder: question.placeholder }];
+});
+/** Its work is done once the proposal has lines (generated) or has left draft: opened again, it asks how to edit it (GP-370). */
+registerAgenticDone(PROPOSAL_FLOW_ID, async (ctx, { record }) => {
+  if (!record) return null;
+  const document = asObject(await readDocumentInstance(ctx.orgId, record).catch(() => null));
+  if (!cleanText(document.id)) return null;
+  const items = asObject(document.params).scope_items;
+  return cleanText(document.status || "draft") !== "draft" || (Array.isArray(items) && items.length > 0);
 });
 /** After the company widgets (the same answers as the setup's): the next unknown, then the first-time question or the roof. */
 registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, _said, { previous, record }) => {
