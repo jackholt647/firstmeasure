@@ -92,7 +92,8 @@ const openInHost = (page) => page.evaluate(() => { window.__flow = window.FirstM
 const chips = (page) => page.$$eval('[data-fmaf-chips] .fmaf-chip', (rows) => rows.map((row) => `${row.textContent.trim()}${row.getAttribute('aria-selected') === 'true' ? '*' : ''}`));
 const shownPane = (page) => page.$$eval('.fmaf-pane', (panes) => panes.filter((pane) => !pane.hidden).map((pane) => pane.dataset.fmafPane));
 const reply = (page, message) => page.evaluate((m) => { window.__replies.push(m); }, message);
-const send = async (page, value) => { await page.fill('.fma-ws-compose textarea, .fma-ws-compose input', value); await page.keyboard.press('Enter'); };
+// A tap first, as a person does: on a phone a field takes the focus only from the person's own tap (GP-366).
+const send = async (page, value) => { const box = page.locator('.fma-ws-compose textarea, .fma-ws-compose input').first(); await box.click(); await box.fill(value); await page.keyboard.press('Enter'); };
 
 test('in a container: the title, the opening widget, an inline card, a reply that opens a platform widget, a refresh', async () => {
   await withPage({ width: 1400, height: 820 }, async (page, conversations) => {
@@ -209,7 +210,7 @@ test('with no container it opens in a window over the page, and Escape closes it
 });
 
 test('on a phone it is one chat: widgets in the conversation, one full-screen pane behind a toggle, a back arrow (GP-366)', async () => {
-  await withPage({ width: 420, height: 820 }, async (page) => {
+  await withPage({ width: 420, height: 560 }, async (page) => {
     await openInHost(page);
     const visible = (selector) => page.locator(selector).first().isVisible();
     // The opening widget is drawn in its card in the conversation, not on another side.
@@ -242,9 +243,16 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     await page.click('[data-fmaf-view="chat"]');
     assert.equal(await page.evaluate(() => document.querySelector('.fmaf').dataset.view), 'chat');
     assert.equal(await page.locator('.fmaf-peek').count(), 0);
-    // Back closes the workflow, and the page's bottom bar comes back.
+    // Back steps up through the turns (the conversation scrolls, the workflow stays) and leaves only from the top; the
+    // page's bottom bar comes back.
+    await page.evaluate(() => { const msgs = document.querySelector('[data-fma="msgs"]'); msgs.scrollTop = msgs.scrollHeight; });
+    const scrolled = await page.evaluate(() => document.querySelector('[data-fma="msgs"]').scrollTop);
+    assert.ok(scrolled > 0, 'the conversation is longer than the screen');
     await page.click('.fmaf-back');
-    assert.equal(await page.evaluate(() => window.__log.closed), 1);
+    assert.equal(await page.evaluate(() => window.__log.closed), 0, 'back went up a turn, not out');
+    assert.ok(await page.evaluate((before) => document.querySelector('[data-fma="msgs"]').scrollTop < before, scrolled));
+    for (let tries = 0; tries < 8 && !(await page.evaluate(() => window.__log.closed)); tries++) await page.click('.fmaf-back');
+    assert.equal(await page.evaluate(() => window.__log.closed), 1, 'from the top, back leaves');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.fmafPhone ?? null), null);
   });
 });

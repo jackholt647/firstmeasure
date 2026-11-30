@@ -59,7 +59,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp366b';
+  const VERSION = '20261130-gp366c';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -282,7 +282,7 @@
     frame.setAttribute('aria-labelledby', `fmafTitle-${flowId}`);
     frame.innerHTML = `
       <header class="fmaf-head">
-        ${phone ? `<button type="button" class="fmaf-tool fmaf-back" data-fmaf-close aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>` : ''}
+        ${phone ? `<button type="button" class="fmaf-tool fmaf-back" data-fmaf-back aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>` : ''}
         <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" data-fmaf-icon></i></span>
         <div class="fmaf-titles"><h2 id="fmafTitle-${esc(flowId)}" data-fmaf-title>${esc(text(options.title))}</h2></div>
         <span class="fmaf-break" aria-hidden="true"></span>
@@ -466,7 +466,13 @@
       if (!phone || !msgs || state.closed) return;
       const active = document.activeElement;
       if (typesText(active) && msgs.contains(active)) { active.scrollIntoView?.({ block:'nearest' }); return; }
-      if (following) msgs.scrollTop = msgs.scrollHeight;
+      if (!following) return;
+      // As far down as it goes, but never past the top of the newest message (Jack): a reply and its widget that do not
+      // fit (or a keyboard that took the room) show the reply from its first line, then as much of the widget as fits.
+      const newest = [...msgs.querySelectorAll(':scope > .fma-msg.assistant:not(.fma-typing)')].at(-1);
+      const bottom = msgs.scrollHeight - msgs.clientHeight;
+      const top = newest ? msgs.scrollTop + newest.getBoundingClientRect().top - msgs.getBoundingClientRect().top - 8 : bottom;
+      msgs.scrollTop = Math.max(0, Math.min(bottom, top));
     };
     const grew = typeof ResizeObserver === 'function' ? new ResizeObserver(() => follow()) : null;
     const watch = (msgs) => {
@@ -475,6 +481,22 @@
       msgs.addEventListener('scroll', () => { following = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 48; }, { passive:true });
       grew?.observe(msgs);
     };
+    /**
+     * Back on a phone (Jack, GP-366: tapping back by accident left the workflow): from the pane to the chat, else an
+     * animated scroll up to the start of the turn before (the person's message); false at the very top, where back leaves.
+     * The header's arrow and the host's back (the phone's own, documents `pressBack`) both go through here.
+     */
+    function back(){
+      if (!phone || state.closed) return false;
+      if (frame.dataset.view === 'pane') { setView('chat'); return true; }
+      const msgs = msgsOf();
+      if (!msgs || msgs.scrollTop <= 4) return false;
+      const top = msgs.scrollTop, base = msgs.getBoundingClientRect().top;
+      const turns = [...msgs.querySelectorAll(':scope > .fma-msg.user')].map((node) => top + node.getBoundingClientRect().top - base - 8);
+      following = false;
+      msgs.scrollTo?.({ top:Math.max(0, turns.filter((y) => y < top - 12).at(-1) ?? 0), behavior:reduced() ? 'auto' : 'smooth' });
+      return true;
+    }
     /** On a phone: a widget opens in the conversation, or in the pane (its ref says `pane`). */
     function showOnPhone(id, ref, render, reveal){
       if (!state.opened.includes(id)) state.opened.push(id);
@@ -648,6 +670,8 @@
       for (const render of Array.isArray(renders) ? renders : []) {
         // A finished form is taken away (`close`); a question's options shown on the right (`reply_options` as a widget).
         if (!restoring && render?.type === 'agentic_widget' && render.close) { dismiss(text(render.widget)); continue; }
+        // Opened again (GP-366): a widget the flow closed (a question answered) is done, never shown again as if it waited.
+        if (restoring && render?.type === 'agentic_widget' && render.close) { state.opened = state.opened.filter((other) => other !== text(render.widget)); continue; }
         if (render?.type === 'reply_options' && render.display === 'widget' && Array.isArray(render.suggested_replies) && render.suggested_replies.length) {
           // A phone shows them as the conversation's own answers to tap (the assistant's `inChat`).
           if (restoring || phone) continue;
@@ -798,7 +822,8 @@
           },
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
           inChat:phone,
-          onRender:(msgs) => placeLive(msgs),
+          // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
+          onRender:(msgs) => { placeLive(msgs); if (phone) requestAnimationFrame(() => follow(msgs)); },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
@@ -811,6 +836,8 @@
     outer.addEventListener('click', (event) => {
       if (overlay && event.target === overlay) return close();
       if (event.target.closest('[data-fmaf-close]')) return close();
+      // A phone's back (GP-366): up to the turn before, and out of the workflow only from its very top.
+      if (event.target.closest('[data-fmaf-back]')) { if (!back()) close(); return; }
       if (event.target.closest('[data-fmaf-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
       const view = event.target.closest('[data-fmaf-view]');
       if (view) { setView(view.dataset.fmafView); return; }
@@ -966,7 +993,7 @@
       try { options.onClose?.(); } catch (_) {}
     }
     const api = {
-      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), say:(message, context) => say(message, context), setProject, restart,
+      show:(id) => show(id, null, { reveal:true }), refresh, close:() => close(), back:() => back(), say:(message, context) => say(message, context), setProject, restart,
       get assistant(){ return state.assistant; },
       get flow(){ return state.flow; },
       get flowId(){ return flowId; },
