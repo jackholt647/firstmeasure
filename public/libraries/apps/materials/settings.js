@@ -654,6 +654,9 @@
       </div>`;
     const ink = shell.querySelector('.mts-ink');
     const handles = new Map();
+    // The tabs change width as the fonts come in and with the room (their padding, the container query below): the
+    // indicator follows the selected one.
+    const tabsWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => placeInk(false)) : null;
     const placeInk = (animate = true) => {
       const tab = shell.querySelector('.mts-tab[aria-selected="true"]');
       if (!tab) return;
@@ -694,6 +697,7 @@
       reloadPanels(){ handles.forEach((handle) => { try { handle.reload?.(); } catch (error) {} }); },
       placeInk,
       destroy(){
+        tabsWatch?.disconnect();
         handles.forEach((handle) => { try { handle.destroy?.(); } catch (error) {} });
         handles.clear();
       }
@@ -709,7 +713,7 @@
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
       state.select(ids[next], { focus:true });
     });
-    state.start = (section) => state.select(section || allowed[0].id);
+    state.start = (section) => { state.select(section || allowed[0].id); shell.querySelectorAll('.mts-tab').forEach((tab) => tabsWatch?.observe(tab, { box:'border-box' })); };
     return state;
   }
 
