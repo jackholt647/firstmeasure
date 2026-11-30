@@ -315,9 +315,11 @@
       refresh();
     }
     const capabilityChanged=()=>refresh();root.addEventListener('fm:capabilities:updated',capabilityChanged);
+    // The assistant's placement changed (GP-338): an open tray that can sit inside the window moves there, or back.
+    const dockChanged=()=>{if(selected!==null)try{select(selected);}catch(_){}};root.addEventListener('fm:assistant:dock',dockChanged);
     close.onclick=()=>select(null);aside.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();select(null);}};
     function reset(){select(null);docks.forEach(dock=>dock.destroy());docks.clear();handles.forEach(h=>h.destroy?.());handles.clear();panels.forEach(p=>p.remove());panels.clear();refresh();}
-    return {available,select,refresh,reset,get selected(){return selected;},register(definition){if(!definition?.id||typeof definition.mount!=='function'||definitions.has(definition.id))throw Error('Tray requires a unique id and mount function.');definitions.set(definition.id,definition);refresh();return ()=>{if(selected===definition.id)select(null);handles.get(definition.id)?.destroy?.();handles.delete(definition.id);panels.get(definition.id)?.remove();panels.delete(definition.id);definitions.delete(definition.id);refresh();};},destroy(){reset();root.removeEventListener('fm:capabilities:updated',capabilityChanged);buttons.remove();aside.remove();definitions.clear();}};
+    return {available,select,refresh,reset,get selected(){return selected;},register(definition){if(!definition?.id||typeof definition.mount!=='function'||definitions.has(definition.id))throw Error('Tray requires a unique id and mount function.');definitions.set(definition.id,definition);refresh();return ()=>{if(selected===definition.id)select(null);handles.get(definition.id)?.destroy?.();handles.delete(definition.id);panels.get(definition.id)?.remove();panels.delete(definition.id);definitions.delete(definition.id);refresh();};},destroy(){reset();root.removeEventListener('fm:capabilities:updated',capabilityChanged);root.removeEventListener('fm:assistant:dock',dockChanged);buttons.remove();aside.remove();definitions.clear();}};
   }
   root.FirstMateWindowShell={mount,normalizePanes,localPanes,trayHost,trayWindow,ensureStyles:styles,revealTabs,afterPaint};
 })(window);
