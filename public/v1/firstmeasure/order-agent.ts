@@ -112,17 +112,20 @@ registerAgenticPresets(MEASUREMENT_ORDER_FLOW_ID, async (run: AgentRun, said) =>
  * on a part is the person's message, and the order says in that message's ui_context what it asks next (`order_next`,
  * from what it offers now: exteriors, add-ons, delivery speeds) with the price and the person's credit. The next part
  * follows at once, with no model call. Only a message that is exactly what the part said is answered here; anything
- * typed goes to the model.
+ * typed goes to the model. A part's answers to tap (GP-378: "No add-ons", "Both", the delivery speeds, "No notes",
+ * Continue) are the order's own, in the person's language: it sends them with the message (`order_replies`, one per
+ * line) and answers a tap on one itself, so they are offered here as they came.
  */
-type OrderNext = { content: (ui: JsonObject) => string; widget?: string; open?: boolean; replies?: string[]; placeholder?: string };
+type OrderNext = { content: (ui: JsonObject) => string; widget?: string; open?: boolean; replies?: string[]; placeholder?: string; offered?: boolean };
 const PLACE = "Yes, place it", NOT_YET = "Not yet";
 const ORDER_NEXT: Record<string, OrderNext> = {
   type: { content: () => "What kind of property is it?", widget: "order_type", placeholder: "Or type it..." },
   report: { content: () => "Do you want a roof report, or a full exterior?", widget: "order_report", placeholder: "Or type it..." },
-  pins: { content: () => "Okay, place a pin on each building you want measured on the map, then press Pins placed.", widget: "order_pins", placeholder: "Or tell me when the pins are placed..." },
-  addons: { content: () => "Do you want any add-ons?", widget: "order_addons", placeholder: "Or tell me which..." },
-  delivery: { content: () => "How fast do you need it?", widget: "order_delivery", placeholder: "Or tell me how fast..." },
-  notes: { content: () => "Anything the technician should know about this property? Add a note, or just press Continue.", widget: "order_notes", placeholder: "Or type the note..." },
+  pins: { content: () => "Okay, place a pin on each building you want measured on the map, then check the box.", widget: "order_pins", placeholder: "Or tell me when the pins are placed..." },
+  addons: { content: () => "Do you want any add-ons?", widget: "order_addons", placeholder: "Or tell me which...", offered: true },
+  delivery: { content: () => "How fast do you need it?", widget: "order_delivery", placeholder: "Or tell me how fast...", offered: true },
+  notes: { content: () => "Anything I should tell the technician?", widget: "order_notes", placeholder: "Or type the note...", offered: true },
+  cc: { content: () => "Do you want to CC anybody else on this report?", widget: "order_cc", placeholder: "Or type their email...", offered: true },
   walkaround: { content: () => "Now the walkaround, on the right: record or upload a video of the whole house (or skip it), then check the photos, add any notes for the technician and place the order there.", placeholder: "Ask me anything..." },
   review: {
     content: (ui) => {
@@ -155,6 +158,7 @@ registerAgenticFollowUps(MEASUREMENT_ORDER_FLOW_ID, async (run: AgentRun, messag
   const next = ORDER_NEXT[cleanText(ui.order_next)];
   if (!next) return null;
   if (next.widget) pushWidgetRender(run, { widget: next.widget, ...(next.open ? { open: true } : { inline: true }) });
-  if (next.replies || next.placeholder) replyOptions(run, next.replies || [], next.placeholder || "");
+  const chips = next.offered ? cleanText(ui.order_replies).split("\n").map(said).filter(Boolean).slice(0, 4) : [];
+  if (next.replies || chips.length || next.placeholder) replyOptions(run, next.replies || chips, next.placeholder || "");
   return { content: next.content(ui) };
 });
