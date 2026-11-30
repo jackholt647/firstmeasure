@@ -309,7 +309,7 @@
       if(id!==null&&!available().includes(id))throw Error('Unavailable window tray: '+id);
       const inline=inlineFor(id);
       selected=id;aside.hidden=id===null||!!inline;aside.inert=id===null||!!inline;panels.forEach((node,key)=>node.hidden=key!==id);
-      if(id!==null){const d=definitions.get(id);title.textContent=d.label;if(!panels.has(id)){const panel=document.createElement('div');panel.className='fm-shell-tray-content';panels.set(id,panel);aside.append(panel);try{handles.set(id,d.mount(panel,getContext())||{});}catch(error){panels.delete(id);panel.remove();selected=null;aside.hidden=true;refresh();throw error;}}}
+      if(id!==null){const d=definitions.get(id);title.textContent=d.label;if(!panels.has(id)){const panel=document.createElement('div');panel.className='fm-shell-tray-content';panels.set(id,panel);aside.append(panel);syncInline(id,inline);try{handles.set(id,d.mount(panel,getContext())||{});}catch(error){docks.get(id)?.destroy();docks.delete(id);panels.delete(id);panel.remove();selected=null;aside.hidden=true;refresh();throw error;}}}
       syncInline(id,inline);
       refresh();
     }
