@@ -152,6 +152,8 @@ test("the tour in the conversation moves with tutorial_go, only to one of its st
   assert.equal((await go.execute(turn, { step_id: "views" }) as any).status, "will_play");
   assert.deepEqual(turn.renders.map((render: any) => [render.type, render.step_id]), [["tutorial_go", "views"]]);
   assert.match(JSON.stringify(await go.execute(turn, { step_id: "intro" })), /once per reply/);
+  const here = run(); here.input.ui_context.tutorial = tutorial;
+  assert.match(JSON.stringify(await go.execute(here, { step_id: "settings" })), /already on screen/, "a question about the step on screen is answered, not replayed");
   assert.match(JSON.stringify(await go.execute(run(), { step_id: "nowhere" })), /No tour/);
   const other = run(); other.input.ui_context.tutorial = tutorial;
   assert.match(JSON.stringify(await go.execute(other, { step_id: "nowhere" })), /not a step/);

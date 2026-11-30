@@ -102,6 +102,10 @@ test('each step is just its text from the assistant with Next and End tour; its 
     // The ring makes way while the assistant points at something else.
     await page.evaluate(() => dispatchEvent(new CustomEvent('fm:navigator:spotlight')));
     await page.waitForFunction(() => document.querySelector('.gx-at-ring')?.hidden === true);
+    // The navigator holds tours while it points (FirstMateGuides.defer): the assistant's own tour plays on.
+    await page.evaluate(() => { const hold = FirstMateGuides.defer(); hold.release(); });
+    await page.waitForTimeout(300);
+    assert.deepEqual(await choices(page), ['Next', 'End tour'], 'still playing after the assistant pointed');
 
     // "Go back" moves the tour (tutorial_go in the reply): that step shows again.
     await page.fill('#chat textarea', 'Go back to the start');
