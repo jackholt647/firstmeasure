@@ -20,7 +20,7 @@ const targetOf = (input: JsonObject): NotificationTarget => cleanText(input.even
 export async function notificationCheck(run: AgentRun, target: { event?: string; reminder?: boolean }, about = "") {
   if (!run.ctx) return null;
   const input: JsonObject = { ...(target.event ? { event: target.event } : {}), ...(about ? { about } : {}) };
-  const reach = await notificationReach(run.orgId, run.userId, run.branchId || "default", targetOf(input)).catch(() => null);
+  const reach = await notificationReach(run.orgId, run.userId, run.branchId || "default", targetOf(input), run.ctx).catch(() => null);
   if (!reach) return null;
   const flow = reach.on ? null : await agenticSubflow(run, "notifications", input);
   return { notifications: { on: reach.on, in_app: reach.in_app, push: reach.push, phones: reach.push_devices, ...(reach.app ? {} : { app_off: true }) }, ...(flow ? { needs: [agenticSubflowNotice(flow)] } : {}) };
@@ -28,7 +28,7 @@ export async function notificationCheck(run: AgentRun, target: { event?: string;
 
 registerAgenticSubflow("notifications", async (run, input) => {
   if (!run.ctx) return null;
-  const target = targetOf(input), reach = await notificationReach(run.orgId, run.userId, run.branchId || "default", target);
+  const target = targetOf(input), reach = await notificationReach(run.orgId, run.userId, run.branchId || "default", target, run.ctx);
   if (reach.on || reach.not_allowed) return null;
   const about = cleanText(input.about) || (target.event ? `${reach.label.toLowerCase()} happens` : "it's time");
   if (!reach.app) return { id: "notifications", state: "app_off", why: "The Notifications app is off for the whole company, so nobody is told anything.",
@@ -41,7 +41,7 @@ registerAgenticSubflow("notifications", async (run, input) => {
     placeholder: "Or tell me what to do...",
     replies: [
       { label: "Turn them on", answer: async (turn) => {
-        const after = await turnOnNotification(turn.orgId, turn.userId, turn.branchId || "default", target).catch(() => null);
+        const after = await turnOnNotification(turn.orgId, turn.userId, turn.branchId || "default", target, turn.ctx).catch(() => null);
         if (!after?.on) return { content: "I couldn't turn them on from here: you can turn them on in Settings, Notifications.", done: "failed" };
         turn.changeLog.push(`Turned on your notifications for ${after.label.toLowerCase()}.`);
         return { content: `Done: your notifications are on, so I'll let you know.${after.push_devices ? "" : " You'll see it here in FirstMate; install the FirstMate app on your phone to get it there too."}`, done: "on" };
@@ -90,7 +90,7 @@ export const notificationCheckTools: AgentTool[] = [
       if (!run.ctx) return toolError("A signed-in person is required.");
       const event = cleanText(args.event);
       if (!event) return toolError("Say which event.");
-      const after = await turnOnNotification(run.orgId, run.userId, run.branchId || "default", { event });
+      const after = await turnOnNotification(run.orgId, run.userId, run.branchId || "default", { event }, run.ctx);
       if (!after.app) return toolError("Notifications are off for the whole company: someone who manages company settings turns them on.");
       if (after.not_allowed) return toolError("They may not see these, so they cannot be notified about them.");
       if (after.changed) run.changeLog.push(`Turned on your notifications for ${after.label.toLowerCase()}.`);

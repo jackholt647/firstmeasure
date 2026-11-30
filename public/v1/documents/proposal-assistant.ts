@@ -14,7 +14,7 @@ import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, 
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
 import { closeWidgetRender, parseAgenticSubject, pushNextRender, pushWidgetRender, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, registerAgenticSubflowDone, replyOptions, uploadOfferRender } from "../flows/agentic.js";
-import { defaultScheduleParams, deliveryNext, deliveryStepOf, ESIGN, esignOff, esignOn, proposalDeliveryState, saveSendMode, SCHEDULE_REPLIES, scheduleQuestion, scheduleStillToAsk, scheduleWords, SEND_MODE, setProposalSchedule, startSending, type SchedulePayment } from "./proposal-delivery.js";
+import { defaultScheduleParams, deliveryNext, deliveryStepOf, ESIGN, esignOff, esignOn, isSending, proposalDeliveryState, saveSendMode, SCHEDULE_REPLIES, scheduleQuestion, scheduleStillToAsk, scheduleWords, SEND_MODE, setProposalSchedule, startSending, type SchedulePayment } from "./proposal-delivery.js";
 import { PAYMENTS_SUBMITTED, paymentsSubmitted } from "../payments/agent-setup.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
@@ -301,7 +301,7 @@ export const proposalBuilderTools: AgentTool[] = [
     const onlyThis = args.only_this_proposal === true || !hasPermission(ctx, "manage_company_settings");
     const { saved, words } = await setProposalSchedule(run, ctx, id, (Array.isArray(args.payments) ? args.payments : []).map(asObject) as SchedulePayment[], { onlyThis });
     previewRender(run, saved);
-    const sending = asObject(asObject(saved.metadata).delivery).sending === true;
+    const sending = await isSending(ctx.orgId, id);
     const next = sending ? await deliveryNext(run, ctx, id) : null;
     return { ok: true, schedule: words, kept_as_default: !onlyThis, ...(onlyThis && args.only_this_proposal !== true ? { not_default: "They may not change company settings, so it is on this proposal only." } : {}),
       ...(next ? { next_step: next.content, note: "Say one short line that you updated it (and that you'll use it from now on, when kept as the default), then next_step as written: its replies are already shown." } : {}) };
@@ -318,7 +318,7 @@ export const proposalBuilderTools: AgentTool[] = [
       run.changeLog.push(cleanText(args.send_mode) === "pdf" ? "Proposals now go with the PDF attached and the portal link." : "Proposals now go as a link to your customer portal.");
     }
     if (args.next === true) {
-      await startSending(run, ctx, id);
+      await startSending(ctx, id);
       const next = await deliveryNext(run, ctx, id);
       return { ok: true, say: next.content, note: "Say `say` as written (you may lead with one short line of your own); its replies are already shown. Never say it was sent: they press Send." };
     }
@@ -434,8 +434,7 @@ registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, said, { previous, record 
   if (said.replace(/[.!]+$/, "").toLowerCase() === PAYMENTS_SUBMITTED.toLowerCase()) {
     const ctx = auth(run), outcome = await paymentsSubmitted(run);
     closeWidgetRender(run, "payments_setup");
-    const document = asObject(await readDocumentInstance(ctx.orgId, record).catch(() => null));
-    if (asObject(asObject(document.metadata).delivery).sending === true) return deliveryNext(run, ctx, record, outcome.content);
+    if (await isSending(ctx.orgId, record)) return deliveryNext(run, ctx, record, outcome.content);
     replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
     return { content: outcome.content };
   }
@@ -476,8 +475,8 @@ registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, said, { previous, record 
 registerAgenticSubflowDone(PROPOSAL_FLOW_ID, async (run, { subflow, outcome }) => {
   if (subflow === "payments") closeWidgetRender(run, "payments_setup");
   if (outcome === "settings") return null;
-  const { ctx, id, document } = await readProposal(run, {});
-  if (asObject(asObject(document.metadata).delivery).sending !== true) return null;
+  const { ctx, id } = await readProposal(run, {});
+  if (!(await isSending(ctx.orgId, id))) return null;
   return deliveryNext(run, ctx, id);
 });
 registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said, { previous }) => {
@@ -491,7 +490,7 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said, { previous }) => {
     const { saved } = await setProposalSchedule(run, ctx, id, SCHEDULE_REPLIES[scheduled]!, { onlyThis, label: scheduled });
     previewRender(run, saved);
     const lead = onlyThis ? "Great, I updated that on the proposal." : "Great, I updated that on the proposal, and I'll use it for your proposals from now on.";
-    if (asObject(asObject(saved.metadata).delivery).sending === true) return deliveryNext(run, ctx, id, lead);
+    if (await isSending(ctx.orgId, id)) return deliveryNext(run, ctx, id, lead);
     replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
     return { content: `${lead} Anything else you'd like to change, or does the rest look good?` };
   }
@@ -639,7 +638,7 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said, { previous }) => {
   // Before the send screen, what delivering it needs (GP-393): the schedule, payments, e-signature, portal link or PDF.
   if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead", "send it as it is"].includes(words)) {
     const { ctx, id } = await readProposal(run, {});
-    await startSending(run, ctx, id);
+    await startSending(ctx, id);
     return deliveryNext(run, ctx, id);
   }
   if (["present it to the customer", "present it", "present it instead"].includes(words)) {

@@ -194,8 +194,9 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   assert.equal(empty.renders[0].widget, "measurements");
   const sending = run(owner, subject);
   const send = await agentic.agenticFlowPresetReply(sending, "Looks good, send it to the customer", { role: "assistant", data: { renders: [{ type: "reply_options", suggested_replies: ["Looks good, send it to the customer"] }] } });
-  assert.match(send!.content, /press Send/);
-  assert.equal(sending.renders[0].widget, "send");
+  // The first send asks the company's usual payment schedule first (GP-393, tests/proposal-delivery.test.ts).
+  assert.match(send!.content, /What's your usual payment schedule\?/);
+  assert.ok(sending.renders.find((render: any) => render.type === "reply_options").suggested_replies.includes("50/50"));
 
   // The tools read and change the draft named by the conversation.
   const { proposalBuilderTools } = await import("../documents/proposal-assistant.js");

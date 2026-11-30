@@ -5,7 +5,7 @@
 // Nothing is written; turning a notification on is turnOnNotification, through the ordinary preference writer.
 
 import { isAppFlagEnabled } from "../app_flags.js";
-import { backgroundAuthContext, hasPermission } from "../auth.js";
+import { backgroundAuthContext, hasPermission, type PlatformAuthContext } from "../auth.js";
 import { builtInEventDefinitions } from "../notification_catalog.js";
 import { notificationPreferenceEnabled, preferenceKeyForNotification, saveNotificationPreferences } from "../notification_delivery.js";
 import { listDocuments, readDocument } from "../storage.js";
@@ -40,7 +40,8 @@ function noteFor(target: NotificationTarget, branchId: string): { note: Json; la
   return { note, label: String(note.title || note.category || "notification"), permission: "" };
 }
 
-export async function notificationReach(orgId: string, userId: string, branchId: string, target: NotificationTarget): Promise<NotificationReach> {
+/** `auth`: the person's own context when they are the one asking (else their background context is read). */
+export async function notificationReach(orgId: string, userId: string, branchId: string, target: NotificationTarget, auth?: PlatformAuthContext | null): Promise<NotificationReach> {
   const branch = branchId || "default";
   const { note, label, permission } = noteFor(target, branch);
   const app = await isAppFlagEnabled(orgId, "apps", "notifications");
@@ -56,8 +57,8 @@ export async function notificationReach(orgId: string, userId: string, branchId:
     .filter((device) => String(device.user_id || "") === userId && device.active !== false && String(device.branch_id || "default") === branch).length;
   let notAllowed = false;
   if (permission) {
-    const auth = await backgroundAuthContext(orgId, userId).catch(() => null);
-    notAllowed = !auth || !hasPermission(auth, permission);
+    const who = auth && auth.userId === userId ? auth : await backgroundAuthContext(orgId, userId).catch(() => null);
+    notAllowed = !who || !hasPermission(who, permission);
   }
   return { on: app && !notAllowed && (inApp || push), app, in_app: inApp, push, push_devices: devices, ...(notAllowed ? { not_allowed: true } : {}), preference_key: key, label };
 }
@@ -66,12 +67,12 @@ export async function notificationReach(orgId: string, userId: string, branchId:
  * Turns a work event's notification on for the person, in the app and by push (the same write the Notifications settings
  * and configure_notification make). The Notifications app being off is the organization's: it is not turned on here.
  */
-export async function turnOnNotification(orgId: string, userId: string, branchId: string, target: NotificationTarget) {
-  const before = await notificationReach(orgId, userId, branchId, target);
+export async function turnOnNotification(orgId: string, userId: string, branchId: string, target: NotificationTarget, auth?: PlatformAuthContext | null) {
+  const before = await notificationReach(orgId, userId, branchId, target, auth);
   if (!before.app) return { ...before, changed: false };
   if (before.not_allowed) return { ...before, changed: false };
   const key = before.preference_key;
   if (!key) return { ...before, changed: false };
   await saveNotificationPreferences(orgId, userId, { in_app: { [key]: true }, push: { [key]: true }, ...(key.startsWith("event.") ? { custom_keys: [key] } : {}) }, branchId || "default");
-  return { ...(await notificationReach(orgId, userId, branchId, target)), changed: true };
+  return { ...(await notificationReach(orgId, userId, branchId, target, auth)), changed: true };
 }

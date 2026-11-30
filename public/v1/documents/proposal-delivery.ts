@@ -31,7 +31,9 @@ import "../assistant/agent/notification-checks.js";
 
 /** The company's proposal delivery defaults and what was asked once (default branch). */
 const MODULE = "proposal_delivery";
-type Defaults = { payment_schedule?: JsonObject[]; payment_schedule_label?: string; asked?: Record<string, string> };
+/** `proposals`: each proposal being sent, by id (sending, payments asked): kept here, never as a change to the document. */
+type Defaults = { payment_schedule?: JsonObject[]; payment_schedule_label?: string; asked?: Record<string, string>; proposals?: Record<string, JsonObject> };
+const KEPT = 200;
 export async function readProposalDelivery(orgId: string): Promise<Defaults> {
   try { return asObject(asObject(await readBranchModule(orgId, "default", MODULE)).data) as Defaults; }
   catch (error) { if (error instanceof PlatformError && error.statusCode === 404) return {}; throw error; }
@@ -107,9 +109,9 @@ export async function defaultScheduleParams(orgId: string, document: JsonObject)
 
 /** Where delivering this proposal stands: what is known, what is left to ask. */
 export async function proposalDeliveryState(run: AgentRun, ctx: PlatformAuthContext, document: JsonObject) {
-  const defaults = await readProposalDelivery(ctx.orgId), asked = asObject(defaults.asked), marks = asObject(asObject(document.metadata).delivery);
+  const defaults = await readProposalDelivery(ctx.orgId), asked = asObject(defaults.asked), marks = asObject(asObject(defaults.proposals)[cleanText(document.id)]);
   const payments = await paymentsSetupState(ctx.orgId).catch(() => null);
-  const signed = await notificationReach(ctx.orgId, ctx.userId, ctx.branchId || "default", { event: "document.signed" }).catch(() => null);
+  const signed = await notificationReach(ctx.orgId, ctx.userId, ctx.branchId || "default", { event: "document.signed" }, ctx).catch(() => null);
   const send = await readDocumentDeliveryDefaults(ctx.orgId, cleanText(document.branch_id) || ctx.branchId || "default").catch(() => null);
   const schedule = asObject(document.params).payment_schedule;
   return {
@@ -121,14 +123,22 @@ export async function proposalDeliveryState(run: AgentRun, ctx: PlatformAuthCont
   };
 }
 
-async function markProposal(run: AgentRun, ctx: PlatformAuthContext, documentId: string, marks: JsonObject) {
-  const document = await readDocumentInstance(ctx.orgId, documentId);
-  const delivery = { ...asObject(asObject(document.metadata).delivery), ...marks };
-  await agentDocumentWrite(run, documentId, () => patchDocumentInstance(ctx.orgId, documentId, { metadata: { delivery } }, ctx)).catch((error) => console.warn("[proposal-delivery] could not mark the proposal", documentId, error));
+async function markProposal(ctx: PlatformAuthContext, documentId: string, marks: JsonObject) {
+  await saveProposalDelivery(ctx.orgId, (current) => {
+    const proposals = { ...asObject(current.proposals) } as Record<string, JsonObject>;
+    proposals[documentId] = { ...asObject(proposals[documentId]), ...marks, at: new Date().toISOString() };
+    // The newest few hundred: a proposal sent long ago needs no marks.
+    const kept = Object.entries(proposals).sort(([, a], [, b]) => cleanText(b.at).localeCompare(cleanText(a.at))).slice(0, KEPT);
+    return { ...current, proposals: Object.fromEntries(kept) };
+  }).catch((error) => console.warn("[proposal-delivery] could not mark the proposal", documentId, error));
+}
+/** Whether the person asked to send this proposal and the steps before the send screen are under way. */
+export async function isSending(orgId: string, documentId: string) {
+  return asObject(asObject((await readProposalDelivery(orgId).catch(() => ({} as Defaults))).proposals)[documentId]).sending === true;
 }
 /** The person wants it sent: the steps go on to the send screen from here (a schedule answered mid-way goes on too). */
-export async function startSending(run: AgentRun, ctx: PlatformAuthContext, documentId: string) {
-  await markProposal(run, ctx, documentId, { sending: true });
+export async function startSending(ctx: PlatformAuthContext, documentId: string) {
+  await markProposal(ctx, documentId, { sending: true });
 }
 
 export const ESIGN = { yes: "Yes, leave it on", no: "No signature needed" };
@@ -165,7 +175,7 @@ export async function scheduleStillToAsk(ctx: PlatformAuthContext, document: Jso
  */
 export async function deliveryNext(run: AgentRun, ctx: PlatformAuthContext, documentId: string, lead = ""): Promise<{ content: string }> {
   const document = await readDocumentInstance(ctx.orgId, documentId);
-  const defaults = await readProposalDelivery(ctx.orgId), asked = asObject(defaults.asked), marks = asObject(asObject(document.metadata).delivery);
+  const defaults = await readProposalDelivery(ctx.orgId), asked = asObject(defaults.asked), marks = asObject(asObject(defaults.proposals)[documentId]);
   const said = (...lines: string[]) => lines.filter(Boolean).join("\n\n");
   // 1. The payment schedule, once.
   if (await scheduleStillToAsk(ctx, document)) return scheduleQuestion(run, ctx, said(lead, "Before I send it, one question."));
@@ -175,7 +185,7 @@ export async function deliveryNext(run: AgentRun, ctx: PlatformAuthContext, docu
   if (!marks.payments_asked && payments && (payments.state === "not_started" || payments.state === "started")) {
     const flow = await agenticSubflow(run, "payments", { about: "this proposal" });
     if (flow) {
-      await markProposal(run, ctx, documentId, { payments_asked: new Date().toISOString() });
+      await markProposal(ctx, documentId, { payments_asked: new Date().toISOString() });
       return { content: said(lead, startAgenticSubflow(run, flow)) };
     }
   }
@@ -193,7 +203,7 @@ export async function deliveryNext(run: AgentRun, ctx: PlatformAuthContext, docu
     return { content: said(lead, note, `Last thing: we can send it as a PDF, but how I like to send it is a link to your customer portal. They can view it and sign it there${pay}, and see the rest of their project too.`) };
   }
   // 5. The send screen.
-  await markProposal(run, ctx, documentId, { sending: false });
+  await markProposal(ctx, documentId, { sending: false });
   pushWidgetRender(run, { widget: "send", open: true });
   replyOptions(run, ["Present it instead", "Download it"], "Or tell me what to change first...");
   const send = await readDocumentDeliveryDefaults(ctx.orgId, cleanText(document.branch_id) || ctx.branchId || "default").catch(() => null);
@@ -203,7 +213,7 @@ export async function deliveryNext(run: AgentRun, ctx: PlatformAuthContext, docu
 
 /** The answer to "Yes, leave it on": the notification check for a signed document, then on. */
 export async function esignOn(run: AgentRun, ctx: PlatformAuthContext, documentId: string) {
-  const reach = await notificationReach(ctx.orgId, ctx.userId, ctx.branchId || "default", { event: "document.signed" }).catch(() => null);
+  const reach = await notificationReach(ctx.orgId, ctx.userId, ctx.branchId || "default", { event: "document.signed" }, ctx).catch(() => null);
   if (reach && !reach.on) {
     const flow = await agenticSubflow(run, "notifications", { event: "document.signed", about: "the signature comes through" });
     if (flow) return { content: `Great. ${startAgenticSubflow(run, flow)}` };

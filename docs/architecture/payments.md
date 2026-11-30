@@ -103,6 +103,13 @@ organization that has Money but has not started its setup gets no payments
 onboarding banner, card or notification. A configuration that offers Money keeps
 merchant processing off (the MVP platform names it in `DISABLED`).
 
+**Where setup stands, for an agent** (GP-393): `paymentsSetupState` (`payments/setup.ts`) reads the same state as
+readiness and answers `unavailable` (Money off, processor unreachable), `not_started`, `started` (an application not
+submitted, or Forward needs information), `waiting` (submitted, or approved with processing off), `ready` or `declined`.
+The agentic proposal flow uses it before sending (the `payments` sub-workflow, `payments/agent-setup.ts`, flows.md
+"Sub-workflows"): setting up runs `startPaymentsSetup` as the person and shows the partner's hosted application full
+width in the workspace; nothing is ever marked paid or ready by the agent.
+
 ## Forward's merchant portal, in the organization's colour
 
 Settings › Money embeds Forward's merchant portal (cross-origin iframes signed in

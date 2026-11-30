@@ -105,7 +105,9 @@ test("GP-385: the first proposal goes over its wording after its style, once per
   // Once per organization: someone else liking a style is not asked again.
   const other = run(person("second"), subject);
   const again = await agentic.agenticFlowPresetReply(other, "I like it", styleAsked);
-  assert.equal(again!.content, "Great, that's your style from now on. Anything else you'd like to change, or does the rest look good?");
+  // Then, once the preview is up, the company's usual payment schedule, asked once (GP-393).
+  assert.equal(again!.content, "Great, that's your style from now on.\n\nWhat's your usual payment schedule? Do you take a deposit, a percentage up front, or something else?");
+  assert.ok(offered(other.renders).includes("50/50"));
   assert.ok(!other.renders.some((render: any) => render.type === "upload_offer"));
   const good = run(owner, subject);
   assert.match((await agentic.agenticFlowPresetReply(good, "The wording's good", { role: "assistant", data: { renders: liked.renders } }))!.content, /^Good\./);

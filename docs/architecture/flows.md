@@ -598,6 +598,37 @@ answer hands off the same way (`pushNextRender`). A flow that names itself is re
 an agentic flow (yet) is a save warning. The old flow's widgets are destroyed, the dev console hears
 `fm:agentic-flow:close` then `open`, and `onClose` still means only that the person closed the workspace.
 
+**Sub-workflows** (GP-393, Jack 2026-11-30): small reusable flows that a tool's answer hands the agent when something
+its work needs is not set up, so the agent never has to work out those checks itself. A domain registers one with
+`registerAgenticSubflow(id, build)` (`flows/agentic.ts`): built from what is true now (null when nothing is needed), it
+has a state, why, its default opening line, its replies (each may answer itself), placeholder and steps. A tool puts
+`agenticSubflowNotice(flow)` in its result as `needs`: the whole default flow, so the agent can run it as written
+(`agentic_subflow_start`, optionally with its own opening line so it follows the conversation), change it (its own
+replies) or handle it by hand with its other tools. `startAgenticSubflow` marks the reply's `reply_options` render with
+the sub-workflow (`subflow: { id, input }`), so a tap on one of its replies is answered by the sub-workflow before the
+domain's canned answers; an answer that ends it (`done`) hands back to the flow it ran in
+(`registerAgenticSubflowDone`), which says its next line, so a canned path never stalls. Registered today:
+- `notifications` (`assistant/agent/notification-checks.ts`): the person's notifications for something they are
+  promised (a document signed, a reminder) are off: turn them on (`notifications_turn_on`, the ordinary preference
+  writer) or not now; with the Notifications app off for the company it says who can turn it on.
+  `notificationReach` (`platform/notifications/reach.ts`) is the one check: the app, the person's preferences as delivery
+  reads them, and active phones for push. Every tool that promises a notification or makes one (`create_agent`
+  reminders, `configure_notification`, `save_delivery_rule`, the proposal's e-signature) puts it in its answer.
+- `payments` (`payments/agent-setup.ts`): the company cannot take payments online yet (`paymentsSetupState` in
+  `payments/setup.ts`: not started or started and not finished; someone who manages company settings): set them up
+  (`payments.setup.start`, then the full-width `payments_setup` widget with the partner's application), skip for now, or a
+  reminder tomorrow morning (a one-time `create_agent`, with its own notification check). Waiting for approval or
+  declined is a line, not a question (`paymentsNote`).
+
+**Delivering a proposal** (GP-393, `documents/proposal-delivery.ts`): after the first proposal's preview (style and
+wording) the flow asks the company's usual payment schedule once (canned 50/50, 40/30/30, 30% down, paid when done, or
+the person's words through `proposal_builder_payment_schedule`); it goes on this proposal and is kept as the company's
+default (`proposal_delivery` module), which every generated proposal takes. Sending then asks, each once and only while
+not known: the schedule, payments (the sub-workflow, once per proposal), the e-signature (with the notification check
+for a signed document) and, the first time, a customer portal link or a PDF (kept in document settings), then shows the
+send screen. The steps are read from what is true, never from where the conversation is, so the model
+(`proposal_builder_delivery` with `next`) and the canned answers land on the same next step.
+
 **Launch points everywhere** (Jack, 2026-11-29): anything that launches a flow with more than one candidate asks its
 launch point (`FirstMateFlowLaunch.choose`, "Launch points"); on development the selector shows. A guided setup is a
 candidate like any flow: an experience that names a `launch_point` is asked before it plays (`documents.setup` for the
