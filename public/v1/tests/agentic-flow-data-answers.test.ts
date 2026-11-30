@@ -91,6 +91,8 @@ test("taps and finished widgets are answered from the flow's data; typed text an
   assert.equal(await agentic.agenticFlowPresetReply(turn(), "Roofing contractor", asked), null);
   // Saved: the step's next question, asked with its `ask`, and the finished widget closes.
   await saveProfile({ company_type: "roofing_contractor" }, "data-type");
+  // (Entering the step now, its say would ask what is answered: the open question is asked instead.)
+  assert.equal((await agentic.agenticFlowPresetReply(turn(), "Let's start", opening))?.content, "And what work do you do?");
   run = turn();
   answer = await agentic.agenticFlowPresetReply(run, "Roofing contractor", asked);
   assert.equal(answer?.content, "Got it.\n\nAnd what work do you do?");

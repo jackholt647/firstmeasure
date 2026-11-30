@@ -632,7 +632,9 @@ export async function agenticFlowPresetReply(run: AgentRun, message: string, pre
  *   - A tap on a step's reply says its `say`, opens its widget and, with `next`, enters the next step.
  *   - A question widget (`setup_step`, `step`) the last message opened and that is now answered: the step's next
  *     unanswered question (its `ask`, else the setup step's title), else its `done` and the next step.
- * Entering a step skips it when its `when` is false or its questions are all answered (an earlier answer settled them).
+ * Entering a step skips it when its `when` is false or its questions are all answered (an earlier answer settled them);
+ * its `say` is said when its first question is still open (else the open one is asked), and a step without questions
+ * left or replies opens its first other widget.
  */
 type FlowStepOf = AgenticFlow["definition"]["steps"][number];
 const ACKNOWLEDGE = "Got it.";
@@ -678,9 +680,15 @@ async function answerFromDefinition(run: AgentRun, said: string, previous: JsonO
       const questions = (step.agent?.widgets || []).filter(isQuestion), left = pending(step);
       if (questions.length && !left.length && !step.agent?.replies?.length) continue;
       if (!step.agent?.say?.length) return null;
-      if (left[0]) open(left[0]);
+      // Its say asks its first question; when an earlier answer settled that one, the next question is asked instead.
+      const settled = !!left[0] && left[0] !== questions[0];
+      const question = settled ? ask(left[0]!) : "";
+      if (settled && !question) return null;
+      // A step with no question left and no replies opens its own widget (a page of a setup, the chart).
+      const shown = left[0] || (step.agent.replies?.length ? "" : (step.agent.widgets || []).find((id) => refs.has(id) && !isQuestion(id)));
+      if (shown) open(shown);
       offer(step);
-      return [...lead, ...step.agent.say].join("\n\n");
+      return [...lead, ...(settled ? [question] : step.agent.say)].join("\n\n");
     }
     return null;
   };
