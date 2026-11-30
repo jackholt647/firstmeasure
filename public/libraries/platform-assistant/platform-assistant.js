@@ -3398,6 +3398,8 @@
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, reduce ? 0 : ms));
     const going = () => introPlaying === run && !disposed && state.threadId === run.threadId;
+    // Given up (another conversation opened here): it is no longer playing, so nothing waits for it (GP-326).
+    const abandon = () => { if (introPlaying === run) { introPlaying = null; state.scriptTyping = false; } };
     void (async () => {
       await wait(500);
       while (going() && run.lines.length) {
@@ -3405,7 +3407,7 @@
         if (introHolds.size) { await new Promise((resolve) => { introResume = resolve; }); continue; }
         state.scriptTyping = true; renderMessages();
         await wait(Math.min(1500, 600 + run.lines[0].content.length * 8));
-        if (!going()) return;
+        if (!going()) return abandon();
         state.scriptTyping = false;
         if (introHolds.size) { renderMessages(); continue; }
         state.messages.push(run.lines.shift());
@@ -3503,7 +3505,7 @@
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     sayChain = sayChain.then(async () => {
       // The conversation's opening (surface.intro) is typed in first: a host's lines follow it, never under it (GP-326).
-      while (introPlaying && !disposed) await new Promise((resolve) => setTimeout(resolve, 120));
+      for (let waited = 0; introPlaying && !disposed && waited < 8000; waited += 120) await new Promise((resolve) => setTimeout(resolve, 120));
       for (const line of list) {
         if (disposed) return;
         // A line already in the conversation (said before, or stored and reloaded) is not "typed" again.
