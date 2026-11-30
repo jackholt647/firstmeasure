@@ -8,6 +8,8 @@
  *   FirstMateAgenticFlow.open(container, {
  *     orgId, flowId, subject: { document_id?, project_id? },
  *     widgets: { <id>: { mount(el, ctx) -> { refresh?(), destroy?() }, card?(render) -> html } },   // the host's widgets
+ *       (by the ref's id, else by the ref's `widget`: one host widget draws every ref that names it, each with its own
+ *       `config`, GP-374: the Ops configuration's material groups)
  *     getContext?() -> {},   // added to ui_context
  *     onNext?({ flow, from, render }) -> Promise<{ document_id?, project_id? } | { subject, widgets? } | null>,
  *     onClose?()             // the person closed the workspace (never a handoff to the next flow)
@@ -347,13 +349,15 @@
     // Built-in widgets the flow does not declare: `__choices`, a question's options on the right (GP-317).
     const extraRefs = new Map();
     const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || extraRefs.get(id) || null;
+    /** The host's widget that draws a ref: by its id, else the one its `widget` names (GP-374); never a platform widget. */
+    const hostOf = (ref) => !ref || text(ref.source) === 'platform' ? null : hostWidgets[text(ref.id)] || (text(ref.widget) ? hostWidgets[text(ref.widget)] : null) || null;
     const labelOf = (ref) => text(ref?.label) || text(ref?.id);
     /** Where a widget goes on a phone (GP-366): `pane` (the one full-screen pane) or `inline` (in the conversation, the default). */
     const placementOf = (ref) => {
       const named = (value) => (value === 'pane' || value === 'inline' ? value : '');
       let source = '';
       try { const definition = SOURCES.get(text(ref?.source)); source = named(typeof definition?.phone === 'function' ? definition.phone(ref) : definition?.phone); } catch (_) {}
-      return named(text(ref?.phone)) || (text(ref?.source) !== 'platform' ? named(hostWidgets[text(ref?.id)]?.phone) : '') || source || 'inline';
+      return named(text(ref?.phone)) || named(hostOf(ref)?.phone) || source || 'inline';
     };
 
     const drawChips = () => {
@@ -618,7 +622,7 @@
         if (W?.mount && (typeof W.describe !== 'function' || !RENDERERS[ref.widget] || root.FirstMateCompletionWidgets)) { try { draw(W); } catch (error) { unavailable(pane, error?.message); } }
         else platformWidgets(ref.widget, ref.version || '1').then(draw).catch((error) => { if (!state.closed) unavailable(pane, error?.message); });
       } else {
-        const definition = hostWidgets[ref.id] || (ref.source !== 'host' ? SOURCES.get(text(ref.source)) : null);
+        const definition = hostOf(ref) || (ref.source !== 'host' ? SOURCES.get(text(ref.source)) : null);
         // A step, setup step, guided step, automations, project picker or report order widget (GP-321, GP-327, GP-337,
         // GP-342): its sources (and the flow player) load the first time one is shown.
         const loader = SOURCE_FILES[text(ref.source)];
@@ -867,7 +871,7 @@
           widgetCard:(render, plain) => {
             const ref = refOf(text(render?.widget));
             const id = text(render?.widget), source = text(ref?.source);
-            const own = source === 'platform' ? null : hostWidgets[id]?.card || (source !== 'host' ? SOURCES.get(source)?.card : null);
+            const own = source === 'platform' ? null : hostOf(ref)?.card || (source !== 'host' ? SOURCES.get(source)?.card : null);
             let html = '';
             if (typeof own === 'function') html = own(render, cardCtx(ref)) || '';
             html ||= plain({ ...render, title:text(render?.title) || labelOf(ref) || text(render?.widget), icon:text(render?.icon) || text(ref?.icon) });
