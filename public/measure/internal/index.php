@@ -1866,6 +1866,17 @@ function portalStatusNormalizeStatus($status) {
     return preg_replace('/\s+/', '_', $value);
 }
 
+// A completed report still held for its release window: the customer has not been sent it yet (FM-649).
+function portalProjectReleaseHoldActive($manifest, $nowTs = null) {
+    $manifest = is_array($manifest) ? $manifest : [];
+    $delivery = is_array($manifest['delivery'] ?? null) ? $manifest['delivery'] : [];
+    $hold = is_array($delivery['release_hold'] ?? null) ? $delivery['release_hold'] : [];
+    $status = strtolower(trim((string)($manifest['delivery_hold_status'] ?? ($hold['status'] ?? ''))));
+    if ($status !== 'holding') return false;
+    $releaseAt = strtotime((string)($manifest['delivery_hold_scheduled_release_at'] ?? ($hold['scheduled_release_at'] ?? '')));
+    return $releaseAt !== false && $releaseAt > ($nowTs ?? time());
+}
+
 function portalProjectWorkHistory($manifest) {
     $manifest = is_array($manifest) ? $manifest : [];
     if (!empty($manifest['work_history']) && is_array($manifest['work_history'])) {
@@ -3022,8 +3033,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_array($manifest)) die(json_encode(['success' => false, 'error' => 'Project not found']));
 
         $status = portalStatusNormalizeStatus($manifest['status'] ?? '');
-        if (in_array($status, ['completed', 'rejected', 'rejected_no_coverage', 'cancelled'], true)) {
-            die(json_encode(['success' => false, 'error' => 'Only active projects can be cancelled']));
+        $cancelsReleaseHold = $status === 'completed' && portalProjectReleaseHoldActive($manifest);
+        if (!$cancelsReleaseHold && in_array($status, ['completed', 'rejected', 'rejected_no_coverage', 'cancelled'], true)) {
+            die(json_encode(['success' => false, 'error' => 'Only active projects or completed projects still holding for release can be cancelled']));
         }
 
         $ownerRef = is_array($manifest['owner_ref'] ?? null) ? $manifest['owner_ref'] : [];
@@ -3142,6 +3154,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'history' => $workHistory,
             ],
         ];
+
+        if ($cancelsReleaseHold) {
+            // End the hold so its scheduled release job skips and the report is never sent to the customer.
+            $patch['delivery_hold_status'] = 'cancelled';
+            $patch['delivery'] = ['release_hold' => [
+                'status' => 'cancelled',
+                'cancelled_at' => $nowSql,
+                'cancelled_by' => $actorEmail ?: null,
+            ]];
+        }
 
         $updated = fm_project_patch($folder, $patch);
         if (!is_array($updated)) {

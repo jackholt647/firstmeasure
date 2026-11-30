@@ -4939,6 +4939,7 @@ Note: Our coverage is based on individual structure, not area - so we may have c
           qaReservedToEmail: m.qa_reserved_to_email || m.workflow?.qa_reserved_to?.email || '',
           qaReservedToName: m.qa_reserved_to_name || m.workflow?.qa_reserved_to?.name || '',
           canCancelProjects,
+          releaseHoldActive: this.releaseHoldIsActive(m),
           canRejectNoCoverage,
           canReopenCompletedProject
         });
@@ -6450,7 +6451,13 @@ Note: Our coverage is based on individual structure, not area - so we may have c
       style.textContent = `.pm-qtools-card{margin-top:14px;border:1px solid #eee;border-radius:12px;padding:12px;background:#fff;}.pm-qtools-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;}.pm-qtools-title{font-weight:950;font-size:12px;color:#444;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.3px;}.pm-qtools-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}.pm-qtools-btn{border-radius:10px;padding:9px 12px;font-weight:900;cursor:pointer;border:1px solid #ddd;background:#fff;color:#333;display:inline-flex;align-items:center;gap:8px;user-select:none;}.pm-qtools-btn.primary{border-color:#1a73e8;background:#1a73e8;color:#fff;}.pm-qtools-btn.danger{border-color:#f4b4ae;background:#fce8e6;color:#b0261e;}.pm-qtools-btn:disabled{opacity:.55;cursor:not-allowed;}.pm-qtools-select{min-width:260px;border:1px solid #ddd;border-radius:10px;padding:9px 10px;font-weight:800;background:#fff;color:#111;}.pm-qtools-small{margin-top:8px;font-size:11px;color:#777;font-weight:800;}.pm-qtools-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;font-size:11px;font-weight:950;border:1px solid #eee;background:#fafafa;color:#333;white-space:nowrap;}`;
       document.head.appendChild(style);
     },
-    renderProjectModalQueueTools({ folderId, address, reservedToEmail, reservedToName, status, canManageQueue, canManageQa, qaReservedToEmail, qaReservedToName, canCancelProjects, canRejectNoCoverage, canReopenCompletedProject }){
+    // A finished project can still be cancelled while its report is held for release, before the customer gets it (FM-649).
+    projectModalCanCancel(status, releaseHoldActive){
+      const normalizedStatus = String(status || '').toLowerCase();
+      if (normalizedStatus === 'completed') return !!releaseHoldActive;
+      return !['rejected','rejected_no_coverage','cancelled'].includes(normalizedStatus);
+    },
+    renderProjectModalQueueTools({ folderId, address, reservedToEmail, reservedToName, status, canManageQueue, canManageQa, qaReservedToEmail, qaReservedToName, canCancelProjects, releaseHoldActive, canRejectNoCoverage, canReopenCompletedProject }){
       this.ensureProjectModalQueueToolsUI();
       const modal = document.getElementById('projModal');
       if (!modal) return;
@@ -6463,7 +6470,7 @@ Note: Our coverage is based on individual structure, not area - so we may have c
       const normalizedStatus = String(status || '').toLowerCase();
       const isReservedKickback = !!reservedToEmail && ['correction_needed', 'requeue'].includes(normalizedStatus);
       const canForceRequeue = !!canManageQueue && !['completed','rejected','rejected_no_coverage','cancelled'].includes(normalizedStatus);
-      const canCancelProject = !!canCancelProjects && !['completed','rejected','rejected_no_coverage','cancelled'].includes(normalizedStatus);
+      const canCancelProject = !!canCancelProjects && this.projectModalCanCancel(normalizedStatus, releaseHoldActive);
       const canRejectProject = !!canRejectNoCoverage && !['completed','rejected','rejected_no_coverage','cancelled','pending_rejection'].includes(normalizedStatus);
       const canReopenProject = !!canReopenCompletedProject && normalizedStatus === 'completed';
       box.innerHTML = `
