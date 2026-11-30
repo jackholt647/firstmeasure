@@ -227,6 +227,30 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   assert.match(flatLine.description, /3\.17 squares measured, 4 squares after 10% waste/);
 });
 
+test("GP-359: tapping order or enter after the company's work is that answer, not the \"Got it\" again", async () => {
+  await import("../assistant/capabilities.js");
+  const org = "org_agentic_flows_gp359", base = person("owner"), owner = { ...base, orgId: org, capabilities: { effectiveByKey: { ...base.capabilities.effectiveByKey, "firstmeasure.report_orders": true, firstmeasure: true } } };
+  await import("../platform/capability_defs.js");
+  await (await import("../platform/storage.js")).createOrganization({ id: org, name: "Agentic flows GP-359" });
+  const { saveFlow } = await import("../flows/service.js");
+  await saveFlow(owner, { id: "proposal_generate", definition: JSON.parse(await readFile(ENTRY, "utf8")).definition, publish: true });
+  await (await import("../company-profile/profile.js")).saveCompanyProfile(org, { company_type: "other", company_type_other: "Roofer", services_other: ["Re-roofs and replacements"] }, "owner");
+  await (await import("../documents/storage.js")).saveDocumentInstance(org, "doc_proposal_none", { id: "doc_proposal_none", organization_id: org, branch_id: "default", project_id: "project_none", document_type: "proposal", title: "Proposal", status: "draft", revision: 1, params: { measurements: {} } }, { createOnly: true });
+  const agentic = await import("../flows/agentic.js");
+  await import("../documents/proposal-assistant.js");
+  const subject = "agentic-flow:proposal_generate:doc_proposal_none", turn = (): any => ({ ...run(owner, subject), orgId: org });
+  // The company's work answered: "Got it", its widget closed, and with no measurements a question with chips (no widget).
+  const services = turn();
+  const got = await agentic.agenticFlowPresetReply(services, "Re-roofs and replacements", { role: "assistant", data: { renders: [{ type: "agentic_widget", widget: "company_services", open: true, inline: true }] } });
+  assert.match(got!.content, /^Got it\.\n\nWe build proposals from the project's measurements.*order a measurement report, or enter them manually/);
+  assert.ok(services.renders.some((render: any) => render.widget === "company_services" && render.close));
+  // A chip tapped on that message is its answer, not the same "Got it" again.
+  const manual = turn();
+  const entered = await agentic.agenticFlowPresetReply(manual, "Enter them manually", { role: "assistant", data: { renders: services.renders } });
+  assert.match(entered!.content, /^Enter them on the right/);
+  assert.equal(manual.renders[0].widget, "measurements");
+});
+
 test("a document's conversation is the document's: shared, remembered on it, and reopened with one question (GP-331)", async () => {
   const owner = person("owner"), colleague = person("colleague");
   const { saveDocumentInstance, readDocumentInstance } = await import("../documents/storage.js");
