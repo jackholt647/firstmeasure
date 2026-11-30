@@ -438,21 +438,18 @@ Every read goes through the same collection reader as the tab (branch scope and 
 access), and every definition is checked against the view schema, the condition contract
 and the collection's fields before anything is shown or saved.
 
-The **magic button** left of Filter opens the assistant as a bar at the bottom of the CRM,
-the project window's phone agent bar (`FirstMateAgentBar`, `project-trays.js`), on both
-phone and desktop, in the person's private `crm` conversation
-(`POST /v1/crm/organizations/:orgId/assistant/conversation`). Each message carries what
-the tab shows (`ui_context.crm`: the view, its definition, unsaved changes, rows matching)
-as untrusted navigation metadata. A `crm_view` render in the reply is applied by the tab
-through the surface's `onReply` hook: a definition becomes an unsaved change with Save and
-Discard; a view id opens that view. The button shows only when the organization has
-`apps.assistant`.
+There is no AI chip or bar of the CRM's own (GP-362): in the CRM the assistant is the
+docked assistant beside the tab, the global one, with the `crm_*` tools. `crm_show` refuses
+there and the assistant saves the view instead (`crm_save_view`), which the person opens from
+the views menu. The private `crm` conversation
+(`POST /v1/crm/organizations/:orgId/assistant/conversation`, the context that says it is
+beside the tab) is what the removed bar used; nothing in the tab opens it now.
 
-**Made by the AI.** A view's definition has `origin` (`""` or `"ai"`). `crm_save_view` and
-Save as new view of a draft the assistant showed set `"ai"`; a later save keeps it, so the
+**Made by the AI.** A view's definition has `origin` (`""` or `"ai"`). `crm_save_view` sets
+`"ai"`; a later save keeps it, so the
 view stays marked, and a copy a person makes is not. Marked views carry the magic icon in
 the views list and by the title. Tests: `tests/crm-assistant.test.ts` and the second test
-in `tests/crm-app-browser.test.mjs`.
+in `tests/crm-app-browser.test.mjs` (which also checks the filter row has no AI chip).
 
 ## Not built
 
@@ -474,6 +471,5 @@ by turns, capacity, fallback and rules, scoring, passing on untouched leads),
 `tests/contact-triggers.test.ts` (contact automations on created, tagged, changed and dated
 contacts) and
 `tests/crm-assistant.test.ts` (the assistant's CRM tools and the AI-made mark) and
-`tests/crm-app-browser.test.mjs` (the app in a browser against the server, including the
-magic button and its bar; set `CRM_SCREENSHOTS` to keep a screenshot of each screen and
+`tests/crm-app-browser.test.mjs` (the app in a browser against the server; set `CRM_SCREENSHOTS` to keep a screenshot of each screen and
 `CORS_ALLOWED_ORIGINS=http://crm.test` to run it outside the regression server).

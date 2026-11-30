@@ -104,7 +104,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     return { ok: true, ...(await setViewPreference(ctx, param(request, "viewId"), request.body)) };
   });
 
-  /** The person's private assistant conversation behind the CRM tab's magic button (crm/assistant.ts). */
+  /** The person's private assistant conversation the CRM tab's AI bar used (crm/assistant.ts; no longer opened since GP-362). */
   app.post("/organizations/:orgId/assistant/conversation", async request => {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });

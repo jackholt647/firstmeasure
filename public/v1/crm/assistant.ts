@@ -1,8 +1,8 @@
 // The CRM in the shared FirstMate assistant (FM-551, docs/architecture/crm.md, "The assistant").
 //
-// There is no CRM agent. The global assistant gets these tools everywhere, and the CRM tab's
-// magic button opens the same assistant as a bar at the bottom of the tab, in the person's
-// private `crm` conversation. Every read goes through the collection reader the tab uses
+// There is no CRM agent. The global assistant gets these tools everywhere; in the CRM it is the
+// docked assistant beside the tab (GP-362 removed the tab's own AI chip and bar, which used the
+// person's private `crm` conversation below; nothing in the tab opens it now). Every read goes through the collection reader the tab uses
 // (branch scope and department access included); a save is the person's own Save as new view.
 // The tab sends what is on screen as untrusted UI context; crm_show changes it.
 
@@ -382,7 +382,7 @@ export const crmTools: AgentTool[] = [
     view_id: { type: "string", description: "Open this saved view instead." },
     name: { type: "string", description: "A short name for a view on another collection than the one on screen." }
   }, [], "read", async (run, args) => {
-    if (!inCrm(run)) return toolError("The CRM tab is not beside this conversation. Save the view with crm_save_view instead, or tell the user to open the CRM and use its magic button.");
+    if (!inCrm(run)) return toolError("The CRM tab is not beside this conversation. Save the view with crm_save_view instead; the user finds it in the CRM's views menu.");
     if (cleanText(args.view_id)) {
       const view = await readView(auth(run), cleanText(args.view_id));
       await readable(run, view.collection);
@@ -429,7 +429,7 @@ export const crmTools: AgentTool[] = [
   })
 ];
 
-/** The person's private CRM conversation, the one the CRM tab's magic button opens. */
+/** The person's private CRM conversation, the one the CRM tab's AI bar used (no longer opened since GP-362). */
 export async function ensureCrmConversation(ctx: PlatformAuthContext) {
   await requireCapability(ctx, "apps.assistant");
   return getAgentsDatabase().transaction(async (database) => {
