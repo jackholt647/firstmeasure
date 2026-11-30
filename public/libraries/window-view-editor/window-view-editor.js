@@ -163,11 +163,13 @@
 .fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing{height:58px!important;min-height:58px!important}
 .fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button{height:58px!important;min-height:58px!important;gap:7px!important;padding:6px 2px 8px!important}
 .fm-entity-window .fm-shell-header[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button>.fm-wve-tab-pin{margin:0}
+.fm-entity-window .fm-shell-header.r-window-bar[data-window-mobile=true]:has(>.fm-shell-tabs.fm-wve-editing){grid-template-rows:48px 58px!important}
 /* Phones: no title, the how-to behind an info button and smaller tiles, so the whole view fits without scrolling. */
 @media(max-width:700px){.fm-wve-overlay{padding:12px 12px 16px}.fm-wve-panel{gap:14px}
 .fm-wve-head{position:absolute;z-index:3;top:-5px;right:0}.fm-wve-head strong{display:none}.fm-wve-close{width:28px;height:28px}
 .fm-wve-section h3{display:flex;align-items:center;gap:4px;min-height:20px;margin-bottom:8px}.fm-wve-info{display:inline-grid}
-.fm-wve-howto{display:none}.fm-wve-panel.show-howto .fm-wve-howto{display:block;margin-top:8px!important}
+.fm-wve-section{display:flex;flex-direction:column}.fm-wve-section h3{order:-2}
+.fm-wve-howto{display:none;order:-1}.fm-wve-panel.show-howto .fm-wve-howto{display:block;margin:0 0 10px!important}
 .fm-wve-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .fm-wve-tile{height:78px;gap:4px;padding:20px 6px 6px;border-radius:12px;box-shadow:0 5px 14px rgba(0,0,0,.12)}
 .fm-wve-icon{width:30px;height:30px;border-radius:9px;font-size:14px}
