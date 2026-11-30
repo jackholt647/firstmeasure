@@ -118,6 +118,8 @@
     };
     byProject.set(projectId, pane);
     latest.set(projectId, pane);
+    // A tab's tour in the pane would cover the order (and block its map): guides are held while the order is open.
+    try { pane.guides = root.FirstMateGuides?.defer?.() || null; } catch (_) { pane.guides = null; }
     const label = t('agentic_order_pane', 'Report order');
     projectLayout().then((layout) => {
       if (pane.closed) return;
@@ -170,11 +172,13 @@
     const outer = pane.content.getBoundingClientRect(), slot = shown.slot.getBoundingClientRect();
     if (!slot.width || !slot.height) { pane.host.classList.remove('is-shown'); return; }
     Object.assign(pane.host.style, { left:`${Math.round(slot.left - outer.left + pane.content.scrollLeft)}px`, top:`${Math.round(slot.top - outer.top + pane.content.scrollTop)}px`, width:`${Math.round(slot.width)}px`, height:`${Math.round(slot.height)}px` });
-    pane.host.dataset.section = shown.section;
+    // Once the order is placed (or the project already has one) every part of it shows the report's status.
+    const section = pane.placed || pane.state?.ordered ? 'status' : shown.section;
+    pane.host.dataset.section = section;
     pane.host.classList.add('is-shown');
-    if (pane.api && pane.section !== shown.section) {
-      pane.section = shown.section;
-      try { if (shown.section !== 'status' && pane.state?.ready && !pane.state.ordered && pane.state.section === 'status') pane.api.start(); pane.api.show(shown.section); } catch (error) { console.warn('[agentic-order] could not show', shown.section, error); }
+    if (pane.api && pane.section !== section) {
+      pane.section = section;
+      try { if (section !== 'status' && pane.state?.ready && !pane.state.ordered && pane.state.section === 'status') pane.api.start(); pane.api.show(section); } catch (error) { console.warn('[agentic-order] could not show', section, error); }
     }
   }
 
@@ -213,6 +217,7 @@
     if (!state.ordered) pane.lastOrder = state;
     for (const entry of pane.widgets) entry.update?.(state);
     redrawCards(pane);
+    if (state.ordered && pane.section && pane.section !== 'status') placePane(pane);
   }
 
   function orderPlaced(pane){
@@ -221,8 +226,8 @@
     const state = pane.lastOrder || pane.state || {};
     const words = orderWords(state);
     sayIn(pane, state.price ? t('agentic_order_say_placed_price', 'I placed the order: {order}, {price}.', { order:words, price:state.price }) : t('agentic_order_say_placed', 'I placed the order: {order}.', { order:words }));
-    // The review becomes the report's status (pending, then the model).
-    pane.timers.push(setTimeout(() => { if (!pane.closed && pane.section === 'review') { pane.section = 'status'; try { pane.api?.show('status'); } catch (_) {} } }, 400));
+    pane.placed = true;
+    pane.timers.push(setTimeout(() => { if (!pane.closed) placePane(pane); }, 400));
   }
 
   /** Values the agent set (render.set) or the person tapped before the order was open, applied once it is. */
@@ -256,6 +261,7 @@
     try { pane.offChange?.(); } catch (_) {}
     try { pane.offPlaced?.(); } catch (_) {}
     pane.observer?.disconnect(); pane.resize?.disconnect(); pane.unlisten?.();
+    try { pane.guides?.release?.({ quiet:true }); } catch (_) {}
     try { pane.frame?.remove(); } catch (_) {}
     pane.host.remove();
     panes.get(pane.workspace)?.delete(pane.projectId);

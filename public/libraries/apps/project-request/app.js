@@ -122,6 +122,7 @@ window.PlatformCommerce.onReady(async function(){
 
   let addressSelected = false;
   let locationConfirmed = false;
+  let agenticOrderActive = false; // the report order in an agentic flow workspace (GP-346)
   let selectedType = null;
   let headerPropertyTypeMenu = null;
   let headerPropertyTypeGlobalEventsBound = false;
@@ -2704,6 +2705,8 @@ window.PlatformCommerce.onReady(async function(){
   `;
 
   function isMobileProjectOrder(){
+    // The agentic order (GP-346) shows one part at a time itself: never the phone order's pages.
+    if (agenticOrderActive) return false;
     // A narrow desktop dock is not a phone viewport. Match the outer portal,
     // as the shared window manager does for its desktop controls.
     if (projectWindowBridge) {
@@ -13372,7 +13375,7 @@ window.PlatformCommerce.onReady(async function(){
   // project's report), while the chat asks each question. Every change goes through the workflow's own controls, so its
   // prices, feature flags and checks are the normal order's.
   const AGENTIC_ORDER_SECTIONS = ['location', 'options', 'review', 'status'];
-  let agenticOrderActive = false, agenticOrderSection = '', agenticOrderObserver = null, agenticOrderTimer = 0, agenticOrderLast = '';
+  let agenticOrderSection = '', agenticOrderObserver = null, agenticOrderTimer = 0, agenticOrderLast = '';
   const agenticOrderListeners = new Set();
   const agenticOrderCss = `
     #rOverlay.agentic-order .r-window-bar,#rOverlay.agentic-order .r-mobile-project-title,#rOverlay.agentic-order #rContactContextBar,#rOverlay.agentic-order .r-mobile-pager,#rOverlay.agentic-order #rMobileClose,#rOverlay.agentic-order .r-mobile-project-notes-launcher,#rOverlay.agentic-order .r-left-bottom,#rOverlay.agentic-order .r-bottom-notes,#rOverlay.agentic-order .r-group:has(>#rContactList),#rOverlay.agentic-order #rInlineNotesMount,#rOverlay.agentic-order #rCustomerPortalLinkMount,#rOverlay.agentic-order #rProjectCustomFields,#rOverlay.agentic-order #rWorkflowDock,#rOverlay.agentic-order #rProjectStageBar,#rOverlay.agentic-order .r-details-tray-head,#rOverlay.agentic-order .r-details-tray-handle,#rOverlay.agentic-order .r-project-tray-rail,#rOverlay.agentic-order .r-report-choice-row,#rOverlay.agentic-order .r-inline-label,#rOverlay.agentic-order #rViewerSummary,#rOverlay.agentic-order #rProjectionCard{display:none!important}
@@ -13387,12 +13390,15 @@ window.PlatformCommerce.onReady(async function(){
     #rOverlay.agentic-order[data-agentic-section="location"] #rForm{padding:12px 14px 4px!important}
     #rOverlay.agentic-order[data-agentic-section="location"]:not(.agentic-no-location) #rStepAddress,#rOverlay.agentic-order[data-agentic-section="location"] #rStepReport .r-group,#rOverlay.agentic-order[data-agentic-section="location"] .r-addon-toggle,#rOverlay.agentic-order[data-agentic-section="location"] #rExpeditePanel,#rOverlay.agentic-order[data-agentic-section="location"] .r-report-submit,#rOverlay.agentic-order[data-agentic-section="location"] #rScheduleChoiceCard,#rOverlay.agentic-order[data-agentic-section="location"] #rPricingNote,#rOverlay.agentic-order[data-agentic-section="location"] #rReferralDiscount,#rOverlay.agentic-order[data-agentic-section="location"] #rTrayMeasurements{display:none!important}
     #rOverlay.agentic-order[data-agentic-section="location"] .r-step{margin:0!important}
-    #rOverlay.agentic-order[data-agentic-section="location"] #rConfirm{margin-bottom:8px}
+    #rOverlay.agentic-order[data-agentic-section="location"] #rConfirm{margin-bottom:0}
+    #rOverlay.agentic-order.agentic-roof[data-agentic-section="location"] #rExteriorOrder,#rOverlay.agentic-order[data-agentic-section="location"] #rMobileInternalNotesMount{display:none!important}
+    #rOverlay.agentic-order[data-agentic-section="location"] .r-scroll{display:flex!important;flex-direction:column;gap:10px;padding:0 0 4px!important}
+    #rOverlay.agentic-order[data-agentic-section="location"] #rMapHint{top:auto!important;bottom:40px!important}
     /* Options, review and the report: the order column, the whole pane, without the map. */
     #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]):not(.exteriors-capture) .r-project-body{visibility:hidden!important}
     #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]):not(.exteriors-capture) #rDetailsTray{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;transform:none!important;border:0!important;box-shadow:none!important;background:#fff!important;overflow:auto!important;z-index:30}
-    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-overview-details{width:auto!important;max-width:560px!important;margin:0 auto!important}
-    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-details-tray-body,#rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-overview-details,#rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) #rForm,#rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-scroll{width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important}
+    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-overview-details{flex:1 1 auto!important;width:100%!important;height:auto!important;max-height:none!important;max-width:560px!important;margin:0 auto!important;box-sizing:border-box;overflow:visible!important}
+    #rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-details-tray-body,#rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) #rForm,#rOverlay.agentic-order:is([data-agentic-section="options"],[data-agentic-section="review"],[data-agentic-section="status"]) .r-scroll{width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important}
     #rOverlay.agentic-order[data-agentic-section="options"] #rStepAddress,#rOverlay.agentic-order[data-agentic-section="options"] #rPinInfo,#rOverlay.agentic-order[data-agentic-section="options"] #rMobilePinStage,#rOverlay.agentic-order[data-agentic-section="options"] #rMobilePinCount,#rOverlay.agentic-order[data-agentic-section="options"] .r-report-submit,#rOverlay.agentic-order[data-agentic-section="options"] #rTrayMeasurements{display:none!important}
     #rOverlay.agentic-order[data-agentic-section="review"] #rStepCustomer,#rOverlay.agentic-order[data-agentic-section="review"] #rStepAddress,#rOverlay.agentic-order[data-agentic-section="review"] #rStepType,#rOverlay.agentic-order[data-agentic-section="review"] #rExteriorOrder:not(:has(.ext-desk,.ext-review-section)),#rOverlay.agentic-order[data-agentic-section="review"] #rPinInfo,#rOverlay.agentic-order[data-agentic-section="review"] #rMobilePinStage,#rOverlay.agentic-order[data-agentic-section="review"] #rMobilePinCount,#rOverlay.agentic-order[data-agentic-section="review"] #rStepReport .r-group,#rOverlay.agentic-order[data-agentic-section="review"] .r-addon-toggle:not(.selected),#rOverlay.agentic-order[data-agentic-section="review"] #rExpediteWait,#rOverlay.agentic-order[data-agentic-section="review"] .r-expedite-btn:not(.selected),#rOverlay.agentic-order[data-agentic-section="review"] #rTrayMeasurements{display:none!important}
     #rOverlay.agentic-order[data-agentic-section="review"] .r-agentic-summary{display:block;margin:4px 0 14px;padding:14px 16px;border:1px solid #eaecf0;border-radius:14px;background:#f9fafb;font-size:13px;color:#344054}
@@ -13400,7 +13406,7 @@ window.PlatformCommerce.onReady(async function(){
     /* The project's report: the details tray's measurements, larger, alone. */
     #rOverlay.agentic-order[data-agentic-section="status"] .r-overview-details>*:not(#rForm),#rOverlay.agentic-order[data-agentic-section="status"] #rForm>*:not(.r-scroll),#rOverlay.agentic-order[data-agentic-section="status"] .r-scroll>*:not(#rStepCustomer):not(#rTrayMeasurements),#rOverlay.agentic-order[data-agentic-section="status"] #rStepCustomer .r-step-body>*:not(#rTrayMeasurements),#rOverlay.agentic-order[data-agentic-section="status"] #rTrayMeasurements>header{display:none!important}
     #rOverlay.agentic-order[data-agentic-section="status"] #rStepCustomer,#rOverlay.agentic-order[data-agentic-section="status"] #rStepCustomer :is(.r-step-shell,.r-step-inner,.r-step-body){display:block!important;margin:0!important;padding:0!important;border:0!important;background:none!important}
-    #rOverlay.agentic-order[data-agentic-section="status"] .r-overview-details{max-width:none}
+    #rOverlay.agentic-order[data-agentic-section="status"] .r-overview-details{max-width:none!important}
     #rOverlay.agentic-order[data-agentic-section="status"] #rTrayMeasurements{display:block!important;margin:0!important}
   `;
   /** Puts the pane in the agentic presentation (only a project pane asked for it). */
@@ -13420,7 +13426,7 @@ window.PlatformCommerce.onReady(async function(){
       if (generation !== projectOpenGeneration) return;
       if (options.workflow === 'report' && agenticOrderSection !== 'status') startMeasurementOrder();
       setDetailsTrayOpen(true);
-      agenticOrderShow(agenticOrderSection, { quiet:true });
+      agenticOrderShow(agenticOrderSection);
       agenticOrderWatch();
       agenticOrderNotify();
     }, 0);
@@ -13431,10 +13437,9 @@ window.PlatformCommerce.onReady(async function(){
     if (!overlay || !agenticOrderActive) return agenticOrderSection;
     overlay.dataset.agenticSection = agenticOrderSection;
     if (!quiet) {
-      if (agenticOrderSection === 'location' && activePreviewTab !== 'map') setActivePreviewTab('map');
+      // The order's parts are all on the map tab (the map, the details tray, a Full Exterior's walkaround).
+      if (agenticOrderSection === 'location' && activePreviewTab !== 'map' && !window.Portal.ExteriorOrder?.active?.()) setActivePreviewTab('map');
       if (agenticOrderSection === 'status') { setActivePreviewTab('map'); setDetailsTrayOpen(true); syncTrayMeasurements(); }
-      // A phone's order has pages: the section is the page.
-      if (shouldUseMobileOrderPagination() && agenticOrderSection !== 'status') setMobileOrderPage({ location:'location', options:'details', review:'final' }[agenticOrderSection]);
     }
     agenticOrderSync();
     return agenticOrderSection;
@@ -13494,6 +13499,7 @@ window.PlatformCommerce.onReady(async function(){
     if (!overlay || !agenticOrderActive) return;
     const state = agenticOrderState();
     overlay.classList.toggle('agentic-no-location', !state.has_location);
+    overlay.classList.toggle('agentic-roof', state.scope === 'roof');
     if (agenticOrderSection !== 'review') return;
     const report = $('#rStepReport .r-report-order-group') || $('#rStepReport');
     if (!report) return;
