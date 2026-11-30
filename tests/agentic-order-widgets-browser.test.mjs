@@ -27,7 +27,7 @@ async function load(browser) {
   await page.evaluate(() => {
     window.said = []; window.opened = []; window.calls = [];
     // The report workflow's agentic order, as project-request/app.js gives it (Portal.modules.request.agenticOrder).
-    const state = { ready: false, section: 'location', ordered: false, type: 'residential', pins: 1, location_confirmed: false, scope_offered: true, scope: null, price: '$7',
+    const state = { ready: false, section: 'location', has_location: true, address: '1 Main St', ordered: false, type: 'residential', pins: 1, location_confirmed: false, scope_offered: true, scope: null, price: '$7',
       types: [{ key: 'residential', label: 'Residential', icon: 'fa-house', description: 'Houses', price: '$7 flat rate' }, { key: 'commercial', label: 'Commercial', icon: 'fa-building', description: 'Business', price: '$12 / structure' }, { key: 'multifamily', label: 'Multi-Family', icon: 'fa-city', description: 'Apartments', price: '$12 / structure' }],
       addons: [{ key: 'gutters', label: 'Gutters', price: '+$2', on: false }],
       expedite: { selected: 'standard_3_6', options: [{ key: 'standard_3_6', label: 'Less than 7 hours', standard: true }, { key: 'rush_1_3', label: 'Less than 3 hours', standard: false }] } };
@@ -96,6 +96,9 @@ test('report order widgets share one pane, say what the person did and apply the
     // The pane lies over the map widget's slot.
     const fit = await page.evaluate(() => { const host = document.querySelector('.fmao-host').getBoundingClientRect(), slot = document.querySelector('[data-fmao-slot]').getBoundingClientRect(); return [Math.round(host.left - slot.left), Math.round(host.top - slot.top), Math.round(host.width - slot.width), document.querySelector('.fmao-host').classList.contains('is-shown')]; });
     assert.deepEqual(fit, [0, 0, 0, true]);
+    // A project without a location: the person finds the address in the map's address field.
+    await page.evaluate(() => { window.order.state.has_location = false; window.order.emit(); window.order.state.has_location = true; window.order.state.address = '1 Main St, Springfield'; window.order.emit(); });
+    assert.equal(await page.evaluate(() => window.said.at(-1)), 'The address is 1 Main St, Springfield.');
     // A tap on a type in the message: the order takes it and the person says it.
     await page.click('.fma-wcard [data-fmao-type="commercial"]');
     await page.waitForFunction(() => window.said.includes('Commercial'));

@@ -10,8 +10,9 @@
  *                             description, price) in the agent's message; a tap sets the type and says its label.
  *                   location  the map as a floating card, pins as in the order, and its "I have placed a pin on every
  *                             structure" check (with the address field while the project has no location, and Roof or Full
- *                             Exterior first where the workflow asks that before the pins). Checking it says
- *                             "I placed N pins and confirmed the location."
+ *                             Exterior first where the workflow asks that before the pins). Picking the address says
+ *                             "The address is <address>."; checking the box says "I placed N pins and confirmed the
+ *                             location." (plus "It is a roof report." / "It is a full exterior report." where both are offered).
  *                   options   add-ons and delivery (expedite) as the workflow offers and prices them; Continue says what
  *                             was picked ("Roof report, standard delivery").
  *                   review    what will be ordered and its price, and the workflow's own Order button. Placed, it says
@@ -203,8 +204,10 @@
     const before = pane.state;
     pane.state = state;
     if (state.ready) applyDesired(pane);
-    // The person checked "I have placed a pin on every structure" while the map was shown.
     const mapShown = [...pane.widgets].some((entry) => entry.section === 'location');
+    // The person found the address in the map's address field (a project that had none).
+    if (before?.ready && state.ready && mapShown && !before.has_location && state.has_location && text(state.address) && !state.ordered) sayIn(pane, t('agentic_order_say_address', 'The address is {address}.', { address:text(state.address) }));
+    // The person checked "I have placed a pin on every structure" while the map was shown.
     if (before?.ready && state.ready && mapShown && !before.location_confirmed && state.location_confirmed && !state.ordered) {
       if (pane.desired.confirmBy === 'agent') delete pane.desired.confirmBy;
       else {
