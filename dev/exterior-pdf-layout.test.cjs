@@ -99,6 +99,31 @@ test('there are exactly four elevations, the front turned in steps of 90 degrees
   for(const v of plan.views)assert.ok(v.rect.h<=110&&v.rect.h>=40&&v.rect.y===33,'drawing fits its content');
  }
 });
+// FM-641: a house and a lower shed right behind it (seen from the front, the house hides the shed's front wall).
+test('each structure gets its own elevation pages; other structures neither hide nor count its faces',()=>{
+ const fs=require('fs'),vm=require('vm'),K=require('../public/measure/internal/editor_scripts/exterior_geometry.js'),context={ExteriorGeometry:K};context.window=context;vm.createContext(context);
+ vm.runInContext(fs.readFileSync('public/measure/internal/editor_scripts/exterior_pdf.js','utf8'),context);
+ const house=boxHouse(),shed=[box('S01',{x:6,y:-2},{x:2,y:-2},0,2.5,{x:0,y:1,z:0}),box('S02',{x:2,y:-2},{x:2,y:-6},0,2.5,{x:-1,y:0,z:0}),box('S03',{x:2,y:-6},{x:6,y:-6},0,2.5,{x:0,y:-1,z:0}),box('S04',{x:6,y:-6},{x:6,y:-2},0,2.5,{x:1,y:0,z:0})];
+ const rect=(x0,y0,x1,y1)=>[{x:x0,y:y0},{x:x1,y:y0},{x:x1,y:y1},{x:x0,y:y1}],model={...house,walls:[...house.walls,...shed],structures:[{id:1,outlines:[rect(-.5,-.5,10.5,6.5)]},{id:2,outlines:[rect(1.5,-6.5,6.5,-1.5)]}]};
+ const render=m=>{const pages=[];let page,font='normal',size=9;
+  const doc=new Proxy({internal:{pageSize:{getWidth:()=>210,getHeight:()=>297}},getTextWidth:s=>String(s).length,splitTextToSize:s=>[s],setFont:(f,style)=>{font=style;},setFontSize:s=>{size=s;},text:(value,x,y)=>page.text.push({value:String(value),bold:font==='bold',size,x,y}),line:()=>{},circle:()=>{}},{get:(o,k)=>k in o?o[k]:()=>{}});
+  context.drawExteriorReportPages(doc,m,{frontBearing:180},title=>{page={title,text:[]};pages.push(page);},{});return pages;};
+ const rows=p=>p.text.filter(t=>!t.bold&&t.size===8&&/^[WS]\d+$/.test(t.value)).map(t=>t.value).sort(),labels=p=>p.text.filter(t=>t.bold&&t.size<=7&&/^[WS]\d+$/.test(t.value)).map(t=>t.value).sort();
+ // Together, the house hides the shed's front wall.
+ const together=render({...model,structures:[]});assert.deepEqual(rows(together.find(p=>p.title==='Hidden Wall Faces')),['S01','W05']);
+ const parts=context.ExteriorPDF.structureParts(model);assert.deepEqual(Array.from(parts,p=>[p.id,Array.from(p.model.walls,w=>w.id)]),[[1,house.walls.map(w=>w.id)],[2,['S01','S02','S03','S04']]]);
+ const pages=render(model),elevations=pages.filter(p=>/ Elevation$/.test(p.title));
+ assert.deepEqual(elevations.map(p=>p.title),['1','2'].flatMap(n=>['Front','Back','Left','Right'].map(d=>'Structure '+n+' – '+d+' Elevation')));
+ for(const p of elevations)assert.deepEqual(labels(p),rows(p),p.title);
+ const counted=n=>pages.filter(p=>p.title.startsWith('Structure '+n+' – ')).flatMap(rows).sort();
+ assert.deepEqual(counted(1),house.walls.filter(w=>w.id!=='W06').map(w=>w.id).sort(),'W06 is a small piece');assert.deepEqual(counted(2),['S01','S02','S03','S04']);
+ assert.deepEqual(rows(elevations.find(p=>p.title==='Structure 2 – Front Elevation')),['S01']);
+ assert.deepEqual(pages.filter(p=>/Hidden Wall Faces$/.test(p.title)).map(p=>p.title),['Structure 1 – Hidden Wall Faces']);
+ // Every other page is the whole house, as before.
+ assert.deepEqual(pages.filter(p=>!p.title.startsWith('Structure ')).map(p=>p.title),together.filter(p=>!/Elevation$|^Hidden Wall Faces$/.test(p.title)).map(p=>p.title));
+ // One structure is the whole model, untitled.
+ const one={...model,structures:[model.structures[0]]},single=context.ExteriorPDF.structureParts(one);assert.equal(single.length,1);assert.equal(single[0].model,one);assert.equal(single[0].id,undefined);
+});
 test('every face in an elevation table is labeled in its drawing, and every label is in the table',()=>{
  const fs=require('fs'),vm=require('vm'),K=require('../public/measure/internal/editor_scripts/exterior_geometry.js'),context={ExteriorGeometry:K};context.window=context;vm.createContext(context);
  vm.runInContext(fs.readFileSync('public/measure/internal/editor_scripts/exterior_pdf.js','utf8'),context);
