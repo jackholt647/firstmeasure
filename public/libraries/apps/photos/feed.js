@@ -2166,9 +2166,9 @@
         .pf-wrap[data-mobile-grid=dense] .pf-day>.pf-group{display:contents}
         .pf-wrap[data-mobile-grid=dense] .pf-group-head{grid-column:1 / -1;flex-direction:row!important;align-items:center;justify-content:flex-end;gap:5px;min-width:0;padding:7px 12px;border:0;background:rgba(255,255,255,.96);color:#98a2b3;font-size:11px;white-space:nowrap}
         .pf-wrap[data-mobile-grid=dense] .pf-day-heading+.pf-group>.pf-group-head{grid-column:2;position:sticky;top:0;z-index:3;align-self:stretch;padding-left:0}
-        .pf-wrap[data-mobile-grid=dense] .pf-group-head>div:first-child{display:flex;flex:none;min-width:0}
+        .pf-wrap[data-mobile-grid=dense] .pf-group-head>div:first-child{display:flex;flex:0 1 auto;min-width:0;overflow:hidden}
         .pf-wrap[data-mobile-grid=dense] .pf-group-head :is(.pf-project-link,strong){display:none}
-        .pf-wrap[data-mobile-grid=dense] .pf-group-head>div:first-child>span{margin:0;font-size:11px;color:#667085}
+        .pf-wrap[data-mobile-grid=dense] .pf-group-head>div:first-child>span{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#667085}
         .pf-wrap[data-mobile-grid=dense] .pf-uploaders{flex:0 1 auto;min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#98a2b3;text-align:right}
         .pf-wrap[data-mobile-grid=dense] .pf-uploaders::before{content:'·';margin-right:5px}.pf-wrap[data-mobile-grid=dense] .pf-uploaders>i{display:none}
         .pf-wrap[data-mobile-grid=dense] .pf-uploaders .pf-user-link{font-size:11px;font-weight:600;color:#98a2b3}
@@ -2975,7 +2975,9 @@
       : `<button type="button" class="pf-project-link" data-photo-project-open="${escapeHtml(projectKey)}">${escapeHtml(group.projectTitle)}</button>`;
     const itemNoun = cleanText(options.itemNoun || 'media item');
     const fallbackSubtitle = `${group.items.length} ${itemNoun}${group.items.length === 1 ? '' : 's'}`;
-    const subtitle = cleanText(group.projectSubtitle || group.projectAddress);
+    // options.singleProject: every group is the same project (a project's own gallery), so the head never repeats its
+    // address; it says how many.
+    const subtitle = options.singleProject ? '' : cleanText(group.projectSubtitle || group.projectAddress);
     const groupUploaders = typeof options.renderGroupUploaders === 'function'
       ? options.renderGroupUploaders(group)
       : `<i class="fas fa-user"></i> ${userListHtml(group.items)}`;
@@ -5835,7 +5837,8 @@
     // A gallery of one project (a project's Photos tab) does not repeat the project's address on every group, and a
     // day is one thin bar ("Today · 3 media items"). A phone keeps its own compact layout.
     const phoneLayout = () => options.mobileGrid === 'dense' && window.matchMedia?.('(max-width:760px)')?.matches === true;
-    const compactGroups = () => !phoneLayout() && new Set(local.items.map((item) => item.projectId || item.projectTitle)).size <= 1;
+    const singleProject = () => new Set(local.items.map((item) => item.projectId || item.projectTitle)).size <= 1;
+    const compactGroups = () => !phoneLayout() && singleProject();
     // options.pinnedTiles(): { html, columns } tiles pinned into the top-left corner of the first group (the project's
     // cover), and above the gallery when there is no group to hold them.
     const pinnedTiles = () => {
@@ -5848,7 +5851,7 @@
       const compact = compactGroups();
       const pinned = pinnedTiles();
       const notched = !!(pinned && compact && (groups.length || pinnedItems));
-      const groupOptions = { enableProjectLinks: options.enableProjectLinks !== false, selected: local.selected, selectionEnabled:options.selectionEnabled, itemNoun:options.itemNoun, renderThumbnail:options.renderThumbnail, renderTileMeta:options.renderTileMeta, renderGroupUploaders:options.renderGroupUploaders, tileClass:options.tileClass, renderTileBadge:options.renderTileBadge, compact };
+      const groupOptions = { enableProjectLinks: options.enableProjectLinks !== false, selected: local.selected, selectionEnabled:options.selectionEnabled, itemNoun:options.itemNoun, renderThumbnail:options.renderThumbnail, renderTileMeta:options.renderTileMeta, renderGroupUploaders:options.renderGroupUploaders, tileClass:options.tileClass, renderTileBadge:options.renderTileBadge, compact, singleProject: singleProject() };
       let first = true;
       const groupHtml = (group, dayLabel = '') => {
         const html = renderGroup(group, { ...groupOptions, dayLabel, notch: first && notched ? pinned : null });

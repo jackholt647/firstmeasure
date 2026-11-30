@@ -79,7 +79,7 @@ async function mountGallery(page){
   await page.addScriptTag({url:'/libraries/apps/photos/feed.js'});
   await page.evaluate(()=>{
     const photos=Array.from({length:12},(_,i)=>({id:'p'+i,media_id:'p'+i,src:'/media/p'+i+'.svg',thumb:'/media/p'+i+'.svg',content_type:'image/svg+xml',label:'Roof '+(i+1),uploaded_at:'2026-10-25T15:00:00Z',uploaded_by_user_id:'sam',uploaded_by_name:'Sam Rivera'}));
-    Portal.PhotoFeed.mountProjectGallery(document.querySelector('#rPhotoFeedMount'),{project:{id:'proj',title:'12 Stage Street',photos},photos,title:'',uploadLabel:'Upload',mobileGrid:'dense',enableProjectLinks:false,projectLinkEnabled:false,routeScope:''});
+    Portal.PhotoFeed.mountProjectGallery(document.querySelector('#rPhotoFeedMount'),{project:{id:'proj',title:'Jack Test',contacts:[{name:'Jack Test'}],address:'1051 Middlefork Dr, Walnut Cove, NC 27052, USA',photos},photos,title:'',uploadLabel:'Upload',mobileGrid:'dense',enableProjectLinks:false,projectLinkEnabled:false,routeScope:''});
   });
   await page.waitForSelector('#rPhotoFeedMount .pf-thumb');
 }
@@ -98,6 +98,11 @@ test('phone Photos tab: three photos a row edge to edge, a one-line group header
     assert.equal(head.y,day.y,'the group line shares the day line');
     assert.ok(head.height<=40,'a slim header');
     assert.equal(await page.locator('.pf-group-head strong, .pf-group-head .pf-project-link').first().isVisible().catch(()=>false),false,'no repeated project title');
+    // GP-367: one project's gallery never repeats its address beside the date; the line says how many.
+    const headText=await page.locator('.pf-group-head').first().innerText();
+    assert.ok(!/Middlefork/.test(headText)&&/12 media items/.test(headText),'no address on the day line: '+headText);
+    const title=await rect(page,'.pf-day-title'),headSpan=await rect(page,'.pf-group-head>div:first-child');
+    assert.ok(headSpan.x>=title.x+title.width,'the count does not overlap the date: '+JSON.stringify({title,headSpan}));
     const toolbar=await rect(page,'.pf-toolbar');
     assert.ok(toolbar.y<=1&&toolbar.height<=56,'the toolbar sits at the top, one line: '+JSON.stringify(toolbar));
     // Long press (touch) starts a selection and the floating dock.
