@@ -9,6 +9,7 @@ import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/s
 import { agenticFlowConversationContext, agenticFlowFinishReply, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
 import { AGENTIC_EDITOR_TOOL_NAMES, agenticEditorContext, agenticEditorProgress, agenticEditorTools, editorFlowOf } from '../../flows/agentic-editor.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
+import { documentStyleInstructions, documentStyleTools } from '../../documents/style-assistant.js';
 // The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
 import '../../firstmeasure/order-agent.js';
 // The Ops configuration editor's agentic flow (GP-374): its guide, checklist and brand answer.
@@ -188,6 +189,8 @@ const TOOLS: AgentTool[] = [
   ...agenticFlowTools,
   ...agenticEditorTools,
   ...proposalBuilderTools,
+  // A document's style (GP-335): the styles it can have and changing it, as the Styles pane's picker does.
+  ...documentStyleTools,
   ...documentsSetupTools,
   // Seeing and editing any document (GP-329): its model, its pages as pictures, values, text, layout, photos, style, template.
   ...documentEditingTools,
@@ -809,6 +812,7 @@ ${materialCalculationsInstructions}
 ${scopeVariantsInstructions}
 ${run.scratch.materialCalculationsContext || ''}
 ${proposalBuilderInstructions}
+${documentStyleInstructions}
 ${documentsSetupInstructions}
 ${documentEditingInstructions}
 ${run.scratch.agenticFlowContext || ''}
