@@ -560,6 +560,10 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
   `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
 
+**The title never changes** (Jack, GP-366): the workspace's header is the workflow the person started, read once from
+the conversation's own title (which a chain keeps, so reopening the chained conversation shows it too). A flow it goes
+on into (a proposal ordering its measurement report, the documents setup going on to the first proposal) never renames it.
+
 **Chaining** (Jack, 2026-11-29): agentic flows run back to back in one workspace, so a person who picks the agentic
 path stays agentic until the work is done: the documents setup's agentic flow (`documents_setup`: the company's type and
 details ensured first, then the proposal template) chains into Generate Proposal for the first proposal. A flow names its

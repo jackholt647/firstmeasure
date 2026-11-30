@@ -317,10 +317,11 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     }
     fresh = true;
     // Chained (GP-317): the flow before this one hands its conversation on (`own`); it takes this flow's subject, so the
-    // prompt is this flow's from now on, and the chat goes on.
+    // prompt is this flow's from now on, and the chat goes on. It keeps its title (Jack, GP-366: a proposal that orders a
+    // report is still the proposal; the workspace's header is the conversation's title).
     if (own) {
-      await database.prepare("UPDATE agent_threads SET subject_id=?, title=?, created_by_user_id=NULL WHERE id=?").run(conversationId, title, cleanText(own.id));
-      return { ...own, subject_id: conversationId, title, created_by_user_id: null };
+      await database.prepare("UPDATE agent_threads SET subject_id=?, created_by_user_id=NULL WHERE id=?").run(conversationId, cleanText(own.id));
+      return { ...own, subject_id: conversationId, created_by_user_id: null };
     }
     return createSharedThread({ orgId: ctx.orgId, branchId: ctx.branchId, subjectId, title });
   }, sharedThreadLock(ctx.orgId, subjectId)));
