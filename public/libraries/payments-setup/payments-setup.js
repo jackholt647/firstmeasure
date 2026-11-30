@@ -41,28 +41,49 @@
       /* The tag and close are the guided setups' (.gxs-badge, .gxs-close; GP-75). They float over Forward's page, which can be dark, so both sit on white. The tag is a div so the portal's font (fonts.css sets it on div) reaches it, as in a guided setup. */
       .fmp-modal-title{display:inline-flex;align-items:center;gap:7px;font-size:12px;line-height:1.5;font-weight:700;color:var(--primary,#d93025);background:linear-gradient(rgba(var(--primary-rgb,217,48,37),.08),rgba(var(--primary-rgb,217,48,37),.08)) #fff;border-radius:999px;padding:5px 11px;white-space:nowrap;box-shadow:0 2px 10px #1018281f}.fmp-modal .fmp-modal-close{margin-top:-6px;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:#fff;color:#475467;display:inline-grid;place-items:center;box-shadow:0 2px 10px #1018281f;transition:background .15s,color .15s}.fmp-modal .fmp-modal-close:hover{background:#f2f4f7;color:#101828}.fmp-modal .fmp-modal-close:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}.fmp-modal-close .fmp-x{display:block;width:18px;height:18px}.fmp-modal iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:white}.fmp-modal-status{padding:32px;white-space:pre-line;margin:auto;max-width:600px;text-align:center}.fmp-modal-status:empty{display:none}
       @media(max-width:640px){.fmp-modal-header{padding:14px 6px 0 16px}.fmp-modal{place-items:end stretch}.fmp-modal-dialog{width:100%;height:calc(var(--fm-visual-vh,100vh) - 28px);border-radius:18px 18px 0 0;box-shadow:0 -9px 28px #0000004d;animation:fmpTrayUp .3s cubic-bezier(.2,.8,.2,1)}}@keyframes fmpTrayUp{from{transform:translateY(100%)}to{transform:none}}@media(prefers-reduced-motion:reduce){.fmp-modal-dialog{animation:none}}
-    </style><section class="fmp-modal"><div class="fmp-modal-dialog" role="dialog" aria-modal="true" aria-label="Payment setup" tabindex="-1"><header class="fmp-modal-header"><div class="fmp-modal-title" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Set up payments</span></div><button type="button" class="fmp-modal-close" data-close aria-label="Close payment setup" title="Close payment setup"><svg class="fmp-x" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="fmp-modal-status" role="status">Opening secure application…</div><iframe aria-label="Forward payment application" hidden></iframe></div></section>`;
+    </style><section class="fmp-modal"><div class="fmp-modal-dialog" role="dialog" aria-modal="true" aria-label="Payment setup" tabindex="-1"><header class="fmp-modal-header"><div class="fmp-modal-title" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Set up payments</span></div><button type="button" class="fmp-modal-close" data-close aria-label="Close payment setup" title="Close payment setup"><svg class="fmp-x" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="fmp-modal-status" role="status">Opening secure application…</div></div></section>`;
     document.body.appendChild(overlay);
     const background=[...document.body.children].filter(node=>node!==overlay).map(node=>[node,node.inert]);
     background.forEach(([node])=>{node.inert=true;});
     const previousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
-    const dialog=overlay.querySelector('[role=dialog]'),frame=overlay.querySelector('iframe'),status=overlay.querySelector('[role=status]');
-    let closed=false;
-    function close(){closed=true;root.removeEventListener('message',returned);document.removeEventListener('keydown',keydown);overlay.remove();background.forEach(([node,inert])=>{node.inert=inert;});document.body.style.overflow=previousOverflow;modal=null;previousFocus?.focus?.();root.PlatformBanners?.load?.(orgId);announce(orgId);}
-    function returned(event){if(event.origin===root.location.origin&&event.source===frame.contentWindow&&event.data?.type==='firstmate:payments-setup-return')close();}
+    const dialog=overlay.querySelector('[role=dialog]'),status=overlay.querySelector('[role=status]');
+    let closed=false,embedded=null;
+    function close(){closed=true;embedded?.destroy();document.removeEventListener('keydown',keydown);overlay.remove();background.forEach(([node,inert])=>{node.inert=inert;});document.body.style.overflow=previousOverflow;modal=null;previousFocus?.focus?.();root.PlatformBanners?.load?.(orgId);announce(orgId);}
     function keydown(event){if(event.key==='Escape'){event.preventDefault();close();}else if(event.key==='Tab'&&event.target===dialog){event.preventDefault();overlay.querySelector('[data-close]').focus();}}
-    root.addEventListener('message',returned);document.addEventListener('keydown',keydown);
+    document.addEventListener('keydown',keydown);
     overlay.querySelector('[data-close]').onclick=close;modal={dialog,close};dialog.focus();
-    // Forward's application opens straight away; it returns to /portal/payments-setup-complete.html.
-    try{
-      const result=await root.PaymentsAPI.merchantBoarding.hostedSignup(orgId,{});
-      if(closed)return true;
-      if(result.already_submitted){status.textContent='This application has already been submitted.';return true;}
-      const url=new URL(result.link?.url||'');
-      if(!(url.origin===root.location.origin||(url.protocol==='https:'&&url.hostname.endsWith('.getfwd.com'))))throw new Error('The provider returned an unsupported application URL.');
-      status.textContent='';frame.hidden=false;frame.src=url.href;
-    }catch(error){if(!closed)status.textContent=error?.message||'Unable to open payment setup. Close and reopen to retry.';}
+    embedded=embed(dialog,{orgId,onReturn:close,onStatus({state,message}){
+      if(closed)return;
+      status.textContent=state==='opening'?'Opening secure application…':state==='submitted'?'This application has already been submitted.':state==='error'?(message||'Unable to open payment setup. Close and reopen to retry.'):'';
+    }});
     return true;
+  }
+  /* Forward's hosted application in an iframe (the modal above and the agentic workspace's payments_setup widget,
+     GP-394): asks for the application link, checks it is Forward's (or ours), and hears the finishing page
+     (/portal/payments-setup-complete.html) ask to go back. onStatus({ state: opening|open|submitted|error, message, code }) (`code`: the HTTP status of a refusal). */
+  function embed(container,options={}){
+    const orgId=String(options.orgId||currentOrgId());
+    const frame=document.createElement('iframe');frame.hidden=true;frame.className='fmp-frame';frame.setAttribute('aria-label','Forward payment application');frame.title='Forward payment application';
+    container.appendChild(frame);
+    let gone=false,attempt=0;
+    const status=(state,message='',code=0)=>{if(!gone)options.onStatus?.({state,message,code});};
+    function returned(event){if(!gone&&event.origin===root.location.origin&&event.source===frame.contentWindow&&event.data?.type==='firstmate:payments-setup-return')options.onReturn?.();}
+    root.addEventListener('message',returned);
+    // Forward's application opens straight away; it returns to /portal/payments-setup-complete.html.
+    async function load(){
+      const mine=++attempt;frame.hidden=true;frame.removeAttribute('src');status('opening');
+      try{
+        if(!root.PaymentsAPI?.merchantBoarding?.hostedSignup)throw new Error('Payments API is unavailable.');
+        const result=await root.PaymentsAPI.merchantBoarding.hostedSignup(orgId,{});
+        if(gone||mine!==attempt)return;
+        if(result?.already_submitted){status('submitted');return;}
+        let url=null;try{url=new URL(result?.link?.url||'');}catch(_){url=null;}
+        if(!url||!(url.origin===root.location.origin||(url.protocol==='https:'&&url.hostname.endsWith('.getfwd.com'))))throw new Error('The provider returned an unsupported application URL.');
+        frame.src=url.href;frame.hidden=false;status('open');
+      }catch(error){if(!gone&&mine===attempt)status('error',error?.message||'',Number(error?.status)||0);}
+    }
+    void load();
+    return {frame,retry:load,destroy(){gone=true;root.removeEventListener('message',returned);frame.remove();}};
   }
   function mount(container,options={}){
     if(active?.container===container)return active;
@@ -159,5 +180,5 @@
     find('[data-close]').onclick=()=>void close();
     active={container,dispose,close};void connect();return active;
   }
-  root.FirstMatePaymentsSetup={open,openLink:open,openAgent,mount,outcome,get active(){return active;}};
+  root.FirstMatePaymentsSetup={open,openLink:open,openAgent,mount,embed,outcome,get active(){return active;}};
 })(window);
