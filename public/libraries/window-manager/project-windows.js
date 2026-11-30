@@ -521,6 +521,8 @@
       topInset:()=>document.getElementById('platformTopbar')?.offsetHeight || 0,
       onBeforeModeChange:({mode})=>{if(mode==='minimized'){record.frame.style.width=record.frame.clientWidth+'px';record.frame.style.height=record.frame.clientHeight+'px';}},
       onClose:()=>close(token),onChange:placement,
+      // An agent at work in the project (GP-382): its dots go beside the name on this bar.
+      activityAnchor:()=>title,
       // A reload puts the window back where it was (GP-148).
       restoreKey:()=>record.projectId ? 'project:'+record.projectId : ''
     };

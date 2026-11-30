@@ -1892,6 +1892,16 @@
     <div class="fma-agent-chat-label">Change this agent</div>`;
   }
 
+  // At work or done (GP-382): the window around the conversation (a minimized project window, an agentic flow's) shows
+  // typing dots beside its name, then a new-message dot when the reply came while it was minimized (window-manager.js).
+  let reportedWorking = false;
+  function reportActivity(working){
+    if (working === reportedWorking || !els?.drawer) return;
+    reportedWorking = working;
+    let windows = window.FirstMateWindows;
+    if (!windows?.activity) { try { windows = window.top.FirstMateWindows; } catch (_) { windows = null; } }
+    try { windows?.activity?.(els.drawer, working === null ? null : working ? 'working' : 'done'); } catch (_) {}
+  }
   function renderMessages(options = {}){
     if (!els || disposed) return;
     // Messages can introduce widgets after the context/dashboard request.
@@ -1944,6 +1954,7 @@
     if ((state.pending || state.scriptTyping) && !voiceCall) {
       parts.push(`<div class="fma-msg assistant fma-typing fma-anim" role="status" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","assistant_typing","Typing") ?? "Typing")}"><span></span><span></span><span></span></div>`);
     }
+    reportActivity((state.pending || state.scriptTyping) && !voiceCall);
     replaceMessages(parts.join(''));
     // What the surface draws into the messages itself (an agentic flow's widgets on a phone, GP-366) goes back in.
     try { surface.onRender?.(els.msgs); } catch (error) { console.warn('[assistant] render hook failed', error); }
@@ -3413,6 +3424,7 @@
     if (disposed) return;
     stopVoice(); stopRecording(true);
     disposed = true; state.open = false;
+    if (reportedWorking) reportActivity(null);
     lifetime.abort(); observers.forEach(observer => observer.disconnect());
     clearInterval(refreshTimer); clearTimeout(historySearchTimer); cancelAnimationFrame(boardRenderFrame);
     els?.tooltip?.remove(); assistantWindow?.destroy();
