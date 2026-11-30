@@ -141,9 +141,11 @@ const widgetRef = z.object({
    * start them, with the hub's setup, built in place. The report order (GP-342): `project_picker` (search, recent projects
    * and New project, for a flow that ensures a project), `report_order` (a part of FirstMeasure's report order,
    * `config.section`: map, the right side; type, report, pins, addons, delivery, notes, review, resume, parts of its left column drawn in the conversation, GP-364; drawn by the order workflow itself) and `report_status` (the
-   * project's measurement report: pending, expedite, the 3D model).
+   * project's measurement report: pending, expedite, the 3D model). `invoice` (GP-390): Generate Invoice's parts over the
+   * project's saved invoice draft (`config.section`: settings, the invoice form itself in the conversation; preview, the
+   * invoice; send, its email or download, which makes the Finances invoice).
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */

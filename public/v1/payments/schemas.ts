@@ -262,7 +262,12 @@ export const createInvoiceSchema = jsonObjectSchema.extend({
 // Generate invoice's draft (GP-104): the invoice workflow's params, never saved; `start` begins a new one.
 export const invoiceDraftSchema = jsonObjectSchema.extend({
   params: jsonObjectSchema.optional(),
-  start: z.boolean().optional()
+  start: z.boolean().optional(),
+  // Generate Invoice as an agentic flow (GP-390): the project's saved draft (`flow`), the next one after an invoice was
+  // made (`fresh`), and the invoice it was made into (`made`).
+  flow: z.boolean().optional(),
+  fresh: z.boolean().optional(),
+  made: z.object({ id: z.string().trim().min(1).max(200), invoice_number: z.string().trim().max(120).optional() }).optional()
 }).passthrough();
 
 export const markInvoiceDueSchema = jsonObjectSchema.extend({
