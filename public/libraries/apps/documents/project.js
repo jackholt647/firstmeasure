@@ -3212,6 +3212,9 @@
         state.proposalBuilder = window.FirstMateAgenticFlow.open(windowed ? null : host, {
           orgId: orgId(),
           flowId: cleanText(flowId) || PROPOSAL_FLOW_ID,
+          // The proposal's own title, whatever its conversation went on into (Jack, GP-366: never "Order a measurement
+          // report" when it ordered one, opened again or not).
+          ...((cleanText(flowId) || PROPOSAL_FLOW_ID) === PROPOSAL_FLOW_ID ? { title: pbText('pb_title', 'Generate Proposal') } : {}),
           subject: { document_id: docId },
           widgets: proposalWidgets(docId),
           // A proposal with no measurements orders its report in the same workspace (GP-342, the agentic report order about
