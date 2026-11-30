@@ -402,19 +402,40 @@ test('the Exterior Images pages leave the fine print gap above the footer addres
  }
 });
 
-test('trim is measured: opening boards along their outside edge by kind, wall trim strips along their run, roof trim along its edge',()=>{
+test('trim is measured: opening boards along their inside edge by kind, wall trim strips along their run by slope, roof trim along its edge',()=>{
  const X=require('../public/measure/internal/editor_scripts/exterior_pdf.js'),ft=.3048;
- // A 3 x 7 ft door with 4 in trim on its sides and head (no bottom board): 7 + 3 + 7 ft inside, plus the miters outside.
+ // A 3 x 7 ft door with 4 in trim on its sides and head (no bottom board): 7 + 3 + 7 ft along the opening, not the miters outside (FM-645).
  const t=4/12,board=(a,b,c,d)=>({points:[a,b,c,d].map(([x,z])=>({x:x*ft,y:0,z:z*ft}))});
  const door={label:'Door',trimFaces:[board([3,0],[3,7],[3+t,7+t],[3+t,0]),board([3,7],[0,7],[-t,7+t],[3+t,7+t]),board([0,7],[0,0],[-t,0],[-t,7+t])]};
- assert.ok(Math.abs(X.openingTrimLength(door)-(7+t+3+2*t+7+t))<1e-9);
+ assert.ok(Math.abs(X.openingTrimLength(door)-17)<1e-9);
  assert.equal(X.openingTrimLength({label:'Window',trimFaces:[]}),0);
  const fascia={points:[{x:0,y:0,z:3},{x:10*ft,y:0,z:3},{x:10*ft,y:0,z:2.9},{x:0,y:0,z:2.9}]};
- const totals=X.trimTotals({openings:[door,{label:'Garage door',trimFaces:door.trimFaces},{label:'Window'}],walls:[{material:'Horizontal trim',width:12,height:.5},{material:'Vertical trim',width:.4,height:9},{material:'Brick',width:30,height:9}],roofTrim:[fascia]});
- const near=(a,b)=>Math.abs(a-b)<1e-9,doorLength=7+t+3+2*t+7+t;
- assert.ok(near(totals.door,doorLength)&&near(totals.garage,doorLength)&&totals.window===0);
- assert.ok(near(totals.wallHorizontal,12)&&near(totals.wallVertical,9)&&near(totals.roof,10));
- assert.ok(near(totals.total,2*doorLength+12+9+10));
+ const runs=[{length:12,angle:0},{length:6,angle:4.9},{length:11.3,angle:26.2},{length:2,angle:84}];
+ const totals=X.trimTotals({openings:[door,{label:'Garage door',trimFaces:door.trimFaces},{label:'Window'}],walls:[{material:'Horizontal trim',width:12,height:.5,trimRuns:runs},{material:'Vertical trim',width:.4,height:9,trimRuns:[{length:9,angle:90}]},{material:'Brick',width:30,height:9,trimRuns:[{length:30,angle:0}]}],roofTrim:[fascia]});
+ const near=(a,b)=>Math.abs(a-b)<1e-9;
+ assert.ok(near(totals.door,17)&&near(totals.garage,17)&&totals.window===0);
+ assert.ok(near(totals.wallHorizontal,18)&&near(totals.wallVertical,9)&&near(totals.wallAngled,13.3)&&near(totals.roof,10));
+ assert.ok(near(totals.total,2*17+18+9+13.3+10));
+ assert.equal(X.TRIM_ANGLE_TOLERANCE,5);assert.deepEqual([0,5,5.1,45,84.9,85,90].map(X.trimSlope),['wallHorizontal','wallHorizontal','wallAngled','wallAngled','wallAngled','wallVertical','wallVertical']);
+});
+
+test('wall trim strips are measured along their runs, angled runs on their own row, from the editor geometry to the trim table',()=>{
+ const X=require('../public/measure/internal/editor_scripts/exterior_pdf.js'),T=require('../public/measure/internal/editor_scripts/wall_trim.js'),M=require('../public/measure/internal/editor_scripts/exterior_report_model.js');
+ const ft=.3048,p=(x,z)=>({x:x*ft,y:0,z:z*ft}),wall={id:'w',points:[p(0,0),p(20.3,0),p(20.3,8),p(0,8)],material:'siding'},near=(a,b,tol=.1)=>Math.abs(a-b)<tol;
+ const totals=(pairs,width=2/12*ft)=>{const faces=T.partition([wall],pairs,0,width,pairs).replacements.flatMap(r=>r.pieces),model=M.build({faces});return {model,trim:X.trimTotals(model)};};
+ // FM-644's W07: a band and two diagonals drawn together join in mitres into one report face, which used to count only its 20.3 ft width.
+ const band=totals([[p(0,5),p(20.3,5)],[p(0,0),p(10.15,5)],[p(20.3,0),p(10.15,5)]]),diagonal=Math.hypot(10.15,5);
+ assert.equal(band.model.walls.filter(w=>w.material==='Horizontal trim').length,1);
+ assert.ok(near(band.trim.wallHorizontal,20.3)&&near(band.trim.wallAngled,2*diagonal)&&band.trim.wallVertical===0,JSON.stringify(band.trim));
+ // A steep diagonal is angled too, not its 8 ft height; a run 1.4 degrees off level and a plumb run stay horizontal and vertical.
+ const steep=totals([[p(3,0),p(6,8)]]).trim;assert.ok(near(steep.wallAngled,Math.hypot(3,8))&&steep.wallVertical===0);
+ const level=totals([[p(0,2),p(20.3,2.5)]]).trim;assert.ok(near(level.wallHorizontal,Math.hypot(20.3,.5))&&level.wallAngled===0);
+ const plumb=totals([[p(4,0),p(4,8)]]).trim;assert.ok(near(plumb.wallVertical,8)&&plumb.wallAngled===0);
+ // A snapshot saved before trim runs, and a face given a trim material by hand, are measured as a band from their outline.
+ const old=JSON.parse(JSON.stringify(totals([[p(0,0),p(10.15,5)]]).model));old.walls.forEach(w=>delete w.trimRuns);
+ assert.ok(near(X.trimTotals(old).wallAngled,diagonal,.2));
+ const hand=M.build({faces:[{id:'h',points:[p(0,0),p(.3,6),p(.8,6),p(.5,0)],material:'trim-vertical'}]});
+ assert.ok(near(X.trimTotals(hand).wallVertical,Math.hypot(.3,6),.1),JSON.stringify(X.trimTotals(hand)));
 });
 test('a face seen exactly edge-on still prints its edge line (FM-323): an overhang past the wall shows, a hidden one stays hidden',()=>{
  const P=(x,y,z)=>({x,y,z}),front=wall('W',0),pixel=(scene,p)=>{const q=scene.at(p),i=Math.floor(q.y)*scene.width+Math.floor(q.x);return {owner:scene.surfaces[scene.owners[i]],rgb:[...scene.pixels.subarray(i*4,i*4+3)]};};

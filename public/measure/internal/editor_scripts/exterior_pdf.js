@@ -74,10 +74,11 @@ const number=v=>v>0&&v<.05?'<0.1':Number(v||0).toLocaleString(root.ReportUnits?.
 const whole=(value,kind)=>metric()?root.ReportUnits.current().quantity(value,kind,0):Math.round(Number(value)||0).toLocaleString(root.ReportUnits?.current().language||'en-US')+' '+(kind==='sf'?'sq ft':reportText('ft'));
 const isTrim=a=>a.trim||/^trim-/.test(a.materialKey||'')||/\btrim\b/i.test(a.material||'');
 // Trim lengths (ft) from the trim the model draws, so saved snapshots report it too. An opening's trim is measured
-// along each board's outside edge (WallFeatures.trimFaces: inner p0-p1, outer p2-p3; a door or garage door has no
-// bottom board); a wall trim strip along its run; roof trim (fascia) along the roof edge it hangs from (p0-p1).
+// along each board's inside edge, where it meets the opening (WallFeatures.trimFaces: inner p0-p1, outer p2-p3; a door
+// or garage door has no bottom board); a wall trim strip along its run, by its slope (FM-645); roof trim (fascia) along
+// the roof edge it hangs from (p0-p1).
 const FEET=1/.3048,span=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z||0)-(b.z||0))*FEET;
-const openingTrimLength=o=>(o?.trimFaces||[]).reduce((sum,f)=>sum+(f.points?.length===4?span(f.points[2],f.points[3]):0),0);
+const openingTrimLength=o=>(o?.trimFaces||[]).reduce((sum,f)=>sum+(f.points?.length===4?span(f.points[0],f.points[1]):0),0);
 const openingTrimKind={Window:'window',Door:'door','Garage door':'garage','Gable vent':'vent'};
 // Opening sizes are written the way the trade orders them: windows and entry/patio doors in inches (36" x 60",
 // to the nearest whole inch: the drawn extents are not tape-measure exact), garage doors in feet and inches (16' 0" x 7' 0"), anything else in decimal feet.
@@ -91,10 +92,22 @@ function openingSize(o){
  if(kind==='garage')return feetInchText(o.width)+' x '+feetInchText(o.height);
  return number(o.width)+"' x "+number(o.height)+"'";
 }
+// A wall trim run within this many degrees of level or plumb is horizontal or vertical; anything between is angled.
+const TRIM_ANGLE_TOLERANCE=5;
+const trimSlope=angle=>angle<=TRIM_ANGLE_TOLERANCE?'wallHorizontal':angle>=90-TRIM_ANGLE_TOLERANCE?'wallVertical':'wallAngled';
+// Runs the model measured (ExteriorReportModel trimRuns); a snapshot saved before them is measured as a band.
+function wallTrimRuns(w){
+ if(Array.isArray(w.trimRuns))return w.trimRuns;
+ if(w.curvedSurface)return [w.material==='Vertical trim'?{length:w.height||0,angle:90}:{length:w.width||0,angle:0}];
+ const band=K?.stripRun?.(w.points||[],w.holes||[]);return band?[{length:band.length*FEET,angle:band.angle}]:[];
+}
+// Length columns are linear feet (or metres). The reports catalog has no "Linear feet" yet, so other languages keep
+// their translated unit rather than print English.
+function linearUnit(){const language=root.ReportUnits?.current().language||'en-US';return !/^en\b/.test(language)?unit('ft','Feet'):metric()?(language==='en-US'?'Linear meters':'Linear metres'):'Linear feet';}
 function trimTotals(model){
- const out={window:0,door:0,garage:0,vent:0,other:0,wallHorizontal:0,wallVertical:0,roof:0,total:0};
+ const out={window:0,door:0,garage:0,vent:0,other:0,wallHorizontal:0,wallVertical:0,wallAngled:0,roof:0,total:0};
  for(const o of model?.openings||[])out[openingTrimKind[o.label]||'other']+=openingTrimLength(o);
- for(const w of model?.walls||[]){if(w.material==='Horizontal trim')out.wallHorizontal+=w.width||0;else if(w.material==='Vertical trim')out.wallVertical+=w.height||0;}
+ for(const w of model?.walls||[])if(w.material==='Horizontal trim'||w.material==='Vertical trim')for(const run of wallTrimRuns(w))out[trimSlope(run.angle)]+=run.length||0;
  for(const f of model?.roofTrim||[])if(f.points?.length>=2)out.roof+=span(f.points[0],f.points[1]);
  out.total=Object.keys(out).reduce((sum,k)=>k==='total'?sum:sum+out[k],0);return out;
 }
@@ -549,13 +562,13 @@ function drawExteriorReportPages(doc,model,settings,begin,colors,pages={}){
    const ty=frame.y+frame.h+2;text(reportText('W ')+measure(a.width,"ft",number(a.width)+"'")+reportText("  x  H ")+measure(a.height,"ft",number(a.height)+"'"),xx+2,ty,7);doc.setFontSize(6.5);text(doc.splitTextToSize(material(a)+(a.chimney?' / Chimney':''),ww-4)[0],xx+2,ty+4.5,6.5);
   });});
  }
- if(want('openings'))paginate(begin,reportText('Opening Schedule'),[reportText('Opening'),reportText('Type'),reportText('Wall'),reportText('W x H'),(metric()?'Area m²':'Area ft2'),(metric()?'Trim m':'Trim ft')],model.openings.map(o=>[o.id,reportText(o.label)+(o.glass?', '+reportText('glass'):''),o.wall,openingSize(o),measure(o.area,"sf",number(o.area),false),(t=>t>0?measure(t,"ft",number(t),false):'-')(openingTrimLength(o))]),[1.4,1.9,1,2,1.3,1.3],reportText('Dimensions are drawn extents, not manufacturer or rough-opening sizes. Trim {value1} is measured along the outside edge of the trim; - means the opening has no trim.', {value1:unit('ft','ft')}));
+ if(want('openings'))paginate(begin,reportText('Opening Schedule'),[reportText('Opening'),reportText('Type'),reportText('Wall'),reportText('W x H'),(metric()?'Area m²':'Area ft2'),(metric()?'Trim m':'Trim ft')],model.openings.map(o=>[o.id,reportText(o.label)+(o.glass?', '+reportText('glass'):''),o.wall,openingSize(o),measure(o.area,"sf",number(o.area),false),(t=>t>0?measure(t,"ft",number(t),false):'-')(openingTrimLength(o))]),[1.4,1.9,1,2,1.3,1.3],reportText('Dimensions are drawn extents, not manufacturer or rough-opening sizes. Trim {value1} is linear length measured along the inside edge of the trim, where it meets the opening; - means the opening has no trim.', {value1:unit('ft','ft')}));
  const byMaterial={};model.walls.forEach(a=>byMaterial[material(a)]=(byMaterial[material(a)]||0)+a.net);
  if(want('quantities')){begin(reportText('Exterior Quantities'));
  // Measured lengths on the left, trim by kind on the right.
  {const gap=5,cw=(w-gap)/2,ft=v=>v>0?measure(v,"ft",number(v),false):'-',trim=trimTotals(model),lengthRows=[[reportText('Top of walls'),measure(model.totals.top,"ft",number(model.totals.top),false)],[reportText('Bottom of walls'),measure(model.totals.bottom,"ft",number(model.totals.bottom),false)],[reportText('Inside corners'),measure(model.totals.inside,"ft",number(model.totals.inside),false)],[reportText('Outside corners'),measure(model.totals.outside,"ft",number(model.totals.outside),false)],[reportText('Opening perimeter'),measure(model.totals.openingPerimeter,"ft",number(model.totals.openingPerimeter),false)],[reportText('Material transitions'),measure(model.totals.transitions,"ft",number(model.totals.transitions),false)],[reportText('Exposed vertical terminations'),measure(model.totals.terminations,"ft",number(model.totals.terminations),false)]];
-  const trimRows=[[reportText('Window trim'),ft(trim.window)],[reportText('Door trim'),ft(trim.door)],[reportText('Garage door trim'),ft(trim.garage)],...(trim.vent>0?[[reportText('Gable vent trim'),ft(trim.vent)]]:[]),...(trim.other>0?[[reportText('Other opening trim'),ft(trim.other)]]:[]),[reportText('Horizontal wall trim'),ft(trim.wallHorizontal)],[reportText('Vertical wall trim'),ft(trim.wallVertical)],[reportText('Roof trim (fascia)'),ft(trim.roof)],{cells:[reportText('Total trim'),ft(trim.total)]}];
-  const lengthHeaders=[reportText('Quantity'),unit('ft','Feet')],trimHeaders=[reportText('Trim'),unit('ft','Feet')];text(reportText('Measured lengths'),x,38,12,true);text(reportText('Trim'),x+cw+gap,38,12,true);
+  const trimRows=[[reportText('Window trim'),ft(trim.window)],[reportText('Door trim'),ft(trim.door)],[reportText('Garage door trim'),ft(trim.garage)],...(trim.vent>0?[[reportText('Gable vent trim'),ft(trim.vent)]]:[]),...(trim.other>0?[[reportText('Other opening trim'),ft(trim.other)]]:[]),[reportText('Horizontal wall trim'),ft(trim.wallHorizontal)],[reportText('Vertical wall trim'),ft(trim.wallVertical)],[reportText('Angled wall trim'),ft(trim.wallAngled)],[reportText('Roof trim (fascia)'),ft(trim.roof)],{cells:[reportText('Total trim'),ft(trim.total)]}];
+  const lengthHeaders=[reportText('Quantity'),linearUnit()],trimHeaders=[reportText('Trim'),linearUnit()];text(reportText('Measured lengths'),x,38,12,true);text(reportText('Trim'),x+cw+gap,38,12,true);
   y=Math.max(boxTable(lengthHeaders,lengthRows,x,44,cw,[3,1.2],numericColumns(lengthHeaders,lengthRows)),boxTable(trimHeaders,trimRows,x+cw+gap,44,cw,[3,1.2],numericColumns(trimHeaders,trimRows)));}
  const materialRows=Object.entries(byMaterial).map(([k,v])=>metric()?[k,measure(v,"sf",number(v),false)]:[k,number(v),number(v/100)]);if(y+40>bottom){begin(reportText('Exterior Quantities - continued'));y=26;}text(reportText('Net area by material'),x,y+12,12,true);y+=18;
  y=autoTable(metric()?[reportText('Material'),reportText('Area (m²)')]:[reportText('Material'),reportText('Area (sq ft)'),reportText('Squares')],materialRows,y,[2,1,1],()=>{begin(reportText('Exterior Quantities - continued'));return 38;});}
@@ -685,6 +698,6 @@ async function drawReportImagery(doc,state,begin,colors){
   doc.addImage(r.aspect>aspects[index]+1e-6?reportImageData(img,r.aspect):item.dataUrl||reportImageData(img),'JPEG',r.x,r.y,r.w,r.h);
  });}
 }
-const api={trimTotals,openingTrimLength,openingSize,directions,photoSlots,houseDirections,relativeSide,initializePhotoSlots,selectedPhotos,photosComplete,planShapes,frontBearing,dimensionPages,mosaicPlace,mosaicRows,mosaicLayout,mosaicPages,fitHeight,rasterScene,paintScene,farSide,placeLabels,elevationPlan,elevationViews,houseFaces,roofDepthBias,ROOF_DEPTH_BIAS,dimensionContext,reportOrientation,structureParts,evenBottom,writer,coverView,drawDiagram,drawOrientationKey,drawElevationKey,drawRoofElevations,drawExteriorCover,drawExteriorSummaryPage,drawExteriorReportPages,drawExteriorNotes,drawReportImagery,prepareImagerySnapshot};
+const api={trimTotals,openingTrimLength,trimSlope,TRIM_ANGLE_TOLERANCE,openingSize,directions,photoSlots,houseDirections,relativeSide,initializePhotoSlots,selectedPhotos,photosComplete,planShapes,frontBearing,dimensionPages,mosaicPlace,mosaicRows,mosaicLayout,mosaicPages,fitHeight,rasterScene,paintScene,farSide,placeLabels,elevationPlan,elevationViews,houseFaces,roofDepthBias,ROOF_DEPTH_BIAS,dimensionContext,reportOrientation,structureParts,evenBottom,writer,coverView,drawDiagram,drawOrientationKey,drawElevationKey,drawRoofElevations,drawExteriorCover,drawExteriorSummaryPage,drawExteriorReportPages,drawExteriorNotes,drawReportImagery,prepareImagerySnapshot};
 if(typeof module==='object'&&module.exports)module.exports=api;else {root.ExteriorPDF=api;Object.assign(root,{drawExteriorReportPages,drawExteriorNotes,drawExteriorCover,drawReportImagery});}
 })(typeof window==='undefined'?globalThis:window);
