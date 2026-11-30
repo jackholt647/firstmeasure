@@ -513,7 +513,7 @@ html[data-fmaf-phone] .fm-project-tray-tabs[data-placement=footer]{display:none!
 .fm-project-tray-tabs[data-placement=footer]>button[aria-selected=true]>i{background:rgba(var(--primary-rgb,23,92,211),.13)}
 .fm-project-tray-tabs[data-placement=footer]>button:focus-visible{outline:none}.fm-project-tray-tabs[data-placement=footer]>button:focus-visible>i{outline:2px solid var(--primary,#175cd3);outline-offset:1px}
 .fm-project-tray-tabs[data-placement=footer][data-agent-compact=true]>button[data-tray=agent][aria-selected=true]>i{color:var(--on-primary,#fff);background:linear-gradient(135deg,var(--primary,#175cd3),var(--secondary,var(--primary,#175cd3)));box-shadow:0 0 0 3px rgba(var(--primary-rgb,23,92,211),.16),0 3px 12px rgba(var(--primary-rgb,23,92,211),.38);animation:fmAgentGlow 2.6s ease-in-out infinite}
-.fm-project-content[data-phone=true]:has(+.fm-project-tray-tabs[data-placement=footer]:not(:empty):not([data-camera=true])){--fm-safe-bottom:0px}
+.fm-project-content[data-phone=true]:has(+.fm-project-tray-tabs[data-placement=footer]:not(:empty):not([data-camera=true]):not([data-agent-compact=true])){--fm-safe-bottom:0px}
 .fm-project-tray-tabs[data-placement=footer]{transition:margin-bottom .32s cubic-bezier(.2,.8,.2,1),transform .32s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
 .fm-project-tray-tabs[data-placement=footer][data-camera=true]{margin-bottom:calc(-61px - env(safe-area-inset-bottom,0px));transform:translateY(100%);opacity:0;pointer-events:none}
 .fm-project-tray-tabs:not([data-placement=footer])>.fm-project-tray-camera{display:none}
@@ -615,6 +615,15 @@ html[data-fmaf-phone] .fm-project-tray-tabs[data-placement=footer]{display:none!
     // the footer button's glow and which tray shows stay here.
     agentStyle.textContent=`.fm-project-content[data-agent-compact=true]{grid-template-columns:minmax(0,1fr) 0px!important}
 ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-project-tray-panel'})}
+/* Open, the phone's agent is the window's bottom bar (GP-366, Jack): it takes the footer's place, the tab's content moves
+   up above it instead of under it, and there is no line between them, so the tab reads as part of the conversation. */
+.fm-project-content[data-agent-compact=true][data-tray-open=true]{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto}
+.fm-project-content[data-agent-compact=true][data-tray-open=true]>:not(.fm-project-tray):not(.fm-project-tray-scrim){grid-row:1;grid-column:1}
+.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray:not([data-pin-only=true]){position:relative;inset:auto;grid-row:2;grid-column:1;max-height:none;border-radius:0;box-shadow:none;border:0;transform:none;animation:fmAgentBarIn .34s cubic-bezier(.16,1,.3,1)}
+.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray:not([data-pin-only=true])::before{display:none}
+.fm-project-tray-tabs[data-placement=footer][data-agent-compact=true]{display:none!important}
+@keyframes fmAgentBarIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray{animation:none!important}}
 @keyframes fmAgentGlow{0%,100%{box-shadow:0 0 0 3px rgba(var(--primary-rgb,23,92,211),.16),0 3px 12px rgba(var(--primary-rgb,23,92,211),.38)}50%{box-shadow:0 0 0 5px rgba(var(--primary-rgb,23,92,211),.1),0 3px 18px rgba(var(--primary-rgb,23,92,211),.55)}}`;
     document.head.append(agentStyle);
     function agentDrawer(){return handles.has('agent') ? panels.get('agent')?.querySelector('.fma-drawer') : null;}
