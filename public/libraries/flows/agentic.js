@@ -25,6 +25,9 @@
  * it fills its side to the frame's top, right and bottom, and the header's buttons, the widget tabs, the widget's own
  * buttons (paneAction) and the X float over it). Its ref's `layout`, else the host's widget or the source (`layout`, or
  * the source's `layout(ref)`) says which; the proposal's document is `expanded`. A phone has its own pane instead.
+ * Size (GP-394): the two go together. `size: 'large'` (on the ref, the host's widget or the source, or the source's
+ * `size(ref)`) is a big widget everywhere: `expanded` on a desktop and `phone: 'pane'` on a phone (the proposal's
+ * document, the payments setup); `size: 'normal'` is `padded` and inline. A `layout` or `phone` at the same place wins.
  *   FirstMateAgenticFlow.registerSource(name, { mount(el, ctx), card?(render, ctx), inline?(ref), apply?(render, ctx) })
  *     widgets of another source (GP-321: 'step', 'setup_step'), drawn as host widgets are; a host widget with the same id
  *     still wins. A file that loads first queues its sources in `window.__fmAgenticSources = [[name, def], ...]`.
@@ -70,7 +73,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp390';
+  const VERSION = '20261130-gp394';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -142,7 +145,7 @@
   const loadInvoiceSources = () => invoiceLoading ||= script(`agentic-invoice-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticInvoiceWidgets)
     .catch((error) => { invoiceLoading = null; throw error; });
   // Which file draws each on-demand source.
-  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, report_order:loadOrderSources, report_status:loadOrderSources, invoice:loadInvoiceSources };
+  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, payments_setup:loadSources, report_order:loadOrderSources, report_status:loadOrderSources, invoice:loadInvoiceSources };
   // The files of every source a flow declares, loaded before its conversation is drawn (GP-364): its cards are the
   // source's own from the first message, never the plain card while the file is still on its way.
   const preloadSources = (flow) => Promise.all([...new Set((flow?.agent?.widgets || []).map((widget) => text(widget?.source)))]
@@ -401,20 +404,23 @@
     /** The host's widget that draws a ref: by its id, else the one its `widget` names (GP-374); never a platform widget. */
     const hostOf = (ref) => !ref || text(ref.source) === 'platform' ? null : hostWidgets[text(ref.id)] || (text(ref.widget) ? hostWidgets[text(ref.widget)] : null) || null;
     const labelOf = (ref) => text(ref?.label) || text(ref?.id);
+    /**
+     * A widget's setting (`phone` or `layout`, GP-366/GP-383) from its ref, the host's widget or the source, the first
+     * that says one; each says it directly or through `size` (GP-394): `large` is `expanded` and `pane`, `normal` is
+     * `padded` and `inline`. A direct setting beats `size` at the same place.
+     */
+    const SIZES = { large:{ phone:'pane', layout:'expanded' }, normal:{ phone:'inline', layout:'padded' } };
+    const settingOf = (ref, key, allowed, fallback) => {
+      const named = (value) => (allowed.includes(value) ? value : '');
+      const own = (holder, ...args) => { const value = holder?.[key], size = holder?.size; return named(text(typeof value === 'function' ? value(...args) : value)) || named(SIZES[text(typeof size === 'function' ? size(...args) : size)]?.[key]); };
+      let source = '';
+      try { source = own(SOURCES.get(text(ref?.source)), ref); } catch (_) {}
+      return own(ref) || own(hostOf(ref)) || source || fallback;
+    };
     /** Where a widget goes on a phone (GP-366): `pane` (the one full-screen pane) or `inline` (in the conversation, the default). */
-    const placementOf = (ref) => {
-      const named = (value) => (value === 'pane' || value === 'inline' ? value : '');
-      let source = '';
-      try { const definition = SOURCES.get(text(ref?.source)); source = named(typeof definition?.phone === 'function' ? definition.phone(ref) : definition?.phone); } catch (_) {}
-      return named(text(ref?.phone)) || named(hostOf(ref)?.phone) || source || 'inline';
-    };
+    const placementOf = (ref) => settingOf(ref, 'phone', ['pane', 'inline'], 'inline');
     /** How a widget sits on its side (GP-383): `expanded` (to the frame's edges, the header over it) or `padded` (the default). */
-    const layoutOf = (ref) => {
-      const named = (value) => (value === 'expanded' || value === 'padded' ? value : '');
-      let source = '';
-      try { const definition = SOURCES.get(text(ref?.source)); source = named(typeof definition?.layout === 'function' ? definition.layout(ref) : definition?.layout); } catch (_) {}
-      return named(text(ref?.layout)) || named(hostOf(ref)?.layout) || source || 'padded';
-    };
+    const layoutOf = (ref) => settingOf(ref, 'layout', ['expanded', 'padded'], 'padded');
 
     const drawChips = () => {
       const chips = frame.querySelector('[data-fmaf-chips]');
