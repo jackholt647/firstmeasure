@@ -40,7 +40,7 @@ export const SETTINGS_GROUP = "settings";
 export const SETTINGS_PRIORITY = 1000;
 const ADDED_PRIORITY = 900;
 const UNSET_PRIORITY = 500;
-const CHANGE_FIELDS = ["hidden", "priority", "group", "label", "short", "icon", "tooltip", "emphasis", "when"];
+const CHANGE_FIELDS = ["hidden", "priority", "group", "label", "short", "icon", "tooltip", "emphasis", "when", "presentation"];
 /** What an overlay may change about a locked item: how it reads, never whether or where it shows. */
 const LOCKED_FIELDS = ["label", "short", "icon", "tooltip", "emphasis"];
 /** `pinned: first` items lead the slot, `pinned: last` items close it, and the settings group comes after both. */

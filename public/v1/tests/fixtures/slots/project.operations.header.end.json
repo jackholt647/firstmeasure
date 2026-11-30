@@ -3,12 +3,18 @@
   "items": [
     { "id": "new_category", "kind": "button", "group": "actions", "priority": 100,
       "label": { "key": "materials.slot_new_category", "fallback": "New category" }, "icon": "fa-plus",
+      "presentation": [ { "below": 4000, "show": "overflow" } ],
       "action": { "type": "handler", "id": "materials.new_category" } },
     { "id": "icon_toggles", "kind": "control", "group": "actions", "priority": 200,
-      "label": { "key": "materials.slot_icon_toggles", "fallback": "Units and Regenerate" },
+      "label": { "key": "materials.slot_units_toggle", "fallback": "Units" },
       "control": "materials.icon_toggles" },
+    { "id": "regenerate", "kind": "button", "group": "actions", "priority": 250,
+      "label": { "key": "materials.slot_regenerate", "fallback": "Regenerate" }, "icon": "fa-wand-magic-sparkles",
+      "presentation": [ { "below": 4000, "show": "overflow" } ],
+      "action": { "type": "handler", "id": "materials.regenerate" } },
     { "id": "reserve_equipment", "kind": "button", "group": "actions", "priority": 400,
       "label": { "key": "materials.slot_reserve_equipment", "fallback": "Reserve Equipment" }, "icon": "fa-truck-pickup",
+      "presentation": [ { "below": 4000, "show": "overflow" } ],
       "action": { "type": "handler", "id": "materials.reserve_equipment" } },
     { "id": "order_materials", "kind": "button", "group": "actions", "priority": 500,
       "label": { "key": "materials.slot_order_materials", "fallback": "Order Materials" }, "icon": "fa-cart-shopping",
@@ -20,11 +26,13 @@
       "label": { "key": "materials.closeout_button", "fallback": "Closeout" },
       "tooltip": { "key": "materials.closeout_tooltip", "fallback": "Close out this project: check change orders, signatures, payments, requirements, receipts and expenses, then finalize every work order to be paid" },
       "icon": "fa-flag-checkered",
+      "presentation": [ { "below": 4000, "show": "overflow" } ],
       "when": { "match": "all", "rules": [ { "field": "project.labor_line_count", "operator": "greater_than", "value": 0 } ] },
       "handler_state": "materials.closeout",
       "action": { "type": "flow", "flow_id": "project_closeout", "surface": "modal" } },
     { "id": "settings", "kind": "button", "group": "settings", "priority": 1000,
       "label": { "key": "materials.materials_settings_button_operations", "fallback": "Operations settings" }, "icon": "fa-gear",
+      "presentation": [ { "below": 4000, "show": "overflow" } ],
       "action": { "type": "handler", "id": "materials.settings" } }
   ]
 }

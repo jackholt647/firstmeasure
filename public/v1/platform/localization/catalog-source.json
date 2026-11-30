@@ -1600,7 +1600,9 @@
     "slot_header_end": "My Contacts views and actions",
     "contacts_mobile_count": "Contacts",
     "slot_import": "Import contacts",
-    "slot_manage_view": "Manage view"
+    "slot_manage_view": "Manage view",
+    "m_b8071e017821d8": "Agent",
+    "m_9fe5dda360d18e": "Edit contact view"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -3231,7 +3233,11 @@
     "m_ef39ad5e614a24": "Try again",
     "m_dc002b01a36e6f": "Created",
     "m_f162cb9b555415": "How you write proposals: set them up once, then every proposal starts from your own.",
-    "m_609452a0d531ff": "Open this document in the document editor to change it by hand"
+    "m_609452a0d531ff": "Open this document in the document editor to change it by hand",
+    "m_66d65252ff471e": "Proposal builder widgets (documents app)",
+    "m_d53b0d8c69718c": "Proposal tools (server)",
+    "m_01c46992f2600b": "Agentic flows (server)",
+    "m_d0a4c0f6093a4c": "Documents setup tool (server)"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -5417,7 +5423,9 @@
       "format": "icu"
     },
     "m_cce7e16face3ef": "Could not save the order email",
-    "m_671afa3f35ed71": "Edit the purchase order"
+    "m_671afa3f35ed71": "Edit the purchase order",
+    "slot_units_toggle": "Units",
+    "slot_regenerate": "Regenerate"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -18237,7 +18245,9 @@
     "m_689dfdaf3aa5d2": "Book an appointment",
     "m_5d03d08c601e54": "Appointment booking",
     "m_dc883c246fd468": "Assistant tabs",
-    "navigate_again": "Go there"
+    "navigate_again": "Go there",
+    "m_e2fe4f0030a9bd": "Resize the conversation",
+    "m_f65eaf9633eade": "Resize the assistant"
   },
   "platform-banners": {
     "m_54fe29d1908de6": "Dismiss",
@@ -21631,7 +21641,36 @@
     "suite_instance_not_found": "That Signup Suite organization was not found.",
     "suite_snapshot_id": "Preset ids are 3 to 80 lower case letters, digits, _ or -.",
     "suite_snapshot_empty": "Nothing was recorded for this organization yet.",
-    "suite_snapshot_open": "Signup has not closed for this organization yet, so there is no signup result to save."
+    "suite_snapshot_open": "Signup has not closed for this organization yet, so there is no signup result to save.",
+    "document_editing_user": "A signed-in user is required to work on a document.",
+    "document_editing_permission": "Working on documents needs access to projects.",
+    "proposal_builder_user": "A signed-in user is required to work on a proposal.",
+    "proposal_builder_permission": "Working on proposals needs access to projects.",
+    "documents_setup_user": "A signed-in user is required to set up documents.",
+    "documents_setup_permission": "Setting up documents needs permission to manage company settings.",
+    "test_mode_nothing": "Nothing to change.",
+    "test_mode_library_draft": "Your draft is for library defaults. Publish or discard it in edit mode first.",
+    "agentic_editor_denied": "The agentic flow editor is for the development tools audience, in development.",
+    "agentic_flow_not_agentic": "This flow is not an agentic flow.",
+    "agentic_flow_subject_invalid": "That record id is not valid.",
+    "agentic_flow_user": "Sign in to use this.",
+    "authoring_user": "A signed-in user is required to build workflows.",
+    "authoring_denied": "Building workflows and their buttons needs company settings access.",
+    "launch_point_not_found": "There is no launch point with this id.",
+    "launch_default_denied": "Choosing what a launch point opens needs company settings access.",
+    "launch_candidate_invalid": "A candidate id uses letters, numbers, dots, colons, dashes and underscores.",
+    "launch_default_changed": "Someone else changed this organization's launch defaults. Reload and try again.",
+    "flow_template_changed": "This flow was updated since it was opened. Close it and open it again.",
+    "flows_test_denied": "Testing a flow needs company settings or communications access.",
+    "flows_test_call": "A call's script is never a test run.",
+    "flow_step_unknown": "That step is not on this run's way.",
+    "flow_jump_refused": "Continue through the steps in between: leaving one of them does something.",
+    "flow_action_missing": "This step has no such button.",
+    "flow_action_unavailable": "This is not available now.",
+    "flow_action_nothing": "Nothing is ready for this yet.",
+    "flow_action_row_missing": "This is no longer here. Reload it.",
+    "stats_user": "Sign in to talk about stats.",
+    "stats_permission": "Stats need permission to view stats."
   },
   "notifications": {
     "document_greeting": {
@@ -21929,7 +21968,10 @@
     },
     "m_5d78aa9d5de77b": "Type name",
     "m_88a8f4911ba635": "e.g. Roof inspection",
-    "m_79eb39b98d3474": "Add users"
+    "m_79eb39b98d3474": "Add users",
+    "m_4e38a5f25060ba": "No project",
+    "m_ae8e4953e07d70": "Customer",
+    "m_0782750f5d265a": "This part of the booking shows only in the New appointment window."
   },
   "partners": {
     "m_a5cfb1805161b3": "Partner workspace",
@@ -23500,7 +23542,37 @@
     "m_3456c8edf4637f": "crm",
     "m_7e784f9b5540ab": "error",
     "m_549ccd0e27a3d4": "Yes",
-    "m_2f0222913078f4": "No"
+    "m_2f0222913078f4": "No",
+    "m_d0bee1114fb0e8": "fa-…",
+    "m_cfc0a4cbbb111e": "work-orders.open",
+    "m_e97e8a0c294452": "id",
+    "m_99a90b8ec4d79e": "rows",
+    "m_5190cae576a7ad": {
+      "message": "{v0} is not shown to {v1}.",
+      "format": "icu"
+    },
+    "m_9d0f267fbbc1ee": {
+      "message": "{v0} needs {v1}px; {v2} is {v3}px wide.",
+      "format": "icu"
+    },
+    "m_e667d4b1a5c5a9": {
+      "message": "{v0} fills the sheet; {v1} fits its content.",
+      "format": "icu"
+    },
+    "m_5852f072ab7497": {
+      "message": "{v0} needs room for the assistant; {v1} has none.",
+      "format": "icu"
+    },
+    "m_c6b3e16f4aa6ee": {
+      "message": "{v0} needs the document''s preview; {v1} has none.",
+      "format": "icu"
+    },
+    "m_dd0c616953d455": "&times;",
+    "m_bb31fd73cbfe3b": "Previous",
+    "m_5e03a7c216f500": "Next",
+    "m_2ba8f5c071ca3d": "Create event",
+    "m_8cb6b086a0e69c": "Done",
+    "m_f1ecaac8c52705": "Close appointment booking"
   },
   "app-host": {
     "m_19c26fa692ea35": "That request is too large.",

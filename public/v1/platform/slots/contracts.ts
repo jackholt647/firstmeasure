@@ -72,10 +72,11 @@ export type SegmentOption = z.infer<typeof segmentOptionSchema>;
 
 /** How an item shows below a width of its slot (the slot's own width, never the screen). */
 export const PRESENTATIONS = ["label", "icon", "overflow", "hidden"] as const;
-export const presentationSchema = z.array(z.object({
+const presentationRule = z.object({
   below: z.number().int().min(120).max(4000),
   show: z.enum(PRESENTATIONS)
-}).strict()).min(1).max(4);
+}).strict();
+export const presentationSchema = z.array(presentationRule).min(1).max(4);
 export const BADGES = ["count", "dot", "pill"] as const;
 
 type SlotItemShape = {
@@ -136,7 +137,8 @@ export const slotDefaultsSchema = z.object({
 }).strict();
 export type SlotDefaults = z.infer<typeof slotDefaultsSchema>;
 
-/** What an overlay may change about an item: label, icon, tooltip, emphasis, place and visibility. Never colours. */
+/** What an overlay may change about an item: label, icon, tooltip, emphasis, place (in the row or its More menu) and
+ *  visibility. Never colours. */
 export const itemChangeSchema = z.object({
   hidden: z.boolean().optional(),
   priority: z.number().int().min(0).max(SETTINGS_PRIORITY).optional(),
@@ -146,7 +148,10 @@ export const itemChangeSchema = z.object({
   icon: z.string().regex(ICON).optional(),
   tooltip: plainText(TOOLTIP_MAX).optional(),
   emphasis: z.enum(EMPHASES).optional(),
-  when: conditions.optional()
+  when: conditions.optional(),
+  /** Per width, as on the item: `[{ below: 4000, show: "overflow" }]` is always in the slot's More (⋯) menu, `[]`
+   *  keeps it in the row. */
+  presentation: z.array(presentationRule).max(4).optional()
 }).strict();
 export type ItemChange = z.infer<typeof itemChangeSchema>;
 

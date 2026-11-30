@@ -20,7 +20,11 @@ useBrowser();
 const OPERATIONS = 'project.operations.header.end';
 const operationsFiles = once(async () => {
   const defaults = JSON.parse(await readFile(new URL('./fixtures/slots/project.operations.header.end.json', import.meta.url), 'utf8'));
-  return { defaults, code: materialsCode(await read('libraries/apps/materials/project.js')) };
+  const library = JSON.parse(await readFile(new URL('./fixtures/slot-overlays/project.operations.header.end.json', import.meta.url), 'utf8'));
+  // The row as it was migrated (before GP-376's More menu): no regenerate item, nothing sent to More. The pixel proof
+  // runs on it, so the slot still draws today's row exactly for defaults that put nothing in More.
+  const migrated = defaults.items.filter((item) => item.id !== 'regenerate').map(({ presentation, ...item }) => item);
+  return { defaults, library, migrated, code: materialsCode(await read('libraries/apps/materials/project.js')) };
 });
 function materialsCode(materialsSource){
 const materialsFn = (name) => {
@@ -43,7 +47,7 @@ const OPERATIONS_STATES = {
   work_order_written: { workOrder: { stale: true }, done: { material: true, labor: true }, scheduled: true,
     lists: [{ id: 'm1', title: 'Shingles', resource_type: 'material', current_items: [{ id: 'a' }] }, { id: 'l1', title: 'Crew', resource_type: 'labor', current_items: [{ id: 'b' }] }, { id: 'e1', title: 'Dumpster', resource_type: 'equipment', current_items: [{ id: 'd' }] }] }
 };
-async function mountOperations({ slots, width, state, overlays = {} }){
+async function mountOperations({ slots, width, state, overlays = {}, migrated = false }){
   const files = await operationsFiles();
   const { context, page, errors, size } = await fixtureContext(width, '<div id="root"></div>', 'html,body{margin:0;background:#f7f8fb}');
   await page.evaluate(({ code, spec, phone, panel }) => {
@@ -64,7 +68,8 @@ async function mountOperations({ slots, width, state, overlays = {} }){
       addResourceCategory: () => order.push('new_category'), scheduleJob: () => order.push('schedule_job'), openMaterialsSettings: () => order.push('settings'),
       generateWorkOrder: () => order.push('work_order:generate'), openWorkOrder: () => order.push('work_order:open'), downloadWorkOrder: () => order.push('work_order:download'),
       closeoutModule: async () => ({ openCloseout: () => order.push('closeout'), openCloseoutFlow: () => order.push('closeout:flow') }), closeoutHost: () => null,
-      selectMaterialList: async () => {}, initializeOrderComposer: () => {}, materialListOrdered: () => false, syncOrderDialog: () => order.push('order_materials')
+      selectMaterialList: async () => {}, initializeOrderComposer: () => {}, materialListOrdered: () => false, syncOrderDialog: () => order.push('order_materials'),
+      GENERATE_ICON: 'fa-list-ul mt-gen-icon', draftProject: () => false, saveDraftProject: async () => true, markGenerateButtonLoading: () => {}, regenerateMaterialListsFromScope: () => order.push('regenerate')
     });
     (0, eval)(`${code}\nObject.assign(window,{renderResourceHeader,mountOperationsSlot,css});`);
     const style = document.createElement('style'); style.textContent = window.css(); document.head.appendChild(style);
@@ -75,20 +80,21 @@ async function mountOperations({ slots, width, state, overlays = {} }){
   }, { code: files.code, spec: OPERATIONS_STATES[state], phone: !!size.mobile, panel: size.panelWidth || 0 });
   if (slots) {
     for (const content of libraries) await page.addScriptTag({ content });
-    await page.evaluate((answer) => window.AppSlots.receive(answer), { declarations: declarationsForClient(), defaults: { [OPERATIONS]: files.defaults.items }, library: {}, overlays, version: 'test' });
+    await page.evaluate((answer) => window.AppSlots.receive(answer), { declarations: declarationsForClient(), defaults: { [OPERATIONS]: migrated ? files.migrated : files.defaults.items },
+      library: migrated ? {} : { [OPERATIONS]: { added: files.library.added, changes: files.library.changes } }, overlays, version: 'test' });
     await page.evaluate(() => window.mountOperationsSlot(document.getElementById('root')));
   }
   await settle(page);
   return { context, page, errors };
 }
 
-test('Operations header (P25): the slot draws the same markup and pixels as the template, at every width and state', async () => {
+test('Operations header (P25): the slot draws the same markup and pixels as the template, at every width and state (defaults as migrated)', async () => {
   const folder = await outFolder(OPERATIONS);
   const report = [];
   for (const state of Object.keys(OPERATIONS_STATES)) {
     for (const width of Object.keys(WIDTHS)) {
       const before = await mountOperations({ slots: false, width, state });
-      const after = await mountOperations({ slots: true, width, state });
+      const after = await mountOperations({ slots: true, width, state, migrated: true });
       try {
         assert.deepEqual([...before.errors, ...after.errors], [], `${state}/${width}`);
         assert.equal(await after.page.evaluate(() => document.querySelector('.mt-workspace-header > app-slot')?.dataset.slot), OPERATIONS, `${state}/${width}: mounted`);
@@ -101,26 +107,38 @@ test('Operations header (P25): the slot draws the same markup and pixels as the 
 });
 
 test('Operations header (P25): items in each state, Closeout by its condition, overlay items before the gear, clicks reach the app', async () => {
-  const ids = (page) => page.evaluate(() => [...document.querySelector('app-slot').children].filter((el) => !el.hidden).map((el) => el.dataset.fmSlotItem));
+  const ids = (page) => page.evaluate(() => [...document.querySelector('app-slot').children].filter((el) => !el.hidden).map((el) => el.dataset.fmSlotItem || (el.matches('.fm-slot-more') ? 'more' : el.tagName)));
+  const menu = async (page) => { await page.click('[data-slot-more]'); const entries = await page.$$eval('[data-slot-menuitem]', (els) => els.map((el) => el.dataset.slotMenuitem)); await page.keyboard.press('Escape'); return entries; };
+  // GP-376: the row keeps the units toggle, Order Materials, Schedule and the organization's own buttons; everything else
+  // (the work order document, Regenerate, Category, Reserve Equipment, Closeout and Settings) is in the More menu.
   const expected = {
-    materials_only: ['new_category', 'icon_toggles', 'order_materials', 'schedule_job', 'settings'],
-    work_order_to_generate: ['new_category', 'icon_toggles', 'work_order_generate', 'order_materials', 'schedule_job', 'closeout', 'settings'],
-    work_order_written: ['new_category', 'icon_toggles', 'work_order_open', 'work_order_download', 'work_order_update', 'reserve_equipment', 'order_materials', 'schedule_job', 'closeout', 'settings']
+    materials_only: [['icon_toggles', 'order_materials', 'schedule_job', 'more'], ['new_category', 'regenerate', 'settings']],
+    work_order_to_generate: [['icon_toggles', 'order_materials', 'schedule_job', 'more'], ['new_category', 'regenerate', 'work_order_generate', 'closeout', 'settings']],
+    work_order_written: [['icon_toggles', 'order_materials', 'schedule_job', 'more'], ['new_category', 'regenerate', 'work_order_open', 'work_order_download', 'work_order_update', 'reserve_equipment', 'closeout', 'settings']]
   };
-  for (const [state, items] of Object.entries(expected)) {
-    const { context, page, errors } = await mountOperations({ slots: true, width: 'desktop', state });
-    try { assert.deepEqual(await ids(page), items, state); assert.deepEqual(errors, []); } finally { await context.close(); }
+  for (const [state, [row, more]] of Object.entries(expected)) {
+    for (const width of ['desktop', 'phone']) {
+      const { context, page, errors } = await mountOperations({ slots: true, width, state });
+      try {
+        assert.deepEqual(await ids(page), row, `${state}/${width}: the row`);
+        assert.deepEqual(await menu(page), more, `${state}/${width}: the More menu`);
+        assert.equal(await page.locator('app-slot .mt-icon-toggles [data-mt-generate-materials]').count(), 0, `${state}: Regenerate left the units control`);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    }
   }
   const overlays = { [OPERATIONS]: { added: [{ id: 'org:walkthrough', kind: 'button', label: 'Final walkthrough', icon: 'fa-person-walking', action: { type: 'route', route: { url: 'https://example.com/walk' } } }],
-    changes: { order_materials: { hidden: true }, closeout: { label: 'Wrap up' }, settings: { priority: 10 } } } };
+    changes: { order_materials: { hidden: true }, closeout: { label: 'Wrap up', presentation: [] }, settings: { priority: 10 }, work_order_generate: { presentation: [] } } } };
   const { context, page, errors } = await mountOperations({ slots: true, width: 'desktop', state: 'work_order_to_generate', overlays });
   try {
-    assert.deepEqual(await ids(page), ['new_category', 'icon_toggles', 'work_order_generate', 'schedule_job', 'closeout', 'org:walkthrough', 'settings'], 'added before the gear; hidden gone; the gear never moves');
+    assert.deepEqual(await ids(page), ['icon_toggles', 'work_order_generate', 'schedule_job', 'closeout', 'org:walkthrough', 'more'], 'added before More; hidden gone; taken out of More: back in the row');
+    assert.deepEqual(await menu(page), ['new_category', 'regenerate', 'settings'], 'the gear stays last, in More');
     assert.equal(await page.locator('[data-mt-closeout]').innerText(), 'Wrap up');
     assert.equal(await page.getAttribute('[data-mt-closeout]', 'aria-label'), 'Wrap up');
-    for (const selector of ['[data-mt-new-category]', '[data-mt-work-order-generate]', '[data-mt-schedule-job]', '[data-mt-closeout]', '[data-mt-materials-settings]']) await page.click(selector);
+    for (const selector of ['[data-mt-work-order-generate]', '[data-mt-schedule-job]', '[data-mt-closeout]']) await page.click(selector);
+    for (const entry of ['new_category', 'regenerate', 'settings']) { await page.click('[data-slot-more]'); await page.click(`[data-slot-menuitem="${entry}"]`); }
     await page.waitForTimeout(50);
-    assert.deepEqual(await page.evaluate(() => window.calls), ['new_category', 'work_order:generate', 'schedule_job', 'closeout:flow', 'settings'], 'each click runs once, through the slot (Closeout plays its flow through the page)');
+    assert.deepEqual(await page.evaluate(() => window.calls), ['work_order:generate', 'schedule_job', 'closeout:flow', 'new_category', 'regenerate', 'settings'], 'each click runs once, through the slot (Closeout plays its flow through the page)');
     const registered = await page.evaluate(() => window.AppSlots.registered());
     const bundle = 'libraries/apps/materials/project.js';
     assert.deepEqual(registeredBy(registered, bundle), declaredBy(bundle));

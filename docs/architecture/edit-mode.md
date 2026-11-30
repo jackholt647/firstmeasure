@@ -229,7 +229,7 @@ an action asks first).
 `aria-label` (on a phone, a bottom sheet of icon-over-word tiles, four to a row), and a
 second row that opens for the one being changed:
 
-`⠿ drag | Label · Icon · Tooltip · Emphasis · Action · Hide | ↺ · ⋯`
+`⠿ drag | Label · Icon · Tooltip · Emphasis · Action · Hide · In ⋯ menu | ↺ · ⋯`
 
 - **Label**: edited in place on the button itself (the popup's field mirrors it). A
   label is organization text: stored as typed, drawn as text, never markup; a label
@@ -242,6 +242,10 @@ second row that opens for the one being changed:
 - **Action** (below).
 - **Hide / Show**: a hidden button stays in the overlay so code changes never bring it
   back by surprise.
+- **Put in the ⋯ menu / Show in the row** (buttons only, not a locked item): the slot's
+  More menu, the item's `presentation` (`changes.<id>.presentation`: always `overflow`, or
+  `[]` to keep it in the row). While editing, a button in More stays drawn in the row with
+  a dashed outline, so it can be picked; Preview shows the menu as it will be (GP-376).
 - **⋯**: Move to… (another slot in `moves_from`), Duplicate, Try, **Reset** (drop this
   organization's changes to it; for an added button, delete it), and where it came from
   ("Built in", "Library default", "Added by this organization").

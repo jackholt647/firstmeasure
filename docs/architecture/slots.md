@@ -41,7 +41,7 @@ written to the config library with the CLI.
 |---|---|---|---|
 | `projects.header.end` | My Projects | `apps/projects/viewer.js` | views (segmented), manage_view |
 | (AppChrome apps) | wave 0 | `app-runtime/app-chrome.js` | Partners, Financials, Payroll, Communications, call scripts, channels: header and strip markup unchanged |
-| `project.operations.header.end` | P25 | `apps/materials/project.js` | new_category, icon_toggles (control `materials.icon_toggles`), work_order_* (source `materials.work_order_actions`), reserve_equipment, order_materials, schedule_job, closeout (`when` work order lines > 0; handler `materials.closeout` until the closeout flow), settings |
+| `project.operations.header.end` | P25 | `apps/materials/project.js` | new_category, icon_toggles (control `materials.icon_toggles`: the units toggle), regenerate (handler `materials.regenerate`; while the defaults have no `regenerate` item it stays inside the control), work_order_* (source `materials.work_order_actions`), reserve_equipment, order_materials, schedule_job, closeout (`when` work order lines > 0; handler `materials.closeout` until the closeout flow), settings. GP-376: everything but the units toggle, Order Materials, Schedule and the organization's own buttons is in the More (⋯) menu by default (`presentation` in the defaults; the work order items through the library overlay `slot_overlay/project.operations.header.end`, fixture `tests/fixtures/slot-overlays/`) |
 | `project.money.header.end` | P37 | `apps/money/project.js` | take_payment, upload_receipts, receipt_input (control), invoice, separator (control), reports, add_menu, settings |
 | `project.comms.header` | P42 | `apps/comms/project.js` | the whole head row: icon, channels, spacer, send, search (controls), settings |
 | `project.customer_portal.header.end` | P43 | `apps/customer-portal/project.js` | sync, preview (controls: the preview is a link the app keeps current) |
@@ -309,7 +309,9 @@ SlotOverlay = {
     priority?: number, group?: string,
     label?: string, short?: string, icon?: string, tooltip?: string,
     emphasis?: "default" | "primary" | "quiet" | "danger",
-    when?: Conditions                       // replaces the default's condition
+    when?: Conditions,                      // replaces the default's condition
+    presentation?: { below, show }[]        // per width, as on the item: [{ below: 4000, show: "overflow" }] is
+                                            // always in the slot's More (⋯) menu, [] keeps it in the row (GP-376)
   }>,
   updated_by, updated_at
 }

@@ -1,0 +1,10 @@
+{
+  "slot": "project.operations.header.end",
+  "added": [],
+  "changes": {
+    "work_order_generate": { "presentation": [ { "below": 4000, "show": "overflow" } ] },
+    "work_order_open": { "presentation": [ { "below": 4000, "show": "overflow" } ] },
+    "work_order_download": { "presentation": [ { "below": 4000, "show": "overflow" } ] },
+    "work_order_update": { "presentation": [ { "below": 4000, "show": "overflow" } ] }
+  }
+}

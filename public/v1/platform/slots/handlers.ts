@@ -14,6 +14,7 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   // project.operations.header.end (libraries/apps/materials/project.js): each draws today's button and does what its click did.
   { id: "materials.new_category", app: "project.materials", description: "Add a resource category column to Operations.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.work_order", app: "project.materials", description: "The project's work order document: generate, open, download or update it (which one is the item, from materials.work_order_actions).", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.regenerate", app: "project.materials", description: "Regenerate the lists and their work order from the measurements and the project scope.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.reserve_equipment", app: "project.materials", description: "Reserve the project's equipment.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.order_materials", app: "project.materials", description: "Order every material list, each from its own supplier.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.schedule_job", app: "project.materials", description: "Schedule the job: place its work, equipment and deliveries on the calendar; done once everything is placed.", bundle: "libraries/apps/materials/project.js" },
@@ -50,7 +51,7 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
 
 export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "platform.adopted", app: "platform", description: "A part of a row an app's template drew that is not a button (a separator, a hidden file input, a group of toggles), drawn as it was (AppSlots.adopt).", bundle: "libraries/app-runtime/app-slots.js" },
-  { id: "materials.icon_toggles", app: "project.materials", description: "Operations' units (measured or order) and Regenerate toggles, drawn and bound by the app.", bundle: "libraries/apps/materials/project.js" },
+  { id: "materials.icon_toggles", app: "project.materials", description: "Operations' units toggle (measured or order), drawn and bound by the app; with Regenerate beside it when the defaults have no regenerate item.", bundle: "libraries/apps/materials/project.js" },
   // Wave 1c: a part of a gallery's row as that gallery's template drew it (the search, density, Tags, the dock's count, separators and menus).
   { id: "photos.gallery_part", app: "project.photos", description: "A part of the shared media gallery's toolbar or selection dock that is not a plain button, drawn and bound by the gallery as before.", bundle: "libraries/apps/photos/feed.js" },
   { id: "documents.viewer_part", app: "portal.documents", description: "A part of the document viewer's rail that is not a plain button (a group's heading, a host action that is a link), drawn as before.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" }
