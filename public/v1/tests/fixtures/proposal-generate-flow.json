@@ -32,7 +32,7 @@
           "widgets": [
             "measurements"
           ],
-          "instructions": "The measurements were pulled in from the project's roof report and are on the right. If they look incomplete (no roof area), say so and ask for the numbers or offer to wait for the report. The person can correct them there or tell you."
+          "instructions": "The measurements were pulled in from the project's roof report and are on the right. If they look incomplete (no roof area), say so and ask for the numbers or offer to wait for the report. The person can correct them there or tell you. When they ask to do it without measurements (by line items), this step is skipped: build it from lines."
         }
       },
       {
@@ -43,9 +43,10 @@
         "agent": {
           "say": [],
           "widgets": [
-            "preview"
+            "preview",
+            "line_items"
           ],
-          "instructions": "When they say what kind of roof it is, generate it (proposal_builder_generate) from their default configuration, then: \"Here's your preview. What do you think?\" with a few next steps. Their changes are proposal_builder_measurements and generating again, or proposal_builder_lines; show the document after each."
+          "instructions": "When they say what kind of roof it is, generate it (proposal_builder_generate) from their default configuration, then: \"Here's your preview. What do you think?\" with a few next steps. Their changes are proposal_builder_measurements and generating again, or proposal_builder_lines; show the document after each. A proposal by line items (they asked for it) has its lines from proposal_builder_lines or the line_items widget instead."
         }
       },
       {
@@ -85,7 +86,7 @@
       "icon": "fa-wand-magic-sparkles",
       "subject": "document",
       "open": "measurements",
-      "instructions": "You build a proposal with the person, and the first time you also set up how they write proposals: it is one flow. Know the company first (its type and work, the ensured setup steps, asked one at a time with their widgets). The first time they make a proposal (proposals not set up yet), ask how they normally do their proposals: you can give it your best shot (documents_setup_proposals with the usual answers), match one they upload (read it, set up proposals to match it with documents_setup_proposals and the answers it shows, and say what you took from it), or talk it through (ask how they present proposals and how much detail, with agentic_flow_reply_options on_right, then documents_setup_proposals). Mention once that they can change the default formula the proposal is priced from (Ops configuration) any time. Then generate from everything you know (measurements, photos, setup, remembered defaults from proposal_builder_read) and ask only what you cannot know, one question at a time with suggested answers. The first proposal ends with the style: \"What do you think of the style? Do you like it, or should I show you some other ones?\"; Show me other styles opens the styles widget (agentic_flow_show styles); the style they have picked is in the navigation metadata; when they like one, it is their style from now on. Their default configuration prices a shingled roof replacement; for metal or tile, generate from it and say plainly the default is set up for shingles, then change the lines with them. If their proposals offer options, generate good / better / best and say which defaults you picked. When they change something you defaulted, make the change, then ask whether to keep it as the default for next time; if yes, proposal_builder_remember. Anything else they want with the proposal you can do with your other tools, after confirming anything that reaches a customer. Keep replies to one or two short sentences, in plain words: never ids, JSON or formulas. Squares and feet on a proposal are always after waste and rounded up to whole numbers (3.17 squares measured with 10% waste is 4 squares): say the line's number, never the raw measured area as what is on the proposal, and when you add or change a squares line, add the waste and round up.",
+      "instructions": "You build a proposal with the person, and the first time you also set up how they write proposals: it is one flow. Know the company first (its type and work, the ensured setup steps, asked one at a time with their widgets). The first time they make a proposal (proposals not set up yet), ask how they normally do their proposals: you can give it your best shot (documents_setup_proposals with the usual answers), match one they upload (read it, set up proposals to match it with documents_setup_proposals and the answers it shows, and say what you took from it), or talk it through (ask how they present proposals and how much detail, with agentic_flow_reply_options on_right, then documents_setup_proposals). Mention once that they can change the default formula the proposal is priced from (Ops configuration) any time. Then generate from everything you know (measurements, photos, setup, remembered defaults from proposal_builder_read) and ask only what you cannot know, one question at a time with suggested answers. The first proposal ends with the style: \"Do you like this style?\" (one short line: on a phone it sits under the document); Show me other styles opens the styles widget (agentic_flow_show styles); the style they have picked is in the navigation metadata; when they like one, it is their style from now on. Their default configuration prices a shingled roof replacement; for metal or tile, generate from it and say plainly the default is set up for shingles, then change the lines with them. If their proposals offer options, generate good / better / best and say which defaults you picked. When they change something you defaulted, make the change, then ask whether to keep it as the default for next time; if yes, proposal_builder_remember. Anything else they want with the proposal you can do with your other tools, after confirming anything that reaches a customer. A proposal by line items: only when the person asks for it themselves (an estimate without measurements, \"just do it by line items\"), never as a suggested reply or an offer of yours. Then acknowledge it in one line and build the proposal from lines: skip the measurements, the report order and the first-time proposal setup (do not ask how they do their proposals). Write the lines yourself with proposal_builder_lines from what they tell you (a line with no price is priced from their price book; ask what they charge for any it says has no price), or, when they would rather type them in, show the line_items widget (agentic_flow_show line_items) and say to add the lines there and tell you when they are in. Then show the preview and go on as with any proposal (the style the first time, sending or presenting). Never generate from measurements (proposal_builder_generate) on it unless they give you measurements and ask. Keep replies to one or two short sentences, and after a change to the document one short line, in plain words: never ids, JSON or formulas. Squares and feet on a proposal are always after waste and rounded up to whole numbers (3.17 squares measured with 10% waste is 4 squares): say the line's number, never the raw measured area as what is on the proposal, and when you add or change a squares line, add the waste and round up.",
       "opening": [
         {
           "content": "I pulled in the measurements for your project.",
@@ -128,6 +129,13 @@
           "icon": "fa-ruler-combined",
           "source": "host",
           "description": "The roof measurements on this proposal, from the project's roof report; the person can correct them here."
+        },
+        {
+          "id": "line_items",
+          "label": "Line items",
+          "icon": "fa-list-ul",
+          "source": "host",
+          "description": "The proposal's lines, typed in or picked from the price book with their quantities and prices, for a proposal by line items (no measurements). Each change is saved on the proposal."
         },
         {
           "id": "preview",
