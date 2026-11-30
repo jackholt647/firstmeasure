@@ -15,6 +15,21 @@ const materialNames={soffit:'Soffit',siding:'Horizontal siding','siding-vertical
 const SLIVER=.0005,sliver=r=>2*K.area(r)<SLIVER*r.points.reduce((s,p,i)=>s+Math.hypot(p.x-r.points[(i+1)%r.points.length].x,p.y-r.points[(i+1)%r.points.length].y),0);
 function reportsAsWall(f){if(f.constructionOnly||f.deleted||f.drafted||f.solidId||f.boundaryHole||f.feature)return false;if(f.material==='chimney-top'||f.chimney?.cap&&!f.chimney.derived&&!f.trim&&(!f.material||['default','unassigned'].includes(f.material)))return false;if(!(f.points?.length>=3&&f.points.every(K.finite3)))return false;if(f.curvedSurface?.logical)return true;const fr=frame(f);return !!fr&&!sliver({points:f.points.map(p=>local(fr,p)),holes:(f.holes||[]).map(r=>r.map(p=>local(fr,p)))});}
 const unassignedFace=f=>reportsAsWall(f)&&!materialNames[f.material];
+// Wall trim runs (ft, and slope in degrees from level) for one report face (FM-645). A strip WallTrim.partition made
+// keeps its run's ends in trimData: each piece covers a stretch of that run, and a strip's length is the stretches it
+// still covers (a mitre wedge past an end adds nothing). A face given a trim material by hand is measured as a band.
+function trimRuns(faces){
+ const runs=new Map(),out=[];
+ for(const f of faces){const layer=f.trimData?.layers?.at(-1),pair=layer?.pair;
+  if(pair?.length===2&&pair.every(K.finite3)&&dist(pair[0],pair[1])>1e-6){if(layer.joinIds)continue;
+   const length=dist(pair[0],pair[1]),d=sub(pair[1],pair[0]),u={x:d.x/length,y:d.y/length,z:d.z/length},ts=f.points.map(p=>dot(sub(p,pair[0]),u)),key=layer.id||JSON.stringify(pair);
+   let run=runs.get(key);if(!run){run={length,angle:Math.atan2(Math.abs(d.z),Math.hypot(d.x,d.y))*180/Math.PI,spans:[]};runs.set(key,run);}
+   const lo=Math.max(0,Math.min(...ts)),hi=Math.min(length,Math.max(...ts));if(hi>lo)run.spans.push([lo,hi]);continue;}
+  const band=K.stripRun?.(f.points,f.holes);if(band?.length>0)out.push({length:band.length*FT,angle:band.angle});
+ }
+ for(const run of runs.values()){let covered=0,end=-Infinity;for(const [lo,hi]of run.spans.sort((a,b)=>a[0]-b[0])){if(hi<=end)continue;covered+=hi-Math.max(lo,end);end=hi;}if(covered>0)out.push({length:covered*FT,angle:run.angle});}
+ return out;
+}
 function build(scene,options={}){
  const bases=scene.base?.faces||[],warnings=[],groups=[],features=[],curvedFeatures=[],returns=[],curved=[],caps=[];
  // A plain chimney top is not cladding, but the report drawings show it as the editor does.
@@ -34,6 +49,7 @@ function build(scene,options={}){
  for(const g of groups){const fr=g.fr,asLocal=f=>({points:f.points.map(p=>local(fr,p)),holes:(f.holes||[]).map(r=>r.map(p=>local(fr,p)))}),featureLocal=g.features.map(asLocal),gross=K.union([...g.faces.map(asLocal),...featureLocal]);
   for(const region of gross){if(sliver(region)&&!featureLocal.some(f=>K.intersection([region],[f]).reduce((a,r)=>a+K.area(r),0)>1e-8))continue;const items=g.features.filter((f,i)=>K.intersection([region],[featureLocal[i]]).reduce((a,r)=>a+K.area(r),0)>1e-8),cuts=K.union(items.map(asLocal)),openingArea=K.intersection([region],cuts).reduce((a,r)=>a+K.area(r),0),points=region.points.map(p=>world(fr,p)),c=center(points);let n={...fr.n};const chimneyCenter=g.chimneyId&&chimneyCenters.has(g.chimneyId)?center(chimneyCenters.get(g.chimneyId)):null,sign=chimneyCenter?null:W.inwardSign({points},bases);if(chimneyCenter){if(dot(n,sub(c,chimneyCenter))<0)n={x:-n.x,y:-n.y,z:0};}else if(sign!==null){const gn=W.normal(points);n={x:-sign*gn.x,y:-sign*gn.y,z:0};}
    const w={id:'',points,holes:region.holes.map(r=>r.map(p=>world(fr,p))),finishColor:g.finishColor,normal:n,elevation:compass(n),chimney:g.chimney,material:materialNames[g.material]||'Unassigned',gross:K.area(region)*SF,openingArea:openingArea*SF,net:Math.max(0,K.area(region)-openingArea)*SF,openings:[],width:(Math.max(...region.points.map(p=>p.x))-Math.min(...region.points.map(p=>p.x)))*FT,height:(Math.max(...points.map(p=>p.z))-Math.min(...points.map(p=>p.z)))*FT,top:0,bottom:0};
+   if(/^trim-(horizontal|vertical)$/.test(g.material))w.trimRuns=trimRuns(g.faces.filter(f=>K.intersection([region],[asLocal(f)]).reduce((a,r)=>a+K.area(r),0)>1e-8));
    for(const f of items){const ps=f.points.map(p=>local(fr,p)),type=f.feature.type,label=kinds[type]||type,area=K.area(asLocal(f))*SF,perimeter=f.points.reduce((sum,p,i)=>sum+dist(p,f.points[(i+1)%f.points.length]),0)*FT;w.openings.push({type,label,...(F()?.isGlass?.(f.feature)?{glass:true}:{}),sections:copy(f.sections||[]),dividers:copy(f.dividers||[]),divisionGroup:f.feature.divisionGroup||null,trim:f.feature.trim?copy(f.feature.trim):null,trimFaces:F()?.trimFaces(f.points,f.feature)||[],points:copy(f.points),area,perimeter,width:(Math.max(...ps.map(p=>p.x))-Math.min(...ps.map(p=>p.x)))*FT,height:(Math.max(...ps.map(p=>p.y))-Math.min(...ps.map(p=>p.y)))*FT});}
    walls.push(w);planes.push({w,fr,region,unsure:!chimneyCenter&&sign===null});
   }

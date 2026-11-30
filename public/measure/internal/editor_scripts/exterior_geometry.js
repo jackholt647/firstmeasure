@@ -408,6 +408,18 @@ function arcPreview(start,center,p,normal0,track={},snap=true){
  const priorSweep=track.sweep||0;let delta=angle-(track.angle||0);while(delta>Math.PI)delta-=2*Math.PI;while(delta< -Math.PI)delta+=2*Math.PI;let sweep=(track.sweep||0)+delta;if(Math.abs(sweep)>=Math.PI*2)sweep%=Math.PI*2;if(track.close&&Math.abs(priorSweep)>Math.PI)sweep=Math.sign(priorSweep)*Math.PI*2;track.angle=angle;track.sweep=sweep;
  return {type:'ellipse',version:1,center:{...center},u,v,radiusX,radiusY,sweep};
 }
-const api={surfaceDefinition,surfaceChart,surfaceDomain,curveEdgeRange,curveSamplePoint,annotateCurveGraph,splineThrough,archSnap,archFaces,normalizeFaces,normalizeFace,pointRemovalChangesRegion,curveDrawGuides,curveDrawSnap,surfaceBoundaryCurves,surfaceOutline,attachBoundaryCurves,surfaceArea,surfacePoint,surfaceUV,surfaceMesh,surfaceFacets,compactSurfaces,curveSvg,mapCurveData,curvePoint,curveSamples,mapCurve,arcPreview,version:2,partition,GRID,CONTACT,finite3,signedArea,area,union,difference,intersection,pieces,triangles,normal,frame,local,world,validateFace,pointKey,edgeKey,topology};
+// A thin band's run along its length (FM-645). A band of length L and width t has area A=L*t and half its perimeter
+// is P/2=L+t, so L is the larger root of x²-(P/2)x+A (exact for a rectangle). Its slope, in degrees from level, is the
+// direction most of its outline runs in. For a face that keeps no record of the run it was drawn along.
+function stripRun(points,holes=[]){
+ const rings=[points,...(holes||[])].filter(r=>r?.length>=3);if(!rings.length)return null;
+ const z=p=>p.z||0,len=([a,b])=>Math.hypot(b.x-a.x,b.y-a.y,z(b)-z(a)),edges=r=>r.map((p,i)=>[p,r[(i+1)%r.length]]).filter(e=>len(e)>1e-9);
+ const ringArea=r=>{const n=r.reduce((s,p,i)=>{const q=r[(i+1)%r.length];return {x:s.x+(p.y-q.y)*(z(p)+z(q)),y:s.y+(z(p)-z(q))*(p.x+q.x),z:s.z+(p.x-q.x)*(p.y+q.y)};},{x:0,y:0,z:0});return Math.hypot(n.x,n.y,n.z)/2;};
+ const area=Math.max(0,ringArea(rings[0])-rings.slice(1).reduce((s,r)=>s+ringArea(r),0)),all=rings.flatMap(edges),half=all.reduce((s,e)=>s+len(e),0)/2,outer=edges(rings[0]);if(!outer.length)return null;
+ const unit=([a,b])=>{const l=len([a,b]);return {x:(b.x-a.x)/l,y:(b.y-a.y)/l,z:(z(b)-z(a))/l};},score=e=>{const u=unit(e);return outer.reduce((s,f)=>{const v=unit(f);return Math.abs(u.x*v.x+u.y*v.y+u.z*v.z)>.9998?s+len(f):s;},0);};
+ const u=unit(outer.map(e=>[e,score(e)]).reduce((a,b)=>b[1]>a[1]?b:a)[0]);
+ return {length:(half+Math.sqrt(Math.max(0,half*half-4*area)))/2,angle:Math.atan2(Math.abs(u.z),Math.hypot(u.x,u.y))*180/Math.PI};
+}
+const api={surfaceDefinition,surfaceChart,surfaceDomain,curveEdgeRange,curveSamplePoint,annotateCurveGraph,splineThrough,archSnap,archFaces,normalizeFaces,normalizeFace,pointRemovalChangesRegion,curveDrawGuides,curveDrawSnap,surfaceBoundaryCurves,surfaceOutline,attachBoundaryCurves,surfaceArea,surfacePoint,surfaceUV,surfaceMesh,surfaceFacets,compactSurfaces,curveSvg,mapCurveData,curvePoint,curveSamples,mapCurve,arcPreview,version:2,partition,stripRun,GRID,CONTACT,finite3,signedArea,area,union,difference,intersection,pieces,triangles,normal,frame,local,world,validateFace,pointKey,edgeKey,topology};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.ExteriorGeometry=api;
 })(typeof window!=='undefined'?window:globalThis);
