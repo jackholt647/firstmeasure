@@ -11,6 +11,8 @@ import { AGENTIC_EDITOR_TOOL_NAMES, agenticEditorContext, agenticEditorProgress,
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 // The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
 import '../../firstmeasure/order-agent.js';
+// The Ops configuration editor's agentic flow (GP-374): its guide, checklist and brand answer.
+import '../../materials/ops-configuration-flow.js';
 import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';

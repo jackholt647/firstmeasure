@@ -2,28 +2,32 @@
  * shared assistant beside them.
  *
  * The calculations are the organization's measurement defaults (public/v1/materials/measurement-defaults.ts): the
- * materials every roof report's materials page and every new default work order buy from the measurements. On the left
- * they are an artifact: lines in collapsible categories (Shingles, Dry-in, ...) in one to three columns by width, each
- * in plain English; clicking a line shows its exact formula under the English as a small math snippet. On the right,
- * with no border between them, is the global assistant in the person's private `material-calculations` conversation
- * (materials/calculations-assistant.ts), which edits the lines with its material_calculations_* tools. Each tool edit is
- * one save; while a turn runs this reads the calculations again, and every line that changed is scrolled into a
- * comfortable view and typed out. The server writes the plain English; this file only shows it.
+ * materials every roof report's materials page and every new default work order buy from the measurements. They are an
+ * artifact: lines in collapsible categories (Shingles, Dry-in, ...) in one to three columns by width, each in plain
+ * English; clicking a line shows its exact formula under the English as a small math snippet. The assistant edits the
+ * lines with its material_calculations_* tools. Each tool edit is one save; while a turn runs this reads the
+ * calculations again, and every line that changed is scrolled into a comfortable view and typed out. The server writes
+ * the plain English; this file only shows it.
  *
- * Layout (GP-304, GP-305): titled "Ops configuration" whichever list it starts on. The conversation (left) and the lists
- * (right, full height) are two halves told apart by room, not lines; the assistant shows only this conversation (no
- * conversations list) with its composer under it. Categories slide open and closed; the opening plays in (typing, then
- * each line pops in with a soft sound) and ends on a question whose suggested replies sit just above the composer.
+ * On the agentic flow player (GP-374, docs/architecture/flows.md "Agentic flows"): the editor is the agentic flow
+ * `ops_configuration` (config library `flow_template/ops_configuration`, its server half materials/ops-configuration-flow.ts)
+ * played by libraries/flows/agentic.js, titled "Ops configuration", in the flow's conversation (the organization's).
+ * This file gives the player its host widgets and keeps everything the editor did:
+ *   - `lists`: the lists side by side (materials, labor, equipment, any combination; the chips above them switch them,
+ *     with Collapse all), the conversation on the left (GP-304, GP-305). On a phone it is the one pane.
+ *   - `workflow`: the scope-of-work questions and which categories each answer uses (calculations-workflow.js, GP-298).
+ *   - `ops_group` (each step's widget names it, `widget: "ops_group"`, its `config: { list, groups?, keys?, exclude? }`
+ *     choosing the lines): on a phone (Jack, GP-374) the setup walks the groups one at a time, each drawn in the chat as
+ *     just that group's lines; the order of the groups is the flow's steps (data). On a desktop showing one brings its
+ *     categories up in the lists instead.
+ * The agent's changes are typed out wherever the line is on screen (the group in the chat, or the lists), and its reply
+ * waits for that (holdReply, GP-306); its material_calculations_view renders switch the widget or bring categories up.
  *
- *   FirstMateCalculationsEditor.open({ orgId, lists, focus })   opens it over the whole page
- *     lists: which of 'materials', 'labor', 'equipment' are shown side by side (any combination; the header switches
- *     them); focus: the one the agent starts on, with its own conversation and opening message.
+ *   FirstMateCalculationsEditor.open({ orgId, lists, focus, tab?, launch?, onClose? })   opens it over the whole page
+ *     lists: which of 'materials', 'labor', 'equipment' are shown side by side; focus: shown too.
+ *     launch ({ lists, tab, groups }, materials/scope-variants-assistant.ts, GP-298): the tab and categories it opens on.
  *   FirstMateCalculationsEditor.openAnywhere(options)   the same, in the top window when this page is a project frame
- *
- * Tabs (GP-298): Lists (the side by side lists above) and Workflow, the scope-of-work questions and which categories
- * each answer uses (calculations-workflow.js). The agent switches them with its material_calculations_view renders;
- * people click them. `launch` ({ lists, tab, groups, topic, context, opening }, materials/scope-variants-assistant.ts)
- * opens the editor on a tab with categories brought up, and with a `topic`, in its own conversation from `context`.
+ *   FirstMateCalculationsEditor.fromRoute(route, options)   opened again where the page's address says it was (GP-305)
  *   FirstMateCalculationsEditor.close()
  *
  * Openers: Settings > Reports > Default materials and labor (settings/measurement-defaults.js) and the Ops tab's
@@ -32,17 +36,27 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261128-gp310';
+  const VERSION = '20261130-gp374';
+  const FLOW_ID = 'ops_configuration';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
+  const PLAYER_SRC = `../../flows/agentic.js?v=${VERSION}`;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
   const t = (key, fallback, values) => { const value = fill(fallback, values); return globalThis.PlatformLanguage?.text?.('materials', key, value, values) ?? value; };
   const reduced = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // The player's phone (GP-366): one chat, the lists one pane, the groups drawn in the conversation.
+  const isPhone = () => !!root.matchMedia?.('(max-width: 900px)').matches;
   const COLLAPSED_KEY = 'fm.calculations-editor.collapsed';
   const POLL_MS = 700;
   const PARTS = ['label', 'product', 'summary'];
   const SCRIPT_SRC = document.currentScript?.src || '';
+  const FILES = [
+    { label:'Ops configuration editor (browser)', path:'public/libraries/apps/materials/calculations-editor.js' },
+    { label:'Workflow tab (browser)', path:'public/libraries/apps/materials/calculations-workflow.js' },
+    { label:'Ops configuration flow: guide, checklist, brand answer (server)', path:'public/v1/materials/ops-configuration-flow.ts' },
+    { label:'material_calculations_* tools (server)', path:'public/v1/materials/calculations-assistant.ts' }
+  ];
 
   function csrf(){
     try {
@@ -62,34 +76,26 @@
     if (!response.ok || data?.ok === false) { const error = new Error(text(data?.message || data?.error) || `Request failed (${response.status})`); error.status = response.status; error.data = data; throw error; }
     return data;
   }
+  const loadScript = (file, ready) => new Promise((resolve, reject) => {
+    if (ready()) return resolve();
+    const script = document.createElement('script');
+    try { script.src = new URL(file, SCRIPT_SRC || `${location.origin}/libraries/apps/materials/calculations-editor.js`).href; } catch (_) { script.src = file; }
+    script.onload = () => (ready() ? resolve() : reject(new Error(`Could not load ${file}`)));
+    script.onerror = () => reject(new Error(`Could not load ${file}`));
+    document.head.appendChild(script);
+  });
 
   function injectStyles(){
     if (document.getElementById('fm-calculations-editor-style')) return;
     const style = document.createElement('style');
     style.id = 'fm-calculations-editor-style';
+    // The workspace, header and conversation are the agentic flow player's (.fmaf-*, styled after this editor); these are
+    // the lists, the groups and the lines.
     style.textContent = `
-      .mce-overlay{position:fixed;inset:0;z-index:2147483300;display:flex;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease}
-      .mce-overlay.is-open{opacity:1}.mce-overlay.is-closing{opacity:0}
-      .mce{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);overflow:hidden;color:#1d2939;font-size:13px;transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
-      .mce-overlay.is-open .mce{transform:none}
-      .mce-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none}
-      .mce-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px;flex:none}
-      .mce-titles{min-width:0;flex:1}
-      .mce-titles h2{margin:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em}
-      .mce-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#475467;font-size:12.5px;font-weight:600;cursor:pointer}
+      .mce-view{color:#1d2939;font-size:13px}
+      .mce-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0 6px 14px}
+      .mce-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#475467;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
       .mce-tool:hover{background:rgba(15,23,42,.06)}
-      .mce-close{width:34px;justify-content:center;padding:0;font-size:17px;color:#667085}
-      .mce-tabs{display:flex;gap:4px;padding:4px 24px 0 32px;flex:none}
-      .mce-tab{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
-      .mce-tab:hover{background:rgba(15,23,42,.05)}
-      .mce-tab[aria-selected="true"]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
-      /* The assistant on the left with its composer under it, the lists on the right at full height (GP-305). */
-      /* The assistant's standard workspace (PlatformAssistant.workspace, GP-311): the conversation on the left with its
-         composer under it, the lists on the right at full height (GP-305). */
-      .mce-body{flex:1;min-height:0;display:flex}
-      .mce-ws{--fma-ws-gap:32px;--fma-ws-chat-min:360px}
-      .mce-ws>.fma-ws-content{overflow:hidden}
-      .mce-artifact{height:100%;box-sizing:border-box;min-height:0;overflow:auto;padding:20px 40px 48px 12px;scroll-behavior:auto}
       .mce-state{padding:60px 20px;text-align:center;color:#667085}
       .mce-cols{columns:340px 3;column-gap:24px}
       .mce-cat{break-inside:avoid;margin:0 0 20px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
@@ -146,19 +152,16 @@
       .mce-list-head .mce-switch{margin-left:auto}
       .mce-list.is-off .mce-cols{opacity:.55}
       .mce-note{margin:0;color:#667085;font-size:12.5px;line-height:1.45}
-      .mce-ws .fma-ws-agent{background:#fff;padding:6px 0 0 32px}
-      .mce-agent-off{padding:24px;color:#667085}
-      /* The assistant's composer, under the conversation, no line above it (GP-304, GP-305). */
-      .mce-ws .fma-ws-compose{padding:0 14px 22px 46px}
-      /* The last message's suggested replies (with its upload offer) sit at the bottom of the conversation, just above the
-         composer; everything else stays top-aligned (GP-305). An older message's upload offer stays where it is. */
-      .mce-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.mce-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
-      /* ... as close to it as they are to each other (GP-310). */
-      .mce-ws .fma-msgs{padding-bottom:10px}
+      /* A group in the chat on a phone (GP-374): just that group's lines, compact. */
+      .mce-group-head{display:flex;align-items:center;gap:8px;margin:2px 4px 8px;font-weight:700;font-size:13.5px;color:#101828}
+      .mce-group-head i{color:var(--primary-readable,var(--primary,#d93025));font-size:12px}
+      .mce-group-head small{margin-left:auto;font-weight:600;font-size:11.5px;color:#98a2b3}
+      .mce-group .mce-line{padding:10px 10px 10px 12px;background:#f9fafb}
+      .mce-group .mce-line + .mce-line{margin-top:6px}
+      .mce-group .mce-state{padding:18px 8px}
       @media(prefers-reduced-motion:reduce){.mce-lines,.mce-list.is-leaving{transition:none}.mce-list.is-entering{animation:none}}
       @media(max-width:1300px){.mce-lists[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-overlay{padding:0}.mce{border-radius:0}.mce-artifact{padding:12px 16px 32px}.mce-ws .fma-ws-agent{padding:0 8px}.mce-head{padding:14px 14px 6px 18px}.mce-tabs{padding:4px 14px 0 18px}.mce-ws .fma-ws-compose{padding:8px 12px 14px}}
-      @media(min-width:901px){.mce-agent-toggle{display:none}}
+      @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-view[data-mce-view=lists],.mce-view[data-mce-view=workflow]{padding:8px 12px 24px}}
     `;
     document.head.appendChild(style);
   }
@@ -171,93 +174,79 @@
   const LISTS = ['materials', 'labor', 'equipment'];
   const LIST_NAMES = { materials:() => t('calc_editor_list_materials', 'Materials'), labor:() => t('calc_editor_list_labor', 'Labor'), equipment:() => t('calc_editor_list_equipment', 'Equipment') };
   const LIST_PREFIX = { materials:'m', labor:'l', equipment:'e' };
+  const list = (value) => (Array.isArray(value) ? value : []).map(text).filter(Boolean);
 
   function open(options = {}){
     const orgId = text(typeof options.orgId === 'function' ? options.orgId() : options.orgId) || text(root.__APP?.orgId || root.Portal?.state?.orgId);
     if (!orgId) throw new Error('An organization is required.');
     if (current) { current.focus(); return current; }
-    // Which lists to show side by side, and which one the agent starts on (its own conversation and opening message).
-    // `launch` (GP-298) can name the lists and tab too.
+    // Which lists to show side by side. `launch` (GP-298) can name the lists, tab and categories too.
     const launch = options.launch && typeof options.launch === 'object' ? options.launch : {};
-    const asked = [...(Array.isArray(options.lists) ? options.lists : [options.lists || (Array.isArray(launch.lists) ? '' : 'materials')]), ...(Array.isArray(launch.lists) ? launch.lists : []), ...(LISTS.includes(launch.tab) ? [launch.tab] : [])].filter((list) => LISTS.includes(list));
+    const asked = [...(Array.isArray(options.lists) ? options.lists : [options.lists || (Array.isArray(launch.lists) ? '' : 'materials')]), ...(Array.isArray(launch.lists) ? launch.lists : []), ...(LISTS.includes(launch.tab) ? [launch.tab] : [])].filter((name) => LISTS.includes(name));
     const shown = new Set(asked.length ? asked : ['materials']);
     const focus = LISTS.includes(options.focus) ? options.focus : [...shown][0];
     shown.add(focus);
     injectStyles();
-    const overlay = document.createElement('div');
-    overlay.className = 'mce-overlay';
-    // One name whichever list it starts on: it works out anything the work order needs (GP-304).
-    const title = t('calc_editor_title_ops', 'Ops configuration');
-    overlay.innerHTML = `
-      <section class="mce" role="dialog" aria-modal="true" aria-labelledby="mceTitle">
-        <header class="mce-head">
-          <span class="mce-mark" aria-hidden="true"><i class="fas fa-calculator"></i></span>
-          <div class="mce-titles"><h2 id="mceTitle">${esc(title)}</h2></div>
-          <div class="mce-chips" role="group" aria-label="${esc(t('calc_editor_lists', 'Lists shown'))}">${LISTS.map((list) => `<button type="button" class="mce-chip" data-mce-list-toggle="${list}" aria-pressed="false">${esc(LIST_NAMES[list]())}</button>`).join('')}</div>
-          <button type="button" class="mce-tool" data-mce-all>${esc(t('calc_editor_collapse_all', 'Collapse all'))}</button>
-          <button type="button" class="mce-tool mce-agent-toggle" data-mce-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('calc_editor_agent', 'Agent'))}</button>
-          <button type="button" class="mce-tool mce-close" data-mce-close aria-label="${esc(t('calc_editor_close', 'Close'))}" data-fm-tooltip="${esc(t('calc_editor_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
-        </header>
-        <nav class="mce-tabs" role="tablist" data-mce-tabs></nav>
-        <div class="mce-body">
-          <main class="mce-artifact" data-mce-artifact><div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div></main>
-        </div>
-      </section>`;
-    document.body.appendChild(overlay);
-    requestAnimationFrame(() => overlay.classList.add('is-open'));
-    const artifact = overlay.querySelector('[data-mce-artifact]');
-    // The conversation left, the lists right: the assistant's standard workspace (GP-311). Without the assistant library
-    // the lists take the whole width.
-    const workspace = typeof root.PlatformAssistant?.workspace === 'function'
-      ? root.PlatformAssistant.workspace(overlay.querySelector('.mce-body'), { side:'left', content:artifact, chatWidth:32, widthKey:'ops-configuration', className:'mce-ws', label:t('calc_editor_agent', 'Agent') })
-      : null;
+    const phone = isPhone();
+    // The Workflow tab, unless a launch named only lists.
+    const workflowOffered = !Array.isArray(launch.lists) || launch.lists.includes('workflow') || !launch.lists.some((name) => LISTS.includes(name));
+    const startTab = (launch.tab === 'workflow' || options.tab === 'workflow') && workflowOffered ? 'workflow' : 'lists';
     // `waiting`: lines changed by the agent that have not been typed out yet, with what they show now; `changing`: the
-    // line being typed.
-    const state = { orgId, data:null, revision:-1, entries:[], collapsed:readCollapsed(), openKey:'', assistant:null, poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map(), changing:'', reading:null, played:0, shown };
-    // ---- Tabs (GP-298): the lists, and the scope-of-work questions. `launch` says which, and which tab, to open on.
-    const TABS = [['lists', t('calc_editor_tab_lists', 'Lists')], ['workflow', t('calc_editor_tab_workflow', 'Workflow')]]
-      .filter(([id]) => id !== 'workflow' || !Array.isArray(launch.lists) || launch.lists.includes('workflow') || !launch.lists.some((list) => LISTS.includes(list)));
-    state.tab = (launch.tab === 'workflow' || options.tab === 'workflow') && TABS.some(([id]) => id === 'workflow') ? 'workflow' : 'lists';
+    // line being typed. `views`: the widgets drawn now (the lists, the workflow, groups in the chat), all from `data`.
+    const state = { orgId, data:null, error:null, revision:-1, entries:[], collapsed:readCollapsed(), openKey:'', poll:null, queue:Promise.resolve(), saving:false, closed:false, waiting:new Map(), changing:'', reading:null, played:0, shown, views:new Set(), flow:null, started:false };
+    let loaded = null;
+    const ready = new Promise((resolve) => { loaded = resolve; });
+    // The widget the player shows (its header's chips are the editor's tabs): the workflow, or the lists.
+    const tabNow = () => (text(state.flow?.current) === 'workflow' ? 'workflow' : 'lists');
     // Where the editor is, kept in the page's address (GP-305): a refresh opens it again on the same lists and tab, in the
-    // same conversation (fromRoute below). A launched conversation (launch.topic) is not kept: it needs its launch.
+    // same conversation (fromRoute below).
     const keepPlace = (open = true) => {
-      if (launch.topic) return;
-      try { root.Portal?.navigation?.write?.(open ? { opsConfig:focus, opsLists:LISTS.filter((list) => state.shown.has(list)).join(','), opsTab:state.tab === 'workflow' ? 'workflow' : '' } : { opsConfig:'', opsLists:'', opsTab:'' }, { history:'replace', source:'ops-configuration' }); } catch (_) {}
+      try { root.Portal?.navigation?.write?.(open ? { opsConfig:focus, opsLists:LISTS.filter((name) => state.shown.has(name)).join(','), opsTab:tabNow() === 'workflow' ? 'workflow' : '' } : { opsConfig:'', opsLists:'', opsTab:'' }, { history:'replace', source:'ops-configuration' }); } catch (_) {}
     };
-    const workflowModule = () => new Promise((resolve) => {
-      if (root.FirstMateCalculationsWorkflow) return resolve(root.FirstMateCalculationsWorkflow);
-      const script = document.createElement('script');
-      try { script.src = new URL(WORKFLOW_SRC, SCRIPT_SRC || `${location.origin}/libraries/apps/materials/calculations-editor.js`).href; } catch (_) { script.src = `/libraries/apps/materials/${WORKFLOW_SRC}`; }
-      script.onload = () => resolve(root.FirstMateCalculationsWorkflow || null);
-      script.onerror = () => resolve(null);
-      document.head.appendChild(script);
-    });
+    const workflowModule = () => loadScript(WORKFLOW_SRC, () => !!root.FirstMateCalculationsWorkflow).then(() => root.FirstMateCalculationsWorkflow, () => null);
     void workflowModule().then(() => { if (!state.closed) draw(); });
-    const drawTabs = () => {
-      const nav = overlay.querySelector('[data-mce-tabs]');
-      nav.hidden = TABS.length < 2;
-      nav.innerHTML = TABS.map(([id, label]) => `<button type="button" class="mce-tab" role="tab" aria-selected="${state.tab === id}" data-mce-tab="${id}">${esc(label)}</button>`).join('');
-      overlay.querySelector('[data-mce-all]').style.display = state.tab === 'lists' ? '' : 'none';
-      const chips = overlay.querySelector('.mce-chips'); if (chips) chips.style.display = state.tab === 'lists' ? '' : 'none';
-    };
-    // The agent's or a launch's tab: a list name shows that list on the Lists tab.
+    const viewsOf = (kind) => [...state.views].filter((view) => view.kind === kind);
+
+    // ---- The widget shown and the categories brought up (the agent's material_calculations_view renders, a launch).
     const setTab = (tab) => {
-      if (LISTS.includes(tab)) { const added = !state.shown.has(tab); state.shown.add(tab); if (state.tab !== 'lists') { state.tab = 'lists'; artifact.scrollTop = 0; draw(); } else if (added) draw(); return; }
-      if (!TABS.some(([id]) => id === tab) || tab === state.tab) return;
-      state.tab = tab; artifact.scrollTop = 0; draw();
+      if (LISTS.includes(tab)) {
+        const added = !state.shown.has(tab); state.shown.add(tab);
+        if (!phone && tabNow() !== 'lists') state.flow?.show('lists');
+        if (added) draw();
+        return;
+      }
+      if (tab !== 'workflow' || !workflowOffered || tabNow() === 'workflow') return;
+      state.flow?.show('workflow');
+      keepPlace();
     };
-    // Categories the agent (or a launch) brings up, by name, in any list shown or not: opened, the first scrolled into
-    // view, each marked a moment.
+    // The step widgets that show lines from a list's categories (GP-374), from the flow's data.
+    const groupRefs = () => (state.flow?.flow?.agent?.widgets || []).filter((ref) => text(ref?.widget) === 'ops_group');
+    const selects = (ref, entry) => {
+      const config = ref?.config && typeof ref.config === 'object' ? ref.config : {};
+      if (entry.list !== (LISTS.includes(config.list) ? config.list : 'materials')) return false;
+      const keys = list(config.keys), groups = list(config.groups).map((name) => name.toLowerCase());
+      if (list(config.exclude).includes(entry.key)) return false;
+      return (!keys.length && !groups.length) || keys.includes(entry.key) || groups.includes(text(entry.group).toLowerCase());
+    };
+    // Categories brought up by name, in any list shown or not: opened, the first scrolled into view, each marked a
+    // moment. On a phone, the group widget that shows them is drawn in the chat instead.
     const bringUp = (names) => {
       const wanted = (names || []).map((name) => text(name).toLowerCase()).filter(Boolean);
       if (!wanted.length || !state.data) return;
       const found = LISTS.flatMap(groupsOf).filter((group) => wanted.includes(text(group.name).toLowerCase()));
       if (!found.length) return;
+      if (phone) {
+        const ref = groupRefs().find((candidate) => found.some((group) => group.entries.some((entry) => selects(candidate, entry))));
+        if (ref) state.flow?.show(ref.id);
+        return;
+      }
       found.forEach((group) => { state.shown.add(group.id.split(':')[0]); state.collapsed.delete(group.id); });
       writeCollapsed(state.collapsed);
-      if (state.tab !== 'lists') state.tab = 'lists';
+      if (tabNow() !== 'lists') state.flow?.show('lists');
       draw();
-      const sections = found.map((group) => artifact.querySelector(`[data-mce-cat="${CSS.escape(group.id)}"]`)).filter(Boolean);
+      const view = viewsOf('lists')[0];
+      if (!view) return;
+      const sections = found.map((group) => view.body.querySelector(`[data-mce-cat="${CSS.escape(group.id)}"]`)).filter(Boolean);
       sections.forEach((section) => section.classList.add('is-brought-up'));
       if (sections[0]) void bringIntoView(sections[0]);
       setTimeout(() => sections.forEach((section) => section.classList.remove('is-brought-up')), 2400);
@@ -277,17 +266,17 @@
       ];
     };
     const entryOf = (id) => state.entries.find((entry) => entry.id === id) || null;
-    const listOn = (list) => { const s = state.data?.settings; return !s ? true : list === 'materials' ? s.materials.enabled !== false : list === 'labor' ? s.labor.enabled !== false : s.equipment?.enabled !== false; };
-    const groupsOf = (list) => {
+    const listOn = (name) => { const s = state.data?.settings; return !s ? true : name === 'materials' ? s.materials.enabled !== false : name === 'labor' ? s.labor.enabled !== false : s.equipment?.enabled !== false; };
+    const groupsOf = (name) => {
       const out = [];
-      for (const entry of state.entries.filter((row) => row.list === list)) {
+      for (const entry of state.entries.filter((row) => row.list === name)) {
         let group = out.find((row) => row.name === entry.group);
-        if (!group) out.push(group = { id:`${list}:${entry.group}`, name:entry.group, entries:[] });
+        if (!group) out.push(group = { id:`${name}:${entry.group}`, name:entry.group, entries:[] });
         group.entries.push(entry);
       }
       return out;
     };
-    const visibleGroups = () => LISTS.filter((list) => state.shown.has(list)).flatMap(groupsOf);
+    const visibleGroups = () => LISTS.filter((name) => state.shown.has(name)).flatMap(groupsOf);
     const lineHtml = (entry) => {
       const opened = state.openKey === entry.id;
       return `<article class="mce-line${entry.enabled ? '' : ' is-off'}${opened ? ' is-open' : ''}" data-mce-line="${esc(entry.id)}" tabindex="0" aria-expanded="${opened}">
@@ -306,50 +295,65 @@
       const collapsed = state.collapsed.has(group.id);
       return `<section class="mce-cat" data-mce-cat="${esc(group.id)}"><button type="button" class="mce-cat-head" aria-expanded="${!collapsed}" data-mce-cat-toggle><i class="fas fa-chevron-down" aria-hidden="true"></i><span>${esc(group.name)}</span><small>${group.entries.filter((entry) => entry.enabled).length}/${group.entries.length}</small></button>${root.FirstMateCalculationsWorkflow?.categoryTagHtml(state.data.settings, group.name, { t, esc }) || ''}<div class="mce-lines"><div class="mce-lines-in">${group.entries.map(lineHtml).join('')}</div></div></section>`;
     };
-    const listHtml = (list) => {
-      const groups = groupsOf(list);
-      const empty = { materials:t('calc_editor_empty', 'No material lines yet. Tell the agent what you buy for a roof.'), labor:t('calc_editor_empty_labor', 'No labor items.'), equipment:t('calc_editor_empty_equipment', 'No equipment.') }[list];
-      return `<section class="mce-list${listOn(list) ? '' : ' is-off'}" data-mce-list="${list}">
-        <header class="mce-list-head"><h3>${esc(LIST_NAMES[list]())}</h3>${listOn(list) ? '' : `<small>${esc(t('calc_editor_list_off', 'Off: not on new work orders'))}</small>`}<button type="button" class="mce-switch" role="switch" aria-checked="${listOn(list)}" aria-label="${esc(t('calc_editor_list_on', '{list} on new work orders', { list:LIST_NAMES[list]() }))}" data-mce-list-switch="${list}"></button></header>
+    const listHtml = (name) => {
+      const groups = groupsOf(name);
+      const empty = { materials:t('calc_editor_empty', 'No material lines yet. Tell the agent what you buy for a roof.'), labor:t('calc_editor_empty_labor', 'No labor items.'), equipment:t('calc_editor_empty_equipment', 'No equipment.') }[name];
+      return `<section class="mce-list${listOn(name) ? '' : ' is-off'}" data-mce-list="${name}">
+        <header class="mce-list-head"><h3>${esc(LIST_NAMES[name]())}</h3>${listOn(name) ? '' : `<small>${esc(t('calc_editor_list_off', 'Off: not on new work orders'))}</small>`}<button type="button" class="mce-switch" role="switch" aria-checked="${listOn(name)}" aria-label="${esc(t('calc_editor_list_on', '{list} on new work orders', { list:LIST_NAMES[name]() }))}" data-mce-list-switch="${name}"></button></header>
         ${groups.length ? `<div class="mce-cols">${groups.map(catHtml).join('')}</div>` : `<div class="mce-state">${esc(empty)}</div>`}
       </section>`;
     };
-    const draw = () => {
-      keepPlace();
-      if (!state.data) return;
-      drawTabs();
-      if (state.tab === 'workflow') {
-        const scroll = artifact.scrollTop, module = root.FirstMateCalculationsWorkflow;
-        if (module) module.render(artifact, { settings:state.data.settings, save, t, esc }); else artifact.innerHTML = `<div class="mce-state">${esc(t('calc_editor_loading', 'Loading your calculations…'))}</div>`;
-        artifact.scrollTop = scroll;
-        return;
+    const stateHtml = () => `<div class="mce-state">${esc(state.error ? (state.error.status === 403 ? t('calc_editor_forbidden', 'Changing material calculations needs permission to manage company settings.') : (state.error.message || t('calc_editor_load_failed', 'Could not load your calculations.'))) : t('calc_editor_loading', 'Loading your calculations…'))}</div>`;
+    // A line the agent changed keeps showing what is on screen until it has been typed out: what it said before, or the
+    // text half typed, whatever redraws meanwhile (GP-306).
+    const holdWaiting = (element) => {
+      for (const [id, shownNow] of state.waiting) {
+        for (const line of element.querySelectorAll(`[data-mce-line="${CSS.escape(id)}"]`)) for (const part of PARTS) line.querySelector(`[data-mce-part="${part}"]`).textContent = shownNow?.[part] ?? '';
       }
-      const scroll = artifact.scrollTop, lists = LISTS.filter((list) => state.shown.has(list));
+      if (state.changing) element.querySelectorAll(`[data-mce-line="${CSS.escape(state.changing)}"]`).forEach((line) => line.classList.add('is-changing'));
+    };
+    const drawLists = (view) => {
+      const scroll = view.scroller.scrollTop, lists = LISTS.filter((name) => state.shown.has(name)), body = view.body;
+      view.element.querySelectorAll('[data-mce-list-toggle]').forEach((button) => button.setAttribute('aria-pressed', String(state.shown.has(button.dataset.mceListToggle))));
+      if (!state.data) { body.innerHTML = stateHtml(); return; }
       // What was on screen, so a category that opens or closes slides and a list that comes in rises (GP-304).
-      const wasOpen = new Map([...artifact.querySelectorAll('[data-mce-cat]')].map((section) => [section.dataset.mceCat, section.querySelector('[data-mce-cat-toggle]')?.getAttribute('aria-expanded')]));
-      const hadLists = new Set([...artifact.querySelectorAll('[data-mce-list]')].map((section) => section.dataset.mceList));
-      artifact.innerHTML = `<div class="mce-lists" data-count="${lists.length}">${lists.map(listHtml).join('')}</div>`;
+      const wasOpen = new Map([...body.querySelectorAll('[data-mce-cat]')].map((section) => [section.dataset.mceCat, section.querySelector('[data-mce-cat-toggle]')?.getAttribute('aria-expanded')]));
+      const hadLists = new Set([...body.querySelectorAll('[data-mce-list]')].map((section) => section.dataset.mceList));
+      body.innerHTML = `<div class="mce-lists" data-count="${lists.length}">${lists.map(listHtml).join('')}</div>`;
       if (!reduced()) {
         const moved = [];
-        for (const section of artifact.querySelectorAll('[data-mce-cat]')) {
+        for (const section of body.querySelectorAll('[data-mce-cat]')) {
           const head = section.querySelector('[data-mce-cat-toggle]'), before = wasOpen.get(section.dataset.mceCat);
           if (head && before && before !== head.getAttribute('aria-expanded')) { moved.push([head, head.getAttribute('aria-expanded')]); head.setAttribute('aria-expanded', before); }
         }
-        if (moved.length) { void artifact.offsetHeight; moved.forEach(([head, now]) => head.setAttribute('aria-expanded', now)); }
-        if (hadLists.size) artifact.querySelectorAll('[data-mce-list]').forEach((section) => { if (!hadLists.has(section.dataset.mceList)) section.classList.add('is-entering'); });
+        if (moved.length) { void body.offsetHeight; moved.forEach(([head, now]) => head.setAttribute('aria-expanded', now)); }
+        if (hadLists.size) body.querySelectorAll('[data-mce-list]').forEach((section) => { if (!hadLists.has(section.dataset.mceList)) section.classList.add('is-entering'); });
       }
-      artifact.scrollTop = scroll;
-      overlay.querySelectorAll('[data-mce-list-toggle]').forEach((button) => button.setAttribute('aria-pressed', String(state.shown.has(button.dataset.mceListToggle))));
-      // A line the agent changed keeps showing what is on screen until it has been typed out: what it said before, or
-      // the text half typed, whatever redraws meanwhile (GP-306).
-      for (const [id, shown] of state.waiting) {
-        const element = artifact.querySelector(`[data-mce-line="${CSS.escape(id)}"]`);
-        if (!element) continue;
-        for (const part of PARTS) element.querySelector(`[data-mce-part="${part}"]`).textContent = shown?.[part] ?? '';
+      view.scroller.scrollTop = scroll;
+      holdWaiting(body);
+      const all = view.element.querySelector('[data-mce-all]');
+      if (all) all.textContent = visibleGroups().every((group) => state.collapsed.has(group.id)) ? t('calc_editor_expand_all', 'Expand all') : t('calc_editor_collapse_all', 'Collapse all');
+    };
+    // A group in the chat (GP-374): its lines, flat, with how many are on.
+    const drawGroup = (view) => {
+      if (!state.data) { view.element.innerHTML = stateHtml(); return; }
+      const entries = state.entries.filter((entry) => selects(view.ref, entry));
+      const label = text(view.ref?.label) || t('calc_editor_list_materials', 'Materials');
+      view.element.innerHTML = `<section class="mce-group" data-mce-group="${esc(view.ref?.id)}"><header class="mce-group-head"><i class="fas ${/^fa-[a-z0-9-]+$/.test(text(view.ref?.icon)) ? esc(view.ref.icon) : 'fa-layer-group'}" aria-hidden="true"></i><span>${esc(label)}</span><small>${entries.filter((entry) => entry.enabled).length}/${entries.length}</small></header>${entries.length ? entries.map(lineHtml).join('') : `<div class="mce-state">${esc(t('calc_editor_group_empty', 'No lines here yet. Tell the agent what you use.'))}</div>`}</section>`;
+      holdWaiting(view.element);
+    };
+    const drawWorkflow = (view) => {
+      const scroll = view.scroller.scrollTop, module = root.FirstMateCalculationsWorkflow;
+      if (state.data && module) module.render(view.element, { settings:state.data.settings, save, t, esc }); else view.element.innerHTML = stateHtml();
+      view.scroller.scrollTop = scroll;
+    };
+    const draw = () => {
+      if (state.closed) return;
+      if (state.started) keepPlace();
+      for (const view of state.views) {
+        try { (view.kind === 'lists' ? drawLists : view.kind === 'group' ? drawGroup : drawWorkflow)(view); }
+        catch (error) { console.warn('[calculations-editor] could not draw', view.kind, error); }
       }
-      if (state.changing) artifact.querySelector(`[data-mce-line="${CSS.escape(state.changing)}"]`)?.classList.add('is-changing');
-      const all = overlay.querySelector('[data-mce-all]');
-      all.textContent = visibleGroups().every((group) => state.collapsed.has(group.id)) ? t('calc_editor_expand_all', 'Expand all') : t('calc_editor_collapse_all', 'Collapse all');
     };
     const accept = (data) => {
       state.data = data;
@@ -364,62 +368,87 @@
 
     // ---- The agent's edits, as they land (GP-306): each changed line is scrolled into view, then marked, then what it
     // said is erased back to where the new text differs and the new text typed, and only then does the reply show.
-    const card = (id) => artifact.querySelector(`[data-mce-line="${CSS.escape(id)}"]`);
+    const selector = (id) => `[data-mce-line="${CSS.escape(id)}"]`;
+    const linesOf = (id) => [...state.views].flatMap((view) => [...view.element.querySelectorAll(selector(id))]);
+    const onScreen = (element) => !!element?.isConnected && element.getClientRects().length > 0;
+    // The lists are what shows: a desktop's lists widget, a phone's pane while it is open over the chat.
+    const listsShown = () => tabNow() === 'lists' && (!phone || state.flow?.element?.dataset.view === 'pane') && onScreen(viewsOf('lists')[0]?.element);
+    // Where a change is typed out: the newest group in the chat that shows the line (a phone), else the lists.
+    const target = (id) => {
+      const inChat = viewsOf('group').map((view) => view.element.querySelector(selector(id))).filter(onScreen).at(-1);
+      if (inChat) return inChat;
+      const inList = viewsOf('lists')[0]?.body.querySelector(selector(id));
+      return listsShown() && onScreen(inList) ? inList : null;
+    };
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, reduced() ? 0 : ms));
     const bringIntoView = (element) => new Promise((resolve) => {
-      const box = artifact.getBoundingClientRect(), at = element.getBoundingClientRect();
+      const view = viewsOf('lists').find((candidate) => candidate.body.contains(element));
+      if (!view) {
+        // In the chat (a phone): the conversation scrolls it into view if it is not.
+        const box = (element.closest('[data-fma="msgs"]') || document.documentElement).getBoundingClientRect(), at = element.getBoundingClientRect();
+        if (at.top >= box.top && at.bottom <= box.bottom) return resolve();
+        element.scrollIntoView?.({ block:'nearest', behavior:reduced() ? 'auto' : 'smooth' });
+        setTimeout(resolve, reduced() ? 0 : 450);
+        return;
+      }
+      const scroller = view.scroller, box = scroller.getBoundingClientRect(), at = element.getBoundingClientRect();
       // Comfortably visible: away from both edges, and brought to about a quarter of the way down, not pinned to the top.
       if (at.top >= box.top + box.height * 0.12 && at.bottom <= box.bottom - box.height * 0.12) return resolve();
-      const target = Math.max(0, Math.min(artifact.scrollHeight - artifact.clientHeight, artifact.scrollTop + (at.top - box.top) - box.height * 0.28));
-      if (reduced() || Math.abs(artifact.scrollTop - target) < 2) { artifact.scrollTop = target; return resolve(); }
+      const goal = Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, scroller.scrollTop + (at.top - box.top) - box.height * 0.28));
+      if (reduced() || Math.abs(scroller.scrollTop - goal) < 2) { scroller.scrollTop = goal; return resolve(); }
       // Done when the scroll has come to rest, not after a guess: a long smooth scroll takes most of a second.
       let timer = 0;
-      const done = () => { clearTimeout(timer); artifact.removeEventListener('scrollend', done); resolve(); };
-      artifact.addEventListener('scrollend', done);
+      const done = () => { clearTimeout(timer); scroller.removeEventListener('scrollend', done); resolve(); };
+      scroller.addEventListener('scrollend', done);
       timer = setTimeout(done, 1500);
-      artifact.scrollTo({ top:target, behavior:'smooth' });
+      scroller.scrollTo({ top:goal, behavior:'smooth' });
     });
     // One part of a line from what it shows to `to`: erased back to the start of the first word that differs, then typed,
     // timed so a person can follow it (a short label in a third of a second, a long summary in about a second and a half).
     const typePart = (id, part, to) => new Promise((resolve) => {
-      const shown = state.waiting.get(id), from = String(shown?.[part] ?? ''), target = String(to ?? '');
-      if (!shown || from === target) return resolve();
+      const shownNow = state.waiting.get(id), from = String(shownNow?.[part] ?? ''), goal = String(to ?? '');
+      if (!shownNow || from === goal) return resolve();
       let keep = 0;
-      while (keep < from.length && keep < target.length && from[keep] === target[keep]) keep++;
+      while (keep < from.length && keep < goal.length && from[keep] === goal[keep]) keep++;
       keep = from.slice(0, keep).search(/\S*$/);
-      const node = () => card(id)?.querySelector(`[data-mce-part="${part}"]`);
-      const write = (value) => { shown[part] = value; const element = node(); if (element) { element.textContent = value; element.classList.add('mce-typing'); } };
-      const finish = () => { write(target); node()?.classList.remove('mce-typing'); resolve(); };
+      const nodes = () => linesOf(id).map((line) => line.querySelector(`[data-mce-part="${part}"]`)).filter(Boolean);
+      const write = (value) => { shownNow[part] = value; for (const element of nodes()) { element.textContent = value; element.classList.add('mce-typing'); } };
+      const finish = () => { write(goal); nodes().forEach((element) => element.classList.remove('mce-typing')); resolve(); };
       if (reduced() || document.hidden) return finish();
-      const erase = Math.min(600, Math.max(180, (from.length - keep) * 9)), type = Math.min(1600, Math.max(320, (target.length - keep) * 24));
+      const erase = Math.min(600, Math.max(180, (from.length - keep) * 9)), type = Math.min(1600, Math.max(320, (goal.length - keep) * 24));
       const started = performance.now();
       const frame = (now) => {
         if (state.closed) return resolve();
         if (document.hidden) return finish();
         const elapsed = now - started;
         if (elapsed < erase) write(from.slice(0, from.length - Math.round((from.length - keep) * (elapsed / erase))));
-        else if (elapsed < erase + type) write(target.slice(0, keep + Math.round((target.length - keep) * ((elapsed - erase) / type))));
+        else if (elapsed < erase + type) write(goal.slice(0, keep + Math.round((goal.length - keep) * ((elapsed - erase) / type))));
         else return finish();
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
     });
+    const marked = (id, on, ...names) => linesOf(id).forEach((line) => line.classList[on ? 'add' : 'remove'](...names));
     const animate = async (id) => {
       if (!state.waiting.has(id)) return;
       let entry = entryOf(id);
       if (!entry) { state.waiting.delete(id); return; }
-      // A change to a list or a category not on screen opens it, and waits for it to slide open before measuring.
-      const group = `${entry.list}:${entry.group}`;
-      if (state.tab !== 'lists') { state.waiting.delete(id); return; }
-      if (!state.shown.has(entry.list) || state.collapsed.has(group)) { state.shown.add(entry.list); state.collapsed.delete(group); writeCollapsed(state.collapsed); draw(); await sleep(360); }
-      const element = card(id);
+      const inChat = viewsOf('group').some((view) => onScreen(view.element.querySelector(selector(id))));
+      if (!inChat) {
+        // In the lists: only while they are what shows (a desktop's lists, a phone's open pane).
+        if (!listsShown()) { state.waiting.delete(id); draw(); return; }
+        // A change to a list or a category not on screen opens it, and waits for it to slide open before measuring.
+        const group = `${entry.list}:${entry.group}`;
+        if (!state.shown.has(entry.list) || state.collapsed.has(group)) { state.shown.add(entry.list); state.collapsed.delete(group); writeCollapsed(state.collapsed); draw(); await sleep(360); }
+      }
+      const element = target(id);
       if (!element) { state.waiting.delete(id); draw(); return; }
       await bringIntoView(element);
       if (state.closed) return;
       // Marked first, so the eye lands on it before the text changes; a new line starts empty.
       if (state.waiting.get(id) === null) state.waiting.set(id, { label:'', product:'', summary:'' });
       state.changing = id;
-      card(id)?.classList.add('is-changing');
+      marked(id, true, 'is-changing');
       await sleep(280);
       // Typed to the latest: the agent may save the same line again while it is being typed.
       state.played++;
@@ -429,22 +458,22 @@
       state.waiting.delete(id);
       await sleep(700);
       if (state.changing === id) state.changing = '';
-      card(id)?.classList.remove('is-changing', 'is-new');
+      marked(id, false, 'is-changing', 'is-new');
       await sleep(240);
     };
-    // Every line whose data or English changed between two reads, in the artifact's order, then those that went away.
+    // Every line whose data or English changed between two reads, in the lists' order, then those that went away.
     const apply = (data) => {
       if (!state.data) { accept(data); draw(); return; }
       const old = new Map(state.entries.map((entry) => [entry.id, entry]));
-      // The agent changed the questions: show them as it works (GP-298).
+      // The agent changed the questions: show them as it works (GP-298), beside the conversation.
       const questionsBefore = JSON.stringify(state.data?.settings?.workflow || null);
       accept(data);
       const changed = state.entries.filter((entry) => { const was = old.get(entry.id); return !was || was.sign !== entry.sign || PARTS.some((part) => was[part] !== entry[part]); });
       const gone = [...old.keys()].filter((id) => !entryOf(id));
       // What each changed line shows is kept from now, before anything redraws, until it has been typed out (GP-306).
       for (const entry of changed) if (!state.waiting.has(entry.id)) { const was = old.get(entry.id); state.waiting.set(entry.id, was ? { label:was.label, product:was.product, summary:was.summary } : null); }
-      gone.forEach((id) => { state.waiting.delete(id); card(id)?.classList.add('is-leaving'); });
-      if (JSON.stringify(state.data.settings.workflow || null) !== questionsBefore && state.tab !== 'workflow') setTab('workflow');
+      gone.forEach((id) => { state.waiting.delete(id); marked(id, true, 'is-leaving'); });
+      if (JSON.stringify(state.data.settings.workflow || null) !== questionsBefore && !phone && tabNow() !== 'workflow') setTab('workflow');
       state.queue = state.queue.then(() => sleep(gone.length ? 300 : 0)).then(async () => {
         if (state.closed) return;
         draw();
@@ -485,23 +514,24 @@
       else if (entry.key === 'dumpster') settings.equipment.enabled = settings.equipment.enabled === false;
       else { const item = (settings.equipment.items || []).find((row) => row.key === entry.key); if (item) item.enabled = item.enabled === false; }
     });
-    const toggleList = (list) => save((settings) => { const part = list === 'materials' ? settings.materials : list === 'labor' ? settings.labor : settings.equipment; part.enabled = part.enabled === false; });
+    const toggleList = (name) => save((settings) => { const part = name === 'materials' ? settings.materials : name === 'labor' ? settings.labor : settings.equipment; part.enabled = part.enabled === false; });
+    // "Change this with the agent": the message box starts with the line's name (on a phone, back from the pane to the chat).
+    const askAbout = (entry) => {
+      if (phone && state.flow?.element?.dataset.view === 'pane') state.flow.back?.();
+      state.flow?.assistant?.setDraft?.(t('calc_editor_ask_draft', '{label}: ', { label:entry.label }));
+    };
 
-    overlay.addEventListener('click', (event) => {
-      if (event.target === overlay) return close();
-      if (event.target.closest('[data-mce-close]')) return close();
-      if (event.target.closest('[data-mce-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
-      const tab = event.target.closest('[data-mce-tab]');
-      if (tab) { setTab(tab.dataset.mceTab); return; }
+    // ---- People's clicks in the lists and the groups.
+    const onClick = (view) => (event) => {
       if (event.target.closest('[data-mcw]')) return;
       const listToggle = event.target.closest('[data-mce-list-toggle]');
       if (listToggle) {
-        const list = listToggle.dataset.mceListToggle;
-        if (state.shown.has(list) && state.shown.size > 1) {
-          state.shown.delete(list);
-          const leaving = artifact.querySelector(`[data-mce-list="${list}"]`);
+        const name = listToggle.dataset.mceListToggle;
+        if (state.shown.has(name) && state.shown.size > 1) {
+          state.shown.delete(name);
+          const leaving = view.body?.querySelector(`[data-mce-list="${name}"]`);
           if (leaving && !reduced()) { leaving.classList.add('is-leaving'); listToggle.setAttribute('aria-pressed', 'false'); setTimeout(() => { if (!state.closed) draw(); }, 220); return; }
-        } else state.shown.add(list);
+        } else state.shown.add(name);
         draw(); return;
       }
       const listSwitch = event.target.closest('[data-mce-list-switch]');
@@ -521,84 +551,102 @@
       const entry = entryOf(line.dataset.mceLine);
       if (!entry) return;
       if (event.target.closest('[data-mce-switch]')) { void toggleEntry(entry); return; }
-      if (event.target.closest('[data-mce-ask]')) {
-        workspace?.showChat(true);
-        state.assistant?.setDraft?.(t('calc_editor_ask_draft', '{label}: ', { label:entry.label }));
-        return;
-      }
+      if (event.target.closest('[data-mce-ask]')) { askAbout(entry); return; }
       if (event.target.closest('.mce-detail')) return;
       state.openKey = state.openKey === entry.id ? '' : entry.id; draw();
-    });
-    overlay.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !event.target.closest('.fma-ws-chat')) { event.preventDefault(); event.stopPropagation(); close(); return; }
-      if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-mce-line]')) { event.preventDefault(); event.target.click(); }
-    }, true);
-
-    // ---- The assistant: the person's private material-calculations conversation.
-    const host = workspace?.chat || document.createElement('div');
-    const agentOff = (message) => { host.innerHTML = `<p class="mce-agent-off">${esc(message || t('calc_editor_agent_unavailable', 'The agent is unavailable.'))}</p>`; };
-    // Opened again by a refresh (fromRoute), the editor can come before the page's assistant and its flags: wait for
-    // them a little before saying the agent is unavailable (GP-305).
-    const mountAgent = (tries = 0) => {
-      if (state.closed || !workspace) return;
-      const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
-      const assistantOn = !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
-      // Not yet: the assistant library, the organization's flags, or the person's capabilities (the assistant builds
-      // nothing while Portal.can('apps.assistant') is false).
-      let unknown = typeof root.PlatformAssistant?.mountSurface !== 'function' || !flags?.current?.();
-      try { if (root.Portal?.can && root.Portal.capabilities?.can && root.Portal.can('apps.assistant') === false) unknown = true; } catch (_) {}
-      if (tries < 60 && assistantOn && unknown) { if (!tries) host.innerHTML = ''; setTimeout(() => mountAgent(tries + 1), 250); return; }
-      if (!assistantOn) agentOff(t('calc_editor_agent_off', 'The assistant is off for your company. Turn it on in Settings to change these by asking; switch lines on or off here meanwhile.'));
-      else if (typeof root.PlatformAssistant?.mountSurface === 'function') {
-        try {
-          state.assistant = workspace.mount({
-            orgId,
-            // Just this conversation (no conversations list), its composer under the conversation (GP-305), and the opening
-            // played in: typing, a pop and its suggested replies (GP-304).
-            conversations:false,
-            intro:true,
-            welcome:{ materials:t('calc_editor_agent_welcome', 'Tell me which shingles and accessories you buy, or attach your material sheet.'), labor:t('calc_editor_agent_welcome_labor', 'Tell me which work your crews do.'), equipment:t('calc_editor_agent_welcome_equipment', 'Tell me which container sizes your hauler offers.') }[focus],
-            suggestions:{ materials:[t('calc_editor_ask_1', 'We use GAF Timberline HDZ.'), t('calc_editor_ask_2', 'We use Owens Corning Duration shingles.'), t('calc_editor_ask_3', 'Use 15% waste on every roof.')], labor:[t('calc_editor_ask_labor_1', 'Count edge metal along the eaves only.'), t('calc_editor_ask_labor_2', 'Steep roofs count install 1.25 times.'), t('calc_editor_ask_labor_3', 'Our crews don’t do valleys separately.')], equipment:[t('calc_editor_ask_equipment_1', 'Our hauler has 15, 20 and 30 yard roll-offs.'), t('calc_editor_ask_equipment_2', 'Add a pair of roof jacks for every 2 steep squares.')] }[focus],
-            // The lists on screen and the line opened, as navigation metadata: "lists:m,l line:m:shingles".
-            getContext:() => ({ surface:'material_calculations', tab:`lists:${LISTS.filter((list) => state.shown.has(list)).map((list) => LIST_PREFIX[list]).join(',')}${state.openKey ? ` line:${state.openKey}` : ''}`.slice(0, 80) }),
-            // The agent's material_calculations_view renders: the tab it is working on and the categories it means.
-            onReply:(message) => {
-              for (const render of Array.isArray(message?.data?.renders) ? message.data.renders : []) {
-                if (render?.type !== 'material_calculations_view') continue;
-                // Categories it names are brought up unless the turn's changed lines already were (GP-306).
-                state.queue = state.queue.then(() => { if (state.closed) return; if (render.groups?.length) { if (!state.played) bringUp(render.groups); } else if (render.tab) setTab(render.tab); });
-              }
-            },
-            // The reply ("Done…") shows once every change of the turn has been typed out, never more than 30 seconds on (GP-306).
-            holdReply:() => Promise.race([settle(), new Promise((resolve) => setTimeout(resolve, 30000))]),
-            loadContext:async () => {
-              const { thread } = await request(`/organizations/${encodeURIComponent(orgId)}/calculations/conversation`, { method:'POST', body:{ focus, ...(Object.keys(launch).length ? { launch } : {}) } });
-              return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
-            },
-            // While the agent works, each of its saves is read as it lands; once it is done, once more. (onTurn is told when a
-            // turn is sent and when it ends; onState only when the composer redraws.)
-            onTurn:(phase) => { if (phase === 'sent') { state.played = 0; startPolling(); } else { stopPolling(); void refresh(); } }
-          });
-          // A boot that fails (no assistant for this person) leaves the pane empty: say why.
-          Promise.resolve(state.assistant?.ready).then(() => null, (error) => error).then((error) => { if (!state.closed && (error || !host.textContent.trim())) agentOff(error?.message); });
-        } catch (error) { agentOff(error?.message); }
-      } else agentOff();
     };
-    mountAgent();
+    const onKey = (event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-mce-line]')) { event.preventDefault(); event.target.click(); } };
+    const addView = (view) => {
+      view.element.addEventListener('click', onClick(view));
+      view.element.addEventListener('keydown', onKey);
+      state.views.add(view);
+      draw();
+      return { refresh(){ draw(); }, destroy(){ state.views.delete(view); } };
+    };
 
-    load().then((data) => { if (data) { accept(data); draw(); if (launch.groups?.length) bringUp(launch.groups); } }).catch((error) => { artifact.innerHTML = `<div class="mce-state">${esc(error?.status === 403 ? t('calc_editor_forbidden', 'Changing material calculations needs permission to manage company settings.') : (error?.message || t('calc_editor_load_failed', 'Could not load your calculations.')))}</div>`; });
+    // ---- The flow's host widgets (flows.md "Agentic flows"): the lists, the workflow, and the groups.
+    const widgets = {
+      // The lists side by side, the list chips and Collapse all over them; on a phone the one pane.
+      lists:{ phone:'pane', files:FILES.slice(0, 1), mount(el, ctx){
+        el.dataset.mceArtifact = '';
+        el.innerHTML = `<div class="mce-view" data-mce-view="lists"><div class="mce-bar"><div class="mce-chips" role="group" aria-label="${esc(t('calc_editor_lists', 'Lists shown'))}">${LISTS.map((name) => `<button type="button" class="mce-chip" data-mce-list-toggle="${name}" aria-pressed="${state.shown.has(name)}">${esc(LIST_NAMES[name]())}</button>`).join('')}</div><button type="button" class="mce-tool" data-mce-all>${esc(t('calc_editor_collapse_all', 'Collapse all'))}</button></div><div data-mce-body></div></div>`;
+        const view = { kind:'lists', element:el.firstElementChild, body:el.querySelector('[data-mce-body]'), scroller:el };
+        // A desktop has the Workflow tab beside Lists from the start, as the editor always had (GP-298).
+        // Right after it is shown (a microtask), so a bring-up that follows keeps its scroll.
+        if (!ctx.phone && workflowOffered && !viewsOf('workflow').length) queueMicrotask(() => { if (state.closed) return; ctx.open('workflow'); if (startTab !== 'workflow') ctx.open('lists'); keepPlace(); });
+        return addView(view);
+      } },
+      workflow:{ phone:'pane', files:FILES.slice(1, 2), mount(el){
+        el.innerHTML = '<div class="mce-view" data-mce-view="workflow"></div>';
+        return addView({ kind:'workflow', element:el.firstElementChild, scroller:el });
+      } },
+      // A step's group (GP-374): just its lines, in the chat on a phone; a desktop brings its categories up in the lists.
+      ops_group:{ files:FILES.slice(0, 1), mount(el, ctx){
+        const ref = ctx.widget;
+        if (!ctx.phone) {
+          setTimeout(() => {
+            if (state.closed) return;
+            ctx.done();
+            ctx.open('lists');
+            void ready.then(() => { if (state.closed) return; const names = [...new Set(state.entries.filter((entry) => selects(ref, entry)).map((entry) => entry.group))]; const name = LISTS.includes(ref?.config?.list) ? ref.config.list : 'materials'; setTab(name); bringUp(names); });
+          }, 0);
+          return null;
+        }
+        // The full lists stay one tap away: the pane behind the header's toggle.
+        if (!viewsOf('lists').length) setTimeout(() => { if (!state.closed && !viewsOf('lists').length) ctx.open('lists'); }, 0);
+        el.innerHTML = '<div class="mce-view" data-mce-view="group"></div>';
+        return addView({ kind:'group', element:el.firstElementChild, ref });
+      } }
+    };
 
-    function close(){
+    // ---- The player: the flow's conversation with the editor's widgets.
+    const finish = () => {
       if (state.closed) return;
       state.closed = true; stopPolling();
-      overlay.classList.add('is-closing'); overlay.classList.remove('is-open');
-      setTimeout(() => { try { state.assistant?.destroy?.(); } catch (_) {} overlay.remove(); }, 220);
+      state.views.clear();
       current = null;
       keepPlace(false);
       try { options.onClose?.(); } catch (_) {}
-    }
-    current = { close, focus(){ overlay.querySelector('.mce-close')?.focus(); }, refresh, state };
-    setTimeout(() => current?.focus(), 60);
+    };
+    loadScript(PLAYER_SRC, () => !!root.FirstMateAgenticFlow?.open).then(() => {
+      if (state.closed) return;
+      state.flow = root.FirstMateAgenticFlow.open(null, {
+        orgId, flowId:FLOW_ID,
+        // One name whichever list it starts on: it works out anything the work order needs (GP-304).
+        title:t('calc_editor_title_ops', 'Ops configuration'),
+        widgets, files:FILES,
+        // The conversation a third of the width, as the editor always had (GP-305); dragging the divider still wins.
+        style:{ chat_width:32 },
+        // The lists on screen and the line opened, as navigation metadata.
+        getContext:() => ({ lists:LISTS.filter((name) => state.shown.has(name)).map((name) => LIST_PREFIX[name]).join(','), ...(state.openKey ? { line:state.openKey.slice(0, 80) } : {}) }),
+        // The agent's material_calculations_view renders: the tab it is working on and the categories it means.
+        onReply:(message) => {
+          for (const render of Array.isArray(message?.data?.renders) ? message.data.renders : []) {
+            if (render?.type !== 'material_calculations_view') continue;
+            // Categories it names are brought up unless the turn's changed lines already were (GP-306).
+            state.queue = state.queue.then(() => { if (state.closed) return; if (render.groups?.length) { if (!state.played) bringUp(render.groups); } else if (render.tab) setTab(render.tab); });
+          }
+        },
+        // The reply ("Done…") shows once every change of the turn has been typed out, never more than 30 seconds on (GP-306).
+        holdReply:() => Promise.race([settle(), new Promise((resolve) => setTimeout(resolve, 30000))]),
+        // While the agent works, each of its saves is read as it lands; once it is done, once more.
+        onTurn:(phase) => { if (phase === 'sent') { state.played = 0; startPolling(); } else { stopPolling(); void refresh(); } },
+        onClose:finish
+      });
+      state.started = true;
+      keepPlace();
+      // A person switching between Lists and Workflow in the header: the address follows.
+      state.flow.element?.addEventListener('click', (event) => { if (event.target.closest('[data-fmaf-widget]')) setTimeout(() => { if (!state.closed) keepPlace(); }, 0); });
+    }).catch((error) => {
+      console.warn('[calculations-editor] the agentic flow player could not load', error);
+      (root.Portal?.ui?.showToast || ((message) => console.warn(message)))(t('calc_editor_load_failed', 'Could not load your calculations.'), 'error');
+      finish();
+    });
+
+    load().then((data) => { if (!data) return; accept(data); loaded(); draw(); if (launch.groups?.length) bringUp(launch.groups); })
+      .catch((error) => { state.error = error; draw(); });
+
+    current = { close(){ if (state.flow) state.flow.close(); else finish(); }, focus(){ state.flow?.element?.querySelector('.fmaf-close')?.focus(); }, refresh, state };
     return current;
   }
 
@@ -622,12 +670,12 @@
   function fromRoute(route = {}, options = {}){
     const focus = LISTS.includes(text(route.opsConfig)) ? text(route.opsConfig) : '';
     if (!focus || isOpen()) return null;
-    const lists = text(route.opsLists).split(',').filter((list) => LISTS.includes(list));
+    const lists = text(route.opsLists).split(',').filter((name) => LISTS.includes(name));
     try { return openAnywhere({ ...options, focus, lists:lists.length ? lists : [focus], tab:route.opsTab === 'workflow' ? 'workflow' : 'lists' }); } catch (error) { console.warn('[calculations-editor] could not reopen', error); return null; }
   }
 
   // Open, or still being put on the page (its address is written while it opens).
-  function isOpen(){ return !!current || !!document.querySelector('.mce-overlay:not(.is-closing)'); }
+  function isOpen(){ return !!current; }
 
   const api = { version:VERSION, open, openAnywhere, fromRoute, isOpen, close(){ current?.close(); } };
   root.FirstMateCalculationsEditor = api;
