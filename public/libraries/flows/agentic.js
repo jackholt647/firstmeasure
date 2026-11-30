@@ -503,7 +503,9 @@
       if (opening && refOf(opening) && !introMs && !state.opened.includes(opening)) state.opened.unshift(opening);
       const last = state.opened.at(-1);
       if (last) show(last); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
-      if (opening && refOf(opening) && introMs) setTimeout(() => { if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:true }); }, introMs);
+      // An opening that asks in the conversation (a part drawn in it, GP-364) keeps a phone on the conversation.
+      const asksHere = openingLines.some((message) => (Array.isArray(message?.data?.renders) ? message.data.renders : []).some((render) => render?.type === 'agentic_widget' && inlineOnly(refOf(text(render.widget)))));
+      if (opening && refOf(opening) && introMs) setTimeout(() => { if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:!asksHere }); }, introMs);
       announce();
     }).catch((error) => {
       if (state.closed || chained !== state.chained) return;
