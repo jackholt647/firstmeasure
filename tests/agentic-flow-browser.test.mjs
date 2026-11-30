@@ -44,6 +44,7 @@ const PAGE = `<!doctype html><html><head><style>body{margin:0}#host{display:flex
     thread: async () => ({ thread: ${JSON.stringify(THREAD)}, messages: JSON.parse(JSON.stringify(window.__messages)) }),
     send: async (org, thread, body) => {
       window.__log.sent.push(body);
+      if (window.__delay) await new Promise((resolve) => setTimeout(resolve, window.__delay));
       const reply = window.__replies.shift();
       window.__messages.push({ id: 'u' + window.__log.sent.length, role: 'user', content: body.message, data: {} }, reply);
       return { assistant_message: reply, thread: ${JSON.stringify(THREAD)} };
@@ -361,5 +362,55 @@ test('with nothing to show the conversation sits centred; a flow that cannot ope
     await openInHost(page);
     await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
     assert.equal(await page.evaluate(() => document.querySelector('.fma-ws').dataset.content), undefined, 'a widget takes the centring off');
+  });
+});
+
+test('a widget that finishes while the agent answers leaves the typing dots in its place, never the centred chat (GP-357)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    // Every time the workspace goes empty (the chat recentres) is recorded.
+    await page.evaluate(() => { window.__empties = 0; new MutationObserver(() => { if (document.querySelector('.fma-ws').dataset.content === 'empty') window.__empties++; }).observe(document.querySelector('.fma-ws'), { attributes: true, attributeFilter: ['data-content'] }); });
+    const choices = (question) => ({ id: `q_${question}`, role: 'assistant', content: question, data: { renders: [{ type: 'reply_options', display: 'widget', prompt: question, suggested_replies: ['Yes', 'No'] }] } });
+
+    // A question's options; a tap answers it while the reply is slow: the dots stand in, then the reply's widget opens.
+    await reply(page, choices('Shingles?'));
+    await send(page, 'Ask me.');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="__choices"] .fmaf-choice');
+    await page.evaluate(() => { window.__delay = 500; });
+    await reply(page, { id: 'msg_p', role: 'assistant', content: 'Here are the photos.', data: { renders: [{ type: 'agentic_widget', widget: 'photos', open: true }] } });
+    await page.click('.fmaf-choice[data-fmaf-choice="0"]');
+    const dots = page.locator('.fmaf-pane.fmaf-loading > .fma-msg.fma-typing[role="status"]');
+    await dots.waitFor();
+    assert.equal(await dots.locator('span').count(), 3, 'the assistant\'s three typing dots');
+    assert.equal(await page.evaluate(() => document.querySelector('.fma-ws').dataset.content), undefined, 'the widget side keeps its place');
+    assert.deepEqual(await chips(page), ['Measurements'], 'the answered question left the header');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="photos"] .stub-platform');
+    assert.equal(await page.locator('.fmaf-loading').count(), 0, 'the next widget replaces the dots');
+    assert.deepEqual(await chips(page), ['Measurements', 'Photos*']);
+
+    // A reply that opens nothing: the widget opened before shows again.
+    await reply(page, choices('Gutters?'));
+    await send(page, 'Ask again.');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="__choices"] .fmaf-choice');
+    await reply(page, { id: 'msg_t', role: 'assistant', content: 'Noted.', data: {} });
+    await page.click('.fmaf-choice[data-fmaf-choice="1"]');
+    await page.locator('.fmaf-loading').waitFor();
+    await page.waitForFunction(() => !document.querySelector('.fmaf-loading'));
+    assert.deepEqual(await shownPane(page), ['photos'], 'it falls back to the widget opened before');
+
+    // One reply closes the widget shown and opens another: no empty side in between.
+    await page.evaluate(() => { window.__delay = 0; });
+    await reply(page, { id: 'msg_c', role: 'assistant', content: 'Here is the proposal.', data: { renders: [{ type: 'agentic_widget', widget: 'photos', close: true }, { type: 'agentic_widget', widget: 'preview', open: true }] } });
+    await send(page, 'Done with the photos.');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="preview"] .stub-preview');
+    assert.deepEqual(await chips(page), ['Measurements', 'Preview*']);
+    assert.equal(await page.evaluate(() => window.__empties), 0, 'the conversation never recentred');
+
+    // With no reply on its way, a finished widget falls back as before (the one opened before, else the centred chat).
+    await reply(page, { id: 'msg_x', role: 'assistant', content: 'Closed.', data: { renders: [{ type: 'agentic_widget', widget: 'preview', close: true }, { type: 'agentic_widget', widget: 'measurements', close: true }] } });
+    await send(page, 'Close them.');
+    await page.waitForFunction(() => document.querySelector('.fma-ws').dataset.content === 'empty');
+    assert.equal(await page.locator('.fmaf-loading').count(), 0);
   });
 });
