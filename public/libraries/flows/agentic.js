@@ -36,6 +36,16 @@
  * A widget is `host` (the opener's `widgets[id].mount`) or `platform` (a catalog widget, `FirstMateWidgets.mount`, as
  * blocks/widget.js mounts one).
  *
+ * A phone (GP-366, flows.md "Agentic flows on a phone"): one chat. The header is a back arrow and the title (no icon, widget
+ * tabs, Agent button or X). Every widget is drawn in the conversation itself: the live widget sits in the newest message
+ * that shows it (older ones keep its compact card), and one the messages do not show waits under them. A widget that
+ * is a place to look at (`phone: 'pane'` on its ref, the host's widget or the source, `placement(ref)`: the document,
+ * the report order's map) is the one full-screen pane instead: it grows over the conversation from the header's
+ * chat / pane toggle while the message box stays under it, and a reply said meanwhile peeks in above the box. The
+ * assistant draws every widget's card there (surface `inChat`) and the flow puts the live widgets in (`onRender`).
+ * While one is open on a phone, `<html data-fmaf-phone>` is set: the project window's footer bar steps aside, so the
+ * message box is the bottom bar. Widgets get `ctx.phone` (and `ctx.inline` when drawn in the conversation).
+ *
  * Chaining (flows.md, "Chaining"): a reply's render { type: "agentic_flow_next", flow, label? } hands off to the flow
  * this one chains into. `onNext` gives its record (null: stay); without it the next flow gets the same record (a flow
  * about none ignores it). The workspace then opens that flow in place (same container or window): its header, widgets
@@ -49,7 +59,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp364';
+  const VERSION = '20261130-gp366';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -57,6 +67,15 @@
   const t = (key, fallback, values) => { const value = fill(fallback, values); return root.PlatformLanguage?.text?.('flows', key, value, values) ?? value; };
   const reduced = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const ICON = /^fa-[a-z0-9-]+$/;
+  // A phone (GP-366): the same width the workspace switches to one side at a time.
+  const isPhone = () => !!root.matchMedia?.('(max-width: 900px)').matches;
+  // Phone workspaces open now: while there is one, <html data-fmaf-phone> tells the page's bottom bar to step aside.
+  let phonesOpen = 0;
+  const phoneOpened = (on) => {
+    phonesOpen = Math.max(0, phonesOpen + (on ? 1 : -1));
+    if (phonesOpen) document.documentElement.dataset.fmafPhone = 'open'; else delete document.documentElement.dataset.fmafPhone;
+    root.dispatchEvent(new CustomEvent('fm:agentic-flow:phone', { detail:{ open:phonesOpen > 0 } }));
+  };
   // Widget sources besides `host` and `platform`, registered by other files (registerSource).
   const SOURCES = new Map();
   function registerSource(name, definition){
@@ -101,7 +120,7 @@
     document.head.appendChild(element);
   });
   const loadSources = () => sourcesLoading ||= script('flow-player.js', () => !!root.FirstMateFlows)
-    .then(() => script('agentic-widgets.js', () => !!root.FirstMateAgenticWidgets))
+    .then(() => script(`agentic-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticWidgets))
     .catch((error) => { sourcesLoading = null; throw error; });
   // The report order's widgets (GP-342): the report workflow's own order and the project's report status, in a file of their own.
   let orderLoading = null;
@@ -201,6 +220,37 @@
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
       @media(max-width:900px){.fmaf-overlay{padding:0}.fmaf-overlay>.fmaf{border-radius:0}.fmaf-head{flex-wrap:wrap;row-gap:8px;padding:14px 14px 6px 18px}.fmaf-break{order:4;flex-basis:100%;height:0}.fmaf-chips{order:5;max-width:100%}.fmaf-pane,.fmaf-ws[data-side=right] .fmaf-pane{padding:8px 12px 32px}.fmaf-ws .fma-ws-agent,.fmaf-ws[data-side=right] .fma-ws-agent{padding:0 8px}.fmaf-ws .fma-ws-compose,.fmaf-ws[data-side=right] .fma-ws-compose{padding:8px 12px 14px}}
       @media(min-width:901px){.fmaf-agent-toggle{display:none}}
+      .fmaf-back,.fmaf-toggle{display:none}
+      /* A phone (GP-366): one chat. A back arrow and the title; the widgets are in the conversation; one pane grows over it. */
+      .fmaf.is-phone .fmaf-head{flex-wrap:nowrap;gap:4px;padding:8px 10px 6px 6px;border-bottom:1px solid #f2f4f7}
+      .fmaf.is-phone :is(.fmaf-mark,.fmaf-chips,.fmaf-break,.fmaf-agent-toggle,.fmaf-close){display:none!important}
+      .fmaf.is-phone .fmaf-back{display:inline-flex;width:38px;height:38px;justify-content:center;padding:0;font-size:17px;color:#344054;border-radius:10px}
+      .fmaf.is-phone .fmaf-titles h2{font-size:16px}
+      .fmaf.is-phone :is(.fmaf-action,.fmaf-edit-agent){width:36px;justify-content:center;padding:0}.fmaf.is-phone .fmaf-action-label{display:none}.fmaf.is-phone .fmaf-edit-agent{font-size:0}.fmaf.is-phone .fmaf-edit-agent i{font-size:15px}
+      .fmaf.is-phone .fmaf-toggle:not([hidden]){display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:#f2f4f7;flex:none}
+      .fmaf-toggle button{display:grid;place-items:center;width:36px;height:30px;border:0;border-radius:8px;background:transparent;color:#667085;font-size:14px;cursor:pointer;transition:background .18s,color .18s}
+      .fmaf-toggle button[aria-selected=true]{background:#fff;color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 1px 2px rgba(16,24,40,.12)}
+      .fmaf.is-phone .fmaf-ws .fma-ws-agent,.fmaf.is-phone .fmaf-ws[data-side=right] .fma-ws-agent{padding:0 4px}
+      .fmaf.is-phone .fmaf-ws .fma-ws-compose,.fmaf.is-phone .fmaf-ws[data-side=right] .fma-ws-compose{position:relative;z-index:6;padding:6px 10px calc(8px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)));background:#fff}
+      .fmaf.is-phone .fma-ws-chat{position:relative}
+      /* The pane: over the conversation, the message box still under it; it grows from the toggle in the top right. */
+      .fmaf.is-phone .fmaf-content{position:absolute;left:0;right:0;top:0;bottom:var(--fmaf-compose-h,64px);z-index:5;height:auto;background:#fff;transform-origin:calc(100% - 40px) 0;transform:scale(.6);opacity:0;visibility:hidden;pointer-events:none;transition:transform .34s cubic-bezier(.2,.8,.25,1),opacity .22s ease,visibility 0s linear .34s}
+      .fmaf.is-phone[data-view=pane] .fmaf-content{transform:none;opacity:1;visibility:visible;pointer-events:auto;transition:transform .38s cubic-bezier(.16,1,.3,1),opacity .2s ease}
+      .fmaf.is-phone .fmaf-pane{padding:4px 0 12px}
+      .fmaf.is-phone .fmaf-state{display:none}
+      /* A reply said while the pane shows peeks in just above the message box; a tap goes back to the chat. */
+      .fmaf-peek{position:absolute;left:10px;right:10px;bottom:8px;z-index:7;display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border:0;border-radius:14px;background:#fff;box-shadow:0 10px 30px rgba(16,24,40,.18),0 0 0 1px rgba(16,24,40,.06);font:inherit;font-size:13.5px;line-height:1.4;color:#101828;text-align:left;cursor:pointer;animation:fmaf-peek-in .3s cubic-bezier(.2,.8,.25,1) both}
+      .fmaf-peek i{color:var(--primary-readable,var(--primary,#d93025));margin-top:3px}
+      .fmaf-peek span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-width:0}
+      .fmaf-peek .fma-typing{margin:0}
+      @keyframes fmaf-peek-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+      /* A widget drawn in the conversation: the newest card of it is the widget itself, the width of the chat. */
+      .fmaf.is-phone .fma-wcard:has(>.fmaf-slot.is-live){width:100%;padding:0;border:0;background:transparent;box-shadow:none;cursor:auto;align-self:stretch}
+      .fmaf-slot.is-live>.fmaf-slot-card{display:none}
+      .fmaf-live{display:block;min-width:0;padding:12px;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-sizing:border-box;animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
+      .fmaf.is-phone .fmaf-live>.fmaf-state{display:block;padding:18px 8px}
+      .fmaf-tail{display:flex;flex-direction:column;gap:10px}.fmaf-tail:empty{display:none}
+      @media(prefers-reduced-motion:reduce){.fmaf.is-phone .fmaf-content,.fmaf-peek,.fmaf-live{transition:none;animation:none}}
     `;
     document.head.appendChild(style);
   }
@@ -222,18 +272,23 @@
     if (container?.__fmAgenticFlow) container.__fmAgenticFlow.close({ quiet:true });
     injectStyles();
     const modal = !container;
+    // A phone (GP-366): decided when it opens (the opener may say), one chat with at most one pane over it.
+    const phone = typeof options.phone === 'boolean' ? options.phone : isPhone();
     const frame = document.createElement('section');
-    frame.className = `fmaf${modal ? '' : ' is-host'}`;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : ''}`;
+    if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
     frame.setAttribute('aria-labelledby', `fmafTitle-${flowId}`);
     frame.innerHTML = `
       <header class="fmaf-head">
+        <button type="button" class="fmaf-tool fmaf-back" data-fmaf-close aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
         <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" data-fmaf-icon></i></span>
         <div class="fmaf-titles"><h2 id="fmafTitle-${esc(flowId)}" data-fmaf-title>${esc(text(options.title))}</h2></div>
         <span class="fmaf-break" aria-hidden="true"></span>
-        ${actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-action="${index}"${action.title ? ` data-fm-tooltip="${esc(action.title)}"` : ''}>${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(text(action.label))}</button>`).join('')}
+        ${actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-action="${index}"${action.title ? ` data-fm-tooltip="${esc(action.title)}"` : ''}${phone ? ` aria-label="${esc(text(action.label))}"` : ''}>${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="fmaf-action-label">${esc(text(action.label))}</span></button>`).join('')}
         <div class="fmaf-chips" role="tablist" aria-label="${esc(t('agentic_widgets', 'Widgets'))}" data-fmaf-chips></div>
+        <div class="fmaf-toggle" role="tablist" data-fmaf-toggle hidden><button type="button" role="tab" data-fmaf-view="chat" aria-selected="true" aria-label="${esc(t('agentic_view_chat', 'Chat'))}" data-fm-tooltip="${esc(t('agentic_view_chat', 'Chat'))}"><i class="fas fa-comment" aria-hidden="true"></i></button><button type="button" role="tab" data-fmaf-view="pane" aria-selected="false" aria-label="${esc(t('agentic_view_pane', 'Preview'))}"><i class="fas fa-file-lines" aria-hidden="true" data-fmaf-pane-icon></i></button></div>
         <button type="button" class="fmaf-tool fmaf-edit-agent" data-fmaf-edit-agent hidden><i class="fas fa-robot" aria-hidden="true"></i>${esc(t('agentic_edit_agent', 'Edit agent'))}</button>
         <button type="button" class="fmaf-tool fmaf-agent-toggle" data-fmaf-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button>
         <button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
@@ -256,16 +311,32 @@
     // A phone starts on the conversation: the agent leads. Until a widget shows, the conversation sits centred (GP-349).
     workspace?.showChat(true);
     workspace?.setContentEmpty?.(true);
+    // A phone (GP-366): the pane lies over the conversation, the message box under it (its height kept in --fmaf-compose-h).
+    let composeWatch = null;
+    if (phone && workspace) {
+      workspace.chat.parentElement.append(content);
+      composeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => frame.style.setProperty('--fmaf-compose-h', `${Math.round(workspace.compose.getBoundingClientRect().height)}px`)) : null;
+      composeWatch?.observe(workspace.compose);
+    }
+    if (phone) phoneOpened(true);
 
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
     // `turn`: a reply on its way (the assistant's onTurn 'sent', until the reply's renders are applied), numbered.
-    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), failed:false, chained:0, handing:false, turn:0, sayContext:null, queued:null };
+    // `paneId` (a phone, GP-366): the widget in the full-screen pane.
+    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), failed:false, chained:0, handing:false, turn:0, sayContext:null, queued:null, paneId:'' };
     let turns = 0;
     // Built-in widgets the flow does not declare: `__choices`, a question's options on the right (GP-317).
     const extraRefs = new Map();
     const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || extraRefs.get(id) || null;
     const labelOf = (ref) => text(ref?.label) || text(ref?.id);
+    /** Where a widget goes on a phone (GP-366): `pane` (the one full-screen pane) or `inline` (in the conversation, the default). */
+    const placementOf = (ref) => {
+      const named = (value) => (value === 'pane' || value === 'inline' ? value : '');
+      let source = '';
+      try { const definition = SOURCES.get(text(ref?.source)); source = named(typeof definition?.phone === 'function' ? definition.phone(ref) : definition?.phone); } catch (_) {}
+      return named(text(ref?.phone)) || (text(ref?.source) !== 'platform' ? named(hostWidgets[text(ref?.id)]?.phone) : '') || source || 'inline';
+    };
 
     const drawChips = () => {
       const chips = frame.querySelector('[data-fmaf-chips]');
@@ -280,13 +351,14 @@
       element.textContent = message;
     };
     // Nothing to show: the conversation sits centred instead of a note on an empty side (GP-349); a phone still shows the note.
-    const waiting = (message) => { loading(false); placeholder(message); workspace?.setContentEmpty?.(true); };
+    const waiting = (message) => { loading(false); placeholder(message); workspace?.setContentEmpty?.(true); if (phone) setView('chat'); };
     // A widget finished while the agent answers (GP-357): the side keeps its place and shows the assistant's typing dots
     // (its markup and CSS) until the reply opens the next widget, rather than the conversation recentring in between.
     const typingLabel = () => root.PlatformLanguage?.htmlText?.('platform-assistant', 'assistant_typing', 'Typing') ?? 'Typing';
     function loading(on){
       let pane = content.querySelector('[data-fmaf-loading]');
-      if (!on) { pane?.remove(); return; }
+      // A phone waits in the conversation, with the assistant's own dots.
+      if (!on || phone) { pane?.remove(); return; }
       if (!pane) {
         pane = document.createElement('div');
         pane.className = 'fmaf-pane fmaf-loading'; pane.dataset.fmafLoading = '';
@@ -298,7 +370,7 @@
       workspace?.setContentEmpty?.(false);
     }
     // Nothing (more) to show: the widget opened before, else the waiting note.
-    const fallBack = () => { const previous = state.opened.at(-1); if (previous) show(previous); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); } };
+    const fallBack = () => { if (phone) return; const previous = state.opened.at(-1); if (previous) show(previous); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); } };
     // The reply is in and its renders applied: one that opened nothing falls back to what was there.
     const settle = () => {
       state.turn = 0;
@@ -309,11 +381,96 @@
     };
     const unavailable = (pane, message) => { pane.innerHTML = `<div class="fmaf-state">${esc(message || t('agentic_widget_unavailable', 'This widget is not available here.'))}</div>`; };
 
+    // ---- A phone (GP-366): the chat or the pane, the header's toggle, a reply peeking in over the pane, and the widgets
+    // drawn in the conversation.
+    function setView(view){
+      if (!phone) return;
+      const next = view === 'pane' && state.paneId && state.panes.has(state.paneId) ? 'pane' : 'chat';
+      frame.dataset.view = next;
+      frame.querySelectorAll('[data-fmaf-view]').forEach((button) => button.setAttribute('aria-selected', String(button.dataset.fmafView === next)));
+      if (next === 'chat') peek(null);
+    }
+    function syncToggle(){
+      if (!phone) return;
+      const toggle = frame.querySelector('[data-fmaf-toggle]');
+      const ref = state.paneId && state.panes.has(state.paneId) ? refOf(state.paneId) : null;
+      toggle.hidden = !ref;
+      if (!ref) { setView('chat'); return; }
+      frame.querySelector('[data-fmaf-pane-icon]').className = `fas ${ICON.test(text(ref.icon)) ? text(ref.icon) : 'fa-file-lines'}`;
+      const button = frame.querySelector('[data-fmaf-view="pane"]');
+      button.setAttribute('aria-label', labelOf(ref)); button.dataset.fmTooltip = labelOf(ref);
+    }
+    let peekEl = null;
+    /** Over the pane, what the agent says peeks in above the message box (`typing`: its dots); null takes it away. */
+    function peek(message, typing = false){
+      if (!phone) return;
+      if ((message === null && !typing) || frame.dataset.view !== 'pane') { peekEl?.remove(); peekEl = null; return; }
+      peekEl ||= Object.assign(document.createElement('button'), { type:'button', className:'fmaf-peek' });
+      peekEl.dataset.fmafPeek = '';
+      peekEl.innerHTML = typing ? `<div class="fma-msg assistant fma-typing" role="status" aria-label="${typingLabel()}"><span></span><span></span><span></span></div>` : `<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(text(message).replace(/[*_`#>]/g, ''))}</span>`;
+      if (peekEl.parentElement !== content) content.append(peekEl);
+    }
+    const msgsOf = () => host.querySelector('[data-fma="msgs"]');
+    let tail = null, lastFocus = null;
+    /**
+     * The widgets drawn in the conversation, each in the newest message card of it (older cards stay compact), or under
+     * the messages when none shows it (the one the flow opens on). Called after every redraw of the messages.
+     */
+    function placeLive(msgs = msgsOf()){
+      if (!phone || state.closed || !msgs) return;
+      const focused = document.activeElement;
+      tail ||= Object.assign(document.createElement('div'), { className:'fmaf-tail' });
+      if (tail.parentElement !== msgs) msgs.insertBefore(tail, msgs.querySelector(':scope > .fma-typing'));
+      const slots = [...msgs.querySelectorAll('[data-fmaf-slot]')];
+      slots.forEach((slot) => slot.classList.remove('is-live'));
+      for (const [id, entry] of state.panes) {
+        if (!entry.inline) continue;
+        const target = slots.filter((slot) => slot.dataset.fmafSlot === id).at(-1) || tail;
+        if (target !== tail) target.classList.add('is-live');
+        if (entry.pane.parentElement !== target) target.append(entry.pane);
+      }
+      // A redraw takes the widgets out for a moment: the field someone was typing in keeps the focus.
+      const again = lastFocus && (!focused || focused === document.body || !focused.isConnected) ? lastFocus : null;
+      if (again?.isConnected && again.closest('.fmaf-live')) { try { again.focus({ preventScroll:true }); } catch (_) {} }
+    }
+    if (phone) frame.addEventListener('focusin', (event) => { lastFocus = event.target.closest?.('.fmaf-live') ? event.target : null; });
+    /** On a phone: a widget opens in the conversation, or in the pane (its ref says `pane`). */
+    function showOnPhone(id, ref, render, reveal){
+      if (!state.opened.includes(id)) state.opened.push(id);
+      state.current = id;
+      const pane = placementOf(ref) === 'pane';
+      let entry = state.panes.get(id);
+      if (!entry) {
+        const element = document.createElement('div');
+        element.dataset.fmafPane = id;
+        if (pane) { element.className = 'fmaf-pane'; element.setAttribute('role', 'tabpanel'); content.append(element); }
+        else { element.className = 'fmaf-live'; element.dataset.fmaLive = ''; }
+        entry = mountWidget(ref, render, element);
+        entry.pane = element; entry.inline = !pane;
+        state.panes.set(id, entry);
+      }
+      if (pane) {
+        state.paneId = id;
+        for (const other of state.panes.values()) if (!other.inline) other.pane.hidden = other !== entry;
+        syncToggle();
+        if (reveal) setView('pane');
+      } else {
+        placeLive();
+        if (reveal) { setView('chat'); requestAnimationFrame(() => { if (entry.pane.isConnected) entry.pane.scrollIntoView?.({ block:'nearest', behavior:reduced() ? 'auto' : 'smooth' }); }); }
+      }
+      return true;
+    }
+    // A widget drawn for a pane that has gone meanwhile is not drawn; a phone's widget waiting to be placed in the
+    // conversation still is (GP-366).
+    const gone = (pane) => !!pane.dataset.fmafGone || (!pane.isConnected && !('fmaLive' in pane.dataset));
+
     // A card's ctx (inline renders, GP-364): the workspace it is drawn in, and saying the person's answer.
-    const cardCtx = (ref) => ({ orgId, subject:{ ...subject }, flow:state.flow, widget:ref, conversation:state.answer, element:frame, say:(message, context) => say(message, context), open:(id) => show(id, null, { reveal:true }) });
+    const cardCtx = (ref) => ({ orgId, subject:{ ...subject }, flow:state.flow, widget:ref, conversation:state.answer, element:frame, phone, say:(message, context) => say(message, context), open:(id) => show(id, null, { reveal:true }) });
     // ---- Drawing a widget in its pane.
     const mountCtx = (ref, render, pane) => ({
       orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
+      // A phone (GP-366): `inline`, drawn in the conversation (compact, the chat's width), else the full-screen pane.
+      phone, inline:phone && 'fmaLive' in pane.dataset,
       open:(id) => show(id), say:(message, context) => say(message, context), close:() => close(),
       // A flow that ensures a project (GP-342): the project picker's pick, the conversation going on about it.
       setProject:(projectId) => setProject(projectId),
@@ -334,7 +491,7 @@
         const surface = text(ref.config?.surface) || (subject.project_id ? 'project' : 'dashboard');
         const config = { ...(ref.config || {}) }; delete config.surface;
         const draw = (W) => {
-          if (state.closed || !pane.isConnected) return;
+          if (state.closed || gone(pane)) return;
           pane.replaceChildren();
           const host = document.createElement('div'); pane.append(host);
           entry.handle = W.mount(host, { id:ref.widget, version:ref.version || '1', target, config }, { surface, target, flow:{ id:state.flow?.id || flowId, widget:ref.id } });
@@ -351,7 +508,7 @@
         // and hangs the page, GP-361).
         if (!definition && loader && !sourceLoaded) {
           pane.innerHTML = `<div class="fmaf-state">${esc(t('agentic_loading', 'Opening…'))}</div>`;
-          loader().then(() => { if (state.closed || !pane.isConnected) return; const again = mountWidget(ref, render, pane, true); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
+          loader().then(() => { if (state.closed || gone(pane)) return; const again = mountWidget(ref, render, pane, true); entry.handle = again.handle; }, () => { if (!state.closed) unavailable(pane); });
           return entry;
         }
         if (typeof definition?.mount !== 'function') unavailable(pane);
@@ -371,6 +528,7 @@
       if (!ref) { if (state.flow) console.warn('[agentic-flow] not a widget of this flow:', id); return false; }
       // A widget that lives in the conversation (GP-364) is never opened on the other side.
       if (inlineOnly(ref)) return false;
+      if (phone) return showOnPhone(id, ref, render, reveal);
       if (!state.opened.includes(id)) { state.opened.push(id); state.fresh.add(id); }
       const before = state.current;
       state.current = id;
@@ -412,8 +570,15 @@
     function dismiss(id){
       id = text(id);
       const entry = state.panes.get(id);
-      if (entry) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); state.panes.delete(id); }
+      if (entry) { try { entry.handle?.destroy?.(); } catch (_) {} if (entry.pane) entry.pane.dataset.fmafGone = ''; entry.pane?.remove(); state.panes.delete(id); }
       state.opened = state.opened.filter((other) => other !== id);
+      // A phone (GP-366): its card in the conversation is compact again; the pane gives way to the one before it, else the chat.
+      if (phone) {
+        if (state.current === id) state.current = '';
+        if (state.paneId === id) { state.paneId = [...state.opened].reverse().find((other) => state.panes.get(other) && !state.panes.get(other).inline) || ''; if (state.paneId) state.panes.get(state.paneId).pane.hidden = false; syncToggle(); }
+        placeLive();
+        return;
+      }
       if (state.current === id) {
         state.current = '';
         if (state.turn) { loading(true); drawChips(); } else fallBack();
@@ -442,7 +607,8 @@
         // A finished form is taken away (`close`); a question's options shown on the right (`reply_options` as a widget).
         if (!restoring && render?.type === 'agentic_widget' && render.close) { dismiss(text(render.widget)); continue; }
         if (render?.type === 'reply_options' && render.display === 'widget' && Array.isArray(render.suggested_replies) && render.suggested_replies.length) {
-          if (restoring) continue;
+          // A phone shows them as the conversation's own answers to tap (the assistant's `inChat`).
+          if (restoring || phone) continue;
           dismiss('__choices');
           extraRefs.set('__choices', { id:'__choices', label:text(render.title) || t('agentic_choices', 'Your answer'), icon:'fa-list-ul', source:'__choices', size:'narrow', options:render.suggested_replies, prompt:text(render.prompt) });
           show('__choices', render, { reveal:true });
@@ -547,7 +713,7 @@
             let extra = {};
             try { extra = options.getContext?.() || {}; } catch (_) {}
             // `tab`: the flow is where the person is, so the frame's project tab offers none of its questions here.
-            return { surface:'agentic_flow', tab:`agentic.${flowId}`.slice(0, 80), flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...extra, ...(state.sayContext || {}) };
+            return { surface:'agentic_flow', tab:`agentic.${flowId}`.slice(0, 80), flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...(phone ? { layout:'phone' } : {}), ...extra, ...(state.sayContext || {}) };
           },
           // The first read is the conversation the header already asked for; later ones find it again (new messages).
           loadContext:async () => {
@@ -557,6 +723,8 @@
           },
           onReply:(message) => {
             applyRenders(message?.data?.renders);
+            // Over the pane on a phone (GP-366), the reply peeks in above the message box.
+            if (phone && frame.dataset.view === 'pane') peek(text(message?.content) || null);
             const handoff = (Array.isArray(message?.data?.renders) ? message.data.renders : []).find((render) => render?.type === 'agentic_flow_next' && text(render.flow));
             if (handoff) setTimeout(() => { void next(handoff).finally(settle); }, 0);
             // The agent found the project (GP-342, agentic_flow_set_project): the conversation goes on about it.
@@ -570,7 +738,7 @@
           // A reply on its way (GP-357): a widget that finishes meanwhile leaves the typing dots in its place. The reply
           // settles it (onReply, which comes after 'done'); a turn that ends with no reply settles a moment later.
           onTurn:(phase, ...rest) => {
-            if (phase === 'sent') { state.turn = ++turns; state.sayContext = null; }
+            if (phase === 'sent') { state.turn = ++turns; state.sayContext = null; if (phone) peek(null, true); }
             else if (phase === 'done' && state.turn) { const turn = state.turn; setTimeout(() => { if (state.turn === turn && !state.handing) settle(); }, 1000); }
             return typeof options.onTurn === 'function' ? options.onTurn(phase, ...rest) : undefined;
           },
@@ -580,9 +748,15 @@
             const ref = refOf(text(render?.widget));
             const id = text(render?.widget), source = text(ref?.source);
             const own = source === 'platform' ? null : hostWidgets[id]?.card || (source !== 'host' ? SOURCES.get(source)?.card : null);
-            if (typeof own === 'function') { const html = own(render, cardCtx(ref)); if (html) return html; }
-            return plain({ ...render, title:text(render?.title) || labelOf(ref) || text(render?.widget), icon:text(render?.icon) || text(ref?.icon) });
+            let html = '';
+            if (typeof own === 'function') html = own(render, cardCtx(ref)) || '';
+            html ||= plain({ ...render, title:text(render?.title) || labelOf(ref) || text(render?.widget), icon:text(render?.icon) || text(ref?.icon) });
+            // A phone (GP-366): the card is a slot the live widget takes when it is the newest (placeLive); a pane's card opens the pane.
+            return phone && ref && !inlineOnly(ref) && placementOf(ref) === 'inline' ? `<div class="fmaf-slot" data-fmaf-slot="${esc(id)}"><div class="fmaf-slot-card">${html}</div></div>` : html;
           },
+          // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
+          inChat:phone,
+          onRender:(msgs) => placeLive(msgs),
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
@@ -596,6 +770,9 @@
       if (overlay && event.target === overlay) return close();
       if (event.target.closest('[data-fmaf-close]')) return close();
       if (event.target.closest('[data-fmaf-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
+      const view = event.target.closest('[data-fmaf-view]');
+      if (view) { setView(view.dataset.fmafView); return; }
+      if (event.target.closest('[data-fmaf-peek]')) { setView('chat'); return; }
       if (event.target.closest('[data-fmaf-edit-agent]')) { void openAgentEditor(); return; }
       const action = event.target.closest('[data-fmaf-action]');
       if (action) { try { actions[Number(action.dataset.fmafAction)]?.run(); } catch (error) { console.warn('[agentic-flow] action failed', error); } return; }
@@ -719,7 +896,8 @@
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); }
       try { state.assistant?.destroy?.(); } catch (_) {}
       host.replaceChildren(); workspace?.compose?.replaceChildren();
-      Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), failed:false, chained:state.chained + 1, turn:0 });
+      Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), failed:false, chained:state.chained + 1, turn:0, paneId:'' });
+      tail?.remove(); tail = null; syncToggle();
       flowId = to; subject = about; hostWidgets = widgets; key = keyOf(); loads = 0;
       frame.dataset.flow = flowId;
       waiting(t('agentic_loading', 'Opening…')); drawChips();
@@ -738,6 +916,8 @@
       root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} }
       state.panes.clear();
+      composeWatch?.disconnect();
+      if (phone) phoneOpened(false);
       const remove = () => { try { state.assistant?.destroy?.(); } catch (_) {} outer.remove(); };
       if (overlay && !quiet && !reduced()) { overlay.classList.add('is-closing'); overlay.classList.remove('is-open'); setTimeout(remove, 220); } else remove();
       if (container?.__fmAgenticFlow === api) delete container.__fmAgenticFlow;

@@ -79,7 +79,16 @@
     .fmafw-projects .fm-project-results button{padding:12px 14px;border:1px solid var(--border,#e4e7ec);border-radius:12px;font-weight:600;color:var(--text-primary,#101828)}
     .fmafw-projects .fm-project-results button:hover,.fmafw-projects .fm-project-results button:focus-visible{border-color:var(--primary,#1570ef);background:rgba(var(--primary-rgb,21,112,239),.04)}
     .fmafw-projects .fm-project-results button[data-project-id=""]:not([data-extra-row]){display:none}
-    .fmafw-projects .fm-project-results small{margin-top:2px;font-weight:500}`;
+    .fmafw-projects .fm-project-results small{margin-top:2px;font-weight:500}
+    /* In the conversation on a phone (GP-366, agentic.js .fmaf-live): the card is the frame, the form its width. */
+    .fmaf-live .fmafw{padding:0;gap:10px;max-width:none}
+    .fmaf-live .fmafw-head h3{font-size:15px}
+    .fmaf-live .fmafw.is-wide{height:auto;min-height:0}
+    .fmaf-live .fmafw-hub{min-height:420px}
+    .fmaf-live .fmafw-foot{gap:8px}
+    .fmaf-live .fmafw-done{min-height:40px;padding:9px 20px}
+    .fmaf-live .fmafw-projects .fmafw-head{flex-wrap:wrap}
+    .fmaf-live .fmafw-projects .fm-project-selector input{font-size:16px}`;
   function injectStyles(){
     if (document.getElementById('fmafw-css')) return;
     const style = document.createElement('style'); style.id = 'fmafw-css'; style.textContent = CSS; document.head.appendChild(style);
@@ -230,6 +239,8 @@
           block: { id: 'setup_step', kind: 'module', src: step.ui.module },
           step: { id: step.id, title: step.title, ...(step.subtitle ? { subtitle: step.subtitle } : {}), options: object(step.options), setup_step: { id: step.id, version: step.version, writes: step.writes } },
           options: object(step.options), answer, selections: answer, orgId, where: 'agentic', L: Lg, H: Hg, esc,
+          // In the conversation on a phone (GP-366): the step draws its short version (company-profile.js: the likely kinds, no search).
+          phone: !!ctx.inline,
           read: (provider, exportName, extra) => readData(orgId, provider, exportName, extra),
           actions: null, place: null,
           change(patch, words){ Object.assign(answer, object(patch)); if (words !== undefined) summary = text(words); update(); },
@@ -316,7 +327,7 @@
         const block = { id: 'module', kind: 'module', ...(text(step.widget) === 'module' ? { src: text(step.module) } : { legacy_widget: text(step.widget) }) };
         const here = object(guides()?.where?.());
         handle = renderer.mount(host, {
-          block, step, item, options: object(step.options), selections, answer: null, place: null, orgId, where: here, L: Lg, H: Hg, esc,
+          block, step, item, options: object(step.options), selections, answer: null, place: null, orgId, where: here, L: Lg, H: Hg, esc, phone: !!ctx.inline,
           read: (provider, exportName, extra) => readData(orgId, provider, exportName, extra), actions: null, legacyWidget: () => null,
           change(patch, said){ Object.assign(selections, object(patch)); if (said !== undefined) words = text(said); update(); },
           setTitle: (value) => title(value), navChanged(){ away = inCommit; update(); }, footer: () => null,

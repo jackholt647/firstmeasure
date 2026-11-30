@@ -563,6 +563,8 @@
       mount:(element, ctx) => mountOrder(element, ctx),
       // The left column's parts live in the conversation (agentic.js never opens them on the other side).
       inline:(ref) => isPart(ref),
+      // On a phone (GP-366) the map is the workspace's one full-screen pane, over the conversation.
+      phone:(ref) => (isPart(ref) ? 'inline' : 'pane'),
       card(render, ctx){
         const part = sectionOf(ctx?.widget);
         const projectId = text(ctx?.subject?.project_id);

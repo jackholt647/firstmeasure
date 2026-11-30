@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp363';
+  const FLOWS_VERSION = '20261130-gp366';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   const loadedScripts = new Map();
@@ -2976,6 +2976,15 @@
         .fmdx-pb-card div{display:flex;justify-content:space-between;gap:16px;font-size:12.5px;color:#475467}
         .fmdx-pb-card strong{color:#101828;font-weight:650}
         @media(max-width:900px){.fmdx-pb-pane{padding:12px 16px 32px}}
+        /* In the conversation on a phone (GP-366, agentic.js .fmaf-live): the card's own room, no pane padding or scroll. */
+        .fmaf-live .fmdx-pb-pane{height:auto;padding:0;overflow:visible}
+        .fmaf-live .fmdx-pb-pane.flush{overflow:visible}
+        .fmaf-live .fmdx-pb-note{margin:0 2px 10px}
+        .fmaf-live .fmdx-pb-cats{columns:auto}
+        .fmaf-live .fmdx-pb-cat{margin:0 0 10px;padding:10px 8px 6px}
+        .fmaf-live .fmdx-pb-row{padding:5px 6px}
+        .fmaf-live .fmdx-pb-row input{width:86px;height:34px;font-size:16px}
+        .fmaf-live .fmdx-pb-present{margin:0}
       `;
       document.head.appendChild(style);
     }
@@ -3028,7 +3037,7 @@
           const values = proposalMeasurements(state.doc);
           const rows = PROPOSAL_FIELDS.flatMap(([, , fields]) => fields).filter(([key]) => Number(values[key]) > 0).slice(0, 6);
           // No roof report yet: the card says so instead of the defaults (waste, zero counts).
-          if (!(Number(values.roofSquares) > 0)) return `<div class="fmdx-pb-card"><div><span>${esc(pbText('pb_card_unmeasured', 'No roof measurements yet: enter them on the right.'))}</span></div></div>`;
+          if (!(Number(values.roofSquares) > 0)) return `<div class="fmdx-pb-card"><div><span>${esc(pbText('pb_card_unmeasured_v2', 'No roof measurements yet: enter them here, or tell me the roof size.'))}</span></div></div>`;
           if (!rows.length) return '';
           return `<div class="fmdx-pb-card">${rows.map(([key, label, unit]) => `<div><span>${esc(pbText(`pb_field_${key}`, label))}</span><strong>${esc(measuredNumber(values[key]))} ${esc(unit)}</strong></div>`).join('')}</div>`;
         },
@@ -3062,7 +3071,9 @@
           };
         }
       };
+      // On a phone the document is the one full-screen pane over the conversation (GP-366); the rest is drawn in it.
       const previewWidget = {
+        phone: 'pane',
         mount(el){
           ensureProposalBuilderStyles();
           let viewer = null, gone = false;
@@ -3133,6 +3144,7 @@
       [measurementsWidget, previewWidget, sendWidget, presentWidget].forEach((widget) => { widget.files = files; });
       // The proposal in each style side by side (GP-335's picker); the one picked is told to the agent with the context.
       const stylesWidget = {
+        phone: 'pane',
         mount(el){
           ensureProposalBuilderStyles();
           let handle = null, gone = false;

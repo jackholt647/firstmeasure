@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp363', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp366', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
@@ -1749,8 +1749,9 @@
     // A workflow's offered answers (surface.workflow, docs/architecture/guided-experiences.md).
     const choices = array(data.choices).map(object).filter((choice) => clean(choice.id) && clean(choice.label));
     // An agentic flow's widgets (GP-318): a compact card the surface may draw itself; a tap opens the widget large beside
-    // the conversation (surface.onWidgetOpen).
-    array(data.renders).forEach((render, index) => { if (clean(object(render).type) === 'agentic_widget' && render.inline && clean(render.widget)) html += widgetCardHtml(render, message, index, anim); });
+    // the conversation (surface.onWidgetOpen). A surface that keeps everything in the conversation (surface.inChat: an
+    // agentic flow on a phone, GP-366) gets a card for every widget a reply shows, for the widget itself to go in.
+    array(data.renders).forEach((render, index) => { if (clean(object(render).type) === 'agentic_widget' && (render.inline || (surface.inChat && render.open && !render.close)) && clean(render.widget)) html += widgetCardHtml(render, message, index, anim); });
     // A workflow line may offer an upload: the file goes to the model in this conversation with the line's message.
     // Or a reply's own upload offer (an `upload_offer` render, GP-317).
     const upload = clean(object(data.upload).label) ? object(data.upload) : object(array(data.renders).map(object).filter((render) => clean(render.type) === 'upload_offer').at(-1));
@@ -1758,7 +1759,7 @@
     // Suggested replies (GP-304): under the last message only; one tap sends it as the person's own message. A reply sets
     // them with a `reply_options` render (GP-310).
     // Options a host shows as a widget of its own (an agentic flow's question, GP-317) are not chips here too.
-    const replies = last ? array(data.suggested_replies).concat(clean(replyOptions(message).display) === 'widget' ? [] : array(replyOptions(message).suggested_replies)).map(clean).filter(Boolean).slice(0, 4) : [];
+    const replies = last ? array(data.suggested_replies).concat(clean(replyOptions(message).display) === 'widget' && !surface.inChat ? [] : array(replyOptions(message).suggested_replies)).map(clean).filter(Boolean).slice(0, 4) : [];
     if (replies.length) html += `<div class="fma-actions fma-replies${anim}">${replies.map((reply) => `<button type="button" class="fma-action" data-fma-reply="${esc(reply)}">${esc(reply)}</button>`).join('')}</div>`;
     if (choices.length) html += `<div class="fma-actions fma-choices${anim}">${choices.map((choice) => `<button type="button" class="fma-action" data-fma-choice="${esc(choice.id)}" data-message-id="${esc(clean(message.id))}">${esc(choice.label)}</button>`).join('')}</div>`;
     const actions = array(data.actions);
@@ -1944,6 +1945,8 @@
       parts.push(`<div class="fma-msg assistant fma-typing fma-anim" role="status" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","assistant_typing","Typing") ?? "Typing")}"><span></span><span></span><span></span></div>`);
     }
     replaceMessages(parts.join(''));
+    // What the surface draws into the messages itself (an agentic flow's widgets on a phone, GP-366) goes back in.
+    try { surface.onRender?.(els.msgs); } catch (error) { console.warn('[assistant] render hook failed', error); }
     if (popNow.size) playPop();
     for(const host of els.msgs.querySelectorAll('[data-connection-credential]')) {
       const mount=()=>window.FirstMateConnections?.mountCredential(host,orgId(),host.dataset.connectionCredential);
@@ -1973,7 +1976,8 @@
       const target = [...els.boardItems.querySelectorAll('fm-platform-widget')].find(el => el.getAttribute('reference') === widget.dataset.focusWidget);
       target?.scrollIntoView({block:'nearest',behavior:'smooth'}); return;
     }
-    const widgetCard = event.target.closest('[data-fma-widget-open]');
+    // A tap inside a widget drawn in its card (data-fma-live, GP-366) is the widget's own.
+    const widgetCard = event.target.closest('[data-fma-live]') ? null : event.target.closest('[data-fma-widget-open]');
     if (widgetCard) {
       const render = object(array(object(state.messages.find((entry) => clean(entry.id) === widgetCard.dataset.messageId)?.data).renders)[Number(widgetCard.dataset.renderIndex)]);
       try { surface.onWidgetOpen?.(widgetCard.dataset.fmaWidgetOpen, render); } catch (error) { console.warn('[assistant] widget open hook failed', error); }
