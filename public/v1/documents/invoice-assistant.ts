@@ -204,6 +204,8 @@ export const invoiceFlowTools: AgentTool[] = [
     const summary = summaryOf(saved.resolved as unknown as JsonObject, saved.draft);
     run.changeLog.push("Changed the invoice.");
     showDraft(run, summary);
+    // What comes next, unless the agent offers its own (agentic_flow_reply_options replaces these).
+    replyOptions(run, AFTER_PREVIEW, "Or tell me what to change...");
     return { ok: true, ...summary, ...(skipped.length ? { not_changed: skipped } : {}) };
   })
 ];
