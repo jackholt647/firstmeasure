@@ -324,6 +324,50 @@ test('the tile shows on the tap, markup covers the camera, a refused microphone 
   await page.waitForFunction(() => !document.querySelector('.fmc-ask'));
 });
 
+// GP-365: in the app, the WebView refuses a permission request that comes while the camera's is still being
+// answered, without asking the phone. The microphone waits for the camera to settle, a refusal in the app is asked
+// again before it is believed, and only a real refusal opens the card (a busy microphone is said in a line).
+test('in the app the microphone waits for the camera and a stray refusal opens no card', async (t) => {
+  const page = await phone(t);
+  await page.evaluate(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.PhoneFeatures = { isNative: () => true };
+    window.__log = []; window.__cameraPending = 0; window.__refuse = 1; window.__busy = false;
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      if (constraints?.audio) {
+        window.__log.push(window.__cameraPending ? 'mic-during-camera' : 'mic');
+        // What MainActivity does: anything asked while another request is pending is refused.
+        if (window.__cameraPending || window.__refuse-- > 0) throw Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+        if (window.__busy) throw Object.assign(new Error('busy'), { name: 'NotReadableError' });
+        return real(constraints);
+      }
+      window.__log.push('camera'); window.__cameraPending++;
+      try { await new Promise((resolve) => setTimeout(resolve, 400)); return await real(constraints); } finally { window.__cameraPending--; }
+    };
+    window.__cam = FirstMateCamera.mount(document.getElementById('host'), { headless: true, modes: ['photo', 'video'], upload: window.__upload });
+    window.__cam.open();
+    document.querySelector('[data-fmc-mode="video"]').click();
+  });
+  await liveCamera(page);
+  await page.waitForFunction(() => window.__log.filter((x) => x.startsWith('mic')).length >= 2);
+  await page.waitForTimeout(300);
+  const log = await page.evaluate(() => window.__log);
+  assert.ok(!log.includes('mic-during-camera'), `the microphone is not asked while the camera is: ${log}`);
+  assert.equal(await page.$('.fmc-ask'), null, 'a refusal that a second ask overturns opens no card');
+
+  // A microphone that is allowed but busy is said in a line, not the "allow it" card.
+  await page.evaluate(() => { window.__busy = true; document.querySelector('[data-fmc-mode="photo"]').click(); });
+  await page.evaluate(() => { document.querySelector('[data-fmc-mode="video"]').click(); });
+  await page.waitForFunction(() => /microphone could not start/i.test(document.querySelector('.fmc-status')?.textContent || ''));
+  assert.equal(await page.$('.fmc-ask'), null);
+
+  // A real refusal still opens the card, after the app's extra asks (once the line's quiet time has passed).
+  await page.waitForTimeout(1600);
+  await page.evaluate(() => { window.__busy = false; window.__refuse = 99; document.querySelector('[data-fmc-mode="photo"]').click(); document.querySelector('[data-fmc-mode="video"]').click(); });
+  await page.waitForSelector('.fmc-ask');
+  assert.match(await page.textContent('.fmc-ask'), /Microphone needed/);
+});
+
 // GP-287: one camera everywhere. The Feed's camera covers the whole screen, above the page's own header, even when its
 // host sits inside a stacking context lower down the page, and a camera whose caller lists no modes offers every mode
 // that can work there.
