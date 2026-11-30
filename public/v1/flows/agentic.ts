@@ -292,6 +292,27 @@ async function rememberDocumentFlow(ctx: PlatformAuthContext, documentId: string
 }
 const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "{}")); } catch { return {}; } };
 
+/** A conversation kept with a document is everyone's who may see it (GP-331): checked again on every turn. */
+async function requireConversationAccess(ctx: PlatformAuthContext, flow: AgenticFlow, record: string) {
+  if (flow.definition.agent!.subject !== "document" || !record) return;
+  const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
+  const document = await readDocumentInstance(ctx.orgId, record).catch(() => null);
+  if (document) requireDocumentDepartmentAccess(ctx, document, "view_projects");
+}
+/**
+ * An agentic flow's conversation tries its canned answers before the assistant prepares the prompt (GP-356: a tap or a
+ * finished question never waits for the model's context); the same access checks as the prompt's come first.
+ */
+export async function agenticFlowPresetFirst(run: AgentRun) {
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  if (!parsed) return false;
+  if (!run.ctx) throw forbidden("agentic_flow_user", "Sign in to use this.");
+  const flow = await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null);
+  if (!flow) return false;
+  await requireConversationAccess(run.ctx, flow, parsed.record);
+  return true;
+}
+
 /** The flow in the assistant's prompt while its conversation is open: instructions, steps, widgets and the record. */
 export async function agenticFlowConversationContext(ctx: PlatformAuthContext | null, subject: string) {
   const parsed = parseAgenticSubject(subject);
@@ -300,12 +321,7 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   let flow;
   try { flow = await agenticFlow(ctx.orgId, parsed.flowId); } catch { return ""; }
   const agent = flow.definition.agent!;
-  // A conversation kept with a document is everyone's who may see it (GP-331): checked again on every turn.
-  if (agent.subject === "document" && parsed.record) {
-    const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
-    const document = await readDocumentInstance(ctx.orgId, parsed.record).catch(() => null);
-    if (document) requireDocumentDepartmentAccess(ctx, document, "view_projects");
-  }
+  await requireConversationAccess(ctx, flow, parsed.record);
   const personal = isPersonalRecord(parsed.record);
   const record = parsed.record && !personal ? `\nThis conversation is about ${agent.subject === "document" ? "the document" : "the project"} ${parsed.record}: pass that id (${agent.subject === "document" ? "document_id" : "project_id"}) to tools that need it.` : "";
   // Ensuring a project (GP-342): before it has one, finding it is the first thing to do.

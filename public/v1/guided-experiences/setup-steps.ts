@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { userPublicationContext } from "../platform/publication/context.js";
 import { readPublishedData } from "../platform/publication/providers.js";
+import { readPointer } from "../platform/publication/validation.js";
 import { libraryEntries, libraryVersion } from "../config-library/library.js";
 import { copySchema, setupStepModuleSchema } from "./contracts.js";
 import { SETUP_STEP_KIND } from "./library-checks.js";
@@ -109,17 +110,26 @@ export function checkSetupStepGraph(extraRoots: { from: string; requires: string
 }
 
 export type SatisfactionCache = Map<string, Promise<boolean>>;
+/**
+ * The published reads behind one cache's answers: steps answered by the same export (the leads setup's nine, all
+ * `lead-setup.status`) read it once and each takes its own path from it (GP-356); the same result as reading each.
+ */
+const sharedReads = new WeakMap<SatisfactionCache, Map<string, ReturnType<typeof readPublishedData>>>();
 /** Whether a step is answered, read through the published data layer as the person. A read that fails counts as not answered. */
 export function stepSatisfied(ctx: PlatformAuthContext, step: SetupStepDefinition, cache: SatisfactionCache = new Map()) {
   const key = `${step.id}|${step.scope === "person" ? ctx.userId : ""}`;
   if (!cache.has(key)) cache.set(key, (async () => {
-    const result = await readPublishedData(userPublicationContext(ctx, { mode: "evaluate" }), {
+    if (!sharedReads.has(cache)) sharedReads.set(cache, new Map());
+    const reads = sharedReads.get(cache)!;
+    const readKey = `${step.satisfied.provider}|${step.satisfied.export}|${ctx.userId}`;
+    if (!reads.has(readKey)) reads.set(readKey, readPublishedData(userPublicationContext(ctx, { mode: "evaluate" }), {
       provider: step.satisfied.provider, export: step.satisfied.export,
-      target: { scope: "organization", organizationId: ctx.orgId },
-      ...(step.satisfied.path ? { path: step.satisfied.path } : {})
-    });
+      target: { scope: "organization", organizationId: ctx.orgId }
+    }));
+    const result = await reads.get(readKey)!;
     if (result.status !== "ready") return false;
-    const value = result.value;
+    // As a read with `path` would answer: an absent field is not answered.
+    const value = readPointer(result.value, step.satisfied.path || "");
     return Array.isArray(value) ? value.length > 0 : value && typeof value === "object" ? Object.keys(value).length > 0 : !!value;
   })().catch(() => false));
   return cache.get(key)!;
