@@ -91,3 +91,15 @@ test('on a phone the editor fits without scrolling and the tab pins have room (G
   assert.match(source, /:has\(>\.fm-shell-tabs\.fm-wve-editing\)\{grid-template-rows:48px 58px!important\}/, 'the phone header row grows for the pins');
   assert.match(source, /\.fm-shell-tabs\.fm-wve-editing>button\{height:58px!important/, 'each tab grows for its pin');
 });
+
+test('the tabs themselves are dragged into order while editing; apps that are not tabs keep their places (GP-387)', () => {
+  const { api } = editor();
+  const order = ['project.photos', 'project.money', 'project.docs', 'project.ops', 'project.map'];
+  // project.ops is unpinned: the strip shows the other four, and Docs is dragged to the front.
+  assert.deepEqual([...api.placeShown(order, ['project.docs', 'project.photos', 'project.money', 'project.map'])],
+    ['project.docs', 'project.photos', 'project.money', 'project.ops', 'project.map']);
+  assert.deepEqual([...api.placeShown(['project.photos'], ['project.docs', 'project.photos'])], ['project.docs', 'project.photos'], 'a tab the order did not list joins it');
+  assert.match(source, /bindStripReorder\(tabs\)/, 'the strip is bound when the editor decorates it');
+  assert.match(source, /button\.draggable = true;/, 'tabs are draggable while editing');
+  assert.match(source, /removeAttribute\('draggable'\)/, 'and not once the editor closes');
+});
