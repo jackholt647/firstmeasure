@@ -3504,8 +3504,9 @@
     const list = array(lines).map((line) => typeof line === 'string' ? { content:line } : object(line)).filter((line) => clean(line.content));
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     sayChain = sayChain.then(async () => {
-      // The conversation's opening (surface.intro) is typed in first: a host's lines follow it, never under it (GP-326).
-      for (let waited = 0; introPlaying && !disposed && waited < 8000; waited += 120) await new Promise((resolve) => setTimeout(resolve, 120));
+      // The conversation's opening (surface.intro) is typed in first: a host's lines follow it, never under it (GP-326),
+      // unless the host holds it to speak first (holdIntro: an agentic tutorial, GP-351).
+      for (let waited = 0; introPlaying && !introHolds.size && !disposed && waited < 8000; waited += 120) await new Promise((resolve) => setTimeout(resolve, 120));
       for (const line of list) {
         if (disposed) return;
         // A line already in the conversation (said before, or stored and reloaded) is not "typed" again.

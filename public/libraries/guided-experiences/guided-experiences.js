@@ -1632,8 +1632,12 @@
     const follow = () => {
       if (ended) return;
       const r = !spotted && target?.isConnected ? target.getBoundingClientRect() : null;
-      if (!r || !r.width || !r.height) ring.hidden = true;
-      else { ring.hidden = false; Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` }); }
+      if (!r || !r.width || !r.height) { ring.hidden = true; frame = requestAnimationFrame(follow); return; }
+      // Kept on screen: a target that runs to the page's edge (a whole dashboard) is ringed just inside it (GP-351).
+      const edge = 12, w = document.documentElement.clientWidth || root.innerWidth, h = document.documentElement.clientHeight || root.innerHeight;
+      const left = Math.max(edge, r.left - 5), top = Math.max(edge, r.top - 5), right = Math.min(w - edge, r.right + 5), bottom = Math.min(h - edge, r.bottom + 5);
+      ring.hidden = right - left < 8 || bottom - top < 8;
+      Object.assign(ring.style, { left: `${left}px`, top: `${top}px`, width: `${Math.max(0, right - left)}px`, height: `${Math.max(0, bottom - top)}px` });
       frame = requestAnimationFrame(follow);
     };
     const onSpotlight = () => { spotted = true; };

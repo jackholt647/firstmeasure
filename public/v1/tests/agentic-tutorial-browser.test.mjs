@@ -159,9 +159,16 @@ test('the conversation\'s own opening question waits until the tour ends (GP-351
   try {
     const greeting = 'Which stat would you like to see?';
     const { page, errors } = await tutorialPage(browser, { greeting });
+    // As the Stats tour: the first step rings the whole dashboard, which runs to the page's right and bottom edges.
+    await page.evaluate(() => { tours[0].steps[0].targets = ['main']; });
     const played = page.evaluate(() => FirstMateGuides.play('stats.tab_tutorial'));
     const lines = () => page.evaluate(() => [...document.querySelectorAll('#chat .fma-msg.assistant')].map((el) => el.textContent.trim()));
     await onLine(page, 'About intro.');
+    await page.waitForFunction(() => { const ring = document.querySelector('.gx-at-ring'); return ring && !ring.hidden && ring.getBoundingClientRect().width > 100; });
+    const ring = await page.evaluate(() => { const r = document.querySelector('.gx-at-ring').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect();
+      return { right: r.right, bottom: r.bottom, left: r.left, mainLeft: m.left, w: innerWidth, h: innerHeight }; });
+    assert.ok(ring.right <= ring.w - 12 + 1 && ring.bottom <= ring.h - 12 + 1, `the ring and its glow stay on screen: ${JSON.stringify(ring)}`);
+    assert.ok(Math.abs(ring.left - (ring.mainLeft - 5)) < 2, 'and still hugs the side that has room');
     await page.click('#chat [data-fma-choice=next]');
     await onLine(page, 'About views.');
     // Long past when the opening would have been typed in (half a second, then about a second of typing).
