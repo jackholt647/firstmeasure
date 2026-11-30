@@ -114,7 +114,7 @@ test("the report order answers its own parts at once (GP-364): the next part, no
   const owner = person("owner");
   const { saveFlow } = await import("../flows/service.js");
   await import("../firstmeasure/order-agent.js");
-  const parts = ["type", "report", "pins", "addons", "delivery", "notes", "review", "resume"].map((section) => ({ id: `order_${section}`, label: section, source: "report_order", config: { section } }));
+  const parts = ["type", "report", "pins", "addons", "delivery", "notes", "cc", "review", "resume"].map((section) => ({ id: `order_${section}`, label: section, source: "report_order", config: { section } }));
   await saveFlow(owner, { id: "measurement_order", definition: order({ widgets: [{ id: "project_picker", label: "Project", source: "project_picker" }, { id: "order_map", label: "Map", source: "report_order", config: { section: "map" } }, ...parts, { id: "report_status", label: "Report", source: "report_status" }] }), publish: true });
   const agentic = await import("../flows/agentic.js");
   const subject = "agentic-flow:measurement_order:project_smith";
@@ -125,6 +125,13 @@ test("the report order answers its own parts at once (GP-364): the next part, no
   const typed = turn({ order_said: "Residential", order_next: "report" });
   assert.match(String((await agentic.agenticFlowPresetReply(typed, "Residential", previous))?.content), /roof report, or a full exterior/);
   assert.deepEqual(typed.renders[0], { type: "agentic_widget", widget: "order_report", inline: true });
+  // A part's answers to tap come from the order, in the person's words (GP-378): offered as the reply's suggested replies.
+  const pinned = turn({ order_said: "I placed 1 pin.", order_next: "addons", order_replies: "No add-ons\nBoth\nContinue" });
+  assert.equal((await agentic.agenticFlowPresetReply(pinned, "I placed 1 pin.", previous))?.content, "Do you want any add-ons?");
+  assert.deepEqual(pinned.renders.find((render) => render.type === "reply_options")?.suggested_replies, ["No add-ons", "Both", "Continue"]);
+  const noted = turn({ order_said: "No notes.", order_next: "cc", order_replies: "No\nContinue" });
+  assert.equal((await agentic.agenticFlowPresetReply(noted, "No notes.", previous))?.content, "Do you want to CC anybody else on this report?");
+  assert.deepEqual(noted.renders[0], { type: "agentic_widget", widget: "order_cc", inline: true });
   // The review says the price, and that Order opens the checkout when the credit is short.
   const review = turn({ order_said: "No notes.", order_next: "review", order_price: "$7", order_balance: "$0", order_short: "1" });
   assert.match(String((await agentic.agenticFlowPresetReply(review, "No notes.", previous))?.content), /\$7.*You have \$0 in credit, so Order opens the checkout/);
