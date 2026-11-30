@@ -94,8 +94,9 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     // A project's conversation is everyone's who may see projects (GP-331).
     if (input.project_id && !hasPermission(ctx, "view_projects|manage_projects")) throw forbidden("permission_denied", "Project access is required.");
     const { restart, ...about } = input;
-    if (restart) await (await import("./agentic-editor.js")).restartAgenticConversation(ctx, param(request, "flowId"), about);
-    return { ok: true, ...(await ensureAgenticFlowConversation(ctx, param(request, "flowId"), restart ? { ...about, reopen: false } : about)) };
+    // A chained conversation with a subject of its own (GP-377) restarts in a new one with that subject.
+    const restarted = restart ? await (await import("./agentic-editor.js")).restartAgenticConversation(ctx, param(request, "flowId"), about) : "";
+    return { ok: true, ...(await ensureAgenticFlowConversation(ctx, param(request, "flowId"), restart ? { ...about, ...(restarted ? { continue_thread: restarted } : {}), reopen: false } : about)) };
   });
   // The agentic flow editor's conversation and beginning conditions (GP-363, flows.md "Dev mode"): development, and the
   // development tools audience only (agentic-editor.ts checks both).

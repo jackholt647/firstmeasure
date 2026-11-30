@@ -81,3 +81,50 @@ test("agentic_flow_next: the prompt names the next flow, and the tool pushes its
   assert.doesNotMatch(await agentic.agenticFlowConversationContext(owner, subject), /agentic_flow_next/);
   assert.equal(await agentic.pushNextRender(run(owner, subject)), null);
 });
+
+test("two chats chained into the same flow and record never meet (GP-377): each keeps its own conversation", async () => {
+  const owner = person("owner");
+  const { saveFlow } = await import("../flows/service.js");
+  await saveFlow(owner, { id: "propose_it", definition: flow("Propose it", { subject: "document" }), publish: true });
+  await saveFlow(owner, { id: "order_it", definition: flow("Order it", { subject: "project", widgets: [{ id: "panel", label: "Panel" }, { id: "kind", label: "Kind", source: "step", step: "work" }] }), publish: true });
+  const agentic = await import("../flows/agentic.js");
+  const { appendAgentMessage } = await import("../agents/storage.js");
+  const say = (thread: any, content: string) => appendAgentMessage("assistant", ORG, String(thread.id), { role: "user", content });
+  await (await import("../platform/storage.js")).upsertDocument(ORG, "projects", { id: "project_p", data: { title: "P roof", address: "1 Main St" } });
+
+  // The first proposal orders its report: its chat goes on as the project's report order, which someone writes in.
+  const first = (await agentic.ensureAgenticFlowConversation(owner, "propose_it", { document_id: "doc_first" })).thread;
+  await say(first, "Order a report");
+  const firstOrder = await agentic.ensureAgenticFlowConversation(owner, "order_it", { project_id: "project_p", continue_thread: String(first.id) });
+  assert.equal(String(firstOrder.thread.id), String(first.id));
+  assert.equal(String(firstOrder.thread.subject_id), "agentic-flow:order_it:project_p");
+  await say(first, "Residential");
+
+  // A second proposal on the same project orders its report: it stays in its own chat, never the first one's.
+  const second = (await agentic.ensureAgenticFlowConversation(owner, "propose_it", { document_id: "doc_second" })).thread;
+  await say(second, "Order a report");
+  const secondOrder = await agentic.ensureAgenticFlowConversation(owner, "order_it", { project_id: "project_p", continue_thread: String(second.id) });
+  assert.equal(String(secondOrder.thread.id), String(second.id));
+  const own = String(secondOrder.thread.subject_id);
+  assert.equal(own, `agentic-flow:order_it:project_p@${second.id}`);
+  assert.deepEqual(agentic.parseAgenticSubject(own), { flowId: "order_it", record: "project_p", chain: String(second.id) });
+  assert.match(await agentic.agenticFlowConversationContext(owner, own), /about the project project_p/);
+  // Its run (the order's answers) is its own, not the first chat's.
+  assert.ok(secondOrder.run && firstOrder.run);
+  assert.notEqual(secondOrder.run!.id, firstOrder.run!.id);
+
+  // Read again in the chat (the workspace names it): the same one. Opened about the project alone: the project's.
+  assert.equal(String((await agentic.ensureAgenticFlowConversation(owner, "order_it", { project_id: "project_p", continue_thread: String(second.id) })).thread.id), String(second.id));
+  assert.equal(String((await agentic.ensureAgenticFlowConversation(owner, "order_it", { project_id: "project_p" })).thread.id), String(first.id));
+  // The first chat read again in its workspace is still its own.
+  assert.equal(String((await agentic.ensureAgenticFlowConversation(owner, "order_it", { project_id: "project_p", continue_thread: String(first.id) })).thread.id), String(first.id));
+
+  // Back to its proposal: the chat goes on about its own document.
+  const back = await agentic.ensureAgenticFlowConversation(owner, "propose_it", { document_id: "doc_second", continue_thread: String(second.id) });
+  assert.equal(String(back.thread.id), String(second.id));
+  assert.equal(String(back.thread.subject_id), "agentic-flow:propose_it:doc_second");
+  // A third proposal's chat, now that both have written: its own again.
+  const third = (await agentic.ensureAgenticFlowConversation(owner, "propose_it", { document_id: "doc_third" })).thread;
+  await say(third, "Order a report");
+  assert.equal(String((await agentic.ensureAgenticFlowConversation(owner, "order_it", { project_id: "project_p", continue_thread: String(third.id) })).thread.id), String(third.id));
+});

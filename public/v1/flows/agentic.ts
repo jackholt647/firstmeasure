@@ -61,11 +61,18 @@ export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: s
   if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
   return `${AGENTIC_SUBJECT}${flowId}${record ? `:${record}` : ""}`;
 }
-/** The flow id and record of an agentic conversation's subject; null for any other conversation. */
+/**
+ * A conversation carried into a flow and record whose own conversation is someone else's chat (GP-377: a second proposal
+ * ordering its report on the same project) keeps its own: the subject is qualified with the carried thread's id,
+ * `agentic-flow:<flow id>:<record>@<thread id>`, so it never meets the other one. The record stays the record.
+ */
+const CHAINED = "@";
+/** The flow id and record of an agentic conversation's subject (and its chain qualifier, GP-377); null for any other conversation. */
 export function parseAgenticSubject(subject: string) {
   if (!subject.startsWith(AGENTIC_SUBJECT)) return null;
-  const [flowId = "", ...rest] = subject.slice(AGENTIC_SUBJECT.length).split(":");
-  return flowId ? { flowId, record: rest.join(":") } : null;
+  const [plain = "", chain = ""] = subject.slice(AGENTIC_SUBJECT.length).split(CHAINED);
+  const [flowId = "", ...rest] = plain.split(":");
+  return flowId ? { flowId, record: rest.join(":"), ...(chain ? { chain } : {}) } : null;
 }
 
 async function agenticFlow(orgId: string, flowId: string) {
@@ -264,18 +271,27 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     ...(line.widgets?.length ? { renders: line.widgets.map((widget) => ({ type: "agentic_widget", widget, inline: true })) } : {})
   } }));
   const signature = JSON.stringify(opening.map((line) => [line.content, line.data.suggested_replies || [], line.data.composer_placeholder || "", line.data.renders || []]));
-  let fresh = false, reopened = false, question: JsonObject | null = null;
+  let fresh = false, reopened = false, question: JsonObject | null = null, conversationId = subjectId;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
-    let existing = await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
-    // Carried here (a project just picked, GP-342; a chain) while this record's own conversation is only its opening:
-    // that one goes, so the conversation the person is in goes on.
-    if (existing && cleanText(subject.continue_thread) && cleanText(subject.continue_thread) !== cleanText(existing.id)) {
+    // The conversation the person is in (`continue_thread`): an agentic flow conversation they may open (theirs, or one
+    // kept with what its flow set). Someone's own before it has a project (GP-342) is carried only by that person.
+    const carried = cleanText(subject.continue_thread);
+    const before = carried ? asObject(await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND (created_by_user_id=? OR COALESCE(created_by_user_id,'')='')").get(carried, "assistant", ctx.orgId, ctx.userId)) : {};
+    const from = parseAgenticSubject(cleanText(before.subject_id));
+    const own = cleanText(before.id) && from && (!isPersonalRecord(from.record) || personalParts(from.record)?.userId === ctx.userId) ? before : null;
+    // Already this flow's and record's (GP-377: a chained conversation with its own subject, read again): it is the one.
+    const here = parseAgenticSubject(subjectId);
+    let existing = own && from!.flowId === here?.flowId && from!.record === here.record ? own : await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
+    // Carried here (a project just picked, GP-342; a chain) while this record's own conversation is another one: the
+    // conversation the person is in goes on, never that one (GP-377: we never jump from one chat to another). Only its
+    // opening, it goes; someone wrote in it, it stays as it is and the carried one takes a subject of its own.
+    if (existing && own && cleanText(own.id) !== cleanText(existing.id)) {
       const roles = (await database.prepare("SELECT role, data_json FROM agent_messages WHERE thread_id=?").all(cleanText(existing.id))).map(asObject);
       if (roles.every((message) => cleanText(message.role) === "assistant" && cleanText(asObject(safeJson(message.data_json)).source) === "agentic_flow_opening")) {
         await database.prepare("DELETE FROM agent_messages WHERE thread_id=?").run(cleanText(existing.id));
         await database.prepare("DELETE FROM agent_threads WHERE id=?").run(cleanText(existing.id));
-        existing = null;
-      }
+      } else conversationId = `${subjectId}${CHAINED}${cleanText(own.id)}`;
+      existing = null;
     }
     if (existing) {
       const id = cleanText(existing.id);
@@ -300,33 +316,28 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
       return existing;
     }
     fresh = true;
-    // Chained (GP-317): the flow before this one hands its conversation on. It must be an agentic flow conversation the
-    // person may open (theirs, or one kept with what its flow set); it takes this flow's subject, so the prompt is this
-    // flow's from now on, and the chat goes on.
-    const carried = cleanText(subject.continue_thread);
-    if (carried) {
-      const before = asObject(await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND (created_by_user_id=? OR COALESCE(created_by_user_id,'')='')").get(carried, "assistant", ctx.orgId, ctx.userId));
-      // A conversation that is someone's own until it has a project (GP-342) is carried only by that person.
-      const from = parseAgenticSubject(cleanText(before.subject_id));
-      if (cleanText(before.id) && from && (!isPersonalRecord(from.record) || personalParts(from.record)?.userId === ctx.userId)) {
-        await database.prepare("UPDATE agent_threads SET subject_id=?, title=?, created_by_user_id=NULL WHERE id=?").run(subjectId, title, carried);
-        return { ...before, subject_id: subjectId, title, created_by_user_id: null };
-      }
+    // Chained (GP-317): the flow before this one hands its conversation on (`own`); it takes this flow's subject, so the
+    // prompt is this flow's from now on, and the chat goes on.
+    if (own) {
+      await database.prepare("UPDATE agent_threads SET subject_id=?, title=?, created_by_user_id=NULL WHERE id=?").run(conversationId, title, cleanText(own.id));
+      return { ...own, subject_id: conversationId, title, created_by_user_id: null };
     }
     return createSharedThread({ orgId: ctx.orgId, branchId: ctx.branchId, subjectId, title });
   }, sharedThreadLock(ctx.orgId, subjectId)));
+  // The conversation's own subject (GP-377: a carried one may have its own); its run is kept with it.
+  conversationId = cleanText(thread.subject_id) || subjectId;
   if (fresh) {
     // One millisecond apart, so the lines keep their order.
     const at = Date.now();
     for (const [index, line] of opening.entries()) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: line.content, created_at: new Date(at + index).toISOString(), data: line.data });
   }
   if (reopened) {
-    const line = await reopenMessage(ctx, flow, parseAgenticSubject(subjectId)?.record || "", question);
+    const line = await reopenMessage(ctx, flow, parseAgenticSubject(conversationId)?.record || "", question);
     await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", ...line });
   }
   if (agent.subject === "document") await rememberDocumentFlow(ctx, cleanText(subject.document_id), flow.id);
   const setupSteps = await agenticSetupSteps(ctx, flow);
-  const run = await ensureAgenticRun(ctx, flow, subjectId, cleanText(thread.id), subject);
+  const run = await ensureAgenticRun(ctx, flow, conversationId, cleanText(thread.id), subject);
   return { thread, flow: agenticFlowView(flow, setupSteps), run: runSummary(flow, run), setup_steps: setupSteps };
 }
 /**

@@ -554,7 +554,7 @@ window.PlatformCommerce.onReady(function(){
     try { await window.Portal.modules?.request?.openProject?.({ id: projectId }); }
     catch (error) { console.warn('Ordered project could not be reopened', error); }
   }
-  // The waiting order's agentic chat (GP-364): { flow, project_id } when it was ordered in the agentic order.
+  // The waiting order's agentic chat (GP-364): { flow, project_id, thread_id? } when it was ordered in the agentic order.
   function agenticPending(){
     const agentic = readPending()?.agentic;
     return agentic && typeof agentic === 'object' && String(agentic.flow || '').trim() && String(agentic.project_id || '').trim() ? agentic : null;
@@ -568,8 +568,8 @@ window.PlatformCommerce.onReady(function(){
   async function reopenAgenticOrder(agentic){
     for (let waited = 0; !window.Portal.modules?.request?.openProject && waited < 20000; waited += 250) await wait(250);
     try {
-      if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = '/libraries/flows/agentic.js?v=20261130-gp364'; tag.onload = resolve; tag.onerror = reject; document.head.appendChild(tag); });
-      window.FirstMateAgenticFlow.open(null, { orgId:String(window.__APP?.userOrgId || '').trim(), flowId:String(agentic.flow), subject:{ project_id:String(agentic.project_id) } });
+      if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = '/libraries/flows/agentic.js?v=20261130-gp377'; tag.onload = resolve; tag.onerror = reject; document.head.appendChild(tag); });
+      window.FirstMateAgenticFlow.open(null, { orgId:String(window.__APP?.userOrgId || '').trim(), flowId:String(agentic.flow), subject:{ project_id:String(agentic.project_id) }, ...(String(agentic.thread_id || '').trim() ? { thread:String(agentic.thread_id).trim() } : {}) });
     } catch (error) {
       console.warn('The order chat could not be reopened', error);
       void reopenOrderProject(String(agentic.project_id));

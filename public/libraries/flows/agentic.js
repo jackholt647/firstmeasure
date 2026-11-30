@@ -12,7 +12,8 @@
  *       `config`, GP-374: the Ops configuration's material groups)
  *     getContext?() -> {},   // added to ui_context
  *     onNext?({ flow, from, render }) -> Promise<{ document_id?, project_id? } | { subject, widgets? } | null>,
- *     onClose?()             // the person closed the workspace (never a handoff to the next flow)
+ *     onClose?(),            // the person closed the workspace (never a handoff to the next flow)
+ *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
  *   }) -> { show(widgetId), refresh(widgetId?), close(), restart(), assistant, flow, flowId, element }
  *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
  *     answer), open(id), say(text), close(), setProject(projectId) }; a widget's refresh(render) gets the render that showed
@@ -62,7 +63,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp366f';
+  const VERSION = '20261130-gp377';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -757,9 +758,12 @@
 
     // ---- The flow and its conversation: one request, read by the header and the assistant.
     const conversationOf = (id, about) => request(`organizations/${encodeURIComponent(orgId)}/agentic/${encodeURIComponent(id)}/conversation`, { method:'POST', body:about });
-    const conversation = () => conversationOf(flowId, subject);
+    // Later reads name the conversation the workspace is in (GP-377): a chained one may have a subject of its own, and is
+    // never swapped for another conversation about the same flow and record.
+    const inThread = () => (text(state.thread?.id) ? { continue_thread:text(state.thread.id) } : {});
+    const conversation = () => conversationOf(flowId, { ...subject, ...inThread() });
     // The first read opens it (`reopen`: a conversation someone wrote in asks how the agent can help, GP-331); refreshes do not.
-    let first = conversationOf(flowId, { ...subject, reopen:true });
+    let first = conversationOf(flowId, { ...subject, ...(text(options.thread) ? { continue_thread:text(options.thread) } : {}), reopen:true });
     // `chained`: which flow of the chain this is, so an answer for a flow the workspace already left is dropped.
     const load = (pending, chained = state.chained) => pending.then(async (answer) => {
       if (state.closed || chained !== state.chained) return;
@@ -937,7 +941,7 @@
       if (state.closed || state.handing) return false;
       state.handing = true;
       try {
-        const answer = await conversationOf(flowId, { ...subject, restart:true });
+        const answer = await conversationOf(flowId, { ...subject, ...inThread(), restart:true });
         if (state.closed) return false;
         switchTo(flowId, subject, hostWidgets, answer);
         return true;
@@ -990,7 +994,7 @@
           if (given.widgets && typeof given.widgets === 'object') widgets = { ...baseWidgets, ...given.widgets };
         }
         // The same conversation goes on (Jack, GP-317): the next flow takes over this chat rather than starting a new one.
-        const answer = await conversationOf(to, { ...about, ...(text(state.thread?.id) ? { continue_thread:text(state.thread.id) } : {}) });
+        const answer = await conversationOf(to, { ...about, ...inThread() });
         if (state.closed) return false;
         switchTo(to, about, widgets, answer);
         return true;
@@ -1009,7 +1013,7 @@
       state.handing = true;
       try {
         const about = { project_id:projectId };
-        const answer = await conversationOf(flowId, { ...about, ...(text(state.thread?.id) ? { continue_thread:text(state.thread.id) } : {}) });
+        const answer = await conversationOf(flowId, { ...about, ...inThread() });
         if (state.closed) return false;
         switchTo(flowId, about, hostWidgets, answer);
         try { options.onProject?.(projectId); } catch (_) {}

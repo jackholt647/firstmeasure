@@ -33,7 +33,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticOrderWidgets) return;
-  const VERSION = '20261130-gp364';
+  const VERSION = '20261130-gp377';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -45,21 +45,26 @@
   const TYPES = ['residential', 'commercial', 'multifamily'];
   const LAYOUT_URL = '/libraries/window-manager/project-layout.js?v=20261119-gp19-order-pane';
   const PENDING_ORDER_KEY = 'fm_pending_order_v1';
-  // The order as it stood, per project (GP-364): a chat opened again (back from the checkout, or later) reopens its order
-  // where it was: the type, the report, the pins, add-ons, delivery, notes, a Full Exterior's walkaround.
+  // The order as it stood, per project and conversation (GP-364, GP-377): a chat opened again (back from the checkout, or
+  // later) reopens its order where it was: the type, the report, the pins, add-ons, delivery, notes, a Full Exterior's
+  // walkaround. Another chat ordering for the same project (a second proposal) starts its own order.
   const SESSION_MS = 2 * 24 * 3600 * 1000;
-  const sessionKey = (projectId) => `fm_agentic_order_session:${text(root.__APP?.userOrgId)}:${text(projectId)}`;
-  function savedSession(projectId){
-    try { const saved = JSON.parse(localStorage.getItem(sessionKey(projectId)) || 'null'); return saved?.session && Date.now() - Number(saved.at) < SESSION_MS ? saved.session : null; } catch (_) { return null; }
+  const sessionKey = (projectId, threadId) => `fm_agentic_order_session:${text(root.__APP?.userOrgId)}:${text(projectId)}${text(threadId) ? `:${text(threadId)}` : ''}`;
+  function savedSession(projectId, threadId){
+    try { const saved = JSON.parse(localStorage.getItem(sessionKey(projectId, threadId)) || 'null'); return saved?.session && Date.now() - Number(saved.at) < SESSION_MS ? saved.session : null; } catch (_) { return null; }
   }
+  // The conversation each workspace is in (GP-377), from its widgets' ctx: the order's saved state is that chat's own.
+  const threads = new WeakMap();
+  const threadOf = (workspace) => (workspace && threads.get(workspace)) || '';
+  function noteThread(workspace, ctx){ const id = text(ctx?.conversation?.thread?.id); if (workspace && id) threads.set(workspace, id); }
   function keepSession(pane){
     clearTimeout(pane.sessionTimer);
     pane.sessionTimer = setTimeout(() => {
       if (pane.closed || !pane.api?.session) return;
       try {
-        if (pane.placed || pane.state?.ordered) { localStorage.removeItem(sessionKey(pane.projectId)); return; }
+        if (pane.placed || pane.state?.ordered) { localStorage.removeItem(sessionKey(pane.projectId, pane.threadId)); return; }
         const session = pane.api.session();
-        if (session) localStorage.setItem(sessionKey(pane.projectId), JSON.stringify({ at:Date.now(), session }));
+        if (session) localStorage.setItem(sessionKey(pane.projectId, pane.threadId), JSON.stringify({ at:Date.now(), session }));
       } catch (_) {}
     }, 400);
   }
@@ -158,7 +163,7 @@
     host.className = 'fmao-host';
     content.append(host);
     const pane = {
-      projectId, workspace, content, host, frame:null, child:null, api:null, state:null, closed:false,
+      projectId, threadId:threadOf(workspace), workspace, content, host, frame:null, child:null, api:null, state:null, closed:false,
       widgets:new Set(), section:'', desired:{}, placedSaid:false, lastOrder:null, offChange:null, timers:[], waiting:[]
     };
     byProject.set(projectId, pane);
@@ -170,7 +175,7 @@
       pane.frame = layout.frame(host, {
         project:{ id:projectId },
         tab:'map',
-        options:{ agentic:true, ...(status ? { agenticSection:'status' } : { workflow:'report', agenticSection:'location', ...(savedSession(projectId) ? { orderSession:savedSession(projectId) } : {}) }) },
+        options:{ agentic:true, ...(pane.threadId ? { agenticThread:pane.threadId } : {}), ...(status ? { agenticSection:'status' } : { workflow:'report', agenticSection:'location', ...(savedSession(projectId, pane.threadId) ? { orderSession:savedSession(projectId, pane.threadId) } : {}) }) },
         label:t('agentic_order_pane', 'Report order'),
         loading:t('agentic_order_opening', 'Opening the order…'),
         onReady:(child) => attach(pane, child),
@@ -361,12 +366,14 @@
   });
 
   // ---- The order that waited for credit (GP-364): back from the checkout, the chat asks before placing it.
-  function pendingOrder(projectId){
+  function pendingOrder(projectId, threadId){
     try {
       const pending = JSON.parse(localStorage.getItem(PENDING_ORDER_KEY) || 'null');
       const app = root.__APP || {};
       const user = text(app.userId) || text(app.userEmail).toLowerCase();
       if (!pending?.fields?.address || text(pending.organization_id) !== text(app.userOrgId) || text(pending.user_id) !== user) return null;
+      // Ordered in another chat about the same project (GP-377): not this one's.
+      if (text(pending.agentic?.thread_id) && text(threadId) && text(pending.agentic.thread_id) !== text(threadId)) return null;
       return text(pending.agentic?.project_id) === text(projectId) ? pending : null;
     } catch (_) { return null; }
   }
@@ -390,7 +397,7 @@
   }
   /** Back from the checkout with the credit in (billing marks it): the person says so once, and the chat asks. */
   function resumeToppedUp(workspace, projectId){
-    const pending = pendingOrder(projectId);
+    const pending = pendingOrder(projectId, threadOf(workspace));
     if (!pending?.agentic?.topped_up) return;
     try { localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify({ ...pending, agentic:{ ...pending.agentic, topped_up:0 } })); } catch (_) {}
     const tell = (tries = 0) => {
@@ -403,7 +410,7 @@
   let placingPending = false, pendingFailed = false;
   async function placePending(workspace, projectId){
     if (placingPending) return;
-    const pending = pendingOrder(projectId);
+    const pending = pendingOrder(projectId, threadOf(workspace));
     const billing = root.Portal?.modules?.billing;
     if (!pending || typeof billing?.tryAutoSubmitPending !== 'function') return;
     placingPending = true; pendingFailed = false;
@@ -417,8 +424,8 @@
       } else pendingFailed = true;
     } finally { placingPending = false; redrawResume(workspace, projectId); }
   }
-  function resumeHtml(projectId){
-    const pending = pendingOrder(projectId);
+  function resumeHtml(projectId, threadId){
+    const pending = pendingOrder(projectId, threadId);
     if (!pending) return `<p class="fmao-wait">${esc(t('agentic_order_no_pending', 'Nothing is waiting to be ordered.'))}</p>`;
     const { rows, price } = pendingRows(pending);
     return `<div class="fmao-summary">${rows.map(([label, value]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}${price ? `<div class="total"><span>${esc(t('agentic_order_total', 'Total'))}</span><b>${esc(price)}</b></div>` : ''}</div>
@@ -426,7 +433,7 @@
       <button type="button" class="fmao-go is-wide" data-fmao-go="place"${placingPending ? ' disabled' : ''}>${esc(placingPending ? t('agentic_order_placing', 'Placing the order…') : t('agentic_order_place', 'Place order'))}</button>`;
   }
   function redrawResume(workspace, projectId){
-    for (const node of workspace?.querySelectorAll?.(`.fmao-part[data-fmao-part="resume"][data-fmao-project="${CSS.escape(projectId)}"]`) || []) node.innerHTML = resumeHtml(projectId);
+    for (const node of workspace?.querySelectorAll?.(`.fmao-part[data-fmao-part="resume"][data-fmao-project="${CSS.escape(projectId)}"]`) || []) node.innerHTML = resumeHtml(projectId, threadOf(workspace));
   }
 
   // ---- The left column's parts, drawn in the conversation.
@@ -444,7 +451,7 @@
     return `<div class="fmao-summary">${rows.map(([label, value]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}${state.price ? `<div class="total"><span>${esc(t('agentic_order_total', 'Total'))}</span><b>${esc(state.price)}</b></div>` : ''}</div>`;
   }
   function partHtml(pane, part){
-    if (part === 'resume') return resumeHtml(pane?.projectId || '');
+    if (part === 'resume') return resumeHtml(pane?.projectId || '', pane?.threadId);
     if (!pane || pane.error) return `<p class="fmao-wait">${esc(text(pane?.error?.message) || t('agentic_order_unavailable', 'The order is not available here.'))}</p>`;
     const state = pane.state;
     if (!state?.ready) return `<p class="fmao-wait">${esc(t('agentic_order_opening', 'Opening the order…'))}</p>`;
@@ -552,6 +559,7 @@
     const projectId = text(ctx?.subject?.project_id);
     const section = sourceSection === 'status' ? 'status' : 'location';
     if (typeof ctx?.say === 'function' && workspace) says.set(workspace, ctx.say);
+    noteThread(workspace, ctx);
     if (!projectId || !workspace) {
       element.innerHTML = `<div class="fmao"><div class="fmao-slot">${esc(t('agentic_order_no_project', 'Pick the project first.'))}</div></div>`;
       return { refresh(){}, destroy(){} };
@@ -590,13 +598,15 @@
         const workspace = workspaceOf(ctx.element);
         if (workspace && typeof ctx.say === 'function') says.set(workspace, ctx.say);
         if (workspace && typeof ctx.open === 'function') opens.set(workspace, ctx.open);
+        noteThread(workspace, ctx);
         const pane = part === 'resume' ? null : paneFor(workspace, projectId);
-        return `<div class="fmao-part" data-fmao-part="${esc(part)}" data-fmao-project="${esc(projectId)}">${part === 'resume' ? resumeHtml(projectId) : partHtml(pane, part)}</div>`;
+        return `<div class="fmao-part" data-fmao-part="${esc(part)}" data-fmao-project="${esc(projectId)}">${part === 'resume' ? resumeHtml(projectId, threadOf(workspace)) : partHtml(pane, part)}</div>`;
       },
       // What the person typed instead of tapping, set by the agent on the part's render.
       apply(render, ctx){
         const workspace = workspaceOf(ctx?.element), projectId = text(ctx?.subject?.project_id);
         if (!workspace || !projectId) return;
+        noteThread(workspace, ctx);
         if (render?.set?.place === true && sectionOf(ctx.widget) === 'resume') { void placePending(workspace, projectId); return; }
         const pane = paneFor(workspace, projectId);
         if (pane) want(pane, render.set);
