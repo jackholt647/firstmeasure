@@ -9,7 +9,7 @@
       "label": { "key": "materials.slot_units_toggle", "fallback": "Units" },
       "control": "materials.icon_toggles" },
     { "id": "regenerate", "kind": "button", "group": "actions", "priority": 250,
-      "label": { "key": "materials.slot_regenerate", "fallback": "Regenerate" }, "icon": "fa-wand-magic-sparkles",
+      "label": { "key": "materials.slot_regenerate", "fallback": "Regenerate" }, "icon": "fa-list-ul",
       "presentation": [ { "below": 4000, "show": "overflow" } ],
       "action": { "type": "handler", "id": "materials.regenerate" } },
     { "id": "reserve_equipment", "kind": "button", "group": "actions", "priority": 400,

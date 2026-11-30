@@ -122,3 +122,10 @@ test("Settings is last wherever a slot has it, and an added item lands before it
     assert.ok(resolved.includes("org:probe"), `${slot.id}: an added item is drawn`);
   }
 });
+
+// GP-386: Regenerate builds the lists from the job, so it wears the lists' own Regenerate icon (a list with a bolt,
+// GENERATE_ICON in libraries/apps/materials/project.js; the bolt is materials CSS), never the agent's wand.
+test("the Ops Regenerate item uses the lists' Regenerate icon, not the agent wand", () => {
+  const regenerate = fixture("project.operations.header.end").items.find((item) => item.id === "regenerate");
+  assert.equal(regenerate?.icon, "fa-list-ul");
+});

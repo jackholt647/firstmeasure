@@ -960,7 +960,9 @@
       .mt-measure-card.loading:after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--primary,#d93025),transparent);animation:mt-loadbar 1s linear infinite}
       .mt-measure-loading{position:absolute;inset:3px 0 0;background:rgba(255,255,255,.78);backdrop-filter:blur(1px);display:flex;align-items:center;justify-content:center;gap:8px;color:#344054;font-size:11px;font-weight:1000;z-index:2}
       .mt-spin{animation:mt-spin .75s linear infinite}
-      .mt-gen-icon{position:relative;margin-right:.2em}.mt-gen-icon::after{content:'\\f0e7';position:absolute;right:-.42em;bottom:-.32em;font-size:.6em;line-height:1;-webkit-text-stroke:.18em var(--mt-gen-knock,#fff);paint-order:stroke fill}
+      .mt-gen-icon,.fm-slot-menuitem[data-slot-menuitem=regenerate]>i.fa-list-ul{position:relative;margin-right:.2em}.mt-gen-icon::after,.fm-slot-menuitem[data-slot-menuitem=regenerate]>i.fa-list-ul::after{content:'\\f0e7';position:absolute;right:-.42em;bottom:-.32em;font-size:.6em;line-height:1;-webkit-text-stroke:.18em var(--mt-gen-knock,#fff);paint-order:stroke fill}
+      /* GP-386: the Ops More menu's Regenerate (slot data names one fa- class) wears the same list-with-a-bolt. */
+      .fm-slot-menuitem:hover,.fm-slot-menuitem:focus-visible{--mt-gen-knock:#f2f4f7}
       .mt-quick-start-actions button.primary,.mt-req-fix{--mt-gen-knock:var(--primary,#d93025)}.mt-list-head{--mt-gen-knock:#f2f4f7}.mt-list-head button:hover:not(:disabled){--mt-gen-knock:#e4e7ec}.mt-labor-regenerate:hover{--mt-gen-knock:#f2f4f7}
       @keyframes mt-spin{to{transform:rotate(360deg)}}@keyframes mt-loadbar{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
       .mt-measure-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.mt-measure-card h3{margin:0;font-size:12px;color:#101828;display:flex;align-items:center;gap:7px}.mt-measure-card p{margin:0;color:#667085;font-size:11px;font-weight:800;line-height:1.35}
