@@ -81,3 +81,19 @@ test('Stickers defaults: collapsed Trim and Main fan out, pieces expand, and mix
   if(process.env.STICKER_UI_SHOTS){await expand.click();await page.locator('#wall-material-picker').screenshot({path:process.env.STICKER_UI_SHOTS+'/stickers-collapsed.png'});await expand.click();await page.locator('#wall-material-picker').screenshot({path:process.env.STICKER_UI_SHOTS+'/stickers-expanded.png'});}
  }finally{await browser.close();}
 });
+
+test('FM-646: an untrimmed door sticker gets no jamb or head frame in Textured mode; garage doors keep theirs',()=>{
+ const ctx=context(),F=ctx.ExteriorFinishes,R=ctx.ExteriorRendered,vector=p=>new THREE.Vector3(p.x,p.z,-p.y);
+ ctx.WallMode={finishDefaults:{stickers:{doorTrim:'#334455',garageTrim:'#556677'}}};
+ const rect=(x0,x1,z1)=>[{x:x0,y:0,z:0},{x:x1,y:0,z:0},{x:x1,y:0,z:z1},{x:x0,y:0,z:z1}];
+ const details=(points,type)=>{
+  const fr=W.faceFrame({points}),g=new THREE.BufferGeometry().setFromPoints(points.map(vector));g.setIndex(K.triangles(points.map(p=>W.inFrame(fr,p)),[]).triangles.flat());
+  const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial());mesh.userData.exteriorFeature=true;F.prepare(mesh,{points,feature:{type,axis:{x:1,y:0,z:0}}},points);mesh.updateMatrixWorld(true);
+  const scene=new THREE.Scene(),copy=R.presentationCopy(mesh,{vector,center:new THREE.Vector3(1,1.5,5)},scene),parts=[];
+  scene.traverse(o=>{if(o.isMesh&&o!==copy&&o.geometry.type==='ExtrudeGeometry')parts.push({metal:o.material.metalness>.5,color:o.material.color.getHexString()});});return parts;
+ };
+ const door=details(rect(0,.91,2.03),'door');
+ assert.ok(door.length>0&&door.every(p=>p.metal),'only the handle hardware is drawn on a door: '+JSON.stringify(door));
+ const garage=details(rect(0,4.88,2.13),'garage'),frame=garage.filter(p=>!p.metal);
+ assert.equal(frame.length,3,'garage door keeps its jamb and head frame');assert.ok(frame.every(p=>p.color===new THREE.Color('#556677').convertSRGBToLinear().getHexString()));
+});

@@ -139,9 +139,12 @@ function openingDetails(source,target,context){
   // Thin warm interior floor catches light behind the glass without affecting model geometry.
   if(type!=='skylight')box(width/2,.035,-.085,width-.08,.015,.17,new THREE.MeshStandardMaterial({color:color('#b2a493'),roughness:.9}));
  }else if(type==='door'||type==='garage'){
-  // Panels are the recessed grooves of the door's inset map; the frame is real geometry.
-  for(const x of [0,width])box(x,height/2,.015,.055,height+.04,.1);
-  box(width/2,height,.015,width+.07,.055,.1);
+  // Panels are the recessed grooves of the door's inset map. A door has no frame of its own: trim around it shows only
+  // when it is drawn (feature.trim). Garage doors keep their jamb and head frame.
+  if(type==='garage'){
+   for(const x of [0,width])box(x,height/2,.015,.055,height+.04,.1);
+   box(width/2,height,.015,width+.07,.055,.1);
+  }
   if(type==='door'){
    const metal=new THREE.MeshStandardMaterial({color:color('#b5b8bb'),metalness:.95,roughness:.2});
    box(width-.1,Math.min(1,height*.48),.054,.035,.18,.018,metal);box(width-.14,Math.min(1,height*.48),.075,.13,.016,.022,metal);
