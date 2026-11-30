@@ -25,6 +25,8 @@ which apps and buttons it has. It is never an access decision: a window lists on
   when something asks for it (the agent, a tour). The contact window has the Agent (GP-339), off by default: the person's
   assistant with the open contact as its context (`surface: 'contact'`, `contactId`), in the person's main
   conversation.
+- While it is open the tabs themselves move too (GP-387): drag a tab along the strip and let go; the order is
+  saved the same way and the tiles follow. Apps that are not tabs keep their places in the order.
 - While it is open each tab carries a pin as well, and the window's left column (the project details tray, the
   contact's details) closes for the width; it opens again when the editor closes, if it was open.
 
@@ -33,7 +35,7 @@ which apps and buttons it has. It is never an access decision: a window lists on
 The order is the person's. The first time a window is drawn for someone with no order, the order it showed (the
 organization's, tabs in use before "New" ones, [project tab guides](project-tab-guides.md)) becomes theirs, so an app
 started later keeps its place instead of moving up when it stops being "New"; apps added later join at the end. Only
-the person changes it, by dragging in the editor.
+the person changes it, by dragging a tile in the editor or a tab while the editor is open.
 
 ## Where the choices live
 
