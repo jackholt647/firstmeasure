@@ -409,12 +409,18 @@ ${steps}
 
 Widgets (show one on the right with agentic_flow_show; it can also be a small card in your reply):
 ${widgets || "- none"}
-Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.${questions}${next ? `
+Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.
+Never use em dashes or en dashes in anything you write; use a comma, a colon or a new sentence.${questions}${next ? `
 
 When this flow's work is done, call agentic_flow_next to go on to ${next.title}: the same workspace opens it and its own opening takes over, so say in one line what you did and that you are going on to it. Do not call it before the work is done or when the person wants to stay.` : ""}`;
 }
 
 const isAgentic = (run: AgentRun) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+/** An em or en dash the model still writes becomes a comma (GP-371); a number range keeps a hyphen. */
+export const withoutDashes = (text: string) => text.replace(/(\d)[ \t]*[\u2013\u2014][ \t]*(?=\d)/g, "$1-").replace(/^([ \t]*)[\u2013\u2014]+[ \t]*/gm, "$1")
+  .replace(/[ \t]*[\u2013\u2014]+[ \t]*(?=[.,;:!?)]|$)/gm, "").replace(/[ \t]*[\u2013\u2014]+[ \t]*/g, ", ");
+/** An agentic flow's reply carries no em or en dashes (GP-371). */
+export const agenticFlowFinishReply = (run: AgentRun, text: string) => isAgentic(run) ? withoutDashes(text) : text;
 /** The conversation's flow when it ensures a project (GP-342), else null. */
 async function projectFlowOf(run: AgentRun) {
   const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));

@@ -1,11 +1,11 @@
 {
   "kind": "guided_experience",
   "id": "equipment.tab_tutorial",
-  "revision": 1,
-  "sha256": "3e129f84c68546572c8f920b8aafdf6de7a8f0aab90fc8c3bb45fe001409b593",
+  "revision": 2,
+  "sha256": "f82eacb64b3bd93cf7eaee022ec8683534af13a0749c213163f794c2950f6044",
   "title": "Equipment tour",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-11-30T19:46:25.753Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "equipment.tab_tutorial",
     "version": 1,
@@ -48,7 +48,7 @@
         },
         "body": {
           "key": "gx_eq_intro_body",
-          "text": "Your scope of work tells a project what it needs. Equipment tells it what you can provide—from hauling debris to reaching the roof."
+          "text": "Your scope of work tells a project what it needs. Equipment tells it what you can provide, from hauling debris to reaching the roof."
         },
         "targets": [],
         "placement": "center",
