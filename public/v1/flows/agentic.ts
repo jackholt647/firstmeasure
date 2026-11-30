@@ -423,7 +423,8 @@ This flow works on a project and does not have one yet. Before anything else, fi
     : widget.source === "automations" ? " (the Automations hub's chart: their boards, where new leads go and the flows that start them; its setup builds them, and they can split leads and connect boards in it; its Done tells you what it shows)"
     : widget.source === "project_picker" ? " (the project picker: search, recent projects and New project; a pick goes on about that project by itself, New project tells you it is a new one)"
     : widget.source === "report_order" ? ` (the report order's ${String(widget.config?.section || "order")}: what the person picks there comes back as their message; when they answer in words instead, show it again with set)`
-    : widget.source === "report_status" ? " (the project's measurement report: pending with expedite and cancel, or the 3D model once it is ready)" : "";
+    : widget.source === "report_status" ? " (the project's measurement report: pending with expedite and cancel, or the 3D model once it is ready)"
+    : widget.source === "payments_setup" ? " (Forward's payment application, full width: the person fills it in and links their bank account there; when they submit it they tell you \"I submitted the payments application\")" : "";
   const widgets = widgetsOf(flow, setupSteps).map((widget) => `- ${widget.id}: ${widget.label}${widget.description ? `: ${widget.description}` : ""}${asks(widget)}`).join("\n");
   const steps = flow.definition.steps.map((step, index) => `${index + 1}. ${step.title}${step.agent?.instructions ? `: ${step.agent.instructions}` : ""}${step.agent?.widgets?.length ? ` (widgets: ${step.agent.widgets.join(", ")})` : ""}`).join("\n");
   const value = (answer: unknown) => { const json = JSON.stringify(answer); return json.length > 160 ? `${json.slice(0, 157)}...` : json; };

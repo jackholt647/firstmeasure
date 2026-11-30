@@ -77,7 +77,9 @@ can only choose its rails.
 
 Merchants apply on Forward's hosted application, opened in the payment setup
 window (`payments-setup/payments-setup.js`, a full-height iframe with the title
-and Close floating over it). Forward redirects to
+and Close floating over it) or, in an agentic flow, the full-width
+`payments_setup` widget (GP-394); both use the one embed,
+`FirstMatePaymentsSetup.embed`. Forward redirects to
 `/portal/payments-setup-complete.html`, which asks the parent window
 (`FirstMatePaymentsSetup.outcome`) for Forward's answer: reading the
 application (`syncBoardingFromProvider`) records status, account, processing

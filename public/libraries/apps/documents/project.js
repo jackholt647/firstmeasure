@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp390';
+  const FLOWS_VERSION = '20261130-gp394';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -3109,11 +3109,10 @@
           };
         }
       };
-      // On a phone the document is the one full-screen pane over the conversation (GP-366); the rest is drawn in it.
-      // A desktop: the document runs to the workspace's edges, the header's buttons over it (GP-383, `layout`).
+      // A large widget (GP-394, `size`): on a phone the document is the one full-screen pane over the conversation
+      // (GP-366), the rest is drawn in it; a desktop runs it to the workspace's edges, the header's buttons over it (GP-383).
       const previewWidget = {
-        phone: 'pane',
-        layout: 'expanded',
+        size: 'large',
         mount(el, ctx){
           ensureProposalBuilderStyles();
           let viewer = null, gone = false;

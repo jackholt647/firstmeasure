@@ -61,7 +61,7 @@ const PAGE = `<!doctype html><html><head><style>body{margin:0}#host{display:flex
     measurements: { mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, orgId: ctx.orgId, subject: ctx.subject, flow: ctx.flow?.id, open: typeof ctx.open, say: typeof ctx.say });
       el.innerHTML = '<div class="stub-measurements">32.4 squares</div>';
       return { refresh: () => { window.__log.refreshes.push('measurements'); }, destroy: () => { window.__log.destroys.push('measurements'); } }; } },
-    preview: { phone: 'pane', mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, render: ctx.render?.title }); el.innerHTML = '<div class="stub-preview">the proposal</div>'; return { destroy: () => { window.__log.destroys.push('preview'); } }; },
+    preview: { size: 'large', mount: (el, ctx) => { window.__log.mounts.push({ id: ctx.widget.id, render: ctx.render?.title }); el.innerHTML = '<div class="stub-preview">the proposal</div>'; return { destroy: () => { window.__log.destroys.push('preview'); } }; },
       card: (render) => '<div class="stub-card">Proposal card: ' + render.note + '</div>' }
   };
 </script><script src="/firstmate-markdown.js"></script><script src="/platform-assistant.js"></script><script src="/libraries/flows/agentic.js"></script></head><body><div id="host"></div></body></html>`;
@@ -140,6 +140,7 @@ test('in a container: the title, the opening widget, an inline card, a reply tha
     await page.waitForSelector('.fmaf-pane[data-fmaf-pane="preview"] .stub-preview');
     assert.deepEqual(await page.evaluate(() => window.__log.refreshes), ['platform:project.photos'], 'the photos, already open, were refreshed');
     assert.deepEqual(await chips(page), ['Measurements', 'Photos', 'Preview*'], 'one shown at a time; no step count');
+    assert.equal(await page.evaluate(() => document.querySelector('.fmaf').dataset.layout), 'expanded', 'size large: to the frame\'s edges (GP-394)');
     assert.equal(await page.evaluate(() => window.__log.mounts.find((row) => row.id === 'preview').render), 'Your proposal', 'the widget is told which render opened it');
     assert.equal((await page.locator('.fma-wcard[data-fma-widget-open="preview"] .stub-card').textContent()).trim(), 'Proposal card: 2 options');
 

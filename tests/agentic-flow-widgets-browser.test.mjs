@@ -76,12 +76,12 @@ test('every source registers with the agentic player, or wait in its queue when 
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   try {
     let { page, errors } = await load(browser);
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.registered).sort()), ['automations', 'guided_step', 'project_picker', 'setup_step', 'step']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.registered).sort()), ['automations', 'guided_step', 'payments_setup', 'project_picker', 'setup_step', 'step']);
     assert.equal(await page.evaluate(() => typeof window.FirstMateFlows.prepareStep), 'function', 'the flow player lets a host draw a step');
     assert.deepEqual(errors, []);
     await page.close();
     ({ page, errors } = await load(browser, { player: false }));
-    assert.deepEqual(await page.evaluate(() => (window.__fmAgenticSources || []).map(([name]) => name)), ['step', 'setup_step', 'guided_step', 'automations', 'project_picker']);
+    assert.deepEqual(await page.evaluate(() => (window.__fmAgenticSources || []).map(([name]) => name)), ['step', 'setup_step', 'guided_step', 'automations', 'project_picker', 'payments_setup']);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -284,6 +284,66 @@ test('a guided setup page as a widget: one page per kind, the business phone off
     await mount(page, 'guided_step', { widget: guidedWidget('nowhere', 'nowhere') });
     await page.waitForSelector('#w .fmafw-state');
     assert.match(await page.locator('#w .fmafw-state').innerText(), /not available here/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// GP-394: Forward's hosted application as a large widget, through the payment setup window's own embed (payments-setup.js).
+test('payments setup: Forward\'s application in the widget; its finishing page says it is submitted; already in, Continue says it', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await load(browser);
+    await page.route(`${ORIGIN}/portal/payments-setup-complete.html`, async (route) => route.fulfill({ contentType: 'text/html', body: await file('portal/payments-setup-complete.html') }));
+    await page.evaluate((origin) => {
+      window.signup = [{ link: { url: `${origin}/portal/payments-setup-complete.html` } }];
+      window.PaymentsAPI = {
+        merchantBoarding: {
+          hostedSignup: async (org) => { window.calls.push({ signup: org }); const next = window.signup.shift(); if (next instanceof Error) throw next; return next; },
+          getApplication: async () => ({ merchant_config: { forward: { boarding_status: 'IN_REVIEW' } } })
+        },
+        merchantConfig: { get: async (org) => { window.calls.push({ outcome: org }); return { merchant_config: { forward: { application_id: 'app_1' } } }; } },
+        intake: { readiness: async () => ({ readiness: { ready: false } }) }
+      };
+      window.mountPayments = () => { const el = document.getElementById('w'); el.innerHTML = ''; window.dones = 0;
+        window.handle?.destroy?.();
+        window.handle = window.FirstMateAgenticWidgets.sources.payments_setup.mount(el, { orgId: 'o', subject: {}, widget: { id: 'payments_setup', source: 'payments_setup' }, say: (text) => window.said.push(text), done: () => { window.dones++; } }); };
+    }, ORIGIN);
+    assert.equal(await page.evaluate(() => window.FirstMateAgenticWidgets.sources.payments_setup.size), 'large', 'to the edges on a desktop, a pane on a phone');
+    await page.evaluate(() => window.mountPayments());
+    const frame = page.frameLocator('#w .fmafw-pay-frame iframe');
+    await frame.locator('#close').waitFor();
+    assert.equal(await page.locator('#w [data-fmafw-pay-state]').isHidden(), true, 'the application fills the widget');
+    const box = await page.locator('#w .fmafw-pay-frame iframe').boundingBox(), host = await page.locator('#w').boundingBox();
+    assert.ok(Math.abs(box.width - host.width) <= 2 && box.height >= host.height - 2, 'edge to edge');
+    assert.deepEqual(await page.evaluate(() => window.said), [], 'nothing said while the person fills it in');
+    await shot(page, 'gp394-payments-open');
+    await frame.locator('#close').click();
+    await page.waitForFunction(() => window.said.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.said), ['I submitted the payments application']);
+    assert.ok(await page.evaluate(() => window.calls.filter((call) => call.outcome === 'o').length >= 1), 'Forward\'s answer recorded (outcome)');
+    await page.waitForFunction(() => window.dones === 1);
+
+    // Already submitted: shown, nothing said until Continue.
+    await page.evaluate(() => { window.said = []; window.signup = [{ already_submitted: true }]; window.mountPayments(); });
+    await page.waitForSelector('#w [data-fmafw-pay-continue]:not([hidden])');
+    assert.equal(await page.locator('#w [data-fmafw-pay-text]').innerText(), 'Your application is submitted. Forward will review it.');
+    assert.deepEqual(await page.evaluate(() => window.said), []);
+    await page.click('#w [data-fmafw-pay-continue]');
+    assert.deepEqual(await page.evaluate(() => window.said), ['I submitted the payments application']);
+
+    // A failure offers Try again; a refusal says who can; a link that is not Forward's is never opened.
+    await page.evaluate(() => { window.said = []; window.signup = [Object.assign(new Error('Forward is busy.'), { status: 502 }), { already_submitted: true }]; window.mountPayments(); });
+    await page.waitForSelector('#w [data-fmafw-pay-retry]:not([hidden])');
+    assert.equal(await page.locator('#w [data-fmafw-pay-text]').innerText(), 'Forward is busy.');
+    await page.click('#w [data-fmafw-pay-retry]');
+    await page.waitForSelector('#w [data-fmafw-pay-continue]:not([hidden])');
+    await page.evaluate(() => { window.signup = [Object.assign(new Error('Forbidden'), { status: 403 })]; window.mountPayments(); });
+    await page.waitForFunction(() => /company settings/.test(document.querySelector('#w [data-fmafw-pay-text]')?.textContent || ''));
+    assert.equal(await page.locator('#w [data-fmafw-pay-retry]').isHidden(), true);
+    await page.evaluate(() => { window.signup = [{ link: { url: 'https://forward.example.com/apply' } }]; window.mountPayments(); });
+    await page.waitForSelector('#w [data-fmafw-pay-retry]:not([hidden])');
+    assert.equal(await page.locator('#w .fmafw-pay-frame iframe').getAttribute('src'), null);
+    assert.deepEqual(await page.evaluate(() => window.said), []);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -143,9 +143,10 @@ const widgetRef = z.object({
    * `config.section`: map, the right side; type, report, pins, addons, delivery, notes, review, resume, parts of its left column drawn in the conversation, GP-364; drawn by the order workflow itself) and `report_status` (the
    * project's measurement report: pending, expedite, the 3D model). `invoice` (GP-390): Generate Invoice's parts over the
    * project's saved invoice draft (`config.section`: settings, the invoice form itself in the conversation; preview, the
-   * invoice; send, its email or download, which makes the Finances invoice).
+   * invoice; send, its email or download, which makes the Finances invoice). `payments_setup` (GP-394): Forward's hosted
+   * merchant application, embedded; the person says they submitted it when its finishing page returns.
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */
@@ -170,7 +171,12 @@ const widgetRef = z.object({
    * proposal's document) runs to the frame's top, right and bottom, the header's buttons floating over it. Default:
    * what the widget itself says.
    */
-  layout: z.enum(["padded", "expanded"]).optional()
+  layout: z.enum(["padded", "expanded"]).optional(),
+  /**
+   * Both at once (GP-394): `large` is `expanded` on a desktop and `pane` on a phone (a document, the payments setup);
+   * `normal` is `padded` and `inline`. A `layout` or `phone` given beside it wins. Default: what the widget itself says.
+   */
+  size: z.enum(["normal", "large"]).optional()
 }).strict();
 export type AgenticWidgetRef = z.infer<typeof widgetRef>;
 const openingLine = z.object({
