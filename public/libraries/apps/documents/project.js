@@ -2958,6 +2958,9 @@
         /* The document is an expanded widget (GP-383): its zoom tools sit level with the flow's header buttons over it. */
         .fmdx-pb-docpane .fmdx-viewer-tools{top:19px}
         .fmdx-pb-note{margin:0 6px 16px;color:#667085;font-size:12.5px;line-height:1.45}
+        /* The line items widget (GP-388): the stepped workflow's line item editor, its variables without its layout. */
+        .fmdx-pb-lines.fmdw{display:block;height:auto;overflow:visible;background:transparent}
+        .fmdx-pb-lines .fmdw-li-name input{max-width:none}
         .fmdx-pb-cats{columns:300px 2;column-gap:24px}
         .fmdx-pb-cat{break-inside:avoid;margin:0 0 20px;padding:14px 14px 10px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
         .fmdx-pb-cat h3{margin:2px 6px 10px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085}
@@ -3161,9 +3164,65 @@
           return { refresh: show, destroy(){ gone = true; } };
         }
       };
+      // A proposal by line items, without measurements (GP-388): the stepped workflow's own line item editor (its
+      // `line_item_editor` kind, firstmate-doc-workflow.js) on the draft's lines, each change saved as the lines. The agent
+      // writes lines with its tools too; a refresh draws them unless the person is typing in it.
+      const lineItemsWidget = {
+        card(){
+          const items = arrayValue(objectValue(objectValue(state.doc).params).scope_items);
+          if (!items.length) return `<div class="fmdx-pb-card"><div><span>${esc(pbText('pb_lines_none', 'No lines yet: add them here, or tell me what goes on the proposal.'))}</span></div></div>`;
+          return `<div class="fmdx-pb-card"><div><span>${esc(pbText('pb_lines_count', 'Lines'))}</span><strong>${esc(String(items.length))}</strong></div><div><span>${esc(pbText('pb_present_total', 'Total'))}</span><strong>${esc(moneyFromCents(proposalTotalCents(state.doc)))}</strong></div></div>`;
+        },
+        mount(el){
+          ensureProposalBuilderStyles();
+          let doc = objectValue(state.doc), lines = null, timer = 0, gone = false, handle = null;
+          el.innerHTML = `<div class="fmdx-pb-pane">
+            <p class="fmdx-pb-note">${esc(pbText('pb_lines_note', 'Add the lines from your price book or by hand, with their quantities and prices. Each change is saved on the proposal.'))}<span class="fmdx-pb-saved" data-pb-saved>${esc(pbText('pb_saved', 'Saved'))}</span></p>
+            <div class="fmdw fmdx-pb-lines" data-pb-lines><div class="fmdx-state" style="margin:48px auto"><div class="fmdx-spinner"></div></div></div>
+          </div>`;
+          const holder = el.querySelector('[data-pb-lines]');
+          const save = async () => {
+            timer = 0;
+            const next = lines;
+            try {
+              const res = await api().documents.patch(orgId(), docId, { params: { scope_items: next } });
+              doc = objectValue(res.document || res.doc || res).id ? objectValue(res.document || res.doc || res) : { ...doc, params: { ...objectValue(doc.params), scope_items: next } };
+              if (cleanText(state.doc?.id) === docId) state.doc = { ...state.doc, ...doc };
+              const mark = el.querySelector('[data-pb-saved]');
+              if (mark && !gone) { mark.classList.add('on'); setTimeout(() => mark.classList.remove('on'), 1400); }
+            } catch (error) { showToast(pbText('pb_title', 'Generate Proposal'), errorMessage(error, 'The lines could not be saved.'), false); }
+          };
+          const draw = (stepper) => {
+            const render = stepper?.renderer?.('line_item_editor');
+            if (!render) { holder.innerHTML = `<p class="fmdx-pb-note">${esc(pbText('pb_lines_unavailable', 'Tell me the lines, their quantities and prices, and I\'ll put them on the proposal.'))}</p>`; return; }
+            stepper.ensureStyles?.();
+            try { handle?.destroy?.(); } catch (e) {}
+            lines = arrayValue(objectValue(doc.params).scope_items);
+            const readonly = READ_ONLY_STATUSES.includes(cleanText(doc.status));
+            const scope = () => ({ params: { ...objectValue(doc.params), scope_items: lines } });
+            handle = objectValue(render(holder, {
+              item: { kind: 'line_item_editor', writes: 'scope_items', label: pbText('pb_lines_label', 'Line items') }, step: {}, audience: 'internal', readonly, disabled: readonly,
+              workflow: {}, services: workflowServices(), hasPreview: false, stepActions: null, scope,
+              value: () => lines, write: (value) => { lines = arrayValue(value); clearTimeout(timer); timer = setTimeout(save, 600); },
+              writePath: (path, value) => { if (cleanText(path) === 'scope_items') { lines = arrayValue(value); clearTimeout(timer); timer = setTimeout(save, 600); } },
+              options: () => [], requestPreview: () => {}, next: () => {}, helpers: objectValue(stepper.helpers)
+            }));
+          };
+          let runtime = null;
+          ensureWorkflowRuntime().then((stepper) => { runtime = stepper; if (!gone) draw(stepper); });
+          return {
+            async refresh(){
+              if (timer) return;
+              doc = await freshDoc(docId).catch(() => doc);
+              if (!gone && runtime && !holder.contains(document.activeElement)) draw(runtime);
+            },
+            destroy(){ gone = true; try { handle?.destroy?.(); } catch (e) {} if (timer) { clearTimeout(timer); void save(); } }
+          };
+        }
+      };
       // Where each widget's code is, for the dev console's Code tab (flows.md "Dev mode").
       const files = [{ label: 'Proposal builder widgets (documents app)', path: 'public/libraries/apps/documents/project.js' }];
-      [measurementsWidget, previewWidget, sendWidget, presentWidget].forEach((widget) => { widget.files = files; });
+      [measurementsWidget, lineItemsWidget, previewWidget, sendWidget, presentWidget].forEach((widget) => { widget.files = files; });
       // The proposal in each style side by side (GP-335's picker); the one picked is told to the agent with the context.
       const stylesWidget = {
         phone: 'pane',
@@ -3180,7 +3239,7 @@
           return { refresh: () => handle?.refresh?.(), destroy(){ gone = true; try { handle?.destroy?.(); } catch (e) {} } };
         }
       };
-      return { measurements: measurementsWidget, preview: previewWidget, send: sendWidget, present: presentWidget, styles: stylesWidget };
+      return { measurements: measurementsWidget, line_items: lineItemsWidget, preview: previewWidget, send: sendWidget, present: presentWidget, styles: stylesWidget };
     }
 
     /** Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. */
