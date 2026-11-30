@@ -83,3 +83,31 @@ test("the runtime answers a preset without a model turn and stores both messages
   assert.deepEqual(messages.map((message: any) => [message.role, message.content]), [["assistant", "Ready?"], ["user", "Yes"], ["assistant", "Canned."]]);
   assert.equal((messages.at(-1) as any).data.preset, true);
 });
+
+test("presetFirst: a canned answer never waits for prepare, a model turn still prepares, and its check comes first (GP-356)", async () => {
+  const runtime = await import("../agents/runtime.js"), storage = await import("../agents/storage.js");
+  const { registerAgent } = await import("../agents/registry.js");
+  let prepared = 0, modelCalls = 0;
+  registerAgent({
+    id: "preset_first_test", title: "Preset first", description: "", model: () => { modelCalls++; throw new Error("no model in this test"); },
+    systemPrompt: () => "", tools: [{ name: "noop", description: "", parameters: { type: "object", properties: {} }, execute: async () => ({}) }], settings: { defaults: () => ({}), normalize: (value: unknown) => value || {} } as any,
+    prepare: async () => { prepared++; },
+    presetFirst: async (run: any) => { if (run.subjectId === "denied") throw new Error("You may not use this."); return true; },
+    presetReply: async (_run: any, message: string) => message === "Yes" ? { content: "Canned." } : null
+  } as any);
+  const thread = async (subject: string) => {
+    const created: any = await storage.createAgentThread({ agent_id: "preset_first_test", organization_id: ORG, subject_id: subject, title: "T", created_by_user_id: "owner" });
+    await storage.appendAgentMessage("preset_first_test", ORG, created.id, { role: "assistant", content: "Ready?", data: { suggested_replies: ["Yes"] } });
+    return created;
+  };
+  const turn = (id: string, message: string, subject = "t") => runtime.runAgentTurn("preset_first_test", { orgId: ORG, threadId: id, message, subjectId: subject, ctx: person("owner"), actorUserId: "owner" } as any);
+  const first = await thread("t");
+  assert.equal((await turn(first.id, "Yes")).status, "success");
+  assert.deepEqual([prepared, modelCalls], [0, 0], "the canned answer did not prepare the prompt");
+  await turn(first.id, "Something typed").catch(() => null);
+  assert.deepEqual([prepared, modelCalls], [1, 1], "a model turn prepares first");
+  // The conversation's check refuses before the message is stored.
+  const denied = await thread("denied");
+  await assert.rejects(() => turn(denied.id, "Yes", "denied"), /may not use this/);
+  assert.deepEqual((await storage.listAgentMessages("preset_first_test", ORG, denied.id)).map((message: any) => message.role), ["assistant"]);
+});

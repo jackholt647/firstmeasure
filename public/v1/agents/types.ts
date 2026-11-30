@@ -135,6 +135,12 @@ export type AgentDefinition = {
    */
   presetReply?: (run: AgentRun, message: string, previous: JsonObject | null) => Promise<{ content: string } | null>;
   /**
+   * A conversation whose canned answers never wait for `prepare` (GP-356): it checks that the person may use the
+   * conversation (throws as `prepare` would) and says yes; the canned answer is then tried first and `prepare` runs only
+   * for a turn that goes to the model. No: `prepare` runs first, as always.
+   */
+  presetFirst?: (run: AgentRun) => Promise<boolean>;
+  /**
    * Build the system prompt for a turn. Receives the run so it can embed
    * settings (custom instructions), focus summaries, and dynamic catalogs.
    */

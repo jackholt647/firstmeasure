@@ -580,7 +580,9 @@ in it, the agent asks how it can help, once (`agentic_flow_reopen`, never stacke
   when its `when` is false (a published read, as the person, and the one condition contract over its value) or its
   questions are all answered (an earlier answer settled them). A step with no `say`, a reply with nothing to say, and
   anything typed go to the model, which reads the conversation as always. Only a flow whose steps declare `say` or
-  `replies` is answered this way; the CRM setup (`flow_template/leads_setup`) is the example.
+  `replies` is answered this way; the CRM setup (`flow_template/leads_setup`) is the example. An agentic
+  conversation's canned answers are tried before the assistant prepares the prompt (`presetFirst`, after the same
+  access check), and the setup steps answered by one export read it once, so a tap is answered in the time of a save.
 
 **The browser** (`libraries/flows/agentic.js`, `FirstMateAgenticFlow`):
 

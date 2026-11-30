@@ -6,7 +6,7 @@ import { flowsTools, flowsInstructions, flowConversationContext } from '../../fl
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
-import { agenticFlowConversationContext, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
+import { agenticFlowConversationContext, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 // The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
 import '../../firstmeasure/order-agent.js';
@@ -755,6 +755,8 @@ registerAgent({
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   presetReply: async (run, message, previous) => (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
+  // An agentic flow's taps and finished questions are answered before the prompt is prepared (GP-356).
+  presetFirst: agenticFlowPresetFirst,
   async systemPrompt(run) {
     let orgName = "";
     try {

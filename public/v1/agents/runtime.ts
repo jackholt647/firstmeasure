@@ -346,9 +346,8 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     scratch: { threadSubjectId: cleanText(thread.subject_id), userMessage: cleanText(turn.message) }
   };
 
-  if (definition.prepare) await definition.prepare(run);
-
-  const tools = [...declaredTools(definition, run), ...(turn.extraTools ?? [])];
+  const presetFirst = !!definition.presetReply && !!(await definition.presetFirst?.(run));
+  if (!presetFirst && definition.prepare) await definition.prepare(run);
   const loop = definition.loop ?? {};
   const maxRounds = Math.max(1, loop.maxRounds ?? 16);
   // A message the agent can answer itself (GP-315) skips the model: the message it answers, read before this one is stored.
@@ -373,6 +372,10 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     // One it could not finish goes to the model, which reads the defaults afresh; its renders are not the model's.
     run.changeLog = []; run.renders = []; run.actions = [];
   }
+
+  // A conversation whose canned answers come first prepares the prompt's context only for the model (GP-356).
+  if (presetFirst && definition.prepare) await definition.prepare(run);
+  const tools = [...declaredTools(definition, run), ...(turn.extraTools ?? [])];
 
   const history = (await listAgentMessages(agentId, turn.orgId, turn.threadId, { limit: loop.historyLimit ?? 40 }))
     .map((message) => asObject(message))
