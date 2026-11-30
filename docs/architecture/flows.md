@@ -623,6 +623,29 @@ opens `agent.open`, and opens or refreshes a widget for each `agentic_widget` re
 through the surface (`surface.widgetCard(render)`, else a plain card with the title and rows) and tells the surface when
 one is tapped (`surface.onWidgetOpen(id, render)`).
 
+**Agentic flows on a phone** (GP-366, Jack 2026-11-30). On a phone (900px wide or less, decided when the workspace
+opens) an agentic flow is one chat, never two sides to switch between:
+
+- The header is a back arrow (closes the workflow) and the title: no icon, widget tabs, Agent button or X.
+- Every widget is drawn in the conversation. The assistant gives the surface a card for every widget a reply shows
+  (`surface.inChat`, also for `open` renders) and calls `surface.onRender(msgs)` after each redraw; the flow puts the
+  live widget in the newest card of it (`.fmaf-slot.is-live`, the widget in `.fmaf-live[data-fma-live]`), older cards
+  stay compact (a tap scrolls to the live one), and a widget no message shows waits under the messages. A question's
+  options shown "on the right" (`reply_options` with `display: widget`) are the conversation's own answers to tap.
+  Widgets get `ctx.phone` and `ctx.inline` to draw their short version (setup steps get `ctx.phone`: the company type
+  shows only its likely kinds, without search, `setup_step/company.type` options `likely` and `unlikely`, ordered by
+  likelihood; a desktop shows them all in that order).
+- At most one widget is a **pane**: something to look at (the proposal's document and styles, the report order's map).
+  A widget is a pane when its ref says `phone: "pane"`, else when the host's widget or the source says so (`phone`, or
+  the source's `phone(ref)`). It grows full screen over the conversation from the header's chat / pane toggle; the
+  message box stays under it, and a reply said meanwhile peeks in above the box (a tap goes back to the chat). Opening
+  another pane widget replaces it; its card in the conversation opens it again.
+- The flow's message box is the bottom bar: while one is open, `<html data-fmaf-phone>` is set (and
+  `fm:agentic-flow:phone` fires), so the project window's footer bar (notes, to-do, camera, activity, Agent) is hidden
+  and an open tray closes. There is one agent on screen, the flow's.
+- The agent is told the layout (`layout: phone` in the navigation metadata) and never says where a widget is on the
+  screen; fixed copy says "from the list", "in the measurements", never "on the right".
+
 **Dev mode** (GP-319). The dev console's **Agentic flows** section ([dev console](dev-console.md),
 `dev-console/sections/agentic-flows.js`) lists the flow open on the page first, then the organization's agentic flows
 and the library's (`flow_template` entries of kind `agentic`), and opens one in the agentic flow editor

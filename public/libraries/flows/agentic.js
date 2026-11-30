@@ -226,7 +226,7 @@
       .fmaf.is-phone :is(.fmaf-mark,.fmaf-chips,.fmaf-break,.fmaf-agent-toggle,.fmaf-close){display:none!important}
       .fmaf.is-phone .fmaf-back{display:inline-flex;width:38px;height:38px;justify-content:center;padding:0;font-size:17px;color:#344054;border-radius:10px}
       .fmaf.is-phone .fmaf-titles h2{font-size:16px}
-      .fmaf.is-phone .fmaf-action{width:36px;justify-content:center;padding:0}.fmaf.is-phone .fmaf-action-label{display:none}
+      .fmaf.is-phone :is(.fmaf-action,.fmaf-edit-agent){width:36px;justify-content:center;padding:0}.fmaf.is-phone .fmaf-action-label{display:none}.fmaf.is-phone .fmaf-edit-agent{font-size:0}.fmaf.is-phone .fmaf-edit-agent i{font-size:15px}
       .fmaf.is-phone .fmaf-toggle:not([hidden]){display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:#f2f4f7;flex:none}
       .fmaf-toggle button{display:grid;place-items:center;width:36px;height:30px;border:0;border-radius:8px;background:transparent;color:#667085;font-size:14px;cursor:pointer;transition:background .18s,color .18s}
       .fmaf-toggle button[aria-selected=true]{background:#fff;color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 1px 2px rgba(16,24,40,.12)}
@@ -282,7 +282,7 @@
     frame.setAttribute('aria-labelledby', `fmafTitle-${flowId}`);
     frame.innerHTML = `
       <header class="fmaf-head">
-        <button type="button" class="fmaf-tool fmaf-back" data-fmaf-close aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+        ${phone ? `<button type="button" class="fmaf-tool fmaf-back" data-fmaf-close aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>` : ''}
         <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" data-fmaf-icon></i></span>
         <div class="fmaf-titles"><h2 id="fmafTitle-${esc(flowId)}" data-fmaf-title>${esc(text(options.title))}</h2></div>
         <span class="fmaf-break" aria-hidden="true"></span>
