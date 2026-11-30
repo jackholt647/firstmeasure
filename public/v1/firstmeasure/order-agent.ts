@@ -79,7 +79,7 @@ registerAgenticOpening(MEASUREMENT_ORDER_FLOW_ID, async (ctx, subject, lines) =>
     if (projects.length) return [{ content: `Sure. ${name} has ${projects.length} projects: ${projects.map((entry) => entry.title).join(", ")}. Which one is this for, or is it a new project?`, widgets: ["project_picker"], suggested_replies: [...projects.slice(0, 3).map((entry) => entry.title.slice(0, 60)), NEW], composer_placeholder: "Or tell me which project..." }];
     return [{ content: `Sure. ${name} doesn't have a project yet, so this will be a new one. What's the property's address?`, composer_placeholder: "Type the address..." }];
   }
-  return lines.length ? lines : [{ content: "Sure. Which project is this for? Pick it on the right, or tell me and I'll find it.", widgets: ["project_picker"], suggested_replies: [NEW], composer_placeholder: "Or tell me which project..." }];
+  return lines.length ? lines : [{ content: "Sure. Which project is this for? Pick it from the list, or tell me and I'll find it.", widgets: ["project_picker"], suggested_replies: [NEW], composer_placeholder: "Or tell me which project..." }];
 });
 const YES = "Yes, that one", NEW = "It's a new one";
 
