@@ -68,8 +68,15 @@ registerAgenticOpening(MEASUREMENT_ORDER_FLOW_ID, async (ctx, subject, lines) =>
   if (project) {
     if (project.report && !DONE.has(project.report)) return [{ content: `${project.title} already has a measurement report ordered (${project.report}). Here it is.`, widgets: ["report_status"], suggested_replies: ["Order another one", "That's all"] }];
     if (!project.address) return [{ content: `Let's order a measurement report for ${project.title}.` }, { content: "What's the property's address?", composer_placeholder: "Type the address...", widgets: ["order_map"] }];
-    return [{ content: `Let's order a measurement report for ${project.title}${project.address && project.address !== project.title ? ` at ${project.address}` : ""}.` },
-      { content: "What kind of property is it?", widgets: ["order_type"], composer_placeholder: "Or type it..." }];
+    const opening = { content: `Let's order a measurement report for ${project.title}${project.address && project.address !== project.title ? ` at ${project.address}` : ""}.` };
+    // A project that already has a type (an earlier order or proposal) keeps it and goes on (GP-380): the report choice
+    // where it is offered (a residential property, exteriors on), otherwise the pins.
+    const type = TYPE_NAMES[project.type.toLowerCase().replace(/[^a-z]/g, "")];
+    if (type) {
+      const next = type === TYPE_NAMES.residential && may.exteriors ? "report" : "pins";
+      return [opening, { content: `${type}, as before. ${next === "report" ? "Do you want a roof report, or a full exterior?" : "Place a pin on each building you want measured on the map, then check the box."}`, widgets: [`order_${next}`], composer_placeholder: ORDER_NEXT[next]!.placeholder }];
+    }
+    return [opening, { content: "What kind of property is it?", widgets: ["order_type"], composer_placeholder: "Or type it..." }];
   }
   // No project yet: the contact's, or which one.
   const contact = await contactOf(ctx, cleanText(subject.contact_id));
@@ -82,6 +89,7 @@ registerAgenticOpening(MEASUREMENT_ORDER_FLOW_ID, async (ctx, subject, lines) =>
   return lines.length ? lines : [{ content: "Sure. Which project is this for? Pick it from the list, or tell me and I'll find it.", widgets: ["project_picker"], suggested_replies: [NEW], composer_placeholder: "Or tell me which project..." }];
 });
 const YES = "Yes, that one", NEW = "It's a new one";
+const TYPE_NAMES: Record<string, string> = { residential: "Residential", commercial: "Commercial", multifamily: "Multi-Family" };
 
 /** On every turn: the project, its address and report, and what the company may order. */
 registerAgenticContext(MEASUREMENT_ORDER_FLOW_ID, async (ctx, about) => {

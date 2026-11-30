@@ -125,6 +125,7 @@ window.PlatformCommerce.onReady(async function(){
   let agenticOrderActive = false; // the report order in an agentic flow workspace (GP-346)
   let agenticOrderThread = ''; // the conversation it is ordered in (GP-377): back from the checkout, billing reopens that chat
   let selectedType = null;
+  let projectTypeChosen = false; // the project or the person gave the type, not the residential default (GP-380)
   let headerPropertyTypeMenu = null;
   let headerPropertyTypeGlobalEventsBound = false;
   let structurePinLimitNoticeActive = false;
@@ -6579,6 +6580,7 @@ window.PlatformCommerce.onReady(async function(){
     if (!nextType || !TYPE_META[nextType]) return false;
     const previousType = selectedType;
     selectedType = nextType;
+    projectTypeChosen = true;
     const mobileTypeChoice = shouldUseMobileOrderPagination() && addressSelected;
     if (mobileTypeTransitionTimer) clearTimeout(mobileTypeTransitionTimer);
     mobileTypeTransitioning = mobileTypeChoice;
@@ -12149,6 +12151,7 @@ window.PlatformCommerce.onReady(async function(){
     addressSelected = !!base.address;
     locationConfirmed = !isUnfinishedReportDraft(base);
     selectedType = base.project_type || 'residential';
+    projectTypeChosen = !!base.project_type;
     typePickerExpanded = false;
     mobileTypeTransitioning = false;
     if (mobileTypeTransitionTimer) clearTimeout(mobileTypeTransitionTimer);
@@ -12484,7 +12487,7 @@ window.PlatformCommerce.onReady(async function(){
     if (requestedWorkflow !== 'report' || hasReportOrdered() || !$('#rOverlay')?.classList.contains('active') || projectShellLoading) return null;
     return {
       page:mobileOrderPage, tab:activePreviewTab, locationConfirmed,
-      selectedType, reportSelection, includeGutterMeasurements, includeWeatherReport, includeHolidayLights,
+      selectedType, typeChosen:projectTypeChosen, reportSelection, includeGutterMeasurements, includeWeatherReport, includeHolidayLights,
       includeInstantPreview, selectedReportExpedite,
       fields:Object.fromEntries(['rAddress','rLat','rLng','rComps','rTechNotes'].map(id=>[id,document.getElementById(id)?.value || ''])),
       pins:getMarkersData(), contacts:collectContacts(), cc:collectCcEmails(),
@@ -12495,6 +12498,7 @@ window.PlatformCommerce.onReady(async function(){
   function restoreOrderSession(session){
     if (!session || hasReportOrdered() || requestedWorkflow !== 'report') return;
     selectedType = session.selectedType || selectedType;
+    if (typeof session.typeChosen === 'boolean') projectTypeChosen = session.typeChosen;
     reportSelection = session.reportSelection || 'roof';
     includeGutterMeasurements = !!session.includeGutterMeasurements;
     includeWeatherReport = !!session.includeWeatherReport;
@@ -13485,6 +13489,8 @@ window.PlatformCommerce.onReady(async function(){
       address:String($('#rAddress')?.value || activeBaseProject?.address || '').trim(),
       has_location:!!addressSelected && !!String($('#rLat')?.value || '').trim(),
       type:selectedType || null,
+      // Whether that type was given (the project's, or picked), not only the residential default (GP-380).
+      type_chosen:!!selectedType && projectTypeChosen,
       types:Object.entries(TYPE_META).map(([key, meta]) => ({ key, label:meta.label })),
       pins:pinCount(),
       location_confirmed:!!locationConfirmed,

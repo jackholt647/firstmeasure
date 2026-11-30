@@ -27,10 +27,10 @@ test('report order parts answer with suggested replies, a check confirms the pin
     await page.evaluate(() => {
       window.said = []; window.calls = [];
       const notes = '<div class="r-group"><label>Notes for Technician</label><textarea id="rTechNotes" data-agentic-ref="r1"></textarea></div><div class="r-group"><label>CC for Reports</label><div class="r-cc-list"></div><button type="button" class="r-cc-add" data-agentic-ref="r2">Add CC</button></div>';
-      const state = { ready: true, enabled: true, ordered: false, type: 'residential', scope: 'roof', pins: 1, location_confirmed: false, price: '$7', notes: 'steep',
+      const state = { ready: true, enabled: true, ordered: false, type: 'residential', type_chosen: false, scope: 'roof', pins: 1, location_confirmed: false, price: '$7', notes: 'steep',
         addons: [{ key: 'gutters', label: 'Gutters', on: false }, { key: 'holiday_lights', label: 'Holiday Lights', on: false }],
         expedite: { selected: 'standard', options: [{ key: 'standard', label: 'Less than 7 hours', standard: true }, { key: 'rush_1', label: 'Less than 1 hour', standard: false }] },
-        parts: { pins: { shown: true, html: '<div id="rPinInfo">1 pin placed</div>' }, addons: { shown: true, html: '<button class="r-addon-toggle" data-report-addon="gutters">Gutters</button>' }, delivery: { shown: true, html: '<div>speeds</div>' }, notes: { shown: true, html: notes }, review: { shown: true, html: '<button class="r-report-submit">Order</button>' } } };
+        parts: { pins: { shown: true, html: '<div id="rPinInfo">1 pin placed</div>' }, addons: { shown: true, html: '<button class="r-addon-toggle" data-report-addon="gutters">Gutters</button>' }, type: { shown: true, html: '<div id="rTypeGroup"><button class="r-type-btn selected" data-type="residential" data-agentic-ref="r3"><span class="r-type-label">Residential</span></button><button class="r-type-btn" data-type="commercial" data-agentic-ref="r4"><span class="r-type-label">Commercial</span></button></div>' }, delivery: { shown: true, html: '<button class="r-expedite-btn" data-expedite-option="standard" data-agentic-ref="r5">Less than 7 hours</button><button class="r-expedite-btn" data-expedite-option="rush_1" data-agentic-ref="r6">Less than 1 hour</button>' }, notes: { shown: true, html: notes }, review: { shown: true, html: '<button class="r-report-submit">Order</button>' } } };
       const listeners = new Set();
       const emit = () => { const copy = structuredClone(state); for (const fn of listeners) fn(copy); };
       const call = (name, apply) => (...args) => { window.calls.push([name, ...args]); apply(...args); emit(); return true; };
@@ -40,6 +40,7 @@ test('report order parts answer with suggested replies, a check confirms the pin
         confirmLocation: call('confirmLocation', (value) => { state.location_confirmed = value; }),
         setAddon: call('setAddon', (key, on) => { state.addons.find((addon) => addon.key === key).on = on; }),
         setExpedite: call('setExpedite', (key) => { state.expedite.selected = key; }),
+        setType: call('setType', (type) => { state.type = type; state.type_chosen = true; }),
         setNotes: call('setNotes', (value) => { state.notes = value; })
       } } } };
       window.order = { state, emit };
@@ -55,9 +56,15 @@ test('report order parts answer with suggested replies, a check confirms the pin
         msgs.append(card);
       };
       window.chips = (...labels) => { msgs.querySelector('.fma-replies')?.remove(); const row = document.createElement('div'); row.className = 'fma-actions fma-replies'; row.innerHTML = labels.map((label) => `<button class="fma-action" data-fma-reply="${label}">${label}</button>`).join(''); msgs.append(row); };
+      window.card('type');
       window.card('pins');
     });
     await page.waitForFunction(() => document.querySelector('.fmao-part[data-fmao-part="pins"] .fmao-check'));
+    // GP-380: a project with no type yet shows the types with none selected, not the residential default.
+    assert.equal(await page.locator('.fmao-part[data-fmao-part="type"] .r-type-btn').count(), 2);
+    assert.equal(await page.locator('.fmao-part[data-fmao-part="type"] .r-type-btn.selected').count(), 0);
+    await page.evaluate(() => { window.order.state.type_chosen = true; window.order.emit(); });
+    await page.waitForFunction(() => document.querySelectorAll('.fmao-part[data-fmao-part="type"] .r-type-btn.selected').length === 1);
     // No Pins placed button: the check confirms the pins and says so, with the add-ons' answers to tap.
     assert.equal(await page.locator('.fmao-part [data-fmao-go="pins"]:not(.fmao-check)').count(), 0);
     await page.click('.fmao-check');
@@ -71,13 +78,19 @@ test('report order parts answer with suggested replies, a check confirms the pin
     await page.click('[data-fma-reply="Both"]');
     await page.waitForFunction(() => window.said.length === 2);
     assert.equal(await page.evaluate(() => window.said[1][0]), 'Add Gutters and Holiday Lights.');
-    assert.deepEqual(await page.evaluate(() => [window.said[1][1].order_next, window.said[1][1].order_replies]), ['delivery', 'No rush\nLess than 1 hour\nContinue']);
+    // A delivery speed is its own answer (GP-380): no Continue among the speeds.
+    assert.deepEqual(await page.evaluate(() => [window.said[1][1].order_next, window.said[1][1].order_replies]), ['delivery', 'No rush\nLess than 1 hour']);
     assert.equal(await page.locator('.fma-replies').count(), 0);
     // Delivery: a speed is picked and said.
-    await page.evaluate(() => { window.card('delivery'); window.chips('No rush', 'Less than 1 hour', 'Continue'); });
+    await page.evaluate(() => { window.card('delivery'); window.chips('No rush', 'Less than 1 hour'); });
     await page.click('[data-fma-reply="Less than 1 hour"]');
     await page.waitForFunction(() => window.said.length === 3);
     assert.deepEqual(await page.evaluate(() => [window.said[2][0], window.said[2][1].order_next, window.said[2][1].order_replies]), ['Delivery in less than 1 hour.', 'notes', 'No notes\nContinue']);
+    // A tap on a speed in the part picks it and goes on, as its reply does.
+    await page.click('.fmao-part[data-fmao-part="delivery"] [data-expedite-option="standard"]');
+    await page.waitForFunction(() => window.said.length === 4);
+    assert.deepEqual(await page.evaluate(() => [window.said[3][0], window.said[3][1].order_next, window.order.state.expedite.selected]), ['Standard delivery.', 'notes', 'standard']);
+    await page.evaluate(() => { window.said.pop(); });
     // Notes alone, then CC alone.
     await page.evaluate(() => { window.card('notes'); window.chips('No notes', 'Continue'); });
     assert.deepEqual(await page.evaluate(() => { const part = document.querySelector('.fmao-part[data-fmao-part="notes"]'); return [!!part.querySelector('textarea'), !!part.querySelector('.r-cc-add')]; }), [true, false]);
