@@ -1692,7 +1692,7 @@
     // An agentic flow it started (GP-342) opened when the reply came; the chip opens it again.
     for (const render of array(data.renders).filter(r => r.type === 'agentic_flow_open' && r.flow)) html += `<button type="button" class="fma-action" data-agentic-flow-open="${esc(JSON.stringify({ flow:clean(render.flow), project_id:clean(render.project_id), contact_id:clean(render.contact_id) }))}"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(clean(render.title) || 'Open')}</button>`;
     // platform_navigate already played when the reply arrived; the chip goes there again (docs/architecture/agent-navigation.md).
-    for (const render of array(data.renders).filter(r => r.type === 'platform_navigate' && r.target)) html += `<button type="button" class="fma-action" data-platform-navigate="${esc(JSON.stringify(render.target))}" data-platform-navigate-label="${esc(clean(render.label))}"><i class="fas fa-location-arrow" aria-hidden="true"></i> ${esc(clean(render.title) || (globalThis.PlatformLanguage?.text("platform-assistant","navigate_again","Go there") ?? "Go there"))}</button>`;
+    for (const render of array(data.renders).filter(r => r.type === 'platform_navigate' && r.target)) html += `<button type="button" class="fma-action" data-platform-navigate="${esc(JSON.stringify(render.target))}" data-platform-navigate-label="${esc(clean(render.label))}"><i class="fas ${pointOnly(render.target) ? 'fa-hand-point-up' : 'fa-location-arrow'}" aria-hidden="true"></i> ${esc(clean(render.title) || (pointOnly(render.target) ? (globalThis.PlatformLanguage?.text("platform-assistant","point_again","Show me") ?? "Show me") : (globalThis.PlatformLanguage?.text("platform-assistant","navigate_again","Go there") ?? "Go there")))}</button>`;
     html += widgetsHtml(data.renders);
     const panels = panelsOf(message);
     if (panels.length) {
@@ -1994,6 +1994,8 @@
    * Plays a reply's platform_navigate renders with the agent navigator. Its outcome goes back with the next turn
    * (ui_context.navigation.last); one that could not arrive also says why under the reply.
    */
+  /** A navigation that only points at something on screen (focus, nothing to open): its chip says Show me (GP-326). */
+  function pointOnly(target){ const value = object(target); return !!value.focus && !value.app && !value.project_id && !value.tab && !value.tray; }
   async function playNavigation(renders, options = {}){
     const list = array(renders).filter(render => render?.type === 'platform_navigate' && render.target);
     if (!list.length) return [];
