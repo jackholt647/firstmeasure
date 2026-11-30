@@ -220,6 +220,10 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     for (const gone of ['.fmaf-agent-toggle', '.fmaf-close', '.fmaf-mark', '.fmaf-chips']) assert.equal(await visible(gone), false, `${gone} is not on a phone`);
     assert.equal(await visible('[data-fmaf-toggle]'), false, 'no toggle until there is a pane');
     assert.equal(await visible('.fmaf-slot.is-live .fmaf-slot-card'), false, 'the live widget takes its card\'s place');
+    // The answers to tap are fixed just above the message box, out of the scrolling conversation (Jack).
+    await page.waitForSelector('.fmaf-replies-slot [data-fma-reply="This is a shingle roof."]');
+    assert.equal(await page.locator('[data-fma="msgs"] .fma-replies').count(), 0);
+    assert.equal(await page.evaluate(() => document.querySelector('.fmaf-replies-slot').nextElementSibling?.classList.contains('fma-ws-compose')), true);
     // A tap inside the widget is the widget's own: it does not reopen anything.
     await page.click('.stub-measurements');
     assert.equal(await page.evaluate(() => window.__log.mounts.filter((row) => row.id === 'measurements').length), 1);
