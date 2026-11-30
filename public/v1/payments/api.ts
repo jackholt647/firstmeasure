@@ -533,6 +533,15 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const body = invoiceDraftSchema.parse(request.body ?? {});
+    // Generate Invoice's agentic flow (GP-390): the project's saved draft, shared by its form, its preview and the agent,
+    // with the Finances invoice it describes; `made` records the invoice made from it.
+    if (body.flow === true) {
+      const { invoiceFlowDraft, invoiceInputFromDraft, markInvoiceFlowMade } = await import("../documents/invoice-assistant.js");
+      if (body.made) { await markInvoiceFlowMade(orgId, projectId, body.made); }
+      const result = await invoiceFlowDraft(orgId, projectId, { ...(body.params ? { params: asObject(body.params) } : {}), start: body.start === true, fresh: body.fresh === true });
+      const { draft, ...rest } = result;
+      return { ok: true, ...rest, params: draft.params, invoice: invoiceInputFromDraft(asObject(asObject(rest.resolved.scope).params)), made: draft.invoice_id ? { id: draft.invoice_id, invoice_number: draft.invoice_number || "" } : null };
+    }
     const { resolveInvoiceDraft } = await import("../documents/invoice-draft.js");
     return { ok: true, ...(await resolveInvoiceDraft(orgId, projectId, { params: asObject(body.params), start: body.start === true })) };
   });

@@ -18,6 +18,11 @@
 // (`agentic-flow:<flow>:~<user id>`), the prompt says to find the project first (the project picker widget, a search, or
 // a new project), and agentic_flow_set_project / agentic_flow_new_project carry the conversation to the project's. The
 // global assistant starts any agentic flow over the page with agentic_flow_start.
+//
+// Switching (GP-390): the document flows (a proposal, an invoice, a change order, a completion certificate) are one family
+// (registerAgenticSwitch). Started as one, the person can say they meant another ("actually it's an invoice"): the agent
+// calls agentic_flow_switch, the workspace opens that flow in place, and the conversation goes on with everything said
+// in it, renamed for the new flow. The flow a conversation was started from only sets the first premises.
 
 import { createHash } from "node:crypto";
 import { appendAgentMessage, getAgentsDatabase } from "../agents/storage.js";
@@ -226,6 +231,9 @@ export async function documentAgenticFlow(ctx: PlatformAuthContext, document: Js
   const done = await Promise.resolve(DONES.get(flowId)?.(ctx, { flowId, record }, {}) ?? null).catch(() => null);
   return { flow_id: flowId, done: done === true };
 }
+/** What opening a flow's conversation again says when its work is done (GP-390), instead of "How can I help ..."; null leaves that. */
+const REOPENS = new Map<string, (ctx: PlatformAuthContext, about: { flowId: string; record: string }) => Promise<OpeningLine | null>>();
+export function registerAgenticReopen(flowId: string, reopen: (ctx: PlatformAuthContext, about: { flowId: string; record: string }) => Promise<OpeningLine | null>) { REOPENS.set(flowId, reopen); }
 /** What a message asks with, as its renders leave it: the widgets still open (a later close takes one away), its replies and upload. */
 export function agenticAskedWith(data: JsonObject) {
   const renders = (Array.isArray(data.renders) ? data.renders : []).map(asObject);
@@ -247,6 +255,10 @@ async function reopenMessage(ctx: PlatformAuthContext, flow: AgenticFlow, record
     && !(Array.isArray(data.renders) ? data.renders : []).map(asObject).some((render) => render.type === "agentic_flow_next");
   const done = asks && await Promise.resolve(DONES.get(flow.id)?.(ctx, { flowId: flow.id, record }, data) ?? null).catch(() => null) === true;
   const marked = { source: AGENTIC_REOPEN_SOURCE, flow_id: flow.id, flow_version: flow.version };
+  // A domain may say what opening it again starts (GP-390: Generate Invoice after an invoice was made starts the next one).
+  const own = !asks || done ? await Promise.resolve(REOPENS.get(flow.id)?.(ctx, { flowId: flow.id, record }) ?? null).catch(() => null) : null;
+  if (own) return { content: own.content, data: { ...marked, ...(own.suggested_replies?.length ? { suggested_replies: own.suggested_replies } : {}), ...(own.composer_placeholder ? { composer_placeholder: own.composer_placeholder } : {}),
+    ...(own.widgets?.length ? { renders: own.widgets.map((widget) => ({ type: "agentic_widget", widget, inline: true })) } : {}) } };
   if (!asks || done) return { content: reopenLine(flow.definition.agent!.subject || "none"), data: { ...marked, composer_placeholder: "Say what to change" } };
   return { content: String(question!.content), data: { ...marked, ...(cleanText(data.source) ? { repeats: cleanText(data.source) } : {}),
     ...(Array.isArray(data.suggested_replies) && data.suggested_replies.length ? { suggested_replies: data.suggested_replies } : {}),
@@ -255,7 +267,7 @@ async function reopenMessage(ctx: PlatformAuthContext, flow: AgenticFlow, record
     ...(asked.length ? { renders: asked } : {}) } };
 }
 
-export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string; reopen?: boolean } = {}) {
+export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string; reopen?: boolean; switch?: boolean } = {}) {
   await requireCapability(ctx, "apps.assistant");
   const flow = await agenticFlow(ctx.orgId, flowId);
   const agent = flow.definition.agent!;
@@ -319,9 +331,11 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     // Chained (GP-317): the flow before this one hands its conversation on (`own`); it takes this flow's subject, so the
     // prompt is this flow's from now on, and the chat goes on. It keeps its title (Jack, GP-366: a proposal that orders a
     // report is still the proposal; the workspace's header is the conversation's title).
+    // Switched to another document flow (GP-390): it is that flow's work now, so it takes that flow's title too.
     if (own) {
-      await database.prepare("UPDATE agent_threads SET subject_id=?, created_by_user_id=NULL WHERE id=?").run(conversationId, cleanText(own.id));
-      return { ...own, subject_id: conversationId, created_by_user_id: null };
+      const named = subject.switch === true ? title : cleanText(own.title);
+      await database.prepare("UPDATE agent_threads SET subject_id=?, created_by_user_id=NULL, title=? WHERE id=?").run(conversationId, named, cleanText(own.id));
+      return { ...own, subject_id: conversationId, created_by_user_id: null, title: named };
     }
     return createSharedThread({ orgId: ctx.orgId, branchId: ctx.branchId, subjectId, title });
   }, sharedThreadLock(ctx.orgId, subjectId)));
@@ -416,6 +430,8 @@ This flow works on a project and does not have one yet. Before anything else, fi
   const answeredSteps = run ? Object.entries(run.answered).map(([stepId, answers]) => `- ${flow.definition.steps.find((step) => step.id === stepId)?.title || stepId}: ${Object.entries(answers).map(([key, answer]) => `${key} = ${value(answer)}`).join("; ")}`) : [];
   const ensured = setupSteps.filter((step) => step.ensured);
   const next = await nextFlow(ctx.orgId, flow);
+  // Only the document flows this organization has (an agentic flow here).
+  const switches = (await Promise.all(switchesFrom(flow.id).map(async (entry) => (await agenticFlow(ctx.orgId, entry.flow).catch(() => null)) ? entry : null))).filter((entry): entry is AgenticSwitch => !!entry);
   const questions = setupSteps.length || run ? `
 
 Questions as widgets: a step or setup step widget draws the question's own form on the right. Ask the question in your own words in your reply and show its widget with agentic_flow_show in the same reply; the person answers in the widget and their answer comes to you as their next message. Never ask them to type what a widget asks, and do not repeat a question that is answered unless they want to change it (show its widget again).${ensured.length ? `
@@ -436,8 +452,26 @@ ${widgets || "- none"}
 Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.
 Never use em dashes or en dashes in anything you write; use a comma, a colon or a new sentence.${questions}${next ? `
 
-When this flow's work is done, call agentic_flow_next to go on to ${next.title}: the same workspace opens it and its own opening takes over, so say in one line what you did and that you are going on to it. Do not call it before the work is done or when the person wants to stay.` : ""}`;
+When this flow's work is done, call agentic_flow_next to go on to ${next.title}: the same workspace opens it and its own opening takes over, so say in one line what you did and that you are going on to it. Do not call it before the work is done or when the person wants to stay.` : ""}${switches.length ? `
+
+Other documents (one conversation for all of them): how this conversation started only set where it began. When the person says they meant another kind of document ("actually I need an invoice", "this is a change order"), or the work they describe is plainly one, do not send them anywhere or ask them to start over: say "No worries, let's do the <kind> instead." in one line and call agentic_flow_switch with its flow. The workspace switches in place, keeps this conversation, and that flow's opening asks on; carry what they already told you (amounts, dates, notes, the customer) into it. Ask first only when it is unclear which they mean. The kinds:
+${switches.map((entry) => `- ${entry.flow}: ${entry.label}: ${entry.about}`).join("\n")}` : ""}`;
 }
+
+/*
+ * The document flows one conversation switches between (GP-390): each with its plain name and what it is for. `host`:
+ * the flow works on a draft its host makes (a document flow: the documents app makes a draft of its type), so it is
+ * offered only where the workspace says it can open it (ui_context `switch_to`); a flow about the project opens anywhere.
+ */
+export type AgenticSwitch = { flow: string; label: string; about: string; document_type?: string; host?: boolean };
+const SWITCHES = new Map<string, AgenticSwitch>();
+export function registerAgenticSwitch(entry: AgenticSwitch) { SWITCHES.set(entry.flow, entry); }
+/** The flows a flow of the family may switch to (none for a flow outside it). */
+export function switchesFrom(flowId: string) {
+  return SWITCHES.has(flowId) ? [...SWITCHES.values()].filter((entry) => entry.flow !== flowId) : [];
+}
+/** The flows the open workspace can make a draft for (its ui_context `switch_to`, untrusted: it only narrows). */
+const hostSwitches = (run: AgentRun) => new Set(cleanText(asObject(asObject(run.input).ui_context).switch_to).split(",").map((entry) => entry.trim()).filter(Boolean));
 
 const isAgentic = (run: AgentRun) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
 /** An em or en dash the model still writes becomes a comma (GP-371); a number range keeps a hyphen. */
@@ -461,6 +495,15 @@ async function visibleProject(ctx: PlatformAuthContext, projectId: string) {
   if (!cleanText(document.id)) return null;
   const data = asObject(document.data);
   return { id: cleanText(document.id), title: cleanText(data.title || data.project_title || data.customer_name || data.address) || "Untitled project", address: cleanText(data.address || data.project_address) };
+}
+/** The project a switch carries on (GP-390): the conversation's project, or the project of the document it is about. */
+async function switchProject(ctx: PlatformAuthContext, parsed: { flowId: string; record: string }) {
+  if (!parsed.record || isPersonalRecord(parsed.record)) return "";
+  const flow = await agenticFlow(ctx.orgId, parsed.flowId).catch(() => null);
+  if (flow?.definition.agent?.subject === "project") return parsed.record;
+  if (flow?.definition.agent?.subject !== "document") return "";
+  const { readDocumentInstance } = await import("../documents/storage.js");
+  return cleanText(asObject(await readDocumentInstance(ctx.orgId, parsed.record).catch(() => null)).project_id);
 }
 /** The render that carries the workspace on to a project (GP-342), once per reply; a domain's canned answer may push it too. */
 export function projectRender(run: AgentRun, project: { id: string; title: string }) {
@@ -520,6 +563,26 @@ export const agenticFlowTools: AgentTool[] = [
       const next = await pushNextRender(run, cleanText(args?.flow));
       if (!next) return toolError("This flow does not go on to another flow: finish here.");
       return { ok: true, next_flow: next.id, title: next.title };
+    }
+  },
+  {
+    name: "agentic_flow_switch",
+    description: "In a document flow's workspace (a proposal, an invoice, a change order, a completion certificate): switch this conversation to another kind of document when the person says they meant that one. The workspace opens that flow in place and keeps the conversation; its own opening asks on. Say one short line (\"No worries, let's do the invoice instead.\").",
+    parameters: { type: "object", properties: { flow: { type: "string", description: "The flow to switch to, from the prompt's list of other documents (e.g. invoice_generate)." } }, required: ["flow"], additionalProperties: false },
+    publication: { effect: "read" },
+    gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
+    async execute(run, args) {
+      const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+      if (!parsed || !run.ctx) return toolError("This is only for an agentic flow's workspace.");
+      const options = switchesFrom(parsed.flowId), target = options.find((entry) => entry.flow === cleanText(args.flow));
+      if (!target) return toolError(options.length ? `Switch to one of: ${options.map((entry) => entry.flow).join(", ")}.` : "This flow does not switch to other documents.");
+      if (target.host && !hostSwitches(run).has(target.flow)) return toolError(`A ${target.label} cannot be started from this screen: say they can start one from Documents, New, on the project.`);
+      const flow = await agenticFlow(run.ctx.orgId, target.flow).catch(() => null);
+      if (!flow) return toolError(`The ${target.label} flow is not available here.`);
+      const projectId = await switchProject(run.ctx, parsed);
+      run.renders = run.renders.filter((render) => render.type !== "agentic_flow_next");
+      run.renders.push({ type: "agentic_flow_next", flow: target.flow, switch: true, ...(target.document_type ? { document_type: target.document_type } : {}), ...(projectId ? { project_id: projectId } : {}) });
+      return { ok: true, switching_to: target.label, next: `The workspace opens the ${target.label} in place and its opening asks on: say only one short line now.` };
     }
   },
   {
