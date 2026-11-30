@@ -488,6 +488,22 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
     setup panel beside it or under it. People build in place (the hub's setup `automations.setup`, splitting leads,
     connecting boards), saved through the hub's own routes; Done, or the hub's setup finishing (`fmah:setup-finished`),
     says what the chart shows now. The agent has no tool that changes boards or rules here.
+- **The Ops configuration editor as an agentic flow** (GP-374), `flow_template/ops_configuration` (config library):
+  `FirstMateCalculationsEditor.open` (the Ops tab's Materials header, Settings > Reports > Default materials and labor;
+  same API) plays it over the page with the editor's host widgets (`calculations-editor.js`): `lists` (materials, labor
+  and equipment side by side, with the list chips and Collapse all; on a phone the one pane) and `workflow` (the
+  scope-of-work questions), which are the header's tabs on a desktop as before. Each step is a group of lines
+  (shingles with starter and ridge cap, underlayment with ice and water, fasteners, flashing and metal, ventilation,
+  accessories, low slope, the waste, labor, equipment), its widget a host widget that names the host's `ops_group`
+  (`widget: "ops_group"`, `config: { list, groups?, keys?, exclude? }` choosing the lines). **A host widget a ref
+  names by `widget`** draws every ref that names it, each with its own `config` (the player looks a host widget up by
+  the ref's id, then its `widget`). On a phone (Jack) the setup goes one group at a time: each question shows its
+  step's group in the chat with just those lines, and the agent's changes are typed out there; on a desktop showing a
+  group brings its categories up in the lists instead. The order of the groups is the steps' order, so it is data.
+  The conversation is the flow's (`agentic-flow:ops_configuration`, the organization's); `materials/ops-configuration-flow.ts`
+  adds the calculations guide, a setup checklist seeded from the flow's steps, and the opening's brand answered without
+  the model (`registerAgenticContext`, `registerAgenticPresets`). Tests: `public/v1/tests/ops-configuration-flow.test.ts`,
+  `tests/calculations-editor-agent-change-browser.test.mjs`, `public/v1/tests/calculations-workflow-browser.test.mjs`.
 - **Ordering a report as an agentic flow** (GP-342), `flow_template/measurement_order` (config library): FirstMeasure's
   report order with the agent asking each question (the project, the address, the property type, the pins, what to
   order, the review) and the order itself on the other side, then the report's status. Built on:
@@ -657,8 +673,8 @@ opens) an agentic flow is one chat, never two sides to switch between:
   and an open tray closes. There is one agent on screen, the flow's.
 - **One player for every agentic workflow.** The phone layout lives in `libraries/flows/agentic.js` only, so a workflow
   that draws the assistant's workspace itself (`PlatformAssistant.workspace`) does not get it.
-  `tests/agentic-workspace-single-player.test.mjs` fails on a new one; the Ops configuration editor (GP-374) and
-  Operations settings (GP-375) are being moved onto the player.
+  `tests/agentic-workspace-single-player.test.mjs` fails on a new one; the Ops configuration editor is on the player
+  (GP-374, below) and Operations settings (GP-375) is being moved onto it.
 - The agent is told the layout (`layout: phone` in the navigation metadata) and never says where a widget is on the
   screen; fixed copy says "from the list", "in the measurements", never "on the right".
 

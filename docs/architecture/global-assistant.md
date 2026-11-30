@@ -522,6 +522,11 @@ a turn the open panels reload. It can be collapsed.
 
 ## Material calculations
 
+Since GP-374 the editor is the agentic flow `ops_configuration` played by the agentic flow player, in the flow's
+conversation (`agentic-flow:ops_configuration`); see [flows](flows.md), "The Ops configuration editor as an agentic
+flow". The tools, the typing out and the checklist below are unchanged; the per-list conversations and the
+`/calculations/conversation` route remain for older links.
+
 The material calculations editor (`libraries/apps/materials/calculations-editor.js`, GP-296) shows the
 organization's measurement defaults full screen: the lines in collapsible categories on the right, in plain English
 with their formula as math on click, and the assistant on the left with no border between them, in the standard

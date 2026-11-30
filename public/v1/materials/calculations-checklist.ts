@@ -78,13 +78,27 @@ export async function seedCalculationsChecklist(threadId: string, first: Checkli
   return checklist;
 }
 
+/**
+ * Conversations whose checklist is seeded from data rather than the default (GP-374: the Ops configuration agentic flow,
+ * `agentic-flow:ops_configuration`, goes through its flow's steps in their order). The seed reads the organization's copy.
+ */
+type ChecklistSeed = (ctx: PlatformAuthContext) => Promise<Omit<ChecklistItem, "status">[]>;
+const SEEDS = new Map<string, ChecklistSeed>();
+export function registerCalculationsChecklistSeed(subject: string, seed: ChecklistSeed) { SEEDS.set(cleanText(subject), seed); }
+
 /** The caller's checklist for one of their calculations conversations, seeded on first use; null without one. */
 export async function readCalculationsChecklist(ctx: PlatformAuthContext, subject: string) {
-  const first = checklistListOf(subject);
-  if (!first) return null;
+  const first = checklistListOf(subject), seed = SEEDS.get(cleanText(subject));
+  if (!first && !seed) return null;
   const threadId = await ownThreadId(ctx, subject);
   if (!threadId) return null;
-  return parsed(threadId, await readAgentMeta(metaKey(threadId))) || seedCalculationsChecklist(threadId, first);
+  const stored = parsed(threadId, await readAgentMeta(metaKey(threadId)));
+  if (stored) return stored;
+  if (!seed) return seedCalculationsChecklist(threadId, first as ChecklistList);
+  const items = (await seed(ctx).catch(() => [])).filter((item) => cleanText(item.id) && cleanText(item.label)).map((item) => ({ ...item, status: "pending" as const }));
+  const checklist = { thread_id: threadId, items: items.length ? items : defaultCalculationsChecklist("materials") };
+  await writeAgentMeta(metaKey(threadId), JSON.stringify({ items: checklist.items }));
+  return checklist;
 }
 
 export type ChecklistChange = { done?: string[]; skipped?: string[]; pending?: string[]; notes?: Record<string, string>; add?: { label: string; list?: string; before?: string }[]; order?: string[] };

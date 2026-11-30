@@ -17,7 +17,6 @@ const ALLOWED = new Set([
 ]);
 // Agentic workflows still drawing their own workspace, each with the issue moving it onto the player.
 const PENDING = new Map([
-  ['apps/materials/calculations-editor.js', 'GP-374'],
   ['apps/materials/settings.js', 'GP-375']
 ]);
 

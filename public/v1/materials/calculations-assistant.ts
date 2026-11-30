@@ -331,17 +331,22 @@ export async function materialCalculationsConversationContext(ctx: PlatformAuthC
   const checklist = await readCalculationsChecklist(ctx, subject);
   return `## Calculations editor
 You are the left side of the calculations editor, in the organization's conversation about its ${focus === "materials" ? "materials" : focus}. The right side shows the organization's default work order as lists, each line in plain English: materials by category (what every roof report and new work order buys), labor (the work each job includes, sized from the measurements, unpriced) and equipment (the dumpster); the navigation metadata's tab names the lists on screen and any line the user opened. Requests are about the ${focus} unless the user says otherwise. Different work orders per kind of job come later. The user is usually a roofer, not technical: talk about shingles, bundles and squares, never JSON, keys or formulas unless they ask.
-- Talking about a line: use its plain text's wording ("roof squares with the roof's waste, not counting flat roof squares; 3 bundles a square"), never operators or formula notation (no "-", "+", "×") unless the user asks for the math.
-- Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up ${checklist ? "their defaults: the next item on your setup checklist (below)" : "this list (for materials: shingles, then starter and ridge cap, underlayment, ice and water, ventilation, waste)"}, one at a time, until the user says they are done. Ask each question with calculations_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type ("Or type any other brand...").
+${calculationsGuideLines(checklist ? "their defaults: the next item on your setup checklist (below)" : "this list (for materials: shingles, then starter and ridge cap, underlayment, ice and water, ventilation, waste)")}
+- The right side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
+${checklist ? `${calculationsChecklistPrompt(checklist)}\n` : ""}${await calculationsLaunchContext(ctx, subject)}`;
+}
+
+/** How the calculations are talked through and changed, the same in the editor's own conversations and the Ops configuration flow (GP-374). */
+export function calculationsGuideLines(next: string, replyTool = "calculations_reply_options") {
+  return `- Talking about a line: use its plain text's wording ("roof squares with the roof's waste, not counting flat roof squares; 3 bundles a square"), never operators or formula notation (no "-", "+", "×") unless the user asks for the math.
+- Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up ${next}, one at a time, until the user says they are done. Ask each question with ${replyTool}: up to 4 short answers to tap and a placeholder saying what else they can type ("Or type any other brand...").
 - Shingles: the opening asks for the brand. Put that maker's usual architectural line on the shingles line, its label and its product both (${Object.values(SHINGLE_LINES).map((line) => `${line.label}: ${line.product_id}`).join("; ")}; another maker's from material_calculations_products), so the line reads e.g. "GAF Timberline HDZ", never still "Architectural shingles". Then go on to the next item; do not ask whether they use a different line on some roofs (they bring that up themselves).
 - Roofs only for now: the editor does not show gutter lines (only_with "gutters"). Do not bring up gutters or add gutter lines unless the user asks.
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
 - Conditions ("on roofs under 10/12", "when there are valleys") are cases on the line; "3 bundles a square over 10/12" may also mean counting only the squares over 10/12 (terms with a pitch range). If you cannot tell which, ask.
 - Labor: every organization starts with the standard sizing of each roofing work item; switch items on or off with calculations_labor_save and give one its own formula (or add work outside the list) with calculations_labor_formula. Pay is set elsewhere later. Equipment: the dumpster with calculations_equipment_save; anything else (roof jacks, a lift, a dump trailer) by formula with calculations_equipment_item. Labor and equipment are only for the Ops tab's lists, never the roof report PDF.
-- A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.
-- The right side has tabs: materials, labor, equipment and workflow (the scope-of-work questions, GP-298). Switch to the one you are working on with material_calculations_show; the user can click them too. When they want the lists to differ by kind of roof, offer scope-of-work variants (see that section) and build them here.
-${checklist ? `${calculationsChecklistPrompt(checklist)}\n` : ""}${await calculationsLaunchContext(ctx, subject)}`;
+- A file of their own material calculation: read it, map each of its lines onto a line here (change, add or turn off), and ask about anything ambiguous (units, package sizes, which measurement it means) before saving. Then save line by line.`;
 }
 
 /*
@@ -358,28 +363,41 @@ async function nextChecklistItem(run: AgentRun, subject: string, change: Paramet
 }
 const bundlesWords = (rule: MeasurementDefaultsRule) => rule.package?.unit === "bundle" && rule.package.coverage > 0 ? `, ${Math.round(100 / rule.package.coverage) / 100} bundles a square` : "";
 
+/** Puts a maker's usual line on the shingles line (GP-315): the same save the tools make, so the editor types it out. */
+export async function applyShingleBrand(run: AgentRun, brand: string) {
+  const line = SHINGLE_LINES[brand];
+  if (!line) return null;
+  await change(run, (settings) => {
+    const rule = settings.materials.rules.find((entry) => entry.key === "shingles");
+    if (!rule) throw new Error("There is no shingles line.");
+    Object.assign(rule, { label: line.label, product_id: line.product_id, product_type: rule.product_type || "Shingles", enabled: true });
+    parseMeasurementDefaults(settings);
+    return { key: "shingles", change: `Changed the material line "${line.label}".` };
+  });
+  const ctx = auth(run), { settings } = await readMeasurementDefaults(ctx.orgId);
+  const plain = await described(ctx.orgId, settings);
+  const shingles = settings.materials.rules.find((entry) => entry.key === "shingles")!;
+  const listed = plain(shingles).product ? "" : ` It isn't in your price book yet, so the line goes by that name.`;
+  const starter = settings.materials.rules.find((entry) => entry.key === "starter" && entry.enabled);
+  const current = starter ? plain(starter).product || starter.label : "";
+  return {
+    line, done: `Done: your shingles are ${line.label}${bundlesWords(shingles)}.${listed}`,
+    // The starter question that follows, with the maker's own starter offered (GP-315).
+    starter: starter ? { content: `Next, the starter strip: every roof gets ${current} along the eaves and rakes. Is that the one you use?`,
+      replies: ["Yes, that one", ...(line.starter && !current.toLowerCase().startsWith(line.starter.toLowerCase()) ? [`${line.starter} instead`] : []), "Only on the eaves", "We don't use starter"].slice(0, 4) } : null
+  };
+}
+/** The makers the opening's brand question offers (lowercase), each answered by applyShingleBrand. */
+export const SHINGLE_BRANDS = Object.keys(SHINGLE_LINES);
+
 function shingleBrand(brand: string): Preset {
-  const line = SHINGLE_LINES[brand]!;
   return async (run, subject) => {
-    await change(run, (settings) => {
-      const rule = settings.materials.rules.find((entry) => entry.key === "shingles");
-      if (!rule) throw new Error("There is no shingles line.");
-      Object.assign(rule, { label: line.label, product_id: line.product_id, product_type: rule.product_type || "Shingles", enabled: true });
-      parseMeasurementDefaults(settings);
-      return { key: "shingles", change: `Changed the material line "${line.label}".` };
-    });
-    const ctx = auth(run), { settings } = await readMeasurementDefaults(ctx.orgId);
-    const plain = await described(ctx.orgId, settings);
-    const shingles = settings.materials.rules.find((entry) => entry.key === "shingles")!;
-    const listed = plain(shingles).product ? "" : ` It isn't in your price book yet, so the line goes by that name.`;
-    let content = `Done: your shingles are ${line.label}${bundlesWords(shingles)}.${listed}`;
-    const next = await nextChecklistItem(run, subject, { done: ["shingles"], notes: { shingles: line.label } });
-    const starter = settings.materials.rules.find((entry) => entry.key === "starter" && entry.enabled);
-    if (next?.id === "starter" && starter) {
-      const current = plain(starter).product || starter.label;
-      content += `\n\nNext, the starter strip: every roof gets ${current} along the eaves and rakes. Is that the one you use?`;
-      const own = line.starter && !current.toLowerCase().startsWith(line.starter.toLowerCase()) ? [`${line.starter} instead`] : [];
-      reply(run, ["Yes, that one", ...own, "Only on the eaves", "We don't use starter"].slice(0, 4), "Or type the starter you use...");
+    const applied = (await applyShingleBrand(run, brand))!;
+    let content = applied.done;
+    const next = await nextChecklistItem(run, subject, { done: ["shingles"], notes: { shingles: applied.line.label } });
+    if (next?.id === "starter" && applied.starter) {
+      content += `\n\n${applied.starter.content}`;
+      reply(run, applied.starter.replies, "Or type the starter you use...");
     } else {
       content += "\n\nWhat would you like to set up next?";
       reply(run, [], "Tell me what to change...");
