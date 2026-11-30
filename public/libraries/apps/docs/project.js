@@ -617,6 +617,10 @@
     const lists = kinds.map((kind) => names[kind] || cleanText(drives.find((entry) => cleanText(entry?.resource_type) === kind)?.title) || kind).join(', ');
     return T('m_2ad63b8358bed2', `Drives: ${lists}`, { lists });
   }
+  function agenticInProgress(record){
+    const agentic = record?.agentic;
+    return !!(agentic && typeof agentic === 'object' && agentic.done === false && cleanText(agentic.flow_id));
+  }
   const TILE_SUMMARIES = [
     {
       // Documents from the document engine: proposals, contracts, change
@@ -632,6 +636,9 @@
           : summary.sent_at ? ['Sent', summary.sent_at] : null;
         return {
           status,
+          // An agentic flow (Generate proposal, GP-331) still at work on it: the tile says "In progress" with a
+          // spinner until the flow's work is done (the server's documentAgenticFlow, GP-372). Opening it opens the flow.
+          agentic: agenticInProgress(doc.__engineDoc),
           amountCents: summary.total_cents,
           facts: [
             milestone ? `${milestone[0]} ${shortDate(milestone[1])}` : '',
@@ -700,10 +707,12 @@
     const status = cleanText(read.status).toLowerCase();
     const cents = Number(read.amountCents);
     const primary = cleanText(read.primary);
+    const agentic = read.agentic === true;
     return {
       kind: spec.kind,
       status,
-      statusLabel: status ? (TILE_STATUS_LABELS[status] || engineStatusLabel(status)) : '',
+      agentic,
+      statusLabel: agentic ? docsText('docs_agentic_in_progress', 'In progress') : status ? (TILE_STATUS_LABELS[status] || engineStatusLabel(status)) : '',
       tone: TILE_STATUS_TONES[status] || 'muted',
       amount: primary || (read.amountCents !== null && read.amountCents !== undefined && Number.isFinite(cents) ? moneyText(cents) : ''),
       facts: (Array.isArray(read.facts) ? read.facts : []).map(cleanText).filter(Boolean)
@@ -1110,6 +1119,11 @@
       .fm-docs-gallery .fm-doc-card-body{flex:none;height:54px;box-sizing:border-box;padding:8px 9px;background:#fff;border-top:1px solid #e4e7ec;display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:18px 14px;gap:3px 8px;align-content:center}
       .fm-doc-badges .fm-doc-type-badge{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
       .fm-doc-badges .fm-doc-status-badge{background:#667085;border-color:#667085;color:#fff}
+      /* An agentic flow still at work on the document (GP-372): the organization's colour and a turning ring. */
+      .fm-doc-badges .fm-doc-status-badge.fm-doc-agentic-badge{display:inline-flex;align-items:center;gap:5px;background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+      .fm-doc-agentic-spin{flex:none;width:.95em;height:.95em;box-sizing:border-box;border-radius:50%;border:2px solid rgba(255,255,255,.38);border-top-color:#fff;animation:fm-doc-agentic-spin .9s linear infinite}
+      @keyframes fm-doc-agentic-spin{to{transform:rotate(360deg)}}
+      @media (prefers-reduced-motion: reduce){.fm-doc-agentic-spin{animation:none;border-top-color:rgba(255,255,255,.38);border-right-color:#fff}}
       .fm-doc-detail-pills{position:absolute;bottom:61px;left:6px;right:6px;display:flex;flex-wrap:wrap;gap:4px;pointer-events:none;max-height:48px;overflow:hidden}
       .fm-doc-detail-pills>span{border-radius:999px;padding:3px 7px;background:#667085;border:1px solid #667085;color:#fff;font-size:10px;font-weight:800;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-detail-pills{display:none}
@@ -1625,7 +1639,7 @@
     const color = escapeHtml(doc.color || meta.color);
     const dated = tileDate(doc);
     const facts = [...(summary?.facts?.length ? summary.facts : (dated ? [dated] : [])), ctx.showProject ? documentProjectLabel(doc) : ''];
-    const badges = `<span class="fm-doc-badges"><span class="fm-doc-type-badge" style="--doc-color:${color}">${escapeHtml(doc.type_label || meta.label)}</span>${summary?.statusLabel ? `<span class="fm-doc-status-badge tone-${summary.tone}">${escapeHtml(summary.statusLabel)}</span>` : ''}</span>`;
+    const badges = `<span class="fm-doc-badges"><span class="fm-doc-type-badge" style="--doc-color:${color}">${escapeHtml(doc.type_label || meta.label)}</span>${summary?.statusLabel ? `<span class="fm-doc-status-badge ${summary.agentic ? 'fm-doc-agentic-badge' : `tone-${summary.tone}`}">${summary.agentic ? '<span class="fm-doc-agentic-spin" aria-hidden="true"></span>' : ''}${escapeHtml(summary.statusLabel)}</span>` : ''}</span>`;
     return `<span class="fm-doc-card" style="--doc-color:${color}">
         <span class="fm-doc-preview" data-doc-preview-id="${escapeHtml(docId(doc))}">
           ${documentIconHtml(doc,'fm-doc-card-mark')}

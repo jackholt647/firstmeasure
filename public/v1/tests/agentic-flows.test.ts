@@ -324,6 +324,28 @@ test("a document's conversation is the document's: shared, remembered on it, and
   assert.equal((await agentic.ensureAgenticFlowConversation(colleague, "proposal_generate", { document_id: "doc_reopen_2" })).thread.id, old.id);
 });
 
+test("GP-372: the documents list says which agentic flow is still at work on a document, until its work is done", async () => {
+  await import("../src/app.js").catch(() => null);
+  const owner = person("owner");
+  const { saveDocumentInstance, readDocumentInstance } = await import("../documents/storage.js");
+  const { patchDocumentInstance } = await import("../documents/service.js");
+  const agentic = await import("../flows/agentic.js");
+  await saveDocumentInstance(ORG, "doc_gp372", { id: "doc_gp372", organization_id: ORG, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", revision: 1,
+    params: { measurements: { roofSquares: 20 }, scope_pieces: [], scope_items: [] } }, { createOnly: true });
+  // No flow has opened it: nothing to say.
+  assert.equal(await agentic.documentAgenticFlow(owner, await readDocumentInstance(ORG, "doc_gp372")), null);
+  await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_gp372" });
+  // Opened and not generated yet: in progress.
+  assert.deepEqual(await agentic.documentAgenticFlow(owner, await readDocumentInstance(ORG, "doc_gp372")), { flow_id: "proposal_generate", done: false });
+  // Generated (it has lines): the flow's own rule says done.
+  await patchDocumentInstance(ORG, "doc_gp372", { params: { scope_items: [{ id: "line_1", label: "Shingles", quantity: 20 }] } }, owner);
+  assert.deepEqual(await agentic.documentAgenticFlow(owner, await readDocumentInstance(ORG, "doc_gp372")), { flow_id: "proposal_generate", done: true });
+  // A flow without a rule of its own is done once the document leaves draft.
+  const other = { id: "doc_gp372_other", status: "draft", metadata: { agentic_flow_id: "some_other_flow" } };
+  assert.deepEqual(await agentic.documentAgenticFlow(owner, other), { flow_id: "some_other_flow", done: false });
+  assert.deepEqual(await agentic.documentAgenticFlow(owner, { ...other, status: "sent" }), { flow_id: "some_other_flow", done: true });
+});
+
 test("GP-370: opened again mid-question it asks that question again with its widget; after the work is done, how it can help", async () => {
   await import("../src/app.js").catch(() => null);
   const org = "org_agentic_flows_gp370", owner = { ...person("owner"), orgId: org };

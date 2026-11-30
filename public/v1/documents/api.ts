@@ -696,8 +696,13 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const departmentCtx = await requirePlatformAuth(request, { orgId });
     const visible = (await listProjectDocuments(orgId, getParam(request.params, "projectId"))).filter(document => canAccessDepartmentResource(departmentCtx, document, "view_projects") && hasResourcePermission(departmentCtx, "view_projects", document) && matchesDepartmentFilter(departmentCtx, document, cleanText(asObject(request.query).department_id)));
     // Each document carries its summary (status, total, paid, dates) so lists
-    // and tiles show what it amounts to without opening it.
-    const documents = await Promise.all(visible.map(async (document) => ({ ...document, summary: await documentSummary(orgId, document).catch(() => null) })));
+    // and tiles show what it amounts to without opening it, and the agentic flow
+    // working on it, if any, with whether it is done (GP-372).
+    const { documentAgenticFlow } = await import("../flows/agentic.js");
+    const documents = await Promise.all(visible.map(async (document) => {
+      const agentic = await documentAgenticFlow(departmentCtx, document).catch(() => null);
+      return { ...document, summary: await documentSummary(orgId, document).catch(() => null), ...(agentic ? { agentic } : {}) };
+    }));
     return { ok: true, documents, count: documents.length, department_context: relevantDepartmentContext(departmentCtx) };
   });
 
