@@ -3451,6 +3451,13 @@
       syncDetailsTrayHold();
       return { subject: { document_id: cleanText(made.doc.id) }, widgets: proposalWidgets(cleanText(made.doc.id)) };
     }
+    /** The assistant's switch as the agentic player reads it (flags not read yet count as on). */
+    function assistantOnForFlows(){
+      try {
+        const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+        return !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
+      } catch (error) { return true; }
+    }
     /** Generate Invoice (GP-390) full screen in this tab, as the builder; false when the player is not there. */
     async function openInvoiceFlow(){
       if (!projectId()) return false;
@@ -3961,7 +3968,7 @@
           // A proposal starts in the flow its launch point picks (GP-317): the agentic Generate Proposal, or its
           // template's own steps. On development a selector asks; closing it stays in the dialog.
           // An invoice is Generate Invoice (GP-390): the agent makes the project's invoice with the person, in this tab.
-          if (wizard.type === 'invoice' && projectId() && window.Portal?.can?.('apps.assistant') !== false) {
+          if (wizard.type === 'invoice' && projectId() && assistantOnForFlows()) {
             modal.close();
             if (await openInvoiceFlow()) return;
           }
