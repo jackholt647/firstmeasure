@@ -102,6 +102,14 @@
     const rank = (item) => { const index = saved.indexOf(key(idOf(item))); return index < 0 ? saved.length : index; };
     return items.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index).map((entry) => entry.item);
   }
+  /** The full order after the tabs in view were dragged into `shown`: each place a shown app held is taken by the
+   *  next of `shown`, so apps that are not tabs (unpinned, offered) keep their places. */
+  function placeShown(order, shown){
+    const moved = (shown || []).map(key).filter(Boolean), set = new Set(moved);
+    let next = 0;
+    const out = (order || []).map(key).filter(Boolean).map((id) => set.has(id) ? moved[next++] : id);
+    return [...out, ...moved.slice(next)];
+  }
   const frozen = new Set();
   /** The first time a window is drawn for a person with no order, the order it showed becomes theirs. */
   function ensureOrder(kind, ids){
@@ -127,6 +135,8 @@
 .fm-wve-tab-pin{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:5px;background:#fff;color:#667085;box-shadow:inset 0 0 0 1.5px #d0d5dd;font-size:9px;line-height:1;cursor:pointer;transform:rotate(-12deg);flex:none;animation:fmWvePinIn .18s cubic-bezier(.2,.9,.2,1) both}
 .fm-wve-tab-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 3px 8px rgba(15,23,42,.22)}
 .fm-wve-tab-pin:hover{box-shadow:inset 0 0 0 1.5px var(--primary,#d93025)}.fm-wve-tab-pin.is-pinned:hover{background:#1d2939}
+.fm-shell-tabs.fm-wve-editing>[data-tab][draggable=true],[data-wve-strip].fm-wve-editing>[data-tab][draggable=true]{cursor:grab}
+.fm-shell-tabs>[data-tab].fm-wve-tab-dragging,[data-wve-strip]>[data-tab].fm-wve-tab-dragging{opacity:.4}
 .fm-wve-tab-unpinned .pv-tab-label,.fm-wve-tab-unpinned .pv-tab-icon{opacity:.55}
 .fm-wve-overlay{position:absolute;inset:0;z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;padding:28px 24px 32px;box-sizing:border-box;background:rgba(16,24,40,.58);-webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px);animation:fmWveReveal .18s ease both}
 .fm-wve-overlay.closing{pointer-events:none;animation:fmWveDismiss .18s ease both}
@@ -226,6 +236,7 @@
       add.hidden = !isOpen() && !apps().length && !header().length;
       add.classList.toggle('has-hidden', hasHidden());
       tabs.classList.toggle('fm-wve-editing', isOpen());
+      bindStripReorder(tabs);
       const byTab = new Map(apps().map((app) => [clean(app.tabId), app]));
       tabs.querySelectorAll(':scope > [data-tab]').forEach((button) => {
         const app = byTab.get(clean(button.dataset.tab));
@@ -233,8 +244,12 @@
         if (!isOpen() || !app) {
           pin?.remove();
           button.classList.remove('fm-wve-tab-unpinned');
+          if (button.dataset.wveDrag != null) { button.removeAttribute('draggable'); delete button.dataset.wveDrag; }
           return;
         }
+        // While editing, the tabs themselves are dragged into place too (GP-387).
+        button.draggable = true;
+        button.dataset.wveDrag = '';
         if (!pin) {
           pin = tabs.ownerDocument.createElement('span');
           pin.className = 'fm-wve-tab-pin';
@@ -305,7 +320,7 @@
         : focused.dataset.wveOpen ? `[data-wve-open="${CSS.escape(focused.dataset.wveOpen)}"]`
         : focused.dataset.wveHeaderToggle ? `.fm-wve-switch[data-wve-header-toggle="${CSS.escape(focused.dataset.wveHeaderToggle)}"]`
         : focused.hasAttribute('data-wve-close') ? '[data-wve-close]' : '';
-      const howtoWords = 'Pinned apps are tabs, in this order. Drag an app to move it. Open any app from here.';
+      const howtoWords = 'Pinned apps are tabs, in this order. Drag an app or a tab to move it. Open any app from here.';
       overlay.innerHTML = `<section class="fm-wve-panel${howto ? ' show-howto' : ''}" role="dialog" aria-modal="false" aria-label="${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}">
         <header class="fm-wve-head"><strong>${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
         <div class="fm-wve-section"><h3>${esc('Apps')}<button type="button" class="fm-wve-info" data-wve-info aria-expanded="${howto ? 'true' : 'false'}" aria-label="${esc(howtoWords)}" data-fm-tooltip="${esc(howtoWords)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button></h3>${sorted.length ? `<nav class="fm-wve-grid" aria-label="${esc('Apps')}">${sorted.map(appTile).join('')}</nav>` : `<p class="fm-wve-hint">${esc('There are no apps for this window.')}</p>`}
@@ -369,6 +384,60 @@
       });
     }
 
+    // While the editor is open the tabs in the strip move the same way (GP-387): dragging one moves it among the other
+    // tabs; letting go saves the order, and apps that are not tabs keep their places among the tiles.
+    const boundStrips = new WeakSet();
+    function bindStripReorder(tabs){
+      if (boundStrips.has(tabs)) return;
+      boundStrips.add(tabs);
+      tabs.dataset.wveStrip = '';
+      let dragged = null, home = null, before = '';
+      const shownIds = () => {
+        const byTab = new Map(apps().map((app) => [clean(app.tabId), app.appId]));
+        return [...tabs.querySelectorAll(':scope > [data-tab]')].map((button) => byTab.get(clean(button.dataset.tab))).filter(Boolean);
+      };
+      tabs.addEventListener('dragstart', (event) => {
+        const button = isOpen() ? event.target.closest?.('[data-tab][data-wve-drag]') : null;
+        if (!button || button.parentElement !== tabs) return;
+        dragged = button;
+        home = button.nextSibling;
+        before = shownIds().join('|');
+        event.dataTransfer.effectAllowed = 'move';
+        try { event.dataTransfer.setData('text/plain', button.dataset.tab); } catch (_) {}
+        requestAnimationFrame(() => dragged?.classList.add('fm-wve-tab-dragging'));
+      });
+      tabs.addEventListener('dragover', (event) => {
+        // The window drew its tabs again under the drag: that drag is over.
+        if (dragged && dragged.parentElement !== tabs) dragged = null;
+        if (!dragged) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        const over = event.target.closest?.('[data-tab][data-wve-drag]');
+        if (!over || over === dragged || over.parentElement !== tabs) return;
+        const rect = over.getBoundingClientRect();
+        const after = event.clientX > rect.left + rect.width / 2;
+        if (after ? over.nextElementSibling !== dragged : over.previousElementSibling !== dragged) over[after ? 'after' : 'before'](dragged);
+      });
+      tabs.addEventListener('drop', (event) => { if (dragged) event.preventDefault(); });
+      tabs.addEventListener('dragend', () => {
+        if (!dragged) return;
+        const button = dragged;
+        dragged = null;
+        button.classList.remove('fm-wve-tab-dragging');
+        const shown = shownIds();
+        if (shown.join('|') === before || !isOpen()) {
+          // Nothing moved (or the editor closed meanwhile): the tab goes back where it was.
+          if (home?.parentNode === tabs) tabs.insertBefore(button, home); else if (!home) tabs.querySelector(':scope > [data-wve-add]')?.before(button);
+          return;
+        }
+        const current = order || apps().map((app) => app.appId);
+        order = placeShown(current, shown);
+        setOrder(kind, order).catch(() => { options.onChange?.(); render(); });
+        options.onChange?.();
+        render();
+      });
+    }
+
     // Escape closes the editor, not the window (the window manager also listens for Escape).
     const onKey = (event) => {
       if (event.key !== 'Escape' || !overlay) return;
@@ -417,6 +486,6 @@
     };
   }
 
-  root.FirstMateWindowViewEditor = { create, pinned, headerShown, setPinned, setHeaderShown, setOrder, sortByOrder, ensureOrder, view, styles };
+  root.FirstMateWindowViewEditor = { create, pinned, headerShown, setPinned, setHeaderShown, setOrder, sortByOrder, placeShown, ensureOrder, view, styles };
   root.dispatchEvent(new CustomEvent('fm:window-views:updated', { detail:{ views:allViews() } }));
 })(window);
