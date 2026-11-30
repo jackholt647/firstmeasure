@@ -28,8 +28,12 @@
  * they keep it in Settings › Reports). With the app on, a sub-tab shows only when the organization has its feature on
  * and the person holds the permission its server routes require; the checks match Settings. Resource categories is
  * also an organization switch (materials.resource_categories). No configuration is ever checked.
- * The global assistant is docked on the right of every sub-tab, in the person's private `materials-settings`
- * conversation (v1/materials/settings-assistant.ts); it can be collapsed.
+ * With the assistant (apps.assistant), both places are an agentic flow (GP-375; docs/architecture/flows.md, "Agentic
+ * flows"): the one player, libraries/flows/agentic.js, plays `flow_template/operations_settings` (config library, about
+ * no record: the organization's conversation), whose one host widget, `settings`, is the sub-tabs and their panes. So
+ * the agent and its look are every agentic workflow's: on a desktop the conversation on the right; on a phone one chat
+ * with the settings as its one pane (the header's chat / pane toggle, a mini chat under it), the back arrow and title,
+ * the keyboard guard, and the project window's footer bar stepping aside. Without the assistant the sub-tabs stand alone.
  */
 (function(root){
   'use strict';
@@ -37,12 +41,14 @@
   const scriptSrc = document.currentScript?.src || `${location.origin}/libraries/apps/materials/settings.js`;
   const suppliersUrl = new URL('../settings/suppliers.js?v=20261125-gp246', scriptSrc).href;
   const defaultsUrl = new URL('../settings/measurement-defaults.js?v=20261128-gp310', scriptSrc).href;
+  // The agentic flow player (GP-375), the version the assistant loads (platform-assistant.js agenticScriptUrl).
+  const agenticUrl = new URL('../../flows/agentic.js?v=20261130-gp366e', scriptSrc).href;
+  const FLOW_ID = 'operations_settings';
   const t = (key, fallback) => root.PlatformLanguage?.text?.('materials', key, fallback) ?? fallback;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const clean = (value) => String(value ?? '').trim();
   const term = (key, fallback) => root.Portal?.terminology?.get?.(key, fallback) || fallback;
   const reducedMotion = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const AGENT_KEY = 'fm.materialsSettings.agentCollapsed';
 
   // Permission and organization feature checks, the same ones Settings uses for these panels.
   const perm = (key) => root.Portal?.util?.hasPerm?.(key) === true;
@@ -161,18 +167,25 @@
       .mts-tab:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
       .mts-ink{position:absolute;z-index:0;top:3px;left:0;height:calc(100% - 6px);width:0;border-radius:9px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.1),0 1px 2px rgba(16,24,40,.06);transition:transform .32s cubic-bezier(.2,.8,.25,1),width .32s cubic-bezier(.2,.8,.25,1);pointer-events:none}
       .mts-head-end{margin-left:auto;display:flex;align-items:center;gap:8px}
-      .mts-agent-toggle{height:34px;display:inline-flex;align-items:center;gap:7px;padding:0 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
-      .mts-agent-toggle i{font-size:12px}.mts-agent-toggle:hover{background:#f9fafb}
-      .mts-agent-toggle[aria-pressed="true"]{border-color:rgba(var(--primary-rgb,217,48,37),.3);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--primary-readable,var(--primary,#d93025))}
       .mts-close{flex:none;width:34px;height:34px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;cursor:pointer;transition:background .15s ease,transform .15s ease}.mts-close:hover{background:#f2f4f7}.mts-close:active{transform:scale(.94)}
-      /* The panes and the agent: the assistant's standard workspace (PlatformAssistant.workspace, GP-311), the agent on the
-         right, told apart by room and colour, not a line; its divider shows on hover and drags. */
       .mts-body{position:relative;flex:1;min-height:0;display:flex;background:#f8fafc}
-      .mts-ws{--fma-ws-gap:10px;--fma-ws-chat-min:280px;--fma-ws-chat-max:55%}
-      .mts-ws>.fma-ws-chat{background:#fff}
-      .mts-ws .fma-ws-compose{padding:0 12px 14px}
-      .mts-ws>.fma-ws-content{overflow:hidden}
-      .mts-panes{position:relative;min-width:0;min-height:0;height:100%}
+      .mts-panes{position:relative;flex:1;min-width:0;min-height:0;height:100%}
+      /* With the agent (GP-375): the sub-tabs are the agentic flow's settings widget, filling its side as a card (on a
+         phone, the whole pane); the player draws the header, the conversation and the phone layout. */
+      .mts-shell.is-widget{position:absolute;inset:0 0 16px 24px;border:1px solid #eaecf0;border-radius:14px;overflow:hidden}
+      .mts-shell.is-widget .mts-head{min-height:52px;padding:8px 10px}
+      .mts-shell.is-widget .mts-tabs{margin-left:0}
+      .fmaf[data-flow="${FLOW_ID}"] .fmaf-pane[data-fmaf-pane="settings"]{padding:0;overflow:hidden}
+      .fmaf[data-flow="${FLOW_ID}"] .fmaf-chips{display:none}
+      .fmaf.is-phone[data-flow="${FLOW_ID}"] .mts-shell.is-widget{inset:0;border:0;border-radius:0}
+      /* On a phone the settings open as the pane at once, over a conversation too short to scroll: it sits at the bottom,
+         so the mini chat under the pane shows the newest reply and its answers, not the empty top. */
+      .fmaf.is-phone[data-flow="${FLOW_ID}"][data-view=pane] [data-fma="msgs"]>:first-child{margin-top:auto}
+      /* Settings › Material calculations: the flow in the page, under the page's own heading, so no title or close. */
+      .mts-host{border:1px solid #e4e7ec;border-radius:14px;overflow:hidden;display:flex;height:calc(var(--fm-visual-vh,100vh) - 150px);min-height:600px}
+      .mts-host .fmaf:not(.is-phone) .fmaf-head{display:none}
+      .mts-host .fmaf:not(.is-phone) .fmaf-body{padding-top:16px}
+      .mts-host :is(.fmaf-close,.fmaf-back){display:none!important}
       .mts-pane{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;overflow:auto}
       .mts-pane[hidden]{display:none}.mts-pane.is-entering{animation:mts-pane-in .28s cubic-bezier(.2,.8,.25,1) both}
       @keyframes mts-pane-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -212,12 +225,14 @@
       .mts-btn{height:34px;padding:0 14px;border:1px solid var(--primary,#d93025);border-radius:8px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:6px}.mts-btn:disabled{opacity:.5;cursor:default}
       .mts-shell{container-type:inline-size;container-name:mts}
       @container mts (max-width:820px){.mts-tab{padding:0 10px}}
-      @media(max-width:760px){.mts-overlay{padding:0}.mts-modal{border-radius:0}.mts-head h2{display:none}.mts-tabs{margin-left:0}.mts-tab span,.mts-agent-toggle span{display:none}.mts-cat{grid-template-columns:38px minmax(0,1fr) 34px}.mts-cat-sources{grid-column:2 / -1;justify-content:flex-start}}
+      @media(max-width:760px){.mts-overlay{padding:0}.mts-modal{border-radius:0}.mts-head h2{display:none}.mts-tabs{margin-left:0}.mts-tab span{display:none}.mts-cat{grid-template-columns:38px minmax(0,1fr) 34px}.mts-cat-sources{grid-column:2 / -1;justify-content:flex-start}}
       @media(prefers-reduced-motion:reduce){.mts-overlay,.mts-modal,.mts-ink,.mts-tab,.mts-body{transition:none!important}.mts-pane.is-entering,.mts-cat{animation:none!important}}
-      /* A setup with its own agent playing in the shown sub-tab (the price book setup, GP-230): one agent, the setup's. */
-      .mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]){grid-template-columns:minmax(0,1fr) 0 0!important}
-      .mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"])>:is(.fma-ws-chat,.fma-split){visibility:hidden}
-      @media(max-width:900px){.mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"])>.fma-ws-chat{display:none!important}.mts-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"])>.fma-ws-content{display:block!important}}
+      /* A setup with its own agent playing in the shown sub-tab (the price book setup, GP-230): one agent, the setup's. The
+         flow's conversation steps aside: on a desktop the settings take its width, on a phone the pane the whole screen. */
+      .fmaf-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]){grid-template-columns:minmax(0,1fr) 0 0!important}
+      .fmaf-ws:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"])>:is(.fma-ws-chat,.fma-split){visibility:hidden}
+      .fmaf.is-phone[data-view=pane]:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]) .fmaf-content{height:100%}
+      .fmaf.is-phone[data-view=pane]:has(.mts-pane:not([hidden]) .gxs-embedded[data-kind="agentic"]) .fma-ws-compose{visibility:hidden}
     `;
     document.head.append(style);
   }
@@ -349,7 +364,7 @@
     // `once`: only while it is still to do (a finished or skipped setup answers `done` at once).
     const again = once ? {} : { replay:true, force:true };
     if (guides === root.FirstMateGuides) return guides.play(id, { ...again, container:pane, signal });
-    const overlay = pane.closest('.mts-overlay');
+    const overlay = pane.closest('.mts-overlay, .fmaf-overlay');
     if (overlay) overlay.style.visibility = 'hidden';
     try { return await guides.play(id, again); }
     finally { if (overlay) overlay.style.visibility = ''; }
@@ -551,71 +566,94 @@
     return { refresh:draw, destroy(){ host.innerHTML = ''; } };
   }
 
-  // ---- The docked assistant: the global assistant in the person's private materials-settings conversation.
-  function agentAvailable(){ return typeof root.PlatformAssistant?.workspace === 'function' && flag('apps', 'assistant') && !!root.MaterialsAPI?.request; }
-  // Open unless the person closed it; on a phone the agent takes the whole sheet, so it starts closed there.
-  function readCollapsed(){ let stored = null; try { stored = root.localStorage?.getItem(AGENT_KEY); } catch (error) {} return stored === null || stored === undefined ? (root.innerWidth || 1280) <= 900 : stored === '1'; }
-  function writeCollapsed(value){ try { root.localStorage?.setItem(AGENT_KEY, value ? '1' : '0'); } catch (error) {} }
-  const SUGGESTIONS = {
-    pricebook:() => [t('materials_settings_ask_pricebook_1', 'Which price book items are missing a cost?'), t('materials_settings_ask_pricebook_2', 'Add the materials for a shingle roof replacement.')],
-    suppliers:() => [t('materials_settings_ask_suppliers_1', 'Set my supplier costs from a price sheet.'), t('materials_settings_ask_suppliers_2', 'Which items does no supplier carry?')],
-    calculations:() => [t('materials_settings_ask_calculations_1', 'How is the shingle quantity worked out?'), t('materials_settings_ask_calculations_2', 'Use 12% waste on every roof.')],
-    categories:() => [t('materials_settings_ask_categories_1', 'Add a category for dumpsters.')],
-    equipment:() => [t('materials_settings_ask_equipment_1', 'Which equipment can haul debris?')],
-    workforce:() => [t('materials_settings_ask_workforce_1', 'Which crews do gutters?')]
-  };
-  function mountAgent(workspace, shell, ctx){
-    let wasPending = false;
-    const host = workspace.chat;
-    const orgId = ctx.orgIdText();
-    const assistant = workspace.mount({
-      orgId,
-      welcome:t('materials_settings_agent_welcome', 'I can help with your price book, suppliers and calculations. Ask, or tell me what to change.'),
-      suggestions:(SUGGESTIONS[shell.active] || SUGGESTIONS.pricebook)(),
-      getContext:() => ({ surface:'materials_settings', tab:shell.active, ...(ctx.projectId ? { projectId:ctx.projectId } : {}) }),
-      loadContext:async () => {
-        const { thread } = await root.MaterialsAPI.request(`/organizations/${encodeURIComponent(orgId)}/settings/conversation`, { method:'POST', body:{} });
-        return { main_thread:thread, threads:[thread], agents:[], dashboard:[] };
-      },
-      // After the agent's turn, what it changed is read again.
-      onState:({ pending }) => { if (wasPending && !pending) shell.reloadPanels(); wasPending = !!pending; }
-    });
-    assistant?.ready?.catch?.((error) => { if (host.isConnected) host.innerHTML = stateMarkup('fa-triangle-exclamation', error?.message || t('materials_settings_agent_unavailable', 'The agent is unavailable.')); });
-    return assistant;
+  // ---- The agent (GP-375): the agentic flow player plays flow_template/operations_settings with the sub-tabs as its one
+  // host widget. The organization's conversation about these settings is the flow's (subject none, GP-331).
+  function agentAvailable(){ return flag('apps', 'assistant') && typeof root.PlatformAssistant?.mountSurface === 'function'; }
+  function agenticPlayer(){
+    if (root.FirstMateAgenticFlow?.open) return Promise.resolve(root.FirstMateAgenticFlow);
+    return loadScript(agenticUrl, () => !!root.FirstMateAgenticFlow?.open).then(() => root.FirstMateAgenticFlow);
+  }
+  /**
+   * Opens the flow in `container` (null: in a window over the page) with `shellState` as its `settings` widget. Answers
+   * a handle at once; the player opens when its file is in (`onOpen(flow)`). `onGone` runs once it has closed (the person,
+   * or close()).
+   * Without the player (it did not load) the sub-tabs open on their own, in the window, through `fallback`.
+   */
+  function playAgentic(container, options, shellState, { onOpen, onGone, fallback }){
+    let flow = null, closed = false;
+    const handle = {
+      shellState,
+      get flow(){ return flow; },
+      back:() => !!flow?.back?.(),
+      close(){ if (closed) return; closed = true; if (flow) flow.close(); else { shellState.destroy(); onGone?.(); } }
+    };
+    const failed = (error) => {
+      console.warn('[materials-settings] the agent could not open', error);
+      if (!closed) { closed = true; fallback?.(); }
+    };
+    agenticPlayer().then((player) => {
+      if (closed) return;
+      try { flow = player.open(container, {
+        orgId:shellState.ctx.orgIdText,
+        flowId:FLOW_ID,
+        title:t('materials_settings_title_operations', 'Operations settings'),
+        // The agent on the right of the settings, as it was docked before the player (GP-311).
+        style:{ chat_side:'right', chat_width:28 },
+        widgets:{
+          settings:{
+            phone:'pane',
+            files:[{ label:'Operations settings', path:'public/libraries/apps/materials/settings.js' }],
+            mount(el){
+              el.append(shellState.shell);
+              shellState.start(options.section);
+              requestAnimationFrame(() => shellState.placeInk(false));
+              // The agent changed something: every mounted sub-tab reads it again.
+              return { refresh:() => shellState.reloadPanels(), destroy:() => shellState.destroy() };
+            }
+          }
+        },
+        // `settings_tab`: the sub-tab the person is on, which requests are about (the flow's instructions).
+        getContext:() => ({ settings_tab:shellState.active, ...(shellState.ctx.projectId ? { projectId:shellState.ctx.projectId } : {}) }),
+        // After each of the agent's replies, what it changed is read again.
+        onReply:() => shellState.reloadPanels(),
+        onClose:() => { closed = true; shellState.destroy(); onGone?.(); }
+      }); } catch (error) { failed(error); return; }
+      try { onOpen?.(flow); } catch (error) {}
+      // On a phone the settings are what the person came for: their pane shows, the chat one tap away (the toggle).
+      if (flow?.element?.classList.contains('is-phone')) {
+        let tries = 0;
+        const reveal = () => { if (closed || !flow) return; if (flow.flow) { flow.show('settings'); return; } if (++tries < 80) setTimeout(reveal, 100); };
+        reveal();
+      }
+    }, failed);
+    return handle;
   }
 
-  // ---- The shell: header with the sub-tabs, the panes and the docked agent. Used by the modal and by Settings.
-  function createShell(options, { inline }){
+  // ---- The shell: header with the sub-tabs and the panes. Used by the modal and by Settings, on their own (no agent) or
+  // as the agentic flow's settings widget (`widget`: the sub-tabs only; the player has the title, close and agent).
+  function createShell(options, { inline, widget = false }){
     injectStyles();
     const allowed = SECTIONS.filter((section) => sections(options).includes(section.id));
     if (!allowed.length) return null;
     const orgIdFn = typeof options.orgId === 'function' ? options.orgId : () => options.orgId;
     const ctx = { orgId:() => clean(orgIdFn()), orgIdText:() => clean(orgIdFn()), toast:options.toast || root.Portal?.ui?.showToast || (() => {}), categories:options.categories || null, projectId:clean(options.projectId) };
-    const withAgent = agentAvailable();
-    let collapsed = readCollapsed();
     const shell = document.createElement('section');
-    shell.className = `mts-shell ${inline ? 'is-inline' : 'mts-modal'}`;
-    shell.dataset.mtsShell = inline ? 'settings' : 'modal';
-    if (!inline) { shell.setAttribute('role', 'dialog'); shell.setAttribute('aria-modal', 'true'); shell.setAttribute('aria-labelledby', 'mtsTitle'); }
+    shell.className = `mts-shell ${widget ? 'is-widget' : inline ? 'is-inline' : 'mts-modal'}`;
+    shell.dataset.mtsShell = widget ? 'widget' : inline ? 'settings' : 'modal';
+    const own = !inline && !widget;
+    if (own) { shell.setAttribute('role', 'dialog'); shell.setAttribute('aria-modal', 'true'); shell.setAttribute('aria-labelledby', 'mtsTitle'); }
     const title = t('materials_settings_title_operations', 'Operations settings');
     shell.innerHTML = `
       <header class="mts-head">
-        ${inline ? '' : `<span class="mts-mark" aria-hidden="true"><i class="fas fa-sliders"></i></span><h2 id="mtsTitle">${esc(title)}</h2>`}
+        ${own ? `<span class="mts-mark" aria-hidden="true"><i class="fas fa-sliders"></i></span><h2 id="mtsTitle">${esc(title)}</h2>` : ''}
         <nav class="mts-tabs" role="tablist" aria-label="${esc(title)}"><span class="mts-ink" aria-hidden="true"></span>${allowed.map((section) => `<button type="button" class="mts-tab" role="tab" id="mtsTab-${section.id}" aria-controls="mtsPane-${section.id}" aria-selected="false" tabindex="-1" data-mts-tab="${section.id}" data-fm-tooltip="${esc(section.tip())}"><i class="fas ${section.icon}" aria-hidden="true"></i><span>${esc(section.label())}</span></button>`).join('')}</nav>
-        <div class="mts-head-end">
-          ${withAgent ? `<button type="button" class="mts-agent-toggle" data-mts-agent-toggle aria-pressed="${!collapsed}" aria-controls="mtsAgent" data-fm-tooltip="${esc(t('materials_settings_agent_toggle', 'Show or hide the agent'))}"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(t('materials_settings_agent', 'Agent'))}</span></button>` : ''}
-          ${inline ? '' : `<button type="button" class="mts-close" data-mts-close data-fm-tooltip="${esc(t('materials_settings_close', 'Close'))}" aria-label="${esc(t('materials_settings_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}
-        </div>
+        ${own ? `<div class="mts-head-end"><button type="button" class="mts-close" data-mts-close data-fm-tooltip="${esc(t('materials_settings_close', 'Close'))}" aria-label="${esc(t('materials_settings_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>` : ''}
       </header>
       <div class="mts-body">
         <div class="mts-panes">${allowed.map((section) => `<div class="mts-pane" role="tabpanel" id="mtsPane-${section.id}" aria-labelledby="mtsTab-${section.id}" data-mts-pane="${section.id}" hidden></div>`).join('')}</div>
       </div>`;
-    const ink = shell.querySelector('.mts-ink'), body = shell.querySelector('.mts-body');
-    // With the agent, the panes are the content of a workspace whose conversation is on the right (GP-311).
-    const workspace = withAgent ? root.PlatformAssistant.workspace(body, { side:'right', content:shell.querySelector('.mts-panes'), chatWidth:28, widthKey:'operations-settings', className:'mts-ws', label:t('materials_settings_agent', 'Agent') }) : null;
-    if (workspace) { workspace.element.querySelector('.fma-ws-chat').id = 'mtsAgent'; workspace.setChatHidden(collapsed); workspace.showChat(!collapsed); if (collapsed) workspace.element.querySelector('.fma-ws-chat').setAttribute('aria-hidden', 'true'); }
+    const ink = shell.querySelector('.mts-ink');
     const handles = new Map();
-    let agent = null;
     const placeInk = (animate = true) => {
       const tab = shell.querySelector('.mts-tab[aria-selected="true"]');
       if (!tab) return;
@@ -623,19 +661,6 @@
       ink.style.width = `${tab.offsetWidth}px`;
       ink.style.transform = `translateX(${tab.offsetLeft - 3}px)`;
       if (!animate) { void ink.offsetWidth; ink.style.transition = ''; }
-    };
-    const startAgent = () => {
-      if (!withAgent || agent || collapsed) return;
-      try { agent = mountAgent(workspace, state, ctx); } catch (error) { workspace.chat.innerHTML = stateMarkup('fa-triangle-exclamation', error?.message || t('materials_settings_agent_unavailable', 'The agent is unavailable.')); }
-    };
-    const setCollapsed = (value) => {
-      collapsed = !!value; writeCollapsed(collapsed);
-      workspace?.setChatHidden(collapsed); workspace?.showChat(!collapsed);
-      shell.querySelector('[data-mts-agent-toggle]')?.setAttribute('aria-pressed', String(!collapsed));
-      const aside = shell.querySelector('#mtsAgent');
-      if (!aside) return;
-      if (collapsed) aside.setAttribute('aria-hidden', 'true'); else aside.removeAttribute('aria-hidden');
-      startAgent();
     };
     const state = {
       active:'',
@@ -668,18 +693,14 @@
       },
       reloadPanels(){ handles.forEach((handle) => { try { handle.reload?.(); } catch (error) {} }); },
       placeInk,
-      setAgentCollapsed:setCollapsed,
       destroy(){
         handles.forEach((handle) => { try { handle.destroy?.(); } catch (error) {} });
         handles.clear();
-        try { agent?.destroy?.(); } catch (error) {}
-        agent = null;
       }
     };
     shell.addEventListener('click', (event) => {
       const tab = event.target.closest('[data-mts-tab]');
-      if (tab) { state.select(tab.dataset.mtsTab); return; }
-      if (event.target.closest('[data-mts-agent-toggle]')) setCollapsed(!collapsed);
+      if (tab) state.select(tab.dataset.mtsTab);
     });
     shell.querySelector('.mts-tabs').addEventListener('keydown', (event) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -688,7 +709,7 @@
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
       state.select(ids[next], { focus:true });
     });
-    state.start = (section) => { state.select(section || allowed[0].id); startAgent(); };
+    state.start = (section) => state.select(section || allowed[0].id);
     return state;
   }
 
@@ -698,6 +719,35 @@
   function open(options = {}){
     injectStyles();
     if (current) { current.select(options.section || current.active); return current; }
+    return agentAvailable() ? openAgentic(options) : openAlone(options);
+  }
+
+  // With the agent: the flow in the player's window over the page, stacked with the platform's other windows (Escape on
+  // a phone first steps back as the phone's back does; without the manager the player closes on Escape and the backdrop).
+  function openAgentic(options){
+    const shellState = createShell(options, { inline:false, widget:true });
+    if (!shellState) return null;
+    const trigger = document.activeElement;
+    let modalHandle = null;
+    const onResize = () => shellState.placeInk(false);
+    root.addEventListener('resize', onResize);
+    const leave = () => { if (current === state) current = null; root.removeEventListener('resize', onResize); try { modalHandle?.unregister?.(); } catch (error) {} };
+    const played = playAgentic(null, options, shellState, {
+      onOpen:(flow) => {
+        const overlay = flow.element?.closest?.('.fmaf-overlay');
+        modalHandle = overlay && root.Portal?.modals?.register?.(overlay, { id:'materials-settings', closeOnEscape:true, closePredicate:(reason) => !(reason === 'escape' && played.back()), onClose:() => played.close() }) || null;
+        modalHandle?.bringToFront?.();
+      },
+      onGone:() => { leave(); try { trigger?.focus?.({ preventScroll:true }); } catch (error) {} options.onClose?.(); },
+      fallback:() => { leave(); openAlone(options); }
+    });
+    const state = { get active(){ return shellState.active; }, select:(id) => { shellState.select(id); played.flow?.show?.('settings'); }, close:() => played.close() };
+    current = state;
+    return state;
+  }
+
+  // Without the agent: the sub-tabs alone in their own window.
+  function openAlone(options){
     const shellState = createShell(options, { inline:false });
     if (!shellState) return null;
     const trigger = document.activeElement;
@@ -742,7 +792,7 @@
       };
       if (reducedMotion()) finish(); else setTimeout(finish, 200);
     }
-    const state = { get active(){ return shellState.active; }, overlay, select:shellState.select, setAgentCollapsed:shellState.setAgentCollapsed, close };
+    const state = { get active(){ return shellState.active; }, overlay, select:shellState.select, close };
     current = state;
     shellState.start(options.section);
     requestAnimationFrame(() => { overlay.classList.add('is-open'); shellState.placeInk(false); shellState.shell.querySelector('.mts-tab[aria-selected="true"]')?.focus({ preventScroll:true }); });
@@ -751,9 +801,38 @@
 
   function close(){ current?.close(); }
 
-  // ---- Settings › Materials: the same shell inside a Settings page, a little larger, with no close button.
+  // ---- Settings › Materials: the same shell inside a Settings page, a little larger, with no close button. With the agent,
+  // the flow fills a box there (no title or close: the page has its heading).
   function mountInline(host, options = {}){
-    const shellState = createShell({ ...options, surface:'settings' }, { inline:true });
+    const settingsOptions = { ...options, surface:'settings' };
+    if (!agentAvailable()) return mountInlineAlone(host, settingsOptions);
+    const shellState = createShell(settingsOptions, { inline:true, widget:true });
+    if (!shellState) { host.innerHTML = ''; return null; }
+    injectStyles();
+    const box = document.createElement('div');
+    box.className = 'mts-host';
+    box.dataset.mtsShell = 'settings';
+    host.replaceChildren(box);
+    const fit = () => {
+      const top = box.getBoundingClientRect().top;
+      if (top > 0) box.style.height = `${Math.max(600, Math.round(root.innerHeight - top - 20))}px`;
+      shellState.placeInk(false);
+    };
+    root.addEventListener('resize', fit);
+    let alone = null;
+    const played = playAgentic(box, settingsOptions, shellState, { fallback:() => { root.removeEventListener('resize', fit); alone = mountInlineAlone(host, settingsOptions); } });
+    fit();
+    requestAnimationFrame(fit);
+    return {
+      get active(){ return alone ? alone.active : shellState.active; },
+      select:(id) => (alone ? alone.select(id) : shellState.select(id)),
+      refit:() => (alone ? alone.refit() : requestAnimationFrame(fit)),
+      destroy(){ root.removeEventListener('resize', fit); if (alone) { alone.destroy(); return; } played.close(); host.replaceChildren(); }
+    };
+  }
+
+  function mountInlineAlone(host, options){
+    const shellState = createShell(options, { inline:true });
     if (!shellState) { host.innerHTML = ''; return null; }
     host.replaceChildren(shellState.shell);
     // The page below the Settings heading: fill the window's height from where the shell starts.
@@ -770,7 +849,6 @@
       get active(){ return shellState.active; },
       select:shellState.select,
       refit:() => requestAnimationFrame(fit),
-      setAgentCollapsed:shellState.setAgentCollapsed,
       destroy(){ root.removeEventListener('resize', fit); shellState.destroy(); host.replaceChildren(); }
     };
   }
