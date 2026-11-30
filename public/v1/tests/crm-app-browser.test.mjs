@@ -25,7 +25,7 @@ before(async () => {
     NODE_ENV: 'test', PLATFORM_HEARTBEAT_DISABLED: '1', WORK_SCHEDULER_DISABLED: '1', FIRSTMEASURE_JOB_WORKERS: '0',
     PLATFORM_STORAGE_ROOT: path.join(storageRoot, 'platform'), CRM_STORAGE_ROOT: path.join(storageRoot, 'crm'),
     FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, 'firstmeasure'), FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, 'firstmeasure', 'projects_index.sqlite'),
-    PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, 'pricebook'), EMAIL_OUTBOUND_DISABLED: '1', V1_LOG_LEVEL: 'error'
+    PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, 'pricebook'), EMAIL_OUTBOUND_DISABLED: '1', V1_LOG_LEVEL: 'error', CORS_ALLOWED_ORIGINS: ORIGIN
   });
   const { buildApp } = await import('../src/app.js');
   app = await buildApp();
@@ -157,6 +157,15 @@ async function shot(page, name) {
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
+/** The views menu (GP-360): it drops down from the header's title; there is no left column. */
+async function openMenu(page) {
+  if (!(await page.evaluate(() => document.querySelector('.crm').classList.contains('rail-open')))) await page.locator('.crm-view-pick').click();
+  await page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open') && getComputedStyle(document.querySelector('.crm-rail')).visibility === 'visible');
+}
+async function pickView(page, name) {
+  await openMenu(page);
+  await page.locator('.crm-rail').getByText(name, { exact: true }).click();
+}
 const settle = (page) => page.waitForFunction(() => !document.querySelector('.crm-content .crm-loading'), null, { timeout: 20000 });
 
 test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, sources and setup', async () => {
@@ -165,23 +174,42 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
   try {
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
     current = page;
-    // The rail: the pinned base views and the roofing pack's views, with live counts.
+    // No left column: the title, styled as the shared app header, opens the views menu under it (GP-360) with the
+    // pinned base views and the roofing pack's views, with live counts.
     assert.equal(await page.locator('[data-portal-loading]').count(), 0, 'the CRM replaces the portal loading placeholder');
+    assert.equal(await page.locator('.crm-rail').isVisible(), false, 'the views menu is closed until asked for');
+    assert.equal(await page.locator('.crm-head[data-app-header]').count(), 1, 'the header is an app header');
+    const mainLeft = await page.locator('.crm-main').evaluate((el) => el.getBoundingClientRect().left - el.closest('.crm').getBoundingClientRect().left);
+    assert.ok(mainLeft < 1, `the view starts at the left edge: ${mainLeft}`);
+    await openMenu(page);
+    const title = await page.locator('.crm-view-pick').boundingBox(), menu = await page.locator('.crm-rail').boundingBox();
+    assert.ok(menu.y >= title.y + title.height && menu.y - (title.y + title.height) < 16 && Math.abs(menu.x - title.x) < 16, `the menu drops down from the title: ${JSON.stringify({ title, menu })}`);
+    assert.equal(await page.locator('.crm-view-pick').getAttribute('aria-expanded'), 'true');
+    assert.ok(await page.evaluate(() => document.activeElement?.matches('.crm-rail .crm-rail-item')), 'focus moves into the menu');
     const rail = await page.locator('.crm-rail').innerText();
     for (const name of ['New leads', 'Pipeline', 'Follow-ups due', 'Upcoming appointments']) assert.ok(rail.includes(name), `rail shows ${name}`);
+    await shot(page, '01-views-menu');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.crm').classList.contains('rail-open'));
+    assert.ok(await page.evaluate(() => document.activeElement?.matches('.crm-view-pick')), 'Escape closes the menu and returns to the title');
+    await openMenu(page);
+    const head = await page.locator('.crm-head').boundingBox();
+    await page.mouse.click(head.x + head.width * 0.5, head.y + head.height / 2);
+    await page.waitForFunction(() => !document.querySelector('.crm').classList.contains('rail-open'));
     await settle(page);
     await shot(page, '01-new-leads');
 
     // The pipeline board, grouped by stage.
-    await page.locator('.crm-rail').getByText('Pipeline', { exact: true }).click();
+    await pickView(page, 'Pipeline');
     await page.waitForSelector('.crm-board');
     await settle(page);
     assert.ok(await page.locator('.crm-board .crm-col').count() >= 2, 'stage columns');
     await shot(page, '02-pipeline-board');
 
     // A list with every open lead; a filter changes the view and offers Save.
-    await page.locator('.crm-rail').getByText('Gone quiet', { exact: true }).click().catch(() => null);
-    await page.locator('.crm-rail').getByText('New leads', { exact: true }).click();
+    await pickView(page, 'Gone quiet').catch(() => null);
+    await pickView(page, 'New leads');
     await page.waitForSelector('.crm-content table');
     await page.keyboard.press('f');
     await page.waitForSelector('.crm-pop');
@@ -189,7 +217,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await page.keyboard.press('Escape');
 
     // The drawer beside the list.
-    await page.locator('.crm-rail').getByText('Pipeline', { exact: true }).click();
+    await pickView(page, 'Pipeline');
     await page.waitForSelector('.crm-board');
     await page.locator('[data-layout="list"]').first().click();
     await page.waitForSelector('.crm-content table', { timeout: 10000 });
@@ -213,6 +241,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await page.locator('.crm-worklist [data-wl-close]').first().click();
 
     // Reports: the funnel by source with spend.
+    await openMenu(page);
     await page.locator('[data-open-panel="reports"]').first().click();
     await page.waitForSelector('.crm-bars');
     const report = await page.locator('.crm-content').innerText();
@@ -220,14 +249,17 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await shot(page, '06-reports');
 
     // Sources, Duplicates and Settings with the setup.
+    await openMenu(page);
     await page.locator('[data-open-panel="sources"]').first().click();
     await page.waitForSelector('.crm-tree');
     await shot(page, '07-sources');
     assert.equal(await page.locator('.crm-intro [data-crm-tip]').isVisible(), true, 'the sources intro is an (i) (FM-493)');
     assert.equal(await page.locator('.crm-intro .crm-hint-tip').isVisible(), false, 'not a paragraph');
+    await openMenu(page);
     await page.locator('[data-open-panel="duplicates"]').first().click();
     await page.waitForSelector('.crm-content .crm-empty, .crm-content .crm-dup');
     await shot(page, '08-duplicates');
+    await openMenu(page);
     await page.locator('[data-open-panel="settings"]').first().click();
     await page.waitForSelector('[data-setup] .crm-packs');
     await page.waitForSelector('[data-routing] h3');
@@ -292,7 +324,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     assert.ok(contactRuleIds.includes(`contact_rule_${birthday.id}`) && contactRuleIds.includes('crm_routing_assign'), 'contact automations and routing keep the rules of the other');
 
     // Appointments as an agenda.
-    await page.locator('.crm-rail').getByText('Upcoming appointments', { exact: true }).click();
+    await pickView(page, 'Upcoming appointments');
     await page.waitForSelector('.crm-agenda, .crm-content .crm-empty');
     await settle(page);
     await shot(page, '10-appointments');
