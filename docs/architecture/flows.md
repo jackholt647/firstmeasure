@@ -662,8 +662,9 @@ opens) an agentic flow is one chat, never two sides to switch between:
   Widgets get `ctx.phone` and `ctx.inline` to draw their short version (setup steps get `ctx.phone`: the company type
   shows only its likely kinds, without search, `setup_step/company.type` options `likely` and `unlikely`, ordered by
   likelihood; a desktop shows them all in that order).
-- **Where the conversation rests** (desktop too): under the thread is room (about an inch; half on a phone; none under
-  a phone's pane) so its end shows. After a reply it rests at the bottom with that room when the newest message and its
+- **Where the conversation rests** (desktop too): the last message's answers to tap are fixed just above the message
+  box (out of the scrolling conversation), and under the thread, above them, is room (about an inch; half on a phone;
+  none under a phone's pane) so its end shows. After a reply it rests at the bottom with that room when the newest message and its
   widget fit with it, tight to the bottom when they fit only without it, else at the newest message's first line.
 - At most one widget is a **pane**: something to look at (the proposal's document and styles, the report order's map).
   A widget is a pane when its ref says `phone: "pane"`, else when the host's widget or the source says so (`phone`, or

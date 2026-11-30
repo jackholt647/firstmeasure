@@ -63,7 +63,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp377';
+  const VERSION = '20261130-gp366g';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -221,9 +221,16 @@
       .fmaf-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.fmaf-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
       /* Room under the last message (Jack, GP-366): it shows the thread ends there. About an inch; half on a phone; none
          under a phone's pane, where the mini chat has no room to spare. */
-      .fmaf-ws .fma-msgs{padding-bottom:96px}
-      .fmaf.is-phone .fmaf-ws .fma-msgs{padding-bottom:48px}
-      .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs{padding-bottom:0}
+      .fmaf-ws .fma-msgs{--fmaf-room:96px;padding-bottom:var(--fmaf-room)}
+      .fmaf.is-phone .fmaf-ws .fma-msgs{--fmaf-room:48px}
+      .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs{--fmaf-room:0px}
+      /* The answers to tap are fixed to the message box (Jack): drawn in a slot just above it, out of the scrolling
+         conversation, so the room under the thread sits above them. */
+      .fmaf-replies-slot{flex:none;padding:0 14px 8px 46px}
+      .fmaf-ws[data-side=right] .fmaf-replies-slot{padding:0 46px 8px 14px}
+      .fmaf-replies-slot:empty{display:none}
+      .fmaf-replies-slot>.fma-replies{max-width:none;margin:0}
+      .fmaf.is-phone .fmaf-replies-slot,.fmaf.is-phone .fmaf-ws[data-side=right] .fmaf-replies-slot{position:relative;z-index:6;padding:6px 10px 0;background:#fff}
       @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-msg.fma-typing{animation-duration:0s}}
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
       @media(max-width:900px){.fmaf-overlay{padding:0}.fmaf-overlay>.fmaf{border-radius:0}.fmaf-head{flex-wrap:wrap;row-gap:8px;padding:14px 14px 6px 18px}.fmaf-break{order:4;flex-basis:100%;height:0}.fmaf-chips{order:5;max-width:100%}.fmaf-pane,.fmaf-ws[data-side=right] .fmaf-pane{padding:8px 12px 32px}.fmaf-ws .fma-ws-agent,.fmaf-ws[data-side=right] .fma-ws-agent{padding:0 8px}.fmaf-ws .fma-ws-compose,.fmaf-ws[data-side=right] .fma-ws-compose{padding:8px 12px 14px}}
@@ -255,8 +262,8 @@
       .fmaf.is-phone .fmaf-pane-actions .fmaf-action:hover{background:rgba(16,24,40,.94)}
       /* Under the pane only the newest reply and its answers, tight: no "What changed" (Jack). */
       .fmaf.is-phone[data-view=pane] .fma-msg-changes{display:none}
-      .fmaf.is-phone[data-view=pane] .fma-msgs>.fma-replies{gap:6px;margin-top:4px}
-      .fmaf.is-phone[data-view=pane] .fma-msgs>.fma-replies .fma-action{padding:6px 11px;font-size:13px;min-height:0}
+      .fmaf.is-phone[data-view=pane] .fmaf-replies-slot>.fma-replies{gap:6px}
+      .fmaf.is-phone[data-view=pane] .fmaf-replies-slot .fma-action{padding:6px 11px;font-size:13px;min-height:0}
       .fmaf-confirm{position:absolute;top:64px;right:12px;z-index:9;width:min(300px,calc(100% - 20px));padding:14px;border-radius:14px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.22),0 0 0 1px rgba(16,24,40,.06);animation:fmaf-pane-in .22s cubic-bezier(.2,.8,.25,1) both}
       .fmaf-confirm p{margin:0 0 12px;font-size:14px;line-height:1.4;color:#101828}
       .fmaf-confirm div{display:flex;justify-content:flex-end;gap:8px}
@@ -332,12 +339,17 @@
     workspace?.setContentEmpty?.(true);
     // A phone (GP-366): the pane lies over the conversation, the message box under it (its height kept in --fmaf-compose-h).
     let composeWatch = null;
+    // The answers to tap, fixed above the message box (filled after each redraw of the messages, placeReplies).
+    const replySlot = document.createElement('div');
+    replySlot.className = 'fmaf-replies-slot';
+    workspace?.compose?.before(replySlot);
     if (phone && workspace) {
       workspace.chat.parentElement.append(content);
       // The pane widget's own buttons, floating in it (paneAction).
       content.insertAdjacentHTML('beforeend', '<div class="fmaf-pane-actions" data-fmaf-pane-actions></div>');
-      composeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => frame.style.setProperty('--fmaf-compose-h', `${Math.round(workspace.compose.getBoundingClientRect().height)}px`)) : null;
-      composeWatch?.observe(workspace.compose);
+      // The pane stops above the answers and the message box.
+      composeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => frame.style.setProperty('--fmaf-compose-h', `${Math.round(workspace.compose.getBoundingClientRect().height + replySlot.getBoundingClientRect().height)}px`)) : null;
+      composeWatch?.observe(workspace.compose); composeWatch?.observe(replySlot);
     }
     if (phone) phoneOpened(true);
 
@@ -461,6 +473,17 @@
       if (frame.dataset.view === 'pane') msgs.scrollTop = from ? Math.min(msgs.scrollHeight, offset(from) - (msgs.clientHeight - height) - 4) : msgs.scrollHeight;
     }
     const msgsOf = () => host.querySelector('[data-fma="msgs"]');
+    /** The last message's answers to tap move from the conversation to the slot over the message box (Jack, GP-366). */
+    function placeReplies(msgs){
+      const replies = msgs?.querySelector(':scope > .fma-replies');
+      if (replies) replySlot.replaceChildren(replies); else replySlot.replaceChildren();
+    }
+    replySlot.addEventListener('click', (event) => {
+      const reply = event.target.closest('[data-fma-reply]');
+      if (!reply) return;
+      replySlot.replaceChildren();
+      say(reply.dataset.fmaReply);
+    });
     let tail = null, lastFocus = null;
     /**
      * The widgets drawn in the conversation, each in the newest message card of it (older cards stay compact), or under
@@ -510,7 +533,8 @@
      * after its data loads) or a keyboard that takes room keeps its bottom in view; a field being typed in stays in view.
      * Scrolling up stops it until they are back at the bottom (or a widget is shown to them).
      */
-    let following = true;
+    // `stepping`: back() is scrolling up a turn; following stays off until it has (its first frames are near the bottom).
+    let following = true, stepping = 0;
     const watched = new WeakSet();
     const follow = (msgs = msgsOf()) => {
       if (!msgs || state.closed) return;
@@ -534,7 +558,7 @@
       if (!msgs || watched.has(msgs)) return;
       watched.add(msgs);
       // At the bottom counts its room too (resting tight leaves it below).
-      msgs.addEventListener('scroll', () => { following = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < (parseFloat(getComputedStyle(msgs).paddingBottom) || 0) + 48; }, { passive:true });
+      msgs.addEventListener('scroll', () => { if (Date.now() < stepping) return; following = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < (parseFloat(getComputedStyle(msgs).paddingBottom) || 0) + 48; }, { passive:true });
       grew?.observe(msgs);
     };
     /**
@@ -549,7 +573,7 @@
       if (!msgs || msgs.scrollTop <= 4) return false;
       const top = msgs.scrollTop, base = msgs.getBoundingClientRect().top;
       const turns = [...msgs.querySelectorAll(':scope > .fma-msg.user')].map((node) => top + node.getBoundingClientRect().top - base - 8);
-      following = false;
+      following = false; stepping = Date.now() + 900;
       msgs.scrollTo?.({ top:Math.max(0, turns.filter((y) => y < top - 12).at(-1) ?? 0), behavior:reduced() ? 'auto' : 'smooth' });
       return true;
     }
@@ -885,7 +909,7 @@
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
           inChat:phone,
           // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
-          onRender:(msgs) => { placeLive(msgs); watch(msgs); requestAnimationFrame(() => follow(msgs)); },
+          onRender:(msgs) => { placeReplies(msgs); placeLive(msgs); watch(msgs); requestAnimationFrame(() => follow(msgs)); },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
@@ -1029,7 +1053,7 @@
       try { state.assistant?.destroy?.(); } catch (_) {}
       host.replaceChildren(); workspace?.compose?.replaceChildren();
       Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), failed:false, chained:state.chained + 1, turn:0, paneId:'' });
-      tail?.remove(); tail = null; syncToggle();
+      tail?.remove(); tail = null; replySlot.replaceChildren(); syncToggle();
       flowId = to; subject = about; hostWidgets = widgets; key = keyOf(); loads = 0;
       frame.dataset.flow = flowId;
       waiting(t('agentic_loading', 'Opening…')); drawChips();
