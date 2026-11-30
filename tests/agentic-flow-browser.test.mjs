@@ -236,6 +236,7 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     await page.waitForFunction(() => document.querySelector('.fmaf').dataset.view === 'pane');
     assert.equal(await visible('[data-fmaf-toggle]'), true, 'the chat / pane toggle');
     assert.equal(await visible('.fma-ws-compose textarea, .fma-ws-compose input'), true, 'the message box stays under the pane');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fma="msgs"]')).paddingBottom), '0px', 'no room under the mini chat');
     // Said with the pane showing, the reply is in the mini chat between the pane and the message box; the toggle goes
     // back to the chat, the pane shrinking away.
     await reply(page, { id: 'msg_4', role: 'assistant', content: 'It has two options.', data: {} });
@@ -247,6 +248,7 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     assert.ok(strip.saidTop >= strip.paneBottom - 1 && strip.saidBottom <= strip.boxTop + 1, 'the reply shows between the pane and the message box');
     await page.click('[data-fmaf-view="chat"]');
     assert.equal(await page.evaluate(() => document.querySelector('.fmaf').dataset.view), 'chat');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fma="msgs"]')).paddingBottom), '48px', 'half an inch under the thread on a phone: its end shows');
     // Back: the host's (phone) back steps up through the turns; the header's arrow leaves; the page's bottom bar comes back.
     await page.evaluate(() => { const msgs = document.querySelector('[data-fma="msgs"]'); msgs.scrollTop = msgs.scrollHeight; });
     const scrolled = await page.evaluate(() => document.querySelector('[data-fma="msgs"]').scrollTop);

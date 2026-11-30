@@ -60,7 +60,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp366e';
+  const VERSION = '20261130-gp366f';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -216,7 +216,11 @@
       .fmaf-ws[data-side=right] .fma-ws-compose{padding:0 46px 22px 14px}
       /* The last message's suggested replies sit just above the composer (as in the Ops configuration editor, GP-305). */
       .fmaf-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.fmaf-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
-      .fmaf-ws .fma-msgs{padding-bottom:10px}
+      /* Room under the last message (Jack, GP-366): it shows the thread ends there. About an inch; half on a phone; none
+         under a phone's pane, where the mini chat has no room to spare. */
+      .fmaf-ws .fma-msgs{padding-bottom:96px}
+      .fmaf.is-phone .fmaf-ws .fma-msgs{padding-bottom:48px}
+      .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs{padding-bottom:0}
       @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-msg.fma-typing{animation-duration:0s}}
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
       @media(max-width:900px){.fmaf-overlay{padding:0}.fmaf-overlay>.fmaf{border-radius:0}.fmaf-head{flex-wrap:wrap;row-gap:8px;padding:14px 14px 6px 18px}.fmaf-break{order:4;flex-basis:100%;height:0}.fmaf-chips{order:5;max-width:100%}.fmaf-pane,.fmaf-ws[data-side=right] .fmaf-pane{padding:8px 12px 32px}.fmaf-ws .fma-ws-agent,.fmaf-ws[data-side=right] .fma-ws-agent{padding:0 8px}.fmaf-ws .fma-ws-compose,.fmaf-ws[data-side=right] .fma-ws-compose{padding:8px 12px 14px}}
@@ -504,23 +508,28 @@
     let following = true;
     const watched = new WeakSet();
     const follow = (msgs = msgsOf()) => {
-      if (!phone || !msgs || state.closed) return;
+      if (!msgs || state.closed) return;
       const active = document.activeElement;
       if (typesText(active) && msgs.contains(active)) { active.scrollIntoView?.({ block:'nearest' }); return; }
-      if (frame.dataset.view === 'pane') { mini(); return; }
+      if (phone && frame.dataset.view === 'pane') { mini(); return; }
       if (!following) return;
-      // As far down as it goes, but never past the top of the newest message (Jack): a reply and its widget that do not
-      // fit (or a keyboard that took the room) show the reply from its first line, then as much of the widget as fits.
+      /*
+       * Where the conversation rests (Jack): at the bottom with the room under it when the newest message and its widget
+       * fit with it; tight to the bottom when they fit only without it; else at the newest message's first line, then as
+       * much of its widget as fits (a keyboard that took the room counts the same).
+       */
       const newest = [...msgs.querySelectorAll(':scope > .fma-msg.assistant:not(.fma-typing)')].at(-1);
-      const bottom = msgs.scrollHeight - msgs.clientHeight;
+      const room = parseFloat(getComputedStyle(msgs).paddingBottom) || 0;
+      const bottom = msgs.scrollHeight - msgs.clientHeight, tight = bottom - room;
       const top = newest ? msgs.scrollTop + newest.getBoundingClientRect().top - msgs.getBoundingClientRect().top - 8 : bottom;
-      msgs.scrollTop = Math.max(0, Math.min(bottom, top));
+      msgs.scrollTop = Math.max(0, top >= bottom ? bottom : top >= tight ? tight : top);
     };
     const grew = typeof ResizeObserver === 'function' ? new ResizeObserver(() => follow()) : null;
     const watch = (msgs) => {
-      if (!phone || !msgs || watched.has(msgs)) return;
+      if (!msgs || watched.has(msgs)) return;
       watched.add(msgs);
-      msgs.addEventListener('scroll', () => { following = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 48; }, { passive:true });
+      // At the bottom counts its room too (resting tight leaves it below).
+      msgs.addEventListener('scroll', () => { following = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < (parseFloat(getComputedStyle(msgs).paddingBottom) || 0) + 48; }, { passive:true });
       grew?.observe(msgs);
     };
     /**
@@ -868,7 +877,7 @@
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
           inChat:phone,
           // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
-          onRender:(msgs) => { placeLive(msgs); if (phone) requestAnimationFrame(() => follow(msgs)); },
+          onRender:(msgs) => { placeLive(msgs); watch(msgs); requestAnimationFrame(() => follow(msgs)); },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
