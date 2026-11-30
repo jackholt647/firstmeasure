@@ -19,7 +19,8 @@ import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
 import { presendQuestion } from "./editing-assistant.js";
 import { agentDocumentWrite, announceDocumentWork } from "./agent-turn.js";
-import { documentSetupApplied, readDocumentSetup } from "./setup.js";
+import { changeProposalWording, documentSetupApplied, markProposalWordingReviewed, proposalWording, proposalWordingReviewed, readDocumentSetup } from "./setup.js";
+import { userPublicationContext } from "../platform/publication/context.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess } from "./service.js";
 import { readDocumentInstance } from "./storage.js";
 
@@ -228,11 +229,47 @@ export const proposalBuilderTools: AgentTool[] = [
     run.changeLog.push("Changed the proposal's lines.");
     previewRender(run, saved);
     return { ok: true, ...summary(saved), ...(missing.length ? { not_found: missing } : {}) };
+  }),
+  tool("proposal_builder_wording", "The wording every proposal starts with (the organization's own proposal template): its title and sections, each a heading and its text. With no changes it reads them. changes rewrites text by node id (the whole new text, paragraphs separated by blank lines), remove takes out sections, add puts in new ones; the template is published again with nothing else changed and this proposal follows it, as every proposal after it will. Shows the preview.", {
+    document_id: documentId,
+    changes: { type: "object", description: "New text by node id (a section's heading or text, from reading).", additionalProperties: { type: "string" } },
+    remove: { type: "array", items: { type: "string" }, description: "Sections to take out, by section id (only removable ones)." },
+    add: { type: "array", items: { type: "object", properties: { after: { type: "string", description: "The section id it goes after." }, heading: { type: "string" }, text: { type: "string" } }, required: ["after", "text"], additionalProperties: false }, description: "New sections." }
+  }, [], "write", async (run, args) => {
+    const ctx = auth(run);
+    const read = async () => {
+      const wording = await proposalWording(ctx.orgId);
+      const textOf = (id: string) => wording.fields.find((field) => field.node_id === id)?.text ?? "";
+      return { template_id: wording.template_id, sections: wording.sections.map((section) => ({ section_id: section.id, ...(section.title ? { title: true } : {}),
+        heading: section.heading ? { node_id: section.heading, text: textOf(section.heading) } : null, text: section.texts.map((id) => ({ node_id: id, text: textOf(id) })), removable: section.removable })) };
+    };
+    const changes = Object.fromEntries(Object.entries(asObject(args.changes)).filter(([, value]) => typeof value === "string").map(([key, value]) => [cleanText(key), String(value).trim()]).filter(([key]) => key));
+    const removed = (Array.isArray(args.remove) ? args.remove : []).map(cleanText).filter(Boolean);
+    const added = (Array.isArray(args.add) ? args.add : []).map(asObject).filter((entry) => cleanText(entry.after) && (cleanText(entry.text) || cleanText(entry.heading)));
+    if (!Object.keys(changes).length && !removed.length && !added.length) return { ok: true, ...(await read()) };
+    if (!hasPermission(ctx, "manage_company_settings")) return toolError("Changing the wording on every proposal needs permission to manage company settings: change this proposal's own text instead (document_edit_text).");
+    const stamp = Date.now().toString(36), copy: Record<string, string> = { ...changes }, sections = { removed, added: [] as { id: string; after: string }[] };
+    added.forEach((entry, at) => {
+      const id = `wording_${stamp}_${at}`;
+      sections.added.push({ id, after: cleanText(entry.after) });
+      if (cleanText(entry.heading)) copy[`${id}_h`] = cleanText(entry.heading);
+      if (cleanText(entry.text)) copy[`${id}_t`] = String(entry.text).trim();
+    });
+    const result = await changeProposalWording(userPublicationContext(ctx, { executionKind: "agent", mode: "command" }), ctx, { copy, copy_sections: sections });
+    await markProposalWordingReviewed(ctx.orgId, ctx.userId).catch(() => null);
+    run.changeLog.push("Changed the wording on your proposals, this one and every one after it.");
+    // This draft follows the template just published, as every new proposal will.
+    const { id, document } = await readProposal(run, args);
+    const templateId = cleanText(result.template_id), follows = cleanText(asObject(document.template_ref).template_id) === templateId && cleanText(document.status || "draft") === "draft";
+    const saved = follows ? await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { template_ref: { template_id: templateId } }, ctx)) : document;
+    previewRender(run, saved);
+    return { ok: true, ...(follows ? {} : { this_proposal: "Uses another template or has left draft, so it keeps its own wording: change its text with document_edit_text if they want it here too." }), ...(await read()) };
   })
 ];
 
 export const proposalBuilderInstructions = `## Proposals
 proposal_builder_read reads a draft proposal (measurements, lines, total); proposal_builder_measurements corrects its measurements, proposal_builder_generate prices it from the organization's default configuration, and proposal_builder_lines changes its lines. Talk about them in plain words: never ids or JSON.
+proposal_builder_wording reads and changes the wording every proposal starts with (their proposal template's sections): a change there is on this proposal and every one after it, while document_edit_text changes only this one. The first proposal goes over the wording once, after its style: when they say what to change, or say they changed it in the document (read it with document_read and carry their words over), use proposal_builder_wording. To match a proposal or contract they upload, read it, then put its wording into the matching sections, add sections it has that theirs lack and remove ones it leaves out only if they say so; then say in one short line what you changed.
 Material is bought whole: a line's squares (and feet) are the measured area plus waste, rounded up to a whole number (3.17 squares with 10% waste is 4 squares). Quote the line's quantity, never the measured area as what goes on the proposal; when you add or change a squares line yourself, add the waste and round up the same way.`;
 
 /*
@@ -288,6 +325,22 @@ async function noMeasurementsLine(ctx: PlatformAuthContext, documentId: string) 
   return await canOrderReport(ctx, documentId)
     ? { content: "We build proposals from the project's measurements, and this project doesn't have any yet. Do you want to order a measurement report, or enter them manually now?", replies: [ORDER_REPORT, ENTER_MANUALLY], placeholder: "Or tell me the roof size..." }
     : { content: "We build proposals from the project's measurements, and this project doesn't have any yet. Enter them in the measurements, or tell me the roof's size, and I'll build the proposal from them.", replies: [] as string[], placeholder: "Or tell me the roof size..." };
+}
+/*
+ * After the first proposal's style, its wording (Jack, GP-385): the sections every proposal starts with (their proposal
+ * template's), changed by telling the agent, in the document, or to match a proposal or contract of theirs, for this
+ * proposal and every one after it (proposal_builder_wording). Asked once per organization: the document setup records it.
+ */
+const WORDING = { done: "The wording's good", placeholder: "Or tell me what to change...",
+  upload: { label: "Upload a proposal or contract", accept: ".pdf,.doc,.docx,image/*", message: "Here is a proposal or contract we use. Use its wording for our proposal's sections, on this proposal and every one after it." } };
+async function wordingQuestion(ctx: PlatformAuthContext) {
+  if (!(await documentSetupApplied(ctx.orgId, "proposal")) || await proposalWordingReviewed(ctx.orgId).catch(() => true)) return null;
+  const wording = await proposalWording(ctx.orgId).catch(() => null);
+  if (!wording) return null;
+  await markProposalWordingReviewed(ctx.orgId, ctx.userId).catch((error) => console.warn("[proposal-assistant] the wording could not be marked reviewed", error));
+  const headings = wording.sections.filter((section) => section.heading && !section.title && section.texts.length).map((section) => wording.fields.find((field) => field.node_id === section.heading)?.text.trim() || "").filter(Boolean);
+  const sections = headings.length > 1 ? `A few sections show up on every proposal: ${headings.slice(0, -1).join(", ")} and ${headings.at(-1)}.` : headings.length ? `The wording in ${headings[0]} shows up on every proposal.` : "A few sections show up on every proposal.";
+  return `This is your first proposal, so let's go over the wording. ${sections} Tell me what to change, or change it in the document and I'll keep it for every proposal. If you have a proposal or contract you already use, upload it and I'll use its wording on this one and every proposal after it.`;
 }
 registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
   const id = cleanText(subject.document_id);
@@ -423,8 +476,20 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
     run.changeLog.push("Remembered for next time: your proposal style.");
     const { document } = await readProposal(run, {});
     previewRender(run, document);
+    const wording = await wordingQuestion(ctx);
+    if (wording) {
+      replyOptions(run, [WORDING.done], WORDING.placeholder);
+      uploadOfferRender(run, WORDING.upload);
+      return { content: `Great, that's your style from now on.\n\n${wording}` };
+    }
     replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
     return { content: "Great, that's your style from now on. Anything else you'd like to change, or does the rest look good?" };
+  }
+  if (words === WORDING.done.toLowerCase()) {
+    const { document } = await readProposal(run, {});
+    previewRender(run, document);
+    replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
+    return { content: "Good. Anything else you'd like to change, or does the rest look good?" };
   }
   if (words === "show me other styles" || words === "show me the other options") {
     pushWidgetRender(run, { widget: "styles", open: true });
