@@ -140,7 +140,7 @@ test("The assistant reads, counts, shows and saves CRM views with its crm tools"
   assert.equal(listed.views.find((v: any) => v.view_id === saved.view_id).ai_generated, true);
   assert.equal(listed.views.find((v: any) => v.view_id === own.view.id).ai_generated, false);
 
-  // The magic button's conversation: one per person, with the CRM context.
+  // The CRM conversation (the tab's former AI bar): one per person, with the CRM context.
   const first = await client.request("POST", `${base}/assistant/conversation`, {});
   const again = await client.request("POST", `${base}/assistant/conversation`, {});
   assert.equal(first.thread.subject_id, "crm");
