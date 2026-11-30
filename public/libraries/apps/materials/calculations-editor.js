@@ -39,7 +39,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261130-gp379';
+  const VERSION = '20261130-gp379b';
   const FLOW_ID = 'ops_configuration';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const PLAYER_SRC = `../../flows/agentic.js?v=${VERSION}`;

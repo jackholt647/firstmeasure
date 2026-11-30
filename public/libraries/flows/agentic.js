@@ -11,6 +11,8 @@
  *       (by the ref's id, else by the ref's `widget`: one host widget draws every ref that names it, each with its own
  *       `config`, GP-374: the Ops configuration's material groups)
  *     getContext?() -> {},   // added to ui_context
+ *     inChat?: true,         // a desktop draws the widgets in the conversation too, as a phone does; a pane widget
+ *       (`phone: 'pane'`) still opens on the other side (GP-379: the Ops configuration's groups, a piece at a time)
  *     onNext?({ flow, from, render }) -> Promise<{ document_id?, project_id? } | { subject, widgets? } | null>,
  *     onClose?(),            // the person closed the workspace (never a handoff to the next flow)
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
@@ -68,7 +70,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp383';
+  const VERSION = '20261130-gp379b';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -293,10 +295,10 @@
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-chip:hover{color:#fff;background:rgba(255,255,255,.12)}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-chip[aria-selected="true"]{background:rgba(255,255,255,.16);color:#fff;box-shadow:none}
       /* A widget drawn in the conversation: the newest card of it is the widget itself, the width of the chat. */
-      .fmaf.is-phone .fma-wcard:has(>.fmaf-slot.is-live){width:100%;padding:0;border:0;background:transparent;box-shadow:none;cursor:auto;align-self:stretch}
+      .fmaf:is(.is-phone,.is-inchat) .fma-wcard:has(>.fmaf-slot.is-live){width:100%;padding:0;border:0;background:transparent;box-shadow:none;cursor:auto;align-self:stretch}
       .fmaf-slot.is-live>.fmaf-slot-card{display:none}
       .fmaf-live{display:block;min-width:0;padding:12px;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-sizing:border-box;animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
-      .fmaf.is-phone .fmaf-live>.fmaf-state{display:block;padding:18px 8px}
+      .fmaf:is(.is-phone,.is-inchat) .fmaf-live>.fmaf-state{display:block;padding:18px 8px}
       .fmaf-tail{display:flex;flex-direction:column;gap:10px}.fmaf-tail:empty{display:none}
       @media(prefers-reduced-motion:reduce){.fmaf.is-phone .fmaf-content,.fmaf-confirm,.fmaf-live{transition:none;animation:none}}
     `;
@@ -322,8 +324,11 @@
     const modal = !container;
     // A phone (GP-366): decided when it opens (the opener may say), one chat with at most one pane over it.
     const phone = typeof options.phone === 'boolean' ? options.phone : isPhone();
+    // `inChat` (GP-379): a desktop draws the widgets in the conversation too, as a phone does; only a pane widget (`phone:
+    // 'pane'`, the Ops configuration's whole lists) opens on the other side.
+    const inChat = phone || options.inChat === true;
     const frame = document.createElement('section');
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : ''}`;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -409,7 +414,8 @@
 
     const drawChips = () => {
       const chips = frame.querySelector('[data-fmaf-chips]');
-      chips.innerHTML = state.opened.map((id) => { const ref = refOf(id); return `<button type="button" class="fmaf-chip${state.fresh.has(id) && !reduced() ? ' is-new' : ''}" role="tab" aria-selected="${state.current === id}" data-fmaf-widget="${esc(id)}">${ICON.test(text(ref?.icon)) ? `<i class="fas ${esc(ref.icon)}" aria-hidden="true"></i>` : ''}${esc(labelOf(ref))}</button>`; }).join('');
+      // A widget drawn in the conversation (GP-379) is not a tab of the other side.
+      chips.innerHTML = state.opened.filter((id) => !(inChat && placementOf(refOf(id)) === 'inline')).map((id) => { const ref = refOf(id); return `<button type="button" class="fmaf-chip${state.fresh.has(id) && !reduced() ? ' is-new' : ''}" role="tab" aria-selected="${state.current === id}" data-fmaf-widget="${esc(id)}">${ICON.test(text(ref?.icon)) ? `<i class="fas ${esc(ref.icon)}" aria-hidden="true"></i>` : ''}${esc(labelOf(ref))}</button>`; }).join('');
       state.fresh.clear();
       chips.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block:'nearest', inline:'nearest' });
       drawWidgetActions();
@@ -534,7 +540,7 @@
      * the messages when none shows it (the one the flow opens on). Called after every redraw of the messages.
      */
     function placeLive(msgs = msgsOf()){
-      if (!phone || state.closed || !msgs) return;
+      if (!inChat || state.closed || !msgs) return;
       watch(msgs);
       const focused = document.activeElement;
       tail ||= Object.assign(document.createElement('div'), { className:'fmaf-tail' });
@@ -552,7 +558,7 @@
       const again = lastFocus && (!focused || focused === document.body || !focused.isConnected) ? lastFocus : null;
       if (again?.isConnected && again.closest('.fmaf-live')) { tapped = again; tappedAt = Date.now(); try { again.focus({ preventScroll:true }); } catch (_) {} }
     }
-    if (phone) frame.addEventListener('focusin', (event) => { lastFocus = event.target.closest?.('.fmaf-live') ? event.target : null; });
+    if (inChat) frame.addEventListener('focusin', (event) => { lastFocus = event.target.closest?.('.fmaf-live') ? event.target : null; });
     /*
      * The keyboard on a phone (GP-366): a text field takes the focus only when the person asked for it, a tap in that
      * same widget (or the message box) a moment ago, or the keyboard is already up (focus moving from one field to
@@ -621,11 +627,14 @@
       msgs.scrollTo?.({ top:Math.max(0, turns.filter((y) => y < top - 12).at(-1) ?? 0), behavior:reduced() ? 'auto' : 'smooth' });
       return true;
     }
-    /** On a phone: a widget opens in the conversation, or in the pane (its ref says `pane`). */
+    /**
+     * On a phone: a widget opens in the conversation, or in the pane (its ref says `pane`). A desktop drawing widgets in the
+     * conversation (`inChat`, GP-379) comes here for those only, and keeps the other side's widget as the one shown.
+     */
     function showOnPhone(id, ref, render, reveal){
       if (!state.opened.includes(id)) state.opened.push(id);
-      state.current = id;
-      const pane = placementOf(ref) === 'pane';
+      if (phone) state.current = id;
+      const pane = phone && placementOf(ref) === 'pane';
       let entry = state.panes.get(id);
       if (!entry) {
         const element = document.createElement('div');
@@ -659,7 +668,7 @@
     const mountCtx = (ref, render, pane) => ({
       orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
       // A phone (GP-366): `inline`, drawn in the conversation (compact, the chat's width), else the full-screen pane.
-      phone, inline:phone && 'fmaLive' in pane.dataset,
+      phone, inline:inChat && 'fmaLive' in pane.dataset,
       // A widget's own button ({ icon, label, title?, confirm?, go?, run }): on a phone the pane's, floating in it, left of the
       // toggle (GP-366); on a desktop in the header while the widget is shown, before the widget tabs (GP-383).
       paneAction:(action) => { if (!action || typeof action.run !== 'function' || !text(action.label)) return; paneActions.set(ref.id, [...(paneActions.get(ref.id) || []).filter((other) => other.label !== action.label), action].slice(0, 2)); if (phone && state.paneId === ref.id) syncToggle(); if (!phone && state.current === ref.id) drawWidgetActions(); },
@@ -720,7 +729,7 @@
       if (!ref) { if (state.flow) console.warn('[agentic-flow] not a widget of this flow:', id); return false; }
       // A widget that lives in the conversation (GP-364) is never opened on the other side.
       if (inlineOnly(ref)) return false;
-      if (phone) return showOnPhone(id, ref, render, reveal);
+      if (phone || (inChat && placementOf(ref) === 'inline')) return showOnPhone(id, ref, render, reveal);
       if (!state.opened.includes(id)) { state.opened.push(id); state.fresh.add(id); }
       const before = state.current;
       state.current = id;
@@ -765,7 +774,8 @@
       if (entry) { try { entry.handle?.destroy?.(); } catch (_) {} if (entry.pane) entry.pane.dataset.fmafGone = ''; entry.pane?.remove(); state.panes.delete(id); }
       state.opened = state.opened.filter((other) => other !== id);
       // A phone (GP-366): its card in the conversation is compact again; the pane gives way to the one before it, else the chat.
-      if (phone) {
+      // A widget a desktop drew in the conversation (GP-379) the same.
+      if (phone || entry?.inline) {
         if (state.current === id) state.current = '';
         if (state.paneId === id) { state.paneId = [...state.opened].reverse().find((other) => state.panes.get(other) && !state.panes.get(other).inline) || ''; if (state.paneId) state.panes.get(state.paneId).pane.hidden = false; syncToggle(); }
         placeLive();
@@ -802,7 +812,7 @@
         if (restoring && render?.type === 'agentic_widget' && render.close) { state.opened = state.opened.filter((other) => other !== text(render.widget)); continue; }
         if (render?.type === 'reply_options' && render.display === 'widget' && Array.isArray(render.suggested_replies) && render.suggested_replies.length) {
           // A phone shows them as the conversation's own answers to tap (the assistant's `inChat`).
-          if (restoring || phone) continue;
+          if (restoring || inChat) continue;
           dismiss('__choices');
           extraRefs.set('__choices', { id:'__choices', label:text(render.title) || t('agentic_choices', 'Your answer'), icon:'fa-list-ul', source:'__choices', size:'narrow', options:render.suggested_replies, prompt:text(render.prompt) });
           show('__choices', render, { reveal:true });
@@ -875,6 +885,9 @@
       if (opening && refOf(opening) && !introMs && !state.opened.includes(opening)) state.opened.unshift(opening);
       const last = state.opened.at(-1);
       if (last) show(last); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+      // A desktop drawing widgets in the conversation (GP-379): the other side shows the last one opened there, if any.
+      const side = inChat && !phone ? state.opened.filter((id) => placementOf(refOf(id)) === 'pane').at(-1) : '';
+      if (side && side !== last) show(side);
       // An opening that asks in the conversation (a part drawn in it, GP-364) keeps a phone on the conversation.
       const asksHere = openingLines.some((message) => (Array.isArray(message?.data?.renders) ? message.data.renders : []).some((render) => render?.type === 'agentic_widget' && inlineOnly(refOf(text(render.widget)))));
       if (opening && refOf(opening) && introMs) setTimeout(() => { if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:!asksHere }); }, introMs);
@@ -958,10 +971,10 @@
             if (typeof own === 'function') html = own(render, cardCtx(ref)) || '';
             html ||= plain({ ...render, title:text(render?.title) || labelOf(ref) || text(render?.widget), icon:text(render?.icon) || text(ref?.icon) });
             // A phone (GP-366): the card is a slot the live widget takes when it is the newest (placeLive); a pane's card opens the pane.
-            return phone && ref && !inlineOnly(ref) && placementOf(ref) === 'inline' ? `<div class="fmaf-slot" data-fmaf-slot="${esc(id)}"><div class="fmaf-slot-card">${html}</div></div>` : html;
+            return inChat && ref && !inlineOnly(ref) && placementOf(ref) === 'inline' ? `<div class="fmaf-slot" data-fmaf-slot="${esc(id)}"><div class="fmaf-slot-card">${html}</div></div>` : html;
           },
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
-          inChat:phone,
+          inChat,
           // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
           onRender:(msgs) => { placeReplies(msgs); placeLive(msgs); watch(msgs); requestAnimationFrame(() => follow(msgs)); },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
