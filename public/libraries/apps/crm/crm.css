@@ -1,12 +1,13 @@
 /* The CRM app (docs/architecture/crm.md, "The CRM app"). Scoped to .crm. */
 .crm{--crm-text:#101828;--crm-soft:#344054;--crm-muted:#667085;--crm-faint:#98a2b3;--crm-line:#eaecf0;--crm-line-strong:#d0d5dd;--crm-bg:#f9fafb;--crm-hover:#f2f4f7;--crm-accent:var(--primary,#d93025);--crm-accent-rgb:var(--primary-rgb,217,48,37);--crm-accent-ink:var(--primary-readable,var(--primary,#d93025));
-  position:relative;display:grid;grid-template-columns:248px minmax(0,1fr);height:100%;min-height:560px;color:var(--crm-text);font-size:13px;line-height:1.45;background:#fff;font-family:inherit;box-sizing:border-box;overflow:hidden;overflow:clip}
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:100%;min-height:560px;color:var(--crm-text);font-size:13px;line-height:1.45;background:var(--bg,#f0f2f5);font-family:inherit;box-sizing:border-box;overflow:hidden;overflow:clip}
 .crm *,.crm *::before,.crm *::after{box-sizing:border-box}
 .crm button{font:inherit;color:inherit}
 .crm :focus-visible{outline:2px solid rgba(var(--crm-accent-rgb),.55);outline-offset:1px}
 .crm [hidden]{display:none!important}
 
-/* Rail */
+/* The views menu (GP-360): no left column; it drops down from the title on a desktop (below) and is a sheet on a
+   phone ("Phone width"). */
 .crm-rail{border-right:1px solid var(--crm-line);background:var(--crm-bg);display:flex;flex-direction:column;min-height:0}
 .crm-rail-head{display:flex;align-items:center;gap:10px;padding:16px 16px 10px}
 .crm-rail-head h1{margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em;flex:1}
@@ -22,21 +23,36 @@
 .crm-rail-item .crm-rail-count{font-size:12px;font-weight:600;color:var(--crm-muted);font-variant-numeric:tabular-nums}
 .crm-rail-add{color:var(--crm-muted);font-weight:600}
 .crm-rail-foot{border-top:1px solid var(--crm-line);padding:8px}
+@media (min-width:821px){
+  .crm-rail{position:absolute;z-index:42;top:var(--crm-rail-top,72px);left:var(--crm-rail-left,16px);width:min(320px,calc(100% - 24px));max-height:calc(100% - var(--crm-rail-top,72px) - 16px);border:1px solid var(--crm-line-strong);border-radius:14px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.18);overflow:hidden}
+  .crm:not(.rail-open) .crm-rail{display:none}
+  .crm.rail-open .crm-rail{animation:crm-menu-in .14s ease-out}
+  .crm-rail-head{display:none}
+  .crm-rail-scroll{padding:4px 6px 8px}
+  .crm-rail-item[aria-current="true"]{background:rgba(var(--crm-accent-rgb),.08);box-shadow:none}
+}
+@keyframes crm-menu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
 /* Main */
 .crm-main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
-.crm-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px 10px;flex-wrap:wrap}
+/* The header looks like the shared app header (app-slots.js, [data-app-header="shared"]: My Projects, My Contacts). */
+/* The picker's own 5px padding brings its tile to the shared header's 22px edge. */
+.crm-head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;padding:13px 22px 7px 17px;min-height:72px;flex-wrap:wrap}
 .crm-title{display:flex;align-items:center;gap:10px;min-width:0}
-.crm-title h2{margin:0;min-width:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
-/* The title is a button only on a phone, where it opens the rail. */
-.crm-view-pick{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:default;pointer-events:none}
-.crm-pick-icon,.crm-pick-caret{display:none}
-.crm-pick-text{display:flex;align-items:baseline;gap:10px;min-width:0}
-.crm-pick-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crm-title h2{margin:0;min-width:0;font:inherit}
+/* The title is the view picker: it opens the views menu (GP-360). */
+.crm-view-pick{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;padding:5px 12px 5px 5px;border:0;border-radius:14px;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.crm-view-pick:hover,.crm-view-pick[aria-expanded="true"]{background:rgba(16,24,40,.06)}
+.crm-pick-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:var(--radius-md,10px);background:var(--crm-accent);color:var(--on-primary,#fff);font-size:18px}
+.crm-pick-caret{flex:none;color:var(--crm-muted);font-size:13px;transition:transform .15s ease}
+.crm-view-pick[aria-expanded="true"] .crm-pick-caret{transform:rotate(180deg)}
+.crm-pick-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.crm-pick-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:24px;font-weight:650;line-height:1.2;color:var(--text,#202124)}
+.crm-pick-line .crm-ai-tag{font-size:13px;margin-left:8px}
 /* The name truncates; the magic tag after it stays in view. */
 .crm-pick-line{display:flex;align-items:center;min-width:0;max-width:100%}
 .crm-pick-line>.crm-pick-name{min-width:0}
-.crm-title .crm-count{color:var(--crm-muted);font-weight:600;font-size:13px;letter-spacing:0;white-space:nowrap}
+.crm-title .crm-count{color:#667085;font-weight:400;font-size:12px;letter-spacing:0;white-space:nowrap}
 .crm-phone-only{display:none!important}
 .crm-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .crm-btn{height:34px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:1px solid var(--crm-line-strong);border-radius:8px;background:#fff;cursor:pointer;font-weight:700;font-size:13px;color:var(--crm-soft);white-space:nowrap}
@@ -54,7 +70,7 @@
 .crm-seg button[aria-pressed="true"]{background:var(--crm-hover);color:var(--crm-text)}
 
 /* Filters */
-.crm-filterbar{display:flex;align-items:center;gap:6px;padding:0 20px 10px;flex-wrap:wrap}
+.crm-filterbar{display:flex;align-items:center;gap:6px;padding:0 22px 12px;flex-wrap:wrap}
 .crm-chips{display:contents}
 .crm-filter-count,.crm-chip.add .fa-filter{display:none}
 .crm-chip{display:inline-flex;align-items:center;gap:6px;height:28px;max-width:100%;padding:0 4px 0 10px;border:1px solid var(--crm-line-strong);border-radius:99px;background:#fff;cursor:pointer;font-size:12px;color:var(--crm-soft)}
@@ -79,11 +95,12 @@
 .crm-search{margin-left:auto;display:flex;align-items:center;gap:6px;height:30px;border:1px solid var(--crm-line-strong);border-radius:8px;padding:0 9px;background:#fff;min-width:200px}
 .crm-search input{border:0;outline:0;background:none;font:inherit;width:100%;min-width:0}
 .crm-search i{color:var(--crm-faint)}
-.crm-savebar{display:flex;align-items:center;gap:8px;margin:0 20px 10px;padding:7px 8px 7px 12px;border:1px solid var(--crm-line-strong);background:var(--crm-bg);border-radius:10px;font-size:12px;flex-wrap:wrap}
+.crm-savebar{display:flex;align-items:center;gap:8px;margin:0 22px 12px;padding:7px 8px 7px 12px;border:1px solid var(--crm-line-strong);background:#fff;border-radius:10px;font-size:12px;flex-wrap:wrap}
 .crm-savebar span{flex:1;min-width:140px;color:var(--crm-soft);font-weight:600}
 
 /* Content */
-.crm-content{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--crm-line);position:relative}
+/* The view sits on a card under the header, as My Contacts' list does. */
+.crm-content{flex:1;min-height:0;overflow:auto;margin:0 22px 18px;border:1px solid var(--crm-line);border-radius:12px;background:#fff;position:relative}
 .crm-empty{padding:56px 24px;text-align:center;color:var(--crm-muted)}
 .crm-empty h3{margin:0 0 6px;color:var(--crm-text);font-size:15px}
 .crm-loading{position:absolute;top:0;left:0;right:0;height:2px;overflow:hidden}
@@ -302,11 +319,13 @@ a.crm-btn{text-decoration:none}
   .crm-head{flex-wrap:nowrap;gap:8px;padding:10px 12px 8px}
   .crm-title{flex:1;min-width:0}
   .crm-title h2{flex:1;min-width:0;font-size:inherit;letter-spacing:0}
-  .crm-view-pick{width:100%;min-height:44px;gap:10px;padding:2px 10px 2px 4px;border:1px solid var(--crm-line);border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+  .crm-view-pick,.crm-view-pick:hover,.crm-view-pick[aria-expanded="true"]{background:#fff}
+  .crm-view-pick{width:100%;min-height:44px;gap:10px;margin:0;padding:2px 10px 2px 4px;border:1px solid var(--crm-line);border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}
   .crm-view-pick:active{background:var(--crm-hover)}
   .crm-pick-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:rgba(var(--crm-accent-rgb),.1);color:var(--crm-accent-ink);font-size:14px}
   .crm-pick-text{flex:1;flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}
-  .crm-pick-name{max-width:100%;font-size:15px;font-weight:800}
+  .crm-pick-name{max-width:100%;font-size:15px;font-weight:800;line-height:1.2;color:inherit}
+  .crm-pick-line .crm-ai-tag{font-size:10.5px;margin-left:6px}
   .crm-title .crm-count{font-size:12px;font-weight:700}
   .crm-pick-caret{display:block;flex:none;color:var(--crm-muted);font-size:12px}
   .crm-head-actions{flex:none;flex-wrap:nowrap;gap:6px}
@@ -338,7 +357,7 @@ a.crm-btn{text-decoration:none}
   .crm-savebar span{flex:1 1 100%;min-width:0;padding:0 4px;font-size:12.5px}
   .crm-savebar .crm-btn{flex:1 1 auto;height:36px}
   /* Lists as cards. */
-  .crm-content{border-top:0;-webkit-overflow-scrolling:touch}
+  .crm-content{margin:0;border:0;border-radius:0;background:none;-webkit-overflow-scrolling:touch}
   .crm-table thead{display:none}
   .crm-table,.crm-table tbody{display:block;width:100%}
   .crm-table{padding:0 12px calc(16px + env(safe-area-inset-bottom,0px))}
