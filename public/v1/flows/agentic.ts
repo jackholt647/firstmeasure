@@ -315,7 +315,7 @@ This flow works on a project and does not have one yet. Before anything else, fi
 - If the conversation names a contact (their projects are listed above, or ask), and they have one project, ask whether it is that one; with several, ask which, or whether it is a new project.
 - Otherwise ask whether it is for an existing project or a new one, and show the project picker (agentic_flow_show widget "${flow.definition.agent!.widgets.find((widget) => widget.source === "project_picker")?.id || "project_picker"}") with suggested replies such as "It's a new one".
 - When they name it in words ("the Smith job", an address), find it yourself with search_platform or list_projects, and confirm when more than one matches.
-- When you know it, call agentic_flow_set_project with its id; for a new project, ask its address (and name, if they want one) and call agentic_flow_new_project. The workspace then goes on about that project and asks the next question itself, so say only one short line with it.` : "";
+- When you know it, call agentic_flow_set_project with its id; for a new project, ask its address (and name, if they want one) and call agentic_flow_new_project. The workspace then goes on about that project and asks the next question itself: in that reply say only one short line ("Got it: <project>."), and do not ask anything else or show any other widget.` : "";
   const domain = await (CONTEXTS.get(flow.id)?.(ctx, agenticAbout(flow.definition, parsed.record)) ?? Promise.resolve("")).catch(() => "");
   const setupSteps = await agenticSetupSteps(ctx, flow).catch(() => [] as AgenticSetupStep[]);
   const run = hasStepWidgets(flow) ? runSummary(flow, await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, subject)).catch(() => null)) : null;
@@ -444,7 +444,7 @@ export const agenticFlowTools: AgentTool[] = [
       if (!project) return toolError("That project was not found, or you may not see it. Search again with search_platform.");
       if (found.record === project.id) return { ok: true, already: true, project };
       projectRender(run, project);
-      return { ok: true, project, next: "The workspace goes on about this project and asks its next question." };
+      return { ok: true, project, next: "The workspace goes on about this project and asks its next question itself: reply with one short line, ask nothing else and show no widget." };
     }
   },
   {
@@ -476,7 +476,7 @@ export const agenticFlowTools: AgentTool[] = [
       }
       run.changeLog.push(`Made the project ${title}.`);
       projectRender(run, { id, title });
-      return { ok: true, project: { id, title, address }, next: "The workspace goes on about this project and asks its next question." };
+      return { ok: true, project: { id, title, address }, next: "The workspace goes on about this project and asks its next question itself: reply with one short line, ask nothing else and show no widget." };
     }
   },
   {
