@@ -566,24 +566,46 @@
     let settings = readSettings(), tags = [], menu = null, tagSheet = null, markup = null, recording = null, walk = null;
     // The microphone (GP-259): asked for as soon as Video or Walkthrough is chosen, so the phone's prompt comes then and a
     // recording starts on the tap. Each recording takes its own copy of the one live microphone stream.
-    let micStream = null, micAsk = null, micToldAt = 0;
+    // GP-365: the app's WebView refuses a permission request that comes while another is still being answered (the
+    // camera's, as it starts or restarts), without asking the phone, so the microphone waits for the camera to settle
+    // and, in the app, a refusal is asked once or twice more before it is believed.
+    let micStream = null, micAsk = null, micToldAt = 0, micError = '', cameraSettled = Promise.resolve();
     const micLive = () => !!micStream?.getAudioTracks().some((track) => track.readyState === 'live');
+    const micDenied = () => micError === 'NotAllowedError' || micError === 'SecurityError';
+    async function askMic(){
+      for (let attempt = 0; ; attempt++) {
+        await cameraSettled;
+        try { const next = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); micError = ''; return next; } catch (error) {
+          micError = error?.name || 'Error';
+          if (attempt >= 2 || micError !== 'NotAllowedError' || !active || !inApp()) { console.warn('Microphone unavailable', micError); return null; }
+          await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+        }
+      }
+    }
     function ensureMic(){
       if (micLive()) return Promise.resolve(micStream.clone());
-      if (!navigator.mediaDevices?.getUserMedia) return Promise.resolve(null);
-      micAsk ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then((next) => {
-        micAsk = null;
+      if (!navigator.mediaDevices?.getUserMedia) { micError = 'NotSupportedError'; return Promise.resolve(null); }
+      micAsk ||= askMic().then((next) => {
+        if (!next) return null;
         if (!active) { next.getTracks().forEach((track) => track.stop()); return null; }
         micStream?.getTracks().forEach((track) => track.stop());
         micStream = next;
         return true;
-      }, (error) => { micAsk = null; console.warn('Microphone unavailable', error?.name || error); return null; });
+      }).finally(() => { micAsk = null; });
       return micAsk.then((ok) => (ok && micLive() ? micStream.clone() : null));
     }
     function releaseMic(){ micStream?.getTracks().forEach((track) => track.stop()); micStream = null; }
     const phoneFeatures = () => { try { return root.top?.PhoneFeatures || root.PhoneFeatures || null; } catch (_) { return root.PhoneFeatures || null; } };
     const inApp = () => { try { return !!phoneFeatures()?.isNative?.() || !!root.top?.document?.documentElement?.dataset?.nativeApp; } catch (_) { return !!root.PhoneFeatures?.isNative?.(); } };
-    // A microphone that was refused is said plainly, in a card over the camera, with a way to allow it.
+    // A microphone that was refused is said plainly, in a card over the camera, with a way to allow it; one that is
+    // allowed but could not start (busy in a call, none on the device) is said in a line, since allowing changes nothing.
+    function micFailed(kind){
+      if (micDenied()) { micDialog(kind); return; }
+      micToldAt = Date.now();
+      say(kind === 'walkthrough'
+        ? T('mic_busy_walk', 'The microphone could not start, so the walkthrough cannot record. Try again in a moment.')
+        : T('mic_busy_video', 'The microphone could not start. Videos record without sound.'), kind === 'walkthrough');
+    }
     function micDialog(kind){
       if (shell.querySelector('.fmc-ask:not(.leaving)')) return;
       shell.querySelectorAll('.fmc-ask.leaving').forEach((node) => node.remove());
@@ -608,14 +630,14 @@
         close();
         const copy = await ensureMic();
         if (copy) { copy.getTracks().forEach((track) => track.stop()); say(T('mic_on', 'Microphone on.')); }
-        else micDialog(kind);
+        else micFailed(kind);
       };
       shell.append(card);
     }
     // Choosing Video or Walkthrough asks for the microphone right away; Photo and Scan let it go.
     function micForMode(next){
       if (next === 'video' || next === 'walkthrough') {
-        void ensureMic().then((copy) => { if (copy) copy.getTracks().forEach((track) => track.stop()); else if (active && mode === next && Date.now() - micToldAt > 1500) micDialog(next); });
+        void ensureMic().then((copy) => { if (copy) copy.getTracks().forEach((track) => track.stop()); else if (active && mode === next && Date.now() - micToldAt > 1500) micFailed(next); });
       } else if (!recording && !walk) releaseMic();
     }
     const upload = typeof options.upload === 'function' ? options.upload : (options.orgId && options.projectId ? projectUploader(options.orgId, options.projectId) : null);
@@ -651,6 +673,8 @@
       if (starting || !active || markup) return;
       if (!navigator.mediaDevices?.getUserMedia) { fallback(T('no_camera_api', 'This browser cannot open the camera. Choose photos instead.')); started(false); return; }
       starting = true;
+      let settle = null;
+      cameraSettled = new Promise((resolve) => { settle = resolve; });
       $('[data-fmc-message]').textContent = T('starting', 'Starting the camera…');
       $('[data-fmc-pick]').hidden = true;
       try {
@@ -682,6 +706,7 @@
           : T('failed', 'The camera could not start. Choose photos instead.'));
       } finally {
         starting = false;
+        settle();
         syncControls();
         if (active) started(!!stream);
       }
@@ -945,7 +970,7 @@
       current.timer = setInterval(() => { timerEl.textContent = clock(Date.now() - startedAt); }, 250);
       current.audio = await ensureMic();
       if (recording !== current) { current.audio?.getTracks().forEach((track) => track.stop()); return; }
-      if (!current.audio) micDialog('video');
+      if (!current.audio) micFailed('video');
       try {
         const tracks = [...stream.getVideoTracks(), ...(current.audio?.getAudioTracks() || [])];
         const recorder = new root.MediaRecorder(new MediaStream(tracks), { mimeType: recordType, videoBitsPerSecond: 4000000 });
@@ -1003,7 +1028,7 @@
       if (walk !== current) { current.audio?.getTracks().forEach((track) => track.stop()); return; }
       if (!current.audio) {
         endWalkthrough(false);
-        micDialog('walkthrough');
+        micFailed('walkthrough');
         return;
       }
       current.meter = levelMeter(current.audio, [...shell.querySelectorAll('.fmc-level span')]);
