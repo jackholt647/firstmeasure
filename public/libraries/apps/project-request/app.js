@@ -8768,7 +8768,7 @@ window.PlatformCommerce.onReady(async function(){
   // this window's apps (tabs, unpinned ones, offered ones not started) and its top-right buttons, and closes the
   // project details tray while it is open.
   let projectViewEditor = null, projectViewEditorTrayWasOpen = false, projectViewEditorLoading = null;
-  const PROJECT_VIEW_EDITOR_SRC = '../libraries/window-view-editor/window-view-editor.js?v=20261129-gp336';
+  const PROJECT_VIEW_EDITOR_SRC = '../libraries/window-view-editor/window-view-editor.js?v=20261130-gp368';
   function ensureProjectViewEditorLibrary(){
     if (window.FirstMateWindowViewEditor) return Promise.resolve(window.FirstMateWindowViewEditor);
     return projectViewEditorLoading ||= new Promise((resolve) => {
