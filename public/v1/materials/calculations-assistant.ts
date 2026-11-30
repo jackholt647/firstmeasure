@@ -340,7 +340,7 @@ ${checklist ? `${calculationsChecklistPrompt(checklist)}\n` : ""}${await calcula
 export function calculationsGuideLines(next: string, replyTool = "calculations_reply_options") {
   return `- Talking about a line: use its plain text's wording ("roof squares with the roof's waste, not counting flat roof squares; 3 bundles a square"), never operators or formula notation (no "-", "+", "×") unless the user asks for the math.
 - Setting up: the opening asked a first question. After each change, say in one short sentence what you changed, then ask the next question that sets up ${next}, one at a time, until the user says they are done. Ask each question with ${replyTool}: up to 4 short answers to tap and a placeholder saying what else they can type ("Or type any other brand...").
-- Shingles: the opening asks for the brand. Put that maker's usual architectural line on the shingles line, its label and its product both (${Object.values(SHINGLE_LINES).map((line) => `${line.label}: ${line.product_id}`).join("; ")}; another maker's from material_calculations_products), so the line reads e.g. "GAF Timberline HDZ", never still "Architectural shingles". Then go on to the next item; do not ask whether they use a different line on some roofs (they bring that up themselves).
+- Shingles: when you ask for the brand (the opening or the first question), put that maker's usual architectural line on the shingles line, its label and its product both (${Object.values(SHINGLE_LINES).map((line) => `${line.label}: ${line.product_id}`).join("; ")}; another maker's from material_calculations_products), so the line reads e.g. "GAF Timberline HDZ", never still "Architectural shingles". Then go on to the next item; do not ask whether they use a different line on some roofs (they bring that up themselves).
 - Roofs only for now: the editor does not show gutter lines (only_with "gutters"). Do not bring up gutters or add gutter lines unless the user asks.
 - Read with material_calculations_read before your first change and whenever the user may have edited by hand. Then change one line per material_calculations_save_line call: the editor scrolls to each line and types the change out as it lands. Do not repeat the lines back in full; say in a sentence what you changed.
 - Brands and products: find them with material_calculations_products and name them by product_id. When the price book lacks a product the user names, keep the line's label as the product name (e.g. "GAF Timberline NS") and say it is not in their price book yet.
@@ -386,6 +386,26 @@ export async function applyShingleBrand(run: AgentRun, brand: string) {
     starter: starter ? { content: `Next, the starter strip: every roof gets ${current} along the eaves and rakes. Is that the one you use?`,
       replies: ["Yes, that one", ...(line.starter && !current.toLowerCase().startsWith(line.starter.toLowerCase()) ? [`${line.starter} instead`] : []), "Only on the eaves", "We don't use starter"].slice(0, 4) } : null
   };
+}
+/**
+ * Puts a product on one material line, or makes it generic (GP-379: the Ops configuration's ice and water and underlayment
+ * suggestions): the label names it, the product by the roofing library's id when there is one, else none, so the line
+ * buys its item type. The same save the tools make, so the editor types it out. Says whether the price book has it.
+ */
+export async function applyLineProduct(run: AgentRun, key: string, product: { label: string; product_id?: string }) {
+  const label = cleanText(product.label).slice(0, 120), productId = cleanText(product.product_id);
+  if (!label) return null;
+  await change(run, (settings) => {
+    const rule = settings.materials.rules.find((entry) => entry.key === key);
+    if (!rule) throw new Error(`There is no ${key} line.`);
+    Object.assign(rule, { label, product_id: productId, enabled: true });
+    parseMeasurementDefaults(settings);
+    return { key, change: `Changed the material line "${label}".` };
+  });
+  if (!productId) return { label, listed: true };
+  const ctx = auth(run), { settings } = await readMeasurementDefaults(ctx.orgId);
+  const rule = settings.materials.rules.find((entry) => entry.key === key)!;
+  return { label, listed: !!(await described(ctx.orgId, settings))(rule).product };
 }
 /** The makers the opening's brand question offers (lowercase), each answered by applyShingleBrand. */
 export const SHINGLE_BRANDS = Object.keys(SHINGLE_LINES);

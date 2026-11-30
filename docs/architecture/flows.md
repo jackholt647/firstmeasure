@@ -501,8 +501,21 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   step's group in the chat with just those lines, and the agent's changes are typed out there; on a desktop showing a
   group brings its categories up in the lists instead. The order of the groups is the steps' order, so it is data.
   The conversation is the flow's (`agentic-flow:ops_configuration`, the organization's); `materials/ops-configuration-flow.ts`
-  adds the calculations guide, a setup checklist seeded from the flow's steps, and the opening's brand answered without
-  the model (`registerAgenticContext`, `registerAgenticPresets`). Tests: `public/v1/tests/ops-configuration-flow.test.ts`,
+  adds the calculations guide, a setup checklist seeded from the flow's steps, and the walk's taps answered without
+  the model (`registerAgenticContext`, `registerAgenticPresets`).
+  **The guided walk** (GP-379, Jack): a desktop draws the groups in the conversation too (the player's `inChat` option),
+  with nothing beside it until the person asks for the whole lists (`lists`, `workflow`: `phone: "pane"`, so they open on
+  the other side); a group that names two categories draws them side by side, and a reply that shows a group folds the
+  earlier ones away (their cards stay; a tap opens one again). The opening asks "Just materials" or "Both" (typing that
+  they only want labor goes to the model, which starts at the work orders); the steps then say their own lines and offer
+  their own answers (`agent.say`, `agent.replies`): sloped shingle roofs (shingles and dry-in, the brand, the brand's ice
+  and water and underlayment, how much ice and water, flashing, accessories and fasteners, pitch), other slopes (Shake,
+  Metal, Tile) and flat roofs (TPO, Torch down, PVC), each its own category tagged by a scope-of-work question, then
+  "back to the lists or the work orders?" and the work orders (tear-off, install, metal, other work, equipment). The
+  walk's data is the template's `metadata.walk` (`materials_only`, `close`, `product_steps`, `brand_products`): a tap on
+  a brand, a product or the generic item puts it on the line and enters the next step; a reply with `next` enters the
+  next step (its say, its group, its replies, the checklist kept); a `close` reply pushes `{ type:
+  "ops_configuration_close" }` and the editor closes once it is read. Tests: `public/v1/tests/ops-configuration-flow.test.ts`,
   `tests/calculations-editor-agent-change-browser.test.mjs`, `public/v1/tests/calculations-workflow-browser.test.mjs`.
 - **Ordering a report as an agentic flow** (GP-342), `flow_template/measurement_order` (config library): FirstMeasure's
   report order with the agent asking each question (the project, the address, the property type, the pins, what to

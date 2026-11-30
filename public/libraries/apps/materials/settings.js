@@ -42,7 +42,7 @@
   const suppliersUrl = new URL('../settings/suppliers.js?v=20261125-gp246', scriptSrc).href;
   const defaultsUrl = new URL('../settings/measurement-defaults.js?v=20261128-gp310', scriptSrc).href;
   // The agentic flow player (GP-375), the version the assistant loads (platform-assistant.js agenticScriptUrl).
-  const agenticUrl = new URL('../../flows/agentic.js?v=20261130-gp366h', scriptSrc).href;
+  const agenticUrl = new URL('../../flows/agentic.js?v=20261130-gp379', scriptSrc).href;
   const FLOW_ID = 'operations_settings';
   const t = (key, fallback) => root.PlatformLanguage?.text?.('materials', key, fallback) ?? fallback;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
