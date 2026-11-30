@@ -158,7 +158,23 @@
 @keyframes fmWveTileIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes fmWvePinIn{from{opacity:0;transform:rotate(-12deg) scale(.6)}to{opacity:1;transform:rotate(-12deg)}}
 @keyframes fmWvePinPop{0%{transform:rotate(-12deg) scale(1)}45%{transform:rotate(-20deg) scale(1.22)}100%{transform:rotate(-12deg) scale(1)}}
-@media(max-width:700px){.fm-wve-overlay{padding:16px 12px 20px}.fm-wve-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fm-wve-tile{height:104px}}
+.fm-wve-info{display:none;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:rgba(255,255,255,.78);font-size:12px;cursor:pointer}.fm-wve-info[aria-expanded=true]{color:#fff}
+/* A phone window's tabs show the pin under the icon: while editing, the strip grows so each has room. */
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing{height:58px!important;min-height:58px!important}
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button{height:58px!important;min-height:58px!important;gap:7px!important;padding:6px 2px 8px!important}
+.fm-entity-window .fm-shell-header[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button>.fm-wve-tab-pin{margin:0}
+/* Phones: no title, the how-to behind an info button and smaller tiles, so the whole view fits without scrolling. */
+@media(max-width:700px){.fm-wve-overlay{padding:12px 12px 16px}.fm-wve-panel{gap:14px}
+.fm-wve-head{position:absolute;z-index:3;top:-5px;right:0}.fm-wve-head strong{display:none}.fm-wve-close{width:28px;height:28px}
+.fm-wve-section h3{display:flex;align-items:center;gap:4px;min-height:20px;margin-bottom:8px}.fm-wve-info{display:inline-grid}
+.fm-wve-howto{display:none}.fm-wve-panel.show-howto .fm-wve-howto{display:block;margin-top:8px!important}
+.fm-wve-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fm-wve-tile{height:78px;gap:4px;padding:20px 6px 6px;border-radius:12px;box-shadow:0 5px 14px rgba(0,0,0,.12)}
+.fm-wve-icon{width:30px;height:30px;border-radius:9px;font-size:14px}
+.fm-wve-label{display:block;font-size:11px;white-space:nowrap;text-overflow:ellipsis}
+.fm-wve-pin{top:5px;left:5px;width:20px;height:20px;border-radius:6px;font-size:9px}
+.fm-wve-pill{top:6px;right:6px;padding:1px 5px;font-size:8px}
+.fm-wve-switch{top:6px;right:6px;width:26px;height:16px}.fm-wve-switch::after{width:12px;height:12px}.fm-wve-switch[aria-checked=true]::after{transform:translateX(10px)}}
 @media(prefers-reduced-motion:reduce){.fm-wve-overlay,.fm-wve-panel,.fm-wve-tile,.fm-wve-tab-pin,.fm-wve-pin.is-pop{animation:none!important}.fm-wve-add i{transition:none}}`;
     (doc.head || doc.documentElement).append(style);
   }
@@ -176,7 +192,7 @@
    */
   function create(options = {}){
     const kind = key(options.kind) || 'project';
-    let overlay = null, order = null, popped = '', disposed = false;
+    let overlay = null, order = null, popped = '', disposed = false, howto = false;
     const strip = () => { try { return options.strip?.() || null; } catch (_) { return null; } };
     const apps = () => { try { return (options.apps?.() || []).filter((app) => app?.appId); } catch (_) { return []; } };
     const header = () => { try { return (options.header?.() || []).filter((item) => item?.id); } catch (_) { return []; } };
@@ -207,6 +223,7 @@
       // choice can always be undone; marked when something is not shown yet (an unpinned or offered app, a button off).
       add.hidden = !isOpen() && !apps().length && !header().length;
       add.classList.toggle('has-hidden', hasHidden());
+      tabs.classList.toggle('fm-wve-editing', isOpen());
       const byTab = new Map(apps().map((app) => [clean(app.tabId), app]));
       tabs.querySelectorAll(':scope > [data-tab]').forEach((button) => {
         const app = byTab.get(clean(button.dataset.tab));
@@ -286,13 +303,20 @@
         : focused.dataset.wveOpen ? `[data-wve-open="${CSS.escape(focused.dataset.wveOpen)}"]`
         : focused.dataset.wveHeaderToggle ? `.fm-wve-switch[data-wve-header-toggle="${CSS.escape(focused.dataset.wveHeaderToggle)}"]`
         : focused.hasAttribute('data-wve-close') ? '[data-wve-close]' : '';
-      overlay.innerHTML = `<section class="fm-wve-panel" role="dialog" aria-modal="false" aria-label="${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}">
+      const howtoWords = 'Pinned apps are tabs, in this order. Drag an app to move it. Open any app from here.';
+      overlay.innerHTML = `<section class="fm-wve-panel${howto ? ' show-howto' : ''}" role="dialog" aria-modal="false" aria-label="${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}">
         <header class="fm-wve-head"><strong>${esc(options.title || (globalThis.PlatformLanguage?.text("window-view-editor","m_9ad60b9d23ff2b","Edit view") ?? "Edit view"))}</strong><button type="button" class="fm-wve-close" data-wve-close aria-label="${esc('Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
-        <div class="fm-wve-section"><h3>${esc('Apps')}</h3>${sorted.length ? `<nav class="fm-wve-grid" aria-label="${esc('Apps')}">${sorted.map(appTile).join('')}</nav>` : `<p class="fm-wve-hint">${esc('There are no apps for this window.')}</p>`}
-          <p class="fm-wve-hint" style="margin-top:10px">${esc('Pinned apps are tabs, in this order. Drag an app to move it. Open any app from here.')}</p></div>
+        <div class="fm-wve-section"><h3>${esc('Apps')}<button type="button" class="fm-wve-info" data-wve-info aria-expanded="${howto ? 'true' : 'false'}" aria-label="${esc(howtoWords)}" data-fm-tooltip="${esc(howtoWords)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button></h3>${sorted.length ? `<nav class="fm-wve-grid" aria-label="${esc('Apps')}">${sorted.map(appTile).join('')}</nav>` : `<p class="fm-wve-hint">${esc('There are no apps for this window.')}</p>`}
+          <p class="fm-wve-hint fm-wve-howto" style="margin-top:10px">${esc(howtoWords)}</p></div>
         ${items.length ? `<div class="fm-wve-section"><h3>${esc('Top right')}</h3><nav class="fm-wve-grid" aria-label="${esc('Top right')}">${items.map(headerTile).join('')}</nav></div>` : ''}
       </section>`;
       overlay.querySelector('[data-wve-close]').addEventListener('click', () => close());
+      // Phones keep the how-to behind the info button (a tap shows it; there is no hover).
+      overlay.querySelector('[data-wve-info]')?.addEventListener('click', (event) => {
+        howto = !howto;
+        event.currentTarget.setAttribute('aria-expanded', String(howto));
+        overlay.querySelector('.fm-wve-panel')?.classList.toggle('show-howto', howto);
+      });
       overlay.querySelectorAll('[data-wve-tile-pin]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); togglePin(button.dataset.wveTilePin); }));
       overlay.querySelectorAll('[data-wve-open]').forEach((button) => button.addEventListener('click', () => {
         const app = apps().find((entry) => entry.appId === button.dataset.wveOpen);
