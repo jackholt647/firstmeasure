@@ -17,9 +17,12 @@
  *     with Collapse all), the conversation on the left (GP-304, GP-305). On a phone it is the one pane.
  *   - `workflow`: the scope-of-work questions and which categories each answer uses (calculations-workflow.js, GP-298).
  *   - `ops_group` (each step's widget names it, `widget: "ops_group"`, its `config: { list, groups?, keys?, exclude? }`
- *     choosing the lines): on a phone (Jack, GP-374) the setup walks the groups one at a time, each drawn in the chat as
- *     just that group's lines; the order of the groups is the flow's steps (data). On a desktop showing one brings its
- *     categories up in the lists instead.
+ *     choosing the lines): the setup walks the groups a piece at a time, each drawn in the chat as just that group's
+ *     lines, two or more categories side by side (GP-374 on a phone; GP-379 on a desktop too, the player's `inChat`); the
+ *     order of the groups is the flow's steps (data). A reply that shows a group folds the earlier ones away (their cards
+ *     stay in the conversation, and a tap opens one again). The whole lists show only when asked for (GP-379: no lists or
+ *     tabs from the start).
+ *   - A reply's `{ type: "ops_configuration_close" }` render (the walk's "Back to my lists") closes the editor once read.
  * The agent's changes are typed out wherever the line is on screen (the group in the chat, or the lists), and its reply
  * waits for that (holdReply, GP-306); its material_calculations_view renders switch the widget or bring categories up.
  *
@@ -36,7 +39,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateCalculationsEditor?.version) return;
-  const VERSION = '20261130-gp374';
+  const VERSION = '20261130-gp379';
   const FLOW_ID = 'ops_configuration';
   const WORKFLOW_SRC = 'calculations-workflow.js?v=20261126-gp298';
   const PLAYER_SRC = `../../flows/agentic.js?v=${VERSION}`;
@@ -159,6 +162,9 @@
       .mce-group .mce-line{padding:10px 10px 10px 12px;background:#f9fafb}
       .mce-group .mce-line + .mce-line{margin-top:6px}
       .mce-group .mce-state{padding:18px 8px}
+      /* Two or more categories side by side (GP-379: shingles and dry-in), one under the other when narrow. */
+      .mce-group-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px 14px;align-items:start}
+      .mce-group-col h4{margin:2px 4px 6px;font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#667085}
       @media(prefers-reduced-motion:reduce){.mce-lines,.mce-list.is-leaving{transition:none}.mce-list.is-entering{animation:none}}
       @media(max-width:1300px){.mce-lists[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:900px){.mce-lists[data-count]{grid-template-columns:minmax(0,1fr)}.mce-chips{display:none}.mce-view[data-mce-view=lists],.mce-view[data-mce-view=workflow]{padding:8px 12px 24px}}
@@ -228,18 +234,16 @@
       if (list(config.exclude).includes(entry.key)) return false;
       return (!keys.length && !groups.length) || keys.includes(entry.key) || groups.includes(text(entry.group).toLowerCase());
     };
-    // Categories brought up by name, in any list shown or not: opened, the first scrolled into view, each marked a
-    // moment. On a phone, the group widget that shows them is drawn in the chat instead.
+    // Categories brought up by name: the group widget that shows them, drawn in the chat (GP-379); else, on a desktop, the
+    // lists, each category opened, the first scrolled into view, each marked a moment.
     const bringUp = (names) => {
       const wanted = (names || []).map((name) => text(name).toLowerCase()).filter(Boolean);
       if (!wanted.length || !state.data) return;
       const found = LISTS.flatMap(groupsOf).filter((group) => wanted.includes(text(group.name).toLowerCase()));
       if (!found.length) return;
-      if (phone) {
-        const ref = groupRefs().find((candidate) => found.some((group) => group.entries.some((entry) => selects(candidate, entry))));
-        if (ref) state.flow?.show(ref.id);
-        return;
-      }
+      const ref = groupRefs().find((candidate) => found.some((group) => group.entries.some((entry) => selects(candidate, entry))));
+      if (ref) { state.flow?.show(ref.id); return; }
+      if (phone) return;
       found.forEach((group) => { state.shown.add(group.id.split(':')[0]); state.collapsed.delete(group.id); });
       writeCollapsed(state.collapsed);
       if (tabNow() !== 'lists') state.flow?.show('lists');
@@ -334,12 +338,18 @@
       const all = view.element.querySelector('[data-mce-all]');
       if (all) all.textContent = visibleGroups().every((group) => state.collapsed.has(group.id)) ? t('calc_editor_expand_all', 'Expand all') : t('calc_editor_collapse_all', 'Collapse all');
     };
-    // A group in the chat (GP-374): its lines, flat, with how many are on.
+    // A group in the chat (GP-374): its lines with how many are on; the categories it names side by side when it names
+    // two or more (GP-379: shingles and dry-in), a line chosen by key in the first, an empty category left out.
     const drawGroup = (view) => {
       if (!state.data) { view.element.innerHTML = stateHtml(); return; }
       const entries = state.entries.filter((entry) => selects(view.ref, entry));
       const label = text(view.ref?.label) || t('calc_editor_list_materials', 'Materials');
-      view.element.innerHTML = `<section class="mce-group" data-mce-group="${esc(view.ref?.id)}"><header class="mce-group-head"><i class="fas ${/^fa-[a-z0-9-]+$/.test(text(view.ref?.icon)) ? esc(view.ref.icon) : 'fa-layer-group'}" aria-hidden="true"></i><span>${esc(label)}</span><small>${entries.filter((entry) => entry.enabled).length}/${entries.length}</small></header>${entries.length ? entries.map(lineHtml).join('') : `<div class="mce-state">${esc(t('calc_editor_group_empty', 'No lines here yet. Tell the agent what you use.'))}</div>`}</section>`;
+      const named = list(view.ref?.config?.groups);
+      const columns = named.length > 1 ? named.map((name, index) => ({ name, entries:entries.filter((entry) => text(entry.group).toLowerCase() === name.toLowerCase() || (!index && !named.some((other) => other.toLowerCase() === text(entry.group).toLowerCase()))) })).filter((column) => column.entries.length) : [];
+      const body = !entries.length ? `<div class="mce-state">${esc(t('calc_editor_group_empty', 'No lines here yet. Tell the agent what you use.'))}</div>`
+        : columns.length > 1 ? `<div class="mce-group-cols">${columns.map((column) => `<div class="mce-group-col"><h4>${esc(column.name)}</h4>${column.entries.map(lineHtml).join('')}</div>`).join('')}</div>`
+        : entries.map(lineHtml).join('');
+      view.element.innerHTML = `<section class="mce-group" data-mce-group="${esc(view.ref?.id)}"><header class="mce-group-head"><i class="fas ${/^fa-[a-z0-9-]+$/.test(text(view.ref?.icon)) ? esc(view.ref.icon) : 'fa-layer-group'}" aria-hidden="true"></i><span>${esc(label)}</span><small>${entries.filter((entry) => entry.enabled).length}/${entries.length}</small></header>${body}</section>`;
       holdWaiting(view.element);
     };
     const drawWorkflow = (view) => {
@@ -580,10 +590,11 @@
         el.innerHTML = '<div class="mce-view" data-mce-view="workflow"></div>';
         return addView({ kind:'workflow', element:el.firstElementChild, scroller:el });
       } },
-      // A step's group (GP-374): just its lines, in the chat on a phone; a desktop brings its categories up in the lists.
+      // A step's group (GP-374): just its lines, in the chat (a desktop too since GP-379, the player's `inChat`); drawn
+      // anywhere else, it brings its categories up in the lists.
       ops_group:{ files:FILES.slice(0, 1), mount(el, ctx){
         const ref = ctx.widget;
-        if (!ctx.phone) {
+        if (!ctx.inline) {
           setTimeout(() => {
             if (state.closed) return;
             ctx.done();
@@ -592,10 +603,9 @@
           }, 0);
           return null;
         }
-        // The full lists stay one tap away: the pane behind the header's toggle.
-        if (!viewsOf('lists').length) setTimeout(() => { if (!state.closed && !viewsOf('lists').length) ctx.open('lists'); }, 0);
+        // The whole lists come up only when asked for (GP-379): no pane behind the header's toggle from the start.
         el.innerHTML = '<div class="mce-view" data-mce-view="group"></div>';
-        return addView({ kind:'group', element:el.firstElementChild, ref });
+        return addView({ kind:'group', element:el.firstElementChild, ref, done:() => ctx.done() });
       } }
     };
 
@@ -612,6 +622,8 @@
       if (state.closed) return;
       state.flow = root.FirstMateAgenticFlow.open(null, {
         orgId, flowId:FLOW_ID,
+        // The groups in the conversation on a desktop too, a piece at a time (GP-379); the lists open beside it when asked.
+        inChat:true,
         // One name whichever list it starts on: it works out anything the work order needs (GP-304).
         title:t('calc_editor_title_ops', 'Ops configuration'),
         widgets, files:FILES,
@@ -621,7 +633,13 @@
         getContext:() => ({ lists:LISTS.filter((name) => state.shown.has(name)).map((name) => LIST_PREFIX[name]).join(','), ...(state.openKey ? { line:state.openKey.slice(0, 80) } : {}) }),
         // The agent's material_calculations_view renders: the tab it is working on and the categories it means.
         onReply:(message) => {
-          for (const render of Array.isArray(message?.data?.renders) ? message.data.renders : []) {
+          const renders = Array.isArray(message?.data?.renders) ? message.data.renders : [];
+          // A reply that shows a group folds the earlier ones away (GP-379): their cards stay, and a tap opens one again.
+          const shown = new Set(renders.filter((render) => render?.type === 'agentic_widget' && render.open && !render.close && groupRefs().some((ref) => ref.id === text(render.widget))).map((render) => text(render.widget)));
+          if (shown.size) for (const view of viewsOf('group')) if (!shown.has(text(view.ref?.id))) { try { view.done?.(); } catch (_) {} }
+          // "Back to my lists" (GP-379): the editor closes once the reply has been read, back to where it was opened.
+          if (renders.some((render) => render?.type === 'ops_configuration_close')) setTimeout(() => { if (!state.closed) current?.close(); }, reduced() ? 600 : 2200);
+          for (const render of renders) {
             if (render?.type !== 'material_calculations_view') continue;
             // Categories it names are brought up unless the turn's changed lines already were (GP-306).
             state.queue = state.queue.then(() => { if (state.closed) return; if (render.groups?.length) { if (!state.played) bringUp(render.groups); } else if (render.tab) setTab(render.tab); });
@@ -635,6 +653,13 @@
       });
       state.started = true;
       keepPlace();
+      // Opened on the workflow or on named lists (a launch, an address): that widget beside the conversation once the flow
+      // is read; otherwise nothing is beside it until the walk or the person asks (GP-379).
+      if (startTab === 'workflow' || Array.isArray(launch.lists)) {
+        let tries = 0;
+        const showStart = () => { if (state.closed) return; if (state.flow?.flow) state.flow.show(startTab); else if (tries++ < 50) setTimeout(showStart, 100); };
+        showStart();
+      }
       // A person switching between Lists and Workflow in the header: the address follows.
       state.flow.element?.addEventListener('click', (event) => { if (event.target.closest('[data-fmaf-widget]')) setTimeout(() => { if (!state.closed) keepPlace(); }, 0); });
     }).catch((error) => {

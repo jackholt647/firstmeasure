@@ -141,7 +141,7 @@ export async function updateCalculationsChecklist(ctx: PlatformAuthContext, subj
 }
 
 /** What the assistant is told every turn: the next item, the rest in order, and what is done or skipped. */
-export function calculationsChecklistPrompt(checklist: CalculationsChecklist) {
+export function calculationsChecklistPrompt(checklist: CalculationsChecklist, options: { switchLists?: boolean } = {}) {
   const pending = checklist.items.filter((item) => item.status === "pending");
   const line = (item: ChecklistItem) => `${item.id} [${item.list}]: ${item.label}${item.note ? ` (${item.note})` : ""}`;
   const closed = (status: ChecklistStatus) => checklist.items.filter((item) => item.status === status);
@@ -151,5 +151,5 @@ Your own list of what to go through with the user to set up their defaults, in o
 ${pending.length > 1 ? `- Then, in order:\n${pending.slice(1).map((item) => `  - ${line(item)}`).join("\n")}` : "- Then: nothing."}
 - Done: ${closed("done").map(line).join("; ") || "none yet"}
 - Skipped: ${closed("skipped").map(line).join("; ") || "none"}
-Keep it current with material_calculations_checklist in the same turn as each change: mark an item done when it is set up or the user is happy with it (with a short note of what they said), skipped when they do not use it or want to leave it, reorder when what they said changes what should come next, and add an item for anything new they bring up. Answers that cover later items (a shingle line's own starter and ridge cap) close those too. Then ask about the next remaining item, one at a time. When the next item is labor or equipment, switch the editor to it with material_calculations_show before asking.`;
+Keep it current with material_calculations_checklist in the same turn as each change: mark an item done when it is set up or the user is happy with it (with a short note of what they said), skipped when they do not use it or want to leave it, reorder when what they said changes what should come next, and add an item for anything new they bring up. Answers that cover later items (a shingle line's own starter and ridge cap) close those too. Then ask about the next remaining item, one at a time.${options.switchLists === false ? "" : " When the next item is labor or equipment, switch the editor to it with material_calculations_show before asking."}`;
 }
