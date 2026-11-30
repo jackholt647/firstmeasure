@@ -296,7 +296,9 @@ registerAgenticOpening(PROPOSAL_FLOW_ID, async (ctx, subject, lines) => {
 /** After the company widgets (the same answers as the setup's): the next unknown, then the first-time question or the roof. */
 registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, _said, { previous, record }) => {
   const renders = Array.isArray(asObject(previous.data).renders) ? asObject(previous.data).renders as JsonObject[] : [];
-  const asked = cleanText(renders.filter((render) => render?.type === "agentic_widget").at(-1)?.widget);
+  // The widget the last message asked with, never one it closed: the "Got it" that closes company_services and asks
+  // about measurements with chips (no widget) must not answer every later message again (GP-359).
+  const asked = cleanText(renders.filter((render) => render?.type === "agentic_widget" && !render.close).at(-1)?.widget);
   if (asked !== "company_type" && asked !== "company_services") return null;
   const ctx = auth(run), profile = await readCompanyProfile(ctx.orgId);
   const answered = profile.answered as { type?: boolean; services?: boolean };
