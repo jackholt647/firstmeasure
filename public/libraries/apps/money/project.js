@@ -1385,7 +1385,11 @@
   const INVOICE_FLOW_ID = 'invoice_generate';
   const AGENTIC_FLOWS_VERSION = '20261130-gp390';
   function agenticInvoiceOffered(){
-    try { if (rootWindow.Portal?.can && rootWindow.Portal.capabilities?.can && rootWindow.Portal.can('apps.assistant') === false) return false; } catch (_) { /* the dialog is the default */ }
+    // The assistant's switch as the player reads it (flows/agentic.js): flags not read yet count as on.
+    try {
+      const flags = rootWindow.Portal?.appFlags || rootWindow.PlatformAPI?.appFlags;
+      if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return false;
+    } catch (_) { /* the flow; the player says when the assistant is off */ }
     return !!projectId();
   }
   let agenticInvoiceLoad = null;
