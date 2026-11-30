@@ -21,6 +21,9 @@ export const EXTERIOR_STANDARD_MINUTES = 12*60;
 // The wait estimate spans the last quarter of the standard window (9-12 h), the range
 // the order form's expedite bar draws.
 export const EXTERIOR_WAIT_RANGE_MINUTES = [EXTERIOR_STANDARD_MINUTES*3/4, EXTERIOR_STANDARD_MINUTES] as const;
+// A Full Exterior is one flat price per order that covers every residential structure on the property, up to the
+// portal's five residential pins (FM-647). The market (US, Europe) sets the price level only, never per structure.
+export const EXTERIOR_MAX_STRUCTURES = 5;
 export function exteriorQuote(count=1) {
   const raw=currentExpeditePricing(), now=pricingContext.getStore()?.now ?? new Date();
   const prices=reportExteriorPrices({base:raw.exteriors_base_price,same_day_fee:raw.exteriors_same_day_fee,priority_fee:raw.exteriors_priority_fee});
@@ -38,7 +41,7 @@ export function exteriorQuote(count=1) {
       {key:"exteriors_priority",label:"Under 3 hours",minutes:180,fee:config.exteriors_priority_fee}]
       .filter(o=>o.key==="exteriors_standard" || reportExpeditingAllowed())
       .map(o=>({...o,unit_price:Math.round((config.exteriors_base_price+o.fee)*100)/100,
-        amount:Math.round((config.exteriors_base_price+o.fee)*count*100)/100,
+        amount:Math.round((config.exteriors_base_price+o.fee)*100)/100,
         deadline:new Date(now.getTime()+o.minutes*60000).toISOString()}))};
 }
 export const EXTERIOR_ORBITAL_VIDEO = "orbital_video";
@@ -52,7 +55,7 @@ export function exteriorVideoFormat(bytes:Buffer) {
 const referenceSchema=z.array(z.object({structure:z.number().int().min(0).max(99),view:z.enum([...EXTERIOR_VIEWS,"additional",EXTERIOR_ORBITAL_VIDEO]),angle:z.enum(EXTERIOR_VIEWS).optional(),kind:z.enum(["image","video"]).optional(),media_id:z.string().min(1).max(160)}).strict()).min(1).max(100);
 export async function validateExteriorOrder(orgId:string, body:Record<string,unknown>, count:number) {
   await requireExteriorAccess(orgId,String(body.project_type || "residential"));
-  if (!Number.isInteger(count) || count<1 || count>10) throw new FirstMeasureError("invalid_structures",400,"Place a pin on each structure (up to 10).");
+  if (!Number.isInteger(count) || count<1 || count>EXTERIOR_MAX_STRUCTURES) throw new FirstMeasureError("invalid_structures",400,`Place a pin on each structure (up to ${EXTERIOR_MAX_STRUCTURES}).`);
   let referenceInput=body.exterior_references;
   if(typeof referenceInput==="string") {try{referenceInput=JSON.parse(referenceInput);}catch{throw new FirstMeasureError("invalid_references",400,"Add a video walkaround or the eight required reference views.");}}
   const parsed=referenceSchema.parse(referenceInput);

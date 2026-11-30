@@ -28,7 +28,9 @@ test('Full House ordering validates flags, references, prices and paid queue art
  await saveCapabilityValues(orgId,{'firstmeasure.exteriors':true});
  assert.equal((await action('exteriors_quote',{}, {cookie})).statusCode,403,'CSRF required');
  for(const project_type of ['commercial','multifamily'])assert.equal((await action('exteriors_quote',{project_type})).statusCode,403,'nonresidential default off');
- const quote=await action('exteriors_quote',{project_type:'residential',structure_count:2});assert.equal(quote.statusCode,200,quote.body);assert.deepEqual(quote.json().options.map((o:any)=>o.amount),[50,60,70]);
+ const quote=await action('exteriors_quote',{project_type:'residential',structure_count:2});assert.equal(quote.statusCode,200,quote.body);assert.deepEqual(quote.json().options.map((o:any)=>o.amount),[25,30,35]);
+ // FM-647: one flat price per order, whatever the number of structures (up to 5 residential).
+ for(const structure_count of [1,3,5,9]){const q=(await action('exteriors_quote',{project_type:'residential',structure_count})).json();assert.deepEqual(q.options.map((o:any)=>[o.unit_price,o.amount]),[[25,25],[30,30],[35,35]],'structures '+structure_count);assert.equal(q.structure_count,Math.min(5,structure_count));}
  assert.equal(quote.json().allow_incomplete_photo_review,false,'preview flag defaults off');
  await saveCapabilityValues(orgId,{'firstmeasure.exteriors_photo_review_test':true});
  assert.equal((await action('exteriors_quote')).json().allow_incomplete_photo_review,true,'explicit test org can preview');
@@ -37,7 +39,7 @@ test('Full House ordering validates flags, references, prices and paid queue art
  try{assert.equal((await action('exteriors_quote')).json().allow_incomplete_photo_review,false,'production hard-disables photo preview even with org flag');}finally{productionTestEnv.isProduction=previousProduction;}
  // FM-531: standard Full Exterior delivery is 12 hours; the wait estimate sits in the 9-12 h range the order form's bar draws.
  pricingContext.run({config:{...DEFAULT_EXPEDITE_PRICING},revision:0,now:new Date('2026-09-19T18:00:00Z')},()=>{const q=exteriorQuote();const standard=q.options.find(o=>o.key==='exteriors_standard')!;assert.equal(standard.minutes,12*60);assert.equal(standard.label,'Standard · 12 hours');assert.equal(Date.parse(standard.deadline),Date.parse('2026-09-20T06:00:00Z'));assert.ok(q.estimated_wait_minutes>=9*60&&q.estimated_wait_minutes<=12*60,String(q.estimated_wait_minutes));});
- pricingContext.run({config:{...DEFAULT_EXPEDITE_PRICING,exteriors_base_price:40,exteriors_same_day_fee:7,exteriors_priority_fee:12},revision:4,now:new Date('2026-09-19T18:00:00Z')},()=>{const q=exteriorQuote(2);assert.deepEqual(q.options.map(o=>o.amount),[80,94,104]);assert.equal(q.pricing_revision,4);});
+ pricingContext.run({config:{...DEFAULT_EXPEDITE_PRICING,exteriors_base_price:40,exteriors_same_day_fee:7,exteriors_priority_fee:12},revision:4,now:new Date('2026-09-19T18:00:00Z')},()=>{const q=exteriorQuote(2);assert.deepEqual(q.options.map(o=>o.amount),[40,47,52]);assert.deepEqual(exteriorQuote(5).options.map(o=>o.amount),[40,47,52]);assert.equal(q.pricing_revision,4);});
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6QmcAAAAASUVORK5CYII=','base64');
  assert.equal((await action('exteriors_upload',{__file:{bytes_base64:Buffer.from('not image').toString('base64')}})).statusCode,400);
  const refs:Array<{structure:number;view:string;media_id:string}>=[];for(const view of EXTERIOR_VIEWS){const upload=await action('exteriors_upload',{project_type:'residential',__file:{filename:view+'.png',bytes_base64:png.toString('base64')}});assert.equal(upload.statusCode,200,upload.body);refs.push({structure:0,view,media_id:upload.json().media_id});}
@@ -82,6 +84,19 @@ test('Full House ordering validates flags, references, prices and paid queue art
  assert.deepEqual(videoManifest.exterior_reference_videos.map((v:any)=>[v.file_name,v.view,v.content_type]),[['customer-reference-0.mp4','orbital_video','video/mp4'],['customer-reference-2.webm','additional','video/webm']]);
  assert.deepEqual(videoManifest.elevation_photos.map((p:any)=>p.file_name),['customer-reference-1.png']);
  assert.ok(await readArtifact(videoOrder.json().folder,'customer-reference-0.mp4'));assert.equal((await readGlobal(orgId)).data.credits_balance,75);
+ // FM-647: a property with several structures is one flat order: charged and stored at the one-structure price, and
+ // upgraded for the one-structure fee difference. More than five residential structures is refused.
+ const walkaround=async()=>{const upload=await action('exteriors_upload',{project_type:'residential',__file:{filename:'walk.mp4',bytes_base64:mp4.toString('base64')}});assert.equal(upload.statusCode,200,upload.body);return upload.json().media_id;};
+ const threePins=JSON.stringify([{lat:47.6,lng:-122.3},{lat:47.6001,lng:-122.3},{lat:47.6002,lng:-122.3}]);
+ const threeBody:Record<string,unknown>={...body,pins:threePins,report_expedite_option:'exteriors_standard'};
+ threeBody.exterior_references=JSON.stringify(await Promise.all([0,1,2].map(async structure=>({structure,view:'orbital_video',media_id:await walkaround()}))));
+ await saveGlobal(orgId,{data:{credits_balance:100}});
+ const threeOrder=await action('queue',threeBody);assert.equal(threeOrder.statusCode,200,threeOrder.body);assert.equal(threeOrder.json().success,true,threeOrder.body);
+ const threeId=threeOrder.json().folder;let three=await readManifest(threeId);
+ assert.equal((three.pins as any[]).length,3);assert.equal(three.amount_charged,25,'three structures cost the one flat price');assert.equal(three.exteriors_base_amount,25,'the stored standard amount is the flat base');assert.equal((await readGlobal(orgId)).data.credits_balance,75);
+ const threeUpgrade=await action('expedite_queued_report',{project_id:threeId,report_expedite_option:'exteriors_priority',report_pricing_revision:quote.json().pricing_revision});assert.equal(threeUpgrade.json().success,true,threeUpgrade.body);assert.equal(threeUpgrade.json().charge_amount,10);
+ three=await readManifest(threeId);assert.equal(three.amount_charged,35);assert.equal((await readGlobal(orgId)).data.credits_balance,65);
+ await assert.rejects(()=>validateExteriorOrder(orgId,threeBody,6),(error:any)=>error.code==='invalid_structures','a residential Full Exterior covers up to five structures');
  // Videos seek before they finish loading only when a Range request gets just those bytes.
  const video=(await readArtifact(videoOrder.json().folder,'customer-reference-0.mp4')).content,videoUrl='/v1/firstmeasure/projects/'+videoOrder.json().folder+'/artifacts/customer-reference-0.mp4';
  const ranged=(range:string)=>app.inject({method:'GET',url:videoUrl,headers:{cookie,range}});
