@@ -4,7 +4,8 @@ import { backendImplementationDigest } from "../platform/publication/implementat
 import { forbidden } from "../platform/errors.js";
 import { hasPermission } from "../platform/auth.js";
 import { isCapabilityEnabled, saveCapabilityValues } from "../platform/capabilities.js";
-import { paymentsReadiness } from "./readiness.js";
+import { getMerchantConfigForOps } from "./merchant_config.js";
+import { paymentsReadiness, type PaymentsReadiness } from "./readiness.js";
 
 /**
  * Starting Money's payment setup (docs/architecture/payments.md, GP-128): it turns on online processing
@@ -35,4 +36,25 @@ export function registerPaymentsSetupPublication() {
     effect: "write", idempotency: "required",
     execute: (ctx) => startPaymentsSetup(ctx)
   });
+}
+
+/**
+ * Where an organization's payment setup stands, in the words an agent uses with the person (GP-393: the proposal flow asks
+ * about payments before sending): `unavailable` (Money is off, or the processor is not reachable: say nothing of it),
+ * `not_started`, `started` (an application not yet submitted, or Forward needs more information), `waiting` (submitted
+ * and under review, or approved with processing not on yet), `ready` (customers can pay online: requirePaymentsReady
+ * passes) or `declined`. Read from the same state as readiness; nothing is written.
+ */
+export type PaymentsSetupState = "unavailable" | "not_started" | "started" | "waiting" | "ready" | "declined";
+const SUBMITTED = ["SUBMITTED", "UNDER_REVIEW", "UNDERWRITING", "CREDIT_PENDED", "CONDITIONALLY_APPROVED", "APPROVED"];
+export async function paymentsSetupState(orgId: string): Promise<{ state: PaymentsSetupState; readiness: PaymentsReadiness }> {
+  const readiness = await paymentsReadiness(orgId);
+  if (readiness.ready) return { state: "ready", readiness };
+  if (readiness.reason === "money_off" || readiness.reason === "provider_unavailable") return { state: "unavailable", readiness };
+  if (readiness.reason === "take_payment_off" || readiness.reason === "online_processing_off") return { state: "not_started", readiness };
+  const forward = (await getMerchantConfigForOps(orgId))?.forward;
+  const status = String(forward?.boarding_status || "").trim().toUpperCase();
+  if (status === "DECLINED" || status === "CANCELLED") return { state: "declined", readiness };
+  if (SUBMITTED.includes(status) || readiness.reason === "processing_disabled") return { state: "waiting", readiness };
+  return { state: forward?.application_id || forward?.account_id || status ? "started" : "not_started", readiness };
 }

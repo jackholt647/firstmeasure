@@ -291,7 +291,10 @@ export const assistantAgentTools: AgentTool[] = [
       });
       run.changeLog.push(`Created the agent "${title}" (${agent.schedule_label}).`);
       run.actions.push({ kind: "agent", agent_id: agentId, label: title });
-      return { ok: true, agent_id: agentId, title, schedule: agent.schedule_label, timezone: agent.timezone, next_run_at: agent.next_run_at };
+      // It tells them by push when it runs: whether that reaches them, and what to do when not (GP-393).
+      const { notificationCheck } = await import("./notification-checks.js");
+      const checked = await notificationCheck(run, { reminder: true }).catch(() => null);
+      return { ok: true, agent_id: agentId, title, schedule: agent.schedule_label, timezone: agent.timezone, next_run_at: agent.next_run_at, ...(checked || {}) };
     }
   },
   {

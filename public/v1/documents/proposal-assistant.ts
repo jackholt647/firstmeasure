@@ -13,7 +13,9 @@ import { forbidden } from "../platform/errors.js";
 import { generatePieceScope, quantityFromBase, quantityRounding, roundQuantity, scopeGenerationSupports } from "../pricebook/scope-generation.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeId, scopeItemSelected, scopeItemPriceResult } from "../proposals/scope.js";
-import { closeWidgetRender, parseAgenticSubject, pushNextRender, pushWidgetRender, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, replyOptions, uploadOfferRender } from "../flows/agentic.js";
+import { closeWidgetRender, parseAgenticSubject, pushNextRender, pushWidgetRender, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, registerAgenticSubflowDone, replyOptions, uploadOfferRender } from "../flows/agentic.js";
+import { defaultScheduleParams, deliveryNext, deliveryStepOf, ESIGN, esignOff, esignOn, isSending, proposalDeliveryState, saveSendMode, SCHEDULE_REPLIES, scheduleQuestion, scheduleStillToAsk, scheduleWords, SEND_MODE, setProposalSchedule, startSending, type SchedulePayment } from "./proposal-delivery.js";
+import { PAYMENTS_SUBMITTED, paymentsSubmitted } from "../payments/agent-setup.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { setUpProposals } from "./setup-assistant.js";
 import { listAssistantMemories, saveAssistantMemory } from "../assistant/personalization.js";
@@ -132,7 +134,9 @@ export async function generateProposalLines(run: AgentRun, args: JsonObject) {
   }
   if (!roots.length) throw new Error(`Your default configuration cannot price ${skipped.join(", ") || "this work"} yet: add lines by hand.`);
   for (const line of (Array.isArray(args.extra_lines) ? args.extra_lines : []).map(asObject)) roots.push({ id: scopeId(), type: "scope_item", unit: "sq", selection: { mode: "fixed", selected: true }, ...line });
-  const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: { scope_items: roots, scope_generated_from: stampOf(saved), customer_choice_count: choiceCount(roots) } }, ctx));
+  // The company's usual payment schedule goes on every proposal it makes (GP-393), unless this one has its own.
+  const schedule = await defaultScheduleParams(ctx.orgId, document).catch(() => ({}));
+  const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: { scope_items: roots, scope_generated_from: stampOf(saved), customer_choice_count: choiceCount(roots), ...schedule } }, ctx));
   run.changeLog.push(`Generated the proposal's lines from your default configuration.`);
   previewRender(run, written);
   return { saved: written, skipped, roots };
@@ -165,6 +169,7 @@ export const proposalBuilderTools: AgentTool[] = [
     const params = asObject(document.params);
     const remembered = (await listAssistantMemories(run.ctx!.orgId, run.ctx!.userId).catch(() => [] as unknown[])).map(asObject).map((entry) => cleanText(entry.content)).filter((text) => text.startsWith("Proposals: ")).map((text) => text.slice(11));
     return { ...summary(document), roof: roofShape(asObject(params.measurements)), ...(remembered.length ? { remembered_defaults: remembered } : {}), measurements: proposalMeasurementRows(asObject(params.measurements)), work: (Array.isArray(params.scope_pieces) && params.scope_pieces.length ? params.scope_pieces : DEFAULT_PIECES).map(asObject).map((piece) => cleanText(piece.name || piece.template_id)),
+      payment_schedule: scheduleWords(params.payment_schedule) || "none",
       line_items: linesOf(Array.isArray(params.scope_items) ? params.scope_items : []).slice(0, 120) };
   }),
   tool("proposal_builder_remember", "Remember a proposal default for next time, after the person says yes to keeping a change (e.g. \"Good, better, best: GAF Timberline NS, HDZ, UHDZ\" or \"Flat sections are TPO\"). Shows \"Remembered for next time\" under your reply.", {
@@ -281,13 +286,52 @@ export const proposalBuilderTools: AgentTool[] = [
     const saved = follows ? await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { template_ref: { template_id: templateId } }, ctx)) : document;
     previewRender(run, saved);
     return { ok: true, ...(follows ? {} : { this_proposal: "Uses another template or has left draft, so it keeps its own wording: change its text with document_edit_text if they want it here too." }), ...(await read()) };
+  }),
+  // Delivering it (GP-393, proposal-delivery.ts): the payment schedule, then what is asked before sending, step by step.
+  tool("proposal_builder_payment_schedule", "Set a proposal's payment schedule from what the person says (\"25% down and the rest when it's done\", \"a $2,000 deposit, then 50% at start\"). Each payment is a percent of the total or an amount, due at signing, when the work starts, when it's done, or on a date; percentages alone must add up to 100. By default it is also kept as the company's usual schedule for every proposal from now on (only_this_proposal when they say it's just for this one). Answers the schedule in words and, when they are sending it, the next step to say.", {
+    document_id: documentId,
+    payments: { type: "array", items: { type: "object", properties: {
+      label: { type: "string", description: "Optional: e.g. Deposit, Materials, Final payment." }, percent: { type: "number", description: "Percent of the total." }, amount: { type: "number", description: "Dollars, when it is a fixed amount." },
+      when: { type: "string", enum: ["signing", "start", "completion", "date", "manual"] }, date: { type: "string", description: "YYYY-MM-DD, with when: date." }
+    }, additionalProperties: false }, description: "The payments in order." },
+    only_this_proposal: { type: "boolean", description: "True when it is only for this proposal, not their usual schedule." }
+  }, ["payments"], "write", async (run, args) => {
+    const { ctx, id, document } = await readProposal(run, args);
+    if (LOCKED.includes(cleanText(document.status))) return toolError("This proposal was sent and signed or closed: its schedule cannot change now.");
+    const onlyThis = args.only_this_proposal === true || !hasPermission(ctx, "manage_company_settings");
+    const { saved, words } = await setProposalSchedule(run, ctx, id, (Array.isArray(args.payments) ? args.payments : []).map(asObject) as SchedulePayment[], { onlyThis });
+    previewRender(run, saved);
+    const sending = await isSending(ctx.orgId, id);
+    const next = sending ? await deliveryNext(run, ctx, id) : null;
+    return { ok: true, schedule: words, kept_as_default: !onlyThis, ...(onlyThis && args.only_this_proposal !== true ? { not_default: "They may not change company settings, so it is on this proposal only." } : {}),
+      ...(next ? { next_step: next.content, note: "Say one short line that you updated it (and that you'll use it from now on, when kept as the default), then next_step as written: its replies are already shown." } : {}) };
+  }),
+  tool("proposal_builder_delivery", "Before sending a proposal: where its delivery stands (payment schedule, payments set up or not, e-signature, portal link or PDF) and, with next, the next thing to ask (each is asked once, in order: the usual payment schedule, payments, e-signature, how to send it), else the send screen. Call it with next when they want to send it, and again after you handled an answer in your own words. send_mode keeps how they send proposals from now on.", {
+    document_id: documentId,
+    next: { type: "boolean", description: "Say the next step: its line and replies are put under your reply." },
+    send_mode: { type: "string", enum: ["portal", "pdf"], description: "Optional: a link to the customer portal alone, or the link with the PDF attached, from now on." }
+  }, [], "write", async (run, args) => {
+    const { ctx, id, document } = await readProposal(run, args);
+    if (cleanText(args.send_mode) === "portal" || cleanText(args.send_mode) === "pdf") {
+      if (!hasPermission(ctx, "manage_company_settings")) return toolError("Changing how proposals are sent needs permission to manage company settings: they can choose for this one in the send screen.");
+      await saveSendMode(ctx, cleanText(args.send_mode) as "portal" | "pdf");
+      run.changeLog.push(cleanText(args.send_mode) === "pdf" ? "Proposals now go with the PDF attached and the portal link." : "Proposals now go as a link to your customer portal.");
+    }
+    if (args.next === true) {
+      await startSending(ctx, id);
+      const next = await deliveryNext(run, ctx, id);
+      return { ok: true, say: next.content, note: "Say `say` as written (you may lead with one short line of your own); its replies are already shown. Never say it was sent: they press Send." };
+    }
+    return { ok: true, ...(await proposalDeliveryState(run, ctx, document)) };
   })
+
 ];
 
 export const proposalBuilderInstructions = `## Proposals
 proposal_builder_read reads a draft proposal (measurements, lines, total); proposal_builder_measurements corrects its measurements, proposal_builder_generate prices it from the organization's default configuration, and proposal_builder_lines changes its lines. Talk about them in plain words: never ids or JSON.
 proposal_builder_wording reads and changes the wording every proposal starts with (their proposal template's sections): a change there is on this proposal and every one after it, while document_edit_text changes only this one. The first proposal goes over the wording once, after its style: when they say what to change, or say they changed it in the document (read it with document_read and carry their words over), use proposal_builder_wording. To match a proposal or contract they upload, read it, then put its wording into the matching sections, add sections it has that theirs lack and remove ones it leaves out only if they say so; then say in one short line what you changed.
 A proposal by line items (GP-388): only when the person asks for it themselves (an estimate without measurements, "just do it by line items"; never offer it as a suggested reply), build it from lines you write: skip the measurements, the report order and the first-time proposal setup, add the lines with proposal_builder_lines (a line with no price is priced from their price book; ask what they charge for any it lists as having no price), and never generate from measurements on it unless they give you measurements and ask. In the Generate Proposal workspace they can also type the lines into its line items widget.
+Delivering it (GP-393): when they want to send it, call proposal_builder_delivery with next and say what it answers: it asks, once each, their usual payment schedule (kept as the default for every proposal), payments (set them up in the payments form, skip, or a reminder tomorrow; waiting for approval goes without the payment link), the e-signature (they sign from the link; you let them know when it is signed, so their notifications must be on) and, the first time, a customer portal link or a PDF, then shows the send screen. When they answer one of those in their own words, do what they said (proposal_builder_payment_schedule for a schedule, proposal_builder_delivery send_mode, the payments or notifications sub-workflow, create_agent for a reminder at another time) and call proposal_builder_delivery with next again. A schedule they mention any time is proposal_builder_payment_schedule. They can skip any of it: then go on.
 Material is bought whole: a line's squares (and feet) are the measured area plus waste, rounded up to a whole number (3.17 squares with 10% waste is 4 squares). Quote the line's quantity, never the measured area as what goes on the proposal; when you add or change a squares line yourself, add the waste and round up the same way.`;
 
 /*
@@ -385,7 +429,15 @@ registerAgenticDone(PROPOSAL_FLOW_ID, async (ctx, { record }) => {
   return cleanText(document.status || "draft") !== "draft" || (Array.isArray(items) && items.length > 0);
 });
 /** After the company widgets (the same answers as the setup's): the next unknown, then the first-time question or the roof. */
-registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, _said, { previous, record }) => {
+registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, said, { previous, record }) => {
+  // The payments form says when its application is submitted (GP-393): where payments stand, then on with sending.
+  if (said.replace(/[.!]+$/, "").toLowerCase() === PAYMENTS_SUBMITTED.toLowerCase()) {
+    const ctx = auth(run), outcome = await paymentsSubmitted(run);
+    closeWidgetRender(run, "payments_setup");
+    if (await isSending(ctx.orgId, record)) return deliveryNext(run, ctx, record, outcome.content);
+    replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
+    return { content: outcome.content };
+  }
   const renders = Array.isArray(asObject(previous.data).renders) ? asObject(previous.data).renders as JsonObject[] : [];
   // The widget the last message asked with, never one it closed: the "Got it" that closes company_services and asks
   // about measurements with chips (no widget) must not answer every later message again (GP-359).
@@ -419,8 +471,39 @@ registerAgenticFollowUps(PROPOSAL_FLOW_ID, async (run, _said, { previous, record
   replyOptions(run, question.replies, question.placeholder);
   return { content: `${got} I pulled in the measurements for your project.\n\n${question.content}` };
 });
-registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
+/** A sub-workflow of the delivery ended (payments skipped or submitted, notifications on or not): on with sending (GP-393). */
+registerAgenticSubflowDone(PROPOSAL_FLOW_ID, async (run, { subflow, outcome }) => {
+  if (subflow === "payments") closeWidgetRender(run, "payments_setup");
+  if (outcome === "settings") return null;
+  const { ctx, id } = await readProposal(run, {});
+  if (!(await isSending(ctx.orgId, id))) return null;
+  return deliveryNext(run, ctx, id);
+});
+registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said, { previous }) => {
   const words = said.toLowerCase();
+  // A delivery step's own replies (GP-393, proposal-delivery.ts).
+  const step = deliveryStepOf(previous);
+  const scheduled = step === "schedule" ? Object.keys(SCHEDULE_REPLIES).find((key) => key.toLowerCase() === words) : undefined;
+  if (scheduled) {
+    const { ctx, id } = await readProposal(run, {});
+    const onlyThis = !hasPermission(ctx, "manage_company_settings");
+    const { saved } = await setProposalSchedule(run, ctx, id, SCHEDULE_REPLIES[scheduled]!, { onlyThis, label: scheduled });
+    previewRender(run, saved);
+    const lead = onlyThis ? "Great, I updated that on the proposal." : "Great, I updated that on the proposal, and I'll use it for your proposals from now on.";
+    if (await isSending(ctx.orgId, id)) return deliveryNext(run, ctx, id, lead);
+    replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
+    return { content: `${lead} Anything else you'd like to change, or does the rest look good?` };
+  }
+  if (step === "esign" && (words === ESIGN.yes.toLowerCase() || words === ESIGN.no.toLowerCase())) {
+    const { ctx, id } = await readProposal(run, {});
+    return words === ESIGN.yes.toLowerCase() ? esignOn(run, ctx, id) : esignOff(run, ctx, id);
+  }
+  if (step === "send_mode" && (words === SEND_MODE.portal.toLowerCase() || words === SEND_MODE.pdf.toLowerCase())) {
+    const { ctx, id } = await readProposal(run, {});
+    const pdf = words === SEND_MODE.pdf.toLowerCase();
+    if (hasPermission(ctx, "manage_company_settings")) await saveSendMode(ctx, pdf ? "pdf" : "portal");
+    return deliveryNext(run, ctx, id, pdf ? "Got it: the PDF goes attached, and the email still has the link so they can sign it." : "Great, the portal link it is.");
+  }
   const generateWith = async (args: JsonObject, note = "") => {
     try {
       const presentation = cleanText(asObject((await readDocumentSetup(auth(run).orgId)).kinds.proposal).presentation);
@@ -501,12 +584,15 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
       uploadOfferRender(run, WORDING.upload);
       return { content: `Great, that's your style from now on.\n\n${wording}` };
     }
+    // Then, once the preview is up, their usual payment schedule (GP-393), asked once.
+    if (await scheduleStillToAsk(ctx, document)) return scheduleQuestion(run, ctx, "Great, that's your style from now on.");
     replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
     return { content: "Great, that's your style from now on. Anything else you'd like to change, or does the rest look good?" };
   }
   if (words === WORDING.done.toLowerCase()) {
-    const { document } = await readProposal(run, {});
+    const { ctx, document } = await readProposal(run, {});
     previewRender(run, document);
+    if (await scheduleStillToAsk(ctx, document)) return scheduleQuestion(run, ctx, "Good.");
     replyOptions(run, AFTER_PREVIEW, "Or tell me what else to change...");
     return { content: "Good. Anything else you'd like to change, or does the rest look good?" };
   }
@@ -549,10 +635,11 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
     const asked = await presendQuestion(run, "send");
     if (asked) return asked;
   }
+  // Before the send screen, what delivering it needs (GP-393): the schedule, payments, e-signature, portal link or PDF.
   if (["looks good, send it to the customer", "looks good, send it", "send it to the customer", "send it", "send it instead", "send it as it is"].includes(words)) {
-    pushWidgetRender(run, { widget: "send", open: true });
-    replyOptions(run, ["Present it instead", "Download it"], "Or tell me what to change first...");
-    return { content: "Here's the send screen: check who it goes to and the message, then press Send." };
+    const { ctx, id } = await readProposal(run, {});
+    await startSending(ctx, id);
+    return deliveryNext(run, ctx, id);
   }
   if (["present it to the customer", "present it", "present it instead"].includes(words)) {
     const asked = await presendQuestion(run, "present");
