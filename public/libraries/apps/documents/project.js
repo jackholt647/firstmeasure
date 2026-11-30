@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp366b';
+  const FLOWS_VERSION = '20261130-gp366c';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   const loadedScripts = new Map();
@@ -1421,7 +1421,8 @@
       const modal = openModals[openModals.length - 1];
       if (modal) { modal.dismiss(); return true; }
       if (state.previewCleanup) { state.previewCleanup(); return true; }
-      if (state.view === 'proposal_builder') { closeProposalBuilder(); return true; }
+      // The agentic workspace steps back through its own conversation first on a phone (GP-366); from its top it closes.
+      if (state.view === 'proposal_builder') { if (state.proposalBuilder?.back?.()) return true; closeProposalBuilder(); return true; }
       if (state.view !== 'editor') return false;
       if (state.docView === 'editor' && stepsBehindEditor()) { setDocView('workflow'); return true; }
       if (state.docView === 'workflow' && state.workflowHandle?.position?.().index > 0) { state.workflowHandle.back(); return true; }
@@ -3052,7 +3053,7 @@
             const values = proposalMeasurements(doc);
             const measured = Number(values.roofSquares) > 0;
             el.innerHTML = `<div class="fmdx-pb-pane">
-              <p class="fmdx-pb-note">${esc(measured ? pbText('pb_measure_note', "From this project's measurement report. Change any number here, or tell the agent.") : pbText('pb_measure_none', 'This project has no measurement report yet. Enter the measurements here, or tell the agent.'))}<span class="fmdx-pb-saved" data-pb-saved>${esc(pbText('pb_saved', 'Saved'))}</span></p>
+              <p class="fmdx-pb-note">${measured ? '' : esc(pbText('pb_measure_none', 'This project has no measurement report yet. Enter the measurements here, or tell the agent.'))}<span class="fmdx-pb-saved" data-pb-saved>${esc(pbText('pb_saved', 'Saved'))}</span></p>
               <div class="fmdx-pb-cats">${PROPOSAL_FIELDS.map(([id, title, fields]) => `<section class="fmdx-pb-cat" data-pb-cat="${esc(id)}"><h3>${esc(pbText(`pb_group_${id}`, title))}</h3>${fields.map(([key, label, unit]) => `<label class="fmdx-pb-row"><span>${esc(pbText(`pb_field_${key}`, label))}</span><input type="number" inputmode="decimal" min="0" step="any" data-pb-measure="${esc(key)}" value="${values[key] === undefined || values[key] === null ? '' : esc(measuredNumber(values[key]))}"><small>${esc(unit)}</small></label>`).join('')}</section>`).join('')}</div>
             </div>`;
           };
