@@ -317,6 +317,8 @@
       .fma-dock-col .fma-drawer:not([data-voice=true]) .fma-head{display:none;}
       .fma-dock-col{padding:4px 4px 0 0;}
       .fma-dock-col .fma-composer{padding-bottom:4px;}
+      /* One set of suggestions: while the greeting's questions show, the tab's suggested questions wait. */
+      :is(.fma-dock-col .fma-drawer,.fma-drawer.fma-docked):has([data-fma-opener]) .gx-faqs-wrap{display:none!important;}
       .fma-dock-col .fma-body,.fma-dock-col .fma-content,.fma-dock-col .fma-main,.fma-dock-col .fma-stage,.fma-dock-col .fma-msgs,.fma-dock-col .fma-composer{background:transparent;}
       .fma-dock-col .fma-sidebar{background:var(--fma-dock-bg,#fff);}
       .fma-dock-col .fma-msg.assistant{background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);}
