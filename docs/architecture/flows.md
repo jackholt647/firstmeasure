@@ -652,6 +652,10 @@ opens) an agentic flow is one chat, never two sides to switch between:
 - The flow's message box is the bottom bar: while one is open, `<html data-fmaf-phone>` is set (and
   `fm:agentic-flow:phone` fires), so the project window's footer bar (notes, to-do, camera, activity, Agent) is hidden
   and an open tray closes. There is one agent on screen, the flow's.
+- **One player for every agentic workflow.** The phone layout lives in `libraries/flows/agentic.js` only, so a workflow
+  that draws the assistant's workspace itself (`PlatformAssistant.workspace`) does not get it.
+  `tests/agentic-workspace-single-player.test.mjs` fails on a new one; the Ops configuration editor (GP-374) and
+  Operations settings (GP-375) are being moved onto the player.
 - The agent is told the layout (`layout: phone` in the navigation metadata) and never says where a widget is on the
   screen; fixed copy says "from the list", "in the measurements", never "on the right".
 
