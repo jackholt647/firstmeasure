@@ -2028,6 +2028,24 @@ window.resolvePdfOrientation = resolvePdfOrientation;
 // The Full Exterior pages a customer PDF carries (Company > Reports > Full Exterior pages, report_settings.customer
 // ext_page_*). By default only the Exterior Summary, as before these settings existed.
 const CUSTOMER_EXTERIOR_PAGE_DEFAULTS = { ext_page_summary: true, ext_page_elevations: false, ext_page_dimensions: false, ext_page_openings: false, ext_page_quantities: false, ext_page_allowances: false, ext_page_notes: false };
+// The exterior report for drawExteriorReportPages: with more than one roof structure (merges applied; a hidden
+// structure keeps its own pages, as its walls are still in the report), each goes along as its roof outlines in the
+// walls' metric plan (wall_mode.js toMetric then inWallFrame), so the elevation pages are drawn per structure (FM-641).
+function exteriorReportForPdf(state) {
+    const report = state?.exteriorReport, ref = report?.context;
+    if (!report || !ref || !Array.isArray(state.structures) || state.structures.length < 2) return report;
+    const settings = Object.fromEntries(Object.entries(state.structureSettings || {}).map(([id, cfg]) => [id, { ...(cfg || {}), hidden: false }]));
+    const structures = getEffectiveStructures(state.structures, settings);
+    if (structures.length < 2) return report;
+    const width = Number(state.dims?.w) || Number(ref.width), height = Number(state.dims?.h) || Number(ref.height), mpp = Number(state.imageMetersPerPx) || Number(ref.mpp);
+    const lat = Number(state.center?.lat ?? ref.lat), lng = Number(state.center?.lng ?? ref.lng);
+    if (!(width > 0 && height > 0 && mpp > 0 && Number.isFinite(lat) && Number.isFinite(lng))) return report;
+    const dx = (Number(ref.lng) - lng) * 111132 * Math.cos(lat * Math.PI / 180) || 0, dy = (lat - Number(ref.lat)) * 111132 || 0;
+    const plan = p => ({ x: (Number(p.x) - width / 2) * mpp - dx, y: (Number(p.y) - height / 2) * mpp - dy });
+    const outlines = s => [...(s.faces || []).filter(f => f?.points?.length > 2).map(f => f.points.map(plan)), ...(s.lines || []).filter(l => l?.start && l?.end).map(l => [plan(l.start), plan(l.end)])];
+    return { ...report, structures: structures.map(s => ({ id: s.id, outlines: outlines(s) })) };
+}
+
 function customerExteriorPages(settings) {
     const s = { ...CUSTOMER_EXTERIOR_PAGE_DEFAULTS, ...(settings || {}) };
     return { summary: !!s.ext_page_summary, elevations: !!s.ext_page_elevations, dimensions: !!s.ext_page_dimensions, openings: !!s.ext_page_openings, quantities: !!s.ext_page_quantities, allowances: !!s.ext_page_allowances, notes: !!s.ext_page_notes };
@@ -2954,12 +2972,12 @@ async function generatePDFFromState(state, mode = 'full', updateStatusCallback, 
     const summaryExteriorPages = mode === 'summary' && isCustomerFullHousePdf(state) && state.exteriorReport?.walls?.length ? customerExteriorPages(s) : null;
     if (summaryExteriorPages && Object.entries(summaryExteriorPages).some(([key, on]) => on && key !== 'notes')) {
         if (updateStatusCallback) updateStatusCallback('Generating exterior pages...');
-        window.drawExteriorReportPages(doc, state.exteriorReport, state.exteriorSettings || {}, beginReportPage, brandingColors, summaryExteriorPages);
+        window.drawExteriorReportPages(doc, exteriorReportForPdf(state), state.exteriorSettings || {}, beginReportPage, brandingColors, summaryExteriorPages);
     }
 
     if (hasExterior) {
         if (updateStatusCallback) updateStatusCallback('Generating exterior report pages...');
-        window.drawExteriorReportPages(doc, state.exteriorReport, state.exteriorSettings || {}, beginReportPage, brandingColors);
+        window.drawExteriorReportPages(doc, exteriorReportForPdf(state), state.exteriorSettings || {}, beginReportPage, brandingColors);
     }
 
     // ==========================================
