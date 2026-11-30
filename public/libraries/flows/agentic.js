@@ -44,7 +44,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261129-gp342';
+  const VERSION = '20261130-gp357';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -172,6 +172,10 @@
       .fmaf-pane.is-entering{animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
       @keyframes fmaf-pane-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
       .fmaf-state{padding:60px 20px;text-align:center;color:#667085}
+      /* Between widgets while the agent answers (GP-357): the assistant's own typing dots, centred, after a moment so a fast reply never flickers. */
+      .fmaf-loading{display:flex;align-items:center;justify-content:center}
+      .fmaf-loading>.fma-typing{border-radius:12px;opacity:0;animation:fmaf-loading-in .24s ease .35s forwards}
+      @keyframes fmaf-loading-in{to{opacity:1}}
       .fmaf-ws .fma-ws-agent{background:#fff;padding:6px 0 0 32px}
       .fmaf-ws[data-side=right] .fma-ws-agent{padding:6px 32px 0 0}
       .fmaf-agent-off{padding:24px;color:#667085}
@@ -181,7 +185,7 @@
       /* The last message's suggested replies sit just above the composer (as in the Ops configuration editor, GP-305). */
       .fmaf-ws .fma-msgs > .fma-upload:has(+ .fma-replies),.fmaf-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto}
       .fmaf-ws .fma-msgs{padding-bottom:10px}
-      @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}}
+      @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-typing{animation-duration:0s}}
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
       @media(max-width:900px){.fmaf-overlay{padding:0}.fmaf-overlay>.fmaf{border-radius:0}.fmaf-head{flex-wrap:wrap;row-gap:8px;padding:14px 14px 6px 18px}.fmaf-break{order:4;flex-basis:100%;height:0}.fmaf-chips{order:5;max-width:100%}.fmaf-pane,.fmaf-ws[data-side=right] .fmaf-pane{padding:8px 12px 32px}.fmaf-ws .fma-ws-agent,.fmaf-ws[data-side=right] .fma-ws-agent{padding:0 8px}.fmaf-ws .fma-ws-compose,.fmaf-ws[data-side=right] .fma-ws-compose{padding:8px 12px 14px}}
       @media(min-width:901px){.fmaf-agent-toggle{display:none}}
@@ -243,7 +247,9 @@
 
     // `opened`: the widgets in the header, in the order they were opened; `panes`: those drawn (a widget is drawn the first
     // time it is shown and kept, so switching back does not draw it again).
-    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), failed:false, chained:0, handing:false };
+    // `turn`: a reply on its way (the assistant's onTurn 'sent', until the reply's renders are applied), numbered.
+    const state = { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, closed:false, fresh:new Set(), failed:false, chained:0, handing:false, turn:0 };
+    let turns = 0;
     // Built-in widgets the flow does not declare: `__choices`, a question's options on the right (GP-317).
     const extraRefs = new Map();
     const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || extraRefs.get(id) || null;
@@ -262,7 +268,27 @@
       element.textContent = message;
     };
     // Nothing to show: the conversation sits centred instead of a note on an empty side (GP-349); a phone still shows the note.
-    const waiting = (message) => { placeholder(message); workspace?.setContentEmpty?.(true); };
+    const waiting = (message) => { loading(false); placeholder(message); workspace?.setContentEmpty?.(true); };
+    // A widget finished while the agent answers (GP-357): the side keeps its place and shows the assistant's typing dots
+    // (its markup and CSS) until the reply opens the next widget, rather than the conversation recentring in between.
+    const typingLabel = () => root.PlatformLanguage?.htmlText?.('platform-assistant', 'assistant_typing', 'Typing') ?? 'Typing';
+    function loading(on){
+      let pane = content.querySelector('[data-fmaf-loading]');
+      if (!on) { pane?.remove(); return; }
+      if (!pane) {
+        pane = document.createElement('div');
+        pane.className = 'fmaf-pane fmaf-loading'; pane.dataset.fmafLoading = '';
+        pane.innerHTML = `<div class="fma-msg assistant fma-typing" role="status" aria-label="${typingLabel()}"><span></span><span></span><span></span></div>`;
+        content.append(pane);
+      }
+      for (const entry of state.panes.values()) entry.pane.hidden = true;
+      placeholder('');
+      workspace?.setContentEmpty?.(false);
+    }
+    // Nothing (more) to show: the widget opened before, else the waiting note.
+    const fallBack = () => { const previous = state.opened.at(-1); if (previous) show(previous); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); } };
+    // The reply is in and its renders applied: one that opened nothing falls back to what was there.
+    const settle = () => { state.turn = 0; if (!state.closed && !state.current && content.querySelector('[data-fmaf-loading]')) fallBack(); };
     const unavailable = (pane, message) => { pane.innerHTML = `<div class="fmaf-state">${esc(message || t('agentic_widget_unavailable', 'This widget is not available here.'))}</div>`; };
 
     // ---- Drawing a widget in its pane.
@@ -324,6 +350,7 @@
       if (!state.opened.includes(id)) { state.opened.push(id); state.fresh.add(id); }
       const before = state.current;
       state.current = id;
+      loading(false);
       placeholder('');
       workspace?.setContentEmpty?.(false);
       let entry = state.panes.get(id);
@@ -365,8 +392,7 @@
       state.opened = state.opened.filter((other) => other !== id);
       if (state.current === id) {
         state.current = '';
-        const previous = state.opened.at(-1);
-        if (previous) show(previous); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
+        if (state.turn) { loading(true); drawChips(); } else fallBack();
       } else drawChips();
     }
     /** Draws a widget again with what it shows now (the agent changed it): the one shown, or the one named, given the render that asked (its `set` values, GP-342). */
@@ -495,14 +521,22 @@
           onReply:(message) => {
             applyRenders(message?.data?.renders);
             const handoff = (Array.isArray(message?.data?.renders) ? message.data.renders : []).find((render) => render?.type === 'agentic_flow_next' && text(render.flow));
-            if (handoff) setTimeout(() => { void next(handoff); }, 0);
+            if (handoff) setTimeout(() => { void next(handoff).finally(settle); }, 0);
             // The agent found the project (GP-342, agentic_flow_set_project): the conversation goes on about it.
             const picked = (Array.isArray(message?.data?.renders) ? message.data.renders : []).find((render) => render?.type === 'agentic_flow_project' && text(render.project_id));
-            if (picked && !handoff) setTimeout(() => { void setProject(picked.project_id); }, 0);
+            if (picked && !handoff) setTimeout(() => { void setProject(picked.project_id).finally(settle); }, 0);
+            // Handing on, the dots stay until the next flow (or project) opens in place.
+            if (!handoff && !picked) settle();
             try { options.onReply?.(message); } catch (error) { console.warn('[agentic-flow] reply hook failed', error); }
           },
           ...(typeof options.holdReply === 'function' ? { holdReply:options.holdReply } : {}),
-          ...(typeof options.onTurn === 'function' ? { onTurn:options.onTurn } : {}),
+          // A reply on its way (GP-357): a widget that finishes meanwhile leaves the typing dots in its place. The reply
+          // settles it (onReply, which comes after 'done'); a turn that ends with no reply settles a moment later.
+          onTurn:(phase, ...rest) => {
+            if (phase === 'sent') state.turn = ++turns;
+            else if (phase === 'done' && state.turn) { const turn = state.turn; setTimeout(() => { if (state.turn === turn && !state.handing) settle(); }, 1000); }
+            return typeof options.onTurn === 'function' ? options.onTurn(phase, ...rest) : undefined;
+          },
           // The assistant's compact card for a widget (inline renders): the host's own, else the plain one with the
           // widget's label and icon.
           widgetCard:(render, plain) => {
@@ -636,7 +670,7 @@
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); }
       try { state.assistant?.destroy?.(); } catch (_) {}
       host.replaceChildren(); workspace?.compose?.replaceChildren();
-      Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), failed:false, chained:state.chained + 1 });
+      Object.assign(state, { flow:null, thread:null, answer:null, opened:[], current:'', panes:new Map(), assistant:null, fresh:new Set(), failed:false, chained:state.chained + 1, turn:0 });
       flowId = to; subject = about; hostWidgets = widgets; key = keyOf(); loads = 0;
       frame.dataset.flow = flowId;
       waiting(t('agentic_loading', 'Opening…')); drawChips();
