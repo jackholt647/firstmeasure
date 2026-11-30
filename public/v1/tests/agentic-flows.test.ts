@@ -180,7 +180,7 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   const generated = await readDocumentInstance(ORG, "doc_proposal_1");
   const items = (generated.params as any).scope_items as any[];
   // The organization's price book priced it: the preview opens with the total, and the next replies are send / present.
-  assert.match(answer.content, /^I generated the proposal from your default configuration: \d+ lines, \$[\d,.]+ in all\. Here's your preview\. What do you think\?$/);
+  assert.match(answer.content, /^Here's your proposal: \d+ lines, \$[\d,.]+\. What do you think\?$/);
   assert.ok(items.length > 0);
   assert.equal(items[0].scope_template_id, "roof_replacement");
   assert.equal((generated.params as any).scope_generated_from, JSON.stringify(Object.keys(measurements).sort().map((key) => [key, (measurements as any)[key]])));

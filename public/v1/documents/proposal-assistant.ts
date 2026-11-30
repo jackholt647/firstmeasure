@@ -347,17 +347,18 @@ registerAgenticPresets(PROPOSAL_FLOW_ID, async (run, said) => {
       const styled = (await listAssistantMemories(auth(run).orgId, auth(run).userId).catch(() => [] as unknown[])).map(asObject).some((entry) => cleanText(entry.content) === "Proposals: style confirmed");
       if (!styled) {
         replyOptions(run, ["I like it", "Show me other styles"], "Or tell me what to change...");
-        return { content: `I generated the proposal from your default configuration: ${shown.total} in all.${note} What do you think of the style? Do you like it, or should I show you some other ones before we present it?` };
+        // Short (Jack, GP-366): on a phone it sits under the document, one message tall.
+        return { content: `Here's your proposal: ${shown.total}.${note} Do you like this style?` };
       }
       if (presentation === "options") {
         // Good / better / best from the defaults, named by what each puts on the roof.
         const packages = asArrayOf(asObject(roots[0]).children).filter((item) => cleanText(asObject(item.selection).mode) === "choice");
         const named = packages.map((item) => { const shingle = asArrayOf(item.children).map((child) => cleanText(child.display_name || child.name)).find((name) => /shingle|timberline|landmark|duration|vista|presidential|grand/i.test(name)); return `${cleanText(item.display_name || item.name)}: ${shingle || "your default products"}`; });
         replyOptions(run, ["Looks good, send it to the customer", "Change the options", "Present it to the customer"], "Or tell me what to change...");
-        return { content: `I set up good, better, best from your defaults${named.length ? ` (${named.join("; ")})` : ""}, ${shown.total} for the one picked.${note} Here's your preview. Want different options?` };
+        return { content: `Here's good, better, best${named.length ? ` (${named.join("; ")})` : ""}: ${shown.total} for the one picked.${note} Want different options?` };
       }
       replyOptions(run, AFTER_PREVIEW, "Or tell me what to change...");
-      return { content: `I generated the proposal from your default configuration: ${shown.lines} lines, ${shown.total} in all.${note} Here's your preview. What do you think?` };
+      return { content: `Here's your proposal: ${shown.lines} lines, ${shown.total}.${note} What do you think?` };
     } catch (error) {
       run.renders = []; run.changeLog = [];
       pushWidgetRender(run, { widget: "measurements", open: true });

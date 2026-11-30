@@ -236,13 +236,17 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     await page.waitForFunction(() => document.querySelector('.fmaf').dataset.view === 'pane');
     assert.equal(await visible('[data-fmaf-toggle]'), true, 'the chat / pane toggle');
     assert.equal(await visible('.fma-ws-compose textarea, .fma-ws-compose input'), true, 'the message box stays under the pane');
-    // Said over the pane, the reply peeks in; the toggle goes back to the chat.
+    // Said with the pane showing, the reply is in the mini chat between the pane and the message box; the toggle goes
+    // back to the chat, the pane shrinking away.
     await reply(page, { id: 'msg_4', role: 'assistant', content: 'It has two options.', data: {} });
     await send(page, 'What does it show?');
-    await page.waitForSelector('.fmaf-peek:has-text("It has two options.")');
+    await page.waitForSelector('.fma-msg.assistant:has-text("It has two options.")');
+    await page.waitForTimeout(600);
+    const strip = await page.evaluate(() => { const pane = document.querySelector('.fmaf-content').getBoundingClientRect(), box = document.querySelector('.fma-ws-compose').getBoundingClientRect(), said = [...document.querySelectorAll('.fma-msg.assistant')].at(-1).getBoundingClientRect(); return { paneBottom: pane.bottom, boxTop: box.top, saidTop: said.top, saidBottom: said.bottom }; });
+    assert.ok(strip.paneBottom < strip.boxTop - 60, 'room for the mini chat under the pane');
+    assert.ok(strip.saidTop >= strip.paneBottom - 1 && strip.saidBottom <= strip.boxTop + 1, 'the reply shows between the pane and the message box');
     await page.click('[data-fmaf-view="chat"]');
     assert.equal(await page.evaluate(() => document.querySelector('.fmaf').dataset.view), 'chat');
-    assert.equal(await page.locator('.fmaf-peek').count(), 0);
     // Back steps up through the turns (the conversation scrolls, the workflow stays) and leaves only from the top; the
     // page's bottom bar comes back.
     await page.evaluate(() => { const msgs = document.querySelector('[data-fma="msgs"]'); msgs.scrollTop = msgs.scrollHeight; });
