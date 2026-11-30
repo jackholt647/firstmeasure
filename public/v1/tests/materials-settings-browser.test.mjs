@@ -2,8 +2,10 @@
 // modal with every sub-tab) and, for the ones with no Settings page of their own, in Settings › Material calculations
 // (mountInline, GP-73). Each sub-tab mounts the panel the Settings app already uses (price
 // book, suppliers, calculations) or the Materials tab's resource categories. A sub-tab shows only when the organization
-// has its feature on and the person may use it; with none allowed there is no gear and no Settings section. The global
-// assistant is docked on the right in a private materials-settings conversation and can be collapsed.
+// has its feature on and the person may use it; with none allowed there is no gear and no Settings section. With the
+// assistant, both are the agentic flow operations_settings (GP-375), played by the one player (libraries/flows/agentic.js,
+// with the real assistant library): the sub-tabs are its settings widget, the conversation on the right; on a phone one
+// chat with the settings as its pane.
 // Set MTS_SHOTS to a directory to save screenshots of both surfaces at 1600x1000 and 1280x800.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -75,25 +77,46 @@ async function stub(page, port, { perms = true, flags = ['platform.pricebook', '
     };
     window.PlatformAPI = {
       baseUrl: () => `${location.origin}/v1/platform`,
-      request: async (path) => (path.includes('calculus') ? { ledger: { sets: [] } } : { documents: [] }),
+      request: async (path, options = {}) => {
+        if (String(path).includes('/agentic/')) {
+          calls.push(['flow-conversation', String(path).replace(/^.*\/v1\/flows\//, ''), options.method || 'GET', options.body]);
+          return { ok: true, thread: window.THREAD, flow: window.FLOW };
+        }
+        return path.includes('calculus') ? { ledger: { sets: [] } } : { documents: [] };
+      },
       publication: { list: async () => ({ items: [] }), read: async (org, input) => input?.provider === 'materials-inputs' ? { value: [{ id: 'p1', name: 'Architectural shingles', type: 'Shingles' }, { id: 'p2', name: 'Drip edge 10ft', type: 'Drip edge' }] } : { status: 'missing' } },
       media: { list: async () => ({ media: [] }) }
     };
     // The price book renderer is the shared library; this stands in for it and records mounts.
     window.FirstMatePricebook = { configure(options){ calls.push(['pricebook-configure', options.currentOrganizationId?.()]); }, loadState: async () => {}, getState: () => ({ items: [{ id: 'p1', name: 'Architectural shingles', unit: 'bundle', internal_cost: 32 }] }),
       mount(host){ calls.push(['pricebook-mount']); host.innerHTML = '<div data-stub-pricebook>Price book items</div>'; return { destroy(){ calls.push(['pricebook-destroy']); } }; } };
-    // The docked agent is the platform assistant's surface renderer; this records how it is mounted.
-    if (assistant) window.PlatformAssistant = { mountSurface(host, options){
-      calls.push(['assistant-mount', options.orgId]);
-      window.assistantOptions = options;
-      host.innerHTML = '<div data-stub-assistant style="height:100%;background:#fafafa">Agent</div>';
-      const ready = options.loadContext().then((context) => { calls.push(['assistant-thread', context.main_thread.id]); });
-      return { ready, destroy(){ calls.push(['assistant-destroy']); } };
-    } };
+    // The agent: the flow operations_settings (config library) as its conversation route answers it, and the assistant's
+    // messages; the assistant library and the player are the real ones (loaded below).
+    window.THREAD = { id: 'thread_ops', title: 'Operations settings', subject_id: 'agentic-flow:operations_settings', updated_at: '2026-11-30T00:00:00Z' };
+    window.FLOW = { id: 'operations_settings', version: 0, name: 'Operations settings', icon: 'fa-sliders', style: { id: 'agentic_workspace', params: { container: 'modal', chat_side: 'right', chat_width: 28 } },
+      agent: { title: 'Operations settings', icon: 'fa-sliders', instructions: 'Help with the settings.', open: 'settings', subject: 'none',
+        opening: [{ content: 'I can help with your price book, suppliers and calculations.' }],
+        widgets: [{ id: 'settings', label: 'Settings', icon: 'fa-sliders', source: 'host', phone: 'pane' }] },
+      steps: [{ id: 'settings', title: 'Change the Operations settings' }] };
+    window.MESSAGES = [{ id: 'm1', role: 'assistant', content: 'I can help with your price book, suppliers and calculations.', created_at: '2026-11-30T00:00:00Z', data: { source: 'agentic_flow_opening', flow_id: 'operations_settings' } }];
+    if (assistant) window.AssistantAPI = {
+      context: async () => ({ main_thread: null, threads: [], agents: [], dashboard: [] }),
+      thread: async () => ({ thread: window.THREAD, messages: JSON.parse(JSON.stringify(window.MESSAGES)) }),
+      send: async (org, thread, body) => {
+        calls.push(['assistant-send', org, thread, body]);
+        const reply = { id: 'r' + calls.length, role: 'assistant', content: 'Done.', data: {} };
+        window.MESSAGES.push({ id: 'u' + calls.length, role: 'user', content: body.message, data: {} }, reply);
+        return { assistant_message: reply, thread: window.THREAD };
+      }
+    };
     window.FirstMateWidgets = { mount: (stage) => { stage.textContent = '3D model'; return { setVisible(){}, destroy(){} }; } };
     window.activeProject = { id: 'p1', title: 'Saved' };
     window.host = { kind: 'project_workspace', getProject: () => window.activeProject, getActivePreviewTab: () => 'materials' };
   }, { perms, flags, off, assistant });
+  if (assistant) {
+    await page.addScriptTag({ url: '/libraries/doc-markdown/firstmate-markdown.js' });
+    await page.addScriptTag({ url: '/libraries/platform-assistant/platform-assistant.js' });
+  }
   if (supplierTools === 'real') await page.addScriptTag({ url: '/libraries/guided-experiences/supplier-columns.js?v=test' });
   await page.addScriptTag({ url: '/libraries/platform-widgets/scope-data.js' });
   await page.addScriptTag({ url: '/libraries/apps/materials/settings.js?v=test' });
@@ -120,7 +143,7 @@ async function assertFonts(page, scope){
   await page.evaluate(() => document.fonts.ready);
   const report = await page.evaluate((scope) => {
     const portal = getComputedStyle(document.querySelector('.r-tab-content')).fontFamily;
-    const wrong = [...document.querySelectorAll(`${scope}, ${scope} *`)].filter((el) => el.getClientRects().length && !el.closest('i, svg, [data-stub-assistant], [data-stub-pricebook], .gxsc-badge') && !/^(I|SVG|PATH)$/i.test(el.tagName))
+    const wrong = [...document.querySelectorAll(`${scope}, ${scope} *`)].filter((el) => el.getClientRects().length && !el.closest('i, svg, .fma-ws-chat, .fma-ws-compose, .fma-split, .fmaf-head, [data-stub-pricebook], .gxsc-badge') && !/^(I|SVG|PATH)$/i.test(el.tagName))
       .map((el) => ({ tag: el.tagName, cls: String(el.className).split(' ')[0], font: getComputedStyle(el).fontFamily })).filter((row) => row.font !== portal);
     return { portal, wrong: wrong.slice(0, 8), count: wrong.length };
   }, scope);
@@ -132,7 +155,7 @@ async function assertFonts(page, scope){
 async function assertIcons(page){
   const ready = await page.evaluate(() => [...document.styleSheets].some((sheet) => String(sheet.href).includes('font-awesome')));
   assert.ok(ready, 'Font Awesome loads in the fixture');
-  const icons = await page.evaluate(() => [...document.querySelectorAll('.mts-tab i, .mts-agent-toggle i, .mts-mark i')].map((i) => [i.className, getComputedStyle(i, '::before').content]));
+  const icons = await page.evaluate(() => [...document.querySelectorAll('.mts-tab i, .mts-mark i, .fmaf-mark i')].map((i) => [i.className, getComputedStyle(i, '::before').content]));
   assert.ok(icons.length >= 2);
   for (const [name, content] of icons) assert.ok(content && content !== 'none' && content !== 'normal' && content !== '""', `${name} has a glyph`);
 }
@@ -145,7 +168,7 @@ async function shot(page, name){
   await page.screenshot({ path: `${shots}/${name}.png` });
 }
 
-test('the gear opens the materials settings modal; its sub-tabs switch, each mounting its existing panel, beside the agent', async () => {
+test('the gear opens Operations settings as the agentic flow; its sub-tabs switch, each mounting its existing panel, beside the agent', async () => {
   const server = await serve();
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
@@ -159,14 +182,18 @@ test('the gear opens the materials settings modal; its sub-tabs switch, each mou
     assert.equal(await page.evaluate(() => document.querySelector('.mt-workspace-actions').lastElementChild.matches('[data-mt-materials-settings]')), true);
 
     await gear.click();
-    await page.locator('.mts-overlay.is-open').waitFor();
+    await page.locator('.fmaf-overlay.is-open [data-mts-shell="widget"]').waitFor();
     assert.deepEqual(await tabIds(page), ['pricebook', 'suppliers', 'calculations', 'categories', 'workforce']);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-mts-tab]')].map((tab) => tab.textContent.trim())), ['Price book', 'Suppliers', 'Calculations', 'Resource categories', 'Crews and Subcontractors']);
-    assert.equal(await page.evaluate(() => document.querySelector('.mts-modal').getAttribute('role')), 'dialog');
+    // The player's window: its title, the flow's icon and a close X; the sub-tabs are its one widget (no widget chips).
+    assert.equal(await page.evaluate(() => document.querySelector('.fmaf-overlay > .fmaf').getAttribute('role')), 'dialog');
+    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Operations settings');
+    assert.equal(await page.locator('.fmaf-chips').isVisible(), false);
+    assert.equal(await page.locator('.mts-overlay').count(), 0, 'no window of its own');
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('[data-mts-tab]')].every((tab) => tab.dataset.fmTooltip.length > 10)), true);
     // It nearly fills the window it opens in, with a small inset.
     await page.waitForTimeout(400);
-    const box = await page.locator('.mts-modal').boundingBox();
+    const box = await page.locator('.fmaf-overlay > .fmaf').boundingBox();
     assert.ok(box.x >= 16 && box.x <= 24 && box.y >= 16 && box.y <= 24 && 1600 - box.x - box.width <= 24 && 1000 - box.y - box.height <= 24, JSON.stringify(box));
     assert.equal(await selectedTab(page), 'pricebook');
     assert.deepEqual(await visiblePane(page), ['pricebook']);
@@ -174,39 +201,39 @@ test('the gear opens the materials settings modal; its sub-tabs switch, each mou
     const inkAt = () => page.evaluate(() => document.querySelector('.mts-ink').style.transform);
     const firstInk = await inkAt();
 
-    // The agent is docked on the right, in the person's materials-settings conversation, and told the open sub-tab.
-    await page.locator('[data-mts-agent] [data-stub-assistant]').waitFor();
-    await page.waitForFunction(() => window.calls.some(([kind, id]) => kind === 'assistant-thread' && id === 'thread_materials'));
+    // The agent is on the right, in the flow's conversation (the organization's), and told the open sub-tab.
+    await page.locator('.fmaf-ws .fma-msg.assistant', { hasText: 'I can help with your price book' }).waitFor();
     let calls = await page.evaluate(() => window.calls);
-    assert.ok(calls.some(([kind, path, method]) => kind === 'materials-request' && path === '/organizations/org/settings/conversation' && method === 'POST'));
-    assert.ok(calls.some(([kind, org]) => kind === 'assistant-mount' && org === 'org'));
-    const agentBox = await page.locator('[data-mts-agent]').boundingBox();
-    assert.ok(agentBox.width >= 320 && agentBox.x + agentBox.width >= box.x + box.width - 2, 'the agent is on the right');
-    assert.deepEqual(await page.evaluate(() => window.assistantOptions.getContext()), { surface: 'materials_settings', tab: 'pricebook', projectId: 'p1' });
-    await assertFonts(page, '.mts-overlay');
+    assert.ok(calls.some(([kind, path, method]) => kind === 'flow-conversation' && path === 'organizations/org/agentic/operations_settings/conversation' && method === 'POST'));
+    const agentBox = await page.locator('.fmaf-ws > .fma-ws-chat').boundingBox();
+    const settingsBox = await page.locator('[data-mts-shell="widget"]').boundingBox();
+    assert.ok(agentBox.width >= 300 && agentBox.x > settingsBox.x + settingsBox.width - 2, 'the agent is on the right of the settings');
+    assert.ok(settingsBox.width > agentBox.width * 1.5, 'the settings have most of the room');
+    const ask = async (text) => { const field = page.locator('.fma-ws-compose textarea').first(); await field.click(); await field.fill(text); await page.keyboard.press('Enter'); };
+    await ask('Which items are missing a cost?');
+    await page.waitForFunction(() => window.calls.some(([kind]) => kind === 'assistant-send'));
+    const sent = (await page.evaluate(() => window.calls)).find(([kind]) => kind === 'assistant-send');
+    assert.equal(sent[1], 'org');
+    assert.equal(sent[2], 'thread_ops');
+    assert.equal(sent[3].ui_context.surface, 'agentic_flow');
+    assert.equal(sent[3].ui_context.settings_tab, 'pricebook');
+    assert.equal(sent[3].ui_context.projectId, 'p1');
+    await assertFonts(page, '.fmaf-overlay');
     await assertIcons(page);
     await shot(page, 'modal-1600-pricebook');
 
-    // Suppliers: the supplier columns get the organization id as a string, and the Settings supplier editor sits below.
+    // Suppliers (GP-246): the Settings supplier editor fills the pane, its list first; every read names the organization id.
     await page.locator('[data-mts-tab="suppliers"]').click();
     assert.equal(await selectedTab(page), 'suppliers');
     assert.deepEqual(await visiblePane(page), ['suppliers']);
-    await page.locator('[data-mts-pane="suppliers"] .sup-wrap').waitFor();
-    await page.locator('[data-mts-supplier-tools] .gxsc-col').waitFor();
+    await page.locator('[data-mts-pane="suppliers"] [data-mts-supplier-panel] .sup').waitFor();
+    await page.waitForFunction(() => /ABC Supply/.test(document.querySelector('[data-mts-pane="suppliers"]').innerText));
     calls = await page.evaluate(() => window.calls);
-    assert.ok(calls.filter(([kind]) => kind === 'suppliers-list').length >= 2, 'both the columns and the editor list suppliers');
+    assert.ok(calls.some(([kind]) => kind === 'suppliers-list'));
     assert.ok(calls.filter(([kind]) => kind === 'suppliers-list').every(([, org]) => org === 'org'), 'every supplier read names the organization id');
-    const supplierText = await page.locator('[data-mts-pane="suppliers"]').innerText();
-    assert.doesNotMatch(supplierText, /function|exceeding|max param length|could not/i);
-    assert.match(supplierText, /ABC Supply/);
-    // The columns have a sensible height and the editor below is fully usable: the pane scrolls as one page.
-    const tools = await page.locator('[data-mts-supplier-tools]').boundingBox();
-    const editor = await page.locator('[data-mts-pane="suppliers"] .sup-wrap').boundingBox();
-    assert.ok(tools.height <= 440, `columns ${tools.height}px`);
-    assert.ok(editor.y >= tools.y + tools.height && editor.height >= 460, `editor ${JSON.stringify(editor)}`);
-    assert.equal(await page.evaluate(() => window.assistantOptions.getContext().tab), 'suppliers');
+    assert.doesNotMatch(await page.locator('[data-mts-pane="suppliers"]').innerText(), /function|exceeding|max param length|could not/i);
     assert.notEqual(await inkAt(), firstInk, 'the active tab indicator moves');
-    await assertFonts(page, '.mts-overlay');
+    await assertFonts(page, '.fmaf-overlay');
     await shot(page, 'modal-1600-suppliers');
 
     // Calculations: the measurement defaults editor, loaded on demand, compact rows with folded details.
@@ -231,7 +258,7 @@ test('the gear opens the materials settings modal; its sub-tabs switch, each mou
     await page.waitForFunction(() => window.calls.some(([kind, , method, body]) => kind === 'materials-request' && method === 'PUT' && body?.settings?.materials?.rules?.[1]?.terms?.[1]?.measurement === 'roof.squares'));
     await page.locator('[data-md-work="install"]').click();
     await page.waitForFunction(() => window.calls.some(([kind, , method, body]) => kind === 'materials-request' && method === 'PUT' && body?.settings?.labor?.items?.some((row) => row.item === 'install' && row.enabled)));
-    await assertFonts(page, '.mts-overlay');
+    await assertFonts(page, '.fmaf-overlay');
     await shot(page, 'modal-1600-calculations');
 
     // Resource categories: the tab's columns, renamed and added through the tab's own writers.
@@ -252,16 +279,6 @@ test('the gear opens the materials settings modal; its sub-tabs switch, each mou
     await page.locator('[data-mts-cat="material"] [data-mts-cat-source="pricebook"]').click();
     await page.waitForFunction(() => window.calls.some(([kind, id, , sources]) => kind === 'type-patch' && id === 'material' && Array.isArray(sources) && !sources.includes('pricebook')));
 
-    // The agent collapses and comes back; the panels keep their space.
-    const paneWidth = async () => (await page.locator('.mts-panes').boundingBox()).width;
-    const before = await paneWidth();
-    await page.locator('[data-mts-agent-toggle]').click();
-    assert.equal(await page.locator('[data-mts-agent-toggle]').getAttribute('aria-pressed'), 'false');
-    await page.waitForTimeout(400);
-    assert.ok(await paneWidth() > before + 300, 'collapsing the agent gives its width to the settings');
-    await page.locator('[data-mts-agent-toggle]').click();
-    assert.equal(await page.locator('[data-mts-agent-toggle]').getAttribute('aria-pressed'), 'true');
-
     // The arrow keys move between sub-tabs; panels stay mounted while the modal is open.
     await page.locator('[data-mts-tab="categories"]').focus();
     await page.keyboard.press('Home');
@@ -270,30 +287,76 @@ test('the gear opens the materials settings modal; its sub-tabs switch, each mou
     assert.equal(await selectedTab(page), 'workforce');
     assert.equal((await page.evaluate(() => window.calls)).filter(([kind]) => kind === 'pricebook-mount').length, 1);
 
-    // Escape closes it and unmounts the panels and the agent.
+    // Escape closes it and unmounts the panels with the agent.
     await page.keyboard.press('Escape');
-    await page.locator('.mts-overlay').waitFor({ state: 'detached' });
+    await page.locator('.fmaf-overlay').waitFor({ state: 'detached' });
     calls = await page.evaluate(() => window.calls);
     assert.ok(calls.some(([kind]) => kind === 'pricebook-destroy'));
-    assert.ok(calls.some(([kind]) => kind === 'assistant-destroy'));
+    assert.equal(await page.evaluate(() => window.FirstMateMaterialsSettings.isOpen()), false);
     await gear.click();
-    await page.locator('.mts-overlay.is-open').waitFor();
-    await page.locator('[data-mts-close]').click();
-    await page.locator('.mts-overlay').waitFor({ state: 'detached' });
+    await page.locator('.fmaf-overlay.is-open [data-mts-shell="widget"]').waitFor();
+    await page.locator('[data-fmaf-close]').click();
+    await page.locator('.fmaf-overlay').waitFor({ state: 'detached' });
 
     // At 1280x800 the modal still fills its window beside the agent.
     if (shots) {
       await page.setViewportSize({ width: 1280, height: 800 });
       for (const tab of ['pricebook', 'suppliers', 'calculations']) {
         await gear.click();
-        await page.locator('.mts-overlay.is-open').waitFor();
+        await page.locator('.fmaf-overlay.is-open [data-mts-shell="widget"]').waitFor();
         await page.locator(`[data-mts-tab="${tab}"]`).click();
         await page.waitForTimeout(500);
         await shot(page, `modal-1280-${tab}`);
         await page.keyboard.press('Escape');
-        await page.locator('.mts-overlay').waitFor({ state: 'detached' });
+        await page.locator('.fmaf-overlay').waitFor({ state: 'detached' });
       }
     }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+});
+
+test('on a phone Operations settings is one chat: the back arrow and title, the settings as its pane, the footer bar aside (GP-375)', async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    // Pixel 7's viewport (the fixture page has no viewport meta, so not isMobile: that would lay it out 980px wide).
+    const page = await browser.newPage({ viewport: { width: 412, height: 915 }, hasTouch: true });
+    const errors = await stub(page, server.address().port);
+    await openTab(page);
+    await page.locator('[data-mt-materials-settings]').click();
+    await page.locator('.fmaf.is-phone').waitFor();
+    await page.locator('.fmaf.is-phone [data-mts-shell="widget"]').waitFor();
+    // The agentic phone header: a back arrow and the title, no X, no Agent switch; the chat / settings toggle.
+    assert.equal(await page.locator('[data-fmaf-back]').isVisible(), true);
+    assert.equal((await page.textContent('[data-fmaf-title]')).trim(), 'Operations settings');
+    for (const hidden of ['[data-fmaf-close]', '[data-fmaf-agent-toggle]', '.fmaf-chips', '[data-mts-close]']) assert.equal(await page.locator(hidden).first().isVisible(), false, `${hidden} is not on a phone`);
+    assert.equal(await page.locator('[data-fmaf-toggle]').isVisible(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.fmafPhone), 'open', 'the project window footer bar steps aside');
+    // The settings open as the pane (what the gear was pressed for), over the one chat; the message box stays under it.
+    await page.waitForFunction(() => document.querySelector('.fmaf.is-phone').dataset.view === 'pane');
+    await page.locator('[data-stub-pricebook]').waitFor();
+    // After the pane's grow (0.42 s): most of the screen, with the mini chat (the newest reply) and the message box under it.
+    await page.locator('.fma-msg.assistant', { hasText: 'I can help with your price book' }).waitFor();
+    await page.waitForTimeout(700);
+    const pane = await page.locator('.fmaf-content').boundingBox();
+    const compose = await page.locator('.fma-ws-compose').boundingBox();
+    const reply = await page.locator('.fma-msg.assistant', { hasText: 'I can help with your price book' }).boundingBox();
+    assert.ok(pane.width >= 400 && pane.height > 400 && compose.y >= pane.y + pane.height - 2, `pane ${JSON.stringify(pane)}, compose ${JSON.stringify(compose)}`);
+    assert.ok(reply.y >= pane.y + pane.height - 24 && reply.y + reply.height <= compose.y + 2, `the newest reply shows under the pane: ${JSON.stringify(reply)}`);
+    await page.locator('[data-mts-tab="calculations"]').click();
+    await page.locator('[data-mts-pane="calculations"] [data-md-rule="0"]').waitFor();
+    // The toggle goes to the chat and back; the phone's back steps from the pane to the chat before it leaves.
+    await page.locator('[data-fmaf-view="chat"]').click();
+    await page.waitForFunction(() => document.querySelector('.fmaf.is-phone').dataset.view === 'chat');
+    await page.locator('.fma-msg.assistant', { hasText: 'I can help with your price book' }).waitFor();
+    await page.locator('[data-fmaf-view="pane"]').click();
+    await page.waitForFunction(() => document.querySelector('.fmaf.is-phone').dataset.view === 'pane');
+    await shot(page, 'phone-412-calculations');
+    // The header's back arrow leaves the settings.
+    await page.locator('[data-fmaf-back]').click();
+    await page.locator('.fmaf-overlay').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.fmafPhone), undefined);
+    assert.equal(await page.evaluate(() => window.FirstMateMaterialsSettings.isOpen()), false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); server.close(); }
 });
@@ -323,8 +386,11 @@ test('Settings › Material calculations mounts only Calculations and Resource c
       assert.deepEqual(await tabIds(page), ['calculations', 'categories']);
       assert.equal(await page.locator('[data-mts-shell="settings"] [data-stub-pricebook]').count(), 0);
       assert.equal(await page.locator('[data-mts-shell="settings"] [data-mts-close]').count(), 0, 'no close button inside Settings');
-      assert.equal(await page.locator('[data-mts-shell="settings"] h2').count(), 0, 'the Settings heading names it');
-      await page.locator('[data-mts-shell="settings"] [data-mts-agent] [data-stub-assistant]').waitFor();
+      assert.equal(await page.locator('[data-mts-shell="settings"] h2:visible').count(), 0, 'the Settings heading names it');
+      assert.equal(await page.locator('[data-mts-shell="settings"] [data-fmaf-close]:visible').count(), 0, 'the flow has no close X in Settings');
+      // The agentic flow in the page: the conversation on the right of the settings.
+      await page.locator('[data-mts-shell="settings"] .fmaf-ws .fma-msg.assistant').first().waitFor();
+      assert.equal(await page.locator('[data-mts-shell="settings"] > .fmaf.is-host').count(), 1);
       const shell = await page.locator('[data-mts-shell="settings"]').boundingBox();
       assert.ok(shell.y + shell.height <= height && shell.y + shell.height >= height - 40, `the page fills the window: ${JSON.stringify(shell)}`);
       await assertFonts(page, '[data-mts-shell="settings"]');
@@ -483,9 +549,9 @@ test('Operations settings plays a sub-tab\'s setup until it is done, then shows 
     await supplierStart.waitFor();
     await page.waitForFunction(() => !document.querySelector('[data-mts-setup-start]:disabled'));
     assert.deepEqual(await page.evaluate(() => window.played), [{ id: 'operations.suppliers.setup', replay: true, force: true, pane: 'suppliers', signal: true, hidden: false }]);
-    assert.equal(await page.locator('[data-mts-pane="suppliers"] .sup-wrap').count(), 0, 'no settings before the setup is done');
+    assert.equal(await page.locator('[data-mts-pane="suppliers"] [data-mts-supplier-panel] .sup').count(), 0, 'no settings before the setup is done');
     await supplierStart.click();
-    await page.locator('[data-mts-pane="suppliers"] .sup-wrap').waitFor();
+    await page.locator('[data-mts-pane="suppliers"] [data-mts-supplier-panel] .sup').waitFor();
     assert.equal((await page.evaluate(() => window.played)).length, 2);
     assert.equal(await page.evaluate(() => document.querySelector('.mts-overlay').style.visibility), '', 'the modal shows again');
     assert.equal(await page.locator('[data-mts-pane="suppliers"] [data-mts-setup]').count(), 0);
