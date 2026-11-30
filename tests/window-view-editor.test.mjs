@@ -81,3 +81,13 @@ test('the tab order is the one the window first showed, then the person\'s; new 
   await api.setOrder('project', ['project.comms', 'project.photos']);
   assert.deepEqual([...api.sortByOrder('project', later).map((app) => app.appId)], ['project.comms', 'project.photos', 'project.money', 'project.docs']);
 });
+
+test('on a phone the editor fits without scrolling and the tab pins have room (GP-368)', () => {
+  const phone = source.slice(source.indexOf('@media(max-width:700px)'));
+  assert.match(phone, /\.fm-wve-head strong\{display:none\}/, 'no title on a phone');
+  assert.match(phone, /\.fm-wve-howto\{display:none/, 'the how-to waits behind the info button');
+  assert.match(phone, /\.fm-wve-tile\{height:78px/, 'short tiles');
+  assert.match(source, /tabs\.classList\.toggle\('fm-wve-editing', isOpen\(\)\)/, 'the strip is marked while editing');
+  assert.match(source, /:has\(>\.fm-shell-tabs\.fm-wve-editing\)\{grid-template-rows:48px 58px!important\}/, 'the phone header row grows for the pins');
+  assert.match(source, /\.fm-shell-tabs\.fm-wve-editing>button\{height:58px!important/, 'each tab grows for its pin');
+});
