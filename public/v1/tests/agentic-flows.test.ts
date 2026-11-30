@@ -288,6 +288,45 @@ test("GP-359: tapping order or enter after the company's work is that answer, no
   assert.ok(offered(done.renders).length > 0);
 });
 
+test("GP-388: a proposal by line items, asked for: no measurements needed, lines written by the agent or typed into its widget", async () => {
+  await import("../assistant/capabilities.js");
+  const org = "org_agentic_flows_gp388", owner = { ...person("owner"), orgId: org };
+  await (await import("../platform/storage.js")).createOrganization({ id: org, name: "Agentic flows GP-388" });
+  const pricebook = await import("../pricebook/storage.js");
+  await pricebook.getOrganizationPricebook(org);
+  await (await import("../flows/service.js")).saveFlow(owner, { id: "proposal_generate", definition: JSON.parse(await readFile(ENTRY, "utf8")).definition, publish: true });
+  const { saveDocumentInstance, readDocumentInstance } = await import("../documents/storage.js");
+  await saveDocumentInstance(org, "doc_by_lines", { id: "doc_by_lines", organization_id: org, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", revision: 1, params: { measurements: {} } }, { createOnly: true });
+  const agentic = await import("../flows/agentic.js");
+  const subject = "agentic-flow:proposal_generate:doc_by_lines", turn = (): any => ({ ...run(owner, subject), orgId: org });
+  // The agent knows the protocol and has the widget; it is never offered as a reply of the opening.
+  const prompt = await agentic.agenticFlowConversationContext(owner, subject);
+  assert.match(prompt, /- line_items: Line items: /);
+  assert.match(prompt, /A proposal by line items: only when the person asks for it themselves/);
+  const { proposalBuilderTools, proposalBuilderInstructions } = await import("../documents/proposal-assistant.js");
+  assert.match(proposalBuilderInstructions, /A proposal by line items/);
+  const { thread } = await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_by_lines" });
+  const opening = await (await import("../agents/storage.js")).listAgentMessages("assistant", org, String(thread.id)) as any[];
+  assert.ok(!JSON.stringify(opening.map((message) => message.data?.suggested_replies || [])).match(/line item|without measurements/i));
+  const shown = turn();
+  await agentic.agenticFlowTools.find((tool) => tool.name === "agentic_flow_show")!.execute(shown, { widget: "line_items" }, "k1");
+  assert.equal(shown.renders[0].widget, "line_items");
+  // Lines written with no measurements: one priced as said, one from the price book by its name, one it cannot price.
+  const catalog = ((await pricebook.readOrganizationPricebook(org)).catalog.items || []) as any[];
+  const named = catalog.find((item) => Number(item.unit_price) > 0 && catalog.filter((other) => String(other.name).toLowerCase() === String(item.name).toLowerCase()).length === 1)!;
+  assert.ok(named, "the price book has a priced item");
+  const lines = proposalBuilderTools.find((entry) => entry.name === "proposal_builder_lines")!;
+  const added = await lines.execute(turn(), { add: [{ name: "Tear off and haul away", quantity: 1, unit: "ea", unit_price: 1200 }, { name: named.name, quantity: 2 }, { name: "Gold plated flashing", quantity: 1 }] }, "w1") as any;
+  assert.equal(added.ok, true);
+  assert.deepEqual(added.no_price, ["Gold plated flashing"]);
+  const items = ((await readDocumentInstance(org, "doc_by_lines")).params as any).scope_items as any[];
+  assert.deepEqual(items.map((item) => item.name), ["Tear off and haul away", named.name, "Gold plated flashing"]);
+  assert.equal(items[1].unit_price, Number(named.unit_price));
+  assert.equal(items[1].pricebook_ref.item_id, named.id);
+  // With lines, the flow's work is done: opened again it asks how to edit it.
+  assert.deepEqual(await agentic.documentAgenticFlow(owner, await readDocumentInstance(org, "doc_by_lines")), { flow_id: "proposal_generate", done: true });
+});
+
 test("a document's conversation is the document's: shared, remembered on it, and reopened with one question (GP-331)", async () => {
   const owner = person("owner"), colleague = person("colleague");
   const { saveDocumentInstance, readDocumentInstance } = await import("../documents/storage.js");

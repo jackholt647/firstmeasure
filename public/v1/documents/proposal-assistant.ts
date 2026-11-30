@@ -138,6 +138,16 @@ export async function generateProposalLines(run: AgentRun, args: JsonObject) {
   return { saved: written, skipped, roots };
 }
 
+/** The price book item a line names: the same name, else the one item whose name holds it. */
+function priceBookItem(items: JsonObject[], name: string) {
+  const wanted = name.toLowerCase();
+  if (!wanted) return null;
+  const exact = items.find((item) => cleanText(item.name).toLowerCase() === wanted);
+  if (exact) return exact;
+  const partial = items.filter((item) => cleanText(item.name).toLowerCase().includes(wanted));
+  return partial.length === 1 ? partial[0] : null;
+}
+
 const read = { effect: "read" as const };
 function tool(name: string, description: string, properties: JsonObject, required: string[], effect: "read" | "write", execute: AgentTool["execute"]): AgentTool {
   return { name, description, parameters: { type: "object", properties, required, additionalProperties: false }, permission: PERMISSION, ...(effect === "read" ? { publication: read } : {}),
@@ -186,12 +196,12 @@ export const proposalBuilderTools: AgentTool[] = [
     const { saved, skipped } = await generateProposalLines(run, args);
     return { ok: true, ...summary(saved), ...(skipped.length ? { not_priced: skipped } : {}) };
   }),
-  tool("proposal_builder_lines", "Change a draft proposal's lines: quantity, unit price (dollars), name, pick an option or not, remove a line, or add one. A new line in squares or feet is rounded up to a whole number: add the waste first. Shows the preview.", {
+  tool("proposal_builder_lines", "Change a draft proposal's lines: quantity, unit price (dollars), name, pick an option or not, remove a line, or add one. A new line in squares or feet is rounded up to a whole number: add the waste first. A new line with no unit price takes its price (and unit) from the organization's price book when an item there has its name; the answer lists the new lines that still have no price. On a proposal with no lines, adding them builds it by line items, with no measurements needed. Shows the preview.", {
     document_id: documentId,
     changes: { type: "array", items: { type: "object", properties: {
       line_id: { type: "string" }, quantity: { type: "number" }, unit_price: { type: "number" }, name: { type: "string" }, selected: { type: "boolean" }, remove: { type: "boolean" }
     }, required: ["line_id"], additionalProperties: false }, description: "Changes to lines by their id (from proposal_builder_read)." },
-    add: { type: "array", items: { type: "object", properties: { name: { type: "string" }, quantity: { type: "number" }, unit: { type: "string" }, unit_price: { type: "number" }, description: { type: "string" } }, required: ["name"], additionalProperties: false }, description: "New lines, added at the end." }
+    add: { type: "array", items: { type: "object", properties: { name: { type: "string" }, quantity: { type: "number" }, unit: { type: "string" }, unit_price: { type: "number" }, description: { type: "string" } }, required: ["name"], additionalProperties: false }, description: "New lines, added at the end. Leave unit_price out to price a line from the price book." }
   }, [], "write", async (run, args) => {
     const { ctx, id, document } = await readProposal(run, args);
     const items = structuredClone(Array.isArray(asObject(document.params).scope_items) ? asObject(document.params).scope_items : []) as JsonObject[];
@@ -219,16 +229,23 @@ export const proposalBuilderTools: AgentTool[] = [
       items.splice(0, items.length, ...visit(items));
       if (!found) missing.push(target);
     }
-    for (const line of (Array.isArray(args.add) ? args.add : []).map(asObject)) {
+    const adding = (Array.isArray(args.add) ? args.add : []).map(asObject);
+    // A line written without a price (a proposal by line items, GP-388): the price book's item of that name prices it.
+    const catalog = adding.some((line) => line.unit_price === undefined) ? ((await readOrganizationPricebook(ctx.orgId)).catalog.items || []) as unknown as JsonObject[] : [];
+    const unpriced: string[] = [];
+    for (const line of adding) {
       const host = items.length ? asObject(items[items.length - 1]) : null;
-      const unit = cleanText(line.unit) || "ea", rounding = quantityRounding(unit);
-      const added = { id: scopeId(), type: "scope_item", name: cleanText(line.name), display_name: cleanText(line.name), description: cleanText(line.description), unit, quantity: rounding.mode === "up" ? roundQuantity(Math.max(0, number(line.quantity) || 1), rounding) : Math.max(0, number(line.quantity) || 1), unit_price: Math.max(0, number(line.unit_price)), base_price: Math.max(0, number(line.unit_price)), selection: { mode: "fixed", selected: true } };
+      const match = line.unit_price === undefined ? priceBookItem(catalog, cleanText(line.name)) : null;
+      const price = Math.max(0, number(line.unit_price ?? match?.unit_price ?? match?.base_price));
+      if (line.unit_price === undefined && !(price > 0)) unpriced.push(cleanText(line.name));
+      const unit = cleanText(line.unit) || cleanText(match?.unit) || "ea", rounding = quantityRounding(unit);
+      const added = { id: scopeId(), type: "scope_item", name: cleanText(line.name), display_name: cleanText(line.name), description: cleanText(line.description), unit, quantity: rounding.mode === "up" ? roundQuantity(Math.max(0, number(line.quantity) || 1), rounding) : Math.max(0, number(line.quantity) || 1), unit_price: price, base_price: price, ...(cleanText(match?.id) ? { pricebook_ref: { item_id: cleanText(match?.id) } } : {}), selection: { mode: "fixed", selected: true } };
       if (host && Array.isArray(host.children)) host.children.push(added); else items.push(added);
     }
     const saved = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: { scope_items: items, customer_choice_count: choiceCount(items) } }, ctx));
     run.changeLog.push("Changed the proposal's lines.");
     previewRender(run, saved);
-    return { ok: true, ...summary(saved), ...(missing.length ? { not_found: missing } : {}) };
+    return { ok: true, ...summary(saved), ...(missing.length ? { not_found: missing } : {}), ...(unpriced.length ? { no_price: unpriced } : {}) };
   }),
   tool("proposal_builder_wording", "The wording every proposal starts with (the organization's own proposal template): its title and sections, each a heading and its text. With no changes it reads them. changes rewrites text by node id (the whole new text, paragraphs separated by blank lines), remove takes out sections, add puts in new ones; the template is published again with nothing else changed and this proposal follows it, as every proposal after it will. Shows the preview.", {
     document_id: documentId,
@@ -270,6 +287,7 @@ export const proposalBuilderTools: AgentTool[] = [
 export const proposalBuilderInstructions = `## Proposals
 proposal_builder_read reads a draft proposal (measurements, lines, total); proposal_builder_measurements corrects its measurements, proposal_builder_generate prices it from the organization's default configuration, and proposal_builder_lines changes its lines. Talk about them in plain words: never ids or JSON.
 proposal_builder_wording reads and changes the wording every proposal starts with (their proposal template's sections): a change there is on this proposal and every one after it, while document_edit_text changes only this one. The first proposal goes over the wording once, after its style: when they say what to change, or say they changed it in the document (read it with document_read and carry their words over), use proposal_builder_wording. To match a proposal or contract they upload, read it, then put its wording into the matching sections, add sections it has that theirs lack and remove ones it leaves out only if they say so; then say in one short line what you changed.
+A proposal by line items (GP-388): only when the person asks for it themselves (an estimate without measurements, "just do it by line items"; never offer it as a suggested reply), build it from lines you write: skip the measurements, the report order and the first-time proposal setup, add the lines with proposal_builder_lines (a line with no price is priced from their price book; ask what they charge for any it lists as having no price), and never generate from measurements on it unless they give you measurements and ask. In the Generate Proposal workspace they can also type the lines into its line items widget.
 Material is bought whole: a line's squares (and feet) are the measured area plus waste, rounded up to a whole number (3.17 squares with 10% waste is 4 squares). Quote the line's quantity, never the measured area as what goes on the proposal; when you add or change a squares line yourself, add the waste and round up the same way.`;
 
 /*
