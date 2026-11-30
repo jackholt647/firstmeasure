@@ -26,6 +26,11 @@ Each tool call refreshes the human principal and checks current permissions.
    organization and user. A user edits only their own profile in Company
    Settings. They are loaded on every authenticated assistant turn.
 
+The platform rules' working rules include the writing style: the assistant never
+writes an em dash or an en dash (a comma, a colon or a new sentence instead;
+GP-371), and the prompt text itself has none, since the model copies it. In an
+agentic flow's conversation `finishReply` also turns any it still writes into a comma.
+
 Platform rules take precedence over editable platform instructions, then
 organization instructions, then personal instructions and saved memories.
 Editable text is treated as preferences and cannot grant permissions or

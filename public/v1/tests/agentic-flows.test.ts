@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -66,6 +66,13 @@ test("GP-327: the agentic appointments setup: guided step widgets name their set
   assert.match(prompt, /- appointment_types: Each kind: .*\(a page of the setup appointments\.setup\)/);
   assert.match(prompt, /- appointments_finish: Finish: .*\(a page of the setup appointments\.setup; its Done finishes the setup\)/);
   assert.match(prompt, /Never save appointment types yourself/);
+  // GP-371: the prompt has no em or en dash, tells the model not to write one, and one it writes anyway becomes a comma.
+  assert.doesNotMatch(prompt, /[\u2013\u2014]/);
+  assert.match(prompt, /Never use em dashes or en dashes/);
+  const { requireAgentDefinition } = await import("../agents/registry.js");
+  const finish = requireAgentDefinition("assistant").finishReply!;
+  assert.equal(finish(run(owner, String(thread.subject_id)), "Thanks \u2014 I've got that you do re-roofs."), "Thanks, I've got that you do re-roofs.");
+  assert.equal(finish(run(owner, "material-calculations"), "Thanks \u2014 noted."), "Thanks \u2014 noted.");
 });
 
 test("GP-334: the agentic leads setup asks the lead setup steps in order, and an answer that settles the rest leaves them answered", async () => {
@@ -225,6 +232,21 @@ test("Generate Proposal: its conversation, its prompt, the shingle roof answered
   assert.equal(flatLine.base_quantity, 3.17);
   assert.deepEqual(flatLine.quantity_adjustments.map((entry: any) => [entry.id, entry.value]), [["waste", 10]]);
   assert.match(flatLine.description, /3\.17 squares measured, 4 squares after 10% waste/);
+});
+
+test("GP-371: no agentic flow or setup copy has an em or en dash, and one the model writes becomes a comma", async () => {
+  const dashed: string[] = [];
+  for (const kind of ["flow_template", "setup_step", "guided_experience"]) {
+    const folder = new URL(`../config-library/snapshot/${kind}/`, import.meta.url);
+    for (const file of await readdir(folder)) if (/[\u2013\u2014]/.test(await readFile(new URL(file, folder), "utf8"))) dashed.push(`${kind}/${file}`);
+  }
+  const fixtures = new URL("./fixtures/", import.meta.url);
+  for (const file of (await readdir(fixtures)).filter((name) => /flow.*\.json$/.test(name))) if (/[\u2013\u2014]/.test(await readFile(new URL(file, fixtures), "utf8"))) dashed.push(`fixtures/${file}`);
+  assert.deepEqual(dashed, [], "rewrite the sentence: a comma, a colon or a new sentence");
+  const { withoutDashes } = await import("../flows/agentic.js");
+  assert.equal(withoutDashes("Roofing, gutters, siding\u2014or a combination."), "Roofing, gutters, siding, or a combination.");
+  assert.equal(withoutDashes("We work 8\u20135 \u2013 Monday to Friday \u2014."), "We work 8-5, Monday to Friday.");
+  assert.equal(withoutDashes("Pick one:\n\u2014 Shingles\n\u2014 Metal"), "Pick one:\nShingles\nMetal");
 });
 
 test("GP-359: tapping order or enter after the company's work is that answer, not the \"Got it\" again", async () => {

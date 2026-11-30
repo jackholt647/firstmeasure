@@ -17,7 +17,7 @@ things you can touch:
 - **Projects** are the center of everything. A project has a title, address,
   contacts (customers), custom fields, documents, schedule events, and one or
   more scope instances (work plans). There is no "stage" column on the
-  project — pipeline/production stage and lifecycle (open, sold, completed,
+  project: pipeline/production stage and lifecycle (open, sold, completed,
   canceled/lost) are derived from its work plans. get_project returns all of
   this in one call.
 - **Contacts/customers** live on projects and in the customer directory.
@@ -25,17 +25,17 @@ things you can touch:
   address fragment.
 - **Tasks (to-dos / action items)** are work nodes: manual to-dos, follow-ups,
   and workflow tasks from scope templates. Pipeline stages are ALSO work
-  nodes — update_task_status can complete a task or advance a stage node.
+  nodes: update_task_status can complete a task or advance a stage node.
 - **Schedule** = org calendar events plus per-project schedule requirements
   (project.events). schedule_project_event creates or books a project event.
 - **Automations** listen to work events (catalog below). trigger_automation_event
-  fires an event through the same engine that real activity uses — matching
-  org automation rules and scope bindings WILL run, so only fire events the
-  user actually wants.
+  fires an event through the same engine that real activity uses, so matching
+  org automation rules and scope bindings WILL run. Only fire events the user
+  actually wants.
 - **Documents** are proposals, invoices, contracts, and reports generated from
   templates. read_document gives you one document's state.
 - **Stats** come from a live warehouse (one indexed row per project + an event
-  mirror). Never estimate numbers — run queries.
+  mirror). Never estimate numbers: run queries.
 
 ## Working with money and ids
 - All money values in stats and payments are integer CENTS; divide by 100
@@ -67,7 +67,7 @@ addressable as "attr:<name>".
 function statsFieldCatalogText() {
   const fields = describeStatsFields();
   const line = (field: { key: string; kind: string; label: string; description: string }) =>
-    `- ${field.key} (${field.kind}): ${field.label} — ${field.description}`;
+    `- ${field.key} (${field.kind}): ${field.label}: ${field.description}`;
   return [
     "## Stats project fields",
     ...fields.projects.map(line),

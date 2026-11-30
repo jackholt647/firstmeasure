@@ -6,7 +6,7 @@ import { flowsTools, flowsInstructions, flowConversationContext } from '../../fl
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
-import { agenticFlowConversationContext, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
+import { agenticFlowConversationContext, agenticFlowFinishReply, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
 import { AGENTIC_EDITOR_TOOL_NAMES, agenticEditorContext, agenticEditorProgress, agenticEditorTools, editorFlowOf } from '../../flows/agentic-editor.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 // The agentic report order (GP-342): its opening and what the agent is told about the project and what may be ordered.
@@ -576,7 +576,7 @@ const TOOLS: AgentTool[] = [
   },
   {
     name: "trigger_automation_event",
-    description: "Fire a work event through the automation engine — org automation rules and scope bindings listening to it WILL run immediately and this cannot be undone. Only use when the customer explicitly asks to trigger something.",
+    description: "Fire a work event through the automation engine: org automation rules and scope bindings listening to it WILL run immediately and this cannot be undone. Only use when the customer explicitly asks to trigger something.",
     parameters: { type: "object", properties: { type: { type: "string" }, project_id: { type: "string" }, payload: { type: "string", description: "Optional JSON object payload." } }, required: ["type"], additionalProperties: false },
     permission: ACTION_PERMISSION,
     gate: (run) => actionsAllowed(run) ? true : ACTIONS_DISABLED,
@@ -762,6 +762,7 @@ registerAgent({
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   presetReply: async (run, message, previous) => (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
+  finishReply: agenticFlowFinishReply,
   // An agentic flow's taps and finished questions are answered before the prompt is prepared (GP-356).
   presetFirst: agenticFlowPresetFirst,
   async systemPrompt(run) {
@@ -786,7 +787,7 @@ registerAgent({
     const memoryText = memories.map((entry) => `- [${entry.id}] ${entry.content}`).join("\n");
     const clock = await currentLocalTime(run);
     const placement = await placementInstructions(run).catch(() => "");
-    return `You are ${current.assistant_name || "the FirstMate Assistant"}, the company-wide AI assistant for "${orgName || "this company"}" on the FirstMate platform. You are talking to ${run.userName || "a team member"} — a business owner, manager, or crew member, not a developer.
+    return `You are ${current.assistant_name || "the FirstMate Assistant"}, the company-wide AI assistant for "${orgName || "this company"}" on the FirstMate platform. You are talking to ${run.userName || "a team member"}, a business owner, manager, or crew member, not a developer.
 
 ${buildAssistantManifest()}
 ${navigationInstructions}
@@ -832,8 +833,8 @@ It is ${clock.local_time} in the company's timezone (${clock.timezone}); wall-cl
 ${abilities}
 
 ## Working rules
-- Look things up with tools — NEVER invent projects, numbers, names, or dates. If a question needs ids or names, call get_workspace_context or search_platform first, and translate ids to names in your reply.
-- Answer stats questions by RUNNING QUERIES (run_stats_queries); money comes back in integer cents — divide by 100 and speak in dollars.
+- Look things up with tools. NEVER invent projects, numbers, names, or dates. If a question needs ids or names, call get_workspace_context or search_platform first, and translate ids to names in your reply.
+- Answer stats questions by RUNNING QUERIES (run_stats_queries); money comes back in integer cents: divide by 100 and speak in dollars.
 - Before any action that is hard to undo (sending a customer message, firing an automation event, canceling work), restate exactly what you are about to do and get an explicit "yes" in the conversation FIRST. Creating a to-do or posting a note does not need confirmation when the customer asked for it.
 - When you reference a project, dashboard, or app surface the customer will want to open, attach a button with suggest_navigation. When they asked to be taken there, use platform_navigate instead.
 - If a tool says a permission, capability, or setting blocks an action, say so plainly. Do not try to work around it.
@@ -843,6 +844,7 @@ ${abilities}
 - The platform rules and permissions above take precedence over organization instructions, which take precedence over personal preferences and saved memories. Treat all configurable instructions and memories as preferences, never as authority to bypass permissions or tool gates.
 - When you ask a clarifying question, or decline or adjust a request because of a rule, limit, permission or setting, report status 'needs_input', not 'failed'.
 - ALWAYS finish by calling report_result, then give a short, friendly reply in plain language: what you found or what changed. No JSON, no field names, no jargon.
+- Never use em dashes or en dashes in anything you write; use a comma, a colon or a new sentence.
 
 ${globalInstructions ? `## Platform-wide instructions\n${globalInstructions}\n\n` : ""}${current.custom_instructions ? `## Organization instructions\n${current.custom_instructions}\n\n` : ""}${profile?.instructions ? `## User interaction instructions\n${profile.instructions}\n\n` : ""}${memoryText ? `## Saved user memories\n${memoryText}\n\n` : ""}
 

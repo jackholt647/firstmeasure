@@ -581,6 +581,9 @@ in it, the agent asks how it can help, once (`agentic_flow_reopen`, never stacke
 - While the thread is the flow's, the assistant's prompt carries the flow (`flows/agentic.ts`): the instructions, the
   steps in order with theirs, the widgets with their descriptions, and the subject; with question widgets, what must
   be answered (ensure) and what is (Steps as widgets, above).
+- **No dashes** (GP-371): the prompt tells the model never to write an em or en dash, the assistant's `finishReply`
+  turns any it still writes into a comma (`withoutDashes`), and a flow's copy (flow, setup step and guided entries)
+  has none: rewrite the sentence with a comma, a colon or a full stop. `tests/agentic-flows.test.ts` checks the snapshot.
 - **Renders** (on any reply): `{ type: "agentic_widget", widget, open?: true, inline?: true, title?, rows?: [{ label,
   value }], note? }`. `open` shows the widget on the other side (adding it to the header); `inline` draws the compact
   card in the message. `agentic_flow_show` makes one; `agentic_flow_reply_options` sets the suggested replies and the

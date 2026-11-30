@@ -140,6 +140,8 @@ export type AgentDefinition = {
    * for a turn that goes to the model. No: `prepare` runs first, as always.
    */
   presetFirst?: (run: AgentRun) => Promise<boolean>;
+  /** Rewrite the model's final reply before it is stored (GP-371: an agentic flow's reply carries no em or en dashes). */
+  finishReply?: (run: AgentRun, text: string) => string;
   /**
    * Build the system prompt for a turn. Receives the run so it can embed
    * settings (custom instructions), focus summaries, and dynamic catalogs.
