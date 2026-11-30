@@ -44,6 +44,24 @@
   const TYPES = ['residential', 'commercial', 'multifamily'];
   const LAYOUT_URL = '/libraries/window-manager/project-layout.js?v=20261119-gp19-order-pane';
   const PENDING_ORDER_KEY = 'fm_pending_order_v1';
+  // The order as it stood, per project (GP-364): a chat opened again (back from the checkout, or later) reopens its order
+  // where it was: the type, the report, the pins, add-ons, delivery, notes, a Full Exterior's walkaround.
+  const SESSION_MS = 2 * 24 * 3600 * 1000;
+  const sessionKey = (projectId) => `fm_agentic_order_session:${text(root.__APP?.userOrgId)}:${text(projectId)}`;
+  function savedSession(projectId){
+    try { const saved = JSON.parse(localStorage.getItem(sessionKey(projectId)) || 'null'); return saved?.session && Date.now() - Number(saved.at) < SESSION_MS ? saved.session : null; } catch (_) { return null; }
+  }
+  function keepSession(pane){
+    clearTimeout(pane.sessionTimer);
+    pane.sessionTimer = setTimeout(() => {
+      if (pane.closed || !pane.api?.session) return;
+      try {
+        if (pane.placed || pane.state?.ordered) { localStorage.removeItem(sessionKey(pane.projectId)); return; }
+        const session = pane.api.session();
+        if (session) localStorage.setItem(sessionKey(pane.projectId), JSON.stringify({ at:Date.now(), session }));
+      } catch (_) {}
+    }, 400);
+  }
   const sectionOf = (ref) => text(ref?.config?.section);
   const isPart = (ref) => PARTS.includes(sectionOf(ref));
 
@@ -93,7 +111,7 @@
       .fmao-summary .total{margin-top:6px;padding-top:9px;border-top:1px solid #eaecf0;font-size:15px}
       .fmao-credit{margin:0;color:#b42318;font-size:12.5px}
       /* The order's own top-up dialog opens over the workspace. */
-      body:has(.fmaf-overlay) .b-overlay{z-index:2147483600}
+      body:has(.fmaf-overlay) .b-overlay{z-index:2147483600!important}
     `;
     document.head.appendChild(style);
   }
@@ -144,7 +162,7 @@
       pane.frame = layout.frame(host, {
         project:{ id:projectId },
         tab:'map',
-        options:{ agentic:true, ...(status ? { agenticSection:'status' } : { workflow:'report', agenticSection:'location' }) },
+        options:{ agentic:true, ...(status ? { agenticSection:'status' } : { workflow:'report', agenticSection:'location', ...(savedSession(projectId) ? { orderSession:savedSession(projectId) } : {}) }) },
         label:t('agentic_order_pane', 'Report order'),
         loading:t('agentic_order_opening', 'Opening the order…'),
         onReady:(child) => attach(pane, child),
@@ -259,6 +277,7 @@
     if (state.ready && pane.noAddress === undefined) pane.noAddress = !text(state.address);
     if (pane.noAddress && before?.ready && state.ready && !before.has_location && state.has_location && text(state.address) && !state.ordered) sayIn(pane, t('agentic_order_say_address', 'The address is {address}.', { address:text(state.address) }), { order_next:'type' });
     if (!state.ordered) pane.lastOrder = state;
+    if (state.ready) keepSession(pane);
     for (const entry of pane.widgets) entry.update?.(state);
     redrawParts(pane);
     if (state.ordered && pane.section && pane.section !== 'status') placePane(pane);
@@ -271,6 +290,7 @@
     const words = orderWords(state);
     sayIn(pane, state.price ? t('agentic_order_say_placed_price', 'I placed the order: {order}, {price}.', { order:words, price:state.price }) : t('agentic_order_say_placed', 'I placed the order: {order}.', { order:words }), { order_next:'placed' });
     pane.placed = true;
+    keepSession(pane);
     redrawParts(pane);
     pane.timers.push(setTimeout(() => { if (!pane.closed) placePane(pane); }, 400));
   }
