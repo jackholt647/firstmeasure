@@ -629,7 +629,10 @@ one is tapped (`surface.onWidgetOpen(id, render)`).
 **Agentic flows on a phone** (GP-366, Jack 2026-11-30). On a phone (900px wide or less, decided when the workspace
 opens) an agentic flow is one chat, never two sides to switch between:
 
-- The header is a back arrow (closes the workflow) and the title: no icon, widget tabs, Agent button or X.
+- The header is a back arrow (always leaves the workflow, back to where it was opened) and the title: no icon, widget
+  tabs, Agent button or X. The phone's own back (the host's back, e.g. documents `pressBack` → the workspace's
+  `back()`) instead scrolls up to the turn before, animated, and leaves only from the top (or goes from the pane to
+  the chat).
 - Every widget is drawn in the conversation. The assistant gives the surface a card for every widget a reply shows
   (`surface.inChat`, also for `open` renders) and calls `surface.onRender(msgs)` after each redraw; the flow puts the
   live widget in the newest card of it (`.fmaf-slot.is-live`, the widget in `.fmaf-live[data-fma-live]`), older cards
@@ -640,9 +643,12 @@ opens) an agentic flow is one chat, never two sides to switch between:
   likelihood; a desktop shows them all in that order).
 - At most one widget is a **pane**: something to look at (the proposal's document and styles, the report order's map).
   A widget is a pane when its ref says `phone: "pane"`, else when the host's widget or the source says so (`phone`, or
-  the source's `phone(ref)`). It grows full screen over the conversation from the header's chat / pane toggle; the
-  message box stays under it, and a reply said meanwhile peeks in above the box (a tap goes back to the chat). Opening
-  another pane widget replaces it; its card in the conversation opens it again.
+  the source's `phone(ref)`). The header's chat / pane toggle grows it down over the conversation (its height
+  animates) and leaves a mini chat under it: the newest reply (or the typing dots) and its answers, at most a third
+  of the room, without "What changed", then the message box. A pane widget's own buttons (`ctx.paneAction({ icon,
+  label, confirm?, run })`, the document's Edit manually, which asks first) float in the pane's top right, so they
+  show only with it. Opening another pane widget replaces it; its card in the conversation opens it again. Documents
+  open these workflows full screen on a phone (over the project window's header and tabs).
 - The flow's message box is the bottom bar: while one is open, `<html data-fmaf-phone>` is set (and
   `fm:agentic-flow:phone` fires), so the project window's footer bar (notes, to-do, camera, activity, Agent) is hidden
   and an open tray closes. There is one agent on screen, the flow's.

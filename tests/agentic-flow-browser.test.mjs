@@ -247,16 +247,20 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     assert.ok(strip.saidTop >= strip.paneBottom - 1 && strip.saidBottom <= strip.boxTop + 1, 'the reply shows between the pane and the message box');
     await page.click('[data-fmaf-view="chat"]');
     assert.equal(await page.evaluate(() => document.querySelector('.fmaf').dataset.view), 'chat');
-    // Back steps up through the turns (the conversation scrolls, the workflow stays) and leaves only from the top; the
-    // page's bottom bar comes back.
+    // Back: the host's (phone) back steps up through the turns; the header's arrow leaves; the page's bottom bar comes back.
     await page.evaluate(() => { const msgs = document.querySelector('[data-fma="msgs"]'); msgs.scrollTop = msgs.scrollHeight; });
     const scrolled = await page.evaluate(() => document.querySelector('[data-fma="msgs"]').scrollTop);
     assert.ok(scrolled > 0, 'the conversation is longer than the screen');
-    await page.click('.fmaf-back');
+    // The phone's own back (the host calls back()) steps up a turn; the header's arrow leaves at once.
+    assert.equal(await page.evaluate(() => window.__flow.back()), true);
     assert.equal(await page.evaluate(() => window.__log.closed), 0, 'back went up a turn, not out');
+    await page.waitForTimeout(400);
     assert.ok(await page.evaluate((before) => document.querySelector('[data-fma="msgs"]').scrollTop < before, scrolled));
-    for (let tries = 0; tries < 8 && !(await page.evaluate(() => window.__log.closed)); tries++) await page.click('.fmaf-back');
-    assert.equal(await page.evaluate(() => window.__log.closed), 1, 'from the top, back leaves');
+    await page.evaluate(() => { document.querySelector('[data-fma="msgs"]').scrollTop = 0; });
+    assert.equal(await page.evaluate(() => window.__flow.back()), false, 'at the top there is nothing to step back to');
+    await page.evaluate(() => { const msgs = document.querySelector('[data-fma="msgs"]'); msgs.scrollTop = msgs.scrollHeight; });
+    await page.click('.fmaf-back');
+    assert.equal(await page.evaluate(() => window.__log.closed), 1, 'the arrow leaves from anywhere');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.fmafPhone ?? null), null);
   });
 });

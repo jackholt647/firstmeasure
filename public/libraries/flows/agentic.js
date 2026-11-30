@@ -60,7 +60,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp366d';
+  const VERSION = '20261130-gp366e';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -240,10 +240,17 @@
       .fmaf.is-phone[data-view=pane] .fmaf-content{height:calc(100% - var(--fmaf-compose-h,64px) - var(--fmaf-mini,120px));visibility:visible;pointer-events:auto;transition:height .42s cubic-bezier(.16,1,.3,1)}
       .fmaf.is-phone .fmaf-pane{padding:4px 0 12px}
       .fmaf.is-phone .fmaf-state{display:none}
-      /* A pane widget's own buttons (the document's Edit manually) sit left of the toggle; one that asks first says so. */
+      /* A pane widget's own buttons (the document's Edit manually) float in the pane's top right, so they show only with it
+         (Jack: the viewer's controls are top left, its editor top right); one that asks first says so under them. */
       .fmaf-pane-actions{display:none}
-      .fmaf.is-phone .fmaf-pane-actions:not(:empty){display:inline-flex;gap:2px;flex:none}
-      .fmaf-confirm{position:absolute;top:calc(100% - 4px);right:10px;z-index:9;width:min(300px,calc(100% - 20px));padding:14px;border-radius:14px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.22),0 0 0 1px rgba(16,24,40,.06);animation:fmaf-pane-in .22s cubic-bezier(.2,.8,.25,1) both}
+      .fmaf.is-phone .fmaf-pane-actions:not(:empty){position:absolute;top:12px;right:12px;z-index:8;display:inline-flex;gap:6px}
+      .fmaf.is-phone .fmaf-pane-actions .fmaf-action{width:44px;height:44px;border-radius:14px;background:rgba(16,24,40,.86);color:#fff;font-size:16px;box-shadow:0 6px 18px rgba(16,24,40,.28);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+      .fmaf.is-phone .fmaf-pane-actions .fmaf-action:hover{background:rgba(16,24,40,.94)}
+      /* Under the pane only the newest reply and its answers, tight: no "What changed" (Jack). */
+      .fmaf.is-phone[data-view=pane] .fma-msg-changes{display:none}
+      .fmaf.is-phone[data-view=pane] .fma-msgs>.fma-replies{gap:6px;margin-top:4px}
+      .fmaf.is-phone[data-view=pane] .fma-msgs>.fma-replies .fma-action{padding:6px 11px;font-size:13px;min-height:0}
+      .fmaf-confirm{position:absolute;top:64px;right:12px;z-index:9;width:min(300px,calc(100% - 20px));padding:14px;border-radius:14px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.22),0 0 0 1px rgba(16,24,40,.06);animation:fmaf-pane-in .22s cubic-bezier(.2,.8,.25,1) both}
       .fmaf-confirm p{margin:0 0 12px;font-size:14px;line-height:1.4;color:#101828}
       .fmaf-confirm div{display:flex;justify-content:flex-end;gap:8px}
       .fmaf-confirm button{height:36px;padding:0 14px;border:0;border-radius:9px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;background:#f2f4f7;color:#344054}
@@ -293,7 +300,6 @@
         <span class="fmaf-break" aria-hidden="true"></span>
         ${actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-action="${index}"${action.title ? ` data-fm-tooltip="${esc(action.title)}"` : ''}${phone ? ` aria-label="${esc(text(action.label))}"` : ''}>${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="fmaf-action-label">${esc(text(action.label))}</span></button>`).join('')}
         <div class="fmaf-chips" role="tablist" aria-label="${esc(t('agentic_widgets', 'Widgets'))}" data-fmaf-chips></div>
-        <div class="fmaf-pane-actions" data-fmaf-pane-actions></div>
         <div class="fmaf-toggle" role="tablist" data-fmaf-toggle hidden><button type="button" role="tab" data-fmaf-view="chat" aria-selected="true" aria-label="${esc(t('agentic_view_chat', 'Chat'))}" data-fm-tooltip="${esc(t('agentic_view_chat', 'Chat'))}"><i class="fas fa-comment" aria-hidden="true"></i></button><button type="button" role="tab" data-fmaf-view="pane" aria-selected="false" aria-label="${esc(t('agentic_view_pane', 'Preview'))}"><i class="fas fa-file-lines" aria-hidden="true" data-fmaf-pane-icon></i></button></div>
         <button type="button" class="fmaf-tool fmaf-edit-agent" data-fmaf-edit-agent hidden><i class="fas fa-robot" aria-hidden="true"></i>${esc(t('agentic_edit_agent', 'Edit agent'))}</button>
         <button type="button" class="fmaf-tool fmaf-agent-toggle" data-fmaf-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button>
@@ -321,6 +327,8 @@
     let composeWatch = null;
     if (phone && workspace) {
       workspace.chat.parentElement.append(content);
+      // The pane widget's own buttons, floating in it (paneAction).
+      content.insertAdjacentHTML('beforeend', '<div class="fmaf-pane-actions" data-fmaf-pane-actions></div>');
       composeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => frame.style.setProperty('--fmaf-compose-h', `${Math.round(workspace.compose.getBoundingClientRect().height)}px`)) : null;
       composeWatch?.observe(workspace.compose);
     }
@@ -405,7 +413,8 @@
       const ref = state.paneId && state.panes.has(state.paneId) ? refOf(state.paneId) : null;
       toggle.hidden = !ref;
       const actions = ref ? paneActions.get(ref.id) || [] : [];
-      frame.querySelector('[data-fmaf-pane-actions]').innerHTML = actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-pane-action="${index}" aria-label="${esc(action.label)}" data-fm-tooltip="${esc(action.label)}">${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="fmaf-action-label">${esc(action.label)}</span></button>`).join('');
+      const holder = frame.querySelector('[data-fmaf-pane-actions]');
+      if (holder) holder.innerHTML = actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-pane-action="${index}" aria-label="${esc(action.label)}" data-fm-tooltip="${esc(action.label)}">${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="fmaf-action-label">${esc(action.label)}</span></button>`).join('');
       if (!ref) { setView('chat'); return; }
       frame.querySelector('[data-fmaf-pane-icon]').className = `fas ${ICON.test(text(ref.icon)) ? text(ref.icon) : 'fa-file-lines'}`;
       const button = frame.querySelector('[data-fmaf-view="pane"]');
@@ -422,24 +431,25 @@
       ask.className = 'fmaf-confirm'; ask.setAttribute('role', 'dialog');
       ask.innerHTML = `<p>${esc(action.confirm)}</p><div><button type="button" data-fmaf-confirm-cancel>${esc(t('agentic_cancel', 'Cancel'))}</button><button type="button" data-fmaf-confirm-go>${esc(text(action.go) || t('agentic_open', 'Open'))}</button></div>`;
       ask.addEventListener('click', (event) => { if (event.target.closest('[data-fmaf-confirm-go]')) run(); else if (event.target.closest('[data-fmaf-confirm-cancel]')) ask.remove(); });
-      frame.querySelector('.fmaf-head').append(ask);
+      content.append(ask);
     }
     /**
-     * The mini chat (Jack): with the pane showing, the conversation's latest exchange (the person's last message, the
-     * typing dots, the reply) stays in view between the pane and the message box, sized to fit it (at most 42% of the
-     * room), so a conversation goes on one turn at a time while the document stays in view.
+     * The mini chat (Jack): with the pane showing, the newest reply (or the typing dots) and its answers to tap stay in
+     * view between the pane and the message box, sized to fit them and at most a third of the room, the reply from its
+     * first line, so a conversation goes on one turn at a time while the document stays in view.
      */
     function mini(){
       if (!phone || !workspace) return;
       const msgs = msgsOf(), area = workspace.chat.parentElement;
       if (!msgs || !area) return;
-      const items = [...msgs.querySelectorAll(':scope > .fma-msg')];
-      const from = items.filter((node) => node.classList.contains('user')).at(-1) || items.filter((node) => node.classList.contains('assistant')).at(-1);
+      const from = [...msgs.querySelectorAll(':scope > .fma-msg')].at(-1);
       const offset = (node) => node.getBoundingClientRect().top - msgs.getBoundingClientRect().top + msgs.scrollTop;
-      const need = from ? msgs.scrollHeight - offset(from) + 10 : 120;
+      const need = from ? msgs.scrollHeight - offset(from) + 8 : 96;
       const room = area.getBoundingClientRect().height - workspace.compose.getBoundingClientRect().height;
-      frame.style.setProperty('--fmaf-mini', `${Math.round(Math.max(96, Math.min(room * 0.42, need)))}px`);
-      if (frame.dataset.view === 'pane') msgs.scrollTop = msgs.scrollHeight;
+      const height = Math.round(Math.max(72, Math.min(room / 3, need)));
+      frame.style.setProperty('--fmaf-mini', `${height}px`);
+      // Scrolled so the strip starts at the reply's first line (to the bottom when it all fits).
+      if (frame.dataset.view === 'pane') msgs.scrollTop = from ? Math.min(msgs.scrollHeight, offset(from) - (msgs.clientHeight - height) - 4) : msgs.scrollHeight;
     }
     const msgsOf = () => host.querySelector('[data-fma="msgs"]');
     let tail = null, lastFocus = null;
@@ -516,7 +526,7 @@
     /**
      * Back on a phone (Jack, GP-366: tapping back by accident left the workflow): from the pane to the chat, else an
      * animated scroll up to the start of the turn before (the person's message); false at the very top, where back leaves.
-     * The header's arrow and the host's back (the phone's own, documents `pressBack`) both go through here.
+     * The host's back goes through here (the phone's own back, documents `pressBack`); the header's arrow always leaves.
      */
     function back(){
       if (!phone || state.closed) return false;
@@ -871,8 +881,8 @@
     outer.addEventListener('click', (event) => {
       if (overlay && event.target === overlay) return close();
       if (event.target.closest('[data-fmaf-close]')) return close();
-      // A phone's back (GP-366): up to the turn before, and out of the workflow only from its very top.
-      if (event.target.closest('[data-fmaf-back]')) { if (!back()) close(); return; }
+      // The header's back arrow leaves the workflow (Jack, GP-366); the phone's own back steps up the turns (back()).
+      if (event.target.closest('[data-fmaf-back]')) { close(); return; }
       if (event.target.closest('[data-fmaf-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
       const view = event.target.closest('[data-fmaf-view]');
       if (view) { setView(view.dataset.fmafView); return; }
