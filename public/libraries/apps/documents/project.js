@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp366c';
+  const FLOWS_VERSION = '20261130-gp366d';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   const loadedScripts = new Map();
@@ -3079,22 +3079,27 @@
       // On a phone the document is the one full-screen pane over the conversation (GP-366); the rest is drawn in it.
       const previewWidget = {
         phone: 'pane',
-        mount(el){
+        mount(el, ctx){
           ensureProposalBuilderStyles();
           let viewer = null, gone = false;
+          // The document editor takes the whole space, the agent set aside; leaving it comes back to this conversation.
+          const editManually = () => {
+            const record = state.docWorkflow, flowId = state.builderFlowId || PROPOSAL_FLOW_ID;
+            state.backToBuilder = { docId, workflow: record, flowId };
+            const current = state.doc;
+            leaveProposalBuilder();
+            openDocScreen(current, { view: 'editor', manual: true });
+          };
+          // On a phone (GP-366, Jack) Edit manually is a header button beside the chat / document toggle and asks first,
+          // so a stray tap does not leave the conversation; the document has the whole pane.
+          const inHeader = !!ctx?.phone && !ctx?.inline && typeof ctx?.paneAction === 'function';
+          if (inHeader) ctx.paneAction({ icon: 'fa-pen-ruler', label: pbText('pb_edit_manually', 'Edit manually'), confirm: pbText('pb_edit_manually_confirm', 'Open this proposal in the manual editor? You can come back to this conversation after.'), go: pbText('pb_edit_manually_go', 'Open editor'), run: editManually });
           const show = async () => {
             const doc = await freshDoc(docId).catch(() => objectValue(state.doc));
             if (gone) return;
             try { viewer?.destroy?.(); } catch (e) {}
-            el.innerHTML = `<div class="fmdx-pb-docbar"><button type="button" class="fmdx-btn" data-pb-edit><i class="fas fa-pen-ruler"></i> ${esc(pbText('pb_edit_manually', 'Edit manually'))}</button></div><div class="fmdx-pb-pane flush" data-pb-viewer></div>`;
-            // The document editor takes the whole space, the agent set aside; leaving it comes back to this conversation.
-            el.querySelector('[data-pb-edit]').addEventListener('click', () => {
-              const record = state.docWorkflow, flowId = state.builderFlowId || PROPOSAL_FLOW_ID;
-              state.backToBuilder = { docId, workflow: record, flowId };
-              const current = state.doc;
-              leaveProposalBuilder();
-              openDocScreen(current, { view: 'editor', manual: true });
-            });
+            el.innerHTML = `${inHeader ? '' : `<div class="fmdx-pb-docbar"><button type="button" class="fmdx-btn" data-pb-edit><i class="fas fa-pen-ruler"></i> ${esc(pbText('pb_edit_manually', 'Edit manually'))}</button></div>`}<div class="fmdx-pb-pane flush" data-pb-viewer></div>`;
+            el.querySelector('[data-pb-edit]')?.addEventListener('click', editManually);
             // Text, values and photos on the page are click to edit (GP-330); the draft follows each save.
             viewer = mountEmbeddedViewer(el.querySelector('[data-pb-viewer]'), doc, { edit: true, onSaved: (saved) => { if (cleanText(state.doc?.id) === docId && objectValue(saved).id) state.doc = { ...state.doc, ...objectValue(saved) }; } });
           };
@@ -3191,7 +3196,8 @@
       const host = root.querySelector('[data-fmdx-proposal-builder]');
       // A host that shows documents in a frame of its own (embed.focus false: the documents setup's first proposal) is too
       // small for the workspace: it opens in a window over the page, and closing it ends the document as leaving it does.
-      const windowed = embedded && embed.focus === false;
+      // A phone (GP-366, Jack): the workflow is full screen over the project (no project header or tabs), for the room.
+      const windowed = (embedded && embed.focus === false) || phoneWorkflow();
       host.innerHTML = windowed ? `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-wand-magic-sparkles"></i><strong>${esc(pbText('pb_open_elsewhere', 'Generate Proposal is open.'))}</strong></div>` : '';
       try {
         state.proposalBuilder = window.FirstMateAgenticFlow.open(windowed ? null : host, {
@@ -3217,6 +3223,8 @@
         openWorkflowView(state.doc, workflowRecord);
       }
     }
+    /** A phone (GP-366): agentic document workflows open full screen over the project window. */
+    const phoneWorkflow = () => { try { return !!window.matchMedia?.('(max-width: 900px)').matches; } catch (e) { return false; } };
     /** Ends the builder without leaving the document (to its steps or the editor). */
     function leaveProposalBuilder(){
       const handle = state.proposalBuilder;
@@ -3245,7 +3253,10 @@
       if (!await loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION)) { closeProposalBuilder(); return false; }
       if (state.destroyed || state.view !== 'proposal_builder') return false;
       const host = root.querySelector('[data-fmdx-proposal-builder]');
-      state.proposalBuilder = window.FirstMateAgenticFlow.open(host, {
+      // Full screen on a phone (GP-366), as the builder.
+      const windowed = phoneWorkflow();
+      if (windowed) host.innerHTML = `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-wand-magic-sparkles"></i><strong>${esc(pbText('pb_open_elsewhere', 'Generate Proposal is open.'))}</strong></div>`;
+      state.proposalBuilder = window.FirstMateAgenticFlow.open(windowed ? null : host, {
         orgId: orgId(),
         flowId: cleanText(flowId) || 'documents_setup',
         subject: {},
