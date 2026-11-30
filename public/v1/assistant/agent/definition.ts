@@ -26,6 +26,7 @@ import { placementInstructions, placementTools } from '../placement.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
+import { notificationCheckInstructions, notificationCheckTools } from './notification-checks.js';
 // The global FirstMate assistant, declared as a framework agent. The tool
 // implementations are unchanged from the original service — what moved to
 // the shared runtime is the loop, trace, report_result contract, thread
@@ -232,6 +233,7 @@ const TOOLS: AgentTool[] = [
   },
 
   ...notificationAssistantTools,
+  ...notificationCheckTools,
   ...assistantAgentTools,
   {
     name: "search_my_conversation_history",
@@ -826,6 +828,7 @@ ${run.scratch.crmContext || ''}
 ${statsInstructions}
 ${run.scratch.statsContext || ''}
 ${notificationAssistantInstructions}
+${notificationCheckInstructions}
 ${run.subjectId === "notifications" ? "The user is in Notification settings. Help them configure notifications through this conversation." : ""}
 ${run.scratch.channelContext || ""}
 ${run.scratch.projectContext || ""}

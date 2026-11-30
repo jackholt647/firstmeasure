@@ -16,6 +16,12 @@ import { listWorkEventDefinitions } from '../../work/events.js';
 type Json = Record<string, unknown>;
 const obj=(v:unknown):Json=>v&&typeof v==='object'&&!Array.isArray(v)?v as Json:{};
 const blockedEvents=new Set(['time.cron','proposal.payment.mock_succeeded']);
+/** Whether what was just made reaches the person (GP-393): the app on, and a phone for push. */
+async function notificationsReach(run:AgentRun,event:string){
+ const {notificationReach}=await import('../../platform/notifications/reach.js');
+ const reach=await notificationReach(run.orgId,run.userId,run.branchId||'default',{note:{source:'notification_rule',push:true,...(event?{category:'system'}:{})}}).catch(()=>null);
+ return reach?{notifications:{app_on:reach.app,phones:reach.push_devices,...(reach.app?{}:{note:'Notifications are off for the whole company: nothing is delivered until someone who manages company settings turns them on.'}),...(reach.push_devices?{}:{push_note:'No phone is registered for push: they see it in FirstMate; the FirstMate app on their phone gets push.'})}}:{};
+}
 const gate=(run:AgentRun)=>run.ctx&&run.userId ? true : 'Notification settings require a signed-in user.';
 async function catalog(run:AgentRun){
  if(!await isAppFlagEnabled(run.orgId,'apps','notifications'))throw Error('Notifications are not enabled for this company.');
@@ -30,7 +36,7 @@ Call configure_notification only after inspecting in this turn. Re-inspect after
 export const notificationAssistantTools:AgentTool[]=[
  ...platformAgentTools.filter(t=>['platform_search','platform_describe','platform_read','platform_list'].includes(t.name)),
  {name:'inspect_delivery_rules',description:'Inspect personal delivery programs, change history, and existing document templates/types/tags. Inspect before writing a program; do not invent tags.',publication:{effect:'read'},gate,parameters:{type:'object',properties:{},additionalProperties:false},async execute(run){run.scratch.deliveryInspected=true;return await notificationRuleCatalog(run.orgId,run.ctx!);}},
- {name:'save_delivery_rule',description:'Save a personal event/filter subscription or delivery program. Read declared registry fields via await data.require(name). Missing required inputs must fail so backend repair can resolve them; never catch and silently default. Program returns {outputs:{push:{decision:"send",bypass_quiet:true}}}. The host enforces opt-outs and quiet hours. Instructions remain the source of intent.',gate:run=>run.settings.allow_actions!==false&&run.scratch.deliveryInspected===true?true:'Inspect delivery rules first; company actions must be enabled.',parameters:{type:'object',properties:{rule_json:{type:'string',description:'JSON rule: id, revision (0 for new), intent, event, filters [{path,op,value}], source, bindings {name:{source:{provider,export,target,path?,args?},type}}, methods, bypass_quiet, subscribe, title, body. Only filters use event metadata; code may read other authorized registry data. Stable tags use payload.document_tags with contains.'}},required:['rule_json'],additionalProperties:false},async execute(run,args){const rule=await configureRule(run.orgId,run.ctx!,JSON.parse(String(args.rule_json)));run.changeLog.push('Saved notification delivery rule '+rule.id);return {saved:true,rule};}},
+ {name:'save_delivery_rule',description:'Save a personal event/filter subscription or delivery program. Read declared registry fields via await data.require(name). Missing required inputs must fail so backend repair can resolve them; never catch and silently default. Program returns {outputs:{push:{decision:"send",bypass_quiet:true}}}. The host enforces opt-outs and quiet hours. Instructions remain the source of intent.',gate:run=>run.settings.allow_actions!==false&&run.scratch.deliveryInspected===true?true:'Inspect delivery rules first; company actions must be enabled.',parameters:{type:'object',properties:{rule_json:{type:'string',description:'JSON rule: id, revision (0 for new), intent, event, filters [{path,op,value}], source, bindings {name:{source:{provider,export,target,path?,args?},type}}, methods, bypass_quiet, subscribe, title, body. Only filters use event metadata; code may read other authorized registry data. Stable tags use payload.document_tags with contains.'}},required:['rule_json'],additionalProperties:false},async execute(run,args){const rule=await configureRule(run.orgId,run.ctx!,JSON.parse(String(args.rule_json)));run.changeLog.push('Saved notification delivery rule '+rule.id);return {saved:true,rule,...await notificationsReach(run,rule.event)};}},
 
  {
   name:'inspect_notifications',description:'Inspect authorized existing notification choices, workflow/scope declarations, custom automation rules, and potential triggers. Required before configuring notifications; compare behavior to avoid duplicates.',
@@ -83,7 +89,7 @@ export const notificationAssistantTools:AgentTool[]=[
    if(!methods.length)throw Error('Choose at least one delivery method.');
    const rule=await configureRule(run.orgId,run.ctx!,{id,event:definition.event,filters:sorted,intent:String(args.description||args.label),title:String(args.label),body:String(args.description||''),methods,subscribe:true,source:'return {outputs:{}};'});
    run.changeLog.push('Created personal notification '+rule.title);
-   return {saved:true,key:workflowPreferenceKey(run.branchId,'personal-notification-rules',run.userId+':'+rule.id),rule_id:rule.id};
+   return {...await notificationsReach(run,''),saved:true,key:workflowPreferenceKey(run.branchId,'personal-notification-rules',run.userId+':'+rule.id),rule_id:rule.id};
   }
  }
 ];

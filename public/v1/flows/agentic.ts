@@ -728,6 +728,64 @@ export function replyOptions(run: AgentRun, replies: string[], placeholder: stri
 }
 
 /*
+ * Sub-workflows (GP-393): small reusable flows that a tool's answer hands the agent when something its work needs is not
+ * set up (the person's notifications, the company's payments). A domain registers each, built from what is true now
+ * (null: nothing is needed). A tool result carries it as `needs` (agenticSubflowNotice): why, the default opening line,
+ * its replies, placeholder and steps, so the agent sees the whole flow we would use. It runs it as written
+ * (agentic_subflow_start, optionally with its own opening line so it follows the conversation), changes it (its own
+ * replies), or handles it by hand with its other tools: its choice. A reply the sub-workflow offered, tapped, is answered
+ * by the sub-workflow itself; when that answer ends it (`done`), the flow it was started in goes on from there
+ * (registerAgenticSubflowDone), so a canned path never stalls.
+ */
+export type AgenticSubflowAnswer = (run: AgentRun, said: string) => Promise<{ content: string; done?: string } | null>;
+export type AgenticSubflow = { id: string; state: string; why: string; opening: string; steps: string[]; placeholder: string;
+  replies: Array<{ label: string; answer?: AgenticSubflowAnswer }>; widget?: string; input?: JsonObject };
+type SubflowBuilder = (run: AgentRun, input: JsonObject) => Promise<AgenticSubflow | null>;
+const SUBFLOWS = new Map<string, SubflowBuilder>();
+export function registerAgenticSubflow(id: string, build: SubflowBuilder) { SUBFLOWS.set(id, build); }
+export const agenticSubflowIds = () => [...SUBFLOWS.keys()];
+/** The sub-workflow as it stands for this person now, or null when nothing is needed (or it is not registered). */
+export async function agenticSubflow(run: AgentRun, id: string, input: JsonObject = {}) {
+  const build = SUBFLOWS.get(id);
+  if (!build) return null;
+  try { const flow = await build(run, input); return flow ? { ...flow, input } : null; } catch (error) { console.warn("[agentic-flow] sub-workflow failed", id, error); return null; }
+}
+/** What a tool's answer says of a sub-workflow: everything the agent needs to run it, change it or do it by hand. */
+export function agenticSubflowNotice(flow: AgenticSubflow) {
+  return { subflow: flow.id, state: flow.state, why: flow.why, default_opening: flow.opening, suggested_replies: flow.replies.map((reply) => reply.label), placeholder: flow.placeholder, steps: flow.steps,
+    ...(flow.input && Object.keys(flow.input).length ? { input: flow.input } : {}),
+    how: "Fold this into the conversation in your next reply: run it as written (say default_opening, or your own line that follows from what was just said, and call agentic_subflow_start with this subflow), change it (pass your own suggested_replies), or handle it yourself with your other tools. Do not drop it silently." };
+}
+/**
+ * Starts a sub-workflow in this reply: its replies (or the agent's) and placeholder, marked with the sub-workflow so a tap
+ * is answered by it, and its widget when it has one. Returns the line to say (the agent's own, else the default).
+ */
+export function startAgenticSubflow(run: AgentRun, flow: AgenticSubflow, own: { opening?: string; replies?: string[] } = {}) {
+  replyOptions(run, own.replies?.length ? own.replies : flow.replies.map((reply) => reply.label), flow.placeholder);
+  const render = run.renders.filter((entry) => entry.type === "reply_options").at(-1);
+  if (render) render.subflow = { id: flow.id, ...(flow.input && Object.keys(flow.input).length ? { input: flow.input } : {}) };
+  if (flow.widget) pushWidgetRender(run, { widget: flow.widget, open: true });
+  return cleanText(own.opening) || flow.opening;
+}
+/** What a flow says next when one of its sub-workflows ended with an outcome (`done`): its next question, or null to stop there. */
+type SubflowDone = (run: AgentRun, about: { subflow: string; outcome: string }) => Promise<{ content: string } | null>;
+const SUBFLOW_DONES = new Map<string, SubflowDone>();
+export function registerAgenticSubflowDone(flowId: string, done: SubflowDone) { SUBFLOW_DONES.set(flowId, done); }
+/** A tapped reply of a sub-workflow the last message started: its own answer, then (when it ended) the flow's next line. */
+async function subflowReply(run: AgentRun, said: string, previous: JsonObject, flowId: string) {
+  const marked = (Array.isArray(asObject(previous.data).renders) ? asObject(previous.data).renders as JsonObject[] : []).map(asObject).filter((render) => render.type === "reply_options" && asObject(render.subflow).id).at(-1);
+  if (!marked) return null;
+  const ref = asObject(marked.subflow), flow = await agenticSubflow(run, cleanText(ref.id), asObject(ref.input));
+  const reply = flow?.replies.find((entry) => entry.label.toLowerCase() === said.toLowerCase());
+  if (!flow || !reply?.answer) return null;
+  const answered = await reply.answer(run, said);
+  if (!answered) return null;
+  if (!answered.done) return { content: answered.content };
+  const next = await SUBFLOW_DONES.get(flowId)?.(run, { subflow: flow.id, outcome: answered.done }).catch((error) => { console.warn("[agentic-flow] after the sub-workflow", flow.id, error); return null; });
+  return { content: [answered.content, next?.content].filter(Boolean).join("\n\n") };
+}
+
+/*
  * Canned answers (GP-315) per flow: a domain registers what it answers itself, a tap on a suggested reply of the last
  * message (the opening's, the model's or a canned answer's). Anything it does not answer goes to the model.
  */
@@ -754,6 +812,12 @@ export async function agenticFlowPresetReply(run: AgentRun, message: string, pre
   const offered = [...(Array.isArray(data.suggested_replies) ? data.suggested_replies : []), ...((Array.isArray(data.renders) ? data.renders : []).map(asObject).filter((render) => render.type === "reply_options").flatMap((render) => Array.isArray(render.suggested_replies) ? render.suggested_replies : []))]
     .map((entry) => cleanText(entry).replace(/[.!]+$/, "").toLowerCase());
   const tapped = offered.includes(said.toLowerCase());
+  // A reply a sub-workflow offered (GP-393) is its own to answer.
+  if (tapped) {
+    const sub = await subflowReply(run, said, previous, parsed.flowId).catch((error) => { console.warn("[agentic-flow] sub-workflow answer failed", error); return null; });
+    if (sub) return sub;
+    run.renders = []; run.changeLog = [];
+  }
   const preset = tapped ? PRESETS.get(parsed.flowId) : null;
   if (preset) {
     const answered = await preset(run, said, { flowId: parsed.flowId, record: parsed.record, previous });
