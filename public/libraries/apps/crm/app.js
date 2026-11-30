@@ -149,17 +149,16 @@
 
     function openView(id, options = {}){
       const view = viewById(id); if (!view) return;
-      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = clone(view); state.aiDraft = false; state.offset = 0; state.selected.clear(); state.search = ''; closeDrawer(false);
+      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = clone(view); state.aiDraft = false; state.offset = 0; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:id, crmPanel:null }, { source:'crm-view', ownedKeys:['crmView', 'crmPanel'] });
-      renderShell(); const loaded = query();
-      host.classList.remove('rail-open');
-      return loaded;
+      renderShell();
+      return query();
     }
 
     function openPanel(panel){
-      state.panel = panel; closeDrawer(false); state.selected.clear();
+      state.panel = panel; closeDrawer(false); state.selected.clear(); setRailOpen(false);
       if (!navigation?.applying) navigation?.push?.({ tab:'crm', crmPanel:panel, crmView:null }, { source:'crm-panel', ownedKeys:['crmView', 'crmPanel'] });
-      renderShell(); renderPanel(); host.classList.remove('rail-open');
+      renderShell(); renderPanel();
     }
 
     async function query(options = {}){
@@ -201,9 +200,9 @@
     function renderShell(){
       if (!host.querySelector('.crm-rail')) {
         host.innerHTML = `
-          <aside class="crm-rail" aria-label="${esc(L('crm_navigation', 'CRM views'))}"></aside>
+          <aside class="crm-rail" id="crm-views-menu" aria-label="${esc(L('crm_navigation', 'CRM views'))}"></aside>
           <section class="crm-main">
-            <header class="crm-head"></header>
+            <header class="crm-head" data-app-header></header>
             <div class="crm-filterbar" role="toolbar" aria-label="${esc(L('filters', 'Filters'))}"></div>
             <div class="crm-savebar" hidden></div>
             <div class="crm-content" tabindex="-1"></div>
@@ -216,8 +215,14 @@
       renderRail(); renderHeader(); renderFilters(); renderSavebar();
     }
 
+    /**
+     * The views menu (GP-360): views, New view, more views and the insights panels. It drops down from the header's
+     * title on a desktop and is a sheet from the bottom on a phone; there is no left column.
+     */
     function renderRail(){
       const rail = host.querySelector('.crm-rail'); if (!rail) return;
+      const focused = rail.contains(document.activeElement) ? document.activeElement : null;
+      const focusKey = focused && (focused.dataset.openView ? `[data-open-view="${CSS.escape(focused.dataset.openView)}"]` : focused.dataset.openPanel ? `[data-open-panel="${CSS.escape(focused.dataset.openPanel)}"]` : focused.matches('[data-new-view]') ? '[data-new-view]' : '');
       const pinned = state.views.filter((v) => v.pinned);
       const others = state.views.filter((v) => !v.pinned && !v.hidden);
       const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
@@ -236,6 +241,7 @@
           ${panelItem('sources', 'fa-sitemap', term('crm.sources', 'Sources'), feature('sources'))}
           ${panelItem('settings', 'fa-sliders', L('crm_settings', 'CRM settings'), state.meta?.can_share_views === true)}
         </div>`;
+      if (focusKey) rail.querySelector(focusKey)?.focus({ preventScroll:true });
     }
 
     function renderHeader(){
@@ -261,9 +267,12 @@
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
         </div>`;
     }
-    /** The title. On a phone it is the view picker (icon, name, count, caret) that opens the rail as a sheet. */
+    /**
+     * The title, drawn like the shared app header (My Projects, My Contacts): the view's icon on a tile, its name and
+     * count. It is the view picker: it opens the views menu, a dropdown on a desktop and a sheet on a phone (GP-360).
+     */
     function titleHtml(icon, name, count = '', tag = ''){
-      return `<div class="crm-title"><h2><button type="button" class="crm-view-pick" data-rail-toggle aria-haspopup="true" aria-expanded="${host.classList.contains('rail-open')}" title="${esc(name)}">
+      return `<div class="crm-title"><h2><button type="button" class="crm-view-pick" data-rail-toggle aria-haspopup="true" aria-controls="crm-views-menu" aria-expanded="${host.classList.contains('rail-open')}" title="${esc(name)}">
         <span class="crm-pick-icon" aria-hidden="true"><i class="fas ${esc(icon)}"></i></span>
         <span class="crm-pick-text"><span class="crm-pick-line"><span class="crm-pick-name">${esc(name)}</span>${tag}</span>${count ? `<span class="crm-count">${esc(count)}</span>` : ''}</span>
         <i class="fas fa-chevron-down crm-pick-caret" aria-hidden="true"></i></button></h2></div>`;
@@ -511,6 +520,7 @@
     }
     function onOutside(event){
       if (!event.target.closest?.('[data-crm-tip]')) closeTips();
+      if (host.classList.contains('rail-open') && !host.contains(event.target)) setRailOpen(false);
       if (!state.pop) return;
       if (state.pop.el.contains(event.target) || state.pop.anchor?.contains?.(event.target)) return;
       closePop();
@@ -528,8 +538,9 @@
     }
     function onKey(event){
       const t = event.target;
-      if (event.key === 'Escape') { if (closeTips()) return; if (state.pop) { closePop(); return; } if (agentOpen()) { closeAgent(); return; } if (host.classList.contains('rail-open')) { setRailOpen(false); return; } if (!host.querySelector('.crm-worklist').hidden) { closeWorklist(); return; } if (state.drawer) { closeDrawer(); return; } }
+      if (event.key === 'Escape') { if (closeTips()) return; if (state.pop) { closePop(); return; } if (agentOpen()) { closeAgent(); return; } if (host.classList.contains('rail-open')) { setRailOpen(false); host.querySelector('.crm-view-pick')?.focus({ preventScroll:true }); return; } if (!host.querySelector('.crm-worklist').hidden) { closeWorklist(); return; } if (state.drawer) { closeDrawer(); return; } }
       if ((event.key === 'Enter' || event.key === ' ') && t.matches('[data-edit-filter], .crm-card, .crm-agenda-item')) { event.preventDefault(); t.click(); return; }
+      if (host.classList.contains('rail-open') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (t.closest?.('.crm-rail') || t.matches?.('.crm-view-pick'))) { event.preventDefault(); stepRail(event.key); return; }
       if (t.matches('input, textarea, select, [contenteditable]')) return;
       if ((event.ctrlKey || event.metaKey || event.altKey) && event.key.toLowerCase() !== 'k') return;
       if (!host.querySelector('.crm-worklist').hidden) { worklistKey(event); return; }
@@ -539,8 +550,27 @@
       else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openCommand(); }
     }
     function setRailOpen(open){
+      if (open === host.classList.contains('rail-open')) return;
+      if (open) {
+        closePop();
+        // On a desktop the menu drops down from the title.
+        const pick = host.querySelector('.crm-view-pick');
+        if (pick && !phone()) {
+          const a = pick.getBoundingClientRect(), h = host.getBoundingClientRect();
+          host.style.setProperty('--crm-rail-top', `${Math.round(a.bottom - h.top + 6)}px`);
+          host.style.setProperty('--crm-rail-left', `${Math.round(Math.max(12, a.left - h.left))}px`);
+        }
+      }
       host.classList.toggle('rail-open', open);
       host.querySelectorAll('.crm-view-pick').forEach((b) => b.setAttribute('aria-expanded', String(open)));
+      if (open && !phone()) { const rail = host.querySelector('.crm-rail'); (rail?.querySelector('.crm-rail-item[aria-current="true"]') || rail?.querySelector('.crm-rail-item'))?.focus({ preventScroll:true }); }
+    }
+    function stepRail(key){
+      const items = [...host.querySelectorAll('.crm-rail .crm-rail-item')];
+      if (!items.length) return;
+      const at = items.indexOf(document.activeElement);
+      const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1 : at < 0 ? 0 : (at + (key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[next].focus();
     }
     function stepRow(delta){
       const rows = arr(state.result?.rows); if (!rows.length) return;
@@ -551,7 +581,7 @@
     }
 
     async function onClick(event){
-      // On a phone the rail slides over the page; a tap anywhere else closes it.
+      // The views menu closes on a click anywhere else (onOutside closes it for clicks outside the CRM).
       if (host.classList.contains('rail-open') && !event.target.closest('.crm-rail, [data-rail-toggle]')) setRailOpen(false);
       const t = event.target.closest('button, [data-row], [data-edit-filter], [role="button"]');
       if (!t || !host.contains(t)) return;
@@ -593,13 +623,22 @@
       el.style.width = `${width}px`;
       let left = a.left - h.left; if (options.alignRight) left = a.right - h.left - width;
       left = Math.max(12, Math.min(left, h.width - width - 12));
-      el.style.left = `${left}px`; el.style.top = `${Math.min(a.bottom - h.top + 6, h.height - 80)}px`;
-      state.pop = { el, anchor };
+      el.style.left = `${left}px`;
+      // Below the anchor; above it when it would not fit below; otherwise as low as the whole popover stays on the page.
+      // Placed again when its content changes size (editors draw after opening).
+      const place = () => {
+        const tall = el.offsetHeight, below = a.bottom - h.top + 6, above = a.top - h.top - tall - 6;
+        el.style.top = `${below + tall <= h.height - 12 ? below : above >= 12 ? above : Math.max(12, h.height - tall - 12)}px`;
+      };
+      place();
+      const resize = typeof ResizeObserver === 'function' && !phone() ? new ResizeObserver(place) : null;
+      resize?.observe(el);
+      state.pop = { el, anchor, resize };
       if (phone()) { el.tabIndex = -1; setTimeout(() => el.focus({ preventScroll:true }), 0); }
       else setTimeout(() => el.querySelector('[autofocus], input, select, button')?.focus(), 0);
       return el;
     }
-    function closePop(){ state.pop?.el.remove(); state.pop = null; }
+    function closePop(){ state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; }
 
     function fieldOptionsHtml(selected, predicate = () => true){
       const groups = new Map();
@@ -724,7 +763,7 @@
       const can = view?.editable;
       const el = openPop(anchor, `
         <button type="button" class="crm-pop-item crm-phone-only" data-vm="display"><i class="fas fa-sliders"></i>${esc(L('display', 'Display'))}</button>
-        ${view?.id ? `<button type="button" class="crm-pop-item" data-vm="pin"><i class="fas fa-thumbtack"></i>${esc(viewById(view.id)?.pinned ? L('unpin', 'Unpin from the rail') : L('pin', 'Pin to the rail'))}</button>` : ''}
+        ${view?.id ? `<button type="button" class="crm-pop-item" data-vm="pin"><i class="fas fa-thumbtack"></i>${esc(viewById(view.id)?.pinned ? L('unpin_views', 'Unpin from the views menu') : L('pin_views', 'Pin to the views menu'))}</button>` : ''}
         ${can ? `<button type="button" class="crm-pop-item" data-vm="rename"><i class="fas fa-pen"></i>${esc(L('rename', 'Rename'))}</button>` : ''}
         <button type="button" class="crm-pop-item" data-vm="duplicate"><i class="fas fa-copy"></i>${esc(L('duplicate_view', 'Save a copy'))}</button>
         ${view?.id && state.meta?.can_share_views ? `<button type="button" class="crm-pop-item" data-vm="share"><i class="fas fa-user-group"></i>${esc(L('who_sees', 'Who sees this view'))}</button>` : ''}
@@ -774,8 +813,9 @@
     function openNewView(anchor){
       const collections = arr(state.meta?.collections);
       if (!collections.length) return;
-      // On a phone the rail is itself a sheet: this one takes its place rather than opening under it (FM-492).
-      if (phone()) setRailOpen(false);
+      // New view opens from the views menu, which closes: on a phone this sheet takes its place rather than opening
+      // under it (FM-492); on a desktop it hangs from the title the menu dropped down from (GP-360).
+      if (anchor?.closest?.('.crm-rail')) { setRailOpen(false); if (!phone()) anchor = host.querySelector('.crm-view-pick') || anchor; }
       const hints = { opportunities: L('nv_hint_opportunities', 'New leads and open sales'), contacts: L('nv_hint_contacts', 'People and companies'), follow_ups: L('nv_hint_follow_ups', 'Calls and to-dos that are due'), appointments: L('nv_hint_appointments', 'Booked appointments') };
       let chosen = collections.some((c) => c.id === state.draft?.collection) ? state.draft.collection : collections[0].id;
       const el = openPop(anchor, `<form class="crm-newview" data-nv-form novalidate>
@@ -789,8 +829,6 @@
           <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nv-cancel>${esc(L('cancel', 'Cancel'))}</button><button type="submit" class="crm-btn small primary" data-nv-create>${esc(L('nv_create', 'Create view'))}</button></div>
         </form>`, { width: 380, role:'dialog' });
       el.setAttribute('aria-label', L('new_view', 'New view'));
-      // It opens from the rail's New view, which can sit low in the rail: keep the whole dialog on the page.
-      if (!phone()) el.style.top = `${Math.max(12, Math.min(parseFloat(el.style.top) || 0, host.clientHeight - el.offsetHeight - 12))}px`;
       const nameInput = el.querySelector('[data-nv-name]'), error = el.querySelector('.crm-nv-error');
       el.addEventListener('change', (e) => { if (e.target.dataset.nv) chosen = e.target.dataset.nv; });
       nameInput.addEventListener('input', () => { error.hidden = true; nameInput.removeAttribute('aria-invalid'); });
