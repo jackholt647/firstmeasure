@@ -226,7 +226,13 @@
   const dockDefaults = new Map();
   let dockSideOverride = '';
   let dockWindow = null;
+  // A preview in this browser only (the dev console's Assistant section, GP-338): placement and the window tray, over
+  // whatever the organization's settings say, so the two can be compared live. Nothing is saved for anyone else.
+  const DOCK_PREVIEW_KEY = 'fma:dock:preview';
+  function dockPreview(){ try { const value = JSON.parse(localStorage.getItem(DOCK_PREVIEW_KEY) || 'null'); return value && typeof value === 'object' ? value : {}; } catch (_) { return {}; } }
   function dockCapabilitySide(){
+    const preview = dockPreview().side;
+    if (['tray', 'left', 'right'].includes(preview)) return preview;
     try {
       const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
       if (!capabilities?.current?.()) return 'tray';
@@ -3672,15 +3678,16 @@
     syncDockButton();
   }
   window.addEventListener('fm:portal-tab:activated', () => setTimeout(dockFollowTab, 0));
-  window.addEventListener('fm:capabilities:updated', () => {
+  window.addEventListener('fm:capabilities:updated', () => dockSettingsChanged('capabilities'));
+  function dockSettingsChanged(reason){
     if (dockSideOverride && dockCapabilitySide() === dockSideOverride) dockSideOverride = '';
     (adoptedAssistant || globalAssistant).syncPlacement?.();
     dockWindow?.moveTo();
     for (const host of dockHosts.values()) { try { host.setSide?.(dockSide()); } catch (_) {} }
-    announceDock('capabilities');
+    announceDock(reason);
     // A setting changed (the assistant moved itself to the other side, GP-348): an open assistant stays open.
     dockFollowTab({ keepOpen:true });
-  });
+  }
   publicApi.dock={
     /** 'left' | 'right' when the assistant is docked beside the page, otherwise 'tray'. */
     side:()=>dockEnabled() ? dockSide() : 'tray',
@@ -3708,6 +3715,7 @@
     windowInline(){
       try { const top = window.top?.PlatformAssistant; if (top && top !== publicApi && top.dock?.windowInline) return top.dock.windowInline(); } catch (_) {}
       if (dockSide() === 'tray' || window.matchMedia?.('(max-width: 900px)')?.matches) return false;
+      if (typeof dockPreview().windowTray === 'boolean') return !dockPreview().windowTray;
       try {
         const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
         if (capabilities?.current?.() && capabilities.value?.('platform.assistant_window_tray', false) === true) return false;
@@ -3722,6 +3730,21 @@
     inline(element, options = {}){
       const side = typeof options.side === 'function' ? options.side : () => options.side || 'right';
       return createInlineDock(element, { guessHeader:true, ...options, side, className:'fma-dock-col', removeOnDestroy:false, widthKey:options.widthKey || 'fma:dock:window-width', width:options.width || 380 });
+    },
+    /**
+     * This browser's preview (dev console): { side: 'tray'|'left'|'right', windowTray: true|false }, either may be left
+     * out to follow the organization; null clears it. Applies at once, on this page and in its windows.
+     */
+    preview(values){
+      try { if (window.top?.PlatformAssistant && window.top.PlatformAssistant !== publicApi) return window.top.PlatformAssistant.dock.preview(values); } catch (_) {}
+      if (values === undefined) return dockPreview();
+      const next = {};
+      if (values && ['tray', 'left', 'right'].includes(values.side)) next.side = values.side;
+      if (values && typeof values.windowTray === 'boolean') next.windowTray = values.windowTray;
+      try { if (Object.keys(next).length) localStorage.setItem(DOCK_PREVIEW_KEY, JSON.stringify(next)); else localStorage.removeItem(DOCK_PREVIEW_KEY); } catch (_) {}
+      dockSideOverride = '';
+      dockSettingsChanged('preview');
+      return next;
     },
     /** An app changed what its page looks like (a header appeared, a map opened): place the column again. */
     refresh(){ dockWindow?.settle(); syncDockButton(); },
