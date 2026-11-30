@@ -1227,6 +1227,8 @@
     if (!modal?.type) return;
     const manageOnly = ['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay'];
     if (manageOnly.includes(modal.type) && !canManageMoney()) return;
+    // Generate invoice is the agentic Generate Invoice (GP-390); the dialog stays for a company without the assistant.
+    if (modal.type === 'invoice' && !modal.dialog && agenticInvoiceOffered()) { void openAgenticInvoice(); return; }
     // Not ready last time: setup may have moved on since, so ask again.
     if (modal.type === 'take_payment' && state.paymentIntakeConfig?.config?.ready !== true) state.paymentIntakeConfig = null;
     state.modal = modal;
@@ -1375,6 +1377,45 @@
     const foot = `<button type="button" class="mn-btn" data-money-modal-close>${(globalThis.PlatformLanguage?.htmlText("money","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="submit" form="mnExpenseForm" class="mn-btn primary" ${busyAttr()}><i class="fas fa-check"></i>${escapeHtml(term('add_expense'))}</button>`;
     return modalFrame({ title:term('add_expense'), icon:'fa-arrow-up', body, foot });
   }
+
+  // Generate invoice as an agentic flow (GP-390, flows.md "Generate Invoice"): the agent asks a few questions with the
+  // invoice form in its conversation, shows the invoice beside it, then sends or downloads it, making this tab's invoice
+  // (libraries/flows/agentic-invoice-widgets.js, documents/invoice-assistant.ts). It opens over the page; the dialog
+  // below opens instead when the assistant is off for the company or the flow player cannot load.
+  const INVOICE_FLOW_ID = 'invoice_generate';
+  const AGENTIC_FLOWS_VERSION = '20261130-gp390';
+  function agenticInvoiceOffered(){
+    try { if (rootWindow.Portal?.can && rootWindow.Portal.capabilities?.can && rootWindow.Portal.can('apps.assistant') === false) return false; } catch (_) { /* the dialog is the default */ }
+    return !!projectId();
+  }
+  let agenticInvoiceLoad = null;
+  async function openAgenticInvoice(){
+    if (state.agenticInvoice) return;
+    state.agenticInvoice = { opening:true };
+    agenticInvoiceLoad ||= rootWindow.FirstMateAgenticFlow?.open ? Promise.resolve(true) : new Promise((resolve) => {
+      const tag = document.createElement('script');
+      tag.src = `/libraries/flows/agentic.js?v=${AGENTIC_FLOWS_VERSION}`;
+      tag.onload = () => resolve(!!rootWindow.FirstMateAgenticFlow?.open);
+      tag.onerror = () => { agenticInvoiceLoad = null; resolve(false); };
+      document.head.appendChild(tag);
+    });
+    try {
+      if (!(await agenticInvoiceLoad)) throw new Error('The agentic flow player did not load.');
+      state.agenticInvoice = rootWindow.FirstMateAgenticFlow.open(null, {
+        orgId:orgId(),
+        flowId:INVOICE_FLOW_ID,
+        subject:{ project_id:projectId() },
+        getContext:() => ({ projectId:projectId() }),
+        onClose:() => { state.agenticInvoice = null; void loadData(); }
+      });
+    } catch (error) {
+      console.warn('Generate Invoice could not open; opening the invoice dialog', error);
+      state.agenticInvoice = null;
+      openModal({ type:'invoice', dialog:true });
+    }
+  }
+  // An invoice the flow made shows here at once.
+  rootWindow.addEventListener('fm:money:invoice-made', (event) => { if (cleanText(event?.detail?.projectId) === projectId() && state.active) void loadData(); });
 
   // Generate invoice (GP-104) is the invoice document's own workflow (wfl_invoice over tpl_invoice_default): the same
   // single step, questions and live preview as an invoice made in Docs, over a draft the server resolves but never

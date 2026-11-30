@@ -70,7 +70,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261130-gp392';
+  const VERSION = '20261130-gp390';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -137,8 +137,12 @@
   let orderLoading = null;
   const loadOrderSources = () => orderLoading ||= script(`agentic-order-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticOrderWidgets)
     .catch((error) => { orderLoading = null; throw error; });
+  // Generate Invoice's widgets (GP-390): the invoice form, the invoice and sending it, over the project's saved draft.
+  let invoiceLoading = null;
+  const loadInvoiceSources = () => invoiceLoading ||= script(`agentic-invoice-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticInvoiceWidgets)
+    .catch((error) => { invoiceLoading = null; throw error; });
   // Which file draws each on-demand source.
-  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, report_order:loadOrderSources, report_status:loadOrderSources };
+  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, report_order:loadOrderSources, report_status:loadOrderSources, invoice:loadInvoiceSources };
   // The files of every source a flow declares, loaded before its conversation is drawn (GP-364): its cards are the
   // source's own from the first message, never the plain card while the file is still on its way.
   const preloadSources = (flow) => Promise.all([...new Set((flow?.agent?.widgets || []).map((widget) => text(widget?.source)))]
@@ -236,8 +240,7 @@
       .fmaf-replies-slot{flex:none;padding:0 14px 8px 46px}
       .fmaf-ws[data-side=right] .fmaf-replies-slot{padding:0 46px 8px 14px}
       .fmaf-replies-slot:empty{display:none}
-      .fmaf-replies-slot:not(:empty){display:flex;flex-wrap:wrap;gap:7px}
-      .fmaf-replies-slot>.fma-actions{max-width:none;margin:0}
+      .fmaf-replies-slot>.fma-replies{max-width:none;margin:0}
       .fmaf.is-phone .fmaf-replies-slot,.fmaf.is-phone .fmaf-ws[data-side=right] .fmaf-replies-slot{position:relative;z-index:6;padding:6px 10px 0;background:#fff}
       @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-msg.fma-typing{animation-duration:0s}}
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
@@ -271,14 +274,8 @@
       .fmaf.is-phone .fmaf-pane-actions .fmaf-action:hover{background:rgba(255,255,255,.12);color:#fff}
       /* Under the pane only the newest reply and its answers, tight: no "What changed" (Jack). */
       .fmaf.is-phone[data-view=pane] .fma-msg-changes{display:none}
-      .fmaf.is-phone[data-view=pane] .fmaf-replies-slot,.fmaf.is-phone[data-view=pane] .fmaf-replies-slot>.fma-actions{gap:6px}
+      .fmaf.is-phone[data-view=pane] .fmaf-replies-slot>.fma-replies{gap:6px}
       .fmaf.is-phone[data-view=pane] .fmaf-replies-slot .fma-action{padding:6px 11px;font-size:13px;min-height:0}
-      /* The mini chat is the newest message, not a chat (Jack, GP-392): it does not scroll (no scrollbar, no fade, no shadow
-         over it from the pane), and the card of the widget already open in the pane is not shown again. */
-      .fmaf.is-phone[data-view=pane] .fmaf-content{box-shadow:none}
-      .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs{overflow:hidden;-webkit-mask-image:none;mask-image:none;scrollbar-width:none}
-      .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs::-webkit-scrollbar{display:none}
-      .fmaf.is-phone[data-view=pane] .fma-wcard.fmaf-in-pane{display:none}
       .fmaf-confirm{position:absolute;top:64px;right:12px;z-index:9;width:min(300px,calc(100% - 20px));padding:14px;border-radius:14px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.22),0 0 0 1px rgba(16,24,40,.06);animation:fmaf-pane-in .22s cubic-bezier(.2,.8,.25,1) both}
       .fmaf-confirm p{margin:0 0 12px;font-size:14px;line-height:1.4;color:#101828}
       .fmaf-confirm div{display:flex;justify-content:flex-end;gap:8px}
@@ -520,8 +517,6 @@
       if (!phone || !workspace) return;
       const msgs = msgsOf(), area = workspace.chat.parentElement;
       if (!msgs || !area) return;
-      // The widget open in the pane is not shown again as a card under it (GP-392).
-      msgs.querySelectorAll('[data-fma-widget-open]').forEach((card) => card.classList.toggle('fmaf-in-pane', !!state.paneId && card.dataset.fmaWidgetOpen === state.paneId));
       const from = [...msgs.querySelectorAll(':scope > .fma-msg')].at(-1);
       const offset = (node) => node.getBoundingClientRect().top - msgs.getBoundingClientRect().top + msgs.scrollTop;
       const need = from ? msgs.scrollHeight - offset(from) + 8 : 96;
@@ -532,20 +527,12 @@
       if (frame.dataset.view === 'pane') msgs.scrollTop = from ? Math.min(msgs.scrollHeight, offset(from) - (msgs.clientHeight - height) - 4) : msgs.scrollHeight;
     }
     const msgsOf = () => host.querySelector('[data-fma="msgs"]');
-    /**
-     * The last message's answers to tap move from the conversation to the slot over the message box (Jack, GP-366), its
-     * upload offer with them, all in one place (GP-392).
-     */
+    /** The last message's answers to tap move from the conversation to the slot over the message box (Jack, GP-366). */
     function placeReplies(msgs){
       const replies = msgs?.querySelector(':scope > .fma-replies');
-      const said = msgs ? [...msgs.querySelectorAll(':scope > .fma-msg')].at(-1) : null;
-      let upload = null;
-      for (let node = said?.nextElementSibling; node && !node.matches('.fma-msg'); node = node.nextElementSibling) if (node.matches('.fma-upload')) upload = node;
-      if (typeof state.assistant?.handleClick !== 'function') upload = null;
-      replySlot.replaceChildren(...[upload, replies].filter(Boolean));
+      if (replies) replySlot.replaceChildren(replies); else replySlot.replaceChildren();
     }
     replySlot.addEventListener('click', (event) => {
-      if (event.target.closest('[data-fma-upload]')) { state.assistant?.handleClick?.(event); return; }
       const reply = event.target.closest('[data-fma-reply]');
       if (!reply) return;
       replySlot.replaceChildren();
@@ -871,7 +858,7 @@
       // The header is the workflow the person started (Jack, GP-366): set once, from the conversation's own title (kept
       // through a chain and a relaunch of it), and never renamed by a flow it goes on into (a proposal ordering its report).
       if (!heading) {
-        heading = { title:text(options.title) || text(state.thread?.title) || text(agent.title) || text(state.flow?.name), icon:text(agent.icon) || text(state.flow?.icon), flowId };
+        heading = { title:(state.switched ? '' : text(options.title)) || text(state.thread?.title) || text(agent.title) || text(state.flow?.name), icon:text(agent.icon) || text(state.flow?.icon), flowId };
         frame.querySelector('[data-fmaf-title]').textContent = heading.title;
         if (ICON.test(heading.icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${heading.icon}`;
       }
@@ -1098,16 +1085,24 @@
       if (state.closed || state.handing || !to || to === flowId) return false;
       state.handing = true;
       try {
-        let about = subject, widgets = baseWidgets;
+        // A switch to another document flow (GP-390, agentic_flow_switch) names the project it carries on with: a flow about
+        // the project (Generate Invoice) opens on it wherever the workspace is; a host makes a document flow's draft.
+        const switching = render?.switch === true;
+        let about = switching && text(render?.project_id) ? { project_id:text(render.project_id) } : subject, widgets = baseWidgets;
         if (typeof options.onNext === 'function') {
           const given = await options.onNext({ flow:to, from:flowId, render });
-          if (state.closed || !given || typeof given !== 'object') return false;
-          about = subjectOf(given.subject && typeof given.subject === 'object' ? given.subject : given);
-          if (given.widgets && typeof given.widgets === 'object') widgets = { ...baseWidgets, ...given.widgets };
+          if (state.closed) return false;
+          if (given && typeof given === 'object') {
+            about = subjectOf(given.subject && typeof given.subject === 'object' ? given.subject : given);
+            if (given.widgets && typeof given.widgets === 'object') widgets = { ...baseWidgets, ...given.widgets };
+          // The host makes no draft for it: only a flow about the project goes on (a document flow's switch names its type).
+          } else if (!switching || !text(render?.project_id) || text(render?.document_type)) return false;
         }
         // The same conversation goes on (Jack, GP-317): the next flow takes over this chat rather than starting a new one.
-        const answer = await conversationOf(to, { ...about, ...inThread() });
+        const answer = await conversationOf(to, { ...about, ...inThread(), ...(switching ? { switch:true } : {}) });
         if (state.closed) return false;
+        // Switched (GP-390): the header is the new document's, as the conversation's title now is.
+        if (switching) { heading = null; state.switched = true; }
         switchTo(to, about, widgets, answer);
         return true;
       } catch (error) {
