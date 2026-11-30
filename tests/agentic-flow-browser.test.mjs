@@ -256,6 +256,10 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     assert.equal(await visible('[data-fmaf-toggle]'), true, 'the chat / pane toggle');
     assert.equal(await visible('.fma-ws-compose textarea, .fma-ws-compose input'), true, 'the message box stays under the pane');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fma="msgs"]')).paddingBottom), '0px', 'no room under the mini chat');
+    // The mini chat is the newest message, not a chat (GP-392): no scrolling, fade or pane shadow, and no card for the
+    // widget already open in the pane.
+    assert.equal(await visible('.fma-wcard[data-fma-widget-open="preview"]'), false, 'the open pane\'s card is not under it');
+    assert.deepEqual(await page.evaluate(() => { const msgs = getComputedStyle(document.querySelector('[data-fma="msgs"]')); return { overflow: msgs.overflowY, mask: msgs.maskImage || msgs.webkitMaskImage, shadow: getComputedStyle(document.querySelector('.fmaf-content')).boxShadow }; }), { overflow: 'hidden', mask: 'none', shadow: 'none' });
     // Said with the pane showing, the reply is in the mini chat between the pane and the message box; the toggle goes
     // back to the chat, the pane shrinking away.
     await reply(page, { id: 'msg_4', role: 'assistant', content: 'It has two options.', data: {} });
@@ -267,6 +271,15 @@ test('on a phone it is one chat: widgets in the conversation, one full-screen pa
     assert.ok(strip.saidTop >= strip.paneBottom - 1 && strip.saidBottom <= strip.boxTop + 1, 'the reply shows between the pane and the message box');
     await page.click('[data-fmaf-view="chat"]');
     assert.equal(await page.evaluate(() => document.querySelector('.fmaf').dataset.view), 'chat');
+    assert.equal(await visible('.fma-wcard[data-fma-widget-open="preview"]'), true, 'the full chat still shows the card');
+    // A reply's upload offer is with its answers to tap, above the message box, not in the conversation (GP-392).
+    await reply(page, { id: 'msg_5', role: 'assistant', content: 'Next, the wording.', data: { suggested_replies: ['The wording\'s good'], renders: [{ type: 'upload_offer', label: 'Upload a proposal or contract', message: 'Here it is.' }] } });
+    await send(page, 'Looks good.');
+    await page.waitForSelector('.fmaf-replies-slot [data-fma-reply="The wording\'s good"]');
+    assert.equal(await page.locator('.fmaf-replies-slot [data-fma-upload]').count(), 1, 'the upload offer is with the answers');
+    assert.equal(await page.locator('[data-fma="msgs"] [data-fma-upload]').count(), 0, 'and not in the conversation');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }), page.click('.fmaf-replies-slot [data-fma-upload]')]);
+    assert.ok(chooser, 'its tap still opens the file picker');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fma="msgs"]')).paddingBottom), '48px', 'half an inch under the thread on a phone: its end shows');
     // Back: the host's (phone) back steps up through the turns; the header's arrow leaves; the page's bottom bar comes back.
     await page.evaluate(() => { const msgs = document.querySelector('[data-fma="msgs"]'); msgs.scrollTop = msgs.scrollHeight; });
