@@ -335,9 +335,14 @@ test('on a phone Operations settings is one chat: the back arrow and title, the 
     // The settings open as the pane (what the gear was pressed for), over the one chat; the message box stays under it.
     await page.waitForFunction(() => document.querySelector('.fmaf.is-phone').dataset.view === 'pane');
     await page.locator('[data-stub-pricebook]').waitFor();
+    // After the pane's grow (0.42 s): most of the screen, with the mini chat (the newest reply) and the message box under it.
+    await page.locator('.fma-msg.assistant', { hasText: 'I can help with your price book' }).waitFor();
+    await page.waitForTimeout(700);
     const pane = await page.locator('.fmaf-content').boundingBox();
     const compose = await page.locator('.fma-ws-compose').boundingBox();
-    assert.ok(pane.width >= 400 && pane.height > 500 && compose.y >= pane.y + pane.height - 2, `pane ${JSON.stringify(pane)}, compose ${JSON.stringify(compose)}`);
+    const reply = await page.locator('.fma-msg.assistant', { hasText: 'I can help with your price book' }).boundingBox();
+    assert.ok(pane.width >= 400 && pane.height > 400 && compose.y >= pane.y + pane.height - 2, `pane ${JSON.stringify(pane)}, compose ${JSON.stringify(compose)}`);
+    assert.ok(reply.y >= pane.y + pane.height - 24 && reply.y + reply.height <= compose.y + 2, `the newest reply shows under the pane: ${JSON.stringify(reply)}`);
     await page.locator('[data-mts-tab="calculations"]').click();
     await page.locator('[data-mts-pane="calculations"] [data-md-rule="0"]').waitFor();
     // The toggle goes to the chat and back; the phone's back steps from the pane to the chat before it leaves.
