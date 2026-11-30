@@ -982,6 +982,7 @@
 
       .mt-resource-column{container:resource-column / inline-size}
       .mt-workspace-header button{padding:4px 8px}
+      .mt-workspace-header .fm-slot-popup .fm-slot-menuitem,.mt-phone-lists .mt-workspace-actions .fm-slot-popup .fm-slot-menuitem{display:flex;width:100%;min-height:34px;justify-content:flex-start;gap:10px;padding:8px 10px;border:0;border-radius:8px;background:transparent;font-size:13px;color:#101828}.mt-workspace-header .fm-slot-popup .fm-slot-menuitem:hover,.mt-workspace-header .fm-slot-popup .fm-slot-menuitem:focus-visible{background:#f2f4f7;outline:none}
       .mt-resource-column .mt-resource-heading{padding:6px 8px}
       .mt-resource-column .mt-resource-scroll{overflow-x:hidden;padding:4px 6px 6px;gap:6px}
       .mt-resource-column .mt-section{min-width:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
