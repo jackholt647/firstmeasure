@@ -13581,6 +13581,8 @@ window.PlatformCommerce.onReady(async function(){
     /** Opens the order session in a pane that was opened for the report (`status`) of a project without one. */
     start(){ const started = startMeasurementOrder(); setDetailsTrayOpen(true); agenticOrderNotify(); return started; },
     onChange(listener){ if (typeof listener !== 'function') return () => {}; agenticOrderListeners.add(listener); return () => agenticOrderListeners.delete(listener); },
+    /** The order as it stands (the order session a pane reopens with, `options.orderSession`), or null. */
+    session:() => orderSession(),
     /** A tap on a part drawn in the chat (GP-364): the same control here. */
     press(ref){
       const node = agenticRef(ref);
