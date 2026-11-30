@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261130-gp366';
+  const FLOWS_VERSION = '20261130-gp366b';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   const loadedScripts = new Map();
@@ -2981,9 +2981,13 @@
         .fmaf-live .fmdx-pb-pane.flush{overflow:visible}
         .fmaf-live .fmdx-pb-note{margin:0 2px 10px}
         .fmaf-live .fmdx-pb-cats{columns:auto}
-        .fmaf-live .fmdx-pb-cat{margin:0 0 10px;padding:10px 8px 6px}
-        .fmaf-live .fmdx-pb-row{padding:5px 6px}
-        .fmaf-live .fmdx-pb-row input{width:86px;height:34px;font-size:16px}
+        /* Two measurements a row: the name over its box, the unit beside it (Jack: one per line was hard to read). */
+        .fmaf-live .fmdx-pb-cat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;margin:0 0 10px;padding:10px 10px 8px}
+        .fmaf-live .fmdx-pb-cat h3{grid-column:1/-1;margin:0 2px 4px}
+        .fmaf-live .fmdx-pb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "box unit";align-items:center;gap:3px 6px;padding:4px 2px}
+        .fmaf-live .fmdx-pb-row span{grid-area:name;font-size:12px;font-weight:600;color:#475467}
+        .fmaf-live .fmdx-pb-row input{grid-area:box;width:100%;min-width:0;height:36px;font-size:16px}
+        .fmaf-live .fmdx-pb-row small{grid-area:unit;width:auto}
         .fmaf-live .fmdx-pb-present{margin:0}
       `;
       document.head.appendChild(style);
