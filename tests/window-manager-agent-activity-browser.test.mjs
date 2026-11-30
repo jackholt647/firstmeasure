@@ -38,7 +38,7 @@ async function open(t) {
     };
     window.marker = (element) => {
       const node = element.querySelector('.fm-window-activity');
-      return node ? { value: node.dataset.activity, dots: node.children.length, label: node.getAttribute('aria-label'), shown: getComputedStyle(node).display !== 'none' } : null;
+      return node ? { value: node.dataset.activity, dots: node.children.length, label: node.getAttribute('aria-label'), shown: getComputedStyle(node).display !== 'none', ...(node.dataset.activity === 'new' ? { filled: getComputedStyle(node).backgroundColor } : {}) } : null;
     };
   });
   return page;
@@ -68,7 +68,8 @@ test('typing dots while the agent works, a new-message dot for a reply that came
   assert.deepEqual(steps.workingOpen, { value: 'working', dots: 3, label: 'Agent working', shown: false });
   assert.deepEqual(steps.workingMinimized, { value: 'working', dots: 3, label: 'Agent working', shown: true });
   assert.equal(steps.beside, true);
-  assert.deepEqual(steps.replied, { value: 'new', dots: 1, label: 'New message', shown: true });
+  // The new-message bubble is filled with the primary colour, not the working grey.
+  assert.deepEqual(steps.replied, { value: 'new', dots: 1, label: 'New message', shown: true, filled: 'rgb(217, 48, 37)' });
   assert.equal(steps.restored, null);
   assert.equal(steps.seen, null);
 });

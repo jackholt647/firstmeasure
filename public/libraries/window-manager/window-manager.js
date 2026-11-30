@@ -384,7 +384,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
    while it was minimized, the same bubble with one dot until it is restored. Only a minimized bar shows it. */
 .fm-window-activity{display:none}.fm-window[data-window=minimized] .fm-window-activity{display:inline-flex;align-items:center;justify-content:center;gap:2px;flex:none;height:14px;min-width:22px;padding:0 5px;border-radius:7px;background:#eaecf0;vertical-align:middle}
 .fm-window-activity>span{width:4px;height:4px;border-radius:50%;background:#667085;animation:fm-window-activity-dot 1.1s ease-in-out infinite}.fm-window-activity>span:nth-child(2){animation-delay:.15s}.fm-window-activity>span:nth-child(3){animation-delay:.3s}
-.fm-window-activity[data-activity=new]{background:var(--primary,#d93025)}.fm-window-activity[data-activity=new]>span{width:5px;height:5px;background:#fff;animation:none}
+.fm-window[data-window=minimized] .fm-window-activity[data-activity=new]{background:var(--primary,#d93025)}.fm-window-activity[data-activity=new]>span{width:5px;height:5px;background:#fff;animation:none}
 @keyframes fm-window-activity-dot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-2px);opacity:1}}
 @media(prefers-reduced-motion:reduce){.fm-window-activity>span{animation:none;opacity:.8}}
 .fm-window[data-theme=dark]{background:#111827;color:#fff;border-color:#344054}.fm-window[data-theme=dark] .fm-window-header{border-color:#344054}
