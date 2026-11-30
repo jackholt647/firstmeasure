@@ -3358,11 +3358,15 @@
       });
       return true;
     }
-    /** A first proposal straight into Generate Proposal: a draft of the company's proposal (else the library's), then the builder. */
-    async function openFirstProposal(flowId = PROPOSAL_FLOW_ID){
+    /**
+     * A first proposal straight into Generate Proposal: a draft of the company's proposal (else the library's), then the
+     * builder. options.onFinish: a host's return (New document's, GP-389), run when the person leaves that proposal.
+     */
+    async function openFirstProposal(flowId = PROPOSAL_FLOW_ID, options = {}){
       let made = null;
+      const onFinish = typeof options.onFinish === 'function' ? options.onFinish : undefined;
       for (const templateId of ['tpl_setup_proposal', firstText(objectValue(libraryProposalTemplate()).id, 'tpl_instant_roofing_detailed')]) {
-        try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); if (made?.doc?.id) break; } catch (error) { /* the next one */ }
+        try { await startFromTemplate(templateId, { open: false, onFinish, onCreated: (created) => { made = created; } }); if (made?.doc?.id) break; } catch (error) { /* the next one */ }
       }
       if (!made?.doc?.id || state.destroyed) return false;
       state.flowDocIds.add(cleanText(made.doc.id));
@@ -3590,8 +3594,11 @@
         return guides && proposalSetup && guides.experience?.(proposalSetup.PROPOSAL_SETUP) ? guides : null;
       }
       /**
-       * Opens the documents setup at its proposal questions; false when it cannot be played here. The setup makes the
-       * first proposal itself, so a host's return (Ops' quick start) belongs to the setup: it runs once the setup ends.
+       * Sets up proposals once the person has picked Proposal here; false when they may not set documents up (the library
+       * proposal then starts). The kind is asked first, here (GP-389): New document no longer plays the guided setup's
+       * own kind question. A proposal's setup is Generate Proposal (the agentic one, launch point documents.setup's
+       * default, GP-317), opened at once with no selector; the guided proposal questions only when it cannot open. A
+       * host's return (Ops' quick start) runs when the person leaves that proposal, or once the guided setup ends.
        */
       function startProposalSetup(){
         const guides = setupGuides();
@@ -3599,10 +3606,12 @@
         const back = ret && state.returnTo === ret ? ret : null;
         // Closing the wizard hands the person on without returning them (its close drops the unarmed return).
         modal.close();
-        // The one proposal setup (proposal-setup.js), the one Operations' "Create a proposal" plays.
-        Promise.resolve().then(() => proposalSetup.playProposalSetup(guides.play))
+        // The one guided proposal setup (proposal-setup.js), the one Operations' "Create a proposal" plays.
+        const guided = () => Promise.resolve().then(() => proposalSetup.playProposalSetup(guides.play))
           .catch(() => null)
           .then(() => { try { back?.onFinish(null); } catch (error) { console.warn('Returning from the documents setup failed', error); } });
+        openFirstProposal(PROPOSAL_FLOW_ID, { onFinish: back?.onFinish })
+          .then((opened) => { if (!opened && !state.destroyed) guided(); }, () => { if (!state.destroyed) guided(); });
         return true;
       }
       /** The library's one Proposal, standing for its proposals until the organization sets up its own. */
