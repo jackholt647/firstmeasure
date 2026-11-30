@@ -100,6 +100,7 @@ test("operators configure Europe prices and the default expedite time zone; cust
   const exterior=await staff.request("PUT",endpoint,{revision:saved.revision,config:{...saved.config,international_prices:{...saved.config.international_prices,exteriors_base:70,exteriors_same_day_fee:12,exteriors_priority_fee:30}}});
   const {exteriorQuote}=await import("../firstmeasure/exteriors.js");
   assert.deepEqual(profile.commerceContext.run({profile:profile.profileForCountry("FR"),policy:exterior.config,revision:exterior.revision},()=>exteriorQuote().options.map(o=>o.amount)),[70,82,100]);
+  assert.deepEqual(profile.commerceContext.run({profile:profile.profileForCountry("FR"),policy:exterior.config,revision:exterior.revision},()=>exteriorQuote(3).options.map(o=>o.amount)),[70,82,100],"one flat price for every structure on the property (FM-647)");
   await staff.request("PUT",endpoint,{revision:exterior.revision,config:{...exterior.config,international_prices:policy.config.international_prices}});
   // A saved policy from before this change (with the retired expedite switch) still loads.
   assert.equal(profile.commercialPolicySchema.parse({international_expedite_enabled:false,multipliers:{domestic:1,international:2},currencies:{USD:{minor_digits:2,report_multiplier:1},EUR:{minor_digits:2,report_multiplier:1}}}).international_prices.per_structure,40);
