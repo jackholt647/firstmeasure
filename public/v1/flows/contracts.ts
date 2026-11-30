@@ -40,6 +40,11 @@ export type StyleRef = z.infer<typeof styleRefSchema>;
 const finish = z.literal("$finish");
 const next = z.union([id, z.null(), z.object({ branches: z.array(z.object({ when: conditions, to: z.union([id, finish]) }).strict()).max(20),
   otherwise: z.union([id, finish]).nullable().default(null) }).strict()]);
+/**
+ * A reply an agentic step offers (GP-356): a tap says `label`; `say` is the agent's answer, `open` a widget it shows and
+ * `next` goes on to the next step. A reply with none of them is the model's to answer.
+ */
+const agenticReply = z.object({ label: z.string().trim().min(1).max(60), say: z.array(z.string().trim().max(1000)).max(4).optional(), open: id.optional(), next: z.boolean().optional() }).strict();
 export const stepSchema = z.object({
   id, title: label(200),
   subtitle: z.string().trim().max(400).optional(),
@@ -62,7 +67,17 @@ export const stepSchema = z.object({
    */
   agent: z.object({ say: z.array(z.string().trim().max(1000)).max(6).default([]),
     instructions: z.string().trim().max(4000).optional(),
-    widgets: z.array(id).max(12).optional() }).strict().optional(),
+    widgets: z.array(id).max(12).optional(),
+    /*
+     * An agentic flow's step answered from its data, with no model call (GP-356, flows.md "Answers from the data"):
+     * `say` is what the agent says entering it (it opens the step's first unanswered question widget), `replies` the
+     * answers it offers and what a tap on each does, `done` what it says when the step's questions are all answered,
+     * and `when` a published read and conditions (the one condition contract) the step is skipped without.
+     */
+    replies: z.array(agenticReply).max(6).optional(),
+    composer_placeholder: z.string().trim().max(80).optional(),
+    done: z.array(z.string().trim().max(1000)).max(4).optional(),
+    when: z.object({ read: z.string().trim().max(160).regex(/^[a-z0-9_-]+\.[a-z0-9_-]+$/i, "A read is provider.export."), conditions }).strict().optional() }).strict().optional(),
   /** A Font Awesome icon a style with a step head shows beside the title (the rail). */
   icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(),
   /** A line a style shows beside its buttons (the rail's footer note), filled from the run; `when` hides it. */
@@ -140,7 +155,9 @@ const widgetRef = z.object({
   version: z.string().trim().max(20).optional(),
   config: z.record(z.unknown()).optional(),
   /** What the agent is told the widget is for. */
-  description: z.string().trim().max(600).optional()
+  description: z.string().trim().max(600).optional(),
+  /** `step`, `setup_step`: the question said when a step's answer from its data opens it (GP-356); default: a setup step's title. */
+  ask: z.string().trim().max(600).optional()
 }).strict();
 export type AgenticWidgetRef = z.infer<typeof widgetRef>;
 const openingLine = z.object({
@@ -247,6 +264,7 @@ export const flowSchemaV2 = z.object({
     named(flow.agent.open, ["agent", "open"]);
     flow.agent.opening.forEach((line, l) => (line.widgets || []).forEach((widget, w) => named(widget, ["agent", "opening", l, "widgets", w])));
     flow.steps.forEach((step, s) => (step.agent?.widgets || []).forEach((widget, w) => named(widget, ["steps", s, "agent", "widgets", w])));
+    flow.steps.forEach((step, s) => (step.agent?.replies || []).forEach((reply, r) => { if (reply.open) named(reply.open, ["steps", s, "agent", "replies", r, "open"]); }));
   }
   (flow.start_branches || []).forEach((branch, b) => { if (!steps.has(branch.to)) issue(`The flow starts at "${branch.to}", which is not a step.`, ["start_branches", b, "to"]); });
   const step = (to: string | null | undefined, where: string, path: Array<string | number>) => { if (to && to !== "$finish" && !steps.has(to)) issue(`${where} goes to "${to}", which is not a step.`, path); };
