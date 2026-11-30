@@ -207,6 +207,18 @@ const reopenLine = (kind: string) => kind === "document" ? "How can I help you e
 type AgenticDone = (ctx: PlatformAuthContext, about: { flowId: string; record: string }, data: JsonObject) => Promise<boolean | null> | boolean | null;
 const DONES = new Map<string, AgenticDone>();
 export function registerAgenticDone(flowId: string, done: AgenticDone) { DONES.set(flowId, done); }
+/**
+ * The agentic flow working on a document (`metadata.agentic_flow_id`, GP-331) and whether its work is done (GP-372: the
+ * Docs tab shows "In progress" on the document until it is). Done is the flow's own rule (registerAgenticDone, asked with
+ * no message); a flow without one is done once the document leaves draft, as a sent or signed one always is.
+ */
+export async function documentAgenticFlow(ctx: PlatformAuthContext, document: JsonObject) {
+  const flowId = cleanText(asObject(document.metadata).agentic_flow_id), record = cleanText(document.id);
+  if (!flowId || !record) return null;
+  if (cleanText(document.status || "draft") !== "draft") return { flow_id: flowId, done: true };
+  const done = await Promise.resolve(DONES.get(flowId)?.(ctx, { flowId, record }, {}) ?? null).catch(() => null);
+  return { flow_id: flowId, done: done === true };
+}
 /** What a message asks with, as its renders leave it: the widgets still open (a later close takes one away), its replies and upload. */
 export function agenticAskedWith(data: JsonObject) {
   const renders = (Array.isArray(data.renders) ? data.renders : []).map(asObject);
