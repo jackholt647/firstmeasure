@@ -595,7 +595,107 @@ export async function agenticFlowPresetReply(run: AgentRun, message: string, pre
   const said = cleanText(message).replace(/[.!]+$/, "");
   const offered = [...(Array.isArray(data.suggested_replies) ? data.suggested_replies : []), ...((Array.isArray(data.renders) ? data.renders : []).map(asObject).filter((render) => render.type === "reply_options").flatMap((render) => Array.isArray(render.suggested_replies) ? render.suggested_replies : []))]
     .map((entry) => cleanText(entry).replace(/[.!]+$/, "").toLowerCase());
-  if (!offered.includes(said.toLowerCase())) return null;
-  const preset = PRESETS.get(parsed.flowId);
-  return preset ? preset(run, said, { flowId: parsed.flowId, record: parsed.record, previous }) : null;
+  const tapped = offered.includes(said.toLowerCase());
+  const preset = tapped ? PRESETS.get(parsed.flowId) : null;
+  if (preset) {
+    const answered = await preset(run, said, { flowId: parsed.flowId, record: parsed.record, previous });
+    if (answered) return answered;
+    run.renders = []; run.changeLog = [];
+  }
+  // Then the flow's own data (GP-356): a tap on a reply it offers, or a question widget just answered.
+  const answered = await answerFromDefinition(run, said, previous, tapped).catch((error) => { console.warn("[agentic-flow] answer from the data failed", error); return null; });
+  if (!answered) run.renders = [];
+  return answered;
+}
+
+/*
+ * Answers from the data (GP-356, flows.md "Answers from the data"): every agentic flow whose steps say what the agent
+ * says (`agent.say`, `replies`, `done`) is answered without the model where that is enough, so a tap or a finished
+ * widget follows on at once. The model answers what the person types, and every step that declares no `say`.
+ *   - A tap on an opening reply enters the first step with work left.
+ *   - A tap on a step's reply says its `say`, opens its widget and, with `next`, enters the next step.
+ *   - A question widget (`setup_step`, `step`) the last message opened and that is now answered: the step's next
+ *     unanswered question (its `ask`, else the setup step's title), else its `done` and the next step.
+ * Entering a step skips it when its `when` is false or its questions are all answered (an earlier answer settled them).
+ */
+type FlowStepOf = AgenticFlow["definition"]["steps"][number];
+const ACKNOWLEDGE = "Got it.";
+const QUESTION_SOURCES = new Set(["setup_step", "step"]);
+async function answerFromDefinition(run: AgentRun, said: string, previous: JsonObject, tapped: boolean) {
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  const ctx = run.ctx;
+  if (!parsed || !ctx || /\?\s*$/.test(said)) return null;
+  const flow = await agenticFlow(ctx.orgId, parsed.flowId).catch(() => null);
+  if (!flow || !flow.definition.steps.some((step) => step.agent?.say?.length || step.agent?.replies?.length)) return null;
+  const steps = flow.definition.steps;
+  const setupSteps = await agenticSetupSteps(ctx, flow).catch(() => [] as AgenticSetupStep[]);
+  const flowRun = hasStepWidgets(flow) ? runSummary(flow, await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, cleanText(run.scratch.threadSubjectId || run.subjectId))).catch(() => null)) : null;
+  const refs = new Map(widgetsOf(flow, setupSteps).map((widget) => [widget.id, widget]));
+  const isQuestion = (id: string) => QUESTION_SOURCES.has(refs.get(id)?.source || "");
+  // A question the person may not answer (no setup step for them) counts as answered: they are never asked it.
+  const answered = (id: string) => {
+    const widget = refs.get(id);
+    if (!widget) return true;
+    if (widget.source === "setup_step") return setupSteps.find((step) => step.id === widget.setup_step)?.answered ?? true;
+    return widget.source === "step" ? !!flowRun?.answered[widget.step || ""] : true;
+  };
+  const pending = (step: FlowStepOf) => (step.agent?.widgets || []).filter((id) => isQuestion(id) && !answered(id));
+  const ask = (id: string) => cleanText(refs.get(id)?.ask) || cleanText(setupSteps.find((step) => step.id === refs.get(id)?.setup_step)?.title.text);
+  const open = (id: string) => pushWidgetRender(run, { widget: id, open: true, inline: true });
+  const offer = (step: FlowStepOf) => replyOptions(run, (step.agent?.replies || []).map((reply) => reply.label), step.agent?.composer_placeholder || "");
+  const applies = async (step: FlowStepOf) => {
+    const when = step.agent?.when;
+    if (!when) return true;
+    const [provider = "", exportName = ""] = when.read.split(".");
+    const { readPublishedData } = await import("../platform/publication/providers.js");
+    const { userPublicationContext } = await import("../platform/publication/context.js");
+    const read = await readPublishedData(userPublicationContext(ctx, { mode: "evaluate" }), { provider, export: exportName, target: { scope: "organization", organizationId: ctx.orgId } });
+    if (read.status !== "ready") throw new Error(`The step's read ${when.read} is not ready.`);
+    const { evaluateConditions } = await import("../work/conditions.js");
+    return evaluateConditions(when.conditions, asObject(read.value) as Record<string, unknown>);
+  };
+  /** The first step from `from` with work left, said with `lead` before it; null when that step is the model's. */
+  const enter = async (from: number, lead: string[]) => {
+    for (let index = from; index < steps.length; index += 1) {
+      const step = steps[index]!;
+      if (!(await applies(step))) continue;
+      const questions = (step.agent?.widgets || []).filter(isQuestion), left = pending(step);
+      if (questions.length && !left.length && !step.agent?.replies?.length) continue;
+      if (!step.agent?.say?.length) return null;
+      if (left[0]) open(left[0]);
+      offer(step);
+      return [...lead, ...step.agent.say].join("\n\n");
+    }
+    return null;
+  };
+  const content = await (async () => {
+    const opening = cleanText(asObject(previous.data).source) === "agentic_flow_opening";
+    if (tapped) {
+      const index = steps.findIndex((step) => (step.agent?.replies || []).some((reply) => reply.label.toLowerCase() === said.toLowerCase()));
+      const reply = index >= 0 ? steps[index]!.agent!.replies!.find((entry) => entry.label.toLowerCase() === said.toLowerCase())! : null;
+      if (reply) {
+        if (!reply.say?.length && !reply.open && !reply.next) return null;
+        if (reply.open) open(reply.open);
+        return reply.next ? enter(index + 1, reply.say || []) : (reply.say || []).join("\n\n") || null;
+      }
+      return opening ? enter(0, []) : null;
+    }
+    // A question widget the last message opened, answered now (its widget says the answer as the person's message).
+    const widget = cleanText((Array.isArray(asObject(previous.data).renders) ? asObject(previous.data).renders as JsonObject[] : []).map(asObject)
+      .filter((render) => render.type === "agentic_widget" && !render.close).at(-1)?.widget);
+    if (!widget || !isQuestion(widget) || !answered(widget)) return null;
+    const index = steps.findIndex((step) => (step.agent?.widgets || []).includes(widget));
+    if (index < 0 || !steps[index]!.agent?.say?.length) return null;
+    closeWidgetRender(run, widget);
+    const next = pending(steps[index]!)[0];
+    if (next) {
+      const question = ask(next);
+      if (!question) return null;
+      open(next);
+      offer(steps[index]!);
+      return [ACKNOWLEDGE, question].join("\n\n");
+    }
+    return enter(index + 1, [ACKNOWLEDGE, ...(steps[index]!.agent?.done || [])]);
+  })();
+  return content ? { content } : null;
 }

@@ -413,12 +413,14 @@ agent: {
   open?: WidgetId,               // the default open state: the widget shown first
   opening: [{ content, suggested_replies?, composer_placeholder?, widgets?: WidgetId[] }],   // played in when new
   widgets: [{ id, label, icon?, source: "host" | "platform" | "step" | "setup_step" | "guided_step" | "automations"
-             | "project_picker" | "report_order" | "report_status", widget?, version?, config?, step?, setup_step?, show_title?, description? }],
+             | "project_picker" | "report_order" | "report_status", widget?, version?, config?, step?, setup_step?, show_title?, description?, ask? }],
   ensure: (SetupStepId | "project")[],  // setup steps it needs answered: asked as widgets while unanswered; "project" (GP-342): below
   next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
   subject: "document" | "project" | "none"   // one conversation per document, per project, or for the organization (GP-331)
 }
-Step.agent = { say: [], instructions?, widgets?: WidgetId[] }   // what the agent is told about the step, and its widgets
+Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the agent is told about the step, and its widgets
+  replies?: [{ label, say?: [], open?: WidgetId, next?: true }], composer_placeholder?, done?: [],
+  when?: { read: "provider.export", conditions } }               // answers from the data (GP-356), below
 ```
 
 - **Steps are the agent's checklist.** A step's `title`, `agent.instructions` and `agent.widgets` are given to the
@@ -565,6 +567,20 @@ in it, the agent asks how it can help, once (`agentic_flow_reopen`, never stacke
   composer's placeholder (`reply_options`, as GP-310).
 - **Canned answers** (GP-315): a tap on an opening reply that a domain answers itself skips the model, as the
   calculations editor's do (the proposal's roof types generate the proposal at once).
+- **Answers from the data** (GP-356): a setup's taps and finished questions never wait for the model. When a domain has
+  no answer, `agenticFlowPresetReply` answers from the flow's data, with no model call:
+  - a tap on an opening reply enters the first step with work left;
+  - a tap on a step's reply (`agent.replies`) says its `say`, opens its `open` widget and, with `next`, enters the next
+    step;
+  - a question widget (`setup_step`, `step`) the last message showed and that is now answered (its Done says the answer
+    as the person's message): "Got it." and the step's next unanswered question (the widget's `ask`, else the setup
+    step's title), or the step's `done` lines and the next step.
+
+  Entering a step says its `say` lines, opens its first unanswered question and offers its replies. A step is passed
+  when its `when` is false (a published read, as the person, and the one condition contract over its value) or its
+  questions are all answered (an earlier answer settled them). A step with no `say`, a reply with nothing to say, and
+  anything typed go to the model, which reads the conversation as always. Only a flow whose steps declare `say` or
+  `replies` is answered this way; the CRM setup (`flow_template/leads_setup`) is the example.
 
 **The browser** (`libraries/flows/agentic.js`, `FirstMateAgenticFlow`):
 
