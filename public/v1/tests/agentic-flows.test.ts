@@ -301,3 +301,69 @@ test("a document's conversation is the document's: shared, remembered on it, and
   assert.equal((await agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_2" })).thread.id, old.id);
   assert.equal((await agentic.ensureAgenticFlowConversation(colleague, "proposal_generate", { document_id: "doc_reopen_2" })).thread.id, old.id);
 });
+
+test("GP-370: opened again mid-question it asks that question again with its widget; after the work is done, how it can help", async () => {
+  await import("../src/app.js").catch(() => null);
+  const org = "org_agentic_flows_gp370", owner = { ...person("owner"), orgId: org };
+  await import("../platform/capability_defs.js");
+  await (await import("../platform/storage.js")).createOrganization({ id: org, name: "Agentic flows GP-370" });
+  await (await import("../flows/service.js")).saveFlow(owner, { id: "proposal_generate", definition: JSON.parse(await readFile(ENTRY, "utf8")).definition, publish: true });
+  await import("../documents/proposal-assistant.js");
+  const { saveDocumentInstance, readDocumentInstance } = await import("../documents/storage.js");
+  const draft = { id: "doc_reopen_3", organization_id: org, branch_id: "default", document_type: "proposal", title: "Proposal", status: "draft", params: { measurements: { roofSquares: 20 }, scope_pieces: [], scope_items: [] } };
+  await saveDocumentInstance(org, "doc_reopen_3", draft, { createOnly: true });
+  const agentic = await import("../flows/agentic.js");
+  const storage = await import("../agents/storage.js");
+  const reopen = () => agentic.ensureAgenticFlowConversation(owner, "proposal_generate", { document_id: "doc_reopen_3", reopen: true });
+  const id = String((await reopen()).thread.id);
+  const messages = async () => (await storage.listAgentMessages("assistant", org, id)) as any[];
+  // The company's type answered and its work asked with its widget (the type's widget closed): closed and opened again,
+  // that question is asked again, with the widget still open and its placeholder, and nothing else of that reply.
+  await storage.appendAgentMessage("assistant", org, id, { role: "user", content: "Roofer" });
+  const asked = { renders: [{ type: "agentic_widget", widget: "company_type", close: true }, { type: "agentic_widget", widget: "company_services", open: true, inline: true },
+    { type: "platform_navigate", id: "navigate_1", target: "documents" }, { type: "reply_options", composer_placeholder: "Or type the work you do..." }] };
+  await storage.appendAgentMessage("assistant", org, id, { role: "assistant", content: "Got it. What kinds of work do you do?", data: asked });
+  const count = (await messages()).length;
+  await reopen();
+  let last = (await messages()).at(-1);
+  assert.equal((await messages()).length, count + 1);
+  assert.equal(last.content, "Got it. What kinds of work do you do?");
+  assert.equal(last.data.source, agentic.AGENTIC_REOPEN_SOURCE);
+  assert.deepEqual(last.data.renders, [{ type: "agentic_widget", widget: "company_services", open: true, inline: true }, { type: "reply_options", composer_placeholder: "Or type the work you do..." }]);
+  // Opened again and again: one repeat, still the original question with its widget.
+  await reopen();
+  await reopen();
+  last = (await messages()).at(-1);
+  assert.equal((await messages()).length, count + 1);
+  assert.equal(last.content, "Got it. What kinds of work do you do?");
+  assert.deepEqual(last.data.renders.map((render: any) => render.widget || render.type), ["company_services", "reply_options"]);
+  // An opening line asked again is still the opening: its chips, and taps on them, are the opening's.
+  await storage.appendAgentMessage("assistant", org, id, { role: "user", content: "Re-roofs" });
+  await storage.appendAgentMessage("assistant", org, id, { role: "assistant", content: "Is it a shingle roof?", data: { source: "agentic_flow_opening", suggested_replies: ["Shingles", "Metal"], composer_placeholder: "Or tell me the roof..." } });
+  await reopen();
+  last = (await messages()).at(-1);
+  assert.equal(last.content, "Is it a shingle roof?");
+  assert.deepEqual([last.data.source, last.data.repeats, last.data.suggested_replies, last.data.composer_placeholder], [agentic.AGENTIC_REOPEN_SOURCE, "agentic_flow_opening", ["Shingles", "Metal"], "Or tell me the roof..."]);
+
+  // The preview with what to do next, but nothing generated yet in the document: still asking.
+  await storage.appendAgentMessage("assistant", org, id, { role: "user", content: "Shingles" });
+  const preview = { renders: [{ type: "agentic_widget", widget: "preview", open: true, inline: true }, { type: "reply_options", suggested_replies: ["Download it", "Change something"], composer_placeholder: "Or tell me what to change..." }] };
+  await storage.appendAgentMessage("assistant", org, id, { role: "assistant", content: "Here's your preview. What do you think?", data: preview });
+  await reopen();
+  assert.equal((await messages()).at(-1).content, "Here's your preview. What do you think?");
+  // Generated (the proposal has lines): the work is done, so opened again it asks how it can help, in place of the repeat.
+  const saved = await readDocumentInstance(org, "doc_reopen_3");
+  await saveDocumentInstance(org, "doc_reopen_3", { ...saved, params: { ...draft.params, scope_items: [{ id: "line_1", name: "Shingles", quantity: 20, unit: "sq", unit_price: 300 }] } });
+  await reopen();
+  last = (await messages()).at(-1);
+  assert.deepEqual([last.content, last.data.source, last.data.renders], ["How can I help you edit this?", agentic.AGENTIC_REOPEN_SOURCE, undefined]);
+  assert.deepEqual((await messages()).slice(-2).map((message) => [message.content, message.data?.source]), [["Here's your preview. What do you think?", undefined], ["How can I help you edit this?", agentic.AGENTIC_REOPEN_SOURCE]]);
+  // A handoff to the next flow is the work done too, whatever it offers.
+  await storage.appendAgentMessage("assistant", org, id, { role: "user", content: "Order a report" });
+  await storage.appendAgentMessage("assistant", org, id, { role: "assistant", content: "Let's order the report.", data: { renders: [{ type: "agentic_flow_next", flow: "measurement_order" }, { type: "reply_options", suggested_replies: ["Not now"] }] } });
+  const { agenticFlowConversationContext } = agentic;
+  await reopen();
+  assert.equal((await messages()).at(-1).content, "How can I help you edit this?");
+  // The prompt says either line means it was opened again.
+  assert.match(await agenticFlowConversationContext(owner, "agentic-flow:proposal_generate:doc_reopen_3"), /"How can I help you \.\.\." line, or your last question said again right after itself, means it was opened again/);
+});

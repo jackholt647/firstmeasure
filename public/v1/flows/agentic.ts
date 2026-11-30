@@ -200,6 +200,41 @@ export function agenticAbout(flow: FlowDefinition, record: string): About {
 }
 export const AGENTIC_REOPEN_SOURCE = "agentic_flow_reopen";
 const reopenLine = (kind: string) => kind === "document" ? "How can I help you edit this?" : "How can I help you with this?";
+/**
+ * Whether a flow's work is done (GP-370), for the line said when its conversation is opened again: a domain answers
+ * from its record and the last message's data (a proposal generated, a report ordered); null leaves it to the message.
+ */
+type AgenticDone = (ctx: PlatformAuthContext, about: { flowId: string; record: string }, data: JsonObject) => Promise<boolean | null> | boolean | null;
+const DONES = new Map<string, AgenticDone>();
+export function registerAgenticDone(flowId: string, done: AgenticDone) { DONES.set(flowId, done); }
+/** What a message asks with, as its renders leave it: the widgets still open (a later close takes one away), its replies and upload. */
+export function agenticAskedWith(data: JsonObject) {
+  const renders = (Array.isArray(data.renders) ? data.renders : []).map(asObject);
+  const open = new Map<string, JsonObject>();
+  for (const render of renders) if (render.type === "agentic_widget") {
+    open.delete(cleanText(render.widget));
+    if (!render.close) open.set(cleanText(render.widget), render);
+  }
+  return [...open.values(), ...renders.filter((render) => render.type === "reply_options" || render.type === "upload_offer")];
+}
+/**
+ * Opened again in the middle of something (GP-370): the last question is asked again, with its replies, placeholder and
+ * widgets, so the widget comes back; after the work is done (or a message that asks nothing, or a handoff to the next
+ * flow) it is "How can I help ...". Either line is marked AGENTIC_REOPEN_SOURCE, so the next opening replaces it.
+ */
+async function reopenMessage(ctx: PlatformAuthContext, flow: AgenticFlow, record: string, question: JsonObject | null) {
+  const data = asObject(question?.data), asked = agenticAskedWith(data);
+  const asks = !!question && (asked.length > 0 || (Array.isArray(data.suggested_replies) && data.suggested_replies.length > 0) || !!data.upload)
+    && !(Array.isArray(data.renders) ? data.renders : []).map(asObject).some((render) => render.type === "agentic_flow_next");
+  const done = asks && await Promise.resolve(DONES.get(flow.id)?.(ctx, { flowId: flow.id, record }, data) ?? null).catch(() => null) === true;
+  const marked = { source: AGENTIC_REOPEN_SOURCE, flow_id: flow.id, flow_version: flow.version };
+  if (!asks || done) return { content: reopenLine(flow.definition.agent!.subject || "none"), data: { ...marked, composer_placeholder: "Say what to change" } };
+  return { content: String(question!.content), data: { ...marked, ...(cleanText(data.source) ? { repeats: cleanText(data.source) } : {}),
+    ...(Array.isArray(data.suggested_replies) && data.suggested_replies.length ? { suggested_replies: data.suggested_replies } : {}),
+    ...(cleanText(data.composer_placeholder) ? { composer_placeholder: cleanText(data.composer_placeholder) } : {}),
+    ...(data.upload ? { upload: data.upload } : {}),
+    ...(asked.length ? { renders: asked } : {}) } };
+}
 
 export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, flowId: string, subject: Subject & { continue_thread?: string; reopen?: boolean } = {}) {
   await requireCapability(ctx, "apps.assistant");
@@ -217,7 +252,7 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     ...(line.widgets?.length ? { renders: line.widgets.map((widget) => ({ type: "agentic_widget", widget, inline: true })) } : {})
   } }));
   const signature = JSON.stringify(opening.map((line) => [line.content, line.data.suggested_replies || [], line.data.composer_placeholder || "", line.data.renders || []]));
-  let fresh = false, reopened = false;
+  let fresh = false, reopened = false, question: JsonObject | null = null;
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
     let existing = await findSharedThread(database, ctx.orgId, ctx.userId, subjectId);
     // Carried here (a project just picked, GP-342; a chain) while this record's own conversation is only its opening:
@@ -245,6 +280,9 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
       const last = messages.at(-1);
       if (subject.reopen && !untouched && cleanText(existing.status) !== "working" && cleanText(last?.role) === "assistant") {
         if (sourceOf(last) === AGENTIC_REOPEN_SOURCE) await database.prepare("DELETE FROM agent_messages WHERE id=?").run(cleanText(last!.id));
+        // The question asked again is the last one the flow said itself (a repeat of a repeat repeats the original).
+        const said = messages.filter((message) => sourceOf(message) !== AGENTIC_REOPEN_SOURCE).at(-1);
+        question = cleanText(said?.role) === "assistant" ? { content: said!.content, data: asObject(safeJson(said!.data_json)) } : null;
         reopened = true;
       }
       return existing;
@@ -270,8 +308,10 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     const at = Date.now();
     for (const [index, line] of opening.entries()) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: line.content, created_at: new Date(at + index).toISOString(), data: line.data });
   }
-  if (reopened) await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", content: reopenLine(agent.subject || "none"),
-    data: { source: AGENTIC_REOPEN_SOURCE, flow_id: flow.id, flow_version: flow.version, composer_placeholder: "Say what to change" } });
+  if (reopened) {
+    const line = await reopenMessage(ctx, flow, parseAgenticSubject(subjectId)?.record || "", question);
+    await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", ...line });
+  }
   if (agent.subject === "document") await rememberDocumentFlow(ctx, cleanText(subject.document_id), flow.id);
   const setupSteps = await agenticSetupSteps(ctx, flow);
   const run = await ensureAgenticRun(ctx, flow, subjectId, cleanText(thread.id), subject);
@@ -361,7 +401,7 @@ Answered so far in this flow:
 ${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
 You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing. On a phone (the navigation metadata says layout: phone) there is no right side: every widget is drawn in the conversation under your message and the document opens full screen, so never say where a widget is on the screen ("on the right", "on the left"): name it ("pick one from the list", "the measurements").${record}${domain ? `\n${domain}` : ""}${projectFirst}
-This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line means it was opened again, so pick up from what was done.
+This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.
 ${agent.instructions}
 
 Steps to work through with the person, in order (skip what they do not need, go back when they ask):
@@ -699,7 +739,9 @@ async function answerFromDefinition(run: AgentRun, said: string, previous: JsonO
     return null;
   };
   const content = await (async () => {
-    const opening = cleanText(asObject(previous.data).source) === "agentic_flow_opening";
+    // An opening line asked again on reopening (GP-370) is still the opening.
+    const source = cleanText(asObject(previous.data).source);
+    const opening = (source === AGENTIC_REOPEN_SOURCE ? cleanText(asObject(previous.data).repeats) : source) === "agentic_flow_opening";
     if (tapped) {
       const index = steps.findIndex((step) => (step.agent?.replies || []).some((reply) => reply.label.toLowerCase() === said.toLowerCase()));
       const reply = index >= 0 ? steps[index]!.agent!.replies!.find((entry) => entry.label.toLowerCase() === said.toLowerCase())! : null;
