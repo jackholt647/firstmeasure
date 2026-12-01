@@ -89,3 +89,22 @@ test('a node whose data-* identity changed is swapped and handed over', async ()
     await browser.close();
   }
 });
+
+test('attributes the app sets itself after drawing (options.preserve) are neither identity nor reset', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<!doctype html><body><div id="root"><article data-pane="a"><p>x</p></article></div></body>');
+    await page.addScriptTag({ content: source });
+    const result = await page.evaluate(() => {
+      const root = document.getElementById('root'), pane = root.querySelector('article');
+      pane.dataset.carouselItem = 'a'; pane.inert = true;
+      const added = [];
+      window.PlatformUI.patchChildren(root, '<article data-pane="a"><p>y</p></article>', { preserve: ['data-carousel-item', 'inert'], added: (node) => added.push(node) });
+      return { same: pane === root.querySelector('article'), text: pane.textContent, mark: pane.dataset.carouselItem, inert: pane.inert, added: added.length };
+    });
+    assert.deepEqual(result, { same: true, text: 'y', mark: 'a', inert: true, added: 0 });
+  } finally {
+    await browser.close();
+  }
+});

@@ -46,7 +46,9 @@ in place:
   controls on that node only; nodes already bound are never bound again;
 - custom elements (`app-slot`, widgets) draw their own content: they are kept, or swapped when their attributes
   change, never filled from the html. Mark any other script-owned element `data-patch-opaque`;
-- `options.keep(node)` leaves a node the html does not have (a menu the app opened inside `target`) where it is.
+- `options.keep(node)` leaves a node the html does not have (a menu the app opened inside `target`) where it is;
+- `options.preserve` lists attributes the app sets itself after drawing (`inert`, a carousel's marks): they are
+  not part of identity and are never reset.
 
 Binders that look for controls with `root.querySelectorAll(...)` miss the root itself; when binding an added node,
 pass a root that includes it (see `bindingRoot` in `apps/materials/project.js`). `FirstMateWidgets.reconcile`
