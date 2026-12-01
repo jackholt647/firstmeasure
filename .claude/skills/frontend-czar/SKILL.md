@@ -50,6 +50,10 @@ roll out as below to make it permanent; the layer then retires those files by it
 - Changes to `public/v1/**`, PHP or HTML pages are listed under "needs a dev rollout": tell the user they will not
   appear until shipped. Guided experience steps and targets are server definitions; copy is editable live
   from the dev console's Guided experiences section.
+- Keep it fast on a phone (`docs/architecture/frontend-performance.md`): no broad `:has()`, no `setInterval`
+  (use `PlatformAttention.every`), no layout reads after writes in gesture handlers, `translate` rather than a
+  custom property for anything that moves. For a gesture, animation, poll or anything on every page, measure
+  before and after with `tools/frontend-perf/` (phone, CPU 4x) and say the numbers.
 - Keep a running list in your replies of what changed, file by file. Git is the record (`git diff --stat`,
   `git status`).
 
