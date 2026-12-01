@@ -84,9 +84,67 @@
    * into the same mount again. */
   function resetContainerListeners(container){
     try { container.__prsListenerAbort?.abort?.(); } catch {}
+    // A Timeline drawn here before keeps its pointer handlers on the mount itself (GP-411: hosts keep mounts).
+    if (container.__psvGanttPointerHandlers) {
+      Object.entries(container.__psvGanttPointerHandlers).forEach(([type, handler]) => container.removeEventListener(type, handler));
+      container.__psvGanttPointerHandlers = null;
+    }
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     container.__prsListenerAbort = controller;
     return controller ? controller.signal : undefined;
+  }
+
+  /* GP-411 (docs/architecture/incremental-refresh.md): a calendar drawn again in the same view (the same renderer,
+   * mode and dates, with new data) is patched, not replaced. PlatformUI.patchChildren keeps every node whose markup is
+   * unchanged and matches chips by event id (bars, slots and day cells by their date), so only a changed chip is new
+   * and the surface keeps its scroll, focus and hover. The marks a renderer sets after drawing are cleared first, so a
+   * node compares as its markup drew it; everything a renderer does after drawing (layout, selection, the now line)
+   * then runs again as on a fresh draw. Each render binds its listeners with its own AbortSignal and the next render
+   * aborts them, so a kept node is never bound twice and never answers with an earlier render's data
+   * (bindOncePerRender). A view change, a first draw or a page without the helper sets innerHTML. */
+  const SCHEDULE_DRAWN_MARKS = [
+    'data-prs-viewport', 'data-prs-reveal-spacer', 'data-prs-drag-refused', 'data-prs-lane-hidden', 'data-prs-suppress-click',
+    'data-prs-overlap-depth', 'data-prs-overlap-inset-left', 'data-prs-overlap-inset-right', 'data-prs-column-right-gutter',
+    'data-prs-overlap-column', 'data-prs-overlap-columns', 'data-prs-month-tray-base-height', 'data-prs-local-draft',
+    'data-prs-preview-original-rows', 'data-prs-preview-original-height', 'data-prs-preview-original-min-height-band',
+    'data-prs-preview-original-margin', 'data-prs-preview-original-overflow'
+  ];
+  const SCHEDULE_DRAWN_MARK_SELECTOR = SCHEDULE_DRAWN_MARKS.map((name) => `[${name}]`).join(',');
+  function scheduleNodeKey(node){
+    const data = node.dataset;
+    if (!data) return null;
+    if (data.prsEventId) return `event:${data.prsEventId}`;
+    if (node.classList.contains('psv-gantt-row')) {
+      const lane = node.querySelector(':scope > [data-psv-gantt-lane]');
+      return lane ? `gantt-row:${lane.dataset.psvGanttLane}` : null;
+    }
+    if (node.classList.contains('prs-month-bar') || node.classList.contains('prs-all-day-bar-top')) {
+      const chip = node.querySelector(':scope > [data-prs-event-id]');
+      return chip ? `bar:${data.prsDate || ''}:${chip.dataset.prsEventId}` : null;
+    }
+    if (data.prsDate && data.prsTime) return `slot:${data.prsDate}T${data.prsTime}`;
+    return null;
+  }
+  function patchScheduleMount(container, html, signature){
+    const drawn = container.__psvDrawn;
+    const patch = root.PlatformUI?.patchChildren;
+    const held = typeof patch === 'function' && !!drawn && drawn.signature === signature && drawn.node?.parentNode === container;
+    if (held) {
+      container.querySelectorAll(SCHEDULE_DRAWN_MARK_SELECTOR).forEach((node) => SCHEDULE_DRAWN_MARKS.forEach((name) => node.removeAttribute(name)));
+      patch(container, html, { key:scheduleNodeKey });
+    } else container.innerHTML = html;
+    container.__psvDrawn = { signature, node:container.firstElementChild };
+    return held;
+  }
+  /* A node is bound once per render: true the first time `kind` is bound on it under `signal` (a render's listener
+   * signal), so a binder run again in the same render is a no-op while a later render binds its kept nodes afresh. */
+  function bindOncePerRender(node, kind, signal){
+    if (!node) return false;
+    const marks = node.__psvBound || (node.__psvBound = {});
+    const owner = signal || true;
+    if (marks[kind] === owner) return false;
+    marks[kind] = owner;
+    return true;
   }
   function capturePointer(element, pointerId){
     try { element?.setPointerCapture?.(pointerId); } catch {}
@@ -531,10 +589,9 @@
       return false;
     }
   }
-  function bindEventLockControl(chip, options = {}, resolveEvent = null){
+  function bindEventLockControl(chip, options = {}, resolveEvent = null, signal = undefined){
     const control = chip?.querySelector?.('[data-prs-lock-toggle]');
-    if (!control || control.dataset.prsLockBound === '1') return;
-    control.dataset.prsLockBound = '1';
+    if (!control || !bindOncePerRender(control, 'lock', signal)) return;
     const currentEvent = () => (typeof resolveEvent === 'function' ? resolveEvent() : null);
     // A view-only surface shows the lock state but offers no lock/unlock.
     const viewOnly = options.readOnly === true || options.allowEdit === false;
@@ -559,7 +616,7 @@
     control.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       event.stopPropagation();
-    });
+    }, { signal });
     control.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -572,7 +629,7 @@
       } catch (error) {
         console.warn('Schedule lock toggle failed.', error);
       }
-    });
+    }, { signal });
   }
   function addressKey(value){
     return clean(value).toLowerCase().replace(/\s+/g, ' ').replace(/[^\w\s#-]/g, '').trim();
@@ -1313,7 +1370,7 @@
     });
   }
 
-  function bindDraftConfirm(control, draft, onConfirm){
+  function bindDraftConfirm(control, draft, onConfirm, signal = undefined){
     if (!control || typeof onConfirm !== 'function') return;
     const confirm = (event) => {
       if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
@@ -1341,8 +1398,8 @@
       };
       Promise.resolve(result).then(reset, reset);
     };
-    control.addEventListener('click', confirm);
-    control.addEventListener('keydown', confirm);
+    control.addEventListener('click', confirm, { signal });
+    control.addEventListener('keydown', confirm, { signal });
   }
 
   function resourceLabelHtml({ className = '', rowIndex = 0, name = '', sublabel = '', style = '', actionAttr = '', actionLabel = 'Settings', actionIcon = 'fa-gear', actionsHtml = '' } = {}){
@@ -2561,9 +2618,8 @@
     capturePointer(activeDrag.captureNode, activeDrag.pointerId);
   }
 
-  function bindEdgeResizeCursor(chip, canEdit){
-    if (!chip || chip.dataset.prsResizeCursorBound === '1') return;
-    chip.dataset.prsResizeCursorBound = '1';
+  function bindEdgeResizeCursor(chip, canEdit, signal = undefined){
+    if (!chip || !bindOncePerRender(chip, 'resize-cursor', signal)) return;
     chip.addEventListener('pointermove', (event) => {
       if (chip.classList.contains('dragging')) {
         chip.style.cursor = 'grabbing';
@@ -2594,11 +2650,11 @@
         return;
       }
       chip.style.cursor = cursor;
-    });
+    }, { signal });
     chip.addEventListener('pointerleave', () => {
       chip.style.cursor = '';
       chip.querySelectorAll(CHIP_INNER_CONTROL_SELECTOR).forEach((node) => { node.style.cursor = ''; });
-    });
+    }, { signal });
   }
 
   // Month bars cover every day a timed item touches (one day for most).
@@ -3113,10 +3169,12 @@
      * while this render goes in underneath, and fades out once the render
      * has painted. Replacing it at once left the phone a blank frame while
      * the new page was drawn. A touch takes it away at once. */
+    const drawnSignature = `range|${mode}|${dateKey(anchor)}|${timedDayCount}|${options.mobileLayout === true ? 'mobile' : ''}`;
     const adoptSwipePeek = !!swipeHandoff && swipeHandoff.host.parentNode === container && swipeHandoff.mode === mode && swipeHandoff.date === dateKey(anchor);
     if (adoptSwipePeek) {
       Array.from(container.childNodes).forEach((node) => { if (node !== swipeHandoff.host) node.remove(); });
       swipeHandoff.host.insertAdjacentHTML('beforebegin', wrapHtml);
+      container.__psvDrawn = { signature:drawnSignature, node:swipeHandoff.host.previousElementSibling };
       let frame = 0;
       let timer = 0;
       const release = () => {
@@ -3138,7 +3196,8 @@
         });
       });
     } else {
-      container.innerHTML = wrapHtml;
+      // GP-411: the same view drawn again with new data is patched (patchScheduleMount); a view change redraws.
+      patchScheduleMount(container, wrapHtml, drawnSignature);
       swipeHandoff?.dispose();
     }
     const surfaceNode = container.querySelector('.prs-surface');
@@ -3285,13 +3344,13 @@
       if (mode === 'month') next.setMonth(next.getMonth() + delta);
       else next.setDate(next.getDate() + delta * navDayCount);
       options.onNavigate?.(next, delta);
-    }));
-    container.querySelector('[data-prs-today]')?.addEventListener('click', () => options.onNavigate?.(new Date(), 0));
-    container.querySelectorAll('.prs-view-btn[data-prs-mode]').forEach((btn) => btn.addEventListener('click', () => options.onModeChange?.(btn.dataset.prsMode || 'month')));
+    }, { signal:listenerSignal }));
+    container.querySelector('[data-prs-today]')?.addEventListener('click', () => options.onNavigate?.(new Date(), 0), { signal:listenerSignal });
+    container.querySelectorAll('.prs-view-btn[data-prs-mode]').forEach((btn) => btn.addEventListener('click', () => options.onModeChange?.(btn.dataset.prsMode || 'month'), { signal:listenerSignal }));
     container.querySelectorAll('[data-prs-list-event-id]').forEach((button) => button.addEventListener('click', () => {
       const item = eventByRenderedId(button.dataset.prsListEventId || '');
       if (item) options.onEventClick?.(item, { element:button, action:'view' });
-    }));
+    }, { signal:listenerSignal }));
     const monthWeekRows = () => [...container.querySelectorAll('.prs-month-week')];
     // Items hidden below the third lane are not tab stops until their row
     // is expanded.
@@ -3307,7 +3366,7 @@
             if (hidden && !node.hasAttribute('data-prs-lane-hidden')) {
               node.setAttribute('data-prs-lane-hidden', node.getAttribute('tabindex') ?? '');
               node.setAttribute('tabindex', '-1');
-            } else if (!hidden && node.hasAttribute('data-prs-lane-hidden')) {
+            } else if (hidden) node.setAttribute('tabindex', '-1'); else if (!hidden && node.hasAttribute('data-prs-lane-hidden')) {
               const previous = node.getAttribute('data-prs-lane-hidden');
               node.removeAttribute('data-prs-lane-hidden');
               if (previous) node.setAttribute('tabindex', previous); else node.removeAttribute('tabindex');
@@ -3430,7 +3489,7 @@
       btn.addEventListener('pointerdown', (event) => {
         event.stopPropagation();
         btn.setPointerCapture?.(event.pointerId);
-      });
+      }, { signal:listenerSignal });
       // The peek stays open while the pointer moves from "+N" onto it, so
       // its items can be clicked (they open like any chip).
       let peekCloseTimer = 0;
@@ -3448,15 +3507,15 @@
       btn.addEventListener('pointerenter', () => {
         cancelPeekClose();
         if (!peek?.classList.contains('active')) peekAtOverflow();
-      });
-      btn.addEventListener('pointerleave', schedulePeekClose);
-      btn.addEventListener('focus', peekAtOverflow);
-      btn.addEventListener('blur', resetOverflowPeek);
-      peek?.addEventListener('pointerenter', () => { if (peek.classList.contains('active')) cancelPeekClose(); });
+      }, { signal:listenerSignal });
+      btn.addEventListener('pointerleave', schedulePeekClose, { signal:listenerSignal });
+      btn.addEventListener('focus', peekAtOverflow, { signal:listenerSignal });
+      btn.addEventListener('blur', resetOverflowPeek, { signal:listenerSignal });
+      peek?.addEventListener('pointerenter', () => { if (peek.classList.contains('active')) cancelPeekClose(); }, { signal:listenerSignal });
       peek?.addEventListener('pointerleave', (event) => {
         if (event.relatedTarget && btn.contains(event.relatedTarget)) return;
         schedulePeekClose();
-      });
+      }, { signal:listenerSignal });
       btn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -3511,7 +3570,7 @@
         }
         syncMonthLaneFocus();
         options.onMonthExpansionChange?.([...container.querySelectorAll('[data-prs-month-overflow].is-controller')].map((control) => control.dataset.prsMonthDate).filter(Boolean));
-      });
+      }, { signal:listenerSignal });
     });
     syncMonthLaneFocus();
     container.querySelectorAll('[data-prs-week-all-day-overflow]').forEach((btn) => {
@@ -3537,11 +3596,11 @@
       btn.addEventListener('pointerdown', (event) => {
         event.stopPropagation();
         btn.setPointerCapture?.(event.pointerId);
-      });
-      btn.addEventListener('pointerenter', previewOverflow);
-      btn.addEventListener('pointerleave', resetPeek);
-      btn.addEventListener('focus', previewOverflow);
-      btn.addEventListener('blur', resetPeek);
+      }, { signal:listenerSignal });
+      btn.addEventListener('pointerenter', previewOverflow, { signal:listenerSignal });
+      btn.addEventListener('pointerleave', resetPeek, { signal:listenerSignal });
+      btn.addEventListener('focus', previewOverflow, { signal:listenerSignal });
+      btn.addEventListener('blur', resetPeek, { signal:listenerSignal });
       btn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -3571,7 +3630,7 @@
         if (expanded && weekKey) nextExpanded.add(weekKey);
         else nextExpanded.delete(weekKey);
         options.onMonthExpansionChange?.([...nextExpanded]);
-      });
+      }, { signal:listenerSignal });
     });
 
     let drag = null;
@@ -4745,7 +4804,7 @@
         event.preventDefault();
         event.stopPropagation();
         options.onDraftConfirm?.(localActiveDraft || null);
-      }));
+      }, { signal:listenerSignal }));
     };
     const appendTimedItemSegments = (item, start, end, { draft = false, confirmable = false } = {}) => {
       let appended = false;
@@ -5118,18 +5177,18 @@
         if (armTouchHold(event, startCreateDrag)) return;
         event.preventDefault();
         startCreateDrag();
-      });
+      }, { signal:listenerSignal });
       cell.addEventListener('pointerenter', (event) => {
         if (!drag || drag.kind !== 'create') return;
         updateCreateDrag(event, rangeFromPointer(event) || pointRange(event.target, event));
-      });
+      }, { signal:listenerSignal });
       cell.addEventListener('pointermove', (event) => {
         if (!drag || drag.kind !== 'create') return;
         updateCreateDrag(event);
-      });
+      }, { signal:listenerSignal });
       cell.addEventListener('pointerup', (event) => {
         finishCreateDrag(event);
-      });
+      }, { signal:listenerSignal });
     });
     if (allowCreate && !clickPlacement) container.addEventListener('pointerdown', (event) => {
       if (drag || event.target.closest('.prs-work-chip,.prs-toolbar,.prs-view-switch,[data-prs-month-overflow],.prs-month-day-peek')) return;
@@ -5210,7 +5269,7 @@
         // release is no tap); otherwise touch places by holding.
         if (touchHoldToPlace && !touchControls && Date.now() < suppressTouchClickUntil) return;
         commitClickPlacement(event);
-      }, true);
+      }, { capture:true, signal:listenerSignal });
       container.addEventListener('pointerleave', () => clearLivePreview(), { signal:listenerSignal });
     }
     // Escape cancels an in-progress drag / drawn range / resize, else the
@@ -5234,17 +5293,16 @@
       }
     });
     function bindProjectChip(chip){
-      if (!chip || chip.dataset.prsBound === '1') return;
-      chip.dataset.prsBound = '1';
-      bindEdgeResizeCursor(chip, () => allowEventDrag);
-      bindEventLockControl(chip, options, () => eventByRenderedId(chip.dataset.prsEventId || ''));
+      if (!bindOncePerRender(chip, 'chip', listenerSignal)) return;
+      bindEdgeResizeCursor(chip, () => allowEventDrag, listenerSignal);
+      bindEventLockControl(chip, options, () => eventByRenderedId(chip.dataset.prsEventId || ''), listenerSignal);
       const boundItem = eventByRenderedId(chip.dataset.prsEventId || '');
       if (allowEventDrag && boundItem && !itemCanAdjustRange(boundItem)) chip.dataset.prsDragRefused = '1';
       chip.addEventListener('keydown', (event) => {
         if (event.target !== chip || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault();
         chip.click();
-      });
+      }, { signal:listenerSignal });
       chip.addEventListener('click', (event) => {
         if (chip.dataset.prsSuppressClick === '1') return;
         if (event.target.closest('[data-prs-confirm],[data-prs-lock-toggle]')) return;
@@ -5268,7 +5326,7 @@
         }
         if (item.__draft === true || id === '__draft') options.onDraftSelect?.(item, { element: chip });
         else options.onEventClick?.(item, { element: chip });
-      });
+      }, { signal:listenerSignal });
       // View-only calendar: a drag attempt is tracked only to explain why
       // nothing moves; a plain click still opens the item.
       if (!allowEdit && !clickPlacement) chip.addEventListener('pointerdown', (event) => {
@@ -5288,7 +5346,7 @@
           return;
         }
         drag = { kind:'refused', item, node:chip, startX:event.clientX, startY:event.clientY, moved:false, reason:'view-only', pointerId:event.pointerId };
-      });
+      }, { signal:listenerSignal });
       if (allowEventDrag) chip.addEventListener('pointerdown', (event) => {
         if (clickPlacement) return;
         if (chipPressIgnoredForDrag(chip, event)) return;
@@ -5314,7 +5372,7 @@
         };
         if (armTouchHold(event, startItemDrag)) return;
         startItemDrag();
-      });
+      }, { signal:listenerSignal });
     }
     const updateItemDrag = (event) => {
       if (!drag || drag.kind === 'create') return;
@@ -5356,7 +5414,7 @@
     // (the expanded row): nothing inside it is a Tab stop.
     container.querySelectorAll('.prs-month-day-peek :is(button,a,[tabindex])').forEach((node) => node.setAttribute('tabindex', '-1'));
     container.querySelectorAll('.prs-month-day-peek-chip').forEach((chip) => {
-      bindEventLockControl(chip, options, () => eventByRenderedId(chip.dataset.prsEventId || ''));
+      bindEventLockControl(chip, options, () => eventByRenderedId(chip.dataset.prsEventId || ''), listenerSignal);
       chip.addEventListener('pointerdown', (event) => {
         event.stopPropagation();
         // An item in the "+N" peek drags like the chip it stands for (the
@@ -5369,7 +5427,7 @@
         const dayCell = peek?.closest('.prs-month-week')?.querySelectorAll('.prs-day[data-prs-date]')[Number(peek.dataset.prsMonthDayPeek || 0)] || null;
         drag = { kind:'move', zone:'month', grab:calendarPointAt(event), item, node:chip, base:normalizeRangeItem(item).range, anchor:dayCell ? pointRange(dayCell, event) : null, startX:event.clientX, startY:event.clientY, moved:false, maxDistance:0, touchHeld:false, pointerId:event.pointerId, captureNode:chip, fromPeek:peek };
         captureChipPress(chip, event, drag);
-      });
+      }, { signal:listenerSignal });
       chip.addEventListener('click', (event) => {
         if (chip.dataset.prsSuppressClick === '1') return;
         if (event.target.closest('[data-prs-assignee],[data-prs-lock-toggle]')) return;
@@ -5379,17 +5437,17 @@
         event.stopPropagation();
         if (item.__draft === true || item.id === '__draft') options.onDraftSelect?.(item, { element: chip });
         else options.onEventClick?.(item, { element: chip });
-      });
+      }, { signal:listenerSignal });
     });
     container.querySelectorAll('.prs-month-day-peek-chip [data-prs-assignee]').forEach((assignee) => {
-      assignee.addEventListener('pointerdown', (event) => event.stopPropagation());
+      assignee.addEventListener('pointerdown', (event) => event.stopPropagation(), { signal:listenerSignal });
       assignee.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         const chip = assignee.closest('.prs-month-day-peek-chip');
         const item = eventByRenderedId(chip?.dataset.prsEventId || '');
         if (item) options.onEventClick?.(item, { element:assignee, action:'assignee' });
-      });
+      }, { signal:listenerSignal });
     });
     reflowTimedOverlaps();
     container.addEventListener('pointermove', (event) => {
@@ -5518,7 +5576,7 @@
       event.preventDefault();
       event.stopPropagation();
       options.onDraftConfirm?.(localActiveDraft || activeDraft || null);
-    }));
+    }, { signal:listenerSignal }));
   }
 
   function normalizeResource(resource = {}, index = 0){
@@ -7515,7 +7573,7 @@
         ${showTodayButton ? `<button type="button" class="psv-gantt-today-btn" data-psv-gantt-today>${todayHtml}</button>` : ''}
         <div class="psv-gantt-zoom">${String(zoomButtons)}<input type="range" class="psv-gantt-slider" min="0" max="100" step="1" value="${String(ganttSliderFromZoom(pxPerDay))}" data-psv-gantt-slider aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom")}"></div>
       </div>`;
-    const scrollHtml = `<div class="psv-gantt-scroll">
+    const scrollInnerHtml = `
         <div class="psv-gantt-inner" style="--psv-gantt-left:${leftWidth}px">
           <div class="psv-gantt-head">
             <div class="psv-gantt-corner">${esc(options.resourceHeader || 'Work Item')}</div>
@@ -7534,14 +7592,27 @@
             ${rows.length && todayX >= 0 && todayX <= totalWidth ? `<div class="psv-gantt-today" style="left:calc(var(--psv-gantt-left) + ${todayX}px)"></div>` : ''}
           </div>
         </div>
-      </div>`;
+      `;
+    const scrollHtml = `<div class="psv-gantt-scroll">${scrollInnerHtml}</div>`;
     const toolbarKey = `${showTodayButton ? 1 : 0}|${toolbarHtml ? String(options.toolbarLeadingHtml || '') : '__none__'}`;
     const existingWrap = container.querySelector(':scope > .psv-gantt-wrap');
     const existingScroll = existingWrap?.querySelector(':scope > .psv-gantt-scroll');
     const reuseToolbar = !!existingScroll && container.__psvGanttToolbarKey === toolbarKey;
-    if (reuseToolbar) existingScroll.outerHTML = scrollHtml;
-    else container.innerHTML = `<div class="psv-gantt-wrap">${toolbarHtml}${scrollHtml}</div>`;
+    // GP-411: the same scale and dates drawn again with new data patch the scroll surface in place
+    // (patchScheduleMount); a zoom, a new date range or a new toolbar draws it again.
+    const scrollSignature = `gantt|${pxPerDay}|${rangeStart.getTime()}|${totalWidth}|${leftWidth}|${groupByResource ? 'resource' : 'item'}`;
+    if (reuseToolbar && existingScroll.__psvDrawn?.signature === scrollSignature) patchScheduleMount(existingScroll, scrollInnerHtml, scrollSignature);
+    else {
+      if (reuseToolbar) existingScroll.outerHTML = scrollHtml;
+      else container.innerHTML = `<div class="psv-gantt-wrap">${toolbarHtml}${scrollHtml}</div>`;
+      const drawnScroll = container.querySelector(':scope > .psv-gantt-wrap > .psv-gantt-scroll');
+      if (drawnScroll) drawnScroll.__psvDrawn = { signature:scrollSignature, node:drawnScroll.firstElementChild };
+    }
     container.__psvGanttToolbarKey = toolbarKey;
+    // Listeners on the scroll surface belong to this render; the next one aborts them (its patch may keep the nodes).
+    try { container.__psvGanttAbort?.abort?.(); } catch {}
+    container.__psvGanttAbort = typeof AbortController === 'function' ? new AbortController() : null;
+    const ganttSignal = container.__psvGanttAbort?.signal;
 
     const scroll = container.querySelector(':scope > .psv-gantt-wrap > .psv-gantt-scroll');
     const body = scroll?.querySelector('.psv-gantt-body');
@@ -7569,14 +7640,14 @@
         ghost.hidden = false;
         ghost.style.left = `calc(var(--psv-gantt-left) + ${xForTime(day.getTime())}px)`;
         ghost.style.width = `${Math.max(12, days * pxPerDay)}px`;
-      });
-      body.addEventListener('pointerleave', () => { ghost.hidden = true; });
+      }, { signal:ganttSignal });
+      body.addEventListener('pointerleave', () => { ghost.hidden = true; }, { signal:ganttSignal });
       body.addEventListener('click', (event) => {
         const day = dayAt(event.clientX);
         if (!day) return;
         event.preventDefault(); event.stopPropagation();
         placement.onPlace?.(day);
-      }, true);
+      }, { capture:true, signal:ganttSignal });
     }
     const scrollToTime = (time, align = 0.25, behavior = 'auto') => {
       if (!scroll || !viewportWidth()) return;
@@ -7711,7 +7782,7 @@
         if (stateKey) ganttViewports.set(stateKey, viewport);
         (container.__psvGanttOptions || options).onViewportChange?.(visibleRange());
       });
-    }, { passive:true });
+    }, { signal:ganttSignal, passive:true });
     (container.__psvGanttOptions || options).onViewportChange?.(visibleRange());
 
     const toolbar = container.querySelector(':scope > .psv-gantt-wrap > .psv-gantt-toolbar');
@@ -7745,7 +7816,7 @@
       if (keyEvent.target !== node || (keyEvent.key !== 'Enter' && keyEvent.key !== ' ')) return;
       keyEvent.preventDefault();
       action();
-    });
+    }, { signal:ganttSignal });
     scroll?.querySelectorAll('[data-psv-gantt-toggle]').forEach((btn) => btn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -7756,30 +7827,30 @@
       options.onGroupToggle?.(id, collapsed.has(id));
       rerender();
       if (keepFocus) container.querySelector(`[data-psv-gantt-toggle="${cssEscape(id)}"]`)?.focus({ preventScroll:true });
-    }));
+    }, { signal:ganttSignal }));
     scroll?.querySelectorAll('[data-psv-gantt-open]').forEach((node) => {
       const open = () => {
         const item = eventById.get(String(node.dataset.psvGanttOpen || ''));
         if (item) options.onEventClick?.(item, { element:node, action:'open' });
       };
-      node.addEventListener('click', open);
+      node.addEventListener('click', open, { signal:ganttSignal });
       activateOnKey(node, open);
     });
     scroll?.querySelectorAll('[data-psv-gantt-add]').forEach((node) => node.addEventListener('click', () => {
       const project = projects?.find((item) => String(item.id || '') === String(node.dataset.psvGanttAdd || ''));
       if (project) options.onProjectAddItem?.(project, { element:node });
-    }));
+    }, { signal:ganttSignal }));
     scroll?.querySelectorAll('[data-psv-gantt-add-group]').forEach((node) => node.addEventListener('click', () => {
       const project = projects?.find((item) => String(item.id || '') === String(node.dataset.psvGanttAddGroup || ''));
       if (project) options.onProjectAddGroup?.(project, { element:node });
-    }));
+    }, { signal:ganttSignal }));
     if (linksRemovable) {
       scroll?.querySelectorAll('[data-psv-gantt-dep]').forEach((path) => path.addEventListener('click', () => {
         const [eventId, depId] = String(path.dataset.psvGanttDep || '').split('::');
         const item = eventById.get(eventId);
         const dep = item ? dependenciesOf(item).find((entry) => entry.id === depId) : null;
         if (item && dep) options.onDependencyRemove(item, dep);
-      }));
+      }, { signal:ganttSignal }));
     }
     // Bars open their item on click or Enter/Space, for every viewer. A
     // press that travelled (drag, vertical wiggle) is not a click.
@@ -7788,10 +7859,13 @@
         const item = eventById.get(String(bar.dataset.psvGanttBar || ''));
         if (item) options.onEventClick?.(item, { element:bar, action:'open' });
       };
+      bar.__psvGanttDownAt = null;
+      bar.__psvGanttLinkPress = false;
+      bar.__psvGanttDragged = false;
       bar.addEventListener('pointerdown', (pointerEvent) => {
         bar.__psvGanttDownAt = { x:pointerEvent.clientX, y:pointerEvent.clientY };
         bar.__psvGanttLinkPress = !!pointerEvent.target.closest?.('[data-psv-gantt-link]');
-      });
+      }, { signal:ganttSignal });
       bar.addEventListener('click', (clickEvent) => {
         const down = bar.__psvGanttDownAt;
         bar.__psvGanttDownAt = null;
@@ -7805,7 +7879,7 @@
           return;
         }
         open();
-      });
+      }, { signal:ganttSignal });
       activateOnKey(bar, open);
     });
 
@@ -7837,7 +7911,7 @@
             return;
           }
           refused = { bar, item, startX:pointerEvent.clientX, startY:pointerEvent.clientY, notified:false };
-        });
+        }, { signal:ganttSignal });
       });
       const onReadOnlyMove = (pointerEvent) => {
         if (!refused || refused.notified) return;
@@ -7948,7 +8022,7 @@
         pointerEvent.preventDefault();
         try { window.getSelection?.()?.removeAllRanges?.(); } catch {}
         beginBarDrag(bar, item, handle, start, end, pointerEvent, false);
-      });
+      }, { signal:ganttSignal });
     });
     function beginBarDrag(bar, item, handle, start, end, pointerEvent, touch){
       bar.__psvGanttDragged = false;
@@ -8000,7 +8074,7 @@
         }
         pointerEvent.preventDefault();
         beginLaneCreate();
-      });
+      }, { signal:ganttSignal });
     });
 
     const onPointerMove = (pointerEvent) => {
