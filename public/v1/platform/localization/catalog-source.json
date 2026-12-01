@@ -483,7 +483,11 @@
     },
     "slot_header_end": "Checklists actions",
     "slot_department": "Department",
-    "slot_new_checklist": "New checklist"
+    "slot_new_checklist": "New checklist",
+    "m_4fc089007391b2": "Camera",
+    "m_d4ddf28b6201c9": "Attachment",
+    "m_198a6682f7940c": "Comment",
+    "m_fd0f574164b88e": "Item actions"
   },
   "comms": {
     "m_3ec5c7fbb09941": "Call from this device",
