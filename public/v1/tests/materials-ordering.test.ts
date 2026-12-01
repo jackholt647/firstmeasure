@@ -295,6 +295,15 @@ test("a material list PDF prints the chosen lists, SKUs and prices only where th
   assert.equal((await client.raw("GET", `${base}/material-lists/pdf?list_ids=not_a_list`)).statusCode, 404);
   const documents = (await client.request("GET", `/v1/documents/organizations/${orgId}/projects/${projectId}/documents`)).documents || [];
   assert.equal(documents.filter((entry: any) => entry.document_type === "shopping_list").length, 0, "printing a material list saves no document");
+
+  // GP-399: the lists as Ops shows them (a measurement list is a ledger set the GET cannot read), sent by the browser.
+  const shown = await client.raw("POST", `${base}/material-lists/pdf`, { lists: [{ title: "Materials from measurements", items: [{ name: "Ridge cap", quantity: 4, unit: "bundle" }] }] });
+  assert.equal(shown.statusCode, 200, shown.body);
+  assert.equal(shown.rawPayload.subarray(0, 5).toString(), "%PDF-");
+  assert.match(String(shown.headers["content-disposition"]), /filename="materials-from-measurements-whitfield-roof\.pdf"/);
+  assert.equal((await client.raw("POST", `${base}/material-lists/pdf`, { lists: [] })).statusCode, 400, "nothing to print");
+  assert.equal((await client.raw("POST", `${base}/material-lists/pdf`, { lists: [{ title: "x", items: [{ name: "a", quantity: 1, unit: "ea", note: "no" }] }] })).statusCode, 400, "only the line fields it prints");
+  assert.equal(((await client.request("GET", `/v1/documents/organizations/${orgId}/projects/${projectId}/documents`)).documents || []).filter((entry: any) => entry.document_type === "shopping_list").length, 0, "still nothing saved");
 });
 
 test("the work order is emailed to the crew as its PDF and downloads as the same document", async () => {

@@ -188,6 +188,7 @@
     shareShoppingList:(orgId,projectId,id,input)=>request(projectOrderPath(orgId,projectId,`shopping-lists/${enc(id)}/share`),{method:'POST',body:input}),
     shoppingListPdf:(orgId,projectId,id)=>download(projectOrderPath(orgId,projectId,`shopping-lists/${enc(id)}/pdf`)),
     // GP-399: material lists as a PDF (all of the project's when listIds is empty), nothing saved.
+    shownMaterialListPdf:(orgId,projectId,input)=>download(projectOrderPath(orgId,projectId,'material-lists/pdf'),{method:'POST',body:input}),
     materialListPdf:(orgId,projectId,listIds=[])=>{const ids=(Array.isArray(listIds)?listIds:[listIds]).map(cleanText).filter(Boolean);return download(projectOrderPath(orgId,projectId,`material-lists/pdf${ids.length?`?list_ids=${enc(ids.join(','))}`:''}`));},
     // The project's work order: emailed ({ to: [emails], subject, text, html?, idempotency_key?, attach_pdf? }) or downloaded.
     sendWorkOrderEmail:(orgId,projectId,input)=>request(projectOrderPath(orgId,projectId,'work-order-emails'),{method:'POST',body:input}),
