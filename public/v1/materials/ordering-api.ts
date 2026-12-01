@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { recordPublicLinkAccess } from "../public-links/service.js";
-import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, previewPurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderMaterialListPdf, renderPurchaseOrderPdf, renderShoppingListPdf, renderWorkOrderPdf, savePurchaseOrder, sendSupplierOrderEmail, sendWorkOrderEmail, shareShoppingList } from "./ordering.js";
+import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, previewPurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderMaterialListPdf, renderShownMaterialListPdf, renderPurchaseOrderPdf, renderShoppingListPdf, renderWorkOrderPdf, savePurchaseOrder, sendSupplierOrderEmail, sendWorkOrderEmail, shareShoppingList } from "./ordering.js";
 import { shoppingListAppHtml } from "./shopping-list-page.js";
 
 function getParam(params: unknown, key: string) {
@@ -81,6 +81,16 @@ export function registerMaterialOrderingApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects|manage_projects" });
     const listIds = getParam(request.query, "list_ids").split(",").map((id) => id.trim()).filter(Boolean).slice(0, 50);
     const file = await renderMaterialListPdf(orgId, getParam(request.params, "projectId"), listIds, ctx);
+    reply.type(file.contentType);
+    reply.header("Content-Disposition", `attachment; filename="${safeName(file.fileName)}"`);
+    return reply.send(file.bytes);
+  });
+
+  // GP-399: the lists as Ops shows them (a list built from the measurements is a ledger set the GET cannot read).
+  app.post(`${project}/material-lists/pdf`, async (request, reply) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "view_projects|manage_projects" });
+    const file = await renderShownMaterialListPdf(orgId, getParam(request.params, "projectId"), request.body, ctx);
     reply.type(file.contentType);
     reply.header("Content-Disposition", `attachment; filename="${safeName(file.fileName)}"`);
     return reply.send(file.bytes);

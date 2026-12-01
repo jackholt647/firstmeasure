@@ -515,7 +515,32 @@ export function materialListRows(lists: JsonObject[], show: { skus: boolean; pri
 
 /** The chosen material lists (all the project's open ones when none are named) as one PDF, with nothing saved. */
 export async function renderMaterialListPdf(orgId: string, projectId: string, listIds: string[], ctx: PlatformAuthContext) {
-  const lists = await chosenLists(orgId, projectId, ["material"], listIds);
+  return await materialListPdfOf(orgId, projectId, await chosenLists(orgId, projectId, ["material"], listIds), ctx);
+}
+
+export const shownMaterialListsSchema = z.object({
+  lists: z.array(z.object({
+    title: z.string().trim().max(200).default(""),
+    items: z.array(z.object({
+      name: z.string().trim().min(1).max(500), quantity: z.number().finite().min(0).max(1e9), unit: z.string().trim().max(60).default(""),
+      sku: z.string().trim().max(120).default(""), unit_price: z.number().finite().min(0).max(1e9).nullable().default(null),
+      total: z.number().finite().min(0).max(1e12).nullable().default(null)
+    }).strict()).max(1000)
+  }).strict()).min(1).max(50)
+}).strict();
+
+/**
+ * The material lists as Ops shows them, sent by the browser (GP-399): a list built from the project's measurements is a
+ * ledger set, not a stored list, so the browser sends its lines in the units on screen. Nothing is read or saved; SKUs
+ * and prices still print only where the organization has them on.
+ */
+export async function renderShownMaterialListPdf(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
+  const input = shownMaterialListsSchema.parse(raw);
+  const lists = input.lists.map((list) => ({ title: list.title, current_items: list.items.map((item) => ({ name: item.name, quantity: item.quantity, unit: item.unit, code: item.sku, projected_unit_price: item.unit_price, projected_total: item.total, metadata: { name_overridden: true } })) }));
+  return await materialListPdfOf(orgId, projectId, lists as unknown as JsonObject[], ctx);
+}
+
+async function materialListPdfOf(orgId: string, projectId: string, lists: JsonObject[], ctx: PlatformAuthContext) {
   const [skus, prices] = await Promise.all([isCapabilityEnabled(orgId, "materials.skus").catch(() => false), isCapabilityEnabled(orgId, "materials.prices").catch(() => false)]);
   const { rows, notes } = materialListRows(lists, { skus, prices });
   if (!rows.length) throw badRequest("material_lists_empty", "There are no materials on these lists yet.");

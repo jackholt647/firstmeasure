@@ -8594,10 +8594,18 @@
     purchaseOrderSaved(target, cleanText(file.headers?.get?.('X-Purchase-Order-Number')), cleanText(file.headers?.get?.('X-Document-Id')));
     return file;
   }
+  // The materials list PDF is the lists as this tab shows them, in the units on screen: a list built from the
+  // measurements is a ledger set, which only the browser has as a list (GP-399). Nothing is saved.
   async function materialListPdf(lists){
     const api = orderingAPI();
-    if (!api?.materialListPdf) throw new Error('The materials list PDF is not available yet.');
-    return api.materialListPdf(orgId(), projectId(), lists.map((list) => cleanText(list.id)));
+    if (!api?.shownMaterialListPdf) throw new Error('The materials list PDF is not available yet. Refresh the page.');
+    const price = (value) => (value == null || value === '' || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value)));
+    const shown = lists.map((list) => ({ title: cleanText(list.title).slice(0, 200), items: orderableItems(list).map((item) => {
+      const quantity = Math.max(0, number(item.quantity, 0)), info = state.unitsMode === 'order' ? orderInfoForLine(item, quantity) : null;
+      return { name: (materialPrimaryName(item) || cleanText(item.name) || 'Material').slice(0, 500), quantity: info ? Math.max(0, number(info.order_quantity, 0)) : Math.round(quantity * 10000) / 10000, unit: cleanText(info ? info.order_unit : item.unit).slice(0, 60), sku: cleanText(item.code || item.sku).slice(0, 120), unit_price: info ? null : price(item.projected_unit_price), total: price(item.projected_total) };
+    }) })).filter((list) => list.items.length);
+    if (!shown.length) throw new Error('There are no materials on these lists yet.');
+    return api.shownMaterialListPdf(orgId(), projectId(), { lists: shown });
   }
   async function workOrderPdfFile(){
     const api = orderingAPI();
