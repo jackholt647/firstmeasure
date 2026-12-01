@@ -6,13 +6,16 @@ import { readDocument, upsertDocument, type JsonObject } from "../platform/stora
 import { createDocumentInstance, patchDocumentInstance, resolveDocumentInstance } from "../documents/service.js";
 import { readDocumentInstance, readDocumentTemplate, readDocumentWorkflow, readDocumentWorkflowVersion } from "../documents/storage.js";
 import { ensureDefaultDocumentAssets } from "../documents/library-copies.js";
-import { renderTemplatedArtifact } from "../documents/artifacts.js";
+import { renderTemplatedArtifact, renderUnsavedTemplatePdf } from "../documents/artifacts.js";
 import { libraryData } from "../config-library/library.js";
 import { sendProjectEmail, sendProjectSms } from "../comms/service.js";
 import { createProjectChecklist, patchProjectChecklistItem, readProjectChecklistDetail } from "../workforce/crew_storage.js";
 import { createPublicLink, publicLinkUrl, resolvePublicLink } from "../public-links/service.js";
 import { feedbackBranding } from "../feedback/service.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
+import { listProjectMaterialLists } from "./storage.js";
+import { laborLinesOf } from "../labor/commitments.js";
+import { ensureProjectWorkOrderDocument, renderProjectWorkOrderPdf } from "../labor/work-order-documents.js";
 
 /** A parameter default of a library document template: the purchase order's terms, the shopping list's notes. */
 function templateDefault(templateId: string, param: string) {
@@ -32,7 +35,10 @@ const SHOPPING_LIST_DEFAULT_NOTES = () => templateDefault("tpl_shopping_list_def
  * - The supplier email goes through the project's email, with that purchase order attached when asked.
  * - A shopping list is a project checklist (crew_storage) whose items are the materials to pick up, grouped by
  *   supplier. People it is assigned to check it off in the app; anyone else gets a public link that can view it or
- *   also check it off. Its PDF is a `shopping_list` document.
+ *   also check it off. Its PDF is a `shopping_list` document. With `kind: "labor"` (GP-399) the same checklist holds
+ *   the work order's tasks for the crew doing the job, by list.
+ * - A material list PDF prints chosen material lists on the shopping list template, unsaved (GP-399).
+ * - The work order email sends the project's work order document as a PDF to the people doing the job (GP-399).
  */
 
 const PO_TEMPLATE = "tpl_purchase_order_default";
@@ -262,8 +268,27 @@ export const shoppingListInputSchema = z.object({
   assignees: z.array(z.object({ kind: z.enum(["organization_user", "resource_group"]), id: z.string().trim().min(1).max(200), name: short(300) }).strict()).max(40).default([])
 }).strict();
 
-/** Makes the shopping list: one checklist item per material, in supplier order, assigned to the people who will pick it up. */
+/**
+ * A crew's checklist of the work order's tasks (GP-399): `groups` are optional (the project's open labor lists, or the
+ * `list_ids` given, one group per list) and so are title and notes. Nobody named: the lists' own assignees.
+ */
+export const laborChecklistInputSchema = shoppingListInputSchema.extend({
+  kind: z.literal("labor"),
+  title: z.string().trim().max(200).default(""),
+  groups: shoppingListInputSchema.shape.groups.optional(),
+  assignees: shoppingListInputSchema.shape.assignees.optional()
+}).strict();
+const LABOR_CHECKLIST_NOTES = "Check off each task as you finish it. Tell the office before you start anything that is not as described.";
+
+/** Makes the shopping list, or with `kind: "labor"` the crew's work order checklist (createLaborChecklist). */
 export async function createShoppingList(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
+  if (asObject(raw).kind === "labor") return await createLaborChecklist(orgId, projectId, laborChecklistInputSchema.parse(raw), ctx);
+  const { kind, ...rest } = asObject(raw);
+  return await createMaterialShoppingList(orgId, projectId, kind === "material" ? rest : raw, ctx);
+}
+
+/** One checklist item per material, in supplier order, assigned to the people who will pick it up. */
+async function createMaterialShoppingList(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
   const input = shoppingListInputSchema.parse(raw);
   const items = input.groups.flatMap((group, groupIndex) => group.items.map((item, index) => ({
     title: item.name,
@@ -281,6 +306,60 @@ export async function createShoppingList(orgId: string, projectId: string, raw: 
     items,
     metadata: { source: SHOPPING_LIST_SOURCE, list_date: input.list_date || new Date().toISOString().slice(0, 10), material_list_ids: input.list_ids, assignee_names: input.assignees.map((entry) => entry.name).filter(Boolean), suppliers: input.groups.map((group) => group.supplier) },
     assigned_user_ids: users, assigned_resource_group_ids: groups
+  }, ctx.userId);
+  return await readShoppingList(orgId, projectId, String(checklist.id));
+}
+
+const listKind = (list: JsonObject) => text(list.resource_type || asObject(list.metadata).resource_type) || "material";
+const openList = (list: JsonObject) => !text(list.archived_at) && text(list.status) !== "archived";
+const placeName = async (orgId: string, projectId: string) => {
+  const project = asObject((await readDocument(orgId, "projects", projectId).catch(() => null))?.data);
+  return { project, place: text(project.title) || text(project.address) };
+};
+
+/** The project's lists of these kinds, open ones only: the ones named (each must be one of them), else all of them. */
+async function chosenLists(orgId: string, projectId: string, kinds: string[], listIds: string[]) {
+  const lists = (await listProjectMaterialLists(orgId, projectId)).filter((list) => openList(list) && kinds.includes(listKind(list)));
+  if (!listIds.length) return lists;
+  const byId = new Map(lists.map((list) => [text(list.id), list]));
+  if (listIds.some((id) => !byId.has(id))) throw notFound("material_list_not_found", "A list asked for is not one of this project's lists.");
+  return [...new Set(listIds)].map((id) => byId.get(id)!);
+}
+
+/**
+ * The crew's checklist of the work order's tasks: one item per line of the project's labor lists (or the groups given),
+ * kept as a shopping-list checklist (`metadata.kind` labor) so reading, sharing, its page and its PDF all work as they do
+ * for materials, and shown in the Checklists of the people it is assigned to.
+ */
+async function createLaborChecklist(orgId: string, projectId: string, input: z.infer<typeof laborChecklistInputSchema>, ctx: PlatformAuthContext) {
+  const lists = input.groups ? [] : await chosenLists(orgId, projectId, ["labor"], input.list_ids);
+  const assigneeOf = (list: JsonObject) => asObject(asObject(list.assignment).work_resource_ref);
+  const groups = input.groups || lists.map((list) => ({
+    supplier: text(list.title) || "Work order", address: text(assigneeOf(list).name),
+    items: laborLinesOf((Array.isArray(list.current_items) ? list.current_items : []).map(asObject)).filter((line) => line.name).map((line) => ({
+      name: line.name, details: "", quantity: line.quantity, unit: line.unit, sku: "", image_url: "", material_list_id: text(list.id), material_item_id: line.id
+    }))
+  })).filter((group) => group.items.length);
+  if (!groups.length) throw badRequest("work_order_empty", "This project's work order has no tasks yet.");
+  const assignees = input.assignees || [...new Map(lists.map(assigneeOf)
+    .filter((ref) => ["organization_user", "user", "resource_group"].includes(text(ref.kind)) && text(ref.id))
+    .map((ref) => { const kind = text(ref.kind) === "resource_group" ? "resource_group" as const : "organization_user" as const; return [`${kind}:${text(ref.id)}`, { kind, id: text(ref.id), name: text(ref.name) }]; })).values()];
+  const items = groups.flatMap((group, groupIndex) => group.items.map((item, index) => ({
+    title: item.name,
+    description: [`${Number(item.quantity.toFixed(4))} ${item.unit}`.trim(), item.details].filter(Boolean).join(" · "),
+    item_type: "todo",
+    sort_order: (groupIndex * 1000 + index + 1) * 10,
+    metadata: { source: SHOPPING_LIST_SOURCE, kind: "labor", supplier: group.supplier, supplier_address: group.address, group_index: groupIndex, quantity: item.quantity, unit: item.unit, sku: item.sku, details: item.details, image_url: item.image_url, material_list_id: item.material_list_id, material_item_id: item.material_item_id }
+  })));
+  const { place } = await placeName(orgId, projectId);
+  const checklist = await createProjectChecklist(orgId, projectId, {
+    title: input.title || (place ? `Work order for ${place}` : "Work order"),
+    description: input.notes ?? LABOR_CHECKLIST_NOTES,
+    kind: "todo", audience: "crew", icon: "fa-helmet-safety",
+    items,
+    metadata: { source: SHOPPING_LIST_SOURCE, kind: "labor", list_date: input.list_date || new Date().toISOString().slice(0, 10), material_list_ids: input.list_ids.length ? input.list_ids : lists.map((list) => text(list.id)), assignee_names: assignees.map((entry) => entry.name).filter(Boolean), suppliers: groups.map((group) => group.supplier) },
+    assigned_user_ids: assignees.filter((entry) => entry.kind === "organization_user").map((entry) => entry.id),
+    assigned_resource_group_ids: assignees.filter((entry) => entry.kind === "resource_group").map((entry) => entry.id)
   }, ctx.userId);
   return await readShoppingList(orgId, projectId, String(checklist.id));
 }
@@ -325,14 +404,17 @@ export async function shareShoppingList(orgId: string, projectId: string, checkl
   const url = shoppingListUrl(link.token);
   const recipient = input.recipient;
   const greeting = recipient?.name ? `Hi ${recipient.name},` : "Hi,";
-  const body = `${greeting}\n\n${input.message || `Here is the shopping list "${checklist.title}".`} ${input.permission === "check" ? "Check off each item as you pick it up." : ""}\n\n${url}`.replace(/ +\n/g, "\n");
+  // A crew's work order checklist (GP-399) is worded as one.
+  const labor = text(asObject(checklist.metadata).kind) === "labor";
+  const noun = labor ? "Checklist" : "Shopping list";
+  const body = `${greeting}\n\n${input.message || `Here is the ${noun.toLowerCase()} "${checklist.title}".`} ${input.permission === "check" ? (labor ? "Check off each task as you finish it." : "Check off each item as you pick it up.") : ""}\n\n${url}`.replace(/ +\n/g, "\n");
   const sent: JsonObject = {};
   if (recipient?.email) {
-    sent.email = await sendProjectEmail(orgId, ctx.branchId || "default", projectId, { to: recipient.email, subject: `Shopping list: ${checklist.title}`, text: body, source: { type: "user", user_id: ctx.userId, id: "materials_shopping_list" }, idempotency_key: `shopping_list_email:${link.document.id}` }, ctx)
+    sent.email = await sendProjectEmail(orgId, ctx.branchId || "default", projectId, { to: recipient.email, subject: `${noun}: ${checklist.title}`, text: body, source: { type: "user", user_id: ctx.userId, id: "materials_shopping_list" }, idempotency_key: `shopping_list_email:${link.document.id}` }, ctx)
       .then(() => ({ ok: true })).catch((error: unknown) => ({ ok: false, error: error instanceof Error ? error.message : "email_failed" }));
   }
   if (recipient?.phone) {
-    sent.sms = await sendProjectSms(orgId, ctx.branchId || "default", projectId, { to: recipient.phone, text: `${input.message || `Shopping list: ${checklist.title}`} ${url}`, source: { type: "user", user_id: ctx.userId, id: "materials_shopping_list" }, idempotency_key: `shopping_list_sms:${link.document.id}` }, ctx)
+    sent.sms = await sendProjectSms(orgId, ctx.branchId || "default", projectId, { to: recipient.phone, text: `${input.message || `${noun}: ${checklist.title}`} ${url}`, source: { type: "user", user_id: ctx.userId, id: "materials_shopping_list" }, idempotency_key: `shopping_list_sms:${link.document.id}` }, ctx)
       .then(() => ({ ok: true })).catch((error: unknown) => ({ ok: false, error: error instanceof Error ? error.message : "sms_failed" }));
   }
   return { url, link_id: link.document.id, permission: input.permission, expires_at: text(asObject(link.document.data).expires_at), sent };
@@ -353,6 +435,7 @@ export async function publicShoppingList(token: string) {
   const allowed = Array.isArray(resolved.data.allowed_actions) ? resolved.data.allowed_actions.map(text) : [];
   return {
     title: checklist.title, notes: checklist.description, can_check: !allowed.length || allowed.includes("check"),
+    kind: text(asObject(checklist.metadata).kind) || "material",
     project: { title: text(project.title || project.address), address: text(project.address) },
     organization: { name: text(branding?.company_name), logo_url: text(branding?.logo), color: text(branding?.colors?.primary) },
     total_items: checklist.total_items, completed_items: checklist.completed_items,
@@ -373,7 +456,7 @@ export async function renderShoppingListPdf(orgId: string, projectId: string, ch
   const checklist = await readShoppingList(orgId, projectId, checklistId);
   const meta = asObject(checklist.metadata);
   const rows = shoppingListGroups(checklist).flatMap((group) => [
-    { kind: "group", supplier: group.supplier || "Materials", address: group.address },
+    { kind: "group", supplier: group.supplier || (text(meta.kind) === "labor" ? "Work order" : "Materials"), address: group.address },
     ...group.items.map((item) => ({ kind: "item", name: item.name, details: [item.sku ? `SKU ${item.sku}` : "", text(item.details)].filter(Boolean).join(" · "), quantity: item.quantity, unit: item.unit, checked: item.checked, ...(text(item.image_url) ? { image: { url: text(item.image_url) } } : {}) }))
   ]);
   if (!rows.length) throw badRequest("shopping_list_empty", "This shopping list has no items.");
@@ -386,4 +469,94 @@ export async function renderShoppingListPdf(orgId: string, projectId: string, ch
     fileName: `${checklist.title.replace(/[^A-Za-z0-9_-]+/g, "-").toLowerCase().replace(/^-+|-+$/g, "") || "shopping-list"}.pdf`
   });
   return { bytes: rendered.bytes, fileName: rendered.fileName, contentType: "application/pdf" };
+}
+
+// ---------------------------------------------------------------------------
+// Material list PDF and the work order email (GP-399)
+// ---------------------------------------------------------------------------
+
+const slug = (value: string) => value.replace(/[^A-Za-z0-9_-]+/g, "-").toLowerCase().replace(/^-+|-+$/g, "");
+const dollars = (value: number) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const amount = (value: unknown) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+/** What Ops calls a line (materials/project.js materialPrimaryName), and its variant when that says more. */
+function materialLineName(item: JsonObject) {
+  const selection = asObject(item.product_selection), snapshot = asObject(item.pricebook_snapshot);
+  const name = asObject(item.metadata).name_overridden === true && text(item.name) ? text(item.name)
+    : text(selection.item_type_name || asObject(snapshot.item_type).name || item.item_type_name) || text(item.name) || "Material";
+  const variant = text(selection.variant_name || asObject(snapshot.variant).name);
+  return { name, variant: variant && variant !== name && variant !== text(item.name) ? variant : "" };
+}
+
+/**
+ * What a material list PDF prints: a heading per list, then each line's name, quantity and unit, its SKU only where the
+ * organization orders by SKU (`materials.skus`) and its price only where it has list prices (`materials.prices`).
+ * `line` rows are a list, not a checklist: the shopping list template draws no box for them.
+ */
+export function materialListRows(lists: JsonObject[], show: { skus: boolean; prices: boolean }) {
+  let lines = 0, total = 0;
+  const rows = lists.flatMap((list) => {
+    const items = (Array.isArray(list.current_items) ? list.current_items : []).map(asObject).filter((item) => asObject(item.metadata).delivery_fee !== true);
+    if (!items.length) return [];
+    lines += items.length;
+    return [
+      { kind: "group", supplier: text(list.title) || "Materials", address: "" },
+      ...items.map((item) => {
+        const { name, variant } = materialLineName(item), quantity = Math.max(0, Number(item.quantity) || 0), unit = text(item.unit);
+        const rate = amount(item.projected_unit_price), listed = amount(item.projected_total);
+        const lineTotal = listed ?? (rate == null ? null : quantity * rate);
+        if (show.prices && lineTotal != null) total += lineTotal;
+        const details = [variant, show.skus && text(item.code) ? `SKU ${text(item.code)}` : "", show.prices && rate != null ? `${dollars(rate)}${unit ? ` / ${unit}` : ""}` : "", show.prices && lineTotal != null ? dollars(lineTotal) : ""];
+        return { kind: "line", name, details: details.filter(Boolean).join(" · "), quantity: Math.round(quantity * 100) / 100, unit };
+      })
+    ];
+  });
+  return { rows, notes: rows.length ? [`${lines} item${lines === 1 ? "" : "s"}`, show.prices && total ? `Total ${dollars(total)}` : ""].filter(Boolean).join(" · ") : "" };
+}
+
+/** The chosen material lists (all the project's open ones when none are named) as one PDF, with nothing saved. */
+export async function renderMaterialListPdf(orgId: string, projectId: string, listIds: string[], ctx: PlatformAuthContext) {
+  const lists = await chosenLists(orgId, projectId, ["material"], listIds);
+  const [skus, prices] = await Promise.all([isCapabilityEnabled(orgId, "materials.skus").catch(() => false), isCapabilityEnabled(orgId, "materials.prices").catch(() => false)]);
+  const { rows, notes } = materialListRows(lists, { skus, prices });
+  if (!rows.length) throw badRequest("material_lists_empty", "There are no materials on these lists yet.");
+  const { place } = await placeName(orgId, projectId);
+  const title = lists.length === 1 ? text(lists[0]!.title) || "Materials" : "Materials";
+  const rendered = await renderUnsavedTemplatePdf({
+    orgId, templateId: SHOPPING_TEMPLATE, documentType: "shopping_list", projectId, branchId: ctx.branchId || "default", title,
+    params: { title, list_date: new Date().toISOString().slice(0, 10), assignee: "", notes, rows },
+    fileName: `${slug(`${title}${place ? `-${place}` : ""}`) || "materials"}.pdf`
+  });
+  return { bytes: rendered.bytes, fileName: rendered.fileName, contentType: "application/pdf" };
+}
+
+export const workOrderEmailSchema = z.object({
+  to: z.array(z.string().trim().email().max(320)).min(1).max(20),
+  subject: z.string().trim().min(1).max(998),
+  text: z.string().min(1).max(100_000),
+  html: z.string().max(500_000).optional(),
+  idempotency_key: z.string().trim().max(500).optional(),
+  attach_pdf: z.boolean().default(true)
+}).strict();
+
+/** The project's work order PDF (written or brought up to date first, as Generate work order does). */
+export async function renderWorkOrderPdf(orgId: string, projectId: string, ctx: PlatformAuthContext) {
+  return await renderProjectWorkOrderPdf(orgId, projectId, ctx);
+}
+
+/**
+ * Emails the people doing the job the project's work order through the project's email, as the supplier order is sent,
+ * with its PDF attached unless `attach_pdf` is false. The thread is marked as the crew's (`metadata.audience` crew).
+ */
+export async function sendWorkOrderEmail(orgId: string, projectId: string, raw: unknown, ctx: PlatformAuthContext) {
+  const input = workOrderEmailSchema.parse(raw);
+  const pdf = input.attach_pdf ? await renderProjectWorkOrderPdf(orgId, projectId, ctx) : null;
+  const documentId = pdf?.documentId || (await ensureProjectWorkOrderDocument(orgId, projectId, ctx)).document_id;
+  const sent = await sendProjectEmail(orgId, ctx.branchId || "default", projectId, {
+    to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}),
+    ...(input.idempotency_key ? { idempotency_key: input.idempotency_key } : {}),
+    source: { type: "user", user_id: ctx.userId, id: "materials_work_order" },
+    metadata: { audience: "crew", work_order_document_id: documentId },
+    ...(pdf ? { attachments: [{ name: pdf.fileName, content_type: pdf.contentType, content: pdf.bytes }] } : {})
+  }, ctx);
+  return { ...asObject(sent), document_id: documentId, file_name: pdf?.fileName || "" };
 }

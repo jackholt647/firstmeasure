@@ -186,7 +186,12 @@
     createShoppingList:(orgId,projectId,input)=>request(projectOrderPath(orgId,projectId,'shopping-lists'),{method:'POST',body:input}),
     shoppingList:(orgId,projectId,id)=>request(projectOrderPath(orgId,projectId,`shopping-lists/${enc(id)}`)),
     shareShoppingList:(orgId,projectId,id,input)=>request(projectOrderPath(orgId,projectId,`shopping-lists/${enc(id)}/share`),{method:'POST',body:input}),
-    shoppingListPdf:(orgId,projectId,id)=>download(projectOrderPath(orgId,projectId,`shopping-lists/${enc(id)}/pdf`))
+    shoppingListPdf:(orgId,projectId,id)=>download(projectOrderPath(orgId,projectId,`shopping-lists/${enc(id)}/pdf`)),
+    // GP-399: material lists as a PDF (all of the project's when listIds is empty), nothing saved.
+    materialListPdf:(orgId,projectId,listIds=[])=>{const ids=(Array.isArray(listIds)?listIds:[listIds]).map(cleanText).filter(Boolean);return download(projectOrderPath(orgId,projectId,`material-lists/pdf${ids.length?`?list_ids=${enc(ids.join(','))}`:''}`));},
+    // The project's work order: emailed ({ to: [emails], subject, text, html?, idempotency_key?, attach_pdf? }) or downloaded.
+    sendWorkOrderEmail:(orgId,projectId,input)=>request(projectOrderPath(orgId,projectId,'work-order-emails'),{method:'POST',body:input}),
+    workOrderPdf:(orgId,projectId)=>download(projectOrderPath(orgId,projectId,'work-order/pdf'))
   };
   const api = { configure, baseUrl, url, request, download, projects, resourceTypes, suppliers, labor, lists, orders, deliveries, ordering };
   configure({ baseUrl: APP.materialsApiBase || '' });

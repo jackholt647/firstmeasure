@@ -253,3 +253,106 @@ test("a shopping list is a checklist by supplier that its link shows and, when a
   const doc = await client.request("GET", `/v1/documents/organizations/${orgId}/projects/project_ordering/documents`);
   assert.ok((doc.documents || []).some((entry: any) => entry.document_type === "shopping_list"), "the PDF is a shopping_list document");
 });
+
+// ---------------------------------------------------------------------------
+// GP-399: material list PDF, the work order email and PDF, and the crew's work order checklist
+// ---------------------------------------------------------------------------
+
+async function makeList(client: Client, base: string, input: Record<string, unknown>) {
+  return (await client.request("POST", `${base}/material-lists`, input)).material_list;
+}
+
+test("a material list PDF prints the chosen lists, SKUs and prices only where the organization uses them, and saves nothing", async () => {
+  const { materialListRows } = await import("../materials/ordering.js");
+  const lists = [
+    { title: "Shingles", current_items: [{ name: "Architectural shingles", quantity: 32, unit: "bundle", code: "SH-30", projected_unit_price: 39.95 }, { name: "Delivery", quantity: 1, unit: "ea", projected_total: 75, metadata: { delivery_fee: true } }] },
+    { title: "", current_items: [{ name: "Ridge cap", product_selection: { item_type_name: "Ridge cap", variant_name: "Charcoal" }, quantity: 3.333, unit: "bundle" }] },
+    { title: "Empty", current_items: [] }
+  ];
+  const plain = materialListRows(lists, { skus: false, prices: false });
+  assert.deepEqual(plain.rows, [
+    { kind: "group", supplier: "Shingles", address: "" },
+    { kind: "line", name: "Architectural shingles", details: "", quantity: 32, unit: "bundle" },
+    { kind: "group", supplier: "Materials", address: "" },
+    { kind: "line", name: "Ridge cap", details: "Charcoal", quantity: 3.33, unit: "bundle" }
+  ], "no delivery fee line, no SKU, no price, and an empty list is left out");
+  assert.equal(plain.notes, "2 items");
+  const full = materialListRows(lists, { skus: true, prices: true });
+  assert.equal(full.rows[1]!.details, "SKU SH-30 · $39.95 / bundle · $1,278.40");
+  assert.equal(full.notes, "2 items · Total $1,278.40");
+
+  const client = createSessionClient();
+  const { orgId, projectId, base } = await setup(client);
+  const roof = await makeList(client, base, { title: "Roof", items: [{ id: "a", name: "Drip edge", quantity: 12, unit: "piece", code: "DE-10" }] });
+  await makeList(client, base, { title: "Gutters", items: [{ id: "b", name: "Downspout", quantity: 4, unit: "piece" }] });
+  const one = await client.raw("GET", `${base}/material-lists/pdf?list_ids=${roof.id}`);
+  assert.equal(one.statusCode, 200, one.body);
+  assert.equal(one.rawPayload.subarray(0, 5).toString(), "%PDF-");
+  assert.match(String(one.headers["content-disposition"]), /filename="roof-whitfield-roof\.pdf"/);
+  const all = await client.raw("GET", `${base}/material-lists/pdf`);
+  assert.equal(all.statusCode, 200, all.body);
+  assert.match(String(all.headers["content-disposition"]), /filename="materials-whitfield-roof\.pdf"/);
+  assert.equal((await client.raw("GET", `${base}/material-lists/pdf?list_ids=not_a_list`)).statusCode, 404);
+  const documents = (await client.request("GET", `/v1/documents/organizations/${orgId}/projects/${projectId}/documents`)).documents || [];
+  assert.equal(documents.filter((entry: any) => entry.document_type === "shopping_list").length, 0, "printing a material list saves no document");
+});
+
+test("the work order is emailed to the crew as its PDF and downloads as the same document", async () => {
+  const client = createSessionClient();
+  const { orgId, projectId, base } = await setup(client);
+  await makeList(client, base, { title: "Labor", resource_type: "labor", items: [{ id: "w1", name: "Tear off", quantity: 30, unit: "sq" }, { id: "w2", name: "Edge metal", quantity: 210, unit: "lf" }] });
+
+  const pdf = await client.raw("GET", `${base}/work-order/pdf`);
+  assert.equal(pdf.statusCode, 200, pdf.body);
+  assert.equal(pdf.rawPayload.subarray(0, 5).toString(), "%PDF-");
+  assert.match(String(pdf.headers["content-disposition"]), /filename="work-order-whitfield-roof\.pdf"/);
+  const documentId = String(pdf.headers["x-document-id"]);
+  assert.match(documentId, /work_order_project_project_ordering/);
+  const first = await client.request("GET", `/v1/documents/organizations/${orgId}/documents/${documentId}`);
+  const generatedAt = (first.document || first).metadata.generated_at;
+
+  const sent = await client.request("POST", `${base}/work-order-emails`, { to: ["crew@example.test", "lead@example.test"], subject: "Work order - 68 Northfield Rd", text: "The work order is attached.", idempotency_key: "work_order_email_1" });
+  assert.equal(sent.document_id, documentId);
+  assert.equal(sent.file_name, "work-order-whitfield-roof.pdf");
+  const again = await client.request("GET", `/v1/documents/organizations/${orgId}/documents/${documentId}`);
+  assert.equal((again.document || again).metadata.generated_at, generatedAt, "an up-to-date work order is not written again");
+  const feed = await client.request("GET", `/v1/comms/organizations/${orgId}/projects/${projectId}/email/threads/${sent.message.conversation_id}`);
+  const message = feed.thread.messages.find((entry: any) => entry.id === sent.message.id) || feed.thread.messages[0];
+  assert.deepEqual(message.metadata.email.attachments.map((entry: any) => entry.name), ["work-order-whitfield-roof.pdf"]);
+  const threads = (await client.request("GET", `/v1/comms/organizations/${orgId}/projects/${projectId}/email/threads`)).threads;
+  assert.equal(threads.find((thread: any) => thread.id === sent.message.conversation_id).audience, "other", "a crew's thread is not a customer's or a supplier's");
+
+  const bare = await client.request("POST", `${base}/work-order-emails`, { to: ["crew@example.test"], subject: "Work order", text: "See the app.", attach_pdf: false, idempotency_key: "work_order_email_2" });
+  assert.equal(bare.document_id, documentId);
+  assert.equal(bare.file_name, "");
+  const refused = await client.raw("POST", `${base}/work-order-emails`, { to: ["not an email"], subject: "x", text: "y" });
+  assert.equal(refused.statusCode, 400);
+});
+
+test("a labor checklist holds the work order's tasks for the crew, kept as a shopping-list checklist", async () => {
+  const client = createSessionClient();
+  const { base } = await setup(client);
+  const labor = await makeList(client, base, { title: "Labor", resource_type: "labor", items: [{ id: "w1", name: "Tear off", quantity: 30, unit: "sq" }, { id: "w2", name: "Edge metal", quantity: 210, unit: "lf" }] });
+  const created = (await client.request("POST", `${base}/shopping-lists`, { kind: "labor", assignees: [{ kind: "resource_group", id: "crew_roof", name: "Roof Crew" }] })).shopping_list;
+  assert.equal(created.title, "Work order for Whitfield roof");
+  assert.equal(created.icon, "fa-helmet-safety");
+  assert.equal(created.metadata.kind, "labor");
+  assert.equal(created.metadata.source, "materials_shopping_list");
+  assert.deepEqual(created.metadata.material_list_ids, [labor.id]);
+  assert.deepEqual(created.assigned_resource_group_ids, ["crew_roof"]);
+  assert.deepEqual(created.items.map((item: any) => [item.title, item.description]), [["Tear off", "30 sq"], ["Edge metal", "210 lf"]]);
+  assert.equal((await client.request("GET", `${base}/shopping-lists/${created.id}`)).shopping_list.id, created.id);
+  const pdf = await client.raw("GET", `${base}/shopping-lists/${created.id}/pdf`);
+  assert.equal(pdf.statusCode, 200, pdf.body);
+  const shared = await client.request("POST", `${base}/shopping-lists/${created.id}/share`, { permission: "check" });
+  const token = decodeURIComponent(shared.url.split("/shopping-lists/")[1].replace(/\/app$/, ""));
+  const view = (await createSessionClient().request("GET", `/v1/materials/public/shopping-lists/${encodeURIComponent(token)}`)).shopping_list;
+  assert.equal(view.kind, "labor");
+  assert.deepEqual(view.groups.map((group: any) => [group.supplier, group.items.length]), [["Labor", 2]]);
+
+  // The material shopping list is unchanged: `kind` is optional there, and anything else is refused.
+  const material = (await client.request("POST", `${base}/shopping-lists`, { kind: "material", title: "Pickup", groups: [{ supplier: "ABC", items: [{ name: "Ridge cap", quantity: 3, unit: "bundle" }] }] })).shopping_list;
+  assert.equal(material.icon, "fa-basket-shopping");
+  assert.equal(material.metadata.kind, undefined);
+  assert.equal((await client.raw("POST", `${base}/shopping-lists`, { kind: "tools", title: "x", groups: [] })).statusCode, 400);
+});

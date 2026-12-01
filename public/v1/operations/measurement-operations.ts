@@ -52,6 +52,10 @@ const items = (list: JsonObject) => (Array.isArray(list.current_items) ? list.cu
 const archived = (list: JsonObject) => !!text(list.archived_at) || text(list.status) === "archived";
 const ours = (item: JsonObject) => obj(item.metadata)[MARK] === true;
 const round = (value: number) => Math.round(value * 100) / 100;
+/** The names the lists this writes go by (GP-399): Ops shows them as the list's name. */
+const LIST_TITLES: Record<Kind, string> = { labor: "Labor", equipment: "Equipment" };
+/** No name of its own: empty, a placeholder, or what a list falls back to (storage names an untitled list "Materials"). */
+const untitled = (list: JsonObject) => obj(list.metadata).placeholder_title === true || ["", "default", "materials"].includes(text(list.title).toLowerCase());
 /** The words a list shows for a work item's unit, as the measurement defaults write them (sq, lf). */
 const UNIT_WORDS: Record<string, string> = { roofing_square: "sq", ft: "lf", ft2: "sq ft", yd3: "yd³" };
 
@@ -131,7 +135,7 @@ async function writeList(orgId: string, projectId: string, kind: Kind, lines: Js
   if (!mine) {
     // Someone already keeps their own list of this kind: the work order is theirs to fill in, not ours to add beside.
     if (lists.length || !lines.length) return "";
-    const created = await createMaterialList(orgId, projectId, { title: kind === "labor" ? "Labor" : "Equipment", resource_type: kind, items: stamped, metadata: meta }, auth);
+    const created = await createMaterialList(orgId, projectId, { title: LIST_TITLES[kind], resource_type: kind, items: stamped, metadata: meta }, auth);
     return text(created.id);
   }
   // Assigned and priced on a pay sheet, or finalized: the work order belongs to someone now, and is not rewritten.
@@ -143,7 +147,9 @@ async function writeList(orgId: string, projectId: string, kind: Kind, lines: Js
   const kept = items(mine).filter((item) => !ours(item));
   await createMaterialVersion(orgId, text(mine.id), { expected_revision: Number(mine.revision), reason: "revision", notes: "Generated from measurements", items: [...stamped, ...kept] }, auth);
   const current = (await listProjectMaterialLists(orgId, projectId)).find((list) => text(list.id) === text(mine.id))!;
-  await patchMaterialList(orgId, text(mine.id), { expected_revision: Number(current.revision), metadata: { ...obj(current.metadata), ...meta } }, auth);
+  // GP-399: a list left with no name (or a placeholder one) gets its kind's name back when it is generated again.
+  const named = untitled(current) ? { title: LIST_TITLES[kind] } : {};
+  await patchMaterialList(orgId, text(mine.id), { expected_revision: Number(current.revision), ...named, metadata: { ...obj(current.metadata), ...meta, ...(named.title ? { placeholder_title: false } : {}) } }, auth);
   return text(mine.id);
 }
 
