@@ -704,6 +704,23 @@ device computed: it shows the server's last figures, marked. Run
 `tests/offline-routes.test.ts`, `tests/offline-photos.test.ts` and
 `tests/offline-contracts.test.ts` for changes here.
 
+## Background refreshes patch, never redraw
+
+Read [incremental refresh](docs/architecture/incremental-refresh.md) before
+writing or changing anything that re-reads data the person did not just ask
+for: a poll, a refetch on focus or visibility, a realtime handler, a
+`fm:*:refresh` listener. Such a refresh compares the new data with what it
+last applied, record by record (id plus revision or the drawn fields, never
+signed URLs, read times or "x ago" text), does nothing when nothing changed,
+and otherwise inserts, removes or updates only the rows and cards that
+differ, through the app's per-row renderers or `PlatformUI.patchChildren`. It
+never sets `innerHTML` on, or re-renders, a whole list, panel or app: that
+closes open menus, loses scroll and focus and flickers. While a menu, popover
+or input in the region is in use, it waits or patches around it. A full
+redraw from a background refresh is not accepted in review. Run
+`tests/platform-ui-patch-browser.test.mjs` (with `CHROME_PATH`) for changes
+to the helper.
+
 ## Realtime: one stream per page
 
 Read [realtime](docs/architecture/realtime.md) before adding anything that

@@ -2430,26 +2430,49 @@
         && document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'));
   }
 
+  // GP-398: a menu, popover or sheet the person has open is in use; the background refresh waits until it closes.
+  function workspaceHasOpenMenu(){
+    return !!(state.listMenu || state.colorMenu || state.sourcesMenu || state.laborMenu || state.orderSupplierMenu || state.autofill
+      || document.querySelector?.('[data-mt-list-portal],[data-mt-color-portal],[data-mt-sources-portal],[data-mt-labor-portal],[data-mt-order-supplier-portal],[data-mt-generate-portal],[data-mt-list-more-menu]')
+      || [state.panelRoot, state.sidebarRoot].some((root) => root?.querySelector?.('[aria-expanded="true"]:is([aria-haspopup],app-slot *)'))
+      || window.FirstMateMaterialsSettings?.isOpen?.());
+  }
+
+  // GP-398: the background refresh compares data, list by list, and patches only what changed: it never redraws the
+  // workspace (docs/architecture/incremental-refresh.md). A list is compared as the server sent it (the tab drops
+  // archived lists, so an archived one is not a change on every read); documents are compared without the signature on
+  // their links, which is new on every read, and an unchanged read keeps the documents the rail already shows.
+  const refreshListKey = (list) => JSON.stringify([list.revision, list.status, list.delivery_status, list.title, list.metadata, list.sections, list.current_items]);
+  const refreshDocumentsKey = (documents, error) => JSON.stringify([documents, error], (key, value) => typeof value === 'string' && /^https?:\/\//.test(value) ? value.split('?')[0] : value);
   async function refreshWorkspace(){
-    if (!state.mounted || !state.active || document.hidden || workspaceIsEditing() || !materialsAPI || !scopeWorkspace || draftProject()) return;
+    if (!state.mounted || !state.active || document.hidden || workspaceIsEditing() || workspaceHasOpenMenu() || !materialsAPI || !scopeWorkspace || draftProject()) return;
     const operation = captureProjectOperation();
-    const fingerprint = (lists) => JSON.stringify(lists.map((list) => [list.id, list.revision, list.status, list.delivery_status, list.current_items]));
     try {
       const [result, documents] = await Promise.all([
         materialsAPI.projects.list(operation.orgId, operation.projectId),
         scopeWorkspace.loadDocuments(operation.orgId, operation.projectId, {loadReportAssets:()=>callHost('loadReportDocumentAssets')})
       ]);
-      if (!projectOperationIsCurrent(operation) || !state.active || workspaceIsEditing()) return;
-      const lists = result.material_lists || [];
+      if (!projectOperationIsCurrent(operation) || !state.active || workspaceIsEditing() || workspaceHasOpenMenu()) return;
+      const lists = (result.material_lists || []).filter((list) => list && cleanText(list.id) && cleanText(list.status).toLowerCase() !== 'archived');
+      const before = new Map(state.lists.map((list) => [cleanText(list.id), refreshListKey(list)]));
+      const changedLists = lists.filter((list) => before.get(cleanText(list.id)) !== refreshListKey(list)).map((list) => cleanText(list.id));
+      const removedLists = [...before.keys()].filter((id) => !lists.some((list) => cleanText(list.id) === id));
       // The categories carry what was last saved (__saved, resourceCategories) besides what the server sends.
-      const categoriesChanged=JSON.stringify(result.resource_types||[])!==JSON.stringify(state.resourceTypes,(key,value)=>key.startsWith('__')?undefined:value);
-      if(result.resource_types)state.resourceTypes=result.resource_types;
-      const listsChanged = fingerprint(lists) !== fingerprint(state.lists);
-      const documentsChanged = JSON.stringify(documents.documents) !== JSON.stringify(state.scopeDocuments) || documents.error !== state.scopeDocumentsError;
-      if (listsChanged) applyMaterialLists(lists);
-      state.scopeDocuments = documents.documents;
-      state.scopeDocumentsError = documents.error;
-      if (listsChanged || documentsChanged || categoriesChanged) { render({ preserveScroll:true }); renderLeft(); }
+      const categoriesChanged = !!result.resource_types && JSON.stringify(result.resource_types) !== JSON.stringify(state.resourceTypes, (key, value) => key.startsWith('__') ? undefined : value);
+      const documentsChanged = refreshDocumentsKey(documents.documents, documents.error) !== refreshDocumentsKey(state.scopeDocuments, state.scopeDocumentsError);
+      if (!changedLists.length && !removedLists.length && !categoriesChanged && !documentsChanged) return;
+      if (categoriesChanged) state.resourceTypes = result.resource_types;
+      if (changedLists.length || removedLists.length) applyMaterialLists(lists);
+      if (documentsChanged) { state.scopeDocuments = documents.documents; state.scopeDocumentsError = documents.error; }
+      timingMark('refreshWorkspace:patch', { lists: changedLists.length, removed: removedLists.length, categories: categoriesChanged, documents: documentsChanged });
+      const addedLists = changedLists.filter((id) => !before.has(id));
+      if (changedLists.length || removedLists.length || categoriesChanged) {
+        syncMaterialsGrid();
+        syncTopBar();
+        changedLists.forEach((id) => syncScopeListCard(id));
+      }
+      // The rail redraws only what its own fingerprint says changed (scope-of-work.js mountSidebar).
+      if (documentsChanged || addedLists.length || removedLists.length) renderLeft();
     } catch { /* Keep the last usable view; the next background read retries. */ }
   }
 
@@ -4905,7 +4928,16 @@
   }
   function syncResourceHeader(){
     const header=materialRoot()?.querySelector('.mt-workspace-header');
-    if(!header)return;const holder=document.createElement('div');holder.innerHTML=renderResourceHeader();const next=holder.firstElementChild;header.replaceWith(next);mountOperationsSlot(next);bindLeft(next);bindResourceActions(next);
+    if(!header)return;const holder=document.createElement('div');holder.innerHTML=renderResourceHeader();const next=holder.firstElementChild;
+    // GP-398: patched, not replaced. The slot (which replaced the actions row) stays mounted while its parts are unchanged.
+    if(patchAvailable()&&next){
+      const slot=header.querySelector(':scope > app-slot'),actions=next.querySelector(':scope > .mt-workspace-actions');
+      const keepSlot=!!slot&&!!actions&&JSON.stringify(operationsPartsOf(actions))===state.operationsPartsKey;
+      if(keepSlot)actions.remove();
+      patchAttributesOf(header,next);patchRegion(header,next.innerHTML,(node)=>{mountOperationsSlot(node);bindLeft(node);bindResourceActions(node);},{keep:(node)=>keepSlot&&node===slot});
+      return;
+    }
+    header.replaceWith(next);mountOperationsSlot(next);bindLeft(next);bindResourceActions(next);
   }
   function columnWeights(){
     if(!state.columnWeights){state.columnWeights={};try{Object.assign(state.columnWeights,JSON.parse(rootWindow.localStorage?.getItem?.('fm_scope_column_weights')||'{}'));}catch(_){}}
@@ -5366,8 +5398,8 @@
     holder.innerHTML = topBarHtml();
     const next = holder.firstElementChild;
     if (!next) return false;
-    existing.replaceWith(next);
-    bindMain(next);
+    if (patchAvailable()) { patchAttributesOf(existing, next); patchRegion(existing, next.innerHTML, bindMain); }
+    else { existing.replaceWith(next); bindMain(next); }
     timingMark('syncTopBar');
     return true;
   }
@@ -5402,17 +5434,33 @@
     return syncMaterialsGrid();
   }
 
+  // GP-398: a region is redrawn by patching it (PlatformUI.patchChildren, docs/architecture/incremental-refresh.md):
+  // rows, list panes and columns are matched by their ids, unchanged nodes stay as they are (an open menu, focus,
+  // scroll), and only nodes that are new or were swapped are bound. On a page without the helper the region is
+  // replaced and bound as before.
+  const patchKey = (node) => node.dataset?.mtItemRow || node.dataset?.mtPaidLine || node.dataset?.mtPaneList || node.dataset?.resourceType || node.dataset?.mtSectionKey || node.dataset?.mtListWrap || null;
+  const patchHelper = () => window.PlatformUI?.patchChildren || rootWindow.PlatformUI?.patchChildren || null;
+  const patchAvailable = () => !!patchHelper();
+  // The binders look for controls inside the root they are given; a node just added is its own control too.
+  const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector), matches:() => false });
+  function patchRegion(target, html, bind, options = {}){
+    const patch = patchHelper();
+    if (!patch) { target.innerHTML = html; bind(target); return; }
+    patch(target, html, { ...options, key:patchKey, added:(node) => { if (node.nodeType === 1) bind(bindingRoot(node)); } });
+  }
+  function patchAttributesOf(target, next){
+    [...target.attributes].forEach(({ name }) => { if (!next.hasAttribute(name)) target.removeAttribute(name); });
+    [...next.attributes].forEach(({ name, value }) => { if (target.getAttribute(name) !== value) target.setAttribute(name, value); });
+  }
+
   function syncMaterialsGrid(){
     const root = materialRoot();
     const grid = root?.querySelector?.('[data-mt-material-grid]');
     if (!grid) return false;
     const scrollPositions = resourceScrollPositions(grid);
-    grid.innerHTML = renderMaterialSections();
+    patchRegion(grid, renderMaterialSections(), (node) => { bindSectionContent(node); bindLeft(node); bindResourceActions(node); bindRequirements(node); });
     restoreResourceScroll(grid, scrollPositions);
-    bindSectionContent(grid);
-    bindLeft(grid);
-    bindResourceActions(grid);
-    bindRequirements(grid);
+    fitListActions(grid);
     syncPhoneLists(root);
     syncResourceHeader();
     syncFooterTotals();
@@ -8501,13 +8549,17 @@
     });
   }
   /** Puts the slot over the actions row the template drew (before the binders run), when the slot's data is here. */
+  function operationsPartsOf(row){
+    return Object.fromEntries([...row.children].map((element) => [operationsPartId(element), element.outerHTML]).filter(([id]) => id));
+  }
   function mountOperationsSlot(root){
     const slots = window.AppSlots;
     const row = root?.matches?.('.mt-workspace-header') ? root.querySelector('.mt-workspace-actions') : root?.querySelector?.('.mt-workspace-header > .mt-workspace-actions');
     if (!row || !slots?.has?.(OPERATIONS_SLOT)) return;
     registerOperationsSlot();
     // The row renderResourceHeader drew, part by part (each child is one item; unchanged markup is what the slot draws).
-    state.operationsParts = Object.fromEntries([...row.children].map((element) => [operationsPartId(element), element.outerHTML]).filter(([id]) => id));
+    state.operationsParts = operationsPartsOf(row);
+    state.operationsPartsKey = JSON.stringify(state.operationsParts);
     const host = document.createElement('app-slot');
     row.replaceWith(host);
     const laborLines = state.lists.filter((list) => resourceType(list) === 'labor').reduce((sum, list) => sum + listItems(list).length, 0);
