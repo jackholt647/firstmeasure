@@ -57,13 +57,14 @@
     const draw = () => {
       if (!host) return;
       rows = options.rows();
-      host.innerHTML = `<div class="pp-tab-bar"><strong>${esc(kit.countPhrase([[rows.length, options.words[0], options.words[1]]]))}</strong>${options.legend || ''}<span class="pp-spacer"></span>${options.onNew ? `<button type="button" class="pp-btn primary" data-list-new><i class="fas fa-plus" aria-hidden="true"></i>${esc(options.newLabel || t('new', 'New'))}</button>` : ''}</div>
+      // GP-409: drawn again on every store update, so it is patched (kit.patch): only changed rows change.
+      kit.patch(host, `<div class="pp-tab-bar"><strong>${esc(kit.countPhrase([[rows.length, options.words[0], options.words[1]]]))}</strong>${options.legend || ''}<span class="pp-spacer"></span>${options.onNew ? `<button type="button" class="pp-btn primary" data-list-new><i class="fas fa-plus" aria-hidden="true"></i>${esc(options.newLabel || t('new', 'New'))}</button>` : ''}</div>
         <div class="pp-types" role="list">${rows.map((row) => `<div class="pp-type" role="listitem" data-type-id="${esc(row.id)}">
           ${row.open ? `<button type="button" class="pp-type-open" data-list-open${tip(row.tooltip)}>${esc(row.name)}</button>` : `<span class="pp-type-name"${tip(row.tooltip)}>${esc(row.name)}</span>`}
           <div class="pp-chip-run">${(row.chips || []).map(kit.chip).join('')}</div>
           ${row.stack ? `<span class="pp-type-faces"${tip(row.countTip)}>${row.stack}</span>` : row.count == null ? '' : `<span class="pp-type-count"${tip(row.countTip)}>${esc(row.count)}</span>`}
           ${data.gate(row.actions, 'list-row').map((action) => `<button type="button" class="pp-icon-btn ${action.tone === 'danger' ? 'danger' : ''}" data-list-row-action="${esc(action.id)}" aria-label="${esc(action.label)}"${tip(action.tooltip || action.label)} ${action.disabled ? 'disabled' : ''}><i class="fas ${esc(action.icon)}" aria-hidden="true"></i></button>`).join('')}
-        </div>`).join('') || `<div class="pp-state"><i class="fas ${esc(options.icon || 'fa-list')}" aria-hidden="true"></i><strong>${esc(options.empty || t('nothing_here', 'Nothing here yet'))}</strong>${options.onNew ? `<button type="button" class="pp-btn" data-list-new>${esc(options.newLabel || t('new', 'New'))}</button>` : ''}</div>`}</div>`;
+        </div>`).join('') || `<div class="pp-state"><i class="fas ${esc(options.icon || 'fa-list')}" aria-hidden="true"></i><strong>${esc(options.empty || t('nothing_here', 'Nothing here yet'))}</strong>${options.onNew ? `<button type="button" class="pp-btn" data-list-new>${esc(options.newLabel || t('new', 'New'))}</button>` : ''}</div>`}</div>`, { key:(node) => node.dataset?.typeId ?? null });
     };
     const modal = People.entityModal.open({
       label:options.title, opener:options.opener, footer:false,
@@ -173,7 +174,10 @@
       },
       onClose(){ unsubscribe(); options.onClose?.(); }
     });
-    const unsubscribe = data.subscribe(() => { if (!current()) { modal.close(true); return; } if (!modal.isDirty()) { base = baseline(); Object.assign(draft, JSON.parse(JSON.stringify(base))); if (!editing) modal.refreshSummary(); } used?.refresh(); });
+    /* GP-409: a store update redraws the summary only when what it shows (the type, its roles' names) changed. */
+    const summaryKey = (value) => JSON.stringify([value, value.roleIds.map((roleId) => data.role(roleId)?.name || '')]);
+    let drawnSummary = summaryKey(base);
+    const unsubscribe = data.subscribe(() => { if (!current()) { modal.close(true); return; } if (!modal.isDirty()) { base = baseline(); Object.assign(draft, JSON.parse(JSON.stringify(base))); const next = summaryKey(base); if (!editing && next !== drawnSummary) { drawnSummary = next; modal.refreshSummary(); } } used?.refresh(); });
     const summaryHost = modal.el.querySelector('[data-modal-summary]');
     summaryHost.addEventListener('click', (event) => {
       if (event.target.closest('[data-people-identity]')) { editing = true; modal.refreshSummary(); summaryHost.querySelector('[data-identity="name"]')?.focus(); return; }

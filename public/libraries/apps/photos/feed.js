@@ -3083,20 +3083,56 @@
       for(const post of groupedPosts(feedEntries()).slice(0,state.visible)){
         if (post.kind === 'note') continue;
         const current=postState(post.id);if(!current.root || current.busy || current.checking)continue;
-        const prior=JSON.stringify([current.root.reactions,current.root.reply_count,current.root.reply_participants,current.replies]);
-        try{await fetchPost(post);if(prior!==JSON.stringify([current.root.reactions,current.root.reply_count,current.root.reply_participants,current.replies]))changedPosts.push(post);}
+        try{await fetchPost(post);if(postDrawnKey(current)!==current.drawnKey)changedPosts.push(post);}
         catch(error){if([403,404].includes(error.status)){if(post.kind==='manual')state.manualPosts=state.manualPosts.filter(message=>message.id!==post.manual.id);else post.entries.forEach(entry=>state.authorizedSources.delete(feedRefKey(entryRef(entry))));current.root=null;current.replies=[];changedPosts.push(post);}}
       }
       for(const post of changedPosts){
         const card=[...state.root.querySelectorAll('[data-feed-post]')].find(node=>node.dataset.feedPost===post.id);
         if(!card)continue;
         if(!currentPostStillVisible(post)){card.remove();continue;}
-        const wrapper=document.createElement('div');wrapper.innerHTML=feedPostHtml(post);
-        const updated=wrapper.firstElementChild;
-        card.replaceWith(updated);
-        bindFeedPosts(state.root,updated);
+        // GP-410: a card being used waits; its drawn key still differs, so the next tick patches it.
+        if(feedPostInUse(card))continue;
+        patchFeedPostCard(card,post);
       }
     },15000);
+  }
+  // GP-410: what a post card draws from its thread. The posts poll compares this with what the card last drew
+  // (current.drawnKey) and patches only a card whose key changed; avatar and GIF URLs are compared without signatures.
+  const feedKeyText=value=>JSON.stringify(value ?? null,(key,item)=>typeof item==='string' && /^https?:\/\//.test(item) ? item.split('?')[0] : item);
+  const feedReactionsKey=reactions=>(reactions || []).map(r=>[r.emoji,Number(r.count) || 0,!!r.reacted,(r.users || []).map(user=>user.name)]);
+  function feedReplyKey(message){
+    const author=message.author || {};
+    return feedKeyText([message.id,message.text,message.edited_at,message.deleted_at,message.created_at,author.name,author.avatar,author.profile_photo_url,message.metadata?.feed_reply_to?.id,
+      message.mention_users,(message.attachments || []).map(a=>[a.media_id,a.content_type,a.file_name]),message.metadata?.giphy,message.metadata?.audio_note,
+      feedReactionsKey(message.reactions),!!message.can_restore,!!message.can_edit,!!message.can_delete]);
+  }
+  function postDrawnKey(current){
+    const root=current.root;
+    return feedKeyText([feedReactionsKey(root?.reactions),root?.reply_count || 0,(root?.reply_participants || []).slice(0,4).map(person=>[person.name,person.avatar,person.profile_photo_url]),(current.replies || []).map(feedReplyKey)]);
+  }
+  const feedCardPainters=new WeakMap();
+  function feedPostInUse(card){
+    const active=document.activeElement;
+    return !!card.querySelector('.pf-post-react.open,.pf-comment-react.open') || !!(active && card.contains(active) && active.closest('[data-comment-form],.pf-comment-edit'));
+  }
+  function placeFeedNodes(parent,nodes){
+    let cursor=parent.firstChild;
+    for(const node of nodes){if(node===cursor)cursor=cursor.nextSibling;else parent.insertBefore(node,cursor);}
+    while(cursor){const next=cursor.nextSibling;cursor.remove();cursor=next;}
+  }
+  // GP-410: a background read patches a post card in place (reaction counts, Like, comment count and comments); the
+  // card, its composer, its listeners and its menus stay the same nodes.
+  function patchFeedPostCard(card,post){
+    const current=postState(post.id),fresh=document.createElement('div');fresh.innerHTML=feedPostHtml(post);
+    const next=fresh.firstElementChild;if(!next)return;
+    const same=(selector,apply)=>{const from=card.querySelector(selector),to=next.querySelector(selector);if(from&&to)apply(from,to);};
+    const html=(from,to)=>{if(from.innerHTML!==to.innerHTML)from.innerHTML=to.innerHTML;};
+    same('.pf-post-stats>span',html);
+    same('.pf-post-stats>[data-post-comments]',html);
+    same('[data-post-like]',(from,to)=>{from.setAttribute('aria-pressed',to.getAttribute('aria-pressed'));from.disabled=to.disabled;const icon=from.querySelector('i'),nextIcon=to.querySelector('i');if(icon&&nextIcon&&icon.className!==nextIcon.className)icon.className=nextIcon.className;});
+    same('.pf-comments-title>span',(from,to)=>{if(from.textContent!==to.textContent)from.textContent=to.textContent;});
+    feedCardPainters.get(card)?.();
+    current.drawnKey=postDrawnKey(current);
   }
   function currentPostStillVisible(post){return post.kind!=='manual' || state.manualPosts.some(message=>message.id===post.manual.id);}
   function entryRef(entry){
@@ -3417,12 +3453,7 @@
       const act=async callback=>{if(current.busy)return;current.busy=true;try{await callback();}catch(e){error(e);}finally{current.busy=false;rerender();}};
       if(!current.loaded && !current.checking){
         current.checking=true;
-        fetchPost(post).then(()=>{
-          const stats=card.querySelector('.pf-post-stats');
-          const fresh=document.createElement('div');fresh.innerHTML=feedPostHtml(post);
-          const updated=fresh.querySelector('.pf-post-stats');
-          if(stats&&updated)stats.replaceWith(updated);
-        }).catch(error).finally(()=>{current.checking=false;});
+        fetchPost(post).then(()=>{if(state.root?.contains(card))patchFeedPostCard(card,post);}).catch(error).finally(()=>{current.checking=false;});
       }
       card.querySelectorAll('[data-post-comments]').forEach(btn=>btn.addEventListener('click',()=>act(async()=>{current.open=!current.open;if(current.open)await fetchPost(post);})));
       const react=(emoji)=>act(async()=>{await fetchPost(post,true);const reaction=current.root.reactions?.find(r=>r.emoji===emoji);await window.ChannelsAPI.feed.react(orgId(),current.root.id,emoji,!reaction?.reacted);await fetchPost(post);});
@@ -3430,8 +3461,10 @@
       card.querySelector('.pf-post-react>button')?.addEventListener('click',event=>{event.currentTarget.parentElement.classList.toggle('open');});
       card.querySelectorAll('[data-post-emoji]').forEach(btn=>btn.addEventListener('click',()=>react(btn.dataset.postEmoji)));
       const comments=card.querySelector('[data-comment-list]');
-      const commentThreads=new Map();
-      for(const message of current.replies){
+      // GP-410: comment rows are kept by id and rebuilt only when what they draw changes, so the posts poll patches the
+      // list in place (feedCardPainters) and the composer below it is never touched.
+      const commentRows=new Map();
+      const commentRow=message=>{
         const row=document.createElement('article');row.className=`pf-comment${message.metadata?.feed_reply_to?' pf-comment-reply':''}`;
         row.innerHTML=`${avatarHtml(message.author || {name:'Someone'})}<div class="pf-comment-body"><div class="pf-comment-head"><strong>${escapeHtml(message.author?.name || 'Someone')}</strong>${message.edited_at?'<em>(edited)</em>':''}<time>${escapeHtml(activityTime(message.created_at))}</time></div><div data-comment-content></div><div class="pf-comment-actions"></div></div>`;
         const content=row.querySelector('[data-comment-content]');
@@ -3467,29 +3500,44 @@
         if(message.can_restore && (state.canComment || state.canManageFeed))button('Restore',async()=>{await window.ChannelsAPI.feed.restore(orgId(),message.id);await fetchPost(post);});
         if(message.can_edit && state.canComment && current.editingId!==message.id)button('Edit',async()=>{current.editingId=message.id;current.editDraft=message.text;});
         if(message.can_delete && (state.canComment || state.canManageFeed))button('Delete',async()=>{await window.ChannelsAPI.feed.remove(orgId(),message.id);await fetchPost(post);});
-        const thread=document.createElement('div');thread.className='pf-comment-thread';thread.append(row);
-        commentThreads.set(message.id,{thread,message,children:[]});
-      }
-      for(const item of commentThreads.values()){
-        const parent=commentThreads.get(item.message.metadata?.feed_reply_to?.id);
-        if(parent && parent!==item)parent.children.push(item);
-        else comments?.append(item.thread);
-      }
-      const descendantCount=(item,seen=new Set())=>{
-        if(seen.has(item))return 0;
-        seen.add(item);
-        return item.children.reduce((count,child)=>count+1+descendantCount(child,seen),0);
+        return row;
       };
-      for(const [id,item] of commentThreads){
-        if(!item.children.length)continue;
-        const collapsed=current.collapsedReplies?.has(id)===true;
-        const count=descendantCount(item);
-        const toggle=document.createElement('button');toggle.type='button';toggle.className='pf-comment-replies-toggle';toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=`${collapsed?'Show':'Hide'} ${count} ${count===1?'reply':'replies'}`;
-        toggle.onclick=()=>{current.collapsedReplies ||= new Set();if(collapsed)current.collapsedReplies.delete(id);else current.collapsedReplies.add(id);rerender();};
-        const children=document.createElement('div');children.className='pf-comment-children';children.hidden=collapsed;children.append(...item.children.map(child=>child.thread));
-        item.thread.append(toggle,children);
-      }
-      if(comments&&!current.replies.length&&current.checking)comments.textContent='Loading comments…';
+      const paintComments=()=>{
+        if(!comments)return;
+        const commentThreads=new Map();
+        for(const message of current.replies){
+          const key=JSON.stringify([feedReplyKey(message),current.editingId===message.id]);
+          let cached=commentRows.get(message.id);
+          if(!cached){const thread=document.createElement('div');thread.className='pf-comment-thread';cached={thread,row:null,key:''};commentRows.set(message.id,cached);}
+          if(cached.key!==key){const row=commentRow(message);if(cached.row)cached.row.replaceWith(row);else cached.thread.prepend(row);cached.row=row;cached.key=key;}
+          commentThreads.set(message.id,{thread:cached.thread,message,children:[]});
+        }
+        for(const id of [...commentRows.keys()])if(!commentThreads.has(id))commentRows.delete(id);
+        const top=[];
+        for(const item of commentThreads.values()){
+          const parent=commentThreads.get(item.message.metadata?.feed_reply_to?.id);
+          if(parent && parent!==item)parent.children.push(item);
+          else top.push(item.thread);
+        }
+        const descendantCount=(item,seen=new Set())=>{
+          if(seen.has(item))return 0;
+          seen.add(item);
+          return item.children.reduce((count,child)=>count+1+descendantCount(child,seen),0);
+        };
+        for(const [id,item] of commentThreads){
+          let toggle=item.thread.querySelector(':scope>.pf-comment-replies-toggle'),children=item.thread.querySelector(':scope>.pf-comment-children');
+          if(!item.children.length){toggle?.remove();children?.remove();continue;}
+          if(!toggle){toggle=document.createElement('button');toggle.type='button';toggle.className='pf-comment-replies-toggle';children=document.createElement('div');children.className='pf-comment-children';item.thread.append(toggle,children);}
+          const collapsed=current.collapsedReplies?.has(id)===true;
+          const count=descendantCount(item),label=`${collapsed?'Show':'Hide'} ${count} ${count===1?'reply':'replies'}`;
+          toggle.setAttribute('aria-expanded',String(!collapsed));if(toggle.textContent!==label)toggle.textContent=label;
+          toggle.onclick=()=>{current.collapsedReplies ||= new Set();if(collapsed)current.collapsedReplies.delete(id);else current.collapsedReplies.add(id);rerender();};
+          children.hidden=collapsed;placeFeedNodes(children,item.children.map(child=>child.thread));
+        }
+        placeFeedNodes(comments,top);
+        if(!current.replies.length&&current.checking)comments.textContent='Loading comments…';
+      };
+      paintComments();feedCardPainters.set(card,paintComments);current.drawnKey=postDrawnKey(current);
       const form=card.querySelector('[data-comment-form]');let input=form?.querySelector('textarea');
       const commentWidgets=window.FirstMateChannels?.composerWidgets;
       if(input && commentWidgets?.createEditor){const editor=commentWidgets.createEditor('Write a comment…');editor.setAttribute('aria-label','Write a comment');editor.dataset.commentEditor='';editor.value=current.draft;input.replaceWith(editor);input=editor;const bar=commentWidgets.formatBar(editor);form.querySelector('.pf-comment-label').before(bar);}
@@ -5904,7 +5952,7 @@
       const body = panel.querySelector('[data-photo-feed-dynamic]');
       if (!body) return renderLocal();
       const scrollTop = panel.querySelector('[data-feed-scroll]')?.scrollTop || 0;
-      body.innerHTML = bodyHtml();
+      body.innerHTML = local.renderedBody = bodyHtml();
       restoreScroll(scrollTop);
       bindBody();
       bindThumbLoading(panel);
@@ -6075,11 +6123,14 @@
       if (reducedMotion()) return;
       panel.querySelector(`[data-photo-feed-id="${CSS.escape(id)}"]`)?.classList.add('pf-pop');
     };
+    // Each control is bound once: setItems moves kept tiles into place and binds only the ones it put in (GP-408).
+    const bound = new WeakSet();
+    const unbound = (selector) => [...panel.querySelectorAll(selector)].filter((node) => !bound.has(node) && bound.add(node));
     const bindBody = () => {
       const empty = panel.querySelector('.pf-empty');
       if (empty && !local.emptyShown && !reducedMotion()) empty.classList.add('pf-appear');
       local.emptyShown = !!empty;
-      panel.querySelectorAll('[data-photo-select]').forEach((box) => box.addEventListener('click', (event) => {
+      unbound('[data-photo-select]').forEach((box) => box.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         if (local.suppressClickId === box.dataset.photoSelect) {
@@ -6090,7 +6141,7 @@
         renderLocal();
         popTile(box.dataset.photoSelect);
       }));
-      panel.querySelectorAll('[data-photo-feed-id]').forEach((btn) => {
+      unbound('[data-photo-feed-id]').forEach((btn) => {
         btn.addEventListener('pointerdown', (event) => {
           if (options.selectionEnabled === false) return;
           if (!btn.dataset.photoFeedId || event.button > 0) return;
@@ -6159,7 +6210,7 @@
           openLocalViewerAt(index, { origin: btn });
         });
       });
-      panel.querySelectorAll('[data-photo-project-open]').forEach((btn) => btn.addEventListener('click', (event) => {
+      unbound('[data-photo-project-open]').forEach((btn) => btn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         const key = btn.dataset.photoProjectOpen || '';
@@ -6173,7 +6224,7 @@
           showToast?.((globalThis.PlatformLanguage?.text("photos","m_3d2585ab4e8b80","Project issue") ?? "Project issue"), error?.message || 'Could not open that project.', false);
         });
       }));
-      panel.querySelectorAll('[data-photo-user-open]').forEach((btn) => btn.addEventListener('click', (event) => {
+      unbound('[data-photo-user-open]').forEach((btn) => btn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         if (!userModalsEnabled()) return;
@@ -6255,9 +6306,12 @@
         if (typeof action?.onClick === 'function') action.onClick({ render:renderLocal, items:filtered() });
       }
     };
-    function renderLocal(){
+    const itemCountLabel = () => {
       const itemNoun = cleanText(options.itemNoun || 'media item');
-      const countLabel = `${local.items.length} ${itemNoun}${local.items.length === 1 ? '' : 's'}`;
+      return `${local.items.length} ${itemNoun}${local.items.length === 1 ? '' : 's'}`;
+    };
+    function renderLocal(){
+      const countLabel = itemCountLabel();
       const titleLabel = options.title === '' ? countLabel : (options.title || (globalThis.PlatformLanguage?.text("photos","m_eae44a163f8a5a","Project Photos") ?? "Project Photos"));
       const subtitleLabel = options.title === '' ? '' : countLabel;
       const icon = options.icon || 'fa-images';
@@ -6270,6 +6324,7 @@
         return `<button type="button" class="pf-toolbar-action${action.active ? ' active' : ''}" data-gallery-toolbar-action="${escapeHtml(id)}" data-fm-tooltip="${escapeHtml(action.tooltip || label)}">${iconName ? `<i class="fas ${escapeHtml(iconName)}"></i>` : ''}${action.showLabel ? ` <span>${escapeHtml(label)}</span>` : ''}</button>`;
       }).join('');
       const scrollTop = panel.querySelector('[data-feed-scroll]')?.scrollTop || 0;
+      const bodyMarkup = local.renderedBody = bodyHtml();
       panel.innerHTML = `
         <div class="pf-wrap${String(local.selectionMode ? ' selection-mode' : '')}" data-density="${String(escapeHtml(local.density))}"${options.mobileGrid === 'dense' ? ' data-mobile-grid="dense"' : ''}>
           <div class="pf-toolbar" data-app-header>
@@ -6292,9 +6347,9 @@
           </div>
           ${String(options.layoutAsideHtml ? `<div class="pf-content-layout">
             ${String(typeof options.layoutTabsHtml === 'function' ? options.layoutTabsHtml() : options.layoutTabsHtml || '')}
-            <div data-photo-feed-dynamic>${String(bodyHtml())}</div>
+            <div data-photo-feed-dynamic>${String(bodyMarkup)}</div>
             <aside class="pf-content-aside">${String(typeof options.layoutAsideHtml === 'function' ? options.layoutAsideHtml() : options.layoutAsideHtml)}</aside>
-          </div>` : `<div data-photo-feed-dynamic>${String(bodyHtml())}</div>`)}
+          </div>` : `<div data-photo-feed-dynamic>${String(bodyMarkup)}</div>`)}
         </div>`;
       // The toolbar's tools as the slot (before the binders below, which then bind the parts the slot drew).
       const galleryKey = galleryKeyFor(panel, galleryApi);
@@ -6377,8 +6432,71 @@
       local.items.forEach((item) => { item.search = searchableText(item); });
       if (cleanText(local.query)) renderBody();
     });
+    // GP-408: a host that read its items again in the background hands them over here instead of mounting the
+    // gallery again (docs/architecture/incremental-refresh.md). When no tile would draw differently nothing on screen
+    // changes; a tile that draws differently is swapped alone; added or removed tiles rebuild only the day and group
+    // frames around the tiles kept, which are moved, not drawn again. Search, scroll, density, selection, loaded
+    // thumbnails and anything the host drew into a tile (document covers) stay. next: the options the host's read
+    // changed (emptyTitle, emptyMessage, includeReceipts). Returns the tiles put in.
+    const setItems = (photos = [], next = {}) => {
+      if (!panel.isConnected) return [];
+      Object.assign(options, next);
+      scopedProject.photos = Array.isArray(photos) ? photos : [];
+      local.items = buildItems(sourceProjects, { includeReceipts:options.includeReceipts === true });
+      const ids = new Set(local.items.map((item) => item.id));
+      local.selected.forEach((id) => { if (!ids.has(id)) local.selected.delete(id); });
+      if (local.selectionMode && !local.selected.size) clearLocalSelection();
+      const html = bodyHtml();
+      const scroller = panel.querySelector('[data-photo-feed-dynamic] > [data-feed-scroll]');
+      const heading = panel.querySelector('.pf-toolbar .pf-title');
+      const count = options.title === '' ? heading?.querySelector('strong') : heading?.querySelector('span');
+      if (count && count.textContent !== itemCountLabel()) count.textContent = itemCountLabel();
+      panel.querySelector('.pf-wrap')?.classList.toggle('selection-mode', local.selectionMode);
+      if (scroller && html === local.renderedBody) return [];
+      const parse = (markup) => { const template = document.createElement('template'); template.innerHTML = markup || ''; return template.content.querySelector('[data-feed-scroll]'); };
+      const tiles = (root) => [...(root?.querySelectorAll('[data-photo-feed-id]') || [])];
+      // A tile whose markup differs only by a URL's signature (a fresh signed thumbnail) is not drawn again.
+      const markup = (tile) => tile.outerHTML.replace(/((?:src|href)=")([^"?]*)\?[^"]*"/g, '$1$2"');
+      const before = parse(local.renderedBody);
+      const after = parse(html);
+      const nextTiles = tiles(after);
+      const live = new Map(tiles(scroller).map((tile) => [tile.dataset.photoFeedId, tile]));
+      const frame = (root) => { const copy = root.cloneNode(true); tiles(copy).forEach((tile) => tile.replaceWith(document.createComment(tile.dataset.photoFeedId))); return copy.innerHTML; };
+      const sameFrame = !!(before && after) && frame(before) === frame(after);
+      if (!scroller || !before || !after || new Set(nextTiles.map((tile) => tile.dataset.photoFeedId)).size !== nextTiles.length
+        || (sameFrame && nextTiles.some((tile) => !live.has(tile.dataset.photoFeedId)))) {
+        renderBody();
+        return tiles(panel);
+      }
+      local.renderedBody = html;
+      const drawn = new Map(tiles(before).map((tile) => [tile.dataset.photoFeedId, markup(tile)]));
+      const put = [];
+      if (sameFrame) {
+        nextTiles.forEach((tile) => {
+          const id = tile.dataset.photoFeedId;
+          if (drawn.get(id) === markup(tile)) return;
+          live.get(id).replaceWith(tile);
+          put.push(tile);
+        });
+        if (!put.length) return put;
+      } else {
+        nextTiles.forEach((tile) => {
+          const kept = live.get(tile.dataset.photoFeedId);
+          if (kept && drawn.get(tile.dataset.photoFeedId) === markup(tile)) tile.replaceWith(kept);
+          else put.push(tile);
+        });
+        const scrollTop = scroller.scrollTop;
+        scroller.replaceChildren(...after.childNodes);
+        restoreScroll(scrollTop);
+        syncNotch();
+      }
+      bindBody();
+      put.forEach((tile) => bindThumbLoading(tile));
+      syncDock();
+      return put;
+    };
     // The host redraws the gallery in place after it changes what options read (a pin), keeping scroll and selection.
-    return { refresh: () => { if (panel.isConnected) renderBody(); } };
+    return { refresh: () => { if (panel.isConnected) renderBody(); }, setItems };
   }
   function register(){
     if (registered || !featureEnabled() || !window.Portal?.apps?.registerPortalApp) return;
