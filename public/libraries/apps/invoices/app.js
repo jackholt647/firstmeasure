@@ -293,7 +293,9 @@
       } finally {
         if (!state.destroyed && token === state.loadToken) {
           state.loading = false;
-          render();
+          // A silent read patches what changed (GP-404); one that fails keeps what is drawn.
+          if (options.silent && state.error && state.loadedAt) state.error = null;
+          if (options.silent) refreshInPlace(); else render();
           // What the open invoice says (status, balance, which actions) follows what was just done to it.
           if (viewer && viewerInvoiceId && options.silent) viewer.refresh();
         }
@@ -333,7 +335,7 @@
       } catch (_) {
         return;
       }
-      if (paymentsSetupPending() !== before && !state.loading) render();
+      if (paymentsSetupPending() !== before && !state.loading) refreshInPlace();
     }
     // Only opens the payment setup (Portal.appSetup / payments-setup.js); nothing is charged from here.
     function startPaymentsSetup(){
@@ -862,6 +864,30 @@
         root.querySelector('[data-inv-refresh]')?.addEventListener('click', () => load());
         return;
       }
+      root.innerHTML = shellHtml();
+      state.drawnKey = drawnKey();
+      bindShell(root);
+
+      if (state.openInvoiceId && !shade && !viewer) openDetail(state.openInvoiceId, { fromRoute:true });
+    }
+
+    // GP-404: a background refresh (fm:money/projects/dashboard events, coming back to the tab, the readiness answer)
+    // compares what it read with what is drawn and patches only the rows and figures that changed; it never redraws
+    // the app (docs/architecture/incremental-refresh.md). Link signatures are new on every read, so they are left out.
+    const drawnKey = () => JSON.stringify([state.invoices, state.summary, state.settings, state.uninvoiced, paymentsSetupPending()],
+      (key, value) => typeof value === 'string' && /^https?:\/\//.test(value) ? value.split('?')[0] : value);
+    const patchKey = (node) => node.dataset?.invoice || node.dataset?.invGroup || null;
+    const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
+    function refreshInPlace(){
+      if (state.destroyed) return;
+      const patch = window.PlatformUI?.patchChildren;
+      if (!patch || state.error || !root.querySelector('.inv-shell > .inv-top')) { render(); return; }
+      if (drawnKey() === state.drawnKey) return;
+      patch(root, shellHtml(), { key:patchKey, added:(node) => { if (node.nodeType === 1) bindShell(bindingRoot(node)); } });
+      state.drawnKey = drawnKey();
+    }
+
+    function shellHtml(){
       const needsCount = readyProjects();
       const views = [
         ['outstanding', 'fa-hourglass-half', (globalThis.PlatformLanguage?.text("invoices","m_4dbdd1ef75b232","Outstanding") ?? "Outstanding"), null],
@@ -871,7 +897,7 @@
       const current = views.find(([key]) => key === state.view) || views[0];
       const shownCount = state.view === 'needs_invoicing' ? state.uninvoiced.length : visibleInvoices().length;
       const canCreate = canCreateInvoices();
-      root.innerHTML = `<div class="inv-shell">
+      return `<div class="inv-shell">
         <header class="inv-top" data-app-header>
           <div class="inv-heading"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i><h1>${String(esc(Portal.terminology?.get?.('invoices.portal_tab', 'Invoices') || 'Invoices'))}</h1></div>
           <span class="inv-mobile-title">${String(esc(current[2]))} · ${String(shownCount)}</span>
@@ -889,28 +915,28 @@
           ${String(state.view === 'needs_invoicing' ? needsInvoicingHtml() : invoiceRowsHtml(visibleInvoices()))}
         </div>
       </div>`;
+    }
 
-      root.querySelector('[data-inv-new]')?.addEventListener('click', () => openNewInvoice());
-      root.querySelector('[data-inv-setup]')?.addEventListener('click', () => startPaymentsSetup());
-      root.querySelectorAll('[data-inv-view]').forEach((button) => button.addEventListener('click', () => {
+    function bindShell(scope){
+      scope.querySelector('[data-inv-new]')?.addEventListener('click', () => openNewInvoice());
+      scope.querySelector('[data-inv-setup]')?.addEventListener('click', () => startPaymentsSetup());
+      scope.querySelectorAll('[data-inv-view]').forEach((button) => button.addEventListener('click', () => {
         if (state.view === button.dataset.invView) return;
         state.view = button.dataset.invView;
         routePatch({ invoicesView:state.view, invoicesStatus:null }, 'push');
         state.statusFilter = '';
         render();
       }));
-      root.querySelectorAll('[data-inv-aging]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-inv-aging]').forEach((button) => button.addEventListener('click', () => {
         state.statusFilter = clean(button.dataset.invAging);
         routePatch({ invoicesStatus:state.statusFilter || null }, 'replace');
         render();
       }));
-      root.querySelectorAll('tr[data-invoice]').forEach((row) => {
+      scope.querySelectorAll('tr[data-invoice]').forEach((row) => {
         row.addEventListener('click', () => openDetail(row.dataset.invoice));
         row.addEventListener('keydown', (event) => { if (event.key === 'Enter') openDetail(row.dataset.invoice); });
       });
-      root.querySelectorAll('[data-inv-quick]').forEach((button) => button.addEventListener('click', () => openQuickSend(button.dataset.invQuick)));
-
-      if (state.openInvoiceId && !shade && !viewer) openDetail(state.openInvoiceId, { fromRoute:true });
+      scope.querySelectorAll('[data-inv-quick]').forEach((button) => button.addEventListener('click', () => openQuickSend(button.dataset.invQuick)));
     }
 
     const unregisterRoute = Portal.navigation?.registerHandler?.(`invoices-route:${context.instanceId || 'main'}`, {
