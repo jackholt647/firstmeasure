@@ -309,6 +309,8 @@
       .fmaf:is(.is-phone,.is-inchat) .fma-wcard:has(>.fmaf-slot.is-live){width:100%;padding:0;border:0;background:transparent;box-shadow:none;cursor:auto;align-self:stretch}
       .fmaf-slot.is-live>.fmaf-slot-card{display:none}
       .fmaf-live{display:block;min-width:0;padding:12px;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-sizing:border-box;animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
+      /* Shown once (GP-397): a widget moved to a newer card does not come in again. */
+      .fmaf-live.is-shown{animation:none}
       .fmaf:is(.is-phone,.is-inchat) .fmaf-live>.fmaf-state{display:block;padding:18px 8px}
       .fmaf-tail{display:flex;flex-direction:column;gap:10px}.fmaf-tail:empty{display:none}
       @media(prefers-reduced-motion:reduce){.fmaf.is-phone .fmaf-content,.fmaf-confirm,.fmaf-live{transition:none;animation:none}}
@@ -540,6 +542,9 @@
     /** The last message's answers to tap move from the conversation to the slot over the message box (Jack, GP-366). */
     function placeReplies(msgs){
       const replies = msgs?.querySelector(':scope > .fma-replies');
+      // The same answers as shown stay as they are (GP-397: a redraw does not flash them).
+      const shown = replySlot.firstElementChild;
+      if (replies && shown && shown.innerHTML === replies.innerHTML) { replies.remove(); return; }
       if (replies) replySlot.replaceChildren(replies); else replySlot.replaceChildren();
     }
     replySlot.addEventListener('click', (event) => {
@@ -558,7 +563,10 @@
       watch(msgs);
       const focused = document.activeElement;
       tail ||= Object.assign(document.createElement('div'), { className:'fmaf-tail' });
-      if (tail.parentElement !== msgs) msgs.insertBefore(tail, msgs.querySelector(':scope > .fma-typing'));
+      // Under the messages, above the typing dots; the dots move, never the widgets (GP-397: moving one draws it again).
+      const typing = msgs.querySelector(':scope > .fma-typing');
+      if (tail.parentElement !== msgs) msgs.insertBefore(tail, typing);
+      else if (typing && (tail.compareDocumentPosition(typing) & Node.DOCUMENT_POSITION_PRECEDING)) tail.after(typing);
       const slots = [...msgs.querySelectorAll('[data-fmaf-slot]')];
       slots.forEach((slot) => slot.classList.remove('is-live'));
       for (const [id, entry] of state.panes) {
@@ -571,6 +579,15 @@
       // A redraw takes the widgets out for a moment: the field someone was typing in keeps the focus.
       const again = lastFocus && (!focused || focused === document.body || !focused.isConnected) ? lastFocus : null;
       if (again?.isConnected && again.closest('.fmaf-live')) { tapped = again; tappedAt = Date.now(); try { again.focus({ preventScroll:true }); } catch (_) {} }
+    }
+    /** The widget the flow opens on, drawn in the conversation, shows as soon as the opening line with its card is in (GP-397). */
+    function placeOpening(msgs){
+      const due = state.openingDue;
+      if (!due || !inChat || state.closed || !msgs) return;
+      if (due.chained !== state.chained) { state.openingDue = null; return; }
+      if (![...msgs.querySelectorAll('[data-fmaf-slot]')].some((slot) => slot.dataset.fmafSlot === due.id)) return;
+      state.openingDue = null;
+      if (!state.opened.includes(due.id)) show(due.id, null, { reveal:due.reveal });
     }
     if (inChat) frame.addEventListener('focusin', (event) => { lastFocus = event.target.closest?.('.fmaf-live') ? event.target : null; });
     /*
@@ -654,7 +671,7 @@
         const element = document.createElement('div');
         element.dataset.fmafPane = id;
         if (pane) { element.className = 'fmaf-pane'; element.setAttribute('role', 'tabpanel'); content.append(element); }
-        else { element.className = 'fmaf-live'; element.dataset.fmaLive = ''; }
+        else { element.className = 'fmaf-live'; element.dataset.fmaLive = ''; element.addEventListener('animationend', (event) => { if (event.target === element) element.classList.add('is-shown'); }); }
         entry = mountWidget(ref, render, element);
         entry.pane = element; entry.inline = !pane;
         state.panes.set(id, entry);
@@ -904,7 +921,12 @@
       if (side && side !== last) show(side);
       // An opening that asks in the conversation (a part drawn in it, GP-364) keeps a phone on the conversation.
       const asksHere = openingLines.some((message) => (Array.isArray(message?.data?.renders) ? message.data.renders : []).some((render) => render?.type === 'agentic_widget' && inlineOnly(refOf(text(render.widget)))));
-      if (opening && refOf(opening) && introMs) setTimeout(() => { if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:!asksHere }); }, introMs);
+      // Drawn in the conversation, it comes up with the line that shows it (GP-397), not as that line's compact card that
+      // turns into the widget once the lines have been said (placeOpening); the wait is for when no line shows it.
+      if (opening && refOf(opening) && introMs) {
+        state.openingDue = { id:opening, chained, reveal:!asksHere };
+        setTimeout(() => { if (state.openingDue?.id === opening) state.openingDue = null; if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:!asksHere }); }, introMs);
+      }
       announce();
     }).catch((error) => {
       if (state.closed || chained !== state.chained) return;
@@ -990,7 +1012,7 @@
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
           inChat,
           // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
-          onRender:(msgs) => { placeReplies(msgs); placeLive(msgs); watch(msgs); requestAnimationFrame(() => follow(msgs)); },
+          onRender:(msgs) => { placeReplies(msgs); placeOpening(msgs); placeLive(msgs); watch(msgs); requestAnimationFrame(() => follow(msgs)); },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
