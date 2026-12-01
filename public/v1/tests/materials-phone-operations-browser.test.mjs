@@ -121,6 +121,33 @@ test('a phone shows the lists alone, as a carousel: one at a time, a strip of na
   } finally { await browser.close(); server.close(); }
 });
 
+// GP-414: a long list's Add button is pinned to the bottom of the column while the list runs on below it, and sits after
+// its last row at the end, so it is always in reach and never covers a row.
+test('on a phone a long list keeps its Add button pinned to the bottom of the column, after its last row at the end', async () => {
+  const paneCss = source.match(/\.mt-list-pane-inner\{[^}]*\}/)?.[0];
+  assert.ok(paneCss, 'the list pane is styled');
+  const rows = Array.from({ length: 30 }, (_, i) => `<div class="row" style="height:40px">row ${i + 1}</div>`).join('');
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${scrollerCss}\n${paneCss}\n${phoneCss}</style></head><body style="margin:0">
+<div class="mt-app mt-phone-lists" data-materials-root><section class="mt-resource-column" style="height:500px;display:flex;flex-direction:column"><div class="mt-resource-scroll">
+<article class="mt-list-pane"><div class="mt-list-pane-inner"><header class="mt-list-head">List</header>${rows}<button type="button" class="mt-resource-add mt-list-add-item">+ Add material</button></div></article>
+</div></section></div></body></html>`;
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 390, height: 700 } });
+    await tab.setContent(html);
+    const at = (where) => tab.evaluate((where) => {
+      const scroller = document.querySelector('.mt-resource-scroll'), button = document.querySelector('.mt-list-add-item');
+      scroller.scrollTop = where === 'top' ? 0 : scroller.scrollHeight;
+      const box = scroller.getBoundingClientRect(), b = button.getBoundingClientRect(), last = [...document.querySelectorAll('.row')].pop().getBoundingClientRect();
+      return { gap: Math.round(box.bottom - b.bottom), visible: b.top >= box.top && b.bottom <= box.bottom, hit: document.elementFromPoint(b.left + 10, b.top + b.height / 2) === button, afterLastRow: b.top >= last.bottom - 1 };
+    }, where);
+    const top = await at('top');
+    assert.ok(top.visible && top.hit && top.gap <= 8 && !top.afterLastRow, `at the top the button is pinned to the bottom of the column: ${JSON.stringify(top)}`);
+    const end = await at('end');
+    assert.ok(end.visible && end.hit && end.afterLastRow, `at the end it sits after the last row: ${JSON.stringify(end)}`);
+  } finally { await browser.close(); }
+});
+
 test('the rail has no Lists view: Measurements, Documents, Photos and Schedule (when scheduling is on)', async () => {
   const server = createServer((req, res) => { res.setHeader('Content-Type', req.url.includes('helper') ? 'text/javascript' : 'text/html'); res.end(req.url.includes('helper') ? helper : '<html><head></head><body><aside></aside></body></html>'); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
