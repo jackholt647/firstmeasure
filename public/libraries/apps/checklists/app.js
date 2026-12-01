@@ -418,6 +418,8 @@
     let departmentId = '';
     let preferredChecklistId = '';
     let scrollNewChecklistToTop = false;
+    // The view whose tab the strip last showed: a re-render keeps the strip where it was and scrolls it only when the view changes (GP-454).
+    let tabsShownView = '';
     let resizeTimer = 0;
     let activeView = clean(Portal.navigation?.read?.()?.checklistView) || 'all';
     const noteState = {};
@@ -1197,6 +1199,7 @@
 
     const render = () => {
       if (activeView === 'settings' && canManageDefaults()) {
+        tabsShownView = '';
         renderSettings();
         return;
       }
@@ -1210,6 +1213,7 @@
       const effectiveView = deletedView ? 'deleted' : selectedChecklist ? selectedChecklist.id : 'all';
       const visibleLists = deletedView ? deletedLists : lists;
       const scrollTop = root.querySelector('.fmcl-content')?.scrollTop || 0;
+      const tabsScrollLeft = root.querySelector('.fmcl-tabs')?.scrollLeft || 0;
       // What is being typed into a list's "Add an item" box survives a re-render (one lands while an add saves).
       const newItemDrafts = [...root.querySelectorAll('[data-fmcl-list]')]
         .map((section) => [section.dataset.fmclList, section.querySelector('[data-fmcl-new-item]')])
@@ -1234,6 +1238,21 @@
       const content = root.querySelector('.fmcl-content');
       if (content) content.scrollTop = scrollNewChecklistToTop ? 0 : scrollTop;
       scrollNewChecklistToTop = false;
+      const tabs = root.querySelector('.fmcl-tabs');
+      if (tabs) {
+        tabs.scrollLeft = tabsScrollLeft;
+        // A newly picked list's tab is brought fully into view by scrolling the strip alone (never scrollIntoView,
+        // which also moves the page and the project window), clear of the phone strip's right-edge fade.
+        const activeTab = effectiveView !== tabsShownView ? tabs.querySelector('.fmcl-tab.active') : null;
+        if (activeTab) {
+          const strip = tabs.getBoundingClientRect();
+          const tab = activeTab.getBoundingClientRect();
+          const fade = phone ? 28 : 0;
+          if (tab.left < strip.left) tabs.scrollLeft += tab.left - strip.left - 6;
+          else if (tab.right > strip.right - fade) tabs.scrollLeft += Math.min(tab.right - strip.right + fade + 6, tab.left - strip.left);
+        }
+        tabsShownView = effectiveView;
+      }
       const focused = Object.entries(noteState).find(([, value]) => value.focus);
       if (focused) {
         const node = root.querySelector(`[data-fmcl-item$="::${focused[0]}"] [data-fmcl-note]`);
