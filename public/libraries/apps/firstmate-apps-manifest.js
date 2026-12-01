@@ -169,7 +169,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261126-gp287-camera'), versionedBundle('photos/project.js', '20261126-gp287-camera')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261201-gp444-camera'), versionedBundle('photos/project.js', '20261201-gp444-camera')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
@@ -312,7 +312,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp441'), versionedBundle('project-request/app.js', '20261201-gp441')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp444-camera'), versionedBundle('project-request/app.js', '20261201-gp444-camera')]
     },
     {
       id: 'firstmeasure.order',
