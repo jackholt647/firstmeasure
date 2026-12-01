@@ -445,6 +445,14 @@
     const assignment = (id) => assignmentState[id] || (assignmentState[id] = { open:false, loading:false, loaded:false, eligibilityPickerOpen:false, personPickerOpen:false, subjects:[], catalog:[], roles:[], error:'' });
     const customerUi = (id) => customerState[id] || (customerState[id] = { open:false });
     const checklistUi = (id) => checklistState[id] || (checklistState[id] = { collapsed:false });
+    // The add row's Task/Rating choice (GP-457): what this list mostly holds until the person picks, then their pick,
+    // kept across redraws (adding an item, rating one, a reload).
+    const newItemType = (checklist) => {
+      const chosen = checklistUi(checklist.id).newType;
+      if (chosen) return chosen;
+      const types = arr(checklist.items).map((item) => clean(item.item_type) === 'rating' ? 'rating' : 'todo');
+      return types.filter((type) => type === 'rating').length * 2 > types.length ? 'rating' : 'todo';
+    };
     // The sign-off panel a "To sign" button opens: the name typed and the signature drawn so far survive a re-render.
     const signUi = (id) => signState[id] || (signState[id] = { open:false, name:null, image:'' });
     // Order materials' shopping lists are checklists too (GP-231): shown unless the organization turned them off in
@@ -917,7 +925,7 @@
           ${String(signPanelHtml(checklist))}
           <div class="fmcl-voice-mount" data-fmcl-voice-mount></div>
           ${String(items.length ? `<div class="fmcl-items">${((grouped) => items.map((item, index) => `${grouped ? shoppingGroupHtml(items, index) : ''}${itemHtml(checklist, item)}`).join(''))(isShoppingList(checklist) && shoppingSuppliers(items) > 1)}</div>` : `<div class="fmcl-empty-voice"><div class="fmcl-empty-voice-inner"><button class="fmcl-empty-voice-button" type="button" data-fmcl-empty-voice aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_2d8f75a3258628","Create the list with just your voice") ?? "Create the list with just your voice")}"><span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.125em;background:currentColor;mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat"></span></button><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_274d5307ddcfc4","Create the list with just your voice.") ?? "Create the list with just your voice.")}</span></div><div class="fmcl-empty-voice-mount" data-fmcl-empty-voice-mount></div></div>`)}
-          <div class="fmcl-add"><input data-fmcl-new-item placeholder="${(globalThis.PlatformLanguage?.htmlText("checklists","m_7b2113cc856add","Add an item…") ?? "Add an item…")}">${String(isShoppingList(checklist) ? '' : `<div class="fmcl-item-type-toggle" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ba5dd11f1bb044","Item type") ?? "Item type")}"><button class="on" type="button" data-fmcl-new-item-type="todo" aria-pressed="true">${(globalThis.PlatformLanguage?.htmlText("checklists","m_d2ab565901fd0a","Task") ?? "Task")}</button><button type="button" data-fmcl-new-item-type="rating" aria-pressed="false">${(globalThis.PlatformLanguage?.htmlText("checklists","m_ff908def5f42c6","Rating") ?? "Rating")}</button></div>`)}<button class="fmcl-btn primary" type="button" data-fmcl-add-item><i class="fas fa-plus"></i></button></div>
+          <div class="fmcl-add"><input data-fmcl-new-item placeholder="${(globalThis.PlatformLanguage?.htmlText("checklists","m_7b2113cc856add","Add an item…") ?? "Add an item…")}">${String(isShoppingList(checklist) ? '' : `<div class="fmcl-item-type-toggle" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ba5dd11f1bb044","Item type") ?? "Item type")}"><button class="${String(newItemType(checklist) === 'rating' ? '' : 'on')}" type="button" data-fmcl-new-item-type="todo" aria-pressed="${String(newItemType(checklist) !== 'rating')}">${(globalThis.PlatformLanguage?.htmlText("checklists","m_d2ab565901fd0a","Task") ?? "Task")}</button><button class="${String(newItemType(checklist) === 'rating' ? 'on' : '')}" type="button" data-fmcl-new-item-type="rating" aria-pressed="${String(newItemType(checklist) === 'rating')}">${(globalThis.PlatformLanguage?.htmlText("checklists","m_ff908def5f42c6","Rating") ?? "Rating")}</button></div>`)}<button class="fmcl-btn primary" type="button" data-fmcl-add-item><i class="fas fa-plus"></i></button></div>
         </div></div>
       </section>`;
     };
@@ -1649,13 +1657,18 @@
         section.querySelector('[data-fmcl-new-item]')?.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') section.querySelector('[data-fmcl-add-item]')?.click();
         });
-        section.querySelectorAll('[data-fmcl-new-item-type]').forEach((button) => button.addEventListener('click', () => {
-          section.querySelectorAll('[data-fmcl-new-item-type]').forEach((candidate) => {
-            const selected = candidate === button;
-            candidate.classList.toggle('on', selected);
-            candidate.setAttribute('aria-pressed', String(selected));
+        section.querySelectorAll('[data-fmcl-new-item-type]').forEach((button) => {
+          // A tap leaves the item box focused, so the phone keyboard stays up and the row does not move under the finger.
+          button.addEventListener('pointerdown', (event) => event.preventDefault());
+          button.addEventListener('click', () => {
+            checklistUi(checklistId).newType = clean(button.dataset.fmclNewItemType) === 'rating' ? 'rating' : 'todo';
+            section.querySelectorAll('[data-fmcl-new-item-type]').forEach((candidate) => {
+              const selected = candidate === button;
+              candidate.classList.toggle('on', selected);
+              candidate.setAttribute('aria-pressed', String(selected));
+            });
           });
-        }));
+        });
         section.querySelectorAll('[data-fmcl-item]').forEach((row) => {
           const [, itemId] = String(row.dataset.fmclItem).split('::');
           const item = arr(checklist.items).find((entry) => entry.id === itemId);
