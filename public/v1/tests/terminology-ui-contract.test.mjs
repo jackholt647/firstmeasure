@@ -76,3 +76,14 @@ test('the project finance tab names itself only through terminology',async()=>{
  assert.ok(covers.length>=8);assert.deepEqual(covers.filter(([, ,key])=>!keys.has(key)).map(([, ,key])=>key),[]);
  assert.doesNotMatch(portal,/'money'=>\['Money'|'money'=>'Money'|'Scope','Money'/);
 });
+
+// GP-419: on a narrow project window the tab strip switches to short names (FM-371); long tab names declare one,
+// in every language, or the strip cuts them off ("Checkli…").
+test('long project tab names declare a short name in every language',async()=>{
+ const {terminologyNamespaces}=await import('../scripts/terminology-snapshot.mjs');
+ const terms=new Map(terminologyNamespaces().flatMap(entry=>entry.terms.map(item=>[`${entry.id}.${item.key}`,item.label])));
+ const required={'checklists.project_tab':'Lists','checklists.crew_project_tab':'Lists','money.project_tab':'Finance'};
+ for(const [key,short] of Object.entries(required))assert.equal(terms.get(`${key}_short`),short,`${key}_short`);
+ const packs=(await readdir(new URL('../platform/localization/packs/',import.meta.url))).map(file=>'packs/'+file);
+ for(const file of packs){const messages=JSON.parse(await read('../platform/localization/'+file)).terminology;for(const key of Object.keys(required))assert.ok(messages[`${key}_short`],`${file} terminology.${key}_short`);}
+});
