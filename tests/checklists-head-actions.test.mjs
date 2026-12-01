@@ -9,7 +9,7 @@ const source = readFileSync(new URL('../public/libraries/apps/checklists/app.js'
 // GP-459: there is one dictate button, the list's own; a new list is dictated from + (its empty state's voice
 // button), so the header has no New from Audio.
 test('New checklist is an icon button, and the header has no New from Audio', () => {
-  const actions = [...source.matchAll(/<div class="fmcl-head-actions">([\s\S]*?)<\/div><\/header>/g)].find((match) => match[1].includes('data-fmcl-new-toggle'));
+  const actions = [...source.matchAll(/<div class="fmcl-head-actions">([\s\S]*?)<\/div>(?:\$\{headList \? phoneMoreHtml\(headList\) : ''\})?<\/header>/g)].find((match) => match[1].includes('data-fmcl-new-toggle'));
   assert.ok(actions, 'header actions markup found');
   const html = actions[1];
   const toggle = html.match(/<button class="fmcl-btn primary new-checklist"[^>]*data-fmcl-new-toggle[^>]*>([\s\S]*?)<\/button>/);
@@ -41,7 +41,7 @@ test('phone header: the list on screen with More, dictate, filter, Send and Down
   assert.doesNotMatch(more[0], /[>"]\(globalThis\.PlatformLanguage/, 'copy is interpolated, not printed as code');
   const head = source.match(/const headListHtml = [^\n]*/);
   assert.ok(head, 'header list head found');
-  for (const part of ['listCopyHtml(checklist)', 'phoneMoreHtml(checklist)', 'voiceUpdateHtml()', 'phoneOptionsHtml(checklist)']) assert.ok(head[0].includes(part), `header head draws ${part}`);
+  for (const part of ['listCopyHtml(checklist)', 'voiceUpdateHtml()', 'phoneOptionsHtml(checklist)']) assert.ok(head[0].includes(part), `header head draws ${part}`);
   assert.match(source, /const headList = phone && selectedChecklist \? selectedChecklist : null;/, 'a phone heads the tab with the list on screen');
   assert.match(source, /checklistHtml\(selectedChecklist, true, 0, false, !!headList\)/, 'that list\'s card has no head');
   assert.match(source, /\$\{String\(headInHeader \? '' : `<div class="fmcl-cl-head">/, 'a card drops its head when the header has it');
@@ -142,4 +142,23 @@ test('rating control is three small tinted circles beside the actions button', (
   assert.match(phone, /\.fmcl-item:not\(\.is-todo\)>\.fmcl-item-main\{[^}]*grid-template-areas:"copy rate tools"/, 'one row on a phone');
   assert.doesNotMatch(phone, /"rate rate"/, 'no full-width rating row');
   assert.match(source, /\.fmcl-rate\{gap:6px\}\.fmcl-rate button\{width:26px;height:26px;/, 'phone circles');
+});
+
+// GP-460: the phone header reads filter, dictate, +, Send, Download, then More at the far right; Send and Download
+// are primary like +, and filter and dictate keep the default icon-button colours (no tint, no sticky hover on touch).
+test('phone header order and colours', () => {
+  const head = source.match(/const headListHtml = [^\n]*/)[0];
+  assert.ok(head.indexOf('phoneOptionsHtml(checklist)') < head.indexOf('voiceUpdateHtml()'), 'filter, then dictate');
+  assert.doesNotMatch(head, /phoneMoreHtml/, 'More is not beside the title');
+  assert.match(source, /data-fmcl-new-toggle[^`]*<\/button><\/div>\$\{headList \? phoneMoreHtml\(headList\) : ''\}<\/header>/, 'More is the header\'s last control');
+  assert.match(source, /const moreHost = head\.closest\('\.fmcl-head'\) \|\| head;/, 'More is bound from the header');
+  assert.match(source, /class="fmcl-btn primary fmcl-send-btn"/, 'Send is primary');
+  assert.match(source, /class="fmcl-btn primary fmcl-download-btn"/, 'Download is primary');
+  assert.match(source, /\.fmcl-head\.has-list>\.fmcl-menu-wrap \.fmcl-more-menu\{left:auto;right:0\}/, 'More\'s menu opens leftward from the edge');
+  assert.match(source, /\.fmcl-head\.has-list \.fmcl-icon-btn\.voice-update\{border-color:#e4e7ec;background:#fff;color:#667085\}/, 'dictate in the default icon-button colours');
+  assert.match(source, /@media\(hover:hover\)\{\.fmcl-icon-btn:hover\{/, 'a tapped icon button does not stay dark on a phone');
+  const slot = JSON.parse(readFileSync(new URL('../public/v1/tests/fixtures/slots/project.checklists.header.end.json', import.meta.url), 'utf8'));
+  const priority = Object.fromEntries(slot.items.map((item) => [item.id, item.priority]));
+  assert.ok(priority.new_checklist < priority.send && priority.send < priority.download, 'the slot orders +, Send, Download');
+  for (const id of ['send', 'download']) assert.equal(slot.items.find((item) => item.id === id).emphasis, 'primary', `${id} is primary in the slot`);
 });
