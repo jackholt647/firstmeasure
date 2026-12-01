@@ -212,9 +212,12 @@
     .fmcl-evidence-drawer{display:none;border-top:1px solid #eaecf0;background:#f8fafc;padding:11px}.fmcl-evidence-drawer.open{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.fmcl-evidence-title{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.fmcl-evidence-title strong{font-size:11px}.fmcl-evidence-title span{display:block;margin-top:2px;color:#667085;font-size:9px;font-weight:800}
     .fmcl-requirement-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}.fmcl-requirement-row{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:9px}.fmcl-requirement-main{display:flex;align-items:center;justify-content:space-between;gap:10px}.fmcl-requirement-main strong{font-size:10px}.fmcl-requirement-main span{display:block;margin-top:2px;color:#667085;font-size:8px;font-weight:800}.fmcl-media-kinds{display:flex;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #eaecf0}.fmcl-check-option{display:flex;align-items:center;gap:5px;color:#475467;font-size:9px;font-weight:900}.fmcl-check-option input{accent-color:var(--primary,#d93025)}
     .fmcl-evidence-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.fmcl-evidence-files{display:flex;gap:5px;flex-wrap:wrap}.fmcl-file-chip{border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;padding:5px 8px;font-size:8px;font-weight:900}
-    .fmcl-rate{display:inline-flex;flex:none;border:1px solid #e4e7ec;border-radius:999px;padding:1px;gap:1px;background:#f8fafc}
-    .fmcl-rate button{width:23px;height:19px;border:0;border-radius:999px;background:transparent;color:#98a2b3;display:grid;place-items:center;font-size:9px;cursor:pointer;padding:0;transition:background .18s,color .18s,transform .12s}
+    /* Rating (GP-458): three small circles in the title row, before the item's actions button, each faintly tinted in
+       its colour until chosen and then filled. */
+    .fmcl-rate{display:inline-flex;flex:none;align-items:center;gap:4px}
+    .fmcl-rate button{width:20px;height:20px;border:0;border-radius:50%;display:grid;place-items:center;font-size:9px;cursor:pointer;padding:0;transition:background .18s,color .18s,transform .12s}
     .fmcl-rate button:active{transform:scale(.9)}
+    .fmcl-rate button[data-fmcl-rate=good]{background:#dcfae6;color:#079455}.fmcl-rate button[data-fmcl-rate=neutral]{background:#fef0c7;color:#dc6803}.fmcl-rate button[data-fmcl-rate=bad]{background:#fee4e2;color:#d92d20}
     .fmcl-rate button.on[data-fmcl-rate=good]{background:#12b76a;color:#fff}
     .fmcl-rate button.on[data-fmcl-rate=neutral]{background:#f79009;color:#fff}
     .fmcl-rate button.on[data-fmcl-rate=bad]{background:#d92d20;color:#fff}
@@ -325,14 +328,15 @@
       .fmcl-item-main{min-height:50px;gap:8px;padding:6px 6px 6px 10px}.fmcl-check{width:26px;height:26px;border-radius:7px;font-size:12px}
       .fmcl-item-copy strong{font-size:15px;font-weight:800;line-height:1.3}.fmcl-item-copy span,.fmcl-item-copy small.fmcl-shop-details{font-size:12px}
       .fmcl-item-tools{opacity:.75}.fmcl-item-action{width:36px;height:36px;font-size:14px}.fmcl-title-edit-trigger{width:28px;height:28px;font-size:12px}
-      .fmcl-rate button{width:36px;height:32px;font-size:13px}
+      .fmcl-rate{gap:6px}.fmcl-rate button{width:26px;height:26px;font-size:11px}
       .fmcl-note-line{font-size:13px}.fmcl-evidence-chip{min-height:36px;font-size:12px}.fmcl-note-editor textarea{font-size:15px}
       .fmcl-card-body{grid-template-columns:minmax(0,1fr)}.fmcl-add{margin-top:12px;gap:7px}.fmcl-add input{width:0;height:44px;font-size:16px}.fmcl-item-type-toggle{height:44px}.fmcl-item-type-toggle button{height:38px;padding:0 10px;font-size:12px}.fmcl-add .fmcl-btn{width:44px;min-height:44px;padding:0;flex:none}
       .fmcl-shop-qty{font-size:13px}.fmcl-shop-group{font-size:12px}.fmcl-shop-group span{font-size:11px}
     }
     /* Phone (GP-418): nothing may be wider than the screen. Every grid that holds a card's rows sizes its one column
        minmax(0,1fr) (above), the list scrolls only up and down, and the rows that carried too much in one line
-       (shopping items, rating items, the note toolbar) take a second line instead of pushing the card sideways. */
+       (shopping items, the note toolbar) take a second line instead of pushing the card sideways. A rating item keeps
+       its three small circles in the title row (GP-458): the title wraps instead. */
     @media(max-width:760px){
       .fmcl-shell{-webkit-tap-highlight-color:transparent}
       .fmcl-content{overflow-x:hidden;scrollbar-gutter:auto;scroll-padding-top:12px}
@@ -349,9 +353,9 @@
       .fmcl-shop-item .fmcl-check{grid-area:check;margin-right:11px}.fmcl-shop-item .fmcl-shop-thumb{grid-area:thumb;width:28px;height:28px;margin:0 10px 0 0;border-radius:7px;font-size:11px}.fmcl-shop-item .fmcl-item-copy{grid-area:copy;align-self:end;margin-right:4px}.fmcl-shop-item .fmcl-item-tools{grid-area:tools}
       .fmcl-shop-item .fmcl-item-copy small.fmcl-shop-details{display:none}.fmcl-shop-item .fmcl-item-action{width:32px}
       .fmcl-shop-item .fmcl-shop-qty{grid-area:qty;justify-self:start;align-self:start;max-width:100%;margin-right:4px;padding:0;color:#475467;font-size:13px;font-weight:750;line-height:1.3}
-      .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"copy tools" "rate rate";column-gap:6px;row-gap:8px;padding:9px 6px 10px 12px}.fmcl-item:not(.is-todo,.fmcl-def-item)>.fmcl-item-main{padding:9px 0 10px}
+      .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"copy rate tools";align-items:center;column-gap:6px;padding:9px 6px 10px 12px}.fmcl-item:not(.is-todo,.fmcl-def-item)>.fmcl-item-main{padding:9px 0 10px}
       .fmcl-item:not(.is-todo) .fmcl-item-copy{grid-area:copy}.fmcl-item:not(.is-todo) .fmcl-item-tools{grid-area:tools}
-      .fmcl-item:not(.is-todo) .fmcl-rate{grid-area:rate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:12px;padding:2px;gap:2px}.fmcl-item:not(.is-todo) .fmcl-rate button{width:auto;height:38px;border-radius:10px;font-size:15px}
+      .fmcl-item:not(.is-todo) .fmcl-rate{grid-area:rate}
       .fmcl-drawer-inner{padding:2px 10px 12px}
       .fmcl-md-toolbar{flex-wrap:wrap;gap:4px;padding:5px}.fmcl-md-modes{order:-1;width:100%;margin:0;display:grid;grid-template-columns:1fr 1fr;border-radius:9px;box-sizing:border-box}.fmcl-md-mode{height:32px;border-radius:7px;font-size:13px}
       .fmcl-md-tools{flex:1 1 100%;justify-content:space-between;overflow:visible}.fmcl-md-tool{width:32px;height:36px;font-size:13px}.fmcl-md-tool strong,.fmcl-md-tool em{font-size:14px}.fmcl-md-divider{margin:0}
