@@ -292,7 +292,11 @@
     .fmcl-def-shopping{margin-top:10px}
     @media(max-width:760px){.fmcl-def{grid-template-columns:minmax(0,1fr)}.fmcl-def-card .fmcl-cl-icon{display:none}.fmcl-def-card .fmcl-cl-head{gap:8px}.fmcl-def-side{position:static}.fmcl-def.showing-editor .fmcl-def-side,.fmcl-def:not(.showing-editor) .fmcl-def-editor{display:none}.fmcl-def-back{display:grid}.fmcl-def-chevron{display:block}.fmcl-def-item .fmcl-item-tools{opacity:1}}
     .fmcl-phone-tool,.fmcl-cl-copy .fmcl-progress{display:none}
-    .fmcl-more-menu{display:none;position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:210px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;padding:5px;box-shadow:0 14px 32px rgba(15,23,42,.16)}.fmcl-more-menu.open{display:grid;gap:2px}.fmcl-more-menu button{min-height:44px;border:0;border-radius:9px;background:transparent;color:#344054;padding:0 12px;display:flex;align-items:center;gap:11px;text-align:left;font:inherit;font-size:14px;font-weight:850;white-space:nowrap;cursor:pointer}.fmcl-more-menu button i{width:16px;color:#667085;text-align:center}.fmcl-more-menu button:hover,.fmcl-more-menu button:active{background:#f2f4f7}.fmcl-more-menu button.danger,.fmcl-more-menu button.danger i{color:#b42318}.fmcl-card:has(.fmcl-more-menu.open){z-index:30}
+    .fmcl-more-menu,.fmcl-item-menu{display:none;position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:210px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;padding:5px;box-shadow:0 14px 32px rgba(15,23,42,.16)}:is(.fmcl-more-menu,.fmcl-item-menu).open{display:grid;gap:2px}:is(.fmcl-more-menu,.fmcl-item-menu) button{min-height:44px;border:0;border-radius:9px;background:transparent;color:#344054;padding:0 12px;display:flex;align-items:center;gap:11px;text-align:left;font:inherit;font-size:14px;font-weight:850;white-space:nowrap;cursor:pointer}:is(.fmcl-more-menu,.fmcl-item-menu) button i{width:16px;color:#667085;text-align:center}:is(.fmcl-more-menu,.fmcl-item-menu) button:hover,:is(.fmcl-more-menu,.fmcl-item-menu) button:active{background:#f2f4f7}:is(.fmcl-more-menu,.fmcl-item-menu) button.danger,:is(.fmcl-more-menu,.fmcl-item-menu) button.danger i{color:#b42318}.fmcl-card:has(:is(.fmcl-more-menu,.fmcl-item-menu).open){z-index:30}
+    /* Item actions (GP-435): one three-dots button per item, its menu the same as the checklist's More menu. */
+    .fmcl-item-tools.fmcl-menu-wrap{position:relative;flex:none;opacity:1}.fmcl-item-more{position:relative;color:#667085}.fmcl-item-more.has-note{color:#175cd3}.fmcl-item-more.has-files{color:#067647}.fmcl-item-more.open{background:#f2f4f7;color:#101828}.fmcl-item-more .fmcl-evidence-dot{position:absolute;top:3px;right:3px}
+    .fmcl-item-menu.up{top:auto;bottom:calc(100% + 6px)}.fmcl-item-menu-count{margin-left:auto;padding-left:14px;color:#667085;font-size:12px;font-weight:900;font-variant-numeric:tabular-nums}.fmcl-item:has(.fmcl-item-menu.open){position:relative;z-index:2}
+    @media(min-width:761px){.fmcl-item-menu{min-width:170px}.fmcl-item-menu button{min-height:34px;font-size:12px}}
     /* Phone (GP-276): one header row, a three-button checklist head (dictate, More, options), the who-completes and
        customer-access row behind the options button, and larger type and touch targets. */
     @media(max-width:760px){
@@ -336,16 +340,16 @@
       .fmcl-tabs{padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
       .fmcl-shop-group{align-items:flex-start;margin:8px 2px 2px}.fmcl-shop-group i{margin-top:3px}.fmcl-shop-group span{white-space:normal;line-height:1.35}
       /* Shopping lists (GP-431): full-width rows split by thin lines instead of a bordered card each, a small picture,
-         the amount as one plain line under the name (the material's details stay off the phone) and the note,
-         evidence and delete buttons side by side. */
+         the amount as one plain line under the name (the material's details stay off the phone) and the item's
+         actions button (GP-435). */
       .fmcl-items:has(>.fmcl-shop-item){gap:0;margin-top:6px}
       .fmcl-shop-item{border:0;border-bottom:1px solid #eaecf0;border-radius:0;background:transparent}.fmcl-shop-item:last-child{border-bottom:0}.fmcl-shop-item.done{background:transparent}
-      .fmcl-shop-item .fmcl-item-main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;grid-template-areas:"check thumb copy note tools" "check thumb qty note tools";column-gap:0;row-gap:1px;min-height:0;padding:8px 0}
-      .fmcl-shop-item .fmcl-check{grid-area:check;margin-right:11px}.fmcl-shop-item .fmcl-shop-thumb{grid-area:thumb;width:28px;height:28px;margin:0 10px 0 0;border-radius:7px;font-size:11px}.fmcl-shop-item .fmcl-item-copy{grid-area:copy;align-self:end;margin-right:4px}.fmcl-shop-item .fmcl-item-main>[data-fmcl-note-open]{grid-area:note}.fmcl-shop-item .fmcl-item-tools{grid-area:tools}
+      .fmcl-shop-item .fmcl-item-main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"check thumb copy tools" "check thumb qty tools";column-gap:0;row-gap:1px;min-height:0;padding:8px 0}
+      .fmcl-shop-item .fmcl-check{grid-area:check;margin-right:11px}.fmcl-shop-item .fmcl-shop-thumb{grid-area:thumb;width:28px;height:28px;margin:0 10px 0 0;border-radius:7px;font-size:11px}.fmcl-shop-item .fmcl-item-copy{grid-area:copy;align-self:end;margin-right:4px}.fmcl-shop-item .fmcl-item-tools{grid-area:tools}
       .fmcl-shop-item .fmcl-item-copy small.fmcl-shop-details{display:none}.fmcl-shop-item .fmcl-item-action{width:32px}
       .fmcl-shop-item .fmcl-shop-qty{grid-area:qty;justify-self:start;align-self:start;max-width:100%;margin-right:4px;padding:0;color:#475467;font-size:13px;font-weight:750;line-height:1.3}
-      .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"copy note tools" "rate rate rate";column-gap:6px;row-gap:8px;padding:9px 6px 10px 12px}
-      .fmcl-item:not(.is-todo) .fmcl-item-copy{grid-area:copy}.fmcl-item:not(.is-todo) .fmcl-item-main>[data-fmcl-note-open]{grid-area:note}.fmcl-item:not(.is-todo) .fmcl-item-tools{grid-area:tools}
+      .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"copy tools" "rate rate";column-gap:6px;row-gap:8px;padding:9px 6px 10px 12px}
+      .fmcl-item:not(.is-todo) .fmcl-item-copy{grid-area:copy}.fmcl-item:not(.is-todo) .fmcl-item-tools{grid-area:tools}
       .fmcl-item:not(.is-todo) .fmcl-rate{grid-area:rate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:12px;padding:2px;gap:2px}.fmcl-item:not(.is-todo) .fmcl-rate button{width:auto;height:38px;border-radius:10px;font-size:15px}
       .fmcl-drawer-inner{padding:2px 10px 12px}
       .fmcl-md-toolbar{flex-wrap:wrap;gap:4px;padding:5px}.fmcl-md-modes{order:-1;width:100%;margin:0;display:grid;grid-template-columns:1fr 1fr;border-radius:9px;box-sizing:border-box}.fmcl-md-mode{height:32px;border-radius:7px;font-size:13px}
@@ -496,6 +500,17 @@
       const progress = row.closest('[data-fmcl-list]')?.querySelector('[data-fmcl-progress]');
       if (progress) progress.innerHTML = progressText(doneItems, arr(list.items).length);
     };
+    // Closes every open item actions menu (GP-435) but the given item's, in place: no redraw, so the tap that closed
+    // it still lands.
+    const closeItemMenus = (exceptId = '') => {
+      Object.entries(noteState).forEach(([id, entry]) => { if (id !== exceptId) entry.menuOpen = false; });
+      root.querySelectorAll('[data-fmcl-item]').forEach((row) => {
+        if (exceptId && row.dataset.fmclItem.endsWith(`::${exceptId}`)) return;
+        row.querySelector('.fmcl-item-menu.open')?.classList.remove('open');
+        const button = row.querySelector('[data-fmcl-item-more].open');
+        if (button) { button.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); }
+      });
+    };
     const withChoice = (before, patch) => {
       const next = { ...before, ...patch };
       if (next.item_type === 'rating') next.completed = !!clean(next.rating);
@@ -571,6 +586,23 @@
       return itemWriter().set(itemId, patch, { base, context:checklistId });
     };
 
+    // One button per item (GP-435): its menu holds Camera (phones only, as in the Operations rail: photos go straight
+    // onto the item as evidence), Attachment (the evidence drawer), Comment (the note editor) and Remove. A note,
+    // required evidence or attached files still show on the button.
+    const cameraAvailable = () => {
+      try { return window.matchMedia('(pointer: coarse)').matches || window.top.matchMedia('(max-width: 760px)').matches; }
+      catch (_) { return window.matchMedia?.('(pointer: coarse)')?.matches === true; }
+    };
+    const itemMenuHtml = (item, drawer, requirements, attachments) => {
+      const entries = [
+        cameraAvailable() ? `<button type="button" role="menuitem" data-fmcl-item-run="camera"><i class="fas fa-camera" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_4fc089007391b2","Camera") ?? "Camera")}</button>` : '',
+        `<button type="button" role="menuitem" data-fmcl-item-run="attachment"><i class="fas fa-paperclip" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_d4ddf28b6201c9","Attachment") ?? "Attachment")}${attachments.length ? `<b class="fmcl-item-menu-count">${attachments.length}</b>` : ''}</button>`,
+        `<button type="button" role="menuitem" data-fmcl-item-run="comment"><i class="fas ${item.note ? 'fa-comment' : 'fa-comment-medical'}" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_198a6682f7940c","Comment") ?? "Comment")}</button>`,
+        `<button type="button" role="menuitem" class="danger" data-fmcl-item-run="remove"><i class="fas fa-trash" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_f643f568915438","Remove") ?? "Remove")}</button>`
+      ].join('');
+      const marks = [item.note ? 'has-note' : '', attachments.length ? 'has-files' : '', drawer.menuOpen ? 'open' : ''].filter(Boolean).join(' ');
+      return `<span class="fmcl-item-tools fmcl-menu-wrap"><button class="fmcl-icon-btn fmcl-item-action fmcl-item-more ${marks}" type="button" data-fmcl-item-more aria-haspopup="menu" aria-expanded="${String(!!drawer.menuOpen)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_fd0f574164b88e","Item actions") ?? "Item actions")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_fd0f574164b88e","Item actions") ?? "Item actions")}"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i>${requirements.length ? '<span class="fmcl-evidence-dot"></span>' : ''}</button><span class="fmcl-item-menu ${drawer.menuOpen ? 'open' : ''}" role="menu">${entries}</span><input type="file" hidden multiple accept="image/*" capture="environment" data-fmcl-camera-input></span>`;
+    };
     const itemHtml = (checklist, item) => {
       const rating = item.item_type === 'rating';
       const shopping = isShoppingList(checklist);
@@ -580,7 +612,6 @@
         ? `<div class="fmcl-rate">${['good','neutral','bad'].map((value) => `<button type="button" data-fmcl-rate="${value}" class="${item.rating === value ? 'on' : ''}" aria-label="${esc(RATING_WORDS[value])}"><i class="fas ${RATING_ICONS[value]}"></i></button>`).join('')}</div>`
         : '';
       const check = rating ? '' : `<button type="button" class="fmcl-check" data-fmcl-toggle aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_892c2703c8b0d7","Complete item") ?? "Complete item")}"><i class="fas fa-check"></i></button>`;
-      const noteButton = ("<button class=\"fmcl-icon-btn fmcl-item-action\" type=\"button\" data-fmcl-note-open aria-label=\"" + (globalThis.PlatformLanguage?.text("checklists","m_2badf4ec55e985","Add a note") ?? "Add a note") + "\" title=\"" + (globalThis.PlatformLanguage?.text("checklists","m_2badf4ec55e985","Add a note") ?? "Add a note") + "\" data-fm-tooltip=\"Add a note\" style=\"" + String(item.note ? 'color:#175cd3;' : '') + "\"><i class=\"fas fa-comment" + String(item.note ? '' : '-medical') + "\"></i></button>");
       const noteLine = item.note && !drawer.open ? `<div class="fmcl-note-line" data-fmcl-note-open><i class="fas fa-comment"></i><div class="fmcl-markdown">${renderMarkdown(item.note)}</div></div>` : '';
       const requireNote = (drawer.pendingRating || item.rating) === 'bad';
       const noteDraft = String(drawer.draft ?? item.note ?? '');
@@ -626,7 +657,7 @@
         <div class="fmcl-evidence-actions"><button class="fmcl-btn" type="button" data-fmcl-attach-evidence><i class="fas fa-paperclip"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_175426b21cddb4"," Attach evidence") ?? " Attach evidence")}</button>${String(audioRequirement ? `<button class="fmcl-btn" type="button" data-fmcl-record-evidence><span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.125em;background:currentColor;mask:url(/libraries/voice-icons/record.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/record.svg) center/contain no-repeat"></span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_8ff6951a5684a0"," Record audio") ?? " Record audio")}</button>` : '')}<input type="file" hidden data-fmcl-evidence-input><div class="fmcl-evidence-recorder" data-fmcl-evidence-recorder></div></div>
         ${String(attachments.length ? `<div class="fmcl-evidence-files">${attachments.map((attachment) => `<span class="fmcl-file-chip" data-offline-record="${esc(attachment.media_id)}"><i class="fas fa-paperclip"></i> ${esc(first(attachment.file_name, attachment.kind, 'Evidence'))}</span>`).join('')}</div>` : `<span class="fmcl-sub">${(globalThis.PlatformLanguage?.htmlText("checklists","m_94594916e042ac","No evidence attached yet.") ?? "No evidence attached yet.")}</span>`)}
       </div>`;
-      return `<div class="${String(classes)}" data-fmcl-item="${String(esc(checklist.id))}::${String(esc(item.id))}"><div class="fmcl-item-main">${String(check)}${String(shopping ? shoppingThumbHtml(checklist, item) : '')}<div class="fmcl-item-copy">${String(titleHtml)}${String(shopping && clean(obj(item.metadata).details) ? `<small class="fmcl-shop-details">${esc(obj(item.metadata).details)}</small>` : '')}${String(itemSubtitle(item) ? `<span>${esc(itemSubtitle(item))}</span>` : '')}</div>${String(shopping && shoppingAmount(item) ? `<b class="fmcl-shop-qty">${esc(shoppingAmount(item))}</b>` : '')}${String(control)}${String(noteButton)}<span class="fmcl-item-tools"><button class="fmcl-icon-btn fmcl-item-action fmcl-evidence-button ${String(drawer.evidenceOpen ? 'active' : '')} ${String(attachments.length ? 'has-files' : '')}" type="button" data-fmcl-evidence-open aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_22d6acf47e2b46","Evidence and requirements") ?? "Evidence and requirements")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_22d6acf47e2b46","Evidence and requirements") ?? "Evidence and requirements")}"><i class="fas fa-paperclip"></i>${String(requirements.length ? '<span class="fmcl-evidence-dot"></span>' : '')}</button><button class="fmcl-icon-btn fmcl-item-action danger" type="button" data-fmcl-item-delete aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_aaf8dbee05f91a","Delete item") ?? "Delete item")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_aaf8dbee05f91a","Delete item") ?? "Delete item")}"><i class="fas fa-trash"></i></button></span></div>${String(evidenceDrawer)}${String(noteLine)}${String(drawerHtml)}</div>`;
+      return `<div class="${String(classes)}" data-fmcl-item="${String(esc(checklist.id))}::${String(esc(item.id))}"><div class="fmcl-item-main">${String(check)}${String(shopping ? shoppingThumbHtml(checklist, item) : '')}<div class="fmcl-item-copy">${String(titleHtml)}${String(shopping && clean(obj(item.metadata).details) ? `<small class="fmcl-shop-details">${esc(obj(item.metadata).details)}</small>` : '')}${String(itemSubtitle(item) ? `<span>${esc(itemSubtitle(item))}</span>` : '')}</div>${String(shopping && shoppingAmount(item) ? `<b class="fmcl-shop-qty">${esc(shoppingAmount(item))}</b>` : '')}${String(control)}${String(itemMenuHtml(item, drawer, requirements, attachments))}</div>${String(evidenceDrawer)}${String(noteLine)}${String(drawerHtml)}</div>`;
     };
 
     // Send to the crew app (checklists.crew_send): pick a group or a person; the checklist is assigned to them and its
@@ -1609,10 +1640,63 @@
             render();
             return saving;
           };
-          row.querySelector('[data-fmcl-evidence-open]')?.addEventListener('click', () => {
-            drawer.evidenceOpen = !drawer.evidenceOpen;
-            render();
+          // Item actions (GP-435): the three-dots button opens the menu; its entries close it and act.
+          const itemMenu = row.querySelector('.fmcl-item-menu');
+          const setItemMenuOpen = (open) => {
+            const button = row.querySelector('[data-fmcl-item-more]');
+            drawer.menuOpen = open;
+            button?.classList.toggle('open', open);
+            button?.setAttribute('aria-expanded', String(open));
+            itemMenu?.classList.toggle('open', open);
+            // Near the bottom of the list the menu opens upwards.
+            itemMenu?.classList.remove('up');
+            if (open && itemMenu) {
+              const scroller = row.closest('.fmcl-content');
+              const bottom = Math.min(window.innerHeight, scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight);
+              if (itemMenu.getBoundingClientRect().bottom > bottom - 8 && row.getBoundingClientRect().top - itemMenu.offsetHeight > 70) itemMenu.classList.add('up');
+            }
+          };
+          row.querySelector('[data-fmcl-item-more]')?.addEventListener('click', () => {
+            const open = !drawer.menuOpen;
+            closeItemMenus(itemId);
+            setItemMenuOpen(open);
           });
+          const takeItemPhotos = () => {
+            const media = itemRequirements.find(isMediaRequirement);
+            const upload = async (file) => {
+              const result = await window.CrewAPI.projects.attachChecklistEvidence(orgId(context), projectId(context), checklistId, itemId, file, clean(media?.id));
+              return result?.media_id ? result : { ...obj(result), media_id:clean(obj(result?.attachment).media_id) };
+            };
+            if (typeof window.FirstMateCamera?.open === 'function') {
+              window.FirstMateCamera.open({
+                orgId:orgId(context), projectId:projectId(context), projectTitle:clean(item.title), upload,
+                onDone:(entries) => { if (arr(entries).length) void Promise.all(arr(entries).map((entry) => entry.settled)).finally(() => { if (!destroyed) void load(); }); }
+              });
+              return;
+            }
+            row.querySelector('[data-fmcl-camera-input]')?.click();
+          };
+          row.querySelector('[data-fmcl-camera-input]')?.addEventListener('change', async (event) => {
+            const input = event.currentTarget;
+            const files = [...(input.files || [])];
+            input.value = '';
+            if (!files.length) return;
+            const media = itemRequirements.find(isMediaRequirement);
+            try {
+              for (const file of files) await window.CrewAPI.projects.attachChecklistEvidence(orgId(context), projectId(context), checklistId, itemId, file, clean(media?.id));
+            } catch (error) {
+              showToast((globalThis.PlatformLanguage?.text("checklists","m_63be2d7b4a99b1","Checklist evidence") ?? "Checklist evidence"), statusError(error), false);
+            }
+            await load();
+          });
+          row.querySelectorAll('[data-fmcl-item-run]').forEach((entry) => entry.addEventListener('click', () => {
+            setItemMenuOpen(false);
+            const action = entry.dataset.fmclItemRun;
+            if (action === 'camera') return takeItemPhotos();
+            if (action === 'attachment') { drawer.evidenceOpen = !drawer.evidenceOpen; return render(); }
+            if (action === 'comment') { drawer.open = !drawer.open; drawer.pendingRating = ''; drawer.hint = false; drawer.preview = false; drawer.focus = drawer.open; return render(); }
+            if (action === 'remove') void removeItem();
+          }));
           row.querySelector('[data-fmcl-evidence-close]')?.addEventListener('click', () => {
             drawer.evidenceOpen = false;
             render();
@@ -1808,13 +1892,13 @@
               showToast((globalThis.PlatformLanguage?.text("checklists","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"), statusError(error), false); render();
             }
           });
-          row.querySelector('[data-fmcl-item-delete]')?.addEventListener('click', async () => {
+          const removeItem = async () => {
             const approved = await (Portal.ui?.confirm?.((globalThis.PlatformLanguage?.text("checklists","m_3dd0af0b6f7be5","Delete this checklist item?") ?? "Delete this checklist item?")) || Promise.resolve(window.confirm((globalThis.PlatformLanguage?.text("checklists","m_3dd0af0b6f7be5","Delete this checklist item?") ?? "Delete this checklist item?"))));
             if (!approved) return;
             row.classList.add('removing');
             try { await window.CrewAPI.projects.removeItemFromChecklist(orgId(context), projectId(context), checklistId, itemId); await load(); }
             catch (error) { showToast((globalThis.PlatformLanguage?.text("checklists","m_c0e1c0020eb1c5","Checklist") ?? "Checklist"), statusError(error), false); render(); }
-          });
+          };
         });
       });
     };
@@ -1869,6 +1953,7 @@
       });
       Object.values(customerState).forEach((entry) => { if (entry.open) { entry.open = false; changed = true; } });
       Object.values(checklistState).forEach((entry) => { if (entry.moreOpen) { entry.moreOpen = false; changed = true; } });
+      closeItemMenus();
       if (changed && !destroyed) render();
     };
     const onDocumentPointerDown = (event) => {
