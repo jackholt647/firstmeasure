@@ -182,6 +182,33 @@
     }
   }
 
+  // GP-432: the microphone comes from the shared FirstMateMicAccess helper, which
+  // asks again and explains how to allow it instead of failing outright.
+  const scriptBase = document.currentScript?.src || location.href;
+  let micAccessLoad = null;
+  function micAccess(){
+    if (root.FirstMateMicAccess) return Promise.resolve(root.FirstMateMicAccess);
+    micAccessLoad ||= new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = new URL('/libraries/mic-access/mic-access.js?v=20261201-gp432', scriptBase).href;
+      script.onload = () => resolve(root.FirstMateMicAccess || null);
+      script.onerror = () => { micAccessLoad = null; resolve(null); };
+      document.head.appendChild(script);
+    });
+    return micAccessLoad;
+  }
+  // Load it now so every page with audio notes (the portal, its project windows)
+  // has FirstMateMicAccess for its other microphone users too.
+  if (document.head) micAccess();
+
+  async function microphone(options = {}){
+    const constraints = { audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } };
+    const access = await micAccess();
+    if (access) return access.getStream(constraints, { purpose:options.mode === 'dictation' ? 'dictate' : 'record audio', signal:options.signal });
+    try { return await navigator.mediaDevices.getUserMedia(constraints); }
+    catch (error) { throw Object.assign(new Error('Microphone access is required to record an audio note.'), { cause:error, errorName:error?.name || '' }); }
+  }
+
   function record(options = {}){
     ensureStyles();
     if (!navigator.mediaDevices?.getUserMedia || !root.MediaRecorder) {
@@ -190,9 +217,9 @@
     return new Promise(async (resolve, reject) => {
       let stream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+        stream = await microphone(options);
       } catch (error) {
-        reject(new Error('Microphone access is required to record an audio note.'));
+        reject(error);
         return;
       }
 
@@ -335,9 +362,9 @@
     return new Promise(async (resolve, reject) => {
       let stream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+        stream = await microphone(options);
       } catch (error) {
-        reject(new Error('Microphone access is required to record an audio note.'));
+        reject(error);
         return;
       }
       mount.innerHTML = `<div class="fm-an-inline recording">
