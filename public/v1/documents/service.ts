@@ -2356,7 +2356,7 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
 // PDF
 // ---------------------------------------------------------------------------
 
-function fallbackPagesFromDefinition(definition: JsonObject) {
+export function fallbackPagesFromDefinition(definition: JsonObject) {
   const pages: Array<{ title?: string; body?: string }> = [];
   for (const pageValue of asArray(definition.pages)) {
     const page = asObject(pageValue);

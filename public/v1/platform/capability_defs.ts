@@ -1116,6 +1116,14 @@ const definitions: CapabilityDefinition[] = [
     label: "List Prices",
     description: "Prices and totals on Operations lists (materials, labor, equipment) and the projected total, from the price book."
   },
+  // GP-399: off by default; most organizations do not order by SKU.
+  {
+    key: "materials.skus",
+    kind: "feature",
+    parent: "platform.materials",
+    label: "SKUs",
+    description: "The organization orders by supplier SKU: shows the \"Only items with a SKU\" option in Ops and a SKU on material list PDFs."
+  },
   {
     key: "materials.labor_assignment",
     kind: "feature",

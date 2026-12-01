@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { recordPublicLinkAccess } from "../public-links/service.js";
-import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, previewPurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderPurchaseOrderPdf, renderShoppingListPdf, savePurchaseOrder, sendSupplierOrderEmail, shareShoppingList } from "./ordering.js";
+import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, previewPurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderMaterialListPdf, renderPurchaseOrderPdf, renderShoppingListPdf, renderWorkOrderPdf, savePurchaseOrder, sendSupplierOrderEmail, sendWorkOrderEmail, shareShoppingList } from "./ordering.js";
 import { shoppingListAppHtml } from "./shopping-list-page.js";
 
 function getParam(params: unknown, key: string) {
@@ -73,6 +73,34 @@ export function registerMaterialOrderingApi(app: FastifyInstance) {
     reply.type(file.contentType);
     reply.header("Content-Disposition", `attachment; filename="${safeName(file.fileName)}"`);
     return reply.send(file.bytes);
+  });
+
+  // GP-399: the chosen material lists (`list_ids=a,b`, else all of them) as a PDF, with nothing saved.
+  app.get(`${project}/material-lists/pdf`, async (request, reply) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects|manage_projects" });
+    const listIds = getParam(request.query, "list_ids").split(",").map((id) => id.trim()).filter(Boolean).slice(0, 50);
+    const file = await renderMaterialListPdf(orgId, getParam(request.params, "projectId"), listIds, ctx);
+    reply.type(file.contentType);
+    reply.header("Content-Disposition", `attachment; filename="${safeName(file.fileName)}"`);
+    return reply.send(file.bytes);
+  });
+
+  // GP-399: the project's work order document as a PDF, written first when missing or out of date (as Generate does).
+  app.get(`${project}/work-order/pdf`, async (request, reply) => {
+    const ctx = await requirePlatformAuth(request, { orgId: getParam(request.params, "orgId"), permission: "manage_projects" });
+    const file = await renderWorkOrderPdf(ctx.orgId, getParam(request.params, "projectId"), ctx);
+    reply.type(file.contentType);
+    reply.header("Content-Disposition", `attachment; filename="${safeName(file.fileName)}"`);
+    reply.header("X-Document-Id", file.documentId);
+    return reply.send(file.bytes);
+  });
+
+  // GP-399: emails the work order to the people doing the job, sent like the supplier order.
+  app.post(`${project}/work-order-emails`, async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: SEND_PERMISSION, capability: "comms.email" });
+    return { ok: true, ...await sendWorkOrderEmail(orgId, getParam(request.params, "projectId"), request.body, ctx) };
   });
 
   // ── Public: the shopping list behind a link ────────────────────────────────

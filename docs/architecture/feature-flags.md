@@ -69,6 +69,21 @@ as they are; they are not a substitute for a flag. The emergency stop for
 customer ordering is Off for everyone on the flag, which takes 15 seconds and
 needs no host access.
 
+## Operations lists
+
+The Materials app's Ops lists are plain lists (what, how much) until these
+`platform.materials` features are on. All are off by default except ordering
+and resource categories (config library `capability_defaults/platform`).
+
+| Flag | What it turns on |
+|---|---|
+| `materials.ordering` | Ordering and delivery tracking. |
+| `materials.resource_categories` | Editing the Ops columns from Materials settings. |
+| `materials.prices` | Prices and totals on lists, purchase orders, work orders and list PDFs. |
+| `materials.skus` | The organization orders by supplier SKU: the "Only items with a SKU" option in Ops and the SKU on material list PDFs (GP-399). |
+| `materials.labor_assignment` | Assigning labor lists to assignees. |
+| `materials.equipment_assignment` | Assigning equipment requirements to pieces of equipment. |
+
 ## Introducing a flag
 
 A flag can be **on but not yet introduced**: the organization has it, and each

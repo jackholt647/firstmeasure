@@ -55,6 +55,8 @@ test("a measured project gets its work order and the lists it drives, with no pr
   const lists = await storage.listProjectMaterialLists(ORG, "roof");
   const labor = lists.find((list: any) => list.id === result.labor_list_id) as any, equipment = lists.find((list: any) => list.id === result.equipment_list_id) as any;
   assert.equal(labor.resource_type, "labor");
+  assert.equal(labor.title, "Labor", "GP-399: the labor list is named Labor");
+  assert.equal(equipment.title, "Equipment", "GP-399: the equipment list is named Equipment");
   assert.deepEqual(labor.assignment.work_resource_ref || null, null, "nobody is assigned");
   const lines = labor.current_items.map((item: any) => [item.name, item.quantity, item.unit]);
   assert.ok(lines.some(([name, quantity, unit]: any) => name === "Edge metal" && quantity === 210 && unit === "lf"), "eaves and rakes of edge metal, as a piece of work");
@@ -89,6 +91,19 @@ test("a measured project gets its work order and the lists it drives, with no pr
   assert.equal(relisted.length, 1);
   assert.ok(relisted[0].current_items.some((item: any) => item.name === "Skylight reflash"), "a line added by hand is kept");
   assert.equal(relisted[0].current_items.filter((item: any) => item.name === "Edge metal").length, 1, "generated lines are replaced, not added again");
+
+  // GP-399: a list whose name was cleared (or left a placeholder) gets its name back when generated again; a name
+  // someone gave it is kept.
+  const unnamed = relisted[0];
+  await storage.patchMaterialList(ORG, unnamed.id, { expected_revision: Number(unnamed.revision), title: "", metadata: { ...unnamed.metadata, placeholder_title: true } }, owner);
+  const equipmentNow = (await storage.listProjectMaterialLists(ORG, "roof")).find((list: any) => list.id === result.equipment_list_id) as any;
+  await storage.patchMaterialList(ORG, equipmentNow.id, { expected_revision: Number(equipmentNow.revision), title: "Roll-offs" }, owner);
+  await m.ensureMeasurementOperations(ORG, "roof", { trigger: "regenerate", force: true, auth: owner });
+  const renamed = await storage.listProjectMaterialLists(ORG, "roof") as any[];
+  const laborAfter = renamed.find((list) => list.id === unnamed.id), equipmentAfter = renamed.find((list) => list.id === result.equipment_list_id);
+  assert.equal(laborAfter.title, "Labor");
+  assert.notEqual(laborAfter.metadata.placeholder_title, true);
+  assert.equal(equipmentAfter.title, "Roll-offs", "a name someone gave the list stays");
 });
 
 test("gutters are bought only for a report that measured them, in their own section", async () => {

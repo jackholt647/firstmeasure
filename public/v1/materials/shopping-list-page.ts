@@ -65,7 +65,7 @@ export function shoppingListAppHtml(token: string) {
   function renderProgress(){
     var c = counts();
     var bar = document.querySelector('.bar>span'); if (bar) bar.style.width = (c.all ? Math.round(c.done / c.all * 100) : 0) + '%';
-    var count = document.querySelector('.count'); if (count) count.textContent = c.done + ' of ' + c.all + ' picked up';
+    var count = document.querySelector('.count'); if (count) count.textContent = c.done + ' of ' + c.all + (state.kind === 'labor' ? ' done' : ' picked up');
   }
   function render(){
     var s = state;
@@ -77,9 +77,9 @@ export function shoppingListAppHtml(token: string) {
     if (s.notes) html += '<p class="notes">' + esc(s.notes) + '</p>';
     html += '<div class="progress"><div class="bar"><span></span></div><span class="count"></span></div>';
     s.groups.forEach(function(group){
-      html += '<section class="group"><h2><span>' + esc(group.supplier || 'Materials') + (group.address ? '<span class="addr">' + esc(group.address) + '</span>' : '') + '</span><small>' + group.items.length + ' item' + (group.items.length === 1 ? '' : 's') + '</small></h2><ul>';
+      html += '<section class="group"><h2><span>' + esc(group.supplier || (s.kind === 'labor' ? 'Work order' : 'Materials')) + (group.address ? '<span class="addr">' + esc(group.address) + '</span>' : '') + '</span><small>' + group.items.length + ' item' + (group.items.length === 1 ? '' : 's') + '</small></h2><ul>';
       group.items.forEach(function(item){
-        var thumb = item.image_url ? '<span class="thumb" style="background-image:url(&quot;' + esc(item.image_url) + '&quot;)"></span>' : '<span class="thumb" aria-hidden="true">&#9638;</span>';
+        var thumb = item.image_url ? '<span class="thumb" style="background-image:url(&quot;' + esc(item.image_url) + '&quot;)"></span>' : (s.kind === 'labor' ? '' : '<span class="thumb" aria-hidden="true">&#9638;</span>');
         var details = [item.sku ? 'SKU ' + item.sku : '', item.details].filter(Boolean).join(' · ');
         html += '<li class="' + (item.checked ? 'done' : '') + '" data-item="' + esc(item.id) + '"><label class="item' + (s.can_check ? '' : ' readonly') + '">' + (s.can_check ? '<input type="checkbox" ' + (item.checked ? 'checked' : '') + ' aria-label="Picked up ' + esc(item.name) + '">' : '') + thumb + '<span><div class="name">' + esc(item.name) + '</div>' + (details ? '<div class="details">' + esc(details) + '</div>' : '') + '</span><span class="qty">' + esc(qty(item.quantity)) + ' ' + esc(item.unit) + '</span></label></li>';
       });

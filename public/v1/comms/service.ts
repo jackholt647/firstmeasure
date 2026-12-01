@@ -407,10 +407,12 @@ export function emailSnippet(text: unknown) {
 /**
  * GP-231: who a project email thread is with. "supplier" when any email in it was a supplier order (sent from Order
  * materials, `source.id` materials_order, or marked `metadata.audience` supplier), so the supplier's replies in the
- * thread count too; "customer" when someone on it is one of the project's contacts; otherwise "other".
+ * thread count too; "customer" when someone on it is one of the project's contacts; otherwise "other". A work order
+ * sent to the people doing the job (`metadata.audience` crew, GP-399) is "other" too: there is no crew contact type.
  */
 export function emailThreadAudience(messages: Json[], participants: unknown, contacts: Json[]): "customer" | "supplier" | "other" {
   if (messages.some((message) => cleanText(asObject(message.source).id) === "materials_order" || cleanText(asObject(message.metadata).audience) === "supplier")) return "supplier";
+  if (messages.some((message) => cleanText(asObject(message.metadata).audience) === "crew")) return "other";
   const people = asArray(participants).map(asObject).filter((participant) => cleanText(participant.type) !== "internal" && cleanText(participant.type) !== "bcc");
   const addresses = new Set(contacts.map((contact) => normalizeEmailAddress(contact.email)).filter(Boolean));
   return people.some((participant) => cleanText(participant.contact_id) || addresses.has(normalizeEmailAddress(participant.address))) ? "customer" : "other";

@@ -14,7 +14,9 @@ import type { JsonObject } from "../platform/storage.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
 import { listProjectMaterialLists, readMaterialList } from "../materials/storage.js";
 import { prepareTemplatedArtifact } from "../documents/artifacts.js";
+import { createSnapshot, generateDocumentPdf } from "../documents/service.js";
 import { documentInstanceId, readDocumentInstance } from "../documents/storage.js";
+import { readDocument } from "../platform/storage.js";
 import { laborLinesOf } from "./commitments.js";
 
 export const WORK_ORDER_TEMPLATE_ID = "tpl_work_order_default";
@@ -148,4 +150,31 @@ export async function generateWorkOrderDocument(orgId: string, projectId: string
     }
   });
   return entry(document, lists);
+}
+
+/**
+ * The project's work order document (`doc_work_order_project_<project>`), written the way Generate work order writes it
+ * when it is missing, voided or its lists changed since (GP-399); otherwise left as it is, with any hand edits.
+ */
+export async function ensureProjectWorkOrderDocument(orgId: string, projectId: string, ctx: PlatformAuthContext) {
+  const documentId = workOrderDocumentId({ project_id: projectId });
+  const existing = await readDocumentInstance(orgId, documentId).catch(() => null);
+  if (existing && text(existing.status) !== "void" && obj(existing.metadata).source_system === SOURCE_SYSTEM && !entry(existing, await sourceLists(orgId, projectId)).stale) {
+    return { document_id: documentId, document: existing, generated: false };
+  }
+  const written = await generateWorkOrderDocument(orgId, projectId, {}, ctx);
+  return { document_id: written.document_id, document: written.document, generated: true };
+}
+
+/**
+ * The project's work order as a PDF, written first when it needs to be (ensureProjectWorkOrderDocument). Like every
+ * templated artifact's PDF it renders a fresh snapshot of the document as it stands; the PDF itself is not stored.
+ */
+export async function renderProjectWorkOrderPdf(orgId: string, projectId: string, ctx: PlatformAuthContext) {
+  const { document_id: documentId } = await ensureProjectWorkOrderDocument(orgId, projectId, ctx);
+  const snapshot = await createSnapshot(orgId, documentId, { reason: "pdf" }, ctx);
+  const rendered = await generateDocumentPdf(orgId, documentId, { snapshot_id: text(snapshot.id), store: false }, ctx);
+  const project = obj((await readDocument(orgId, "projects", projectId).catch(() => null))?.data);
+  const place = (text(project.title) || text(project.address)).replace(/[^A-Za-z0-9_-]+/g, "-").toLowerCase().replace(/^-+|-+$/g, "");
+  return { bytes: rendered.bytes, fileName: `work-order${place ? `-${place}` : ""}.pdf`, contentType: "application/pdf", documentId };
 }

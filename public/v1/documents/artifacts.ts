@@ -3,10 +3,15 @@ import type { JsonObject } from "../platform/storage.js";
 import {
   createDocumentInstance,
   createSnapshot,
+  fallbackPagesFromDefinition,
   generateDocumentPdf,
   issueDocument,
-  patchDocumentInstance
+  patchDocumentInstance,
+  resolveDocumentInstance
 } from "./service.js";
+import { buildRenderHarnessHtml } from "./render.js";
+import { renderDocumentFallbackPdf, renderDocumentPdf } from "./pdf.js";
+import { companyDocumentLanguage } from "../platform/localization/documents.js";
 import { readDocumentInstance, readDocumentTemplate, readDocumentTemplateVersion, readDocumentThemeVersion, saveDocumentInstance } from "./storage.js";
 import { ensureDefaultDocumentAssets, ensureLibraryTemplate } from "./library-copies.js";
 import { FMDocModel } from "./schemas.js";
@@ -203,4 +208,37 @@ export async function renderTemplatedArtifact(input: TemplatedArtifactInput) {
     snapshot: rendered.snapshot,
     fileName: cleanText(input.fileName) || rendered.fileName
   };
+}
+
+/**
+ * A PDF of a library template filled in with `params`, with nothing saved: no document, snapshot or number (a material
+ * list printed from Ops, GP-399). It resolves and renders the way a snapshot of a saved document would.
+ */
+export async function renderUnsavedTemplatePdf(input: { orgId: string; templateId: string; documentType: string; projectId: string; branchId?: string; title: string; params: JsonObject; fileName?: string }) {
+  await currentTemplateVersion(input.orgId, input.templateId);
+  const branchId = cleanText(input.branchId) || "default";
+  const unsaved: JsonObject = {
+    id: `preview_${input.documentType}`, organization_id: input.orgId, project_id: input.projectId, branch_id: branchId,
+    document_type: input.documentType, template_ref: { template_id: input.templateId }, status: "draft",
+    title: input.title, params: input.params, outputs: {}, overrides: []
+  };
+  const resolved = await resolveDocumentInstance(input.orgId, unsaved, { params: input.params, target: "static" });
+  const paper = FMDocModel.paperDimensions(resolved.resolved_definition);
+  let rendered: { bytes: Buffer; fileName: string; pageCount: number };
+  try {
+    const html = await buildRenderHarnessHtml({
+      resolved_definition: resolved.resolved_definition,
+      language_snapshot: await companyDocumentLanguage(input.orgId, branchId),
+      theme: resolved.theme,
+      themeContext: { overrides: resolved.theme_vars },
+      widgetData: resolved.widget_data,
+      scope: { params: asObject(asObject(resolved.scope).params), outputs: {} },
+      title: input.title
+    });
+    rendered = await renderDocumentPdf({ html, paper, title: input.title });
+  } catch {
+    // As generateDocumentPdf: without the browser renderer, the typed fallback still makes a file.
+    rendered = await renderDocumentFallbackPdf({ title: input.title, paper, pages: fallbackPagesFromDefinition(resolved.resolved_definition), meta: `Unsaved ${input.documentType}` });
+  }
+  return { ...rendered, fileName: cleanText(input.fileName) || rendered.fileName };
 }
