@@ -61,7 +61,7 @@
   }
   function status(root,message){root.replaceChildren();const el=document.createElement('div');el.className='fm-widget-status';el.setAttribute('role','status');el.textContent=message;root.append(el);}
   function mount(root,reference,context={}){
-    styles();const id=root.dataset.instanceId||instanceId();root.dataset.instanceId=id;const ref=clone(reference),config=ref.config||{};let alive=true,revision=0,instance,children=[],visible=true,definition,selection=null,confirmed=false;
+    styles();const id=root.dataset.instanceId||instanceId();root.dataset.instanceId=id;const ref=clone(reference),config=ref.config||{};let alive=true,revision=0,instance,children=[],visible=true,definition,selection=null,confirmed=false,drawnKey=null;
     root.classList.add('fm-widget');
     const content=document.createElement('div');content.style.cssText='height:100%;min-width:0';root.append(content);
     const observer=new ResizeObserver(()=>{if(alive&&visible){instance?.resize?.({width:root.clientWidth,height:root.clientHeight});context.onSize?.({width:root.clientWidth,height:root.scrollHeight});}});observer.observe(root);
@@ -87,40 +87,45 @@
       if(result.status!=='ready')throw Error(result.message||'This widget is unavailable.');
       return result.value;
     }
-    async function refresh(next=context){
+    async function refresh(next=context,options={}){
       context=next;await handle.ready;if(!alive)return;
       try{
         if(children.length)return await Promise.all(children.map(child=>child.refresh(context)));
         if(instance?.refresh)return await instance.refresh({loadData,context,reference:clone(ref)});
         if(instance?.serialize)ref.state=instance.serialize();
-        return await update();
+        return await update(context,{quiet:true,visibility:options.visibility===true});
       }catch(error){if(alive){clear();status(content,error.message||'Unable to refresh this widget.');}}
     }
-    async function update(next=context){
-      context=next;const generation=++revision;
+    // GP-398: a quiet update (a refresh, scrolling back into view) reads first, shows no Loading…, and redraws only when the
+    // data or target differ from what is drawn; a failed quiet read leaves the drawn widget alone. A widget the runtime
+    // reads no data for (pickers, document widgets) is redrawn by an explicit refresh, but not for scrolling into view.
+    const dataKey=(data,target)=>JSON.stringify({data,target}).replace(/(https?:\/\/[^"?]*)\?[^"]*/g,'$1');
+    async function update(next=context,{quiet=false,visibility=false}={}){
+      context=next;const generation=++revision;quiet=quiet&&drawnKey!=null;
       try{
         await ready;if(!alive||generation!==revision)return;
         definition=definitions.get(key(ref.id,ref.version||'1'));if(!definition)throw Error('This widget version is unavailable');
         if(!definition.surfaces.includes(context.surface||'project'))throw Error('This widget is not supported on this surface');
         if(ref.type){if(!(definition.types||[]).some(type=>typeGraph.contract(ref.type).ancestors.includes(type)))throw Error('Widget type mismatch');Object.assign(config,typeGraph.config(ref.type,config));}validate(definition,config);root.dataset.sizing=definition.sizing.mode;root.style.setProperty('--fm-widget-min-height',(definition.sizing.minHeight ?? 280)+'px');content.style.height=definition.sizing.mode==='content'?'auto':'100%';
-        const renderer=renderers.get(key(definition.id,definition.version));clear();
+        const renderer=renderers.get(key(definition.id,definition.version));if(!quiet)clear();
         if(definition.children){content.className='fm-widget-stack';content.style.height='auto';for(const child of definition.children){const el=document.createElement('div');content.append(el);children.push(mount(el,child,{...context,target:ref.target||context.target}));}await Promise.all(children.map(c=>c.ready));return;}
         if(!renderer)throw Error('The widget renderer is unavailable');
-        status(content,'Loading…');
-        const source=definition.sources[0];let data=context.data?.[ref.id];
+        if(!quiet)status(content,'Loading…');
+        const source=definition.sources[0],target=ref.target||context.target;let data=context.data?.[ref.id];
         if(data===undefined&&source){
-          const target=ref.target||context.target;
           if(!target?.organizationId||(target.scope!=='organization'&&!target?.projectId))throw Error('Choose a project to display this widget');
           const result=await (context.read||((source,target)=>global.PlatformAPI.publication.read(target.organizationId,{...source,target})))(source,target);
           if(!alive||generation!==revision)return;
-          if(result.status!=='ready'){clear();status(content,result.message||({missing:'No data is available yet.',pending:'This report is not ready yet.',denied:'You do not have access to this widget.'}[result.status]||'Unable to load this widget.'));return;}
+          if(result.status!=='ready'){drawnKey=null;clear();status(content,result.message||({missing:'No data is available yet.',pending:'This report is not ready yet.',denied:'You do not have access to this widget.'}[result.status]||'Unable to load this widget.'));return;}
           data=result.value;
         }
-        if(!alive||generation!==revision)return;content.replaceChildren();
+        if(!alive||generation!==revision)return;
+        const drawn=dataKey(data,target);if(quiet&&drawn===drawnKey&&(data!==undefined||visibility))return;
+        if(quiet)clear();drawnKey=drawn;content.replaceChildren();
         const renderRoot=document.createElement('div');renderRoot.style.cssText=definition.sizing.mode==='content'?'min-width:0':'height:100%;min-width:0';content.append(renderRoot);
         const result=await renderer(renderRoot,{data,config,context,reference:ref,state:ref.state||{},visible,notifySelection});
         if(!alive||generation!==revision){result?.destroy?.();return;}instance=result;instance?.setVisible?.(visible);
-      }catch(error){if(alive&&generation===revision){clear();status(content,error.message||'Unable to display this widget.');}}
+      }catch(error){if(alive&&generation===revision&&!quiet){drawnKey=null;clear();status(content,error.message||'Unable to display this widget.');}}
     }
     const handle={ready:null,update,refresh,async configure(next){await ready;validate(definition||definitions.get(key(ref.id,ref.version||'1')),next);Object.keys(config).forEach(k=>delete config[k]);Object.assign(config,clone(next));ref.config=config;return update();},setVisible(value){visible=!!value;instance?.setVisible?.(visible);children.forEach(c=>c.setVisible(visible));},serialize(){return {...clone(ref),...(instance?.serialize?{state:instance.serialize()}:{})};},selection(){return clone(selectionState().value);},destroy(){if(!alive)return;alive=false;mounted.delete(id);revision++;observer.disconnect();clear();root.replaceChildren();root.classList.remove('fm-widget');delete root.dataset.sizing;}};
     mounted.set(id,{root,handle,selection:selectionState,reference:()=>({...clone(ref),target:ref.target||context.target})});handle.ready=update();return handle;
@@ -160,10 +165,10 @@
   global.document.addEventListener('click',event=>{const button=event.target.closest?.('.fm-widget-expand');if(!button)return;const card=button.closest('.fm-widget-presentation');const expanded=card.dataset.expanded!=='true';card.dataset.expanded=String(expanded);button.setAttribute('aria-expanded',String(expanded));button.textContent=expanded?'Collapse widget':'Expand widget';});
   if(!customElements.get('fm-platform-widget'))customElements.define('fm-platform-widget',class extends HTMLElement{
     static get observedAttributes(){return ['reference','surface'];}
-    connectedCallback(){this.instanceId ||= this.dataset.instanceId||instanceId();this.dataset.instanceId=this.instanceId;if(this.visibility)return;if(!this.handle)this.refresh();let seen=false,wasVisible=false;this.visibility=new IntersectionObserver(entries=>{const visible=entries.some(e=>e.isIntersecting);this.handle?.setVisible(visible);if(seen&&visible&&!wasVisible)this.refresh();seen=true;wasVisible=visible;});this.visibility.observe(this);}
+    connectedCallback(){this.instanceId ||= this.dataset.instanceId||instanceId();this.dataset.instanceId=this.instanceId;if(this.visibility)return;if(!this.handle)this.refresh();let seen=false,wasVisible=false;this.visibility=new IntersectionObserver(entries=>{const visible=entries.some(e=>e.isIntersecting);this.handle?.setVisible(visible);if(seen&&visible&&!wasVisible)this.refresh({visibility:true});seen=true;wasVisible=visible;});this.visibility.observe(this);}
     disconnectedCallback(){queueMicrotask(()=>{if(this.isConnected)return;this.visibility?.disconnect();this.visibility=null;this.handle?.destroy();this.handle=null;});}
     attributeChangedCallback(){if(this.isConnected){this.handle?.destroy();this.handle=null;this.refresh();}}
-    refresh(){if(this.handle)return this.handle.refresh();try{const ref=JSON.parse(this.getAttribute('reference')||'{}');const org=global.__APP?.userOrgId;if(org&&ref.target?.organizationId&&ref.target.organizationId!==org)throw Error('This widget belongs to another organization.');this.handle=mount(this,ref,{surface:this.getAttribute('surface')||'assistant',onSize:()=>{const card=this.closest('.fm-widget-presentation'),preview=card?.querySelector('.fm-widget-preview'),button=card?.querySelector('.fm-widget-expand');if(button&&preview)button.hidden=card.dataset.expanded!=='true'&&preview.scrollHeight<=preview.clientHeight+1;}});}catch(error){status(this,error.message);}}
+    refresh(options){if(this.handle)return this.handle.refresh(undefined,options);try{const ref=JSON.parse(this.getAttribute('reference')||'{}');const org=global.__APP?.userOrgId;if(org&&ref.target?.organizationId&&ref.target.organizationId!==org)throw Error('This widget belongs to another organization.');this.handle=mount(this,ref,{surface:this.getAttribute('surface')||'assistant',onSize:()=>{const card=this.closest('.fm-widget-presentation'),preview=card?.querySelector('.fm-widget-preview'),button=card?.querySelector('.fm-widget-expand');if(button&&preview)button.hidden=card.dataset.expanded!=='true'&&preview.scrollHeight<=preview.clientHeight+1;}});}catch(error){status(this,error.message);}}
   });
   function reconcile(root,html,selector){
     const reduced=global.matchMedia?.('(prefers-reduced-motion: reduce)').matches,old=new Map([...root.querySelectorAll(selector)].map(el=>[el.dataset.id,{el,top:el.getBoundingClientRect().top,html:el.outerHTML}]));

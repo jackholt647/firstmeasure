@@ -79,7 +79,8 @@
     if(!allowed&&visible)setVisible(false);
     if(identity&&identity!==org()+':'+branch()){setVisible(false);controller?.destroy?.();win?.destroy?.();shell?.remove();shell=win=controller=null;identity='';}
   }
-  const reload=()=>{if(visible&&document.visibilityState!=='hidden')controller?.load?.({quiet:true})?.catch(()=>null);};
+  // GP-398: a background reload; the list patches only the rows that changed and leaves a row in use alone.
+  const reload=()=>{if(visible&&document.visibilityState!=='hidden')controller?.load?.({quiet:true,background:true})?.catch(()=>null);};
   window.addEventListener('fm:work:updated',reload);window.addEventListener('focus',reload);
   document.addEventListener('visibilitychange',reload);setInterval(reload,30000);
   Portal.TodoTray={toggle,close,refresh:install};

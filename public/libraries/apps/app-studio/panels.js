@@ -47,7 +47,7 @@
   S.panels = { create };
 
   function create(ctx) {
-    const { api, h, fill, icon, button, spinner, toast, problem, ago, empty, dialog, appId } = ctx;
+    const { api, h, fill, reconcile, icon, button, spinner, toast, problem, ago, empty, dialog, appId } = ctx;
     const app = () => ctx.getApp() || {};
     const state = { tab: 'preview', drawn: new Set(), destroyed: false, surface: '', device: 'desktop', projectId: '', contactId: '', handle: null, file: '', editing: false, dirty: false, diff: null, logs: [], errors: 0 };
     const tabs = h('div', { class: 'aps-tabs', role: 'tablist' });
@@ -82,8 +82,13 @@
       try { const result = await api(`/apps/${appId}/build`); state.build = { ...result, places: Object.keys(result.bundle?.entries || {}) }; } catch (_) { state.build = null; }
       return state.build;
     }
+    // What the bar shows: a background refresh redraws it only when this changed, so an open project selector stays open.
+    const previewBarKey = () => JSON.stringify([manifestPlaces(), state.surface, state.device, state.projectId, state.contactId]);
+    /** Whether mountPreview would open the frame now (not waiting for a project or contact to be chosen). */
+    const previewReady = () => !!root.FirstMateAppHost?.mount && !(state.surface === 'project_view' && !state.projectId) && !(state.surface === 'contact_view' && !state.contactId);
     function drawPreviewBar() {
       const places = manifestPlaces();
+      state.previewBarKey = previewBarKey();
       const pick = h('span', { class: 'aps-seg', role: 'group', 'aria-label': 'Place' }, places.map((kind) => h('button', { type: 'button', 'aria-pressed': String(state.surface === kind), onClick: () => { state.surface = kind; mountPreview(); } }, icon(ctx.placeOf(kind).icon), ctx.placeOf(kind).label)));
       const device = h('span', { class: 'aps-seg', role: 'group', 'aria-label': 'Size' }, [['desktop', 'fa-desktop', 'Desktop'], ['phone', 'fa-mobile-screen-button', 'Phone']].map(([id, glyph, label]) => h('button', { type: 'button', 'aria-pressed': String(state.device === id), title: label, onClick: () => { state.device = id; stage.dataset.device = id; drawPreviewBar(); } }, icon(glyph))));
       const needsProject = state.surface === 'project_view', needsContact = state.surface === 'contact_view';
@@ -112,7 +117,7 @@
       const holder = h('div', { style: { display: 'flex', flex: '1 1 auto', minWidth: '0', minHeight: '0' } });
       fill(stageFrame, holder);
       state.handle = root.FirstMateAppHost.mount(holder, { appId, surface: state.surface, channel: 'development', banner: false, projectId: state.projectId, contactId: state.contactId,
-        onLog: (entry) => { state.logs.push(entry); if (state.logs.length > 300) state.logs.shift(); if (entry.level === 'error' && state.tab !== 'console') { state.errors += 1; drawTabs(); } if (state.tab === 'console') void DRAW.console(); },
+        onLog: (entry) => { state.logs.push(entry); if (state.logs.length > 300) state.logs.shift(); if (entry.level === 'error' && state.tab !== 'console') { state.errors += 1; drawTabs(); } if (state.tab === 'console') void drawConsole({ logsOnly: true }); },
         onState: (value, detail) => { if (value === 'unbuilt') { state.errors = (detail?.diagnostics || []).filter((item) => item.severity === 'error').length; drawTabs(); } } });
     }
     function openInPlace() {
@@ -122,9 +127,11 @@
     }
 
     // --- Files
-    async function drawFiles() {
+    /** options.quiet: a background refresh. Nothing happens unless the files changed, and then without a spinner, keeping the scroll. */
+    async function drawFiles(options = {}) {
       const panel = panels.files;
       const tree = ctx.getApp() ? (await api(`/apps/${appId}`)).tree : {};
+      if (options.quiet && (state.editing || JSON.stringify(tree) === JSON.stringify(state.tree))) return;
       state.tree = tree;
       const paths = Object.keys(tree).sort((a, b) => (a.includes('/') === b.includes('/') ? a.localeCompare(b) : a.includes('/') ? 1 : -1));
       if (!paths.includes(state.file)) state.file = paths.includes('app.json') ? (paths.find((path) => path.startsWith('src/')) || 'app.json') : paths[0] || '';
@@ -137,15 +144,19 @@
         list.append(h('button', { type: 'button', 'aria-current': String(path === state.file), title: path, onClick: () => openFile(path) }, icon(fileIcon(path)), h('span', {}, path.slice(dir ? dir.length + 1 : 0))));
       }
       const code = h('div', { class: 'aps-code' });
+      const scrolled = options.quiet ? [...panel.querySelectorAll('.aps-tree, .aps-code-body')].map((node) => node.scrollTop) : null;
+      if (!options.quiet) fill(panel, h('div', { class: 'aps-files' }, list, code));
+      await drawFile(code, options);
+      if (!options.quiet) return;
       fill(panel, h('div', { class: 'aps-files' }, list, code));
-      await drawFile(code);
+      if (scrolled) [...panel.querySelectorAll('.aps-tree, .aps-code-body')].forEach((node, index) => { node.scrollTop = scrolled[index] || 0; });
     }
-    async function drawFile(code) {
+    async function drawFile(code, options = {}) {
       const bar = h('div', { class: 'aps-toolbar' });
       const body = h('div', { class: 'aps-code-body' });
       fill(code, bar, body);
       if (!state.file) { body.append(empty('fa-folder-open', 'No files yet')); return; }
-      fill(body, h('div', { class: 'aps-empty' }, spinner()));
+      if (!options.quiet) fill(body, h('div', { class: 'aps-empty' }, spinner()));
       let file;
       try { file = (await api(`/apps/${appId}/file?path=${encodeURIComponent(state.file)}`)).file; } catch (error) { fill(body, empty('fa-triangle-exclamation', 'This file could not be read', problem(error))); return; }
       const kind = kindOf(state.file);
@@ -236,8 +247,14 @@
         file.binary ? h('p', { class: 'aps-hint', style: { margin: '10px' } }, 'A picture.') : file.truncated ? h('p', { class: 'aps-hint', style: { margin: '10px' } }, 'Too much changed to show line by line. Open the file to read it.')
           : h('pre', {}, file.hunks.flatMap((hunk) => [h('span', { class: 'h' }, `@@ line ${hunk.new_start}`), ...hunk.lines.map((line) => h('span', { class: line.kind === '+' ? 'a' : line.kind === '-' ? 'r' : '' }, `${line.kind} ${line.text}`))]))));
     }
-    async function drawHistory() {
+    /** options.quiet: a background refresh. No spinner; a comparison never changes; the list patches its rows by commit id. */
+    async function drawHistory(options = {}) {
       const panel = panels.history;
+      if (options.quiet && state.diff) return;
+      const list = options.quiet && state.historyList?.isConnected && panel.contains(state.historyList) ? state.historyList : null;
+      if (options.quiet && !list) return drawHistoryList(null);
+      if (list) return drawHistoryList(list);
+      state.historyList = null;
       const body = h('div', { class: 'aps-panel-scroll' }, h('div', { class: 'aps-empty' }, spinner()));
       fill(panel, body);
       if (state.diff) {
@@ -249,19 +266,29 @@
         } catch (error) { fill(body, empty('fa-triangle-exclamation', 'The changes could not be shown', problem(error))); }
         return;
       }
+      await drawHistoryList(null, body);
+    }
+    async function drawHistoryList(list, body) {
       try {
         const [commits, versions] = await Promise.all([api(`/apps/${appId}/commits?limit=80`), api(`/apps/${appId}/versions`)]);
         const published = new Map((versions.versions || []).map((version) => [version.commit_id, version.version]));
         const head = ctx.getApp()?.head_commit_id;
         const glyph = { user: 'fa-user', assistant: 'fa-wand-magic-sparkles', remote_agent: 'fa-robot', system: 'fa-gear' };
         const who = (commit) => commit.author.kind === 'assistant' ? `Assistant (${commit.author.name})` : commit.author.kind === 'remote_agent' ? `Outside agent: ${commit.author.name}` : commit.author.name || 'Someone';
-        fill(body, h('div', { class: 'aps-section' }, h('h3', {}, 'History'), h('p', {}, 'Every save, newest first. Restoring puts all the files back the way they were then, as a new save, so nothing is ever lost.')),
-          h('div', { class: 'aps-box' }, (commits.commits || []).map((commit) => h('div', { class: `aps-commit ${commit.author.kind}` }, icon(glyph[commit.author.kind] || 'fa-circle'),
+        const rows = (commits.commits || []).map((commit) => ({ key: commit.id, sig: JSON.stringify([commit.message, commit.id === head, published.get(commit.id) ?? null, published.get(commit.id) === ctx.getApp()?.published_version]), build: () => h('div', { class: `aps-commit ${commit.author.kind}` }, icon(glyph[commit.author.kind] || 'fa-circle'),
             h('div', { class: 'grow' }, h('div', { class: 'm' }, commit.message, ' ', commit.id === head ? h('span', { class: 'aps-pill info' }, 'Now') : null, published.has(commit.id) ? h('span', { class: `aps-pill ${published.get(commit.id) === ctx.getApp()?.published_version ? 'live' : 'off'}` }, `Version ${published.get(commit.id)}`) : null),
               h('div', { class: 'w' }, `${who(commit)} · ${ago(commit.created_at)} · ${commit.changes.length} ${commit.changes.length === 1 ? 'file' : 'files'}`)),
             button({ class: 'ghost small', onClick: () => { state.diff = { from: commit.parent_id, to: commit.id }; void drawHistory(); } }, 'See changes'),
-            commit.id === head ? null : button({ class: 'small', onClick: () => restore(commit) }, icon('fa-rotate-left'), 'Restore')))));
-      } catch (error) { fill(body, empty('fa-triangle-exclamation', 'History could not load', problem(error))); }
+            commit.id === head ? null : button({ class: 'small', onClick: () => restore(commit) }, icon('fa-rotate-left'), 'Restore')) }));
+        if (state.destroyed || (list && !list.isConnected)) return;
+        if (!list) {
+          if (!body) { body = h('div', { class: 'aps-panel-scroll' }); fill(panels.history, body); }
+          list = h('div', { class: 'aps-box' });
+          fill(body, h('div', { class: 'aps-section' }, h('h3', {}, 'History'), h('p', {}, 'Every save, newest first. Restoring puts all the files back the way they were then, as a new save, so nothing is ever lost.')), list);
+          state.historyList = list;
+        }
+        reconcile(list, rows);
+      } catch (error) { if (!list && body) fill(body, empty('fa-triangle-exclamation', 'History could not load', problem(error))); }
     }
     async function restore(commit) {
       if (!(await root.PlatformUI?.confirm?.(`Put every file back the way it was at "${commit.message}"? This is saved as a new point in history, so you can undo it the same way.`, { title: 'Restore this version', okLabel: 'Restore' }))) return;
@@ -270,33 +297,52 @@
     async function openDiff(from, to, path) { state.diff = { from, to, path }; state.drawn.add('history'); state.tab = 'history'; for (const [key, node] of Object.entries(panels)) node.hidden = key !== 'history'; drawTabs(); state.handle?.setActive?.(false); await drawHistory(); }
 
     // --- Console: what the build and the running app reported
-    async function drawConsole() {
+    /**
+     * Patched, never rebuilt (GP-398): a log line or a build report adds its row and keeps the rest, and the list
+     * stays where it was scrolled unless it was at the end. options.logsOnly: a new line from the running app, so the
+     * build is not asked for again.
+     */
+    async function drawConsole(options = {}) {
       const panel = panels.console;
-      const build = await loadBuild();
+      const build = options.logsOnly && state.consoleBuild !== undefined ? state.consoleBuild : await loadBuild();
+      if (state.destroyed) return;
+      state.consoleBuild = build;
       const problems = (build?.diagnostics || []).concat(build?.publish_issues || []);
-      const list = h('div', { class: 'aps-console', role: 'log' });
       const time = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      for (const item of problems) {
-        const where = `${item.file}${item.line ? ':' + item.line : ''}`;
-        list.append(h('div', { class: item.severity === 'error' ? 'error' : 'warning' }, h('time', {}, 'build'), h('span', {}, h('button', { type: 'button', class: 'aps-mono', style: { border: 0, background: 'none', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }, onClick: () => openFile(item.file, item.line) }, where), `  ${item.message}`)));
-      }
-      for (const entry of state.logs) list.append(h('div', { class: entry.level }, h('time', {}, time(entry.at)), h('span', {}, entry.message)));
+      const rows = [
+        ...problems.map((item) => {
+          const where = `${item.file}${item.line ? ':' + item.line : ''}`;
+          return { key: `build:${item.severity}:${where}:${item.message}`, sig: '', build: () => h('div', { class: item.severity === 'error' ? 'error' : 'warning' }, h('time', {}, 'build'), h('span', {}, h('button', { type: 'button', class: 'aps-mono', style: { border: 0, background: 'none', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }, onClick: () => openFile(item.file, item.line) }, where), `  ${item.message}`)) };
+        }),
+        ...state.logs.map((entry) => ({ key: entry, sig: '', build: () => h('div', { class: entry.level }, h('time', {}, time(entry.at)), h('span', {}, entry.message)) }))
+      ];
       const hasErrors = problems.some((item) => item.severity === 'error') || state.logs.some((entry) => entry.level === 'error');
-      fill(panel, h('div', { class: 'aps-toolbar' }, build?.built ? h('span', { class: 'aps-pill live' }, icon('fa-circle-check'), 'It builds') : h('span', { class: 'aps-pill bad' }, icon('fa-circle-xmark'), 'It does not build'), h('span', { class: 'spacer' }),
-        hasErrors ? button({ class: 'small', onClick: () => ctx.ask('Fix the errors shown in the console.') }, icon('fa-wand-magic-sparkles'), 'Ask the assistant to fix these') : null,
-        button({ class: 'ghost small', onClick: () => { state.logs = []; void drawConsole(); } }, 'Clear')),
-        list.childNodes.length ? list : empty('fa-terminal', 'Nothing reported', 'Build problems and errors from the running app show here, with the file and line.'));
-      list.scrollTop = list.scrollHeight;
+      reconcile(panel, [
+        { key: 'bar', sig: `${!!build?.built}|${hasErrors}`, build: () => h('div', { class: 'aps-toolbar' }, build?.built ? h('span', { class: 'aps-pill live' }, icon('fa-circle-check'), 'It builds') : h('span', { class: 'aps-pill bad' }, icon('fa-circle-xmark'), 'It does not build'), h('span', { class: 'spacer' }),
+          hasErrors ? button({ class: 'small', onClick: () => ctx.ask('Fix the errors shown in the console.') }, icon('fa-wand-magic-sparkles'), 'Ask the assistant to fix these') : null,
+          button({ class: 'ghost small', onClick: () => { state.logs = []; void drawConsole({ logsOnly: true }); } }, 'Clear')) },
+        rows.length ? { key: 'list', sig: '', build: () => h('div', { class: 'aps-console', role: 'log' }) } : { key: 'empty', sig: '', build: () => empty('fa-terminal', 'Nothing reported', 'Build problems and errors from the running app show here, with the file and line.') }
+      ]);
+      const list = rows.length ? panel.querySelector(':scope > .aps-console') : null;
+      if (!list) return;
+      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      reconcile(list, rows);
+      if (atEnd) list.scrollTop = list.scrollHeight;
     }
 
     // --- Publish
-    async function drawPublish() {
+    /** options.quiet: a background refresh. No spinner, and a redraw only when what the tab shows changed and nobody is typing a note. */
+    async function drawPublish(options = {}) {
       const panel = panels.publish;
-      const body = h('div', { class: 'aps-panel-scroll' }, h('div', { class: 'aps-empty' }, spinner()));
-      fill(panel, body);
+      const body = options.quiet ? h('div', { class: 'aps-panel-scroll' }) : h('div', { class: 'aps-panel-scroll' }, h('div', { class: 'aps-empty' }, spinner()));
+      if (!options.quiet) { state.publishKey = ''; fill(panel, body); }
       let build, versions;
-      try { [build, versions] = await Promise.all([loadBuild(), api(`/apps/${appId}/versions`)]); } catch (error) { fill(body, empty('fa-triangle-exclamation', 'This could not load', problem(error))); return; }
+      try { [build, versions] = await Promise.all([loadBuild(), api(`/apps/${appId}/versions`)]); } catch (error) { if (!options.quiet) fill(body, empty('fa-triangle-exclamation', 'This could not load', problem(error))); return; }
       const current = app();
+      const key = JSON.stringify([build?.built, build?.diagnostics, build?.publish_issues, build?.operations, versions.versions, current.published_version, current.head_commit_id]);
+      if (options.quiet && (key === state.publishKey || inUse(panel))) return;
+      state.publishKey = key;
+      if (options.quiet) fill(panel, body);
       const live = (versions.versions || []).find((version) => version.version === current.published_version);
       const upToDate = !!live && live.commit_id === current.head_commit_id;
       const blocking = [...(build?.diagnostics || []), ...(build?.publish_issues || [])].filter((item) => item.severity === 'error');
@@ -338,15 +384,21 @@
     }
 
     // --- Access: who has the app, and what they were given in it
-    async function drawAccess() {
+    /** options.quiet: a background refresh. No spinner, and a redraw only when who has the app changed and no choice is half made. */
+    async function drawAccess(options = {}) {
       const panel = panels.access;
-      const body = h('div', { class: 'aps-panel-scroll' }, h('div', { class: 'aps-empty' }, spinner()));
-      fill(panel, body);
+      const body = options.quiet ? h('div', { class: 'aps-panel-scroll' }) : h('div', { class: 'aps-panel-scroll' }, h('div', { class: 'aps-empty' }, spinner()));
+      if (!options.quiet) { state.accessKey = ''; fill(panel, body); }
       let access;
       try { access = await api(`/apps/${appId}/access`); } catch (error) {
+        if (options.quiet) return;
         fill(body, error?.data?.error === 'app_manage_denied' ? empty('fa-lock', 'Managing access needs a permission', 'Ask an administrator for the Manage custom apps permission.') : empty('fa-triangle-exclamation', 'This could not load', problem(error)));
         return;
       }
+      const key = JSON.stringify(access);
+      if (options.quiet && (key === state.accessKey || inUse(panel))) return;
+      state.accessKey = key;
+      if (options.quiet) fill(panel, body);
       const people = new Map((access.subjects?.users || []).map((user) => [user.id, user]));
       const roles = new Map((access.subjects?.roles || []).map((role) => [role.id, role]));
       const nameOf = (grant) => grant.subject_kind === 'role' ? `${roles.get(grant.subject_id)?.name || grant.subject_id} (role)` : people.get(grant.subject_id)?.name || grant.subject_id;
@@ -392,10 +444,17 @@
     }
 
     // --- Settings
-    async function drawSettings() {
+    /** options.quiet: a background refresh. Redraws only when the app's details or places changed, and never over an edit. */
+    async function drawSettings(options = {}) {
       const panel = panels.settings;
       const current = app();
+      const key = JSON.stringify([current.title, current.description, current.icon, current.color, current.status, state.build?.places || []]);
+      const shown = JSON.stringify({ title: current.title, description: current.description, icon: current.icon, color: current.color });
+      const edited = !!state.settingsDraft && ![state.settingsBase, shown].includes(JSON.stringify(state.settingsDraft));
+      if (options.quiet && (key === state.settingsKey || focusIn(panel) || edited)) return;
+      state.settingsKey = key;
       const draft = { title: current.title, description: current.description, icon: current.icon, color: current.color };
+      state.settingsDraft = draft; state.settingsBase = JSON.stringify(draft);
       const title = h('input', { class: 'aps-input', value: draft.title, maxlength: '60', ariaLabel: 'App name', onInput: () => { draft.title = title.value; } });
       const description = h('textarea', { class: 'aps-textarea', rows: '3', maxlength: '600', ariaLabel: 'What the app does', onInput: () => { draft.description = description.value; } });
       description.value = draft.description;
@@ -454,23 +513,28 @@
         } }, icon('fa-plus'), 'Create an access key')));
     }
 
+    const focusIn = (panel) => { const active = document.activeElement; return !!active && panel.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.nodeName); };
+    /** Something the person is in the middle of in a panel: a focused field, a note typed (Publish) or a choice made (Access). */
+    const inUse = (panel) => focusIn(panel) || [...panel.querySelectorAll('textarea, select')].some((field) => field.nodeName === 'SELECT' ? field.selectedIndex > 0 : field.value.trim() !== '');
+    // GP-398: what a background refresh (another save, a turn ending, the app's realtime topic) draws: no spinner, only a change.
+    const QUIET = { files: () => drawFiles({ quiet: true }), history: () => drawHistory({ quiet: true }), console: () => drawConsole(), publish: () => drawPublish({ quiet: true }), access: () => drawAccess({ quiet: true }), settings: () => drawSettings({ quiet: true }) };
     const DRAW = { preview: async () => { await loadBuild(); mountPreview(); }, files: drawFiles, history: drawHistory, console: drawConsole, publish: drawPublish, access: drawAccess, settings: async () => { if (!state.build) await loadBuild(); await drawSettings(); } };
 
     /** Something changed elsewhere (a turn ended, files moved, a publish). The preview follows the files by itself; the rest redraw when showing. */
     function refresh(reason) {
       if (state.destroyed) return;
-      if (reason === 'console') { if (state.tab === 'console') void DRAW.console(); return; }
+      if (reason === 'console') { if (state.tab === 'console') void drawConsole(); return; }
       if (reason !== 'published') void loadBuild().then(() => {
         const places = manifestPlaces();
         if (!state.drawn.has('preview')) return;
-        if (!places.includes(state.surface) || !state.handle) { mountPreview(); return; }
-        drawPreviewBar();
+        if (!places.includes(state.surface) || (!state.handle && previewReady())) { mountPreview(); return; }
+        if (previewBarKey() !== state.previewBarKey) drawPreviewBar();
         // The frame follows the files by itself when the page hears about them. If it did not (the stream was down), catch it up.
         clearTimeout(state.catchUp);
         state.catchUp = setTimeout(() => { const head = ctx.getApp()?.head_commit_id; if (!state.destroyed && state.handle && head && state.handle.session && state.handle.session.commit_id !== head) state.handle.reload(); }, 900);
       });
       if (state.tab === 'files' && state.editing) return;
-      if (state.tab !== 'preview') void DRAW[state.tab]();
+      if (state.tab !== 'preview') void QUIET[state.tab]?.();
     }
     function start() { drawTabs(); void show('preview'); }
 

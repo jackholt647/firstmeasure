@@ -4,7 +4,9 @@
  * of the page whose job is filing Tracker issues fast. A small header (target workspace, the full dev menu), a box for
  * the next issue with Go (straight to Ready in General platform work unless switched; Go closes the tray), a
  * screenshot of the page as it looks without the tray, and the workspace's issues. Mounted by dev-console.js for the
- * dev console's audience only, so production never loads it. Everything it draws is data-fmr-ignore.
+ * dev console's audience only, so production never loads it. Everything it draws is data-fmr-ignore. Its 20-second
+ * refresh reads quietly and patches only the issues that changed: an open workspace select and an expanded issue's
+ * description stay as they are (GP-398, docs/architecture/incremental-refresh.md).
  */
 const NS = 'dev-console';
 const T = (key, fallback) => window.PlatformLanguage?.text?.(NS, key, fallback) ?? fallback;
@@ -102,7 +104,7 @@ async function open() {
   }
   requestAnimationFrame(() => root.classList.add('fm-qt-in'));
   render();
-  clearInterval(timer); timer = setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+  clearInterval(timer); timer = setInterval(() => { if (!document.hidden) refresh({ quiet: true }); }, REFRESH_MS);
   await refresh();
 }
 function close() {
@@ -124,9 +126,11 @@ function openSetup() {
   return { id: host.getAttribute('data-gx-setup') || '', step: step?.getAttribute('data-gx-step') || '' };
 }
 
-async function refresh() {
-  if (!tracker.signedIn) { render(); return; }
-  state.loading = true; render();
+/** quiet: the timer's background read, with no loading state and no redraw when nothing drawn changed. */
+async function refresh({ quiet = false } = {}) {
+  if (!tracker.signedIn) { if (!quiet) render(); return; }
+  const before = quiet ? drawnKey() : null;
+  if (!quiet) { state.loading = true; render(); }
   try {
     if (!state.workspaces.length) {
       state.workspaces = await tracker.workspaces();
@@ -135,8 +139,12 @@ async function refresh() {
     if (state.workspace) state.issues = await tracker.issues(state.workspace.id, state.view);
     state.error = ''; state.loadedAt = Date.now();
   } catch (error) { state.error = error.message; }
-  state.loading = false; render();
+  state.loading = false;
+  if (!quiet || drawnKey() !== before) render();
 }
+/** What the tray draws from a read, without the "x ago" labels that change on every read. */
+const drawnKey = () => JSON.stringify([state.error, state.workspaces.map((w) => [w.id, w.name]), state.workspace?.id || '',
+  state.issues.map((i) => [i.key, i.title, i.status?.name, i.status?.color, i.needs_input, !!i.agent?.live, i.updated_at])]);
 
 async function submit() {
   const text = root.querySelector('.fm-qt-text');
@@ -267,7 +275,9 @@ function render() {
   who.textContent = tracker.signedIn ? (tracker.user?.name || '') : '';
   const select = $('.fm-qt-target select');
   const options = state.workspaces.length ? state.workspaces : [{ id: '', name: DEFAULT_WORKSPACE }];
-  select.innerHTML = options.map((w) => `<option value="${esc(w.id)}"${w.id === state.workspace?.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('');
+  // Rebuilt only when the workspaces change: setting a select's options closes it while it is open.
+  const choices = options.map((w) => `<option value="${esc(w.id)}"${w.id === state.workspace?.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('');
+  if (select.fmQtOptions !== choices) { select.innerHTML = choices; select.fmQtOptions = choices; }
   select.disabled = !state.workspaces.length;
   const go = $('.fm-qt-go');
   go.disabled = state.busy; go.textContent = state.busy ? T('dc_tray_filing', 'Filing…') : T('dc_tray_go', 'Go');
@@ -295,7 +305,11 @@ function renderList(list) {
       <ul>${g.issues.map(row).join('')}</ul></section>`).join('')
     : `<p class="fm-qt-empty">${esc(state.loading ? T('dc_tray_loading', 'Loading issues…') : state.view === 'open' ? T('dc_tray_none_open', 'No open issues here.') : T('dc_tray_none_done', 'Nothing finished this week.'))}</p>`;
   const signedOut = `<p class="fm-qt-foot">${esc(T('dc_tray_signed_in_as', 'Tracker: {name}').replace('{name}', tracker.user?.email || tracker.user?.name || ''))} · <button type="button" class="fm-qt-link fm-qt-signout">${esc(T('dc_tray_sign_out', 'Sign out'))}</button></p>`;
-  list.innerHTML = tabs + body + signedOut;
+  // Patched, not replaced (GP-398): rows are matched by issue key and an expanded issue's loaded detail is kept.
+  const patchChildren = window.PlatformUI?.patchChildren;
+  if (typeof patchChildren === 'function') patchChildren(list, tabs + body + signedOut, { key: (node) => node.dataset?.qtKey ?? null });
+  else list.innerHTML = tabs + body + signedOut;
+  // Handlers are properties, so setting them again on kept nodes binds nothing twice.
   list.querySelectorAll('[data-qt-view]').forEach((b) => { b.onclick = () => { state.view = b.dataset.qtView; state.issues = []; render(); refresh(); }; });
   list.querySelector('.fm-qt-refresh').onclick = () => refresh();
   list.querySelector('.fm-qt-signout').onclick = async () => { await tracker.signOut(); Object.assign(state, { workspaces: [], workspace: null, issues: [] }); render(); };
@@ -305,11 +319,11 @@ function renderList(list) {
 function row(issue) {
   const agent = issue.agent?.live ? `<span class="fm-qt-agent" title="${esc(T('dc_tray_agent_working', 'An agent is working on it'))}"><i class="fas fa-robot" aria-hidden="true"></i></span>` : '';
   const needs = issue.needs_input ? `<span class="fm-qt-badge">${esc(T('dc_tray_needs_input', 'Needs input'))}</span>` : '';
-  return `<li${state.expanded === issue.key ? ' class="fm-qt-open"' : ''}><button type="button" class="fm-qt-row" data-qt-issue="${esc(issue.key)}" aria-expanded="${state.expanded === issue.key}">
+  return `<li data-qt-key="${esc(issue.key)}"${state.expanded === issue.key ? ' class="fm-qt-open"' : ''}><button type="button" class="fm-qt-row" data-qt-issue="${esc(issue.key)}" aria-expanded="${state.expanded === issue.key}">
       <span class="fm-qt-key">${esc(issue.key)}</span>
       <span class="fm-qt-ttl">${issue.title ? esc(issue.title) : `<em>${esc(T('dc_tray_titling', 'Titling…'))}</em>`}</span>
       ${needs}${agent}<time datetime="${esc(issue.updated_at || '')}">${esc(ago(issue.updated_at))}</time>
-    </button>${state.expanded === issue.key ? '<div class="fm-qt-detail"></div>' : ''}</li>`;
+    </button>${state.expanded === issue.key ? '<div class="fm-qt-detail" data-patch-opaque></div>' : ''}</li>`;
 }
 
 async function toggle(key, li) {

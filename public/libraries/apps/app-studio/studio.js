@@ -39,6 +39,39 @@
     children.forEach(add);
     return node;
   }
+  /**
+   * GP-398: bring `parent`'s children to `items` without rebuilding what has not changed
+   * (docs/architecture/incremental-refresh.md). Each item is { key, sig, build, update }: a child drawn earlier with
+   * the same key and sig stays the same node, so its listeners, what is open in it and the pictures it loaded survive.
+   * A child whose sig changed (or that has no sig) is patched by update(node) when that returns true, and otherwise
+   * built again; children no item names are removed. Returns whether anything changed.
+   */
+  function reconcile(parent, items) {
+    const old = new Map();
+    for (const node of parent.children) if (node.__apsKey !== undefined && !old.has(node.__apsKey)) old.set(node.__apsKey, node);
+    let changed = false;
+    const want = [];
+    for (const item of items) {
+      if (!item) continue;
+      let node = old.get(item.key);
+      old.delete(item.key);
+      if (node && (item.sig === undefined || node.__apsSig !== item.sig)) {
+        if (item.update && item.update(node) === true) { if (item.sig !== undefined) changed = true; }
+        else node = null;
+      }
+      if (!node) { node = item.build(); if (!node) continue; node.__apsKey = item.key; changed = true; }
+      node.__apsSig = item.sig;
+      want.push(node);
+    }
+    const keep = new Set(want);
+    for (const node of [...parent.childNodes]) if (!keep.has(node)) { node.remove(); changed = true; }
+    let cursor = parent.firstChild;
+    for (const node of want) {
+      if (node === cursor) cursor = cursor.nextSibling;
+      else { parent.insertBefore(node, cursor); changed = true; }
+    }
+    return changed;
+  }
   const icon = (name, extra) => h('i', { class: `fas ${name}${extra ? ' ' + extra : ''}`, 'aria-hidden': 'true' });
   const button = (props, ...children) => h('button', { type: 'button', ...props, class: `aps-btn ${props.class || ''}`.trim() }, ...children);
   const spinner = () => h('i', { class: 'aps-spin', role: 'status' });
@@ -318,13 +351,17 @@
     else { root.addEventListener('resize', onResize); ws.stops.push(() => root.removeEventListener('resize', onResize)); }
     applyLayout();
 
-    const panels = S.panels.create({ api, h, fill, icon, button, spinner, toast, problem, ago, empty, dialog, places: PLACES, placeOf, icons: ICONS, colors: COLORS, appId, host: side,
+    const panels = S.panels.create({ api, h, fill, reconcile, icon, button, spinner, toast, problem, ago, empty, dialog, places: PLACES, placeOf, icons: ICONS, colors: COLORS, appId, host: side,
       getApp: () => ws.app, reloadApp, goHome: () => goHome(state), statusPill,
       ask: (text) => { setPane('chat'); input.value = text; grow(); input.focus(); syncSend(); } });
     ws.stops.push(() => panels.destroy());
 
     function drawTop() {
       const app = ws.app;
+      // A background reload (the app's realtime topic) changes the top bar only when what it shows changed.
+      const topKey = app ? JSON.stringify([app.title, app.color, app.icon, app.status, app.published_version, !!(app.published_version && ws.behind)]) : '';
+      if (topKey && top.__apsKey === topKey) return;
+      top.__apsKey = topKey;
       if (!app) { fill(top, button({ class: 'ghost icon', title: 'All apps', onClick: () => goHome(state) }, icon('fa-arrow-left')), spinner()); return; }
       fill(top, 
         button({ class: 'ghost icon', title: 'All apps', onClick: () => goHome(state) }, icon('fa-arrow-left')),
@@ -347,11 +384,12 @@
     // --- Conversations
     function drawThreads() {
       chatTitle.textContent = ws.threads.find((thread) => thread.id === ws.threadId)?.title || 'New conversation';
-      fill(threadList, 
-        h('button', { type: 'button', class: 'aps-thread', 'aria-current': String(!ws.threadId), onClick: () => selectThread('') }, icon('fa-pen-to-square'), h('span', { class: 't' }, 'New conversation')),
-        ws.threads.map((thread) => h('div', { class: 'aps-thread', role: 'button', tabindex: '0', 'aria-current': String(thread.id === ws.threadId), onClick: () => selectThread(thread.id), onKeydown: (event) => { if (event.key === 'Enter') selectThread(thread.id); } },
+      // Patched by conversation id: a reload after a turn rebuilds only the rows that changed.
+      reconcile(threadList, [
+        { key: 'new', sig: String(!ws.threadId), build: () => h('button', { type: 'button', class: 'aps-thread', 'aria-current': String(!ws.threadId), onClick: () => selectThread('') }, icon('fa-pen-to-square'), h('span', { class: 't' }, 'New conversation')) },
+        ...ws.threads.map((thread) => ({ key: `thread:${thread.id}`, sig: JSON.stringify([thread.title, !!thread.working, thread.updated_at, thread.id === ws.threadId]), build: () => h('div', { class: 'aps-thread', role: 'button', tabindex: '0', 'aria-current': String(thread.id === ws.threadId), onClick: () => selectThread(thread.id), onKeydown: (event) => { if (event.key === 'Enter') selectThread(thread.id); } },
           thread.working ? spinner() : icon('fa-message'), h('span', { class: 't' }, thread.title), h('span', { class: 'w' }, ago(thread.updated_at)),
-          h('button', { type: 'button', class: 'more', title: 'More', onClick: (event) => { event.stopPropagation(); threadMenu(thread); } }, icon('fa-ellipsis')))));
+          h('button', { type: 'button', class: 'more', title: 'More', onClick: (event) => { event.stopPropagation(); threadMenu(thread); } }, icon('fa-ellipsis'))) }))]);
     }
     async function threadMenu(thread) {
       const choice = await root.PlatformUI?.choose?.(thread.title, [{ label: 'Rename', value: 'rename' }, { label: 'Delete', value: 'delete', danger: true }], { title: 'Conversation' });
@@ -418,25 +456,35 @@
     }
 
     const stepIcon = (step) => step.kind === 'text' ? 'fa-comment-dots' : !step.done ? '' : step.ok === false ? 'fa-circle-xmark' : 'fa-check';
+    function stepNode(step) {
+      if (step.kind === 'text') return h('li', { class: 'aps-step say' }, icon('fa-comment-dots'), h('span', { class: 'l' }, step.label));
+      const label = step.path ? h('button', { type: 'button', class: 'link', onClick: () => { showSide(); panels.openFile(step.path); } }, step.label) : h('span', {}, step.label);
+      const line = h('span', { class: 'l' }, label, step.detail ? h('span', { class: 'd' }, step.detail) : null);
+      if (step.preview_id) {
+        const picture = h('img', { alt: 'What the app looked like', loading: 'lazy' });
+        api(`/apps/${appId}/previews/${step.preview_id}`).then((result) => { picture.src = result.preview.image; picture.addEventListener('click', () => lightbox(result.preview.image)); }).catch(() => picture.remove());
+        line.append(picture);
+      }
+      return h('li', { class: `aps-step${step.done ? (step.ok === false ? ' bad' : ' ok') : ''}` }, step.done ? icon(stepIcon(step)) : spinner(), line);
+    }
     function worklog(turn, running) {
+      const list = h('ol', {});
+      const head = h('button', { type: 'button', onClick: () => { const open = box.dataset.open !== 'true'; box.dataset.open = String(open); (ws.openLogs ||= new Set())[open ? 'add' : 'delete'](turn.id); } });
+      const box = h('div', { class: 'aps-worklog' }, head, list);
+      patchWorklog(box, turn, running);
+      return box;
+    }
+    /** A turn's steps patched by id: a new step is added, a finished one redrawn, the rest (and their pictures) kept. */
+    function patchWorklog(box, turn, running) {
+      const [head, list] = box.children;
       const steps = turn.steps || [];
       const tools = steps.filter((step) => step.kind === 'tool');
       const seconds = Math.max(1, Math.round(((turn.finished_at || Date.now()) - turn.started_at) / 1000));
       const summary = running ? (tools.length ? tools[tools.length - 1].label : 'Thinking') : `Worked for ${seconds < 90 ? `${seconds}s` : `${Math.round(seconds / 60)} min`} · ${tools.length} ${tools.length === 1 ? 'step' : 'steps'}`;
-      const list = h('ol', {}, steps.map((step) => {
-        if (step.kind === 'text') return h('li', { class: 'aps-step say' }, icon('fa-comment-dots'), h('span', { class: 'l' }, step.label));
-        const label = step.path ? h('button', { type: 'button', class: 'link', onClick: () => { showSide(); panels.openFile(step.path); } }, step.label) : h('span', {}, step.label);
-        const line = h('span', { class: 'l' }, label, step.detail ? h('span', { class: 'd' }, step.detail) : null);
-        if (step.preview_id) {
-          const picture = h('img', { alt: 'What the app looked like', loading: 'lazy' });
-          api(`/apps/${appId}/previews/${step.preview_id}`).then((result) => { picture.src = result.preview.image; picture.addEventListener('click', () => lightbox(result.preview.image)); }).catch(() => picture.remove());
-          line.append(picture);
-        }
-        return h('li', { class: `aps-step${step.done ? (step.ok === false ? ' bad' : ' ok') : ''}` }, step.done ? icon(stepIcon(step)) : spinner(), line);
-      }));
-      const box = h('div', { class: 'aps-worklog', dataset: { open: String(running || ws.openLogs?.has(turn.id) === true) } },
-        h('button', { type: 'button', 'aria-expanded': String(running), onClick: () => { const open = box.dataset.open !== 'true'; box.dataset.open = String(open); (ws.openLogs ||= new Set())[open ? 'add' : 'delete'](turn.id); } }, running ? spinner() : icon('fa-list-check'), h('span', {}, summary), icon('fa-chevron-right', 'c')), list);
-      return box;
+      if (box.__apsRunning !== running) { box.__apsRunning = running; box.dataset.open = String(running || ws.openLogs?.has(turn.id) === true); head.setAttribute('aria-expanded', String(running)); }
+      if (head.__apsSummary !== `${running}|${summary}`) { head.__apsSummary = `${running}|${summary}`; fill(head, running ? spinner() : icon('fa-list-check'), h('span', {}, summary), icon('fa-chevron-right', 'c')); }
+      reconcile(list, steps.map((step, index) => ({ key: step.id || `step:${index}`, sig: JSON.stringify([step.kind, step.label, step.detail, step.path, step.preview_id, !!step.done, step.ok]), build: () => stepNode(step) })));
+      return true;
     }
     function lightbox(source) { const view = h('div', { class: 'aps-shot', onClick: () => view.remove() }, h('img', { src: source, alt: 'Preview' })); document.body.append(view); }
     function changeChips(turn) {
@@ -460,50 +508,60 @@
       if (!(await root.PlatformUI?.confirm?.('Put the files back the way they were before this request? Later changes are undone too. Nothing is lost: you can restore any version from History.', { title: 'Undo these changes', okLabel: 'Undo' }))) return;
       try { await api(`/apps/${appId}/restore`, { method: 'POST', body: { commit_id: turn.head_before } }); toast('The files are back the way they were.', 'success'); await reloadApp(); panels.refresh('restore'); } catch (error) { toast(problem(error), 'error'); }
     }
+    /** The parts of one turn under its request: what it did, the answer or that it is working, what it changed. */
+    function turnParts(turn, answer, running) {
+      const shown = running && ws.live && ws.live.id === turn?.id ? { ...turn, steps: ws.live.steps } : turn;
+      const markdown = (content) => () => { const body = h('div', { class: 'aps-answer' }); if (root.FMMarkdown?.render) body.innerHTML = root.FMMarkdown.render(content || ''); else body.textContent = content || ''; return body; };
+      const failed = turn && !running && turn.status === 'failed' && turn.error && !answer;
+      const chipsKey = turn && !running && turn.head_before !== turn.head_after && (turn.head_before || turn.head_after) ? `chips:${turn.head_before}:${turn.head_after}` : '';
+      return [
+        shown && (shown.steps?.length || running) ? { key: 'log', build: () => worklog(shown, running), update: (box) => patchWorklog(box, shown, running) } : null,
+        answer ? { key: 'answer', sig: answer.content || '', build: markdown(answer.content) } : running ? { key: 'working', sig: '', build: () => h('div', { class: 'aps-status' }, 'Working. You can keep reading or open the files while it goes.') } : null,
+        chipsKey ? { key: chipsKey, sig: '', build: () => changeChips(turn) } : null,
+        failed ? { key: 'failed', sig: turn.error, build: () => h('div', { class: 'aps-notice bad' }, icon('fa-circle-exclamation'), h('span', {}, turn.error)) } : null
+      ].filter(Boolean);
+    }
+    const turnBlock = (key, parts) => parts.length ? { key, build: () => { const block = h('div', { class: 'aps-turn' }); reconcile(block, parts); return block; }, update: (block) => { reconcile(block, parts); return true; } } : null;
+    /**
+     * The conversation, patched (GP-398): the stream and the 3 s poll while a turn runs call this for every step, so
+     * requests, answers and steps already drawn stay the same nodes, and step pictures are not asked for again.
+     */
     function drawFeed(options = {}) {
       const stick = options.keep ? scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 120 : true;
       if (!ws.threadId || (!ws.messages.length && !ws.live)) {
         const suggestions = ws.pendingPrompt ? [] : ['Show me what you can build', 'Add a search box', 'Make it work well on a phone', 'Explain how this app works'];
-        fill(feed, h('div', { class: 'aps-welcome' },
+        reconcile(feed, [{ key: 'welcome', sig: JSON.stringify([ws.app?.title, ws.app?.color, ws.app?.icon, suggestions.length]), build: () => h('div', { class: 'aps-welcome' },
           h('span', { class: 'aps-app-icon', style: { background: ws.app?.color || '#4f46e5' } }, icon(ws.app?.icon || 'fa-cube')),
           h('h2', {}, ws.app ? `What should ${ws.app.title} do?` : 'What do you want to build?'),
           h('p', { style: { margin: 0, maxWidth: '52ch' } }, 'Describe it in your own words. The assistant writes the code, checks that it runs, and shows you the result on the right as it goes.'),
-          suggestions.length ? h('div', { class: 'aps-suggest' }, suggestions.map((text) => h('button', { type: 'button', onClick: () => { input.value = text; grow(); syncSend(); input.focus(); } }, text))) : null));
+          suggestions.length ? h('div', { class: 'aps-suggest' }, suggestions.map((text) => h('button', { type: 'button', onClick: () => { input.value = text; grow(); syncSend(); input.focus(); } }, text))) : null) }]);
         return;
       }
-      const nodes = [];
+      const items = [];
       let turnIndex = 0;
       const turnFor = () => ws.turns[turnIndex++] || null;
       for (let index = 0; index < ws.messages.length; index += 1) {
         const message = ws.messages[index];
+        const id = message.id || `message:${index}`;
         if (message.role === 'user') {
-          nodes.push(h('div', { class: 'aps-user' }, message.content));
           const turn = turnFor();
+          const key = turn?.id || id;
+          items.push({ key: `user:${key}`, sig: message.content || '', build: () => h('div', { class: 'aps-user' }, message.content) });
           const answer = ws.messages[index + 1]?.role === 'assistant' ? ws.messages[index + 1] : null;
-          const block = h('div', { class: 'aps-turn' });
           const running = !!turn && turn.status === 'running';
-          const shown = running && ws.live && ws.live.id === turn.id ? { ...turn, steps: ws.live.steps } : turn;
-          if (shown && (shown.steps?.length || running)) block.append(worklog(shown, running));
-          if (answer) {
-            const body = h('div', { class: 'aps-answer' });
-            body.innerHTML = root.FMMarkdown?.render ? root.FMMarkdown.render(answer.content || '') : '';
-            if (!root.FMMarkdown?.render) body.textContent = answer.content || '';
-            block.append(body);
-            index += 1;
-          } else if (running) block.append(h('div', { class: 'aps-status' }, 'Working. You can keep reading or open the files while it goes.'));
-          if (turn && !running) { const chips = changeChips(turn); if (chips) block.append(chips); if (turn.status === 'failed' && turn.error && !answer) block.append(h('div', { class: 'aps-notice bad' }, icon('fa-circle-exclamation'), h('span', {}, turn.error))); }
-          if (block.childNodes.length) nodes.push(block);
+          items.push(turnBlock(`turn:${key}`, turnParts(turn, answer, running)));
+          if (answer) index += 1;
         } else {
-          const body = h('div', { class: 'aps-answer' });
-          body.innerHTML = root.FMMarkdown?.render ? root.FMMarkdown.render(message.content || '') : '';
-          nodes.push(h('div', { class: 'aps-turn' }, body));
+          items.push(turnBlock(`turn:${id}`, [{ key: 'answer', sig: message.content || '', build: () => { const body = h('div', { class: 'aps-answer' }); body.innerHTML = root.FMMarkdown?.render ? root.FMMarkdown.render(message.content || '') : ''; return body; } }]));
         }
       }
-      // A turn that has started but whose message is not in the list yet (just sent).
+      // A turn that has started but whose message is not in the list yet (just sent). Same keys as once it is listed.
       if (ws.live && !ws.turns.some((turn) => turn.id === ws.live.id)) {
-        nodes.push(h('div', { class: 'aps-user' }, ws.live.message || ''), h('div', { class: 'aps-turn' }, worklog({ id: ws.live.id, steps: ws.live.steps, started_at: ws.live.started_at }, true)));
+        const live = { id: ws.live.id, steps: ws.live.steps, started_at: ws.live.started_at };
+        items.push({ key: `user:${ws.live.id}`, sig: ws.live.message || '', build: () => h('div', { class: 'aps-user' }, ws.live.message || '') },
+          turnBlock(`turn:${ws.live.id}`, [{ key: 'log', build: () => worklog(live, true), update: (box) => patchWorklog(box, live, true) }]));
       }
-      fill(feed, ...nodes);
+      reconcile(feed, items);
       if (stick) scroll.scrollTop = scroll.scrollHeight;
     }
 

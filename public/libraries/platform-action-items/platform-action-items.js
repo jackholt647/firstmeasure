@@ -1344,6 +1344,8 @@
         }
         const stack=document.createElement('div');
         stack.className='pai-item-stack';
+        stack.dataset.actionItemId = itemId(item);
+        stack.paiSignature = rowSignature(item, row);
         stack.appendChild(row);
         section.appendChild(stack);
         if (disposition) {
@@ -1380,7 +1382,7 @@
       });
     }
 
-    function renderItems(items){
+    function renderItems(items, renderOptions = {}){
       if (!el || destroyed) return;
       injectListStyles();
       lastItems = Array.isArray(items) ? items : [];
@@ -1388,7 +1390,10 @@
       const shell = document.createElement('div');
       const dockDeferred = options.dockDeferredSections === true;
       shell.className = `pai-today-list${options.scrollItemsOnly === true ? ' pai-items-scroll' : ''}${dockDeferred ? ' pai-docked-deferred' : ''}`;
-      appendComposer(shell);
+      // GP-398: a list already on screen is patched, so its composer (and what is typed in it) is never rebuilt.
+      const drawn = drawnShell();
+      const patching = !!drawn && drawn.classList.contains('pai-docked-deferred') === dockDeferred;
+      if (!patching) appendComposer(shell);
       const itemsContainer = document.createElement('div');
       itemsContainer.className = 'pai-items';
       const activeItems = document.createElement('div');
@@ -1438,7 +1443,9 @@
         toggle.addEventListener('click', () => {
           completedOpen = !completedOpen;
           toggle.setAttribute('aria-expanded', completedOpen ? 'true' : 'false');
-          panel.hidden = !completedOpen;
+          // The panel on screen: a patched list may keep an older one than this toggle was made with.
+          const target = toggle.nextElementSibling?.classList.contains('pai-completed-panel') ? toggle.nextElementSibling : panel;
+          target.hidden = !completedOpen;
         });
         itemsContainer.appendChild(toggle);
         itemsContainer.appendChild(panel);
@@ -1451,7 +1458,7 @@
         itemsContainer.appendChild(spacer);
         const deferredSections = document.createElement('div');
         deferredSections.className = 'pai-deferred-sections';
-        const syncDeferredLayout = () => shell.classList.toggle('has-open-deferred', futureOpen || completedOpen);
+        const syncDeferredLayout = () => (drawnShell() || shell).classList.toggle('has-open-deferred', futureOpen || completedOpen);
 
         const appendDeferredGroup = (label, items, isOpen, onToggle) => {
           const group = document.createElement('div');
@@ -1470,7 +1477,8 @@
           toggle.addEventListener('click', () => {
             const open = toggle.getAttribute('aria-expanded') !== 'true';
             toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-            panel.classList.toggle('is-open', open);
+            const target = toggle.nextElementSibling?.classList.contains('pai-deferred-panel') ? toggle.nextElementSibling : panel;
+            target.classList.toggle('is-open', open);
             onToggle(open);
           });
           group.append(toggle, panel);
@@ -1485,13 +1493,83 @@
           completedOpen = open;
           syncDeferredLayout();
         });
-        syncDeferredLayout();
+        shell.classList.toggle('has-open-deferred', futureOpen || completedOpen);
         itemsContainer.appendChild(deferredSections);
       }
 
       shell.appendChild(itemsContainer);
+      if (patching) {
+        patchItems(drawn, shell, renderOptions);
+        return;
+      }
       el.replaceChildren(shell);
       shell.querySelectorAll('.pai-row').forEach((row) => row.classList.add('pai-row-enter'));
+    }
+
+    function drawnShell(){
+      const node = el?.firstElementChild;
+      return node?.classList?.contains('pai-today-list') ? node : null;
+    }
+
+    // What a row draws and what its controls act on: the item itself and the row's markup (its due label changes
+    // with the clock). An unchanged row keeps its node, listeners and any open call-result panel.
+    function rowSignature(item, row){
+      try { return `${JSON.stringify(item)}\n${row.outerHTML}`; } catch (_) { return row.outerHTML; }
+    }
+
+    // GP-398: a reload patches the list on screen instead of rebuilding it (docs/architecture/incremental-refresh.md).
+    // Rows are matched by item id: an unchanged row stays the same node, a changed one is swapped, a new one is
+    // inserted (and only it animates in), a missing one is removed. The composer is never touched. On a background
+    // reload a changed row the person is using (an open call-result panel, focus inside it) is left until the next one.
+    function patchItems(drawn, next, renderOptions = {}){
+      const oldItems = drawn.querySelector(':scope > .pai-items');
+      const newItems = next.querySelector(':scope > .pai-items');
+      if (!oldItems || !newItems) { el.replaceChildren(next); return; }
+      [...next.classList].forEach((name) => drawn.classList.add(name));
+      [...drawn.classList].forEach((name) => { if (!next.classList.contains(name)) drawn.classList.remove(name); });
+      const scrollTop = oldItems.scrollTop;
+      const inserted = [];
+      const inUse = (node) => !!node.querySelector('.pai-dispo.is-open, input:focus, select:focus, textarea:focus');
+      const keyOf = (node, seen) => {
+        if (node.nodeType !== 1) return `#${node.nodeType}:${seen.text++}`;
+        if (node.classList.contains('pai-item-stack')) return `item:${node.dataset.actionItemId}`;
+        const base = `${node.nodeName}.${node.className}`;
+        seen[base] = (seen[base] || 0) + 1;
+        return `${base}#${seen[base]}`;
+      };
+      const containers = '.pai-items,.pai-active-items,.pai-section,.pai-completed-panel,.pai-deferred-sections,.pai-deferred-group,.pai-deferred-panel,.pai-deferred-panel-inner';
+      const syncAttributes = (from, to) => {
+        [...from.attributes].forEach(({ name }) => { if (!to.hasAttribute(name)) from.removeAttribute(name); });
+        [...to.attributes].forEach(({ name, value }) => { if (from.getAttribute(name) !== value) from.setAttribute(name, value); });
+      };
+      const sync = (from, to) => {
+        const oldSeen = { text:0 };
+        const oldByKey = new Map([...from.childNodes].map((node) => [keyOf(node, oldSeen), node]));
+        const newSeen = { text:0 };
+        const wanted = [...to.childNodes].map((node) => {
+          const key = keyOf(node, newSeen);
+          const old = oldByKey.get(key);
+          if (!old) { if (node.classList?.contains('pai-item-stack')) inserted.push(node); return node; }
+          oldByKey.delete(key);
+          if (node.nodeType !== 1) { if (old.nodeValue !== node.nodeValue) old.nodeValue = node.nodeValue; return old; }
+          if (node.classList.contains('pai-item-stack')) {
+            if (old.paiSignature === node.paiSignature || (renderOptions.background && inUse(old))) return old;
+          } else if (node.matches(containers)) {
+            syncAttributes(old, node); sync(old, node); return old;
+          } else if (old.isEqualNode(node)) return old;
+          old.remove();
+          return node;
+        });
+        oldByKey.forEach((node) => node.remove());
+        let cursor = from.firstChild;
+        wanted.forEach((node) => {
+          if (node === cursor) { cursor = cursor.nextSibling; return; }
+          from.insertBefore(node, cursor);
+        });
+      };
+      sync(oldItems, newItems);
+      if (oldItems.scrollTop !== scrollTop) oldItems.scrollTop = scrollTop;
+      inserted.forEach((stack) => stack.querySelector('.pai-row')?.classList.add('pai-row-enter'));
     }
 
     async function completeWithAnimation(row, item){
@@ -1574,10 +1652,11 @@
             followUpConfig ? Promise.resolve(null) : PlatformAPI?.work?.configuration?.(orgId, branchId || 'default').catch?.(() => null)
           ]);
           if (configurationResult?.configuration?.follow_ups) followUpConfig=configurationResult.configuration.follow_ups;
-          renderItems(result.items || result.action_items || []);
+          renderItems(result.items || result.action_items || [], { background: loadOptions.background === true });
           return result;
         } catch (error) {
-          renderState('To-dos are taking a minute to load.');
+          // A quiet reload that fails leaves the list (and anything typed) as it is.
+          if (!loadOptions.quiet || !drawnShell()?.querySelector('.pai-items > :not(.pai-state)')) renderState('To-dos are taking a minute to load.');
           if (options.throwOnError === true || loadOptions.throwOnError === true) throw error;
           return { ok: false, items: [], action_items: [], error };
         } finally {
