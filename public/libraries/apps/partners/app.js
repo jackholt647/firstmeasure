@@ -135,7 +135,16 @@
     const epoch=++state.epoch,selectedOrg=org();const result=await api('/resources/read','POST',item.resource);if(epoch!==state.epoch||selectedOrg!==org()||!state.root)return;result.share_id=item.share_id;state.detail=result;
     content(`<h3>${esc(result.data.title||result.data.name||result.resource.type)}</h3><p>Owned by ${esc(result.owner.name)}</p><dl>${Object.entries(result.data).map(([k,v])=>`<dt>${esc(k.replaceAll('_',' '))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${result.operations.includes('details.update')?button('edit','Edit details'):''}${result.operations.includes('photos.read')?button('photos','Photos'):''}${result.operations.includes('photos.upload')?button('upload-photo','Upload photo'):''}${result.operations.includes('notes.read')||result.operations.includes('notes.create')?button('notes','Notes'):''}${result.operations.includes('messages.read')||result.operations.includes('messages.post')?button('messages','Messages'):''}${result.operations.includes('work.read')?button('work','Work'):''}${result.operations.includes('schedule.read')?button('schedule','Schedule'):''}${result.operations.includes('documents.read')?button('document','Review document'):''}${result.operations.includes('invoice.pay')?button('pay-invoice','Pay invoice'):''}${result.operations.includes('invoice.read')?button('offline-payment','Record external payment'):''}${button('back','Back')}`);
   }
-  function messageMarkup(items){return items.map(m=>`<article style="padding:12px;border-bottom:1px solid var(--border,#555)"><strong>${esc(m.author.name)}</strong><small> ${esc(new Date(m.created_at).toLocaleString())}</small><p style="white-space:pre-wrap">${esc(m.text)}</p></article>`).join('')||'<p>No shared messages.</p>';}
+  function messageMarkup(items){return items.map(m=>`<article data-message-id="${esc(m.id)}" style="padding:12px;border-bottom:1px solid var(--border,#555)"><strong>${esc(m.author.name)}</strong><small> ${esc(new Date(m.created_at).toLocaleString())}</small><p style="white-space:pre-wrap">${esc(m.text)}</p></article>`).join('')||'<p>No shared messages.</p>';}
+  // GP-410: the conversation poll compares the drawn fields and patches by message id; it never rewrites the list.
+  const messagesKey=items=>JSON.stringify(items.map(m=>[m.id,m.text,m.author?.name,m.created_at]));
+  function scrollerOf(node){for(let el=node.parentElement;el;el=el.parentElement){const y=getComputedStyle(el).overflowY;if((y==='auto'||y==='scroll')&&el.scrollHeight>el.clientHeight)return el;}return document.scrollingElement;}
+  function patchMessages(host,items){
+    const scroller=scrollerOf(host),atBottom=scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<24,html=messageMarkup(items);
+    const patch=window.PlatformUI?.patchChildren;
+    if(patch)patch(host,html,{key:n=>n.dataset?.messageId||''});else host.innerHTML=html;
+    if(atBottom)scroller.scrollTop=scroller.scrollHeight;
+  }
   async function conversation(kind){
     const detail=state.detail,isNotes=kind==='notes',selectedOrg=org(),epoch=++state.epoch;
     const read=isNotes?'notes.read':'messages.read',write=isNotes?'notes.create':'messages.post';
@@ -150,12 +159,16 @@
         await api(`/resources/${kind}`,'POST',{resource:detail.resource,input:{text:values.get('text'),client_operation_id:operationId}});await conversation(kind);
       });
     }
-    const host=state.root.querySelector('[data-conversation-messages]');let fetching=false;
+    const host=state.root.querySelector('[data-conversation-messages]');let fetching=false,lastKey=messagesKey(response.items);
     if(detail.operations.includes(read))state.conversationTimer=setInterval(async()=>{
       if(fetching||document.hidden||!host.isConnected||selectedOrg!==org())return;
       fetching=true;
-      try{const page=await fetchMessages();if(host.isConnected&&selectedOrg===org())host.innerHTML=messageMarkup(page.items);}
-      catch(e){if(host.isConnected){host.replaceChildren();error(e);}}
+      try{
+        const page=await fetchMessages(),key=messagesKey(page.items);
+        if(!host.isConnected||selectedOrg!==org()||key===lastKey)return;
+        lastKey=key;patchMessages(host,page.items);
+      }
+      catch(e){if(host.isConnected)error(e);}
       finally{fetching=false;}
     },5000);
   }
