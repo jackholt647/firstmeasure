@@ -561,7 +561,7 @@
     const renderKey = JSON.stringify(messages.map((message) => message.id));
     if (mount.dataset.renderKey === renderKey) return;
     const nearBottom = mount.scrollHeight - mount.scrollTop - mount.clientHeight < 80;
-    mount.innerHTML = parts.join('') || `<div class="fmchat-empty">${(globalThis.PlatformLanguage?.htmlText("chat","m_f6fa564d97e598","No messages yet.") ?? "No messages yet.")}</div>`;
+    patchRegion(mount, parts.join('') || `<div class="fmchat-empty">${(globalThis.PlatformLanguage?.htmlText("chat","m_f6fa564d97e598","No messages yet.") ?? "No messages yet.")}</div>`);
     window.FirstMateAudioNotes?.hydrate?.(mount);
     mount.dataset.renderKey = renderKey;
     if (nearBottom || !mount.dataset.scrolled) {
@@ -739,17 +739,30 @@
     </button>`;
   }
 
+  // GP-401: background refreshes patch, never redraw (PlatformUI.patchChildren, docs/architecture/incremental-refresh.md).
+  // A node just added is its own control too, so binders get a root that includes it.
+  const patchHelper = () => window.PlatformUI?.patchChildren || null;
+  const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
+  function patchRegion(target, html, bind, key){
+    const patch = patchHelper();
+    if (!patch) { target.innerHTML = html; bind?.(target); return; }
+    patch(target, html, { key, added:(node) => { if (bind && node.nodeType === 1) bind(bindingRoot(node)); } });
+  }
+
+  // The 3-second poll redraws the list through here: rows are matched by conversation id, an unchanged row stays the
+  // same node, and a row whose time or preview moved on is updated in place.
   function updateList(){
     const list = $('.fmchat-list', state.root);
     if (!list) return;
     const rows = mergedRows();
-    if (!rows.length) {
-      if(state.commsLoadError){list.innerHTML=`<div class="fmchat-empty" role="alert">${esc(state.commsLoadError)}</div>`;return;}
-      list.innerHTML = `<div class="fmchat-empty"><i class="fas fa-comments" style="font-size:26px;display:block;margin-bottom:8px;opacity:.4"></i>${state.filter === 'open' ? 'No open conversations.<br>New chats, emails, texts, and calls appear here.' : 'Nothing here.'}</div>`;
-      return;
-    }
-    list.innerHTML = rows.map((entry) => entry.kind === 'webchat' ? chatRowHtml(entry.row) : commsRowHtml(entry.row)).join('');
-    $$('[data-conversation]', list).forEach((el) => el.addEventListener('click', () => openConversation(el.dataset.conversation)));
+    const html = rows.length ? rows.map((entry) => entry.kind === 'webchat' ? chatRowHtml(entry.row) : commsRowHtml(entry.row)).join('')
+      : state.commsLoadError ? `<div class="fmchat-empty" role="alert">${esc(state.commsLoadError)}</div>`
+      : `<div class="fmchat-empty"><i class="fas fa-comments" style="font-size:26px;display:block;margin-bottom:8px;opacity:.4"></i>${state.filter === 'open' ? 'No open conversations.<br>New chats, emails, texts, and calls appear here.' : 'Nothing here.'}</div>`;
+    patchRegion(list, html, bindListRows, (node) => node.dataset?.conversation || null);
+  }
+
+  function bindListRows(scope){
+    scope.querySelectorAll('[data-conversation]').forEach((el) => el.addEventListener('click', () => openConversation(el.dataset.conversation)));
   }
 
   // --- Thread -------------------------------------------------------------
@@ -790,7 +803,7 @@
       banner = `<div class="fmchat-banner claim"><span><i class="fas fa-lock"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("chat","m_cbc9260e706307",` Claimed by ${v0}.`,{v0}) ?? ` Claimed by ${v0}.`)(esc(name))}</span><button type="button" class="fmchat-btn" data-claim>${(globalThis.PlatformLanguage?.htmlText("chat","m_640932b8f828d0","Take over") ?? "Take over")}</button></div>`;
     }
 
-    col.innerHTML = `
+    const top = `
       <div class="fmchat-thread-head">
         <div style="min-width:0">
           <div class="fmchat-thread-title">${visitor.name ? esc(visitor.name) : 'Website visitor'}${conversationState.visitor_online ? (" <span class=\"fmchat-online-dot\" title=\"" + (globalThis.PlatformLanguage?.htmlText("chat","m_37ce02d8babddc","On the page now") ?? "On the page now") + "\"></span>") : ''}</div>
@@ -802,7 +815,19 @@
           ${!closed ? `<button type="button" class="fmchat-btn" data-close-chat>${(globalThis.PlatformLanguage?.htmlText("chat","m_76901f41f6f55b","End chat") ?? "End chat")}</button>` : ''}
         </div>
       </div>
-      ${banner}
+      ${banner}`;
+    // GP-401: a claim, AI or presence change in the conversation already open patches its header and banner only: the
+    // messages and the composer (its draft, focus and caret) stay as they are. Opening or ending a chat draws it whole.
+    const drawn = col.querySelector(':scope>[data-thread-top]');
+    const shown = `${state.activeId}:${closed}`;
+    if (drawn && patchHelper() && col.dataset.thread === shown) {
+      patchRegion(drawn, top, wireThreadActions);
+      renderMessages(false);
+      return;
+    }
+    col.dataset.thread = shown;
+    col.innerHTML = `
+      <div class="fmchat-thread-top" data-thread-top>${top}</div>
       <div class="fmchat-msgs"></div>
       ${closed ? `<div class="fmchat-composer-wrap" style="text-align:center;color:#98a2b3;font-size:12.5px;font-weight:700">${(globalThis.PlatformLanguage?.htmlText("chat","m_52ad0207a8dd5a","This conversation has ended.") ?? "This conversation has ended.")}</div>` : `
       <div class="fmchat-composer-wrap">
@@ -836,20 +861,27 @@
   }
 
   function wireThread(col, closed){
-    $('[data-close-chat]', col)?.addEventListener('click', async () => {
+    wireThreadActions(col);
+    if (closed) return;
+    wireComposer(col);
+  }
+
+  function wireThreadActions(col){
+    col.querySelector('[data-close-chat]')?.addEventListener('click', async () => {
       try { await api(`/organizations/${encodeURIComponent(orgId())}/chat/conversations/${encodeURIComponent(state.activeId)}/close`, { method: 'POST', body: '{}' }); await refreshDetail(); } catch (error) { Portal.ui?.showToast?.((globalThis.PlatformLanguage?.text("chat","m_6ee294b459127f","Chat") ?? "Chat"), error.message, false); }
     });
-    $$('[data-claim]', col).forEach((el) => el.addEventListener('click', async () => {
+    col.querySelectorAll('[data-claim]').forEach((el) => el.addEventListener('click', async () => {
       try { await api(`/organizations/${encodeURIComponent(orgId())}/chat/conversations/${encodeURIComponent(state.activeId)}/claim`, { method: 'POST', body: '{}' }); await refreshDetail(); } catch (error) { Portal.ui?.showToast?.((globalThis.PlatformLanguage?.text("chat","m_6ee294b459127f","Chat") ?? "Chat"), error.message, false); }
     }));
-    $('[data-release]', col)?.addEventListener('click', async () => {
+    col.querySelector('[data-release]')?.addEventListener('click', async () => {
       try { await api(`/organizations/${encodeURIComponent(orgId())}/chat/conversations/${encodeURIComponent(state.activeId)}/release`, { method: 'POST', body: '{}' }); await refreshDetail(); } catch (error) { Portal.ui?.showToast?.((globalThis.PlatformLanguage?.text("chat","m_6ee294b459127f","Chat") ?? "Chat"), error.message, false); }
     });
-    $('[data-take-over-ai]', col)?.addEventListener('click', async () => {
+    col.querySelector('[data-take-over-ai]')?.addEventListener('click', async () => {
       try { await api(`/organizations/${encodeURIComponent(orgId())}/chat/conversations/${encodeURIComponent(state.activeId)}/ai`, { method: 'POST', body: JSON.stringify({ active: false }) }); await refreshDetail(); } catch (error) { Portal.ui?.showToast?.((globalThis.PlatformLanguage?.text("chat","m_6ee294b459127f","Chat") ?? "Chat"), error.message, false); }
     });
-    if (closed) return;
+  }
 
+  function wireComposer(col){
     const input = $('.fmchat-input', col);
     input.value = state.drafts.get(state.activeId) || '';
     const suggestionDraft = state.suggestionDrafts.get(state.activeId);
@@ -930,7 +962,8 @@
     if (mount.dataset.renderKey === renderKey) return;
     const nearBottom = mount.scrollHeight - mount.scrollTop - mount.clientHeight < 80;
     const previousScrollTop = mount.scrollTop;
-    mount.innerHTML = parts.join('');
+    // GP-401: a new message is added to the list; the ones shown stay as they are (a playing audio note keeps playing).
+    patchRegion(mount, parts.join(''));
     window.FirstMateAudioNotes?.hydrate?.(mount);
     mount.dataset.renderKey = renderKey;
     state.renderedMessageIds = messageIds;
@@ -1189,7 +1222,8 @@
     const history = state.detail.history || [];
     const hints = state.detail.ip_hints || [];
     const viewers = state.detail.viewers || [];
-    mount.innerHTML = `
+    // GP-401: patched, so a claim or presence change touches only what it changed.
+    patchRegion(mount, `
       <div class="fmchat-ctx-section">
         <div class="fmchat-ctx-title">${(globalThis.PlatformLanguage?.htmlText("chat","m_929ba30480de60","Visitor") ?? "Visitor")}</div>
         <div class="fmchat-ctx-row"><i class="fas fa-user"></i><span>${String(esc(visitor.name || 'Unknown'))}</span></div>
@@ -1206,7 +1240,7 @@
         ${String(history.length ? history.slice(0, 6).map((item) => `<div class="fmchat-hist-item">${esc((item.last_message?.text || 'Conversation').slice(0, 60))}<small>${((v1,v2) => globalThis.PlatformLanguage?.htmlText("chat","m_bd729b58b6893c",`${v1} • ${v2} messages`,{v1,v2}) ?? `${v1} • ${v2} messages`)(esc(dayLabel(item.created_at)),item.message_count)}</small></div>`).join('') : `<div class="fmchat-ctx-empty">${(globalThis.PlatformLanguage?.htmlText("chat","m_49ebc2dd5098c0","None from this visitor.") ?? "None from this visitor.")}</div>`)}
       </div>
       ${String(hints.length ? `<div class="fmchat-ctx-section"><div class="fmchat-ctx-title">${(globalThis.PlatformLanguage?.htmlText("chat","m_910ec381effe5e","Possibly the same visitor") ?? "Possibly the same visitor")}</div>${hints.map((hint) => `<div class="fmchat-hist-item">${esc(hint.name || hint.email || 'Unnamed visitor')}<small>${((v1) => globalThis.PlatformLanguage?.htmlText("chat","m_56327b9c55c17c",`Same network • last seen ${v1}`,{v1}) ?? `Same network • last seen ${v1}`)(esc(dayLabel(hint.last_seen_at)))}</small></div>`).join('')}</div>` : '')}
-    `;
+    `);
   }
 
   function pageLabel(url){
