@@ -3988,7 +3988,7 @@
     const firstList = state.lists.find((list) => (merged ? ['labor', 'equipment'] : [type]).includes(resourceType(list)) && state.visibleListIds.has(cleanText(list.id)));
     const items = [];
     items.push({ id: 'pricebook', icon: 'fa-book', label: 'Price book', run: () => openColumnPricebook(firstList) });
-    if (builtIn && type !== 'equipment') items.push({ id: 'regenerate', icon: 'fa-rotate', label: 'Regenerate', disabled: !!(state.generatingMaterials || state.saving), run: () => regenerateColumn(type) });
+    if (builtIn && type !== 'equipment') items.push({ id: 'regenerate', icon: 'fa-list-ul', label: 'Regenerate', disabled: !!(state.generatingMaterials || state.saving), run: () => regenerateColumn(type) });
     if (skusOn() && categorySources(type).includes('pricebook')) items.push({ id: 'sku', icon: 'fa-barcode', label: 'Only items with a SKU', checked: categorySkuOnly(type), run: () => toggleColumnSkuOnly(type) });
     if (!builtIn) items.push({ id: 'remove', icon: 'fa-trash', label: 'Remove column', run: () => removeResourceCategory(type) });
     return items;

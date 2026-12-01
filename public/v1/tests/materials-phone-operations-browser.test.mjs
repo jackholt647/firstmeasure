@@ -39,6 +39,8 @@ const page = `<!doctype html><html><head><meta name="viewport" content="width=de
   const orgId = () => 'org', projectId = () => project, materialRoot = () => document.querySelector('[data-materials-root]');
   const resourceCategories = () => [{ id: 'material', name: 'Materials', icon: 'fa-boxes-stacked', color: '#d92d20' }, { id: 'labor', name: 'Labor', icon: 'fa-helmet-safety', color: '#175cd3' }];
   const leftContentRoot = () => null, syncMaterialsGrid = () => false, scopeWorkspace = null;
+  // GP-399: the list on screen drives the header (its title, Send, Download); here the header is not drawn.
+  const phoneListKeys = new Map(), workOrderMerged = () => true, equipmentListed = () => false, syncResourceHeader = () => {}, closeColumnMenu = () => {};
   ${block.replace(/<\/script/g, '<\\/script')}
   const style = document.createElement('style'); style.textContent = ${JSON.stringify(`${scrollerCss}\n${phoneCss}`)}; document.head.append(style);
   window.t = { state, syncPhoneLists, goPhoneList, setProject: (id) => { project = id; } };
