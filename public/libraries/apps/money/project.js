@@ -1383,7 +1383,7 @@
   // (libraries/flows/agentic-invoice-widgets.js, documents/invoice-assistant.ts). It opens over the page; the dialog
   // below opens instead when the assistant is off for the company or the flow player cannot load.
   const INVOICE_FLOW_ID = 'invoice_generate';
-  const AGENTIC_FLOWS_VERSION = '20261130-gp390';
+  const AGENTIC_FLOWS_VERSION = '20261201-gp397';
   function agenticInvoiceOffered(){
     // The assistant's switch as the player reads it (flows/agentic.js): flags not read yet count as on.
     try {
