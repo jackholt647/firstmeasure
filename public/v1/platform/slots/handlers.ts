@@ -34,6 +34,8 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "checklists.settings", app: "project.checklists", description: "Open checklist settings (shown to those who manage checklist defaults).", bundle: "libraries/apps/checklists/app.js" },
   { id: "checklists.new", app: "project.checklists", description: "Start a new, blank checklist on this project.", bundle: "libraries/apps/checklists/app.js" },
   { id: "checklists.new_audio", app: "project.checklists", description: "Start a new checklist by dictating it.", bundle: "libraries/apps/checklists/app.js" },
+  { id: "checklists.send", app: "project.checklists", description: "Send the checklist on a phone's screen: a menu of the crew app (when there is someone to send it to), email and the phone's share sheet (GP-459).", bundle: "libraries/apps/checklists/app.js" },
+  { id: "checklists.download", app: "project.checklists", description: "Download the checklist on a phone's screen as a PDF (its document, GP-459).", bundle: "libraries/apps/checklists/app.js" },
   { id: "contacts.import", app: "portal.contacts", description: "Open the contacts import.", bundle: "libraries/apps/contacts/app.js" },
   { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" },
   // Wave 1c: the shared media gallery (libraries/apps/photos/feed.js), drawn by each gallery's template and adopted.

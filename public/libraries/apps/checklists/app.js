@@ -365,6 +365,29 @@
       .fmcl-evidence-actions .fmcl-btn{min-height:42px;font-size:14px}.fmcl-evidence-drawer .fmcl-sub{font-size:12px}.fmcl-file-chip{padding:7px 10px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}.fmcl-evidence-chip{max-width:100%}
       .fmcl-inline-title input{height:40px;font-size:16px}.fmcl-inline-title button{width:40px;height:40px}
     }
+    /* Phone (GP-459), like Ops lists: the list on screen heads the tab (its title and progress, its More, dictate and
+       the options filter) beside Send, Download and New; the card has no head of its own and the strip of lists sits
+       at the bottom. */
+    .fmcl-head.has-list{position:relative}.fmcl-send-menu{z-index:60;min-width:190px}
+    @media(max-width:760px){
+      .fmcl-head.has-list{gap:5px;padding:8px 10px 8px 12px}
+      .fmcl-head-list{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px}
+      .fmcl-head-list .fmcl-cl-copy{flex:0 1 auto;min-width:0;display:grid;gap:0}
+      .fmcl-head-list .fmcl-list-title{min-width:4ch;max-width:100%;height:27px;margin:0;padding:0 4px 0 0;field-sizing:content;font-size:17px;font-weight:1000;text-overflow:ellipsis}
+      .fmcl-head-list .fmcl-cl-copy .fmcl-progress{display:block;margin:0;color:#667085;font-size:12px;font-weight:800;line-height:1.2;white-space:nowrap}
+      .fmcl-head-list .fmcl-cl-copy .fmcl-default-tag[data-fmcl-default]{display:none}
+      .fmcl-head-list>.fmcl-menu-wrap .fmcl-more-btn{width:30px;height:38px;border:0;background:transparent;color:#475467;font-size:15px}
+      .fmcl-head-list>.fmcl-menu-wrap .fmcl-more-menu{left:0;right:auto}
+      .fmcl-head-list .fmcl-cl-tools{margin-left:auto;gap:5px}
+      .fmcl-head.has-list .fmcl-head-actions{flex:none;gap:5px}
+      .fmcl-head.has-list :is(.fmcl-icon-btn,.fmcl-head-actions .fmcl-btn){width:38px;height:38px;min-height:38px;padding:0;border-radius:11px;font-size:15px}
+      .fmcl-head.has-list .fmcl-icon-btn.voice-update{width:38px;height:38px}
+      .fmcl-card.no-head .fmcl-card-actions{margin-top:0;padding-top:0;border-top:0}.fmcl-card.no-head .fmcl-items{margin-top:0}
+      .fmcl-tabs.at-bottom{margin:auto 0 0;padding:6px 24px 6px 10px;gap:4px;border-top:1px solid #eaecf0;background:#fff}
+      .fmcl-tabs.at-bottom .fmcl-tab{height:32px;border:0;border-radius:999px;background:#f2f4f7;color:#667085;padding:0 12px;font-size:12px;font-weight:800}
+      .fmcl-tabs.at-bottom .fmcl-tab.active{background:var(--primary,#d93025);color:var(--on-primary,#fff);box-shadow:0 4px 12px rgba(var(--primary-rgb,217,48,37),.24)}
+      .fmcl-tabs.at-bottom .fmcl-tab i{font-size:11px}
+    }
   `;
   Portal.util?.injectCSS?.('checklists_app', css);
 
@@ -690,13 +713,16 @@
       const sent = obj(obj(checklist.metadata).sent_to_crew);
       return clean(sent.sent_at) ? `Sent to the crew app ${shortDate(sent.sent_at)}. Send again or to someone else.` : 'Send to the crew app';
     };
+    // Who a checklist can be sent to (groups and people), read once per visit to the tab.
+    let crewSubjects = null;
+    const crewTargets = () => crewSubjects || (crewSubjects = Promise.resolve(window.PlatformAPI?.workforce?.assignableResources?.(orgId(context), 'default', {}) || {})
+      .then((result) => records(result, 'subjects', 'resources').filter((subject) => ['resource_group', 'organization_user'].includes(clean(subject.subject_type)) && clean(subject.id)))
+      .catch((error) => { crewSubjects = null; throw error; }));
     const sendToCrew = async (checklist, button) => {
-      const workforce = window.PlatformAPI?.workforce;
       const done = busy(button);
       let subjects = [];
       try {
-        subjects = records(await (workforce?.assignableResources?.(orgId(context), 'default', {}) || Promise.resolve({})), 'subjects', 'resources')
-          .filter((subject) => ['resource_group', 'organization_user'].includes(clean(subject.subject_type)) && clean(subject.id));
+        subjects = await crewTargets();
       } catch (error) {
         showToast((globalThis.PlatformLanguage?.text("checklists","m_6baf833ff896ca","Send to crew app") ?? "Send to crew app"), statusError(error, 'Could not load who to send it to.'), false);
         return;
@@ -745,35 +771,150 @@
       });
       document.body.appendChild(frame);
     };
-    // The document button: writes the checklist out as a document (it is then in the Documents tab), and offers to
-    // email it with the documents' own send dialog, download its PDF or print it.
-    const checklistDocument = async (checklist, button) => {
-      const done = busy(button);
-      let documentRecord = null;
+    // Writes the checklist out as a document (it is then in the Documents tab): its record and its PDF's address.
+    const saveChecklistDocument = async (checklist) => {
       try {
-        documentRecord = obj((await window.CrewAPI.projects.checklistDocument(orgId(context), projectId(context), checklist.id))?.document);
-        try { window.dispatchEvent(new CustomEvent('fm:documents:refresh', { detail:{ project_id:projectId(context), document_id:clean(documentRecord.id) } })); } catch (_) {}
+        const record = obj((await window.CrewAPI.projects.checklistDocument(orgId(context), projectId(context), checklist.id))?.document);
+        try { window.dispatchEvent(new CustomEvent('fm:documents:refresh', { detail:{ project_id:projectId(context), document_id:clean(record.id) } })); } catch (_) {}
+        if (!clean(record.id)) return null;
+        const pdfUrl = window.DocumentsAPI?.documents?.pdfUrl?.(orgId(context), record.id)
+          || `${location.origin}/v1/documents/organizations/${encodeURIComponent(orgId(context))}/documents/${encodeURIComponent(record.id)}/pdf`;
+        return { record, pdfUrl };
       } catch (error) {
         showToast((globalThis.PlatformLanguage?.text("checklists","m_bbb5f3d70ddd66","Checklist document") ?? "Checklist document"), statusError(error), false);
-        return;
-      } finally { done(); }
-      if (!clean(documentRecord.id)) return;
-      const pdfUrl = window.DocumentsAPI?.documents?.pdfUrl?.(orgId(context), documentRecord.id)
-        || `${location.origin}/v1/documents/organizations/${encodeURIComponent(orgId(context))}/documents/${encodeURIComponent(documentRecord.id)}/pdf`;
+        return null;
+      }
+    };
+    // Email: the documents' own send dialog (a portal link and the PDF), in the Documents tab.
+    const emailDocument = async (saved) => {
+      openDocsTab();
+      const docs = documentsTab();
+      const sent = await docs?.sendEngineDocument?.(saved.record).catch(() => false);
+      if (!sent && !(await docs?.openEngineDocument?.(saved.record).catch(() => false))) window.open(saved.pdfUrl, '_blank', 'noopener');
+    };
+    // The document button: writes the checklist out as a document and offers to email it with the documents' own send
+    // dialog, download its PDF or print it.
+    const checklistDocument = async (checklist, button) => {
+      const done = busy(button);
+      const saved = await saveChecklistDocument(checklist).finally(done);
+      if (!saved) return;
       const choice = await (Portal.ui?.choose?.(`${clean(checklist.title) || 'This checklist'} is saved in Documents${checklist.signature_required ? ', with a signature line' : ''}. What would you like to do with it?`, [
         { value:'email', label:(globalThis.PlatformLanguage?.text("checklists","m_5d2b9327181e33","Email") ?? "Email"), primary:true },
         { value:'download', label:(globalThis.PlatformLanguage?.text("checklists","m_871659bb2df660","Download") ?? "Download") },
         { value:'print', label:(globalThis.PlatformLanguage?.text("checklists","m_441fd948b74354","Print") ?? "Print") },
         { value:'close', label:(globalThis.PlatformLanguage?.text("checklists","m_8cb6b086a0e69c","Done") ?? "Done") }
       ], { title:(globalThis.PlatformLanguage?.text("checklists","m_bbb5f3d70ddd66","Checklist document") ?? "Checklist document"), defaultFocus:'email' }) || Promise.resolve('close'));
-      if (choice === 'download') window.open(pdfUrl, '_blank', 'noopener');
-      else if (choice === 'print') printPdf(pdfUrl);
-      else if (choice === 'email') {
-        openDocsTab();
-        const docs = documentsTab();
-        const sent = await docs?.sendEngineDocument?.(documentRecord).catch(() => false);
-        if (!sent && !(await docs?.openEngineDocument?.(documentRecord).catch(() => false))) window.open(pdfUrl, '_blank', 'noopener');
+      if (choice === 'download') window.open(saved.pdfUrl, '_blank', 'noopener');
+      else if (choice === 'print') printPdf(saved.pdfUrl);
+      else if (choice === 'email') await emailDocument(saved);
+    };
+
+    // Send and Download in a phone's header (GP-459), the way Ops sends a list (materials/project.js sendKind,
+    // send-sheet.js): Send opens a menu of sending to the crew app (only when there is someone to send it to), email
+    // and, on a phone, its own share sheet with the PDF; Download saves the PDF. The PDF is the checklist's document.
+    const nativePhone = () => {
+      let features = null;
+      try { features = window.top?.PhoneFeatures || null; } catch (_) {}
+      features = features || window.PhoneFeatures || null;
+      try { return features?.isNative?.() ? features : null; } catch (_) { return null; }
+    };
+    const shareAvailable = () => !!nativePhone() || (narrow() && typeof navigator.share === 'function');
+    const checklistPdf = async (checklist, button) => {
+      const done = busy(button);
+      try {
+        const saved = await saveChecklistDocument(checklist);
+        if (!saved) return null;
+        const response = await fetch(saved.pdfUrl, { credentials:'include' });
+        if (!response.ok) throw new Error('The PDF could not be made.');
+        const blob = await response.blob();
+        const name = `${clean(checklist.title).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Checklist'}.pdf`;
+        return { blob:blob.type === 'application/pdf' ? blob : new Blob([blob], { type:'application/pdf' }), name };
+      } catch (error) {
+        showToast((globalThis.PlatformLanguage?.text("checklists","m_bbb5f3d70ddd66","Checklist document") ?? "Checklist document"), statusError(error), false);
+        return null;
+      } finally { done(); }
+    };
+    const savePdf = async (file) => {
+      const native = nativePhone();
+      if (native) return native.saveFile(file.blob, file.name);
+      const url = URL.createObjectURL(file.blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = file.name; link.rel = 'noopener';
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    };
+    const downloadChecklist = async (checklist, button) => {
+      const file = await checklistPdf(checklist, button);
+      if (!file) return;
+      try { await savePdf(file); }
+      catch (error) { showToast((globalThis.PlatformLanguage?.text("checklists","m_bbb5f3d70ddd66","Checklist document") ?? "Checklist document"), statusError(error), false); }
+    };
+    // A browser lets a share sheet open only straight after a tap: when making the PDF took too long, it is kept and
+    // the next tap of Share shares it at once.
+    let readyToShare = null;
+    const shareChecklist = async (checklist, button) => {
+      const kept = readyToShare?.id === checklist.id && Date.now() - readyToShare.at < 120000 ? readyToShare.file : null;
+      readyToShare = null;
+      const file = kept || await checklistPdf(checklist, button);
+      if (!file) return;
+      try {
+        const pdf = new File([file.blob], file.name, { type:'application/pdf' });
+        if (nativePhone() || !navigator.canShare?.({ files:[pdf] })) { await savePdf(file); return; }
+        await navigator.share({ files:[pdf], title:clean(checklist.title) || file.name });
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+        if (error?.name === 'NotAllowedError') {
+          readyToShare = { id:checklist.id, file, at:Date.now() };
+          showToast((globalThis.PlatformLanguage?.text("checklists","m_53c8eaf4c128ad","The PDF is ready") ?? "The PDF is ready"), (globalThis.PlatformLanguage?.text("checklists","m_430c500be8ce19","Tap Send, then Share again to share it.") ?? "Tap Send, then Share again to share it."));
+          return;
+        }
+        showToast((globalThis.PlatformLanguage?.text("checklists","m_bbb5f3d70ddd66","Checklist document") ?? "Checklist document"), statusError(error), false);
       }
+    };
+    const closeSendMenu = () => {
+      const open = root.querySelector('.fmcl-send-menu');
+      open?.remove();
+      root.querySelectorAll('[data-fmcl-send][aria-expanded="true"]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+      return !!open;
+    };
+    const openSendMenu = async (checklist, button) => {
+      if (closeSendMenu() || !checklist || !button) return;
+      let crew = [];
+      if (data?.permissions?.crew_send === true) {
+        const done = busy(button);
+        try { crew = await crewTargets(); } catch (_) { crew = []; } finally { done(); }
+      }
+      const entries = [
+        crew.length ? { run:'crew', icon:'fa-helmet-safety', label:(globalThis.PlatformLanguage?.htmlText("checklists","m_6baf833ff896ca","Send to crew app") ?? "Send to crew app") } : null,
+        documentsOn() ? { run:'email', icon:'fa-envelope', label:(globalThis.PlatformLanguage?.htmlText("checklists","m_5d2b9327181e33","Email") ?? "Email") } : null,
+        documentsOn() && shareAvailable() ? { run:'share', icon:'fa-share-nodes', label:(globalThis.PlatformLanguage?.htmlText("checklists","m_8cf67173c2dbd0","Share") ?? "Share") } : null
+      ].filter(Boolean);
+      const run = (what) => {
+        if (what === 'crew') return void sendToCrew(checklist, button);
+        if (what === 'share') return void shareChecklist(checklist, button);
+        const done = busy(button);
+        void saveChecklistDocument(checklist).finally(done).then((saved) => saved && emailDocument(saved));
+      };
+      if (!entries.length) return showToast((globalThis.PlatformLanguage?.text("checklists","m_6baf833ff896ca","Send to crew app") ?? "Send to crew app"), (globalThis.PlatformLanguage?.text("checklists","m_89991f9f77a63f","There is nobody to send it to yet. Add people or groups in People first.") ?? "There is nobody to send it to yet. Add people or groups in People first."), false);
+      if (entries.length === 1) return run(entries[0].run);
+      const head = button.closest('.fmcl-head');
+      if (!head || !button.isConnected) return;
+      const menu = document.createElement('div');
+      menu.className = 'fmcl-more-menu fmcl-send-menu open';
+      menu.setAttribute('role', 'menu');
+      menu.innerHTML = entries.map((entry) => `<button type="button" role="menuitem" data-fmcl-send-run="${entry.run}"><i class="fas ${entry.icon}" aria-hidden="true"></i>${entry.label}</button>`).join('');
+      head.appendChild(menu);
+      const headBox = head.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      menu.style.top = `${Math.round(box.bottom - headBox.top + 6)}px`;
+      menu.style.right = `${Math.max(6, Math.round(headBox.right - box.right))}px`;
+      button.setAttribute('aria-expanded', 'true');
+      menu.querySelectorAll('[data-fmcl-send-run]').forEach((entry) => entry.addEventListener('click', () => { closeSendMenu(); run(entry.dataset.fmclSendRun); }));
+    };
+    // The list a phone's header heads.
+    const headChecklist = () => {
+      const id = clean(root.querySelector('[data-fmcl-head-of]')?.dataset.fmclHeadOf);
+      return id ? checklists().find((entry) => entry.id === id) || null : null;
     };
 
     // A checklist that asks for a sign-off says whether it has one: who signed and when, or a "To sign" button that
@@ -838,21 +979,33 @@
       });
     };
 
-    // On a phone (GP-276) a checklist's head carries three buttons: dictate, More (document, send to the crew app,
-    // delete) and the options (who completes, customer access), which open the row that is always shown on a desktop.
-    // The buttons are drawn everywhere and shown only by the phone rules, so the desktop is unchanged.
+    // On a phone (GP-276, GP-459) the list on screen heads the tab: its title and "x of y done", More (checklist
+    // settings, delete), dictate and the options filter (who completes, customer access), which opens the row that is
+    // always shown on a desktop. Send and Download sit beside them in the header's actions.
     const progressText = (done, total) => ((v0, v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_0d10302ea8e7d7",`${v0} of ${v1} done`,{v0,v1}) ?? `${v0} of ${v1} done`)(done, total);
-    const phoneToolsHtml = (checklist) => {
+    const listCopyHtml = (checklist, deleted = false) => {
+      const items = arr(checklist.items);
+      const doneCount = items.filter((item) => item.completed).length;
+      const untitled = clean(checklist.title).toLowerCase() === 'untitled checklist';
+      return `<div class="fmcl-cl-copy"><input class="fmcl-list-title ${String(untitled ? 'untitled' : '')}" data-fmcl-rename value="${String(untitled ? '' : esc(checklist.title))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("checklists","m_9054974500fee9","Untitled…") ?? "Untitled…")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_3bf1f1282b3808","Checklist title") ?? "Checklist title")}" title="${String(deleted ? 'Deleted checklist' : 'Click to rename')}" ${String(deleted ? 'readonly' : '')}>${String(!deleted && clean(checklist.source_key).startsWith('setup:') ? `<span class="fmcl-default-tag" data-fmcl-default title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_a56d2946747d1a","One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).") ?? "One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).")}"><i class="fas fa-thumbtack" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_f59e6b09f14267","Default") ?? "Default")}</span>` : '')}${String(deleted ? '' : `<span class="fmcl-progress" data-fmcl-progress>${progressText(doneCount, items.length)}</span>`)}${String(deleted ? `<span class="fmcl-deleted-tag"><i class="fas fa-trash"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("checklists","m_5f680e6eb92fdb",` Deleted ${v0}`,{v0}) ?? ` Deleted ${v0}`)(esc(shortDate(checklist.deleted_at)))}</span>` : '')}</div>`;
+    };
+    const voiceUpdateHtml = () => `<button class="fmcl-icon-btn voice-update" type="button" data-fmcl-voice-update aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_b794aea060fc8f","Update checklist by voice") ?? "Update checklist by voice")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8f89b708111629","Update by voice") ?? "Update by voice")}"><span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.125em;background:currentColor;mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat"></span></button>`;
+    const phoneMoreHtml = (checklist) => {
       const ui = checklistUi(checklist.id);
       const entries = [
-        documentsOn() ? `<button type="button" data-fmcl-more-run="document"><i class="fas fa-file-lines" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_9c9b98b1f4e8c9","Document") ?? "Document")}</button>` : '',
-        data?.permissions?.crew_send === true ? `<button type="button" data-fmcl-more-run="send-crew"><i class="fas fa-mobile-screen-button" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_6baf833ff896ca","Send to crew app") ?? "Send to crew app")}</button>` : '',
+        canManageDefaults() ? `<button type="button" data-fmcl-more-run="settings"><i class="fas fa-gear" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}</button>` : '',
         `<button type="button" class="danger" data-fmcl-more-run="cl-delete"><i class="fas fa-trash" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_0b91b01a0b286a","Delete checklist") ?? "Delete checklist")}</button>`
       ].join('');
-      return `<span class="fmcl-menu-wrap fmcl-phone-tool"><button class="fmcl-icon-btn fmcl-more-btn ${ui.moreOpen ? 'open' : ''}" type="button" data-fmcl-more aria-haspopup="menu" aria-expanded="${String(!!ui.moreOpen)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ead6d3b487e677","More") ?? "More")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ead6d3b487e677","More") ?? "More")}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button><span class="fmcl-more-menu ${ui.moreOpen ? 'open' : ''}" role="menu">${entries}</span></span><button class="fmcl-icon-btn fmcl-options-btn fmcl-phone-tool ${ui.optionsOpen ? 'open' : ''}" type="button" data-fmcl-options aria-expanded="${String(!!ui.optionsOpen)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8861fd2daaa620","Who completes and customer access") ?? "Who completes and customer access")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8861fd2daaa620","Who completes and customer access") ?? "Who completes and customer access")}"><i class="fas fa-filter" aria-hidden="true"></i></button>`;
+      return `<span class="fmcl-menu-wrap fmcl-phone-tool"><button class="fmcl-icon-btn fmcl-more-btn ${ui.moreOpen ? 'open' : ''}" type="button" data-fmcl-more aria-haspopup="menu" aria-expanded="${String(!!ui.moreOpen)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ead6d3b487e677","More") ?? "More")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ead6d3b487e677","More") ?? "More")}"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button><span class="fmcl-more-menu ${ui.moreOpen ? 'open' : ''}" role="menu">${entries}</span></span>`;
     };
+    const phoneOptionsHtml = (checklist) => {
+      const ui = checklistUi(checklist.id);
+      return `<button class="fmcl-icon-btn fmcl-options-btn fmcl-phone-tool ${ui.optionsOpen ? 'open' : ''}" type="button" data-fmcl-options aria-expanded="${String(!!ui.optionsOpen)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8861fd2daaa620","Who completes and customer access") ?? "Who completes and customer access")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8861fd2daaa620","Who completes and customer access") ?? "Who completes and customer access")}"><i class="fas fa-filter" aria-hidden="true"></i></button>`;
+    };
+    // The header's head for the list on a phone's screen: no second head on its card.
+    const headListHtml = (checklist) => `<div class="fmcl-head-title fmcl-head-list" data-fmcl-head-of="${esc(checklist.id)}">${listCopyHtml(checklist)}${phoneMoreHtml(checklist)}<span class="fmcl-cl-tools">${voiceUpdateHtml()}${phoneOptionsHtml(checklist)}</span></div>`;
 
-    const checklistHtml = (checklist, detail = false, order = 0, deleted = false) => {
+    const checklistHtml = (checklist, detail = false, order = 0, deleted = false, headInHeader = false) => {
       const items = arr(checklist.items);
       const doneCount = items.filter((item) => item.completed).length;
       const assignmentUi = assignment(checklist.id);
@@ -907,8 +1060,8 @@
       const customerLabel = customerLevel ? `Customer can: ${customerLevel === 'view' ? 'View' : customerLevel === 'complete' ? 'Complete' : 'Edit'}` : 'No customer access';
       const untitled = clean(checklist.title).toLowerCase() === 'untitled checklist';
       const collapsed = checklistUi(checklist.id).collapsed;
-      return `<section class="fmcl-card ${String(detail ? 'detail' : '')} ${String(collapsed ? 'collapsed' : '')} ${String(checklistUi(checklist.id).optionsOpen ? 'options-open' : '')} ${String(deleted ? 'deleted' : '')} ${String(assignmentUi.open || customerPanel.open || checklistUi(checklist.id).moreOpen || arr(checklist.items).some((item) => noteState[item.id]?.menuOpen) ? 'menu-open' : '')}" data-fmcl-list="${String(esc(checklist.id))}" data-fmcl-customer-shared="${String(sharedWithCustomer)}" data-fmcl-order="${String(order)}" data-fmcl-deleted="${String(deleted)}">
-        <div class="fmcl-cl-head"><button class="fmcl-cl-icon" type="button" data-fmcl-collapse aria-expanded="${String(!collapsed)}" aria-label="${((v7) => globalThis.PlatformLanguage?.htmlText("checklists","m_ce48bcc0fd78ab",`${v7} checklist`,{v7}) ?? `${v7} checklist`)(collapsed ? 'Expand' : 'Collapse')}" title="${String(collapsed ? 'Expand checklist' : 'Collapse checklist')}"><i class="fas ${String(collapsed ? 'fa-chevron-down' : 'fa-chevron-up')}"></i></button><div class="fmcl-cl-copy"><input class="fmcl-list-title ${String(untitled ? 'untitled' : '')}" data-fmcl-rename value="${String(untitled ? '' : esc(checklist.title))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("checklists","m_9054974500fee9","Untitled…") ?? "Untitled…")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_3bf1f1282b3808","Checklist title") ?? "Checklist title")}" title="${String(deleted ? 'Deleted checklist' : 'Click to rename')}" ${String(deleted ? 'readonly' : '')}>${String(!deleted && clean(checklist.source_key).startsWith('setup:') ? `<span class="fmcl-default-tag" data-fmcl-default title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_a56d2946747d1a","One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).") ?? "One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).")}"><i class="fas fa-thumbtack" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_f59e6b09f14267","Default") ?? "Default")}</span>` : '')}${String(deleted ? '' : `<span class="fmcl-progress" data-fmcl-progress>${progressText(doneCount, items.length)}</span>`)}${String(deleted ? `<span class="fmcl-deleted-tag"><i class="fas fa-trash"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("checklists","m_5f680e6eb92fdb",` Deleted ${v0}`,{v0}) ?? ` Deleted ${v0}`)(esc(shortDate(checklist.deleted_at)))}</span>` : '')}</div><span class="fmcl-cl-tools">${String(!deleted && data?.permissions?.crew_send === true ? `<button class="fmcl-icon-btn" type="button" data-fmcl-send-crew aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_6baf833ff896ca","Send to crew app") ?? "Send to crew app")}" title="${esc(sentLabel(checklist))}"><i class="fas fa-mobile-screen-button"></i></button>` : '')}${String(!deleted && documentsOn() ? `<button class="fmcl-icon-btn" type="button" data-fmcl-document aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_bbb5f3d70ddd66","Checklist document") ?? "Checklist document")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ca9dd8bc3670c2","Save to Documents, then email, download or print") ?? "Save to Documents, then email, download or print")}"><i class="fas fa-file-lines"></i></button>` : '')}<button class="fmcl-icon-btn voice-update" type="button" data-fmcl-voice-update aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_b794aea060fc8f","Update checklist by voice") ?? "Update checklist by voice")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8f89b708111629","Update by voice") ?? "Update by voice")}"><span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.125em;background:currentColor;mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat"></span></button>${String(deleted ? '' : phoneToolsHtml(checklist))}</span></div>
+      return `<section class="fmcl-card ${String(detail ? 'detail' : '')} ${String(headInHeader ? 'no-head' : '')} ${String(collapsed ? 'collapsed' : '')} ${String(checklistUi(checklist.id).optionsOpen ? 'options-open' : '')} ${String(deleted ? 'deleted' : '')} ${String(assignmentUi.open || customerPanel.open || checklistUi(checklist.id).moreOpen || arr(checklist.items).some((item) => noteState[item.id]?.menuOpen) ? 'menu-open' : '')}" data-fmcl-list="${String(esc(checklist.id))}" data-fmcl-customer-shared="${String(sharedWithCustomer)}" data-fmcl-order="${String(order)}" data-fmcl-deleted="${String(deleted)}">
+        ${String(headInHeader ? '' : `<div class="fmcl-cl-head"><button class="fmcl-cl-icon" type="button" data-fmcl-collapse aria-expanded="${String(!collapsed)}" aria-label="${((v7) => globalThis.PlatformLanguage?.htmlText("checklists","m_ce48bcc0fd78ab",`${v7} checklist`,{v7}) ?? `${v7} checklist`)(collapsed ? 'Expand' : 'Collapse')}" title="${String(collapsed ? 'Expand checklist' : 'Collapse checklist')}"><i class="fas ${String(collapsed ? 'fa-chevron-down' : 'fa-chevron-up')}"></i></button>${listCopyHtml(checklist, deleted)}<span class="fmcl-cl-tools">${String(!deleted && data?.permissions?.crew_send === true ? `<button class="fmcl-icon-btn" type="button" data-fmcl-send-crew aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_6baf833ff896ca","Send to crew app") ?? "Send to crew app")}" title="${esc(sentLabel(checklist))}"><i class="fas fa-mobile-screen-button"></i></button>` : '')}${String(!deleted && documentsOn() ? `<button class="fmcl-icon-btn" type="button" data-fmcl-document aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_bbb5f3d70ddd66","Checklist document") ?? "Checklist document")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ca9dd8bc3670c2","Save to Documents, then email, download or print") ?? "Save to Documents, then email, download or print")}"><i class="fas fa-file-lines"></i></button>` : '')}${voiceUpdateHtml()}</span></div>`)}
         <div class="fmcl-card-body"><div class="fmcl-card-body-inner">
           <div class="fmcl-card-actions">
             <span class="fmcl-menu-wrap"><button class="fmcl-config-btn ${String(assignmentUi.open ? 'open' : '')}" type="button" data-fmcl-assign><i class="fas fa-user-group"></i>${((v16) => globalThis.PlatformLanguage?.htmlText("checklists","m_467cf3556084e7",` Completes: ${v16} `,{v16}) ?? ` Completes: ${v16} `)(esc(assignmentLabel))}<i class="fas fa-chevron-down"></i></button><div class="fmcl-assignment ${String(assignmentUi.open ? 'open' : '')}" data-fmcl-assignment>
@@ -1224,6 +1377,11 @@
       const selectedChecklist = deletedView ? null : lists.find((checklist) => checklist.id === activeView) || (phone ? lists[0] : null) || null;
       const effectiveView = deletedView ? 'deleted' : selectedChecklist ? selectedChecklist.id : 'all';
       const visibleLists = deletedView ? deletedLists : lists;
+      // A phone heads the tab with the list on screen, its Send and Download beside it (GP-459).
+      const headList = phone && selectedChecklist ? selectedChecklist : null;
+      const headItems = arr(headList?.items).length > 0;
+      const canSend = !!headList && headItems && (documentsOn() || data?.permissions?.crew_send === true);
+      const canDownload = !!headList && headItems && documentsOn();
       const scrollTop = root.querySelector('.fmcl-content')?.scrollTop || 0;
       const tabsScrollLeft = root.querySelector('.fmcl-tabs')?.scrollLeft || 0;
       // What is being typed into a list's "Add an item" box survives a re-render (one lands while an add saves).
@@ -1231,12 +1389,15 @@
         .map((section) => [section.dataset.fmclList, section.querySelector('[data-fmcl-new-item]')])
         .filter(([, input]) => input && (input.value || input === document.activeElement))
         .map(([id, input]) => ({ id, value:input.value, focused:input === document.activeElement }));
+      // The strip of lists: under the header on a desktop, at the bottom on a phone like Ops lists (GP-459).
+      const listStrip = `<nav class="fmcl-tabs ${phone ? 'at-bottom' : ''}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_93a4e0ee487531","Checklist views") ?? "Checklist views")}">${phone ? '' : `<button class="fmcl-tab ${String(effectiveView === 'all' ? 'active' : '')}" type="button" data-fmcl-view="all"><i class="fas fa-border-all"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_d47c4b894a4794","All checklists") ?? "All checklists")}</span></button>`}${String(lists.map((checklist) => `<button class="fmcl-tab ${effectiveView === checklist.id ? 'active' : ''}" type="button" data-fmcl-view="${esc(checklist.id)}" title="${esc(checklist.title)}"><i class="fas fa-list-check"></i><span>${esc(checklist.title)}</span></button>`).join(''))}${deletedLists.length ? `<button class="fmcl-tab ${String(effectiveView === 'deleted' ? 'active' : '')}" type="button" data-fmcl-view="deleted"><i class="fas fa-trash-can"></i><span>${((v5) => globalThis.PlatformLanguage?.htmlText("checklists","m_97f3e87e187ab6",`Deleted${v5}`,{v5}) ?? `Deleted${v5}`)(` (${deletedLists.length})`)}</span></button>` : ''}</nav>`;
       root.innerHTML = `<div class="fmcl-shell"><div class="fmcl-page">
-        <header class="fmcl-head"><div class="fmcl-head-title"><i class="fas fa-list-check"></i><strong>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_4d94794c7ce022",`${v0} checklist${v1}`,{v0,v1}) ?? `${v0} checklist${v1}`)(lists.length,lists.length === 1 ? '' : 's')}</strong></div><div class="fmcl-head-actions">${canManageDefaults() ? `<button class="fmcl-btn fmcl-settings-btn" type="button" data-fmcl-settings-open title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}${data?.department_context?.show_selector ? `<select class="fmcl-btn" aria-label="${esc(data.department_context.department_label || 'Department')}" data-fmcl-department><option value="">${esc('All available ' + (data.department_context.departments_label || 'departments'))}</option>${arr(data.department_context.departments).map(d => `<option value="${esc(d.id)}" ${d.id === departmentId ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>` : ''}<button class="fmcl-btn primary new-checklist" type="button" data-fmcl-new-toggle title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}"><i class="fas fa-plus" aria-hidden="true"></i></button><button class="fmcl-btn new-audio" type="button" data-fmcl-new-audio title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_cf14f596affe83","New from Audio") ?? "New from Audio")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_cf14f596affe83","New from Audio") ?? "New from Audio")}"><span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.125em;background:currentColor;mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat"></span></button></div></header>
-        <nav class="fmcl-tabs" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_93a4e0ee487531","Checklist views") ?? "Checklist views")}">${phone ? '' : `<button class="fmcl-tab ${String(effectiveView === 'all' ? 'active' : '')}" type="button" data-fmcl-view="all"><i class="fas fa-border-all"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_d47c4b894a4794","All checklists") ?? "All checklists")}</span></button>`}${String(lists.map((checklist) => `<button class="fmcl-tab ${effectiveView === checklist.id ? 'active' : ''}" type="button" data-fmcl-view="${esc(checklist.id)}" title="${esc(checklist.title)}"><i class="fas fa-list-check"></i><span>${esc(checklist.title)}</span></button>`).join(''))}${deletedLists.length ? `<button class="fmcl-tab ${String(effectiveView === 'deleted' ? 'active' : '')}" type="button" data-fmcl-view="deleted"><i class="fas fa-trash-can"></i><span>${((v5) => globalThis.PlatformLanguage?.htmlText("checklists","m_97f3e87e187ab6",`Deleted${v5}`,{v5}) ?? `Deleted${v5}`)(` (${deletedLists.length})`)}</span></button>` : ''}</nav>
+        <header class="fmcl-head ${headList ? 'has-list' : ''}">${headList ? headListHtml(headList) : `<div class="fmcl-head-title"><i class="fas fa-list-check"></i><strong>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_4d94794c7ce022",`${v0} checklist${v1}`,{v0,v1}) ?? `${v0} checklist${v1}`)(lists.length,lists.length === 1 ? '' : 's')}</strong></div>`}<div class="fmcl-head-actions">${canManageDefaults() && !headList ? `<button class="fmcl-btn fmcl-settings-btn" type="button" data-fmcl-settings-open title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}${data?.department_context?.show_selector ? `<select class="fmcl-btn" aria-label="${esc(data.department_context.department_label || 'Department')}" data-fmcl-department><option value="">${esc('All available ' + (data.department_context.departments_label || 'departments'))}</option>${arr(data.department_context.departments).map(d => `<option value="${esc(d.id)}" ${d.id === departmentId ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>` : ''}${canSend ? `<button class="fmcl-btn fmcl-send-btn" type="button" data-fmcl-send aria-haspopup="menu" aria-expanded="false" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>` : ''}${canDownload ? `<button class="fmcl-btn fmcl-download-btn" type="button" data-fmcl-download title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}"><i class="fas fa-download" aria-hidden="true"></i></button>` : ''}<button class="fmcl-btn primary new-checklist" type="button" data-fmcl-new-toggle title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}"><i class="fas fa-plus" aria-hidden="true"></i></button></div></header>
+        ${phone ? '' : listStrip}
         <div class="fmcl-content">
-          ${String(visibleLists.length ? `<div class="fmcl-grid ${selectedChecklist ? 'detail' : ''}"><div class="fmcl-masonry-source">${selectedChecklist ? checklistHtml(selectedChecklist, true, 0) : visibleLists.map((checklist, index) => checklistHtml(checklist, false, index, deletedView)).join('')}</div></div>` : stateHtml('empty', deletedView ? 'No deleted checklists.' : 'No checklists yet. Create the first one.'))}
+          ${String(visibleLists.length ? `<div class="fmcl-grid ${selectedChecklist ? 'detail' : ''}"><div class="fmcl-masonry-source">${selectedChecklist ? checklistHtml(selectedChecklist, true, 0, false, !!headList) : visibleLists.map((checklist, index) => checklistHtml(checklist, false, index, deletedView)).join('')}</div></div>` : stateHtml('empty', deletedView ? 'No deleted checklists.' : 'No checklists yet. Create the first one.'))}
         </div>
+        ${phone ? listStrip : ''}
       </div></div>`;
       mountChecklistsSlot();
       layoutChecklistGrid();
@@ -1272,7 +1433,7 @@
         if (node) { node.focus(); node.setSelectionRange(node.value.length, node.value.length); }
       }
       if (focusChecklistId) {
-        const title = root.querySelector(`[data-fmcl-list="${focusChecklistId}"] [data-fmcl-rename]`);
+        const title = root.querySelector(`[data-fmcl-head-of="${focusChecklistId}"] [data-fmcl-rename], [data-fmcl-list="${focusChecklistId}"] [data-fmcl-rename]`);
         focusChecklistId = '';
         if (title) { title.focus(); title.select(); title.scrollIntoView({ block:'nearest', behavior:'smooth' }); }
       }
@@ -1324,7 +1485,8 @@
           activeView = 'all';
           if (!Portal.navigation?.applying) Portal.navigation?.push?.({ checklistView:null }, { source:'project-checklist-new', ownedKeys:['checklistView'] });
         }
-        focusChecklistId = startVoice ? '' : createdId;
+        // A phone shows the new list with its dictate button (GP-459): no keyboard over it; tap the title to name it.
+        focusChecklistId = startVoice || narrow() ? '' : createdId;
         await load();
         const checklist = checklists().find((entry) => entry.id === createdId);
         const section = root.querySelector(`[data-fmcl-list="${createdId}"]`);
@@ -1366,7 +1528,7 @@
     // picker (the app's control), New checklist and New from Audio. The gear is first today, so it stays first
     // (`pinned: first`, an exception to Settings-last until its look is converged). The buttons' clicks are the slot's.
     const CHECKLISTS_SLOT = 'project.checklists.header.end';
-    const CHECKLISTS_PARTS = [['[data-fmcl-settings-open]', 'settings'], ['[data-fmcl-department]', 'department'], ['[data-fmcl-new-toggle]', 'new_checklist'], ['[data-fmcl-new-audio]', 'new_audio']];
+    const CHECKLISTS_PARTS = [['[data-fmcl-settings-open]', 'settings'], ['[data-fmcl-department]', 'department'], ['[data-fmcl-send]', 'send'], ['[data-fmcl-download]', 'download'], ['[data-fmcl-new-toggle]', 'new_checklist'], ['[data-fmcl-new-audio]', 'new_audio']];
     const mountChecklistsSlot = () => {
       const slots = window.AppSlots;
       const row = root.querySelector('.fmcl-head > .fmcl-head-actions');
@@ -1376,13 +1538,16 @@
       slots.handler('checklists.settings', { ...legacy('settings'), run: () => openSettings() });
       slots.handler('checklists.new', { ...legacy('new_checklist'), run: (ctx, item, event) => void createBlankChecklist(false, button(event)) });
       slots.handler('checklists.new_audio', { ...legacy('new_audio'), run: (ctx, item, event) => void createBlankChecklist(true, button(event)) });
+      slots.handler('checklists.send', { ...legacy('send'), run: (ctx, item, event) => void openSendMenu(headChecklist(), button(event)) });
+      slots.handler('checklists.download', { ...legacy('download'), run: (ctx, item, event) => { const list = headChecklist(); if (list) void downloadChecklist(list, button(event)); } });
       slots.adopt(row, CHECKLISTS_SLOT, { part: (element) => CHECKLISTS_PARTS.find(([selector]) => element.matches(selector))?.[1] || '' });
     };
 
     const bind = () => {
       root.querySelector('[data-fmcl-settings-open]:not(app-slot *)')?.addEventListener('click', openSettings);
       root.querySelector('[data-fmcl-new-toggle]:not(app-slot *)')?.addEventListener('click', (event) => void createBlankChecklist(false, event.currentTarget));
-      root.querySelector('[data-fmcl-new-audio]:not(app-slot *)')?.addEventListener('click', (event) => void createBlankChecklist(true, event.currentTarget));
+      root.querySelector('[data-fmcl-send]:not(app-slot *)')?.addEventListener('click', (event) => void openSendMenu(headChecklist(), event.currentTarget));
+      root.querySelector('[data-fmcl-download]:not(app-slot *)')?.addEventListener('click', (event) => { const list = headChecklist(); if (list) void downloadChecklist(list, event.currentTarget); });
       root.querySelector('[data-fmcl-department]')?.addEventListener('change', event => { departmentId = event.target.value; activeView = 'all'; render(); });
       root.querySelectorAll('[data-fmcl-view]').forEach((button) => button.addEventListener('click', () => {
         const next = clean(button.dataset.fmclView) || 'all';
@@ -1398,6 +1563,8 @@
       }));
       root.querySelectorAll('[data-fmcl-list]').forEach((section) => {
         const checklistId = section.dataset.fmclList;
+        // On a phone the list's head is the tab's header (GP-459): its controls are bound from there.
+        const head = [...root.querySelectorAll('[data-fmcl-head-of]')].find((node) => node.dataset.fmclHeadOf === checklistId) || section;
         const deleted = section.dataset.fmclDeleted === 'true';
         const checklist = (deleted ? deletedChecklists() : checklists()).find((entry) => entry.id === checklistId);
         if (!checklist) return;
@@ -1421,8 +1588,8 @@
         if (deleted) return;
         // A checklist added, or signed off, without a connection.
         const listWaiting = window.PlatformOfflineUI?.waitingBadge?.({ record:checklistId, compact:true });
-        if (listWaiting) section.querySelector('.fmcl-cl-tools')?.prepend(listWaiting);
-        const titleInput = section.querySelector('[data-fmcl-rename]');
+        if (listWaiting) head.querySelector('.fmcl-cl-tools')?.prepend(listWaiting);
+        const titleInput = head.querySelector('[data-fmcl-rename]');
         const saveTitle = async () => {
           const title = clean(titleInput?.value);
           if (!title || title === checklist.title) { if (!title && clean(checklist.title).toLowerCase() !== 'untitled checklist') titleInput.value = checklist.title; return; }
@@ -1436,8 +1603,8 @@
         });
         // Phone head (GP-276): More opens a menu whose entries press the buttons the desktop shows; the options button
         // shows the who-completes and customer-access row.
-        const moreButton = section.querySelector('[data-fmcl-more]');
-        const moreMenu = section.querySelector('.fmcl-more-menu');
+        const moreButton = head.querySelector('[data-fmcl-more]');
+        const moreMenu = head.querySelector('.fmcl-more-menu');
         const setMoreOpen = (open) => {
           checklistUi(checklistId).moreOpen = open;
           moreButton?.classList.toggle('open', open);
@@ -1446,11 +1613,12 @@
           syncMenuClasses();
         };
         moreButton?.addEventListener('click', () => setMoreOpen(!checklistUi(checklistId).moreOpen));
-        section.querySelectorAll('[data-fmcl-more-run]').forEach((entry) => entry.addEventListener('click', () => {
+        head.querySelectorAll('[data-fmcl-more-run]').forEach((entry) => entry.addEventListener('click', () => {
           setMoreOpen(false);
+          if (entry.dataset.fmclMoreRun === 'settings') { openSettings(); return; }
           section.querySelector(`[data-fmcl-${entry.dataset.fmclMoreRun}]`)?.click();
         }));
-        section.querySelector('[data-fmcl-options]')?.addEventListener('click', (event) => {
+        head.querySelector('[data-fmcl-options]')?.addEventListener('click', (event) => {
           const open = !checklistUi(checklistId).optionsOpen;
           checklistUi(checklistId).optionsOpen = open;
           section.classList.toggle('options-open', open);
@@ -1611,7 +1779,7 @@
             await load();
           } catch (error) { showToast((globalThis.PlatformLanguage?.text("checklists","m_acc392633ac82a","Checklist assignment") ?? "Checklist assignment"), statusError(error), false); render(); }
         }));
-        section.querySelector('[data-fmcl-voice-update]')?.addEventListener('click', () => {
+        head.querySelector('[data-fmcl-voice-update]')?.addEventListener('click', () => {
           const mount = section.querySelector('[data-fmcl-voice-mount]');
           if (mount) void runVoice(mount, checklist);
         });
@@ -2007,12 +2175,13 @@
       });
       Object.values(customerState).forEach((entry) => { if (entry.open) { entry.open = false; changed = true; } });
       Object.values(checklistState).forEach((entry) => { if (entry.moreOpen) { entry.moreOpen = false; changed = true; } });
+      closeSendMenu();
       closeItemMenus();
       if (changed && !destroyed) render();
     };
     const onDocumentPointerDown = (event) => {
       const target = event.target;
-      if (target instanceof Element && target.closest('.fmcl-menu-wrap') && root.contains(target)) return;
+      if (target instanceof Element && target.closest('.fmcl-menu-wrap,.fmcl-send-menu,[data-fmcl-send]') && root.contains(target)) return;
       window.setTimeout(closeOpenMenus, 0);
     };
     const onDocumentKeyDown = (event) => { if (event.key === 'Escape') closeOpenMenus(); };

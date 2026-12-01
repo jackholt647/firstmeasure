@@ -163,7 +163,9 @@ test('Checklist settings on a phone: the list, then one default full width', asy
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     await mount(page);
-    await page.locator('[data-fmcl-settings-open]').click();
+    // On a phone the header is the list on screen (GP-459): Checklist settings is in its More menu.
+    await page.locator('.fmcl-head [data-fmcl-more]').click();
+    await page.locator('[data-fmcl-more-run="settings"]').click();
     await page.waitForSelector('[data-fmcl-def-open="crew_safety"]');
     assert.equal(await page.locator('[data-fmcl-def-editor]').count(), 0, 'nothing is open until one is picked');
     assert.ok(await page.locator('[data-fmcl-advanced]').isVisible());

@@ -36,7 +36,7 @@ const SHIPPED: Record<string, Record<string, string>> = {
   "project.money.header.end": { take_payment: "button", upload_receipts: "button", receipt_input: "control", invoice: "button", separator: "control", reports: "button", add_menu: "button", settings: "button" },
   "project.comms.header": { icon: "control", channels: "control", spacer: "control", send: "control", search: "control", settings: "button" },
   "project.customer_portal.header.end": { sync: "control", preview: "control" },
-  "project.checklists.header.end": { settings: "button", department: "control", new_checklist: "button", new_audio: "button" },
+  "project.checklists.header.end": { settings: "button", department: "control", new_checklist: "button", new_audio: "button", send: "button", download: "button" },
   "contacts.header.end": { count: "control", views: "control", type_filter: "control", import: "button", manage_view: "control", new_contact: "button" },
   // Wave 1c: the shared media gallery. Host actions come from the source photos.gallery.toolbar_actions.
   "photos.gallery.toolbar": { search: "control", density: "control", tags: "control", upload: "button",

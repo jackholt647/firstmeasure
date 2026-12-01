@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../public/libraries/apps/checklists/app.js', import.meta.url), 'utf8');
 
-test('New checklist is an icon button just left of the mic', () => {
+// GP-459: there is one dictate button, the list's own; a new list is dictated from + (its empty state's voice
+// button), so the header has no New from Audio.
+test('New checklist is an icon button, and the header has no New from Audio', () => {
   const actions = [...source.matchAll(/<div class="fmcl-head-actions">([\s\S]*?)<\/div><\/header>/g)].find((match) => match[1].includes('data-fmcl-new-toggle'));
   assert.ok(actions, 'header actions markup found');
   const html = actions[1];
@@ -15,7 +17,8 @@ test('New checklist is an icon button just left of the mic', () => {
   assert.match(toggle[0], /aria-label="/, 'icon button keeps its label for screen readers');
   assert.match(toggle[0], /title="/, 'icon button keeps its label as a tooltip');
   assert.equal(toggle[1].trim(), '<i class="fas fa-plus" aria-hidden="true"></i>', 'button shows only the plus icon');
-  assert.ok(html.indexOf('data-fmcl-new-toggle') < html.indexOf('data-fmcl-new-audio'), 'plus sits left of the mic');
+  assert.doesNotMatch(html, /data-fmcl-new-audio/, 'no New from Audio in the header');
+  assert.match(source, /data-fmcl-empty-voice /, 'an empty list still offers to be dictated');
 });
 
 test('header buttons are sized like the mic and never stretched', () => {
@@ -24,17 +27,35 @@ test('header buttons are sized like the mic and never stretched', () => {
   assert.doesNotMatch(source, /\.fmcl-head-actions\{width:100%\}/);
 });
 
-// GP-276: on a phone each checklist's head is dictate, More (document, send to crew, delete) and the options button
-// (who completes, customer access), with "x of y done" under the title; the desktop never shows these.
-test('phone checklist head: dictate, More and options, hidden on the desktop', () => {
-  const tools = source.match(/const phoneToolsHtml = [\s\S]*?\n    };/);
-  assert.ok(tools, 'phone tools markup found');
-  for (const run of ['document', 'send-crew', 'cl-delete']) {
-    assert.match(tools[0], new RegExp(`data-fmcl-more-run="${run}"`), `More menu runs ${run}`);
-    assert.match(source, new RegExp(`data-fmcl-${run}[ >]`), `the ${run} button it presses is still drawn`);
-  }
-  assert.match(tools[0], /data-fmcl-options/);
-  assert.doesNotMatch(tools[0], /[>"]\(globalThis\.PlatformLanguage/, 'copy is interpolated, not printed as code');
+// GP-276, GP-459: on a phone the list on screen heads the tab like Ops lists: its title and "x of y done", More
+// (checklist settings, delete), its dictate button and the options filter (who completes, customer access), with Send
+// and Download beside them; the card has no head of its own and the list strip is at the bottom. The desktop never
+// shows these.
+test('phone header: the list on screen with More, dictate, filter, Send and Download', () => {
+  const more = source.match(/const phoneMoreHtml = [\s\S]*?\n    };/);
+  assert.ok(more, 'phone More markup found');
+  assert.match(more[0], /data-fmcl-more-run="cl-delete"/, 'More deletes the checklist');
+  assert.match(more[0], /data-fmcl-more-run="settings"/, 'More opens checklist settings');
+  assert.doesNotMatch(more[0], /data-fmcl-more-run="(document|send-crew)"/, 'the document and the crew app are in Send now');
+  assert.match(source, /data-fmcl-cl-delete[ >]/, 'the delete button More presses is still drawn');
+  assert.doesNotMatch(more[0], /[>"]\(globalThis\.PlatformLanguage/, 'copy is interpolated, not printed as code');
+  const head = source.match(/const headListHtml = [^\n]*/);
+  assert.ok(head, 'header list head found');
+  for (const part of ['listCopyHtml(checklist)', 'phoneMoreHtml(checklist)', 'voiceUpdateHtml()', 'phoneOptionsHtml(checklist)']) assert.ok(head[0].includes(part), `header head draws ${part}`);
+  assert.match(source, /const headList = phone && selectedChecklist \? selectedChecklist : null;/, 'a phone heads the tab with the list on screen');
+  assert.match(source, /checklistHtml\(selectedChecklist, true, 0, false, !!headList\)/, 'that list\'s card has no head');
+  assert.match(source, /\$\{String\(headInHeader \? '' : `<div class="fmcl-cl-head">/, 'a card drops its head when the header has it');
+  assert.match(source, /data-fmcl-send aria-haspopup="menu"/, 'Send opens a menu');
+  assert.match(source, /data-fmcl-download title=/, 'Download is beside it');
+  assert.match(source, /\['\[data-fmcl-send\]', 'send'\], \['\[data-fmcl-download\]', 'download'\]/, 'both are slot items');
+  assert.match(source, /slots\.handler\('checklists\.send'/);
+  assert.match(source, /slots\.handler\('checklists\.download'/);
+  const menu = source.match(/const openSendMenu = [\s\S]*?\n    };/);
+  assert.ok(menu, 'send menu found');
+  assert.match(menu[0], /crew\.length \? \{ run:'crew'/, 'the crew app only when there is someone to send it to');
+  assert.match(menu[0], /run:'email'/);
+  assert.match(menu[0], /shareAvailable\(\) \? \{ run:'share'/, 'the share sheet only on a phone');
+  assert.match(source, /\$\{phone \? listStrip : ''\}/, 'the list strip is at the bottom on a phone');
   assert.match(source, /data-fmcl-voice-update/, 'the setup tip still finds the dictate button');
   assert.match(source, /\.fmcl-phone-tool,\.fmcl-cl-copy \.fmcl-progress\{display:none\}/, 'desktop hides the phone tools and progress line');
   const phone = source.match(/\/\* Phone \(GP-276\)[\s\S]*?\n    \}\n/);
@@ -86,7 +107,7 @@ test('item actions are one three-dots menu: Camera on phones, Attachment, Commen
 // GP-455: the Deleted tab shows only while the project has deleted checklists, and an emptied or stale Deleted view
 // (?checklistView=deleted with nothing deleted) falls back to the lists.
 test('Deleted tab only when something is deleted', () => {
-  const nav = source.match(/<nav class="fmcl-tabs"[\s\S]*?<\/nav>/);
+  const nav = source.match(/<nav class="fmcl-tabs[ "][\s\S]*?<\/nav>/);
   assert.ok(nav, 'tab strip markup found');
   assert.match(nav[0], /\$\{deletedLists\.length \? `<button class="fmcl-tab [^`]*data-fmcl-view="deleted"/, 'Deleted tab is drawn only with deleted lists');
   assert.match(source, /const deletedView = activeView === 'deleted' && deletedLists\.length > 0;/, 'empty Deleted view falls back');
