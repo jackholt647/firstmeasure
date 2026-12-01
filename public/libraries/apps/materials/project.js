@@ -1309,6 +1309,12 @@
         .mt-phone-lists .mt-list-head button{width:36px;height:36px;font-size:12px}
         .mt-phone-lists .mt-list-head>input{min-height:36px;font-size:13px}
         .mt-phone-lists .mt-list-add-item,.mt-phone-lists .mt-resource-add{min-height:36px;font-size:12px}
+        /* GP-414: a list's Add button stays pinned to the bottom of the scrolling column while any of that list is on screen,
+           and settles after its last row at the end, so it never covers one. clip (not hidden) keeps the list's collapse
+           animation clipped without making the pane its own scroller, which would stop the sticky. The white shadow below
+           fills the scroller's bottom padding, which the sticky stops above, so rows do not show under it. */
+        .mt-phone-lists .mt-list-pane-inner{overflow:clip}
+        .mt-phone-lists .mt-list-pane .mt-list-add-item{position:sticky;bottom:0;z-index:2;margin:0;padding:3px 4px 3px 11px;border-radius:0;background:#fff;box-shadow:0 -1px 0 #eaecf0,0 6px 0 #fff;color:var(--primary-readable,var(--primary,#d93025));font-weight:600}
         .mt-phone-lists .mt-material-grid>.mt-req-tray{flex:0 0 100%;width:100%;box-sizing:border-box;margin-left:0}
         .mt-phone-lists .mt-req-tray .mt-req-bar{display:none}
         .mt-phone-lists .mt-req-tray .mt-req-panel{flex:1;width:auto;opacity:1;transition:none}
