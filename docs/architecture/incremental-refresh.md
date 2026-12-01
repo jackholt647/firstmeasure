@@ -63,5 +63,20 @@ Test: `tests/platform-ui-patch-browser.test.mjs` (with `CHROME_PATH`).
   changed or a menu is open (`workspaceHasOpenMenu`); otherwise `syncMaterialsGrid`, `syncTopBar` and
   `syncResourceHeader` patch their regions, and the rail redraws only for new or removed lists or changed
   documents.
+- Financials, Invoices (`refreshInPlace`), Contacts (`patchResults`) and Equipment (`patchFleet`): a background read
+  shows no loading state and compares the drawn data (link signatures and read times left out) with what was last
+  drawn; nothing changed, nothing touched; otherwise the app's markup is patched by row id and only added nodes are
+  bound (each app's binder takes a scope). Financials waits while settings, filters or a hover card is open and keeps
+  the payments widget inside its `data-patch-opaque` host. A failed background read keeps what is drawn. (GP-404)
+- Docs (`apps/docs/project.js`, Company Documents): keyed on drawn tile fields; documents are updated in the PhotoFeed
+  gallery in place with `setItems` (`apps/photos/feed.js`, `mountProjectGallery`), keeping search, scroll and
+  density. Documents & workflows (`documents/program-panel.js`): the 10 s freshness poll is quiet and patches the
+  shown instance (`patchShown`). (GP-408)
+- Stats (`drawMain`, cards signed with `data-card-sig`), People lists (`list-page.js` keyed rows and `kit.patch` in
+  `people-kit.js`, used by branches, short lists and the Overview) and People Overview presence (`paintOnline`, the
+  online count only). (GP-409)
+- Partners conversation (patched by `data-message-id`, the last view kept on an error) and the Photos feed's posts
+  layout (`patchFeedPostCard`, `paintComments`; a card whose composer has focus or whose react menu is open waits).
+  (GP-410)
 
 The GP-398 audit of every other background refresher, and the sub-issues that fix them, are on GP-398 in Tracker.
