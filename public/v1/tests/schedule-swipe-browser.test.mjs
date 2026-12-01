@@ -191,5 +191,6 @@ test('a turned page keeps its painted preview over the new render until that ren
 test('the project Schedule tab keeps the calendar mount when a swipe turns the page', async () => {
   const panel = await lib('apps/project-schedule/panel.js');
   assert.match(panel, /onNavigate\(nextDate, delta, meta\)\{\s*scheduleAnchorDate = nextDate;\s*scheduleKeepCalendarMount = meta\?\.source === 'swipe';/, 'the home calendar marks a swipe');
-  assert.match(panel, /replaceSchedulePanelHtml\(panel, `[\s\S]*?<div class="r-schedule-calendar work-calendar"><\/div>\s*`, scheduleKeepCalendarMount\);/, 'and redraws the panel around the kept mount');
+  assert.match(panel, /const keepMount = scheduleKeepCalendarMount \|\|/, 'a swipe keeps the mount');
+  assert.match(panel, /replaceSchedulePanelHtml\(panel, `[\s\S]*?<div class="r-schedule-calendar work-calendar"><\/div>\s*`, keepMount\);/, 'and redraws the panel around the kept mount');
 });

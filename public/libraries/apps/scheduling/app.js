@@ -523,7 +523,7 @@
     ${notPhoneCss('min-width:721px', `.dash-schedule-card:has(>.dash-placement-banner){position:relative}.dash-schedule-card>.dash-placement-banner{position:absolute;z-index:40;left:50%;bottom:14px;transform:translateX(-50%);width:max-content;max-width:min(760px,calc(100% - 32px));margin:0;background:#fff7f6;box-shadow:0 10px 28px rgba(15,23,42,.18)}.dash-schedule-card>.dash-placement-banner.past{background:#fffbeb}.dash-schedule-card:has(>.dash-placement-banner) :is(.prs-surface,.dash-schedule-pane:last-child .prs-resource-scroll){padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}`)}
     ${appWidthCss('phone', 'max-width:720px', `#dashEventCalendarView .prs-month-bar .prs-work-chip.has-confirm .prs-confirm{top:-10px;right:-6px;transform:none;width:24px;height:24px;z-index:3}#dashEventCalendarView .prs-work-chip.has-confirm .prs-confirm::after{content:"";position:absolute;inset:-5px;border-radius:999px}`)}
     .dash-placement-busy [data-prs-confirm],.dash-placement-busy .prs-draft-confirm{pointer-events:none;opacity:.5;cursor:progress}
-    [data-dash-key-place]:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
+    .dash-key-place:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
     .dash-placement-banner[data-saving]>span{color:#475467}.dash-placement-banner[data-saving]>span i{margin-right:4px}
     .dash-placement-cancel{height:28px;flex:0 0 auto;border:1px solid rgba(15,23,42,.14);border-radius:8px;background:#fff;color:#344054;padding:0 10px;font:inherit;font-size:11px;font-weight:950;cursor:pointer;white-space:nowrap}.dash-placement-cancel:hover{background:#f8fafc}.dash-placement-cancel:disabled{opacity:.5;cursor:not-allowed;background:#fff}
     .dash-routing-flag.double-booked{background:#fee2e2;color:#b42318;border:1px solid #fca5a5}
@@ -4003,16 +4003,21 @@
    * (Month days, the Week/Day all-day band) are Tab stops; Enter or Space
    * stages the draft there, and focus moves to the placed draft (its ✓
    * saves it). */
+  const keyPlaceBound = new WeakSet();
   function enableKeyboardPlacement(mount){
     const item = placementWaitingItem();
     if (!mount || !item || item.kind === 'vehicle' || !canEditSchedule()) return;
     mount.querySelectorAll('.prs-month-week .prs-day[data-prs-date],.prs-all-day-cell[data-prs-date]').forEach((cell) => {
       const day = parseRouteDate(cell.dataset.prsDate);
-      if (!day || cell.dataset.dashKeyPlace === '1') return;
-      cell.dataset.dashKeyPlace = '1';
+      if (!day) return;
+      // The calendar patches its cells when it draws again (GP-411): the mark is a class (not identity) and the
+      // tab stop is set on every draw, while the listener, which reads the placement when pressed, is bound once.
+      cell.classList.add('dash-key-place');
       cell.tabIndex = 0;
       cell.setAttribute('role', 'button');
       cell.setAttribute('aria-label', `Place ${item.label} on ${day.toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })}`);
+      if (keyPlaceBound.has(cell)) return;
+      keyPlaceBound.add(cell);
       cell.addEventListener('keydown', (keyEvent) => {
         if (!['Enter', ' '].includes(keyEvent.key) || keyEvent.target !== cell || !placementWaitingItem()) return;
         keyEvent.preventDefault();
@@ -4021,7 +4026,7 @@
         const placedId = String(productionScheduleDraft?.id || materialScheduleDraft?.id || appointmentScheduleEventId || '');
         requestAnimationFrame(() => {
           const chip = placedId ? editorAnchorFor(placedId) : null;
-          try { (chip || rootEl?.querySelector(`[data-prs-date="${cell.dataset.prsDate}"][data-dash-key-place]`))?.focus?.({ preventScroll:false }); } catch (error) {}
+          try { (chip || rootEl?.querySelector(`[data-prs-date="${cell.dataset.prsDate}"].dash-key-place`))?.focus?.({ preventScroll:false }); } catch (error) {}
         });
       });
     });
