@@ -548,17 +548,16 @@
     fit(){
       const el = this.el;
       if (!el.isConnected) return;
-      const room = this.room();
       // Nothing changed since the last fit (its own resize, a redraw that kept every element): its result stands.
-      if (this.fitLast && this.fitKey(room).key === this.fitLast) {
+      if (this.fitLast && this.fitKey(this.room()).key === this.fitLast) {
         const moved = new Set((this.overflowed || []).map((item) => item.id));
         this.overflowed = this.items.filter((item) => moved.has(item.id));
         return;
       }
-      const used = this.fitPass();
+      const rooms = this.fitPass();
       // A slot whose room depends on its own items (a parent sized by them) is fitted in full every time.
       const after = this.room();
-      const left = after === used ? this.fitKey(after) : null;
+      const left = rooms.every((room) => room === after) ? this.fitKey(after) : null;
       this.fitLast = left?.key || '';
       this.fitWidths = left ? { el: left.el, parent: left.parent } : null;
     }
@@ -605,9 +604,11 @@
       });
       tooltips(false);
       const overflow = this.declaration.overflow;
-      if (overflow !== 'none' && tooWide()) { el.dataset.fit = 'icons'; tooltips(true); }
-      if (overflow !== 'more_menu' && !forced.length) { this.overflowed = []; return room; }
-      if (!forced.length && !tooWide()) { this.overflowed = []; return room; }
+      // The room at full labels too, read from the layout this check needs anyway.
+      const rooms = [room];
+      if (overflow !== 'none' && (rooms.push(this.room()), tooWide())) { el.dataset.fit = 'icons'; tooltips(true); }
+      if (overflow !== 'more_menu' && !forced.length) { this.overflowed = []; return rooms; }
+      if (!forced.length && !tooWide()) { this.overflowed = []; return rooms; }
       // Into a trailing More menu: first what `presentation` sends there, then by `overflow_priority` (lower first) and
       // from the end of the actions; never Settings, a primary item, a segmented group, a control or a status.
       const movable = this.items.map((item, index) => ({ item, index }))
@@ -649,7 +650,7 @@
       if (!moved.length) more.remove();
       // The More menu lists them in the slot's order.
       this.overflowed = this.items.filter((item) => moved.includes(item));
-      return room;
+      return rooms;
     }
 
     // -- edit mode (docs/architecture/edit-mode.md, "The registration contract") --
