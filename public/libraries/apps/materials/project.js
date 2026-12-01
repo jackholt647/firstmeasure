@@ -896,6 +896,8 @@
       .sw-empty{font-size:12px;line-height:1.6;color:#667085}
       .mt-rail-state{height:100%;min-height:0;display:flex;flex-direction:column;background:#f7f9fc}.mt-rail-state-stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;color:#667085;font-size:12px;line-height:1.5}.mt-rail-state-stage i{font-size:20px;color:#98a2b3}.mt-rail-state-stage strong{font-size:13px;color:#475467}.mt-rail-state.is-error .mt-rail-state-stage i{color:#d92d20}.mt-rail-state-stage button{margin-top:4px;border:1px solid #d0d5dd;background:#fff;border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;color:#344054;cursor:pointer}.mt-rail-state-stage button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}.mt-rail-state-tabs{flex:0 0 36px;display:flex;align-items:center;justify-content:space-around;padding:0 16px;border-top:1px solid #d5deeb;background:#fff}.mt-rail-state-tabs span{width:14px;height:14px;border-radius:4px;background:#eaecf0}
       .mt-req-skeleton{display:flex;flex-direction:column;gap:8px;padding:10px}.mt-req-skeleton span{display:block;height:12px;border-radius:4px;background:linear-gradient(90deg,#f2f4f7 25%,#e4e7ec 50%,#f2f4f7 75%);background-size:200% 100%;animation:mt-shimmer 1.2s ease-in-out infinite}.mt-req-skeleton span:nth-child(2){width:78%}.mt-req-skeleton span:nth-child(3){width:62%}
+      /* GP-449: the shimmer runs only where it is seen: not in a collapsed tray, nor off screen in the phone carousel. */
+      .mt-req-tray:not(.is-open) .mt-req-skeleton span,.mt-req-tray[inert] .mt-req-skeleton span{animation-play-state:paused}.mt-phone-lists .mt-req-tray:not([inert]) .mt-req-skeleton span{animation-play-state:running}
       @keyframes mt-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.mt-req-skeleton span,.mt-rail-state .mt-spin{animation:none}}
 
       .mt-workspace-header{display:flex;align-items:center;gap:8px;flex:0 0 auto;min-height:26px}.mt-workspace-actions{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto}.mt-workspace-actions button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
@@ -5274,12 +5276,21 @@
   function syncResourceHeader(){
     const header=materialRoot()?.querySelector('.mt-workspace-header');
     if(!header)return;const holder=document.createElement('div');holder.innerHTML=renderResourceHeader();const next=holder.firstElementChild;
-    // GP-398: patched, not replaced. The slot (which replaced the actions row) stays mounted while its parts are unchanged.
+    // GP-398: patched, not replaced. GP-449: the slot (which replaced the actions row) stays mounted and takes the new
+    // parts with update(): a slot mounted again needs a full fit, and the parts change on every phone swipe.
     if(patchAvailable()&&next){
       const slot=header.querySelector(':scope > app-slot'),actions=next.querySelector(':scope > .mt-workspace-actions');
-      const keepSlot=!!slot&&!!actions&&JSON.stringify(operationsPartsOf(actions))===state.operationsPartsKey;
-      if(keepSlot)actions.remove();
+      const keepSlot=!!slot&&!!actions&&state.operationsSlot?.element===slot;
+      let changed=false;
+      if(keepSlot){
+        const key=JSON.stringify(operationsPartsOf(actions)),context=operationsSlotContext(),contextKey=JSON.stringify(context);
+        if(key!==state.operationsPartsKey){setOperationsParts(actions,key);changed=true;}
+        if(contextKey!==state.operationsContextKey){state.operationsContextKey=contextKey;changed=true;}
+        actions.remove();
+        if(changed)changed=context;
+      }
       patchAttributesOf(header,next);patchRegion(header,next.innerHTML,(node)=>{mountOperationsSlot(node);bindLeft(node);bindResourceActions(node);},{keep:(node)=>keepSlot&&node===slot});
+      if(changed)state.operationsSlot.update(changed);
       return;
     }
     header.replaceWith(next);mountOperationsSlot(next);bindLeft(next);bindResourceActions(next);
@@ -9122,10 +9133,15 @@
     for (const attribute of element.attributes) attributes[attribute.name] = attribute.value === '' ? true : attribute.value;
     return { attributes, content: element.innerHTML, element };
   }
+  /** A part's handler state: hidden when not drawn, else its markup, so the kept slot redraws a part that changed. */
+  function operationsPartState(id){
+    const html = cleanText(state.operationsParts?.[id]);
+    return html ? { part: html } : { hidden: true };
+  }
   /** Handler hooks that draw a built-in part exactly as today; an organization's label or icon replaces today's. */
   function partHooks(id){
     return {
-      state: () => (operationsPart(id) ? {} : { hidden: true }),
+      state: () => operationsPartState(id),
       attributes: (ctx, item) => {
         const part = operationsPart(id);
         if (!part) return {};
@@ -9188,7 +9204,7 @@
     } });
     // One handler for the work order document's actions; which one is the item (from the source below).
     slots.handler('materials.work_order', {
-      state: (ctx, item) => (operationsPart(item.id) ? {} : { hidden: true }),
+      state: (ctx, item) => operationsPartState(item.id),
       attributes: (ctx, item) => partHooks(item.id).attributes(ctx, item),
       content: (ctx, item) => partHooks(item.id).content(ctx, item),
       run: (ctx, item) => {
@@ -9205,8 +9221,22 @@
     })));
     // The units and Regenerate toggles: one code-drawn group, bound by the app as before.
     slots.control('materials.icon_toggles', {
-      render: () => { partTemplate.innerHTML = cleanText(state.operationsParts?.icon_toggles); return partTemplate.content.firstElementChild || document.createElement('span'); },
-      update: () => {}
+      render: () => { const html = cleanText(state.operationsParts?.icon_toggles); partTemplate.innerHTML = html; const element = partTemplate.content.firstElementChild || document.createElement('span'); element.__mtPart = html; return element; },
+      // The kept slot (GP-449): the same element takes the group's new markup; the slot's own attributes stay.
+      update: (element) => {
+        const html = cleanText(state.operationsParts?.icon_toggles);
+        if (element.__mtPart === html) return;
+        partTemplate.innerHTML = element.__mtPart || '';
+        const before = partTemplate.content.firstElementChild;
+        partTemplate.innerHTML = html;
+        const next = partTemplate.content.firstElementChild;
+        for (const { name } of [...(before?.attributes || [])]) if (!next?.hasAttribute(name)) element.removeAttribute(name);
+        for (const { name, value } of [...(next?.attributes || [])]) if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+        element.innerHTML = next ? next.innerHTML : '';
+        element.__mtPart = html;
+        // Its buttons are new: bound as the header's binders bound the ones they replace.
+        bindResourceActions(element); bindLeft(element);
+      }
     });
   }
   /** Puts the slot over the actions row the template drew (before the binders run), when the slot's data is here. */
@@ -9218,21 +9248,28 @@
     const row = root?.matches?.('.mt-workspace-header') ? root.querySelector('.mt-workspace-actions') : root?.querySelector?.('.mt-workspace-header > .mt-workspace-actions');
     if (!row || !slots?.has?.(OPERATIONS_SLOT)) return;
     registerOperationsSlot();
-    // The row renderResourceHeader drew, part by part (each child is one item; unchanged markup is what the slot draws).
-    state.operationsParts = operationsPartsOf(row);
-    state.operationsPartsKey = JSON.stringify(state.operationsParts);
+    setOperationsParts(row);
     const host = document.createElement('app-slot');
     row.replaceWith(host);
+    const context = operationsSlotContext();
+    state.operationsContextKey = JSON.stringify(context);
+    state.operationsSlot = slots.mount(host, OPERATIONS_SLOT, { context });
+  }
+  function operationsSlotContext(){
     const laborLines = state.lists.filter((list) => resourceType(list) === 'labor').reduce((sum, list) => sum + listItems(list).length, 0);
-    const context = { project: { id: projectId(), labor_line_count: laborLines } };
+    return { project: { id: projectId(), labor_line_count: laborLines } };
+  }
+  /** The row renderResourceHeader drew, part by part (each child is one item; unchanged markup is what the slot draws). */
+  function setOperationsParts(row, key = JSON.stringify(operationsPartsOf(row))){
+    state.operationsParts = operationsPartsOf(row);
+    state.operationsPartsKey = key;
     // Regenerate leaves the units control for an item of its own when the defaults (or the organization) list one.
     const toggles = state.operationsParts.icon_toggles;
-    if (toggles && slots.items(OPERATIONS_SLOT, context, { includeHidden: true }).some((item) => item.id === 'regenerate')) {
+    if (toggles && window.AppSlots.items(OPERATIONS_SLOT, operationsSlotContext(), { includeHidden: true }).some((item) => item.id === 'regenerate')) {
       partTemplate.innerHTML = toggles;
       const regenerate = partTemplate.content.querySelector('[data-mt-generate-materials]');
       if (regenerate) { state.operationsParts.regenerate = regenerate.outerHTML; regenerate.remove(); state.operationsParts.icon_toggles = partTemplate.innerHTML; }
     }
-    slots.mount(host, OPERATIONS_SLOT, { context });
   }
 
   // ---- Operations settings (materials/settings.js, GP-15): the gear at the top right opens the organization's materials

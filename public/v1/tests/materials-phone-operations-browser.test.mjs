@@ -379,3 +379,36 @@ test('on a phone the price book is a full-screen modal that Esc closes; desktop 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-449: a phone swipe changes the header's parts (New sublist names the list on screen). The slot stays mounted and
+// takes them with update(); mounting it again cost a full fit and its build on every swipe.
+test('the Operations header keeps its slot across changes and updates it; a changed part redraws', () => {
+  const sync = source.slice(source.indexOf('  function syncResourceHeader(){'), source.indexOf('  function columnWeights(){'));
+  assert.match(sync, /keepSlot=!!slot&&!!actions&&state\.operationsSlot\?\.element===slot/, 'any mounted slot is kept');
+  assert.doesNotMatch(sync, /keepSlot=[^;]*operationsPartsKey/, 'the parts changing is no reason to mount again');
+  assert.match(sync, /state\.operationsSlot\.update\(/);
+  assert.match(source, /function operationsPartState\(id\)\{\s*const html = cleanText\(state\.operationsParts\?\.\[id\]\);\s*return html \? \{ part: html \} : \{ hidden: true \};/, 'a part\'s markup is in its handler state, so the kept slot redraws it when it changes');
+  assert.doesNotMatch(source, /state: \(\) => \(operationsPart\(id\) \? \{\} : \{ hidden: true \}\)/);
+  const toggles = source.slice(source.indexOf("slots.control('materials.icon_toggles'"), source.indexOf('  /** Puts the slot over the actions row'));
+  assert.doesNotMatch(toggles, /update: \(\) => \{\}/, 'the units toggles take their new markup in place');
+});
+
+// GP-449: the Requirements skeleton shimmers only where it is seen: not in a collapsed tray, not off screen in the
+// phone carousel, not in a project tab that is not shown.
+test('the Requirements skeleton shimmers only while it is seen', async () => {
+  const line = (needle) => { const at = source.indexOf(needle); assert.ok(at > 0, needle); return source.slice(source.lastIndexOf('\n', at) + 1, source.indexOf('\n', at)); };
+  const css = [line('.mt-req-skeleton{'), line('.mt-req-tray:not(.is-open) .mt-req-skeleton span'), line('@keyframes mt-shimmer')].join('\n');
+  const request = await readFile(new URL('../../libraries/apps/project-request/app.js', import.meta.url), 'utf8');
+  const panelCss = request.slice(request.lastIndexOf('\n', request.indexOf('.r-preview-panel:not(.active) :is(')) + 1, request.indexOf('\n', request.indexOf('.r-preview-panel:not(.active) :is(')));
+  const tray = (cls, attrs = '') => `<aside class="mt-req-tray ${cls}" ${attrs}><div class="mt-req-skeleton"><span></span><span></span><span></span></div></aside>`;
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const tab = await browser.newPage();
+    await tab.setContent(`<style>${css}\n${panelCss}</style>
+      <div id="collapsed">${tray('')}</div><div id="open">${tray('is-open')}</div>
+      <div class="mt-phone-lists"><div id="phone-shown">${tray('')}</div><div id="phone-off">${tray('', 'inert')}</div></div>
+      <div class="r-preview-panel"><div id="other-tab">${tray('is-open')}</div></div><div class="r-preview-panel active"><div id="this-tab">${tray('is-open')}</div></div>`);
+    const states = await tab.evaluate(() => Object.fromEntries([...document.querySelectorAll('[id]')].map((el) => [el.id, [...new Set(el.querySelector('span').getAnimations().map((a) => a.playState))].join()])));
+    assert.deepEqual(states, { collapsed: 'paused', open: 'running', 'phone-shown': 'running', 'phone-off': 'paused', 'other-tab': 'paused', 'this-tab': 'running' });
+  } finally { await browser.close(); }
+});
