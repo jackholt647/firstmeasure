@@ -723,7 +723,18 @@
       .pai-schedule-toggle,.pai-assign-toggle{background:#fff;color:#64748b}
       .pai-add:hover,.pai-schedule-toggle:hover,.pai-schedule-toggle.active,.pai-assign-toggle:hover,.pai-assign-toggle.active{background:var(--primary-readable, var(--primary, #d93025));border-color:var(--primary-readable, var(--primary, #d93025));color:#fff}
       .pai-add i,.pai-schedule-toggle i,.pai-assign-toggle i{font-size:11px;line-height:1;display:block;width:1em;text-align:center}
-      .pai-schedule-panel{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;padding-top:2px}
+      .pai-schedule-panel{grid-column:1/-1;display:grid;gap:7px;padding:8px 2px 2px}
+      .pai-schedule-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:22px}
+      .pai-schedule-fields{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px}
+      .pai-schedule-field{position:relative;display:flex;align-items:center;gap:7px;min-width:0;min-height:32px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:7px;background:#fff;padding:0 9px;color:#8b95a1;font-size:10.5px;font-weight:850;cursor:pointer;transition:border-color .14s ease,box-shadow .14s ease}
+      .pai-schedule-field i{font-size:11px;flex:0 0 auto}
+      .pai-schedule-field-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pai-schedule-field.has-value{color:#202124}
+      .pai-schedule-field.has-value i{color:var(--primary-readable, var(--primary, #d93025))}
+      .pai-schedule-field:hover{border-color:#98a2b3}
+      .pai-schedule-field:focus-within{border-color:var(--primary-readable, var(--primary, #64748b));box-shadow:0 0 0 2px color-mix(in srgb, var(--primary-readable, var(--primary, #64748b)) 12%, transparent)}
+      .pai-composer .pai-schedule-field input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px;color:transparent;background:transparent}
+      .pai-composer .pai-schedule-field input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;margin:0;padding:0;opacity:0;cursor:pointer}
       .pai-schedule-panel[hidden]{display:none}
       .pai-assign-panel{grid-column:1/-1;display:grid;gap:8px;padding:8px 2px 2px}
       .pai-assign-panel[hidden]{display:none}
@@ -741,9 +752,9 @@
       .pai-row.pai-priority{border-left:3px solid #d92d20;background:linear-gradient(90deg,#fff7f6,#fff 42%)}
       .pai-follow-up-icon{display:inline-block;margin-right:5px;color:inherit;font-size:9px;vertical-align:1px}
       .pai-flag{color:#d92d20;font-size:9px;margin-right:4px;vertical-align:1px}
-      .pai-schedule-panel input{border:1px solid rgba(15,23,42,.12);border-radius:7px;padding:6px 8px;font-size:11px;font-weight:850;color:#202124;background:#fff;min-height:30px}
-      .pai-schedule-clear{border:1px solid rgba(15,23,42,.12);border-radius:7px;background:#fff;color:#64748b;min-height:30px;padding:0 8px;font-size:10px;font-weight:950;cursor:pointer}
-      .pai-schedule-clear:hover{color:var(--primary-readable, var(--primary, #d93025));border-color:rgba(var(--primary-rgb,217,48,37),.24)}
+      .pai-schedule-clear{border:0;border-radius:6px;background:transparent;color:#64748b;min-height:22px;padding:0 6px;font:inherit;font-size:10px;font-weight:950;cursor:pointer}
+      .pai-schedule-clear[hidden]{display:none}
+      .pai-schedule-clear:hover{color:var(--primary-readable, var(--primary, #d93025));background:rgba(15,23,42,.04)}
       .pai-composer.is-saving{opacity:.65;pointer-events:none}
       .pai-state{padding:14px 10px;border:1px solid rgba(15,23,42,.08);border-radius:8px;background:#f8fafc;color:#64748b;font-size:11px;font-weight:850;line-height:1.35;text-align:center}
       .pai-section{display:flex;flex-direction:column;gap:3px}
@@ -968,13 +979,34 @@
           </div>
         </div>
         <div class="pai-schedule-panel" hidden>
-          <input type="datetime-local" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_9379697cb7f619","Due date and time") ?? "Due date and time")}">
-          <button type="button" class="pai-schedule-clear">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_506191e24dd383","Clear") ?? "Clear")}</button>
+          <div class="pai-schedule-head">
+            <span class="pai-assign-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_38d3e41f9e3654","Due date") ?? "Due date")}</span>
+            <button type="button" class="pai-schedule-clear" hidden>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_506191e24dd383","Clear") ?? "Clear")}</button>
+          </div>
+          <div class="pai-assign-row" data-due-quick-row>
+            <button type="button" class="pai-assign-chip" data-due-quick="0">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_23929ba4ba84dd","Today") ?? "Today")}</button>
+            <button type="button" class="pai-assign-chip" data-due-quick="1">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_30ba130d2fab2a","Tomorrow") ?? "Tomorrow")}</button>
+            <button type="button" class="pai-assign-chip" data-due-quick="7">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_d9cb8275dfb52b","Next week") ?? "Next week")}</button>
+          </div>
+          <div class="pai-schedule-fields">
+            <label class="pai-schedule-field">
+              <i class="fas fa-calendar-days"></i>
+              <span class="pai-schedule-field-text" data-due-date-text>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_448cd56f471fb4","Pick a date") ?? "Pick a date")}</span>
+              <input type="date" data-due-date aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_38d3e41f9e3654","Due date") ?? "Due date")}">
+            </label>
+            <label class="pai-schedule-field">
+              <i class="fas fa-clock"></i>
+              <span class="pai-schedule-field-text" data-due-time-text>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_fc2b6a381eb7dd","Add a time (optional)") ?? "Add a time (optional)")}</span>
+              <input type="time" data-due-time aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_e0e35c2dc9e04c","Due time (optional)") ?? "Due time (optional)")}">
+            </label>
+          </div>
         </div>
       `;
       const scheduleToggle = form.querySelector('.pai-schedule-toggle');
       const schedulePanel = form.querySelector('.pai-schedule-panel');
-      const dueInput = schedulePanel?.querySelector('input');
+      const dueDateInput = schedulePanel?.querySelector('[data-due-date]');
+      const dueTimeInput = schedulePanel?.querySelector('[data-due-time]');
+      const dueClear = schedulePanel?.querySelector('.pai-schedule-clear');
       const assignToggle = form.querySelector('.pai-assign-toggle');
       const assignPanel = form.querySelector('.pai-assign-panel');
       const roleRow = form.querySelector('[data-role-row]');
@@ -1137,21 +1169,72 @@
         });
         syncAssignToggle();
       });
+      // A bare date or time input shows nothing until it has a value (Android
+      // draws an empty dropdown, GP-426): each one sits invisibly over a field
+      // that always says what it holds, and quick picks set the date in one tap.
+      const dueValue = () => {
+        const date = cleanText(dueDateInput?.value);
+        const time = cleanText(dueTimeInput?.value);
+        if (!date && !time) return '';
+        const day = date || todayDateValue();
+        return time ? datetimeLocalToIso(`${day}T${time}`) : day;
+      };
+      const syncSchedule = () => {
+        const date = cleanText(dueDateInput?.value);
+        const time = cleanText(dueTimeInput?.value);
+        const dateText = schedulePanel?.querySelector('[data-due-date-text]');
+        const timeText = schedulePanel?.querySelector('[data-due-time-text]');
+        const today = todayDateValue();
+        const day = parseDue(date).date;
+        if (dateText) {
+          dateText.textContent = !day
+            ? (globalThis.PlatformLanguage?.text("platform-action-items","m_448cd56f471fb4","Pick a date") ?? "Pick a date")
+            : date === today
+              ? (globalThis.PlatformLanguage?.text("platform-action-items","m_23929ba4ba84dd","Today") ?? "Today")
+              : date === todayDateValue(addDays(new Date(), 1))
+                ? (globalThis.PlatformLanguage?.text("platform-action-items","m_30ba130d2fab2a","Tomorrow") ?? "Tomorrow")
+                : day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+          dateText.closest('.pai-schedule-field')?.classList.toggle('has-value', !!day);
+        }
+        if (timeText) {
+          const at = time ? new Date(`2000-01-01T${time}`) : null;
+          timeText.textContent = at && !Number.isNaN(at.getTime())
+            ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+            : (globalThis.PlatformLanguage?.text("platform-action-items","m_fc2b6a381eb7dd","Add a time (optional)") ?? "Add a time (optional)");
+          timeText.closest('.pai-schedule-field')?.classList.toggle('has-value', !!time);
+        }
+        schedulePanel?.querySelectorAll('[data-due-quick]').forEach((chip) => {
+          chip.classList.toggle('on', !!date && date === todayDateValue(addDays(new Date(), Number(chip.dataset.dueQuick) || 0)));
+        });
+        if (dueClear) dueClear.hidden = !date && !time;
+        scheduleToggle?.classList.toggle('active', !!dueValue());
+      };
+      const clearSchedule = () => {
+        if (dueDateInput) dueDateInput.value = '';
+        if (dueTimeInput) dueTimeInput.value = '';
+        syncSchedule();
+      };
       scheduleToggle?.addEventListener('click', () => {
         const nextHidden = !schedulePanel?.hidden ? true : false;
         if (schedulePanel) schedulePanel.hidden = nextHidden;
-        if (!nextHidden) {
-          if (assignPanel) assignPanel.hidden = true;
-          dueInput?.focus();
-        }
+        if (!nextHidden && assignPanel) assignPanel.hidden = true;
       });
-      dueInput?.addEventListener('input', () => {
-        scheduleToggle?.classList.toggle('active', !!cleanText(dueInput.value));
+      schedulePanel?.querySelector('[data-due-quick-row]')?.addEventListener('click', (event) => {
+        const chip = event.target.closest?.('[data-due-quick]');
+        if (!chip || !dueDateInput) return;
+        dueDateInput.value = todayDateValue(addDays(new Date(), Number(chip.dataset.dueQuick) || 0));
+        syncSchedule();
       });
-      form.querySelector('.pai-schedule-clear')?.addEventListener('click', () => {
-        if (dueInput) dueInput.value = '';
-        scheduleToggle?.classList.remove('active');
+      [dueDateInput, dueTimeInput].forEach((field) => {
+        field?.addEventListener('input', syncSchedule);
+        field?.addEventListener('change', syncSchedule);
+        // Desktop browsers only open the picker from their own icon; the field
+        // is the whole box here, so open it from anywhere in it.
+        field?.addEventListener('click', () => {
+          try { field.showPicker?.(); } catch (error) {}
+        });
       });
+      dueClear?.addEventListener('click', clearSchedule);
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const input = form.querySelector('input');
@@ -1163,7 +1246,7 @@
           await createManual(orgId, text, {
             ...queryOptions(),
             userId: options.userId || options.user_id,
-            due_at: datetimeLocalToIso(dueInput?.value),
+            due_at: dueValue(),
             priority: composerState.priority,
             ...(composerState.roles.size ? { assigned_role_ids: [...composerState.roles] } : {}),
             ...(composerState.users.size ? { assigned_user_ids: [...composerState.users] } : {}),
@@ -1172,7 +1255,7 @@
             reload: false
           });
           if (input) input.value = '';
-          if (dueInput) dueInput.value = '';
+          clearSchedule();
           composerState.priority = 0;
           clearAssignments();
           form.querySelectorAll('[data-priority]').forEach((button) => {
@@ -1181,7 +1264,6 @@
           if (assigneeSearch) assigneeSearch.value = '';
           renderAssignmentChoices();
           syncAssignToggle();
-          scheduleToggle?.classList.remove('active');
           if (schedulePanel) schedulePanel.hidden = true;
           if (assignPanel) assignPanel.hidden = true;
           await controller.load({ quiet: true });
