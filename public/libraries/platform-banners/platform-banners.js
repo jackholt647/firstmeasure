@@ -119,7 +119,22 @@
     mergedEntries = merged;
   }
 
+  // GP-398: listeners redraw from this state, so a read that found nothing new tells nobody. The signature holds only
+  // what is drawn: computed entries are stamped with the read time and client entries with a fresh seen time, so
+  // timestamps count as set or not (docs/architecture/incremental-refresh.md).
+  let notifiedSignature = null;
+  function stateSignature(){
+    return JSON.stringify([currentOrgId, [...sessionDismissed].sort(), mergedEntries.map((entry) => [
+      entry.id, entry.source, entry.key, entry.priority, entry.title, entry.body, entry.cta_label, entry.tone,
+      entry.frontend_action, entry.state, entry.dismissible, entry.visible_surfaces, entry.expires_at, !!entry.client,
+      !!entry.user_state?.seen_at, !!entry.user_state?.dismissed_at
+    ])]);
+  }
+
   function notify(){
+    const signature = stateSignature();
+    if (signature === notifiedSignature) return;
+    notifiedSignature = signature;
     listeners.forEach((fn) => {
       try { fn(getState()); } catch (error) {}
     });

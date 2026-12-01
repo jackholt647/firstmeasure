@@ -8,7 +8,18 @@
   let state = { notifications: [], dismissed_notifications: [], unread_count: 0, active_count: 0, loaded_at: null };
   let knownIds = new Set();
 
+  // GP-398: listeners redraw from this state, so a poll that read nothing new tells nobody. loaded_at only counts as
+  // set or not, and signed URL query strings are left out (docs/architecture/incremental-refresh.md).
+  let notifiedKey = null;
+  function stateKey(){
+    return JSON.stringify([state.notifications, state.dismissed_notifications, state.unread_count, state.active_count, !!state.loaded_at],
+      (key, value) => typeof value === 'string' && /^https?:\/\//i.test(value) ? value.split('?')[0] : value);
+  }
+
   function notify(){
+    const key = stateKey();
+    if (key === notifiedKey) return;
+    notifiedKey = key;
     listeners.forEach((fn) => {
       try { fn({ ...state }); } catch (error) {}
     });

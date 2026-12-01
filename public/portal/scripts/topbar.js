@@ -597,6 +597,35 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
 
   // --- Messages dropdown (personal channels inbox) --------------------------
 
+  // GP-398: the poll and realtime events re-read the menus' lists; a list whose markup is unchanged is not touched,
+  // otherwise only the rows that differ are patched, keyed by record id, so an open menu keeps its scroll, focus and
+  // open sections. Only new or swapped nodes are bound (docs/architecture/incremental-refresh.md).
+  const appliedListHtml = new WeakMap();
+  const listRowKey = (node) => {
+    const data = node.dataset || {};
+    if (data.noteId) return `note:${data.noteId}`;
+    if (data.dismissedNoteId) return `dismissed:${data.dismissedNoteId}`;
+    if (data.attentionNoteId) return `attention:${data.attentionNoteId}`;
+    if (data.messageEntry) return `message:${data.messageEntry}`;
+    if (data.messageGroup) return `group:${data.messageGroup}`;
+    return null;
+  };
+  // The binders look for controls inside the root they are given; a node just added is its own control too.
+  const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)] });
+  function patchList(list, html, bind){
+    if (appliedListHtml.get(list) === html) return;
+    appliedListHtml.set(list, html);
+    const patch = window.PlatformUI?.patchChildren;
+    if (!patch) { list.innerHTML = html; bind(list); return; }
+    patch(list, html, { key:listRowKey, added:(node) => { if (node.nodeType === 1) bind(bindingRoot(node)); } });
+  }
+  // Compared with the html last written, not innerHTML, which the browser re-serializes (&middot; reads back as ·).
+  function setHtmlIfChanged(node, html){
+    if (!node || appliedListHtml.get(node) === html) return;
+    appliedListHtml.set(node, html);
+    node.innerHTML = html;
+  }
+
   let messagesInbox = { entries: [], unread_total: 0 };
   let messagesGeneration = 0;
 
@@ -660,7 +689,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
         ? `<b>${escapeHtml(cleanText(entry.channel_name))}</b> · ${Number(entry.count || 0)} new`
         : `<b>${who}</b> ${meta.label}`;
     return `
-      <div class="ptb-msg-row ${entry.unread ? 'unread' : ''}" data-message-entry="${index}" role="button" tabindex="0">
+      <div class="ptb-msg-row ${entry.unread ? 'unread' : ''}" data-message-entry="${escapeHtml(messageEntryKey(entry, index))}" role="button" tabindex="0">
         <span class="ptb-msg-ico">${entry.kind === 'reaction' ? `<span class="ptb-msg-reaction-emoji" aria-hidden="true">${escapeHtml(cleanText(entry.emoji))}</span>` : `<i class="fas ${meta.icon}"></i>`}</span>
         <span class="ptb-msg-main">
           <span class="ptb-msg-line">${line}</span>
@@ -673,6 +702,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
         </span>
       </div>
     `;
+  }
+
+  function messageEntryKey(entry, index){
+    return cleanText(entry.entry_id) || `at-${index}`;
   }
 
   function timeAgoLabel(iso){
@@ -733,7 +766,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
       rendered.add(key);
       const group = groups.get(key);
       const preview = cleanText(entry.text) || 'Attachment or media message';
-      return `<section class="ptb-msg-reaction-group" aria-label="Reactions to your message">
+      return `<section class="ptb-msg-reaction-group" data-message-group="${escapeHtml(key)}" aria-label="Reactions to your message">
         <div class="ptb-msg-reaction-context"><strong>${group.length} ${group.length === 1 ? 'reaction' : 'reactions'} to your message</strong>
         <blockquote>${escapeHtml(preview)}</blockquote><small>${escapeHtml(cleanText(entry.channel_name))}</small></div>
         ${group.map(item => messageEntryHtml(item.entry, item.index, true)).join('')}
@@ -746,17 +779,23 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
       const list = $(selector);
       if (!list) return;
       const entries = (messagesInbox.entries || []).filter(entry => !openedMessageEntries.has(entry.entry_id));
-      list.innerHTML = entries.length
+      const html = entries.length
         ? messageInboxHtml(entries)
         : `<div class="ptb-empty">${(globalThis.PlatformLanguage?.htmlText("platform","m_56ea1e42b41667","No messages need your attention.") ?? "No messages need your attention.")}<br>${(globalThis.PlatformLanguage?.htmlText("platform","m_fcc1bb46a8b161","Mentions, DMs, replies, and reactions land here.") ?? "Mentions, DMs, replies, and reactions land here.")}</div>`;
-      list.querySelectorAll('[data-message-entry]').forEach((row) => {
-        const open = () => {
-          const entry = entries[Number(row.dataset.messageEntry)];
-          if (entry) openMessageEntry(entry);
-        };
-        row.addEventListener('click', open);
-        row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
-      });
+      patchList(list, html, bindMessageRows);
+    });
+  }
+
+  // A row is bound once; it opens the entry the inbox holds for it when it is clicked.
+  function bindMessageRows(root){
+    root.querySelectorAll('[data-message-entry]').forEach((row) => {
+      const open = () => {
+        const entries = (messagesInbox.entries || []).filter(entry => !openedMessageEntries.has(entry.entry_id));
+        const entry = entries.find((item, index) => messageEntryKey(item, index) === row.dataset.messageEntry);
+        if (entry) openMessageEntry(entry);
+      };
+      row.addEventListener('click', open);
+      row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
     });
   }
 
@@ -1726,7 +1765,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     }
   }
 
-  function bindNotificationList(list, notifications){
+  // The rows read the notification they open from the last state drawn, so a row bound on an earlier refresh opens
+  // what it shows now.
+  let renderedNotifications = [];
+  function bindNotificationList(list){
     if (!list) return;
     list.querySelectorAll('[data-attention-note-id]').forEach((node) => {
       node.addEventListener('click', () => {
@@ -1737,7 +1779,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     });
     list.querySelectorAll('[data-note-id]').forEach((node) => {
       node.addEventListener('click', async () => {
-        const item = notifications.find((entry) => String(entry.id) === String(node.dataset.noteId));
+        const item = renderedNotifications.find((entry) => String(entry.id) === String(node.dataset.noteId));
         await openNotificationItem(item);
       });
     });
@@ -1777,21 +1819,18 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
       mobileCount.classList.toggle('has-unread', unread > 0);
     }
     if (menuHead) {
-      menuHead.innerHTML = `<span>${(globalThis.PlatformLanguage?.htmlText("platform","m_5a9115e4033cb3","Notifications") ?? "Notifications")}</span><small>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("platform","m_6d30e375168449",`${v0} unread &middot; ${v1} total`,{v0,v1}) ?? `${v0} unread &middot; ${v1} total`)(unread,total)}</small>`;
+      setHtmlIfChanged(menuHead, `<span>${(globalThis.PlatformLanguage?.htmlText("platform","m_5a9115e4033cb3","Notifications") ?? "Notifications")}</span><small>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("platform","m_6d30e375168449",`${v0} unread &middot; ${v1} total`,{v0,v1}) ?? `${v0} unread &middot; ${v1} total`)(unread,total)}</small>`);
     }
-    if (mobileMenuHead && menuHead) mobileMenuHead.innerHTML = menuHead.innerHTML;
+    if (mobileMenuHead && menuHead) setHtmlIfChanged(mobileMenuHead, appliedListHtml.get(menuHead) ?? menuHead.innerHTML);
     if (!list) return;
     const notifications = Array.isArray(snapshot.notifications) ? snapshot.notifications : [];
     const dismissed = Array.isArray(snapshot.dismissed_notifications) ? snapshot.dismissed_notifications : [];
     const pinned = pinnedAttentionEntries();
     const desktopDismissedOpen = !!list.querySelector('.ptb-dismissed-section[open]');
     const mobileDismissedOpen = !!mobileList?.querySelector('.ptb-dismissed-section[open]');
-    list.innerHTML = notificationListHtml(notifications, dismissed, desktopDismissedOpen, pinned);
-    if (mobileList) mobileList.innerHTML = notificationListHtml(notifications, dismissed, mobileDismissedOpen, pinned);
-    bindNotificationList(list, notifications);
-    if (mobileList) {
-      bindNotificationList(mobileList, notifications);
-    }
+    renderedNotifications = notifications;
+    patchList(list, notificationListHtml(notifications, dismissed, desktopDismissedOpen, pinned), bindNotificationList);
+    if (mobileList) patchList(mobileList, notificationListHtml(notifications, dismissed, mobileDismissedOpen, pinned), bindNotificationList);
   }
 
   async function bind(){
