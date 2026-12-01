@@ -133,7 +133,7 @@
     async function recordGreeting(button){
       if(recording){recording.recorder.stop();return;}
       if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Recording is unavailable in this browser. Upload an MP3 or WAV instead.');
-      const stream=await navigator.mediaDevices.getUserMedia({audio:true}),recorder=new MediaRecorder(stream),chunks=[],prefix=button.dataset.recordAudio;
+      const stream=await(window.FirstMateMicAccess?.getStream({audio:true},{purpose:'record your greeting'})??navigator.mediaDevices.getUserMedia({audio:true})),recorder=new MediaRecorder(stream),chunks=[],prefix=button.dataset.recordAudio;
       const timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},60000);recording={recorder,stream,timer};button.textContent='Stop recording';notice('Recording your greeting (up to 60 seconds).');
       recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       recorder.onstop=async()=>{clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());recording=null;button.textContent='Record greeting';if(disposed)return;
