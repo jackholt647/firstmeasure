@@ -1101,8 +1101,13 @@
     .gx-ov{position:fixed;inset:0;z-index:2147483300;pointer-events:none}
     .gx-ov svg{position:absolute;inset:0;width:100%;height:100%}
     .gx-ov-dim{fill:rgba(16,24,40,.62);fill-rule:evenodd;pointer-events:auto;transition:opacity .3s ease}
-    .gx-ov-ring{position:fixed;border-radius:12px;box-shadow:0 0 0 3px var(--primary,#d93025),0 0 0 9px rgba(var(--primary-rgb,217,48,37),.22);pointer-events:none;transition:all .45s cubic-bezier(.22,1,.36,1);animation:gxPulse 1.8s ease-in-out infinite}
-    @keyframes gxPulse{0%,100%{box-shadow:0 0 0 3px var(--primary,#d93025),0 0 0 8px rgba(var(--primary-rgb,217,48,37),.22)}50%{box-shadow:0 0 0 3px var(--primary,#d93025),0 0 0 14px rgba(var(--primary-rgb,217,48,37),.06)}}
+    .gx-ov-ring{position:fixed;border-radius:12px;box-shadow:0 0 0 3px var(--primary,#d93025);pointer-events:none;transition:all .45s cubic-bezier(.22,1,.36,1)}
+    /* The ring's pulse is two halos just outside it fading into each other: opacity runs on the compositor, where an
+       animated box-shadow redrew the page every frame for as long as a guide showed (GP-451). Shared by .gx-at-ring. */
+    .gx-ov-ring::before,.gx-ov-ring::after{content:'';position:absolute;inset:-3px;border-radius:15px;pointer-events:none;box-shadow:0 0 0 5px rgba(var(--primary-rgb,217,48,37),.22);animation:gxHalo 1.8s ease-in-out infinite}
+    .gx-ov-ring::after{box-shadow:0 0 0 11px rgba(var(--primary-rgb,217,48,37),.06);animation-name:gxHaloOut}
+    @keyframes gxHalo{0%,100%{opacity:1}50%{opacity:0}}
+    @keyframes gxHaloOut{0%,100%{opacity:0}50%{opacity:1}}
     .gx-pop{position:fixed;z-index:2147483400;width:min(340px,calc(100vw - 24px));background:#fff;color:#101828;border-radius:16px;box-shadow:0 24px 60px rgba(16,24,40,.35);padding:18px 18px 14px;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;pointer-events:auto;transition:left .45s cubic-bezier(.22,1,.36,1),top .45s cubic-bezier(.22,1,.36,1),opacity .25s;outline:none}
     .gx-pop.gx-enter{animation:gxPopIn .35s cubic-bezier(.22,1,.36,1)}
     @keyframes gxPopIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
@@ -1125,7 +1130,7 @@
     .gx-pop.gx-center.gx-enter{animation:gxCenterIn .4s cubic-bezier(.22,1,.36,1)}
     @keyframes gxCenterIn{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)}}
     @media(max-width:640px){.gx-pop:not(.gx-center){left:12px!important;right:12px;top:auto!important;bottom:12px;width:auto}.gx-pop:not(.gx-center) .gx-arrow{display:none}.gx-pop.gx-sheet-top:not(.gx-center){top:12px!important;bottom:auto}}
-    @media(prefers-reduced-motion:reduce){.gx-ov-ring,.gx-pop,.gx-ov-dim{transition:none!important;animation:none!important}}
+    @media(prefers-reduced-motion:reduce){.gx-ov-ring,.gx-pop,.gx-ov-dim,.gx-ov-ring::before,.gx-ov-ring::after{transition:none!important;animation:none!important}.gx-ov-ring::before{box-shadow:0 0 0 6px rgba(var(--primary-rgb,217,48,37),.22)}.gx-ov-ring::after{display:none}}
   `;
   /** Styles go into the document that shows the element: the project tray's assistant lives in a project window frame. */
   function injectCss(id, css, doc = document){
@@ -1192,6 +1197,73 @@
     }
     return null;
   }
+  /**
+   * Follows what a guide points at without a frame loop (GP-451): the ring, spotlight and card move only when something
+   * can have moved their target. A target's size (ResizeObserver), a scroll anywhere in the page, the window or the
+   * visible viewport changing, a transition or animation starting or ending, a drag, the page drawing something
+   * (a MutationObserver on the document while the guide shows) or a panel opening or closing starts a short burst of
+   * frames in which `check(now)` measures and moves what it must; it returns true while the target is still moving
+   * (or it is still looking for it), and a few quiet frames end the burst. With nothing moving no frame is asked for.
+   * `watch(elements)` names the targets to observe for size; `kick()` starts a burst; `slowly(on)` checks once a
+   * second meanwhile (a covering panel that may close by itself). `stop()` ends it.
+   */
+  const followers = new Set();
+  const kickFollowers = () => { for (const follower of followers) follower.kick(); };
+  function follower(check){
+    const QUIET_FRAMES = 6;
+    let frame = 0, quiet = 0, stopped = false, slow = null;
+    const tick = (now) => {
+      frame = 0;
+      if (stopped) return;
+      let moving = false;
+      try { moving = !!check(now); } catch (error) { console.warn('[guides] following the target failed', error); }
+      quiet = moving ? 0 : quiet + 1;
+      if (quiet < QUIET_FRAMES) frame = requestAnimationFrame(tick);
+    };
+    const kick = () => { if (stopped) return; quiet = 0; if (!frame) frame = requestAnimationFrame(tick); };
+    // The guide's own ring, dim and card move, animate and redraw too: none of that is the page moving.
+    const ours = (node) => { const el = node?.nodeType === 1 ? node : node?.parentElement; return !!el?.closest?.('[data-gx-overlay]'); };
+    const onEvent = (event) => { if (!ours(event.target)) kick(); };
+    const onDrag = (event) => { if (event.buttons) kick(); };
+    const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(kick) : null;
+    const drawn = typeof MutationObserver === 'function' ? new MutationObserver((records) => { for (const record of records) if (!ours(record.target)) return kick(); }) : null;
+    drawn?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+    const viewport = root.visualViewport;
+    const pageEvents = ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'animationcancel', 'pointerup', 'pointercancel'];
+    root.addEventListener('scroll', onEvent, { capture: true, passive: true });
+    root.addEventListener('resize', kick);
+    root.addEventListener('pointermove', onDrag, { capture: true, passive: true });
+    for (const name of pageEvents) document.addEventListener(name, onEvent, { capture: true, passive: true });
+    viewport?.addEventListener('resize', kick);
+    viewport?.addEventListener('scroll', kick);
+    const self = {
+      kick,
+      watch(elements){ if (!sizes) return; sizes.disconnect(); for (const el of array(elements)) { try { sizes.observe(el); } catch (_) {} } },
+      slowly(on){
+        if (!on) { slow?.stop(); slow = null; return; }
+        if (slow || stopped) return;
+        const attention = root.PlatformAttention;
+        if (attention?.every) { slow = attention.every(1000, kick); return; }
+        let timer = 0; const next = () => { timer = setTimeout(() => { kick(); next(); }, 1000); };
+        next(); slow = { stop: () => clearTimeout(timer) };
+      },
+      stop(){
+        if (stopped) return;
+        stopped = true; followers.delete(self);
+        cancelAnimationFrame(frame); frame = 0;
+        self.slowly(false); sizes?.disconnect(); drawn?.disconnect();
+        root.removeEventListener('scroll', onEvent, true);
+        root.removeEventListener('resize', kick);
+        root.removeEventListener('pointermove', onDrag, true);
+        for (const name of pageEvents) document.removeEventListener(name, onEvent, true);
+        viewport?.removeEventListener('resize', kick);
+        viewport?.removeEventListener('scroll', kick);
+      }
+    };
+    followers.add(self);
+    return self;
+  }
+  for (const name of ['fm:project-panel:opened', 'fm:project-panel:closed', 'fm:windows:covering', 'fm:surface:opened', 'fm:surface:closed']) root.addEventListener?.(name, kickFollowers);
   const waitFor = (selectors, timeout) => new Promise((resolve) => {
     const started = Date.now();
     const poll = () => { for (const s of selectors) { const el = visible(s); if (el) return resolve(el); } if (Date.now() - started >= timeout) return resolve(null); setTimeout(poll, 100); };
@@ -1255,7 +1327,7 @@
           if (ended) return; ended = true;
           announce('', []);
           if (options.control) options.control.status = status;
-          cancelAnimationFrame(animation); cancelAnimationFrame(trackFrame); root.removeEventListener('resize', redraw); root.removeEventListener('scroll', redraw, true); document.removeEventListener('keydown', key, true);
+          cancelAnimationFrame(animation); tracker?.stop(); root.removeEventListener('resize', redraw); document.removeEventListener('keydown', key, true);
           document.removeEventListener('click', offScript, true); clearTimeout(lostTimer);
           clickTarget?.removeEventListener('click', onTargetClick, true);
           if (fade && !reducedMotion()) {
@@ -1345,11 +1417,11 @@
         function redraw(){ if (ended) return; holes = holesOf(targets); draw(holes); place(); }
         /**
          * Follows the target while a step shows: what the person does can move it (a bar appearing above it, a list
-         * growing), so its box is compared every frame and the spotlight, ring and popover follow it. A target that
-         * goes away is looked for again by its selectors; when nothing matches, the step stays as a centred card
-         * rather than pointing at whatever took its place.
+         * growing), so whenever something may have moved it (`follower`, GP-451) its box is compared and the spotlight,
+         * ring and popover follow it. A target that goes away is looked for again by its selectors; when nothing
+         * matches, the step stays as a centred card rather than pointing at whatever took its place.
          */
-        let trackFrame = 0, trackedKey = '', lastSearch = 0;
+        let tracker = null, trackedKey = '', lastSearch = 0;
         /**
          * A panel covering the page over the step's target (the phone's details tray, reopened from the window tour's
          * first step, GP-34): the tour does not go on under it. The card points at the panel's close control and asks
@@ -1366,6 +1438,8 @@
           renderHeld();
           animateTo(holesOf(targets));
           requestAnimationFrame(place);
+          // A panel can close without saying so: while it holds the step it is asked once a second as well.
+          tracker?.watch(targets); tracker?.slowly(true); tracker?.kick();
         }
         function renderHeld(){
           const total = list.length;
@@ -1381,30 +1455,30 @@
         // Closed (by the person, or by Next): the step under it was seen, so the tour goes on from the next one.
         function carryOn(){
           if (!held) return;
-          held = null; delete pop.dataset.gxHeld;
+          held = null; delete pop.dataset.gxHeld; tracker?.slowly(false);
           go(index + 1, 1);
         }
         const boxKey = () => targets.map((el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`; }).join('|');
+        // One pass of following (`follower`): true while the target is still moving or being looked for.
         function follow(now){
-          if (ended) return;
-          trackFrame = requestAnimationFrame(follow);
+          if (ended) return false;
           if (held) {
             let still = false;
             try { still = !!held.covering?.(); } catch (_) {}
-            if (!still) { carryOn(); return; }
+            if (!still) { carryOn(); return true; }
             // The close control may only be laid out once the panel has slid in.
-            if (!targets.length) { const control = closeControlOf(held); if (control) { targets = [control]; trackedKey = ''; renderHeld(); animateTo(holesOf(targets)); } }
+            if (!targets.length) { const control = closeControlOf(held); if (control) { targets = [control]; trackedKey = ''; tracker.watch(targets); renderHeld(); animateTo(holesOf(targets)); return true; } }
           }
-          if (!current || !targets.length) return;
-          if (!held) { const panel = coveringOver(targets[0]); if (panel) { hold(panel); return; } }
+          if (!current || !targets.length) return false;
+          if (!held) { const panel = coveringOver(targets[0]); if (panel) { hold(panel); return true; } }
           if (!held && targets.some((el) => !el.isConnected || !el.getClientRects().length)) {
-            if (now - lastSearch < 150) return;
+            if (now - lastSearch < 150) return true;
             lastSearch = now;
             const again = found(current.targets);
             clickTarget?.removeEventListener('click', onTargetClick, true); clickTarget = null;
-            targets = again;
+            targets = again; tracker.watch(targets);
             if (current.advance === 'click' && targets[0]) { clickTarget = targets[0]; clickTarget.addEventListener('click', onTargetClick, true); }
-            if (!targets.length) { cancelAnimationFrame(animation); holes = []; draw(holes); render(current); place(); trackedKey = ''; return; }
+            if (!targets.length) { cancelAnimationFrame(animation); holes = []; draw(holes); render(current); place(); trackedKey = ''; return false; }
             // Found again (the page drew it anew: Scheduling reloads when its browser tab comes back, GP-174): the
             // spotlight, ring and card go to it now. They were last placed on the one that went, which measures as an
             // empty box in the page's top left corner, and an unchanged box is never drawn again.
@@ -1412,11 +1486,14 @@
             cancelAnimationFrame(animation); ring.style.transition = 'none'; pop.style.transition = 'none'; redraw();
             requestAnimationFrame(() => { ring.style.transition = ''; pop.style.transition = ''; });
             trackedKey = boxKey();
-            return;
+            return true;
           }
           const key = boxKey();
+          if (key === trackedKey) return false;
           // Following is immediate: the ring and popover jump with the target instead of easing after it.
-          if (key !== trackedKey) { if (trackedKey) { cancelAnimationFrame(animation); ring.style.transition = 'none'; pop.style.transition = 'none'; redraw(); requestAnimationFrame(() => { ring.style.transition = ''; pop.style.transition = ''; }); } trackedKey = key; }
+          if (trackedKey) { cancelAnimationFrame(animation); ring.style.transition = 'none'; pop.style.transition = 'none'; redraw(); requestAnimationFrame(() => { ring.style.transition = ''; pop.style.transition = ''; }); }
+          trackedKey = key;
+          return true;
         }
         function onTargetClick(){ setTimeout(() => go(index + 1, 1), 60); }
         /**
@@ -1470,7 +1547,7 @@
         async function go(to, direction){
           if (ended) return;
           const mine = ++move;
-          held = null; delete pop.dataset.gxHeld;
+          held = null; delete pop.dataset.gxHeld; tracker?.slowly(false);
           clickTarget?.removeEventListener('click', onTargetClick, true); clickTarget = null;
           for (let i = to; i >= 0 && i < list.length; i += direction) {
             let step = list[i];
@@ -1496,6 +1573,7 @@
             render(step);
             animateTo(holesOf(targets));
             requestAnimationFrame(place);
+            tracker.watch(targets); tracker.kick();
             if (step.advance === 'click' && targets[0]) { clickTarget = targets[0]; clickTarget.addEventListener('click', onTargetClick, true); }
             options.onStep?.({ type: 'step_view', step: step.id, index: i });
             return;
@@ -1530,9 +1608,9 @@
           else if (action === 'back') { options.onStep?.({ type: 'back', step: current?.id }); go(index - 1, -1); }
           else if (action === 'close') { options.onStep?.({ type: 'dismiss', step: current?.id }); finish('dismissed'); }
         });
-        root.addEventListener('resize', redraw); root.addEventListener('scroll', redraw, true); document.addEventListener('keydown', key, true);
+        root.addEventListener('resize', redraw); document.addEventListener('keydown', key, true);
         document.addEventListener('click', offScript, true);
-        trackFrame = requestAnimationFrame(follow);
+        tracker = follower(follow);
         draw([]);
         const from = options.start ? list.findIndex((step) => step.id === options.start) : -1;
         go(Math.max(0, from), 1);
@@ -1604,9 +1682,12 @@
     } catch (error) { console.warn('[guides] the conversation for the tutorial could not open; playing the tour', error); return null; }
   }
   const tutorialCss = `
-    .gx-at-ring{position:fixed;z-index:2147483300;border-radius:12px;pointer-events:none;box-shadow:0 0 0 3px var(--primary,#d93025),0 0 0 9px rgba(var(--primary-rgb,217,48,37),.22);transition:left .35s cubic-bezier(.22,1,.36,1),top .35s cubic-bezier(.22,1,.36,1),width .35s cubic-bezier(.22,1,.36,1),height .35s cubic-bezier(.22,1,.36,1),opacity .2s;animation:gxPulse 1.8s ease-in-out infinite}
+    .gx-at-ring{position:fixed;z-index:2147483300;border-radius:12px;pointer-events:none;box-shadow:0 0 0 3px var(--primary,#d93025);transition:left .35s cubic-bezier(.22,1,.36,1),top .35s cubic-bezier(.22,1,.36,1),width .35s cubic-bezier(.22,1,.36,1),height .35s cubic-bezier(.22,1,.36,1),opacity .2s}
+    /* The pulse as the overlay ring's (GP-451): two halos fading into each other on the compositor. */
+    .gx-at-ring::before,.gx-at-ring::after{content:'';position:absolute;inset:-3px;border-radius:15px;pointer-events:none;box-shadow:0 0 0 5px rgba(var(--primary-rgb,217,48,37),.22);animation:gxHalo 1.8s ease-in-out infinite}
+    .gx-at-ring::after{box-shadow:0 0 0 11px rgba(var(--primary-rgb,217,48,37),.06);animation-name:gxHaloOut}
     .gx-at-ring[hidden]{display:none}
-    @media(prefers-reduced-motion:reduce){.gx-at-ring{transition:none;animation:none}}
+    @media(prefers-reduced-motion:reduce){.gx-at-ring{transition:none}.gx-at-ring::before,.gx-at-ring::after{animation:none}.gx-at-ring::before{box-shadow:0 0 0 6px rgba(var(--primary-rgb,217,48,37),.22)}.gx-at-ring::after{display:none}}
   `;
   const tutorialCopy = {
     next: () => L('gx_at_next', 'Next'),
@@ -1628,31 +1709,40 @@
     document.body.append(ring);
     // The conversation's own opening lines (its greeting question) wait until the tour ends (GP-351).
     const releaseIntro = typeof chat.holdIntro === 'function' ? chat.holdIntro() : () => {};
-    let ended = false, shown = 0, index = -1, target = null, frame = 0, offered = '', answer = null, clickTarget = null, spotted = false;
+    let ended = false, shown = 0, index = -1, target = null, tracker = null, drawnKey = '', offered = '', answer = null, clickTarget = null, spotted = false;
     const announce = (step, targets) => {
       try { root.dispatchEvent?.(new CustomEvent('fm:guides:step', { detail: { experienceId: experience.id, step: clean(step), targets: array(targets).map(String) } })); } catch (_) {}
     };
-    // The ring follows its target (the page scrolls, the divider is dragged, a row redraws) until the step changes. It
-    // makes way while the assistant points at something else (the navigator's spotlight).
+    // The ring follows its target (the page scrolls, the divider is dragged, a row redraws) until the step changes,
+    // whenever something may have moved it (`follower`, GP-451); it is written only when its box changed. It makes
+    // way while the assistant points at something else (the navigator's spotlight).
     const follow = () => {
-      if (ended) return;
+      if (ended) return false;
       const r = !spotted && target?.isConnected ? target.getBoundingClientRect() : null;
-      if (!r || !r.width || !r.height) { ring.hidden = true; frame = requestAnimationFrame(follow); return; }
-      // Kept on screen: a target that runs to the page's edge (a whole dashboard) is ringed just inside it (GP-351).
-      const edge = 12, w = document.documentElement.clientWidth || root.innerWidth, h = document.documentElement.clientHeight || root.innerHeight;
-      const left = Math.max(edge, r.left - 5), top = Math.max(edge, r.top - 5), right = Math.min(w - edge, r.right + 5), bottom = Math.min(h - edge, r.bottom + 5);
-      ring.hidden = right - left < 8 || bottom - top < 8;
-      Object.assign(ring.style, { left: `${left}px`, top: `${top}px`, width: `${Math.max(0, right - left)}px`, height: `${Math.max(0, bottom - top)}px` });
-      frame = requestAnimationFrame(follow);
+      let key = 'hidden', box = null;
+      if (r && r.width && r.height) {
+        // Kept on screen: a target that runs to the page's edge (a whole dashboard) is ringed just inside it (GP-351).
+        const edge = 12, w = document.documentElement.clientWidth || root.innerWidth, h = document.documentElement.clientHeight || root.innerHeight;
+        const left = Math.max(edge, r.left - 5), top = Math.max(edge, r.top - 5), right = Math.min(w - edge, r.right + 5), bottom = Math.min(h - edge, r.bottom + 5);
+        box = { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top), hidden: right - left < 8 || bottom - top < 8 };
+        key = `${Math.round(left)},${Math.round(top)},${Math.round(box.width)},${Math.round(box.height)},${box.hidden}`;
+      }
+      if (key === drawnKey) return false;
+      drawnKey = key;
+      if (!box) { ring.hidden = true; return true; }
+      ring.hidden = box.hidden;
+      Object.assign(ring.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+      return true;
     };
-    const onSpotlight = () => { spotted = true; };
+    const onSpotlight = () => { spotted = true; tracker?.kick(); };
     const top = (() => { try { return root.top?.addEventListener ? root.top : root; } catch (_) { return root; } })();
     top.addEventListener('fm:navigator:spotlight', onSpotlight);
     const onTargetClick = () => answer?.('next');
     const point = (el, step) => {
       clickTarget?.removeEventListener('click', onTargetClick, true); clickTarget = null;
       target = el; spotted = false;
-      if (!el) { ring.hidden = true; return; }
+      tracker?.watch(el ? [el] : []); tracker?.kick();
+      if (!el) { ring.hidden = true; drawnKey = 'hidden'; return; }
       try { el.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (_) {}
       if (step.advance === 'click') { clickTarget = el; el.addEventListener('click', onTargetClick, true); }
     };
@@ -1698,7 +1788,7 @@
       if (ended) return;
       ended = true;
       control.status = status;
-      cancelAnimationFrame(frame);
+      tracker?.stop();
       clickTarget?.removeEventListener('click', onTargetClick, true);
       top.removeEventListener('fm:navigator:spotlight', onSpotlight);
       ring.remove(); unwatch(); unprovide(); announce('', []); releaseIntro();
@@ -1709,7 +1799,7 @@
     control.withdraw = () => finish('withdrawn');
     control.pause = () => finish('ended');
     control.step = () => clean(list[index]?.id);
-    frame = requestAnimationFrame(follow);
+    tracker = follower(follow);
     let status = 'completed', forward = 1;
     try {
       for (index = 0; index >= 0 && index < list.length && !ended; index++) {
