@@ -9178,7 +9178,9 @@
     "m_cd5cbbc6f5ac2b": "Appeler le contact",
     "m_27136d1254783a": "Ouvrir le projet",
     "m_ab162bd2087399": "Envoyer la proposition",
-    "m_4f9d237d6a773d": "Tâche manuelle"
+    "m_4f9d237d6a773d": "Tâche manuelle",
+    "m_44990e8a060ecc": "Non planifié sur ce projet",
+    "m_8cb6b086a0e69c": "Terminé"
   },
   "platform-schedule-view": {
     "m_e36c5a08a12e11": "Confirmer et enregistrer le rendez-vous",

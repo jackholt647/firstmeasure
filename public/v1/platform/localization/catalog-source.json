@@ -16119,7 +16119,9 @@
     "m_38d3e41f9e3654": "Due date",
     "m_448cd56f471fb4": "Pick a date",
     "m_fc2b6a381eb7dd": "Add a time (optional)",
-    "m_e0e35c2dc9e04c": "Due time (optional)"
+    "m_e0e35c2dc9e04c": "Due time (optional)",
+    "m_8cb6b086a0e69c": "Done",
+    "m_44990e8a060ecc": "Not scheduled on this project"
   },
   "platform-schedule-view": {
     "m_e36c5a08a12e11": "Confirm and save appointment",

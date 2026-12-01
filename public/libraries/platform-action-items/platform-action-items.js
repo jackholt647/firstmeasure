@@ -751,6 +751,47 @@
       .pai-assign-subgroup + .pai-assign-subgroup{margin-top:7px}
       .pai-assign-sublabel{font-size:9px;font-weight:950;color:#667085}
       .pai-assign-note{font-size:9px;line-height:1.35;color:#667085;background:#f8fafc;border-radius:6px;padding:6px 7px}
+      .pai-chip-icon,.pai-chip-detail,.pai-chip-check,.pai-assign-foot{display:none}
+      @media (max-width:760px){
+        .pai-assign-panel{gap:0;padding:4px 0 0;max-height:70vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+        .pai-items-scroll:has(.pai-assign-panel:not([hidden])) > .pai-items{display:none}
+        .pai-items-scroll > .pai-composer:has(.pai-assign-panel:not([hidden])){flex:0 1 auto;min-height:0;grid-template-rows:auto minmax(0,1fr)}
+        .pai-items-scroll .pai-assign-panel{max-height:none;min-height:0;align-self:stretch}
+        .pai-assign-panel .pai-assign-section{display:flex;flex-direction:column;gap:8px;padding:12px 0}
+        .pai-assign-panel .pai-assign-section + .pai-assign-section{border-top:1px solid #eaecf0}
+        .pai-assign-panel .pai-assign-label{order:-2;font-size:11px;color:#475467}
+        .pai-assign-panel .pai-assign-row[data-priority-row]{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:12px;background:#f2f4f7}
+        .pai-assign-panel .pai-assign-row[data-priority-row] .pai-assign-chip{min-height:42px;border:0;border-radius:9px;background:transparent;color:#475467;font-size:14px;font-weight:850;display:flex;align-items:center;justify-content:center;gap:7px}
+        .pai-assign-panel .pai-assign-row[data-priority-row] .pai-assign-chip.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.14)}
+        .pai-assign-panel .pai-assign-row[data-priority-row] .pai-assign-chip.pai-chip-priority.on{color:#b42318}
+        .pai-assign-panel .pai-assign-chip i.fa-flag{color:#d92d20}
+        .pai-assign-panel .pai-assignee-search{order:-1;min-height:44px;box-sizing:border-box;border-radius:10px!important;padding:10px 12px!important;font-size:15px!important;font-weight:700!important;margin:0}
+        .pai-assign-panel .pai-assign-row:not([data-priority-row]){display:flex;flex-direction:column;gap:0;border:1px solid #eaecf0;border-radius:12px;overflow:hidden;background:#fff}
+        .pai-assign-panel .pai-assign-row:not([data-priority-row]) .pai-assign-chip{display:grid;grid-template-columns:34px minmax(0,1fr) 24px;align-items:center;gap:12px;width:100%;min-height:52px;margin:0;border:0;border-radius:0;padding:8px 12px;background:#fff;color:#101828;text-align:left;font-size:15px;font-weight:800;-webkit-tap-highlight-color:transparent}
+        .pai-assign-panel .pai-assign-row:not([data-priority-row]) .pai-assign-chip + .pai-assign-chip{border-top:1px solid #f2f4f7}
+        .pai-assign-panel .pai-assign-row:not([data-priority-row]) .pai-assign-chip[hidden]{display:none}
+        .pai-assign-panel .pai-assign-row:not([data-priority-row]) .pai-assign-chip.on{background:color-mix(in srgb, var(--primary-readable, var(--primary, #d93025)) 6%, #fff);color:#101828}
+        .pai-assign-panel .pai-assign-row:not([data-priority-row]) .pai-assign-chip:active{background:#f9fafb}
+        .pai-assign-panel .pai-assign-row:not([data-priority-row]) .pai-assign-chip:disabled{opacity:1;text-decoration:none;color:#98a2b3;cursor:default}
+        .pai-assign-panel .pai-chip-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#f2f4f7;color:#475467;font-size:14px}
+        .pai-assign-panel .pai-assign-chip.on .pai-chip-icon{background:color-mix(in srgb, var(--primary-readable, var(--primary, #d93025)) 12%, #fff);color:var(--primary-readable, var(--primary, #d93025))}
+        .pai-assign-panel .pai-assign-chip:disabled .pai-chip-icon{background:#f9fafb;color:#d0d5dd}
+        .pai-assign-panel .pai-chip-text{min-width:0;display:flex;flex-direction:column;gap:1px}
+        .pai-assign-panel .pai-chip-name,.pai-assign-panel .pai-chip-detail{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+        .pai-assign-panel .pai-chip-detail{display:block;font-size:12px;font-weight:650;color:#667085}
+        .pai-assign-panel .pai-assign-chip:disabled .pai-chip-detail{color:#98a2b3;font-style:italic}
+        .pai-assign-panel .pai-chip-check{display:grid;place-items:center;width:24px;height:24px;box-sizing:border-box;border:2px solid #d0d5dd;border-radius:50%;color:transparent;font-size:11px}
+        .pai-assign-panel .pai-assign-chip.on .pai-chip-check{border-color:var(--primary-readable, var(--primary, #d93025));background:var(--primary-readable, var(--primary, #d93025));color:#fff}
+        .pai-assign-panel .pai-assign-chip:disabled .pai-chip-check{visibility:hidden}
+        .pai-assign-panel .pai-assign-subgroup{gap:6px}
+        .pai-assign-panel .pai-assign-subgroup + .pai-assign-subgroup{margin-top:4px}
+        .pai-assign-panel .pai-assign-sublabel{font-size:12px;font-weight:900;color:#475467;padding:4px 2px 0}
+        .pai-assign-panel .pai-assign-note{font-size:12.5px;line-height:1.4;padding:10px 12px;border-radius:10px}
+        .pai-assign-panel .pai-assign-note:empty{display:none}
+        .pai-assign-panel .pai-assign-row > .pai-assign-note{border-radius:0;background:#fff;color:#667085}
+        .pai-assign-panel .pai-assign-foot{display:flex;position:sticky;bottom:0;padding:10px 0 2px;background:linear-gradient(rgba(255,255,255,0),#fff 10px)}
+        .pai-assign-panel .pai-assign-done{flex:1;min-height:46px;border:0;border-radius:12px;background:var(--primary-readable, var(--primary, #d93025));color:#fff;font:inherit;font-size:15px;font-weight:900;cursor:pointer}
+      }
       .pai-row.pai-priority{border-left:3px solid #d92d20;background:linear-gradient(90deg,#fff7f6,#fff 42%)}
       .pai-follow-up-icon{display:inline-block;margin-right:5px;color:inherit;font-size:9px;vertical-align:1px}
       .pai-flag{color:#d92d20;font-size:9px;margin-right:4px;vertical-align:1px}
@@ -967,17 +1008,17 @@
         <button type="button" class="pai-schedule-toggle" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_84435836397992","Schedule to-do") ?? "Schedule to-do")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_84435836397992","Schedule to-do") ?? "Schedule to-do")}"><i class="fas fa-calendar-days"></i></button>
         <button type="submit" class="pai-add" disabled aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_5736de5170b8a5","Add to-do") ?? "Add to-do")}">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_c807a71e1c06f5","Add") ?? "Add")}</button>
         <div class="pai-assign-panel" hidden>
-          <div>
+          <div class="pai-assign-section">
             <div class="pai-assign-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_6484e03a4531ae","Priority") ?? "Priority")}</div>
             <div class="pai-assign-row" data-priority-row>
               <button type="button" class="pai-assign-chip on" data-priority="0">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_9a27adafe8f638","Normal") ?? "Normal")}</button>
               <button type="button" class="pai-assign-chip pai-chip-priority" data-priority="1"><i class="fas fa-flag"></i>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_2f5dce6dd5abb0"," High priority") ?? " High priority")}</button>
             </div>
           </div>
-          <div>
+          <div class="pai-assign-section">
             <div class="pai-assign-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_334a6fae05444b","Assigned to") ?? "Assigned to")}</div>
             <div class="pai-assign-row" data-role-row>
-              <button type="button" class="pai-assign-chip on" data-role="">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_8a993ed9b573b4","Unassigned") ?? "Unassigned")}</button>
+              <button type="button" class="pai-assign-chip on" data-role=""><i class="pai-chip-icon fas fa-user-slash" aria-hidden="true"></i><span class="pai-chip-text"><span class="pai-chip-name">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_8a993ed9b573b4","Unassigned") ?? "Unassigned")}</span></span><i class="pai-chip-check fas fa-check" aria-hidden="true"></i></button>
             </div>
             <input class="pai-assignee-search" data-assignee-search type="search" autocomplete="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_93a044cd065fd4","Search people or crews...") ?? "Search people or crews...")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_0edeaf49de7716","Search people or crews") ?? "Search people or crews")}">
             <div class="pai-assign-subgroup">
@@ -990,6 +1031,7 @@
             </div>
             <div class="pai-assign-note" data-access-note></div>
           </div>
+          <div class="pai-assign-foot"><button type="button" class="pai-assign-done">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_8cb6b086a0e69c","Done") ?? "Done")}</button></div>
         </div>
         <div class="pai-schedule-panel" hidden>
           <div class="pai-schedule-head">
@@ -1052,7 +1094,10 @@
       const choiceButton = (kind, choice, selected) => {
         const unavailable = choice.available === false;
         const title = unavailable ? `Schedule ${choice.name} on this project before assigning a to-do.` : choice.detail || '';
-        return `<button type="button" class="pai-assign-chip${selected ? ' on' : ''}" data-${kind}="${escapeHtml(choice.id)}" data-assignee-label="${escapeHtml(`${choice.name} ${choice.detail || ''}`.toLowerCase())}" title="${escapeHtml(title)}" ${unavailable ? 'disabled' : ''}>${escapeHtml(choice.name)}</button>`;
+        // The icon, detail and check only show on a phone, where each choice is a full-width row (GP-428).
+        const icon = kind === 'user' ? 'fa-user' : kind === 'crew' ? 'fa-users' : choice.id === 'office' ? 'fa-building' : 'fa-id-badge';
+        const detail = unavailable ? (globalThis.PlatformLanguage?.text("platform-action-items","m_44990e8a060ecc","Not scheduled on this project") ?? "Not scheduled on this project") : choice.detail || '';
+        return `<button type="button" class="pai-assign-chip${selected ? ' on' : ''}" data-${kind}="${escapeHtml(choice.id)}" data-assignee-label="${escapeHtml(`${choice.name} ${choice.detail || ''}`.toLowerCase())}" title="${escapeHtml(title)}" ${unavailable ? 'disabled' : ''}><i class="pai-chip-icon fas ${icon}" aria-hidden="true"></i><span class="pai-chip-text"><span class="pai-chip-name">${escapeHtml(choice.name)}</span>${detail ? `<span class="pai-chip-detail">${escapeHtml(detail)}</span>` : ''}</span><i class="pai-chip-check fas fa-check" aria-hidden="true"></i></button>`;
       };
       const applyAssigneeSearch = () => {
         const query = cleanText(assigneeSearch?.value).toLowerCase();
@@ -1061,10 +1106,13 @@
         });
       };
       const renderAssignmentChoices = () => {
-        const { roles, users, crews } = composerState.choices;
+        const { roles } = composerState.choices;
+        // People and crews who can take the to-do come before those not scheduled on the project.
+        const usableFirst = (list) => [...list].sort((a, b) => (a.available === false) - (b.available === false));
+        const users = usableFirst(composerState.choices.users), crews = usableFirst(composerState.choices.crews);
         if (!roleRow) return;
         const roleChoices = [{ id: 'office', name: 'Office' }, ...roles];
-        roleRow.innerHTML = ("<button type=\"button\" class=\"pai-assign-chip" + String(assignmentCount() ? '' : ' on') + "\" data-role=\"\">" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","m_8a993ed9b573b4","Unassigned") ?? "Unassigned") + "</button>" + String(roleChoices.map((role) => choiceButton('role', role, composerState.roles.has(role.id))).join('')));
+        roleRow.innerHTML = ("<button type=\"button\" class=\"pai-assign-chip" + String(assignmentCount() ? '' : ' on') + "\" data-role=\"\"><i class=\"pai-chip-icon fas fa-user-slash\" aria-hidden=\"true\"></i><span class=\"pai-chip-text\"><span class=\"pai-chip-name\">" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","m_8a993ed9b573b4","Unassigned") ?? "Unassigned") + "</span></span><i class=\"pai-chip-check fas fa-check\" aria-hidden=\"true\"></i></button>" + String(roleChoices.map((role) => choiceButton('role', role, composerState.roles.has(role.id))).join('')));
         if (userRow) userRow.innerHTML = users.length
           ? users.map((user) => choiceButton('user', user, composerState.users.has(user.id))).join('')
           : `<span class="pai-assign-note">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_57d7a573615c64","No active people found.") ?? "No active people found.")}</span>`;
@@ -1170,13 +1218,37 @@
         renderAssignmentChoices();
       };
       assigneeSearch?.addEventListener('input', applyAssigneeSearch);
+      // On a phone the options need the room: a project tray sheet grows to full height while they are open and
+      // goes back after (GP-428). Its grip is the tray's own Expand/Shrink control.
+      let expandedTray = null;
+      const sizeTrayFor = (open) => {
+        if (open) {
+          const tray = root.matchMedia?.('(max-width: 760px)').matches ? form.closest('.fm-project-tray') : null;
+          if (!tray || tray.dataset.sheetSize === 'full' || tray.parentElement?.dataset.trayMode !== 'sheet') return;
+          tray.querySelector(':scope > .fm-project-tray-grip')?.click();
+          if (tray.dataset.sheetSize === 'full') expandedTray = tray;
+        } else if (expandedTray) {
+          if (expandedTray.dataset.sheetSize === 'full') expandedTray.querySelector(':scope > .fm-project-tray-grip')?.click();
+          expandedTray = null;
+        }
+      };
+      const showAssignPanel = (show) => {
+        if (!assignPanel) return;
+        assignPanel.hidden = !show;
+        sizeTrayFor(show);
+      };
       assignToggle?.addEventListener('click', () => {
-        const nextHidden = !assignPanel?.hidden ? true : false;
-        if (assignPanel) assignPanel.hidden = nextHidden;
-        if (!nextHidden) {
+        const show = !!assignPanel?.hidden;
+        showAssignPanel(show);
+        if (show) {
           if (schedulePanel) schedulePanel.hidden = true;
           void loadAssignmentChoices();
         }
+      });
+      form.querySelector('.pai-assign-done')?.addEventListener('click', () => {
+        showAssignPanel(false);
+        const input = form.querySelector('input');
+        if (input && !cleanText(input.value)) input.focus();
       });
       form.querySelector('[data-priority-row]')?.addEventListener('click', (event) => {
         const chip = event.target.closest?.('[data-priority]');
@@ -1279,7 +1351,7 @@
           renderAssignmentChoices();
           syncAssignToggle();
           if (schedulePanel) schedulePanel.hidden = true;
-          if (assignPanel) assignPanel.hidden = true;
+          showAssignPanel(false);
           // The list is patched, not redrawn (GP-398), so this form stays: take it out of saving.
           form.classList.remove('is-saving');
           await controller.load({ quiet: true });
