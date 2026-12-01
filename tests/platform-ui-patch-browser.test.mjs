@@ -108,3 +108,21 @@ test('attributes the app sets itself after drawing (options.preserve) are neithe
     await browser.close();
   }
 });
+
+test('a script-owned node keeps its content when only preserved attributes differ', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<!doctype html><body><div id="root"><div data-patch-opaque data-player="1"></div></div></body>');
+    await page.addScriptTag({ content: source });
+    const result = await page.evaluate(() => {
+      const root = document.getElementById('root'), player = root.firstElementChild;
+      player.setAttribute('data-hydrated', '1'); player.textContent = 'playing';
+      window.PlatformUI.patchChildren(root, '<div data-patch-opaque data-player="1"></div>', { preserve: ['data-hydrated'] });
+      return { same: player === root.firstElementChild, text: player.textContent };
+    });
+    assert.deepEqual(result, { same: true, text: 'playing' });
+  } finally {
+    await browser.close();
+  }
+});

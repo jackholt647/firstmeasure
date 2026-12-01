@@ -32,3 +32,9 @@ test('the grid, header and top bar are patched, not replaced', () => {
   assert.match(body('syncResourceHeader'), /patchRegion\(header,/);
   assert.match(project, /patch\(target, html, \{ \.\.\.options, key:patchKey/);
 });
+
+test('the rail ignores link signatures and fires resize only when what it shows changed', () => {
+  const rail = readFileSync(new URL('../public/libraries/apps/materials/scope-of-work.js', import.meta.url), 'utf8');
+  assert.match(rail, /const fingerprint=JSON\.stringify\(\[documents,[^\n]*value\.split\('\?'\)\[0\]/);
+  assert.match(rail, /if\(state\.layoutKey!==layout\)\{state\.layoutKey=layout;window\.dispatchEvent\(new Event\('resize'\)\);\}/);
+});
