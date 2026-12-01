@@ -5587,7 +5587,9 @@ window.PlatformCommerce.onReady(async function(){
   // anchor). A menu closes only when its pill is gone. docs/architecture/incremental-refresh.md
   function patchProjectStageBar(bar, html){
     if (!window.PlatformUI?.patchChildren) { if (bar.innerHTML !== html) bar.innerHTML = html; }
-    else window.PlatformUI.patchChildren(bar, html);
+    // Pills are keyed by what they show, so one pill changing (the stage turning editable) never shifts the others.
+    else window.PlatformUI.patchChildren(bar, html, { key:(node) => node.classList?.contains('r-project-tag')
+      ? (node.dataset.priorityField || [...node.classList].filter((name) => !['r-project-tag','stage-editable','menu-open'].includes(name)).join('.') || null) : null });
     if (headerPropertyTypeMenu?.trigger) {
       const { trigger } = headerPropertyTypeMenu;
       if (!trigger.isConnected) closeHeaderPropertyTypeMenu();
@@ -5713,7 +5715,12 @@ window.PlatformCommerce.onReady(async function(){
         positionHeaderPropertyTypeMenu(headerPropertyTypeMenu.menu, headerPropertyTypeMenu.trigger);
       }
     }, true);
-    window.addEventListener('resize', () => closeHeaderPropertyTypeMenu());
+    // GP-403: a background remount (the details tray's measurements) sends a synthetic resize; the open menu follows
+    // its pill instead of closing, and closes only when the pill is gone.
+    window.addEventListener('resize', () => {
+      if (headerPropertyTypeMenu?.trigger?.isConnected) positionHeaderPropertyTypeMenu(headerPropertyTypeMenu.menu, headerPropertyTypeMenu.trigger);
+      else closeHeaderPropertyTypeMenu();
+    });
   }
 
   function bindProjectStageBarWheel(){
