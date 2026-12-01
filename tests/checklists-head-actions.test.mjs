@@ -42,3 +42,18 @@ test('phone checklist head: dictate, More and options, hidden on the desktop', (
   assert.match(phone[0], /\.fmcl-card:not\(\.options-open\) \.fmcl-card-actions \.fmcl-menu-wrap\{display:none\}/);
   assert.match(phone[0], /\.fmcl-add input\{width:0;/, 'the add row never widens the card');
 });
+
+// GP-431: a shopping list on a phone is full-width rows split by thin lines, the amount as one plain line under the
+// name, a small picture only when the list has pictures, and the row buttons side by side.
+test('phone shopping rows: dividers, one-line amount, no empty thumbnails', () => {
+  const phone = source.match(/\/\* Shopping lists \(GP-431\)[\s\S]*?\n    \}\n/);
+  assert.ok(phone, 'GP-431 phone shopping rules found');
+  const css = phone[0];
+  assert.match(css, /\.fmcl-shop-item\{border:0;border-bottom:1px solid #eaecf0;border-radius:0/, 'rows have a divider, not a card');
+  assert.match(css, /\.fmcl-items:has\(>\.fmcl-shop-item\)\{gap:0/, 'rows touch, the divider separates them');
+  assert.match(css, /small\.fmcl-shop-details\{display:none\}/, 'material details stay off the phone');
+  assert.match(css, /\.fmcl-shop-item \.fmcl-shop-qty\{[^}]*padding:0[^}]*\}/, 'amount is plain text, not a pill');
+  assert.doesNotMatch(css, /\.fmcl-shop-qty\{[^}]*(background|border-radius)/, 'amount is plain text, not a pill');
+  assert.match(css, /grid-template-columns:auto auto minmax\(0,1fr\) auto auto;[^}]*column-gap:0/, 'buttons sit side by side');
+  assert.match(source, /if \(!arr\(checklist\?\.items\)\.some\(shoppingImage\)\) return '';/, 'no thumbnail when the list has no pictures');
+});
