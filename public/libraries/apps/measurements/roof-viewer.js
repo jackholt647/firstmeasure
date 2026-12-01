@@ -424,7 +424,7 @@
       lightsHost.append(lightsMini);
       const host=document.createElement('div');host.dataset.keyPanel='lights';host.setAttribute('role','region');host.setAttribute('aria-label',t('hl_tab','Holiday Lights'));legend.querySelector('.fm-roof-key-body').prepend(host);
     }
-    function loadLights(){return lightsLibrary ||= (window.FirstMeasureHolidayLights?Promise.resolve():script(new URL('holiday-lights.js?v=20261112-lights-toggle',scriptBase).href)).then(()=>{if(!window.FirstMeasureHolidayLights)throw new Error('The holiday lights view could not load.');return window.FirstMeasureHolidayLights;}).catch(e=>{lightsLibrary=null;throw e;});}
+    function loadLights(){return lightsLibrary ||= (window.FirstMeasureHolidayLights?Promise.resolve():script(new URL('holiday-lights.js?v=20261201-gp440',scriptBase).href)).then(()=>{if(!window.FirstMeasureHolidayLights)throw new Error('The holiday lights view could not load.');return window.FirstMeasureHolidayLights;}).catch(e=>{lightsLibrary=null;throw e;});}
     function applyLights(){
       const on=lightsAvailable&&lightsOn&&selection==='model'&&!disposed;stage.classList.toggle('is-lights',on);gallery.classList.toggle('is-lights',on);lightsHost.hidden=!on;
       if(lightsToggle){lightsToggle.setAttribute('aria-pressed',String(on));lightsToggle.hidden=selection!=='model';}

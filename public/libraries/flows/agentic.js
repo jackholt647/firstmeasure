@@ -1098,7 +1098,7 @@
       panel.querySelector('[data-fmaf-editor-close]').addEventListener('click', done);
       agentEditor = { destroy(){} };
       try {
-        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js?v=20261130-gp363', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
+        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js?v=20261201-gp440', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
         const csrf = () => { const name = text(root.__APP?.platformSessionCookieName) || 'fm_platform_session'; const prefix = `${encodeURIComponent(`${name}_csrf`)}=`; let jar = ''; try { jar = document.cookie; } catch (_) {} const cookie = jar.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix)); try { return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : ''; } catch (_) { return ''; } };
         const api = async (path, opts = {}) => {
           const method = (opts.method || 'GET').toUpperCase();
