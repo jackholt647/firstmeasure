@@ -220,6 +220,13 @@
     return `<span class="${esc(legacy || 'fm-slot-label')}">${esc(label)}</span>`;
   }
 
+  /** A number for an element, the same for as long as it is the same element (a fit's record of what it saw). */
+  const serials = new WeakMap();
+  let serialSeq = 0;
+  const serial = (node) => { let id = serials.get(node); if (!id) serials.set(node, id = ++serialSeq); return id; };
+  /** A ResizeObserver entry's border-box width, as getBoundingClientRect() reads it. */
+  const boxWidth = (entry) => entry.borderBoxSize?.[0]?.inlineSize ?? entry.target.getBoundingClientRect().width;
+
   class SlotInstance {
     constructor(element, declaration, options = {}){
       this.el = element;
@@ -264,7 +271,7 @@
           const node = this.draw(item, context);
           if (!node) continue;
           keep.add(item.id);
-          const expected = previous ? previous.nextSibling : this.el.firstChild;
+          const expected = this.after(previous);
           if (expected !== node) this.el.insertBefore(node, expected);
           previous = node;
         }
@@ -273,6 +280,13 @@
       this.rendered = true;
       this.editable?.changed?.();
       this.scheduleFit();
+    }
+    /** The slot's child after `previous` (its first without one), stepping over the More menu, which the fit places:
+        a redraw that kept every element moves nothing. */
+    after(previous){
+      let next = previous ? previous.nextSibling : this.el.firstChild;
+      while (next?.classList?.contains('fm-slot-more')) next = next.nextSibling;
+      return next;
     }
     // -- group wrappers (`legacy.group_wrappers`, migrations only): a group's items drawn inside one element, as an app's
     //    markup grouped them (the gallery dock's host actions, the document viewer rail's sections). Declaration data:
@@ -295,7 +309,7 @@
       const specs = this.declaration.legacy.group_wrappers;
       const used = new Set();
       let previous = null, inner = null;
-      const place = (parent, node, after) => { const expected = after ? after.nextSibling : parent.firstChild; if (expected !== node) parent.insertBefore(node, expected); };
+      const place = (parent, node, after) => { const expected = parent === this.el ? this.after(after) : after ? after.nextSibling : parent.firstChild; if (expected !== node) parent.insertBefore(node, expected); };
       for (const item of items) {
         const node = this.draw(item, context);
         if (!node) continue;
@@ -493,10 +507,17 @@
     itemById(id){ return this.items.find((item) => item.id === id) || null; }
     element(id){ return this.nodes.get(id) || null; }
 
-    // -- fitting: by the slot's own width, never the screen (layout by available space) --
+    // -- fitting: by the slot's own width, never the screen (layout by available space). A fit whose inputs are what
+    //    the last fit left (the same room, elements and widths) reads the layout once and writes nothing; any other fit
+    //    measures in a few passes, not one per item, and writes only what changes (GP-439). --
     observe(){
       if (typeof ResizeObserver !== 'function') return;
-      this.resize = new ResizeObserver(() => this.scheduleFit());
+      this.resize = new ResizeObserver((entries) => {
+        // The widths the last fit left the slot and its parent at are its own doing: nothing to fit again.
+        const left = this.fitWidths;
+        if (left && entries.every((entry) => Math.abs(boxWidth(entry) - (entry.target === this.el ? left.el : left.parent)) < 0.5)) return;
+        this.scheduleFit();
+      });
       this.resize.observe(this.el);
       if (this.el.parentElement) this.resize.observe(this.el.parentElement);
     }
@@ -512,33 +533,69 @@
       const rules = Array.isArray(item.presentation) ? item.presentation.filter((rule) => room < rule.below) : [];
       return rules.sort((a, b) => a.below - b.below)[0]?.show || 'label';
     }
+    /** Everything a fit's result depends on, read from the current layout without changing it: the room, the slot's
+        and its parent's widths, the slot's children in order and each item's element, presentation and width. */
+    fitKey(room){
+      const el = this.el, parent = el.parentElement;
+      const elWidth = el.getBoundingClientRect().width, parentWidth = parent ? parent.getBoundingClientRect().width : 0;
+      const parts = [room, elWidth, parentWidth, this.editing() ? 'editing' : '', this.declaration.overflow, [...el.children].map(serial).join('.')];
+      for (const item of this.items) {
+        const node = this.nodes.get(item.id);
+        parts.push(`${item.id}:${node ? `${serial(node)}:${node.getBoundingClientRect().width}` : '-'}:${JSON.stringify(item.presentation || '')}`);
+      }
+      return { key: parts.join('|'), el: elWidth, parent: parentWidth };
+    }
     fit(){
       const el = this.el;
       if (!el.isConnected) return;
-      el.querySelector(':scope > .fm-slot-more')?.remove();
-      for (const node of this.nodes.values()) {
-        if (node.dataset.slotShow != null) { if (node.dataset.slotShow !== 'icon') node.hidden = false; delete node.dataset.slotShow; }
-        if (node.dataset.slotOverflowed == null) continue;
-        node.hidden = false;
-        delete node.dataset.slotOverflowed;
-      }
-      // Per-width presentation first (data on the item), then the style's own giving way.
       const room = this.room();
+      // Nothing changed since the last fit (its own resize, a redraw that kept every element): its result stands.
+      if (this.fitLast && this.fitKey(room).key === this.fitLast) {
+        const moved = new Set((this.overflowed || []).map((item) => item.id));
+        this.overflowed = this.items.filter((item) => moved.has(item.id));
+        return;
+      }
+      const used = this.fitPass();
+      // A slot whose room depends on its own items (a parent sized by them) is fitted in full every time.
+      const after = this.room();
+      const left = after === used ? this.fitKey(after) : null;
+      this.fitLast = left?.key || '';
+      this.fitWidths = left ? { el: left.el, parent: left.parent } : null;
+    }
+    fitPass(){
+      const el = this.el;
+      const setData = (node, key, value) => {
+        if (value == null) { if (node.dataset[key] != null) delete node.dataset[key]; }
+        else if (node.dataset[key] !== value) node.dataset[key] = value;
+      };
+      const setHidden = (node, value) => { if (node.hidden !== value) node.hidden = value; };
+      el.querySelector(':scope > .fm-slot-more')?.remove();
+      // Per-width presentation first (data on the item), then the style's own giving way. Every item starts from
+      // its labels, shown unless something other than a fit hid it.
       const forced = [];
       // While editing, an item its presentation puts in More stays in the row (marked), so it can be picked and moved.
       const editing = this.editing();
       const fixed = new Set(['segmented', 'control', 'status', 'select', 'date_range', 'filter', 'search']);
+      const base = new Map();
+      for (const node of this.nodes.values()) {
+        const fitHid = (node.dataset.slotShow != null && node.dataset.slotShow !== 'icon') || node.dataset.slotOverflowed != null;
+        base.set(node, fitHid ? false : node.hidden);
+        setData(node, 'slotShow', null); setData(node, 'slotOverflowed', null); setHidden(node, base.get(node));
+      }
+      // The room as the row stands with every item at its labels (a parent sized by the slot's content changes with it).
+      const room = this.room();
       for (const item of this.items) {
         const node = this.nodes.get(item.id);
-        let show = node ? this.presentationFor(item, room) : 'label';
+        if (!node) continue;
+        let show = this.presentationFor(item, room);
         if (show === 'overflow' && fixed.has(item.kind)) show = 'label'; // only what a menu can list goes into More
-        if (show === 'label') continue;
-        node.dataset.slotShow = show;
-        if (show === 'hidden' && !editing) node.hidden = true;
+        if (show === 'hidden' && !editing) base.set(node, true);
         if (show === 'overflow' && !editing) forced.push(item);
+        if (show !== 'label') node.dataset.slotShow = show;
       }
+      for (const [node, hidden] of base) setHidden(node, hidden);
       this.fitted = this.items.some((item) => item.presentation?.length);
-      el.dataset.fit = 'full';
+      setData(el, 'fit', 'full');
       const tooWide = () => el.scrollWidth > el.clientWidth + 1;
       const tooltips = (on) => el.querySelectorAll('[data-slot-item],[data-slot-option]').forEach((button) => {
         if (button.tagName !== 'BUTTON') return;
@@ -549,32 +606,50 @@
       tooltips(false);
       const overflow = this.declaration.overflow;
       if (overflow !== 'none' && tooWide()) { el.dataset.fit = 'icons'; tooltips(true); }
-      if (overflow !== 'more_menu' && !forced.length) { this.overflowed = []; return; }
-      if (!forced.length && !tooWide()) { this.overflowed = []; return; }
+      if (overflow !== 'more_menu' && !forced.length) { this.overflowed = []; return room; }
+      if (!forced.length && !tooWide()) { this.overflowed = []; return room; }
       // Into a trailing More menu: first what `presentation` sends there, then by `overflow_priority` (lower first) and
       // from the end of the actions; never Settings, a primary item, a segmented group, a control or a status.
       const movable = this.items.map((item, index) => ({ item, index }))
         .filter(({ item }) => item.group !== 'settings' && item.emphasis !== 'primary' && !fixed.has(item.kind) && this.nodes.get(item.id) && !forced.includes(item))
         .sort((a, b) => ((a.item.overflow_priority ?? 500) - (b.item.overflow_priority ?? 500)) || (b.index - a.index))
         .map(({ item }) => item);
-      const moved = [];
+      const focused = [...this.nodes.values()].find((node) => node.contains(doc.activeElement)) || null;
       const more = doc.createElement('div');
       more.className = 'fm-slot-menu-wrap fm-slot-more';
       more.innerHTML = `<button type="button" class="fm-slot-item fm-slot-button" data-slot-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(text({ key:'platform.slot_more', fallback:'More' }))}" data-fm-tooltip="${esc(text({ key:'platform.slot_more', fallback:'More' }))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>`;
       const settings = [...this.nodes.entries()].find(([id]) => this.itemById(id)?.group === 'settings')?.[1] || null;
       el.insertBefore(more, settings && settings.parentNode !== el ? settings.closest('[data-slot-group]') : settings);
-      const hide = (item) => {
-        const node = this.nodes.get(item.id);
-        const focused = node.contains(doc.activeElement);
-        node.hidden = true; node.dataset.slotOverflowed = '';
-        moved.push(item);
-        if (focused) more.querySelector('button').focus({ preventScroll: true });
-      };
+      const hide = (item) => { const node = this.nodes.get(item.id); node.hidden = true; node.dataset.slotOverflowed = ''; };
+      const show = (item) => { const node = this.nodes.get(item.id); setHidden(node, base.get(node)); delete node.dataset.slotOverflowed; };
       forced.forEach(hide);
-      if (overflow === 'more_menu') for (const item of movable) { if (!tooWide()) break; hide(item); }
+      // As many items as it takes, from the end: the first count with which the row is not too wide. The widths in one
+      // layout say which count that should be; the page then confirms it (that count fits, one fewer does not).
+      let count = 0;
+      if (overflow === 'more_menu' && movable.length) {
+        const excess = el.scrollWidth - el.clientWidth - 1;
+        if (excess > 0) {
+          const gap = parseFloat(root.getComputedStyle(el).columnGap) || 0;
+          let freed = 0, guess = 0;
+          while (guess < movable.length && freed < excess) {
+            const node = this.nodes.get(movable[guess++].id), width = node.getBoundingClientRect().width;
+            if (!width) continue;
+            const style = root.getComputedStyle(node);
+            freed += width + (parseFloat(style.marginLeft) || 0) + (parseFloat(style.marginRight) || 0) + (node.parentNode === el ? gap : 0);
+          }
+          const hideCount = (wanted) => { for (let i = 0; i < movable.length; i++) { if (i < wanted) { if (this.nodes.get(movable[i].id).dataset.slotOverflowed == null) hide(movable[i]); } else if (this.nodes.get(movable[i].id).dataset.slotOverflowed != null) show(movable[i]); } };
+          count = Math.max(1, guess - 1);
+          hideCount(count);
+          if (count > 1 && !tooWide()) { do { count--; hideCount(count); } while (count > 1 && !tooWide()); if (tooWide()) hideCount(++count); }
+          else while (count < movable.length && tooWide()) hideCount(++count);
+        }
+      }
+      const moved = [...forced, ...movable.slice(0, count)];
+      if (focused && moved.some((item) => this.nodes.get(item.id) === focused)) more.querySelector('button').focus({ preventScroll: true });
       if (!moved.length) more.remove();
       // The More menu lists them in the slot's order.
       this.overflowed = this.items.filter((item) => moved.includes(item));
+      return room;
     }
 
     // -- edit mode (docs/architecture/edit-mode.md, "The registration contract") --
@@ -920,34 +995,49 @@
   // gives every tab an equal column with its label under the icon, and short labels once any full one is cut off;
   // a desktop strip is a segmented control and never stacks (GP-63).
   const STACK_BELOW = 600, phone = root.matchMedia?.('(max-width:800px)');
-  function fitStrip(strip){
+  // A fit with the same room and the same tabs as the last one (its own resize, a redraw that kept the labels) keeps
+  // its result without measuring; fonts arriving or the phone breakpoint changing fit again regardless (GP-439).
+  function fitStrip(strip, force){
     const room = strip.clientWidth;
     if (!strip.isConnected || !room) return;
+    const stack = room < STACK_BELOW && (!phone || phone.matches);
+    if (!force && strip.__fitKey === `${room}|${stack}|${strip.dataset.fit}|${strip.innerHTML}`) return;
     const buttons = [...strip.children].filter((el) => el.matches('button'));
+    const setFit = (value) => { if (strip.dataset.fit !== value) strip.dataset.fit = value; };
     let fit = 'full';
-    if (room < STACK_BELOW && (!phone || phone.matches)) {
-      strip.dataset.stacked = ''; strip.dataset.fit = 'full';
+    if (stack) {
+      if (strip.dataset.stacked == null) strip.dataset.stacked = '';
+      setFit('full');
       const range = doc.createRange();
       const cut = [...strip.querySelectorAll('.app-tab-label')].some((label) => { range.selectNodeContents(label); return range.getBoundingClientRect().width > label.getBoundingClientRect().width + 0.01; });
       if (cut && strip.querySelector('.app-tab-short')) fit = 'short';
     } else {
-      delete strip.dataset.stacked; strip.dataset.measure = ''; strip.dataset.fit = 'full';
+      if (strip.dataset.stacked != null) delete strip.dataset.stacked;
+      strip.dataset.measure = ''; setFit('full');
       if (strip.getBoundingClientRect().width > room + 1) { strip.dataset.fit = 'short'; fit = strip.getBoundingClientRect().width > room + 1 ? 'icons' : 'short'; }
       delete strip.dataset.measure;
     }
-    strip.dataset.fit = fit;
+    setFit(fit);
     // Icons only: the platform tooltip names each tab.
-    for (const button of buttons) { if (fit === 'icons') button.setAttribute('data-fm-tooltip', button.getAttribute('aria-label') || ''); else button.removeAttribute('data-fm-tooltip'); }
+    for (const button of buttons) {
+      const tip = fit === 'icons' ? button.getAttribute('aria-label') || '' : null;
+      if (tip == null) { if (button.hasAttribute('data-fm-tooltip')) button.removeAttribute('data-fm-tooltip'); }
+      else if (button.getAttribute('data-fm-tooltip') !== tip) button.setAttribute('data-fm-tooltip', tip);
+    }
+    strip.__fitKey = `${room}|${stack}|${fit}|${strip.innerHTML}`;
   }
-  const pendingFits = new Set(); let stripFrame = 0;
-  function scheduleStripFit(strip){ pendingFits.add(strip); if (!stripFrame) stripFrame = root.requestAnimationFrame(() => { stripFrame = 0; const strips = [...pendingFits]; pendingFits.clear(); strips.forEach(fitStrip); }); }
+  const pendingFits = new Map(); let stripFrame = 0;
+  function scheduleStripFit(strip, force){
+    pendingFits.set(strip, !!force || !!pendingFits.get(strip));
+    if (!stripFrame) stripFrame = root.requestAnimationFrame(() => { stripFrame = 0; const strips = [...pendingFits]; pendingFits.clear(); strips.forEach(([entry, forced]) => fitStrip(entry, forced)); });
+  }
   const stripResize = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => entries.forEach((entry) => scheduleStripFit(entry.target))) : null;
   if (root.customElements && !customElements.get('app-tab-strip')) customElements.define('app-tab-strip', class extends HTMLElement {
-    connectedCallback(){ fitStrip(this); stripResize?.observe(this); }
+    connectedCallback(){ fitStrip(this, true); stripResize?.observe(this); }
     disconnectedCallback(){ stripResize?.unobserve(this); }
   });
-  doc?.fonts?.ready?.then(() => doc.querySelectorAll('app-tab-strip').forEach(scheduleStripFit));
-  phone?.addEventListener?.('change', () => doc.querySelectorAll('app-tab-strip').forEach(scheduleStripFit));
+  doc?.fonts?.ready?.then(() => doc.querySelectorAll('app-tab-strip').forEach((strip) => scheduleStripFit(strip, true)));
+  phone?.addEventListener?.('change', () => doc.querySelectorAll('app-tab-strip').forEach((strip) => scheduleStripFit(strip, true)));
   /** An <app-slot data-slot-mount> that a header string put on the page: mounted once its slot's data is here; until
       then (and for good, without data) it keeps the app's fallback markup. */
   function autoMount(element){
@@ -1168,7 +1258,7 @@
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
   root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, reload, receive, ready, text, registered, isTest, testDraft,
-    chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
+    chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip: (strip) => fitStrip(strip, true) }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();
 })(typeof window !== 'undefined' ? window : globalThis);

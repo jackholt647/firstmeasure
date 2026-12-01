@@ -143,6 +143,63 @@ test('fitting follows the slot\'s own width: labels, then icons, then More (neve
   } finally { await browser.close(); }
 });
 
+// GP-439: a fit measured once per item, and fitted again after its own resize, cost a phone ~300 ms per swipe.
+test('a fit measures in a few layouts whatever the number of items; a redraw or its own resize that changed nothing writes nothing', async () => {
+  const { browser, tab, errors } = await page();
+  try {
+    const many = Array.from({ length: 14 }, (_, index) => ({ id: `extra_${index}`, kind: 'button', group: 'actions', priority: 400 + index, label: `Extra action ${index}`, icon: 'fa-star', action: { type: 'handler', id: 'demo.regenerate' } }));
+    await tab.evaluate(({ declaration, defaults }) => { window.slotAnswers.push({ declarations: [declaration], defaults: { [declaration.id]: defaults }, library: {}, overlays: {}, version: '1' }); }, { declaration, defaults: [...defaults, ...many] });
+    await tab.evaluate(() => { document.getElementById('host').style.width = '420px'; });
+    for (const content of libraries) await tab.addScriptTag({ content });
+    await tab.evaluate(async () => {
+      await window.AppSlots.ready;
+      for (const id of ['demo.regenerate', 'demo.order', 'demo.export', 'demo.closeout', 'demo.settings']) window.AppSlots.handler(id, { run(){} });
+      window.slot = window.AppSlots.mount(document.getElementById('host'), 'demo.toolbar.end', { context: { project: { labor_line_count: 1 } } });
+      const slot = window.slot.element.__appSlot, pass = Object.getPrototypeOf(slot).fitPass;
+      window.passes = 0;
+      Object.getPrototypeOf(slot).fitPass = function(room){ window.passes++; return pass.call(this, room); };
+      window.writes = [];
+      new MutationObserver((records) => window.writes.push(...records.map((record) => `${record.type}:${record.attributeName || ''}`))).observe(window.slot.element, { subtree: true, childList: true, attributes: true });
+      window.frames = (n = 4) => new Promise((resolve) => { const step = () => (n-- ? requestAnimationFrame(step) : resolve()); step(); });
+    });
+    await tab.evaluate(() => window.frames(6));
+    assert.ok(await tab.$('.fm-slot-more'), 'the row overflows into More');
+    const cdp = await tab.context().newCDPSession(tab);
+    await cdp.send('Performance.enable');
+    const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find((metric) => metric.name === 'LayoutCount').value;
+    // A width change: one fit, a fixed few layouts (it was one per item), and no fit again after its own resize.
+    await tab.evaluate(() => { window.passes = 0; window.writes = []; });
+    const before = await layouts();
+    await tab.evaluate(() => { document.getElementById('host').style.width = '300px'; window.slot.element.__appSlot.fit(); });
+    const forced = (await layouts()) - before;
+    // Reading the room, the row at labels, at icons and with More, and confirming the count: 7 whatever the items (20 here before GP-439).
+    assert.ok(forced <= 8, `one fit forced ${forced} layouts`);
+    await tab.evaluate(() => window.frames(6));
+    assert.equal(await tab.evaluate(() => window.passes), 1, 'its own resize does not fit again');
+    assert.ok(await tab.evaluate(() => window.writes.length) > 0);
+    // A redraw that kept every element, and a resize back to the same width: nothing is written.
+    await tab.evaluate(() => { window.passes = 0; window.writes = []; window.slot.refresh(); });
+    await tab.evaluate(() => window.frames(6));
+    assert.deepEqual(await tab.evaluate(() => [window.passes, window.writes]), [0, []]);
+    // The same result as fitting from scratch: More before Settings, with the overflowed items in the slot's order.
+    const shown = await order(tab);
+    assert.equal(shown.at(-1), 'settings');
+    assert.equal(shown.at(-2), 'more');
+    const [listed, slotOrder] = await tab.evaluate(() => { const slot = window.slot.element.__appSlot; return [slot.overflowed.map((item) => item.id), slot.items.map((item) => item.id)]; });
+    assert.ok(listed.length > 1);
+    assert.deepEqual(listed, slotOrder.filter((id) => listed.includes(id)));
+    // Focus on an item the next fit moves into More goes to More.
+    await tab.evaluate(() => { document.getElementById('host').style.width = '900px'; });
+    await tab.evaluate(() => window.frames(6));
+    const focused = await tab.evaluate(() => { const button = [...document.querySelectorAll('[data-slot-item^="extra_"]')].find((node) => !node.closest('[data-fm-slot-item]').hidden); button.focus(); return button.dataset.slotItem; });
+    await tab.evaluate(() => { document.getElementById('host').style.width = '200px'; });
+    await tab.evaluate(() => window.frames(6));
+    assert.equal(await tab.evaluate((id) => document.querySelector(`[data-fm-slot-item="${id}"]`).hidden, focused), true);
+    assert.equal(await tab.evaluate(() => document.activeElement?.hasAttribute('data-slot-more')), true, 'focus moves to More');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('an overlay saved elsewhere redraws the slot in place; a draft previews; the edit mode can describe it', async () => {
   const { browser, tab } = await page();
   try {

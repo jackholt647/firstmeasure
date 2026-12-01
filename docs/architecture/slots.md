@@ -578,6 +578,15 @@ it measures itself instead (its width against its parent's room, with a ResizeOb
   item nearest the end of the `actions` group and never Settings, a `primary` item or
   a `segmented` group. A ResizeObserver per slot schedules the fit in one animation
   frame (the existing pattern in `app-chrome.js`).
+- **A fit measures once** (GP-439). A fit whose inputs are what the last fit left (the
+  same room, the same elements in the same order, the same widths) reads the layout once
+  and writes nothing, so a redraw that kept every element, or the slot's own resize after
+  a fit, costs one read. Any other fit reads the row in a few passes, not one per item:
+  the widths of one layout say how many items go into More, and the page confirms that
+  count (it fits, one fewer does not). Only attributes whose value changes are written.
+  A redraw steps over the More menu rather than moving items around it. The tab strip
+  keeps its result while its room and tabs are unchanged. `tests/slots-browser.test.mjs`
+  guards the number of layouts a fit forces.
 - A segmented group in an `app_header` becomes the full-width row under the title in a
   narrow header (today's GP-63 behaviour, keyed to the header's width, not
   `max-width:800px`).
