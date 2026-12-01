@@ -3534,13 +3534,15 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
         ![legacy.owner_email, legacy.issuer_email].some(value => email && String(value || '').toLowerCase() === email)) {
       throw new FirstMeasureError('project_forbidden', 403, 'This project is not available to this account.');
     }
-    const { measurementPayloadFromSavedReport, reportHeldForRelease } = await import("../platform/publication/firstmeasure-datasets.js");
+    const { measurementPayloadFromSavedReport, reportHeldForRelease, reportWastePercent } = await import("../platform/publication/firstmeasure-datasets.js");
     if (String(manifest.status ?? '').toLowerCase() !== 'completed' || reportHeldForRelease(manifest)) return { ok: true, edgeTypes: [], measurements: {} };
     const { reportEdgeTypes } = await import("../platform/widgets/roof-classifications.js");
     const [pdfState, xml] = await Promise.all([readPdfState(projectId), readStoredXml(projectId).then(file => file.content.toString("utf8"), () => "")]);
     // Line totals only: the PDF prints squares from the faces, as the viewer computes them, not the saved materials.squares.
     const measurements = Object.fromEntries(Object.entries(measurementPayloadFromSavedReport(pdfState)).filter(([key]) => key.endsWith("Lf")));
-    return { ok: true, edgeTypes: reportEdgeTypes(pdfState, xml), measurements };
+    // The waste the PDF prints, so the Measurements tab's "Squares with waste" is the report's (GP-423).
+    const waste = reportWastePercent(pdfState);
+    return { ok: true, edgeTypes: reportEdgeTypes(pdfState, xml), measurements, ...(waste != null ? { waste_percent: waste } : {}) };
   });
 
   // The completed full-house model for the customer 3D viewer: only the published exterior report geometry and the

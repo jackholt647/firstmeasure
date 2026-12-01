@@ -2360,12 +2360,19 @@ window.PlatformCommerce.onReady(function(){
     // then come from the report's own line totals (roof-lines: what the PDF and the model key print); the XML keeps the
     // area, facet and pitch rows. The XML's line types are the export's and can predate a correction, so they are used
     // for lines only when the report has none.
-    const roofLinesLoad = () => (projectId
+    // roof-lines also carries the waste the report prints (its saved waste, GP-423), which the Ops material lists use too.
+    const roofLines = projectId
       ? fetch(fmUrl(`projects/${encodeURIComponent(projectId)}/roof-lines`), { credentials: 'include' })
         .then((response) => (response.ok ? response.json() : {}))
-        .then((data) => reportSummaryRowsFromRoofMeasurements(reportMeasurementValues(data?.measurements)))
-        .catch(() => [])
-      : Promise.resolve([]));
+        .catch(() => ({}))
+      : Promise.resolve({});
+    const roofLinesLoad = () => roofLines
+      .then((data) => reportSummaryRowsFromRoofMeasurements(reportMeasurementValues(data?.measurements)))
+      .catch(() => []);
+    const wasteLoad = roofLines.then((data) => {
+      const waste = numericValue(data?.waste_percent);
+      return waste != null && waste >= 0 ? [{ reportWaste: waste }] : [];
+    }, () => []);
     const reportLoad = () => Promise.all([xmlLoad().catch(() => []), roofLinesLoad()]).then(([xmlRows, lineRows]) => {
       if (!lineRows.length) return xmlRows;
       const areaRows = xmlRows.filter((row) => row.unit === 'sq' || row.unit === 'sq ft');
@@ -2386,8 +2393,8 @@ window.PlatformCommerce.onReady(function(){
         .then((data) => reportSummaryWallRows(data?.measurements))
         .catch(() => [])
       : Promise.resolve([]);
-    Promise.all([sourceLoad.catch(() => []), wallLoad]).then(([rows, walls]) => {
-        measurementSummaryMetricCache.set(key, rows.concat(walls));
+    Promise.all([sourceLoad.catch(() => []), wallLoad, wasteLoad]).then(([rows, walls, waste]) => {
+        measurementSummaryMetricCache.set(key, rows.concat(walls, waste));
       })
       .catch(() => {
         measurementSummaryMetricCache.set(key, []);
@@ -2484,7 +2491,8 @@ window.PlatformCommerce.onReady(function(){
     return row ? numericValue(row.value) : null;
   }
 
-  function reportSummaryWastePercent(sources, facetCount, hipsFt){
+  function reportSummaryWastePercent(sources, facetCount, hipsFt, reportWaste = null){
+    if (reportWaste != null) return Math.max(0, Math.min(60, Math.round(reportWaste)));
     const waste = firstFinitePath(sources, [
       'manualWastePct',
       'manual_waste_pct',
@@ -2576,7 +2584,7 @@ window.PlatformCommerce.onReady(function(){
     if (Array.isArray(xmlRows) && xmlRows.length) {
       const labels = new Set(rows.map((row) => row.label));
       xmlRows.forEach((row) => {
-        if (!row?.wall && !labels.has(row.label)) rows.push(row);
+        if (!row?.wall && row?.reportWaste == null && !labels.has(row.label)) rows.push(row);
       });
     }
     collectReportObstacleRows().forEach((row) => {
@@ -2586,7 +2594,8 @@ window.PlatformCommerce.onReady(function(){
     const resolvedFacets = facets ?? finiteMetricValue(rows, "Facets");
     const resolvedHips = lineTotals.hip > 0 ? lineTotals.hip : (finiteMetricValue(rows, "Hips") || 0);
     if (resolvedSquares != null) {
-      const wastePct = reportSummaryWastePercent(sources, resolvedFacets, resolvedHips);
+      const reportWaste = (Array.isArray(xmlRows) ? xmlRows : []).find((row) => row?.reportWaste != null)?.reportWaste ?? null;
+      const wastePct = reportSummaryWastePercent(sources, resolvedFacets, resolvedHips, reportWaste);
       if (!rows.some((row) => row.label === "Suggested waste")) {
         rows.push({ label: (globalThis.PlatformLanguage?.text("measurements","m_f77370bf46dd5a","Suggested waste") ?? "Suggested waste"), value: formatSummaryNumber(wastePct), unit: '%' });
       }

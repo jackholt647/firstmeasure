@@ -94,6 +94,38 @@ test("with no document, a project with just a roof report generates its material
   assert.deepEqual([legacy.status, (legacy as any).measurement_source], ["generated", "project"]);
 });
 
+test("a dataset read from a FirstMeasure report takes the report's own waste for the roof-waste lines, once (GP-423)", async () => {
+  const d = await import("../materials/measurement-defaults.js"), calculus = await import("../materials/calculus.js"), fm = await import("../firstmeasure/storage.js");
+  const s = await import("../platform/storage.js"), ds = await import("../platform/publication/datasets.js"), { systemPublicationContext, userPublicationContext } = await import("../platform/publication/context.js");
+  const { reportWastePercent } = await import("../platform/publication/firstmeasure-datasets.js");
+  // What the PDF prints: the editor's saved waste, else its suggestion from the saved facets (+3 with hips), else nothing.
+  assert.equal(reportWastePercent({ manualWastePct: 6, manualTotalFacets: 20 }), 6);
+  assert.equal(reportWastePercent({ manualTotalFacets: 4 }), 6);
+  assert.equal(reportWastePercent({ manualTotalFacets: 10, report: { materials: { linear: { hip: 40 } } } }), 11);
+  assert.equal(reportWastePercent({ report: { materials: {} } }), null);
+  await d.saveMeasurementDefaults(ORG, { settings: d.industryMeasurementDefaults() });
+  const generate = async (id: string, reportId?: string) => {
+    await s.upsertDocument(ORG, "projects", { id, data: { title: id } });
+    const writer = systemPublicationContext({ kind: "module", organizationId: ORG, projectId: id, operations: ["datasets.save", "datasets.select", "datasets.value"], mode: "command" }), target = { scope: "project" as const, organizationId: ORG, projectId: id };
+    const dataset = await ds.importMeasurementDataset(writer, target, { name: "FirstMeasure report", value: { measurements: ROOF, ...(reportId ? { artifacts: [{ id: reportId, kind: "firstmeasure.report" }] } : {}) } });
+    await ds.selectProjectDataset(writer, target, "measurements", dataset.id, Number((await s.readDocument(ORG, "projects", id)).revision));
+    const ctx = userPublicationContext(owner, { projectId: id });
+    const generated = await d.generateFromMeasurementDefaults(ctx, id);
+    const set = ((await calculus.readMaterialsLedger(ctx, id)).sets as any[]).find((entry) => entry.id === (generated as any).set_id);
+    return (key: string) => set.lines.find((entry: any) => entry.key === key);
+  };
+  await fm.createProject({ id: "report_with_waste", address: "1 Waste Way", organization_ref: { id: ORG } });
+  await fm.savePdfState("report_with_waste", { manualWastePct: 6, manualTotalFacets: 30, report: { materials: { linear: { hip: 60 } } } });
+  const reported = await generate("waste_from_report", "report_with_waste");
+  assert.equal(reported("shingles").quantity, 29.68, "28 shingled squares plus the report's 6%, not the organization's 12.5%");
+  assert.match(reported("shingles").explanation, /sq \+ 6% waste \(roof waste from the measurement report\)$/);
+  assert.equal(reported("underlayment").quantity, 30.8, "a rule with its own waste keeps it");
+  // A report that saved no waste, or a dataset from anything else, keeps the organization's roof waste.
+  await fm.createProject({ id: "report_without_waste", address: "2 Waste Way", organization_ref: { id: ORG } });
+  assert.equal((await generate("waste_unsaved", "report_without_waste"))("shingles").quantity, 31.5);
+  assert.match((await generate("waste_typed"))("shingles").explanation, /12\.5% waste \(roof waste from hips, valleys and pitch\)/);
+});
+
 test("labor switched off publishes no work, and both switched off publish nothing", async () => {
   const d = await import("../materials/measurement-defaults.js"), { userPublicationContext } = await import("../platform/publication/context.js"), { projectScope, requiredWork } = await import("../labor/scope-artifacts.js");
   const s = await import("../platform/storage.js"), ds = await import("../platform/publication/datasets.js"), { systemPublicationContext } = await import("../platform/publication/context.js");
