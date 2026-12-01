@@ -161,7 +161,7 @@
     .fmcl-config-btn:hover,.fmcl-config-btn.open{color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05)}
     .fmcl-config-btn.customer.on{color:#067647}
     .fmcl-config-btn i:last-child{font-size:8px;color:#98a2b3}
-    .fmcl-cl-tools{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}.fmcl-icon-btn.voice-update{width:42px;height:42px;border-radius:12px;border-color:rgba(var(--primary-rgb,217,48,37),.24);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025));font-size:16px}.fmcl-icon-btn.voice-update:hover{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.13)}
+    .fmcl-cl-tools{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}.fmcl-icon-btn.voice-update{width:42px;height:42px;border-radius:12px;border-color:rgba(var(--primary-rgb,217,48,37),.24);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025));font-size:16px}@media(hover:hover){.fmcl-icon-btn.voice-update:hover{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.13)}}
     .fmcl-assignment{display:none;position:absolute;z-index:40;top:calc(100% + 5px);left:0;width:min(450px,calc(100vw - 54px));border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:8px;gap:7px;box-shadow:0 14px 32px rgba(15,23,42,.16)}
     .fmcl-assignment.open{display:grid}
     .fmcl-assignment-top{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 18px;margin-bottom:2px}.fmcl-assignment-stack{display:grid;gap:11px}.fmcl-assignment-field{display:grid;gap:5px;min-width:0}
@@ -180,7 +180,7 @@
     .fmcl-customer-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px}.fmcl-customer-controls.disabled>*:not(:first-child){opacity:.45;pointer-events:none}
     .fmcl-customer-levels{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.fmcl-customer-levels button{min-height:26px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#667085;padding:0 9px;font:inherit;font-size:9px;font-weight:950;cursor:pointer;white-space:nowrap}.fmcl-customer-levels button.on{border-color:#b2ddff;background:#eff8ff;color:#175cd3}
     .fmcl-icon-btn{width:32px;height:32px;border:1px solid #e4e7ec;border-radius:9px;background:#fff;color:#667085;display:grid;place-items:center;cursor:pointer;transition:color .15s,border-color .15s}
-    .fmcl-icon-btn:hover{color:#101828;border-color:#c7ced6}
+    @media(hover:hover){.fmcl-icon-btn:hover{color:#101828;border-color:#c7ced6}}
     .fmcl-icon-btn.danger{color:#b42318}
     .fmcl-items{margin-top:7px;display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
     .fmcl-item{border:1px solid #e4e7ec;border-radius:8px;background:#fff;transition:border-color .2s,background .25s}
@@ -365,9 +365,9 @@
       .fmcl-evidence-actions .fmcl-btn{min-height:42px;font-size:14px}.fmcl-evidence-drawer .fmcl-sub{font-size:12px}.fmcl-file-chip{padding:7px 10px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}.fmcl-evidence-chip{max-width:100%}
       .fmcl-inline-title input{height:40px;font-size:16px}.fmcl-inline-title button{width:40px;height:40px}
     }
-    /* Phone (GP-459), like Ops lists: the list on screen heads the tab (its title and progress, its More, dictate and
-       the options filter) beside Send, Download and New; the card has no head of its own and the strip of lists sits
-       at the bottom. */
+    /* Phone (GP-459), like Ops lists: the list on screen heads the tab (its title and progress, the options filter and
+       dictate) beside New, Send and Download, then More at the far right (GP-460); the card has no head of its own and
+       the strip of lists sits at the bottom. */
     .fmcl-head.has-list{position:relative}.fmcl-send-menu{z-index:60;min-width:190px}
     @media(max-width:760px){
       .fmcl-head.has-list{gap:5px;padding:8px 10px 8px 12px}
@@ -376,12 +376,14 @@
       .fmcl-head-list .fmcl-list-title{min-width:4ch;max-width:100%;height:27px;margin:0;padding:0 4px 0 0;field-sizing:content;font-size:17px;font-weight:1000;text-overflow:ellipsis}
       .fmcl-head-list .fmcl-cl-copy .fmcl-progress{display:block;margin:0;color:#667085;font-size:12px;font-weight:800;line-height:1.2;white-space:nowrap}
       .fmcl-head-list .fmcl-cl-copy .fmcl-default-tag[data-fmcl-default]{display:none}
-      .fmcl-head-list>.fmcl-menu-wrap .fmcl-more-btn{width:30px;height:38px;border:0;background:transparent;color:#475467;font-size:15px}
-      .fmcl-head-list>.fmcl-menu-wrap .fmcl-more-menu{left:0;right:auto}
+      .fmcl-head.has-list>.fmcl-menu-wrap{flex:none;margin-left:-3px}
+      .fmcl-head.has-list>.fmcl-menu-wrap .fmcl-more-btn{width:26px;height:38px;border:0;background:transparent;color:#475467;font-size:15px}
+      .fmcl-head.has-list>.fmcl-menu-wrap .fmcl-more-menu{left:auto;right:0}
       .fmcl-head-list .fmcl-cl-tools{margin-left:auto;gap:5px}
       .fmcl-head.has-list .fmcl-head-actions{flex:none;gap:5px}
       .fmcl-head.has-list :is(.fmcl-icon-btn,.fmcl-head-actions .fmcl-btn){width:38px;height:38px;min-height:38px;padding:0;border-radius:11px;font-size:15px}
       .fmcl-head.has-list .fmcl-icon-btn.voice-update{width:38px;height:38px}
+      .fmcl-head.has-list .fmcl-icon-btn.voice-update{border-color:#e4e7ec;background:#fff;color:#667085}
       .fmcl-head.has-list .fmcl-btn[data-fmcl-department]{order:0;flex:0 1 64px;width:64px;min-width:44px;max-width:64px;padding:0 6px;font-size:12px}
       .fmcl-card.no-head .fmcl-card-actions{margin-top:0;padding-top:0;border-top:0}.fmcl-card.no-head .fmcl-items{margin-top:0}
       .fmcl-tabs.at-bottom{margin:auto 0 0;padding:6px 24px 6px 10px;gap:4px;border-top:1px solid #eaecf0;background:#fff}
@@ -980,9 +982,9 @@
       });
     };
 
-    // On a phone (GP-276, GP-459) the list on screen heads the tab: its title and "x of y done", More (checklist
-    // settings, delete), dictate and the options filter (who completes, customer access), which opens the row that is
-    // always shown on a desktop. Send and Download sit beside them in the header's actions.
+    // On a phone (GP-276, GP-459) the list on screen heads the tab: its title and "x of y done", the options filter (who
+    // completes, customer access), which opens the row that is always shown on a desktop, and dictate. New, Send and
+    // Download follow in the header's actions, then More (checklist settings, delete) at the far right (GP-460).
     const progressText = (done, total) => ((v0, v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_0d10302ea8e7d7",`${v0} of ${v1} done`,{v0,v1}) ?? `${v0} of ${v1} done`)(done, total);
     const listCopyHtml = (checklist, deleted = false) => {
       const items = arr(checklist.items);
@@ -1004,7 +1006,7 @@
       return `<button class="fmcl-icon-btn fmcl-options-btn fmcl-phone-tool ${ui.optionsOpen ? 'open' : ''}" type="button" data-fmcl-options aria-expanded="${String(!!ui.optionsOpen)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8861fd2daaa620","Who completes and customer access") ?? "Who completes and customer access")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8861fd2daaa620","Who completes and customer access") ?? "Who completes and customer access")}"><i class="fas fa-filter" aria-hidden="true"></i></button>`;
     };
     // The header's head for the list on a phone's screen: no second head on its card.
-    const headListHtml = (checklist) => `<div class="fmcl-head-title fmcl-head-list" data-fmcl-head-of="${esc(checklist.id)}">${listCopyHtml(checklist)}${phoneMoreHtml(checklist)}<span class="fmcl-cl-tools">${voiceUpdateHtml()}${phoneOptionsHtml(checklist)}</span></div>`;
+    const headListHtml = (checklist) => `<div class="fmcl-head-title fmcl-head-list" data-fmcl-head-of="${esc(checklist.id)}">${listCopyHtml(checklist)}<span class="fmcl-cl-tools">${phoneOptionsHtml(checklist)}${voiceUpdateHtml()}</span></div>`;
 
     const checklistHtml = (checklist, detail = false, order = 0, deleted = false, headInHeader = false) => {
       const items = arr(checklist.items);
@@ -1393,7 +1395,7 @@
       // The strip of lists: under the header on a desktop, at the bottom on a phone like Ops lists (GP-459).
       const listStrip = `<nav class="fmcl-tabs ${phone ? 'at-bottom' : ''}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_93a4e0ee487531","Checklist views") ?? "Checklist views")}">${phone ? '' : `<button class="fmcl-tab ${String(effectiveView === 'all' ? 'active' : '')}" type="button" data-fmcl-view="all"><i class="fas fa-border-all"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_d47c4b894a4794","All checklists") ?? "All checklists")}</span></button>`}${String(lists.map((checklist) => `<button class="fmcl-tab ${effectiveView === checklist.id ? 'active' : ''}" type="button" data-fmcl-view="${esc(checklist.id)}" title="${esc(checklist.title)}"><i class="fas fa-list-check"></i><span>${esc(checklist.title)}</span></button>`).join(''))}${deletedLists.length ? `<button class="fmcl-tab ${String(effectiveView === 'deleted' ? 'active' : '')}" type="button" data-fmcl-view="deleted"><i class="fas fa-trash-can"></i><span>${((v5) => globalThis.PlatformLanguage?.htmlText("checklists","m_97f3e87e187ab6",`Deleted${v5}`,{v5}) ?? `Deleted${v5}`)(` (${deletedLists.length})`)}</span></button>` : ''}</nav>`;
       root.innerHTML = `<div class="fmcl-shell"><div class="fmcl-page">
-        <header class="fmcl-head ${headList ? 'has-list' : ''}">${headList ? headListHtml(headList) : `<div class="fmcl-head-title"><i class="fas fa-list-check"></i><strong>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_4d94794c7ce022",`${v0} checklist${v1}`,{v0,v1}) ?? `${v0} checklist${v1}`)(lists.length,lists.length === 1 ? '' : 's')}</strong></div>`}<div class="fmcl-head-actions">${canManageDefaults() && !headList ? `<button class="fmcl-btn fmcl-settings-btn" type="button" data-fmcl-settings-open title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}${data?.department_context?.show_selector ? `<select class="fmcl-btn" aria-label="${esc(data.department_context.department_label || 'Department')}" data-fmcl-department><option value="">${esc('All available ' + (data.department_context.departments_label || 'departments'))}</option>${arr(data.department_context.departments).map(d => `<option value="${esc(d.id)}" ${d.id === departmentId ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>` : ''}${canSend ? `<button class="fmcl-btn fmcl-send-btn" type="button" data-fmcl-send aria-haspopup="menu" aria-expanded="false" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>` : ''}${canDownload ? `<button class="fmcl-btn fmcl-download-btn" type="button" data-fmcl-download title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}"><i class="fas fa-download" aria-hidden="true"></i></button>` : ''}<button class="fmcl-btn primary new-checklist" type="button" data-fmcl-new-toggle title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}"><i class="fas fa-plus" aria-hidden="true"></i></button></div></header>
+        <header class="fmcl-head ${headList ? 'has-list' : ''}">${headList ? headListHtml(headList) : `<div class="fmcl-head-title"><i class="fas fa-list-check"></i><strong>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_4d94794c7ce022",`${v0} checklist${v1}`,{v0,v1}) ?? `${v0} checklist${v1}`)(lists.length,lists.length === 1 ? '' : 's')}</strong></div>`}<div class="fmcl-head-actions">${canManageDefaults() && !headList ? `<button class="fmcl-btn fmcl-settings-btn" type="button" data-fmcl-settings-open title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}${data?.department_context?.show_selector ? `<select class="fmcl-btn" aria-label="${esc(data.department_context.department_label || 'Department')}" data-fmcl-department><option value="">${esc('All available ' + (data.department_context.departments_label || 'departments'))}</option>${arr(data.department_context.departments).map(d => `<option value="${esc(d.id)}" ${d.id === departmentId ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>` : ''}${canSend ? `<button class="fmcl-btn primary fmcl-send-btn" type="button" data-fmcl-send aria-haspopup="menu" aria-expanded="false" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>` : ''}${canDownload ? `<button class="fmcl-btn primary fmcl-download-btn" type="button" data-fmcl-download title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}"><i class="fas fa-download" aria-hidden="true"></i></button>` : ''}<button class="fmcl-btn primary new-checklist" type="button" data-fmcl-new-toggle title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>${headList ? phoneMoreHtml(headList) : ''}</header>
         ${phone ? '' : listStrip}
         <div class="fmcl-content">
           ${String(visibleLists.length ? `<div class="fmcl-grid ${selectedChecklist ? 'detail' : ''}"><div class="fmcl-masonry-source">${selectedChecklist ? checklistHtml(selectedChecklist, true, 0, false, !!headList) : visibleLists.map((checklist, index) => checklistHtml(checklist, false, index, deletedView)).join('')}</div></div>` : stateHtml('empty', deletedView ? 'No deleted checklists.' : 'No checklists yet. Create the first one.'))}
@@ -1603,9 +1605,10 @@
           if (event.key === 'Escape') { titleInput.value = clean(checklist.title).toLowerCase() === 'untitled checklist' ? '' : checklist.title; titleInput.blur(); }
         });
         // Phone head (GP-276): More opens a menu whose entries press the buttons the desktop shows; the options button
-        // shows the who-completes and customer-access row.
-        const moreButton = head.querySelector('[data-fmcl-more]');
-        const moreMenu = head.querySelector('.fmcl-more-menu');
+        // shows the who-completes and customer-access row. More sits at the header's far right (GP-460).
+        const moreHost = head.closest('.fmcl-head') || head;
+        const moreButton = moreHost.querySelector('[data-fmcl-more]');
+        const moreMenu = moreHost.querySelector('.fmcl-more-menu');
         const setMoreOpen = (open) => {
           checklistUi(checklistId).moreOpen = open;
           moreButton?.classList.toggle('open', open);
@@ -1614,7 +1617,7 @@
           syncMenuClasses();
         };
         moreButton?.addEventListener('click', () => setMoreOpen(!checklistUi(checklistId).moreOpen));
-        head.querySelectorAll('[data-fmcl-more-run]').forEach((entry) => entry.addEventListener('click', () => {
+        moreHost.querySelectorAll('[data-fmcl-more-run]').forEach((entry) => entry.addEventListener('click', () => {
           setMoreOpen(false);
           if (entry.dataset.fmclMoreRun === 'settings') { openSettings(); return; }
           section.querySelector(`[data-fmcl-${entry.dataset.fmclMoreRun}]`)?.click();
