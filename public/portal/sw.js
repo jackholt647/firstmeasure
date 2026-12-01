@@ -7,8 +7,9 @@
  *   reads    JSON answers saved and served when the server cannot be reached     (the engine, offline-core.js)
  *   writes   changes a contract describes are queued and shown until they are sent (the engine)
  *
- * With a connection every request still reaches the network. Any internal error falls back to a plain
- * network fetch. Nothing here reloads a page.
+ * With a connection every request still reaches the network, except a file whose URL names the exact bytes the
+ * set holds (`?v=<sha256 prefix>`, or a content-hashed name): that one is answered from the set at once. Any
+ * internal error falls back to a plain network fetch. Nothing here reloads a page.
  */
 'use strict';
 
@@ -19,10 +20,13 @@ const EXTERNAL_CACHE = 'fm-ext-v1';
 const SHELL_PREFIX = '/.fm-shell/';
 const DEFAULT_SHELLS = ['/portal/'];
 // Query parameters index.php renders differently for; such an answer is one visit's page, not the shell.
-const RENDER_PARAMS = ['project', 'projectTab', 'photoScope', 'onboarding', 'paid', 'tutorial'];
+// A project window or pane (projectWindow, projectPane) leaves the portal's own apps out (portal/project-document.php).
+const RENDER_PARAMS = ['project', 'projectTab', 'photoScope', 'onboarding', 'paid', 'tutorial', 'projectWindow', 'projectPane'];
 const NAVIGATION_WAIT_MS = 8000;
 const NAVIGATION_WAIT_AFTER_FAILURE_MS = 3500;
 const DOWNLOADS_AT_ONCE = 6;
+// A file named by its content hash (the language catalogs, `<name>.<16 hex>.json`): the name is the version.
+const HASHED_NAME = /\.[0-9a-f]{16}\.(?:json|m?js|css)$/;
 
 // The engine and the contracts are part of the worker. When one cannot be loaded this script throws, so the
 // install fails and the browser keeps the worker it had (or none) and tries again at its next update check. A
@@ -48,14 +52,16 @@ function start() {
     sets: { active: null, previous: null },
     manifests: {},                            // release -> { release, files: { path: sha }, shells, external }
     files: {},                                // release -> Set of paths
+    live: new Set(),                          // paths the dev live layer serves now: always asked of the network
     code: { release: null, status: 'none', progress: 0 },
     copy: null,
     arriving: null                            // { who, at }: the identity of a page that is being created
   };
 
   const boot = (async () => {
-    const [identity, clients, sets, copy] = await Promise.all([FM.meta.get('identity', null), FM.meta.get('clients', {}), FM.meta.get('sets', null), FM.meta.get('copy', null)]);
+    const [identity, clients, sets, copy, live] = await Promise.all([FM.meta.get('identity', null), FM.meta.get('clients', {}), FM.meta.get('sets', null), FM.meta.get('copy', null), FM.meta.get('live', [])]);
     S.identity = identity;
+    S.live = new Set(Array.isArray(live) ? live : []);
     S.clients = clients || {};
     S.sets = sets || { active: null, previous: null };
     S.copy = copy;
@@ -265,8 +271,11 @@ function start() {
     }
     const releases = [S.sets.active, S.sets.previous].filter((release) => release && S.files[release] && S.files[release].has(path));
     if (!releases.length) return null;
+    const version = versionOf(event.request, url);
     return async () => {
-      try { const response = await fetch(event.request); FM.net.ok(); return response; } catch (error) {
+      // A URL that names its bytes is answered from a set holding exactly those bytes, without the network.
+      if (version) for (const release of releases) { const hit = await fromSet(release, path, version); if (hit) return hit; }
+      try { const response = await fetch(event.request); FM.net.ok(); noteLive(path, response); return response; } catch (error) {
         FM.net.fail();
         for (const release of releases) { const hit = await fromSet(release, path); if (hit) return hit; }
         throw networkFailure(error);
@@ -274,14 +283,53 @@ function start() {
     };
   }
 
-  /** A set entry by path alone: the same file is requested under several `?v=` values. */
-  async function fromSet(release, path) {
-    if (!(await caches.has(setName(release)))) return null;
-    const hit = await (await caches.open(setName(release))).match(path);
+  /**
+   * A set entry by path: the same file is requested under several `?v=` values. Without `version` any copy
+   * (offline); with one only the copy whose bytes it names, so a new `?v=` never gets an older file.
+   */
+  async function fromSet(release, path, version) {
+    const cache = await openSet(release);
+    const hit = cache && (await cache.match(path));
     if (!hit) return null;
+    if (version && version.sha && !String(hit.headers.get('x-fm-sha') || '').startsWith(version.sha)) return null;
     const headers = new Headers(hit.headers);
-    headers.set('X-FM-Offline', 'set');
+    if (version) headers.set('X-FM-Cache', 'set'); else headers.set('X-FM-Offline', 'set');
     return new Response(hit.body, { status: 200, headers });
+  }
+
+  // The set caches files are answered from, opened once: a versioned file is read from one on most page loads.
+  let opened = {};
+  async function openSet(release) {
+    if (!opened[release]) {
+      if (!(await caches.has(setName(release)))) return null;
+      opened[release] = caches.open(setName(release));
+    }
+    return opened[release];
+  }
+
+  /**
+   * What a request's URL proves about its bytes, or null when only the network can say: `?v=<sha256 prefix>` and
+   * no other parameter (portalAssetVersion writes 16 hex; a hand-written `?v=` proves nothing), or a content-hashed
+   * name. A request that asks past the cache (`reload`, `no-cache`: the live layer's refetch) and a file the dev
+   * live layer serves now (its bytes differ from the release's under the same `?v=`) go to the network.
+   */
+  function versionOf(request, url) {
+    if (request.cache !== 'default' && request.cache !== 'force-cache') return null;
+    if (S.live.has(url.pathname)) return null;
+    const names = [...url.searchParams.keys()];
+    if (!names.length) return HASHED_NAME.test(url.pathname) ? { name: true } : null;
+    const v = url.searchParams.get('v');
+    return names.length === 1 && names[0] === 'v' && /^[0-9a-f]{16,64}$/.test(v) ? { sha: v } : null;
+  }
+
+  /**
+   * Remembers a file the network answered from the dev live layer (`X-FirstMate-Live: 1`). Only the layer's own
+   * list (the `live` message) takes one off: an answer without the header may be the HTTP cache's older copy.
+   */
+  function noteLive(path, response) {
+    if (S.live.has(path) || response.headers.get('x-firstmate-live') !== '1') return;
+    S.live.add(path);
+    FM.meta.set('live', [...S.live]).catch(() => {});
   }
 
   // --- listed external files (fonts, icon CSS): cache, refreshed in the background ---
@@ -466,6 +514,7 @@ function start() {
       if (!name.startsWith(SET_PREFIX) || keep.has(name)) continue;
       await caches.delete(name);
       const release = name.slice(SET_PREFIX.length);
+      delete opened[release];
       delete S.manifests[release];
       delete S.files[release];
       await FM.meta.del('set:' + release);
@@ -480,6 +529,7 @@ function start() {
   /** The kill switch (`enabled: false`): caches and saved reads go, the worker unregisters. Queued changes stay. */
   async function kill() {
     S.killed = true;
+    opened = {};
     for (const name of await caches.keys()) if (name.startsWith('fm-')) await caches.delete(name);
     await FM.db.delPrefix('responses').catch(() => {});
     await FM.db.delPrefix('media').catch(() => {});
@@ -599,6 +649,12 @@ function start() {
       case 'pinFiles': return FM.pins.files({ user: who().user, org: String(message.org || who().org) }, String(message.project), Array.isArray(message.urls) ? message.urls.slice(0, 40) : []);
       case 'pinned': return FM.pins.list(who());
       case 'refreshPins': return FM.pins.refresh(who()).then(() => FM.startup.run(who()).catch(() => null));
+      // The dev live layer's files now (live-assets.js, on every hello and change): asked of the network, never the set.
+      case 'live': {
+        S.live = new Set((Array.isArray(message.paths) ? message.paths : []).filter((path) => typeof path === 'string' && path.startsWith('/')));
+        await FM.meta.set('live', [...S.live]);
+        return S.live.size;
+      }
       case 'settings': return FM.settings.all();
       case 'setting': return FM.settings.set(String(message.name), message.value);
       case 'signedOut': return message.all ? signOutEveryone() : signOut(identityOf(clientId) || S.identity);

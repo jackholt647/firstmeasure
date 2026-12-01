@@ -169,7 +169,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261126-gp287-camera'), versionedBundle('photos/project.js', '20261126-gp287-camera')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261201-gp444-camera'), versionedBundle('photos/project.js', '20261201-gp444-camera')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
@@ -291,7 +291,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261126-gp296e'), versionedBundle('materials/project.js', '20261201-gp441')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261126-gp296e'), versionedBundle('materials/project.js', '20261201-gp437')]
     },
     {
       id: 'project.money',
@@ -312,7 +312,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp441'), versionedBundle('project-request/app.js', '20261201-gp441')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp444-camera'), versionedBundle('project-request/app.js', '20261201-gp444-camera')]
     },
     {
       id: 'firstmeasure.order',
@@ -372,7 +372,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261124-gp212-grow'), versionedBundle('measurements/holiday-lights.js', '20261112-lights-toggle'), versionedBundle('measurements/project.js', '20261201-gp403-patch')]
+      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261124-gp212-grow'), versionedBundle('measurements/holiday-lights.js', '20261112-lights-toggle'), versionedBundle('measurements/project.js', '20261201-gp442')]
     },
     {
       id: 'project.checklists',

@@ -103,6 +103,36 @@ Project-to-contact navigation goes through the retained window's validated
 contact window, and then closes the source project. Split project panes forward
 through their own bridge. Loading failures preserve the source project.
 
+## What a project document loads
+
+A project window or docked pane is `portal/index.php` in a frame (`?projectWindow=<token>`, `?projectPane=<token>`).
+It shows one project, never the portal around it, so `portal/project-document.php` leaves the portal's own apps out
+of it (GP-442): boards and the project list viewer, Settings, People, Scheduling, the studios, the top bar and its
+search, the account switcher, onboarding, and page analytics (the Google tag and TikTok Pixel; a window is part of the
+page the person opened, not a page view). That is 80 of the portal's 238 scripts and their CSS. Every project
+tab app, tray, tour, setup, the navigator, edit mode, app-host, offline, the contact window and the document
+widget libraries stay.
+
+- The list is `PORTAL_PROJECT_DOCUMENT_SKIPS`. A script belongs there only if no project tab, tray or library a
+  project document keeps uses it. Before adding one, check what it registers (apps, document widgets, route handlers,
+  extensions) and which events it answers: the Docs tab's covers went blank when the web and portal widget libraries
+  were left out, because they register document widget kinds.
+- The parent portal owns what is not about the project: billing and Settings are reached through
+  the window bridge (`project-request/app.js`), not loaded in the frame.
+- Each left-out tag is replaced by `fmProjectDocumentScript(tag, src)`. A head script decides before any other
+  script runs: in a frame the parent accepts (`FirstMateProjectWindows.accepts`, `FirstMateProjectLayout.accepts`) the
+  script is only recorded; anywhere else (the URL opened by hand, a stale token) the original tag is written in place,
+  in order, and the page is the whole portal again.
+- Code in a project document that needs a left-out script loads it with
+  `await FirstMateProjectDocument.load(paths)` (each once, by path, any `?v=`): the Reports tab's instant report
+  viewer loads `projects/viewer.js` and its 3D libraries this way.
+- The service worker never keeps a project document as the person's shell (`RENDER_PARAMS` in `portal/sw.js`); the
+  release file set still holds every left-out file, so an offline frame (which gets the stored whole page) has them.
+- The spare window (`project-windows.js`) is a project document too, so it boots faster and still opens instantly.
+
+`tests/project-window-load-budget-browser.test.mjs` holds a project document to its script budget, checks that no
+script a project tab app lists in the apps manifest is left out, and checks the head script's three cases in Chrome.
+
 ## Optional Contact trays
 
 Contacts currently declare no domain trays. Trusted application code can add one:

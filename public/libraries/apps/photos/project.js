@@ -122,8 +122,9 @@
     else {
       ensureMounted(context);
       // Coming back to the tab keeps the gallery as it was left (scroll, search, density, selection); the media read
-      // below redraws it only when the project's photos changed while it was away.
-      if (!galleryShown()) renderPhotoGallery();
+      // below redraws it only when the project's photos changed while it was away. Opened for the camera, the gallery
+      // waits until the camera is on screen (GP-444).
+      if (!galleryShown()) { if (cameraExpected() || state.camera?.isOpen?.()) galleryAfterPreview(); else renderPhotoGallery(); }
       hydrateOwnedProjectMedia();
       ensureSavedSatellite();
       loadPinnedFields();
@@ -1303,7 +1304,6 @@
     if (state.camera?.isOpen?.()) announceCamera(false);
     state.camera?.destroy?.();
     const scanDocuments = scansMakeDocuments();
-    if (scanDocuments) void ensureDocumentScanner();
     state.camera = window.FirstMateCamera.mount(host, {
       label: globalThis.PlatformLanguage?.text("photos","camera_bar","Take photos") ?? "Take photos",
       headless: true,
@@ -1339,13 +1339,17 @@
       saveWalkthrough,
       saveMarkup: (entry, items, mediaId) => window.FirstMateMarkup?.saveMarkup?.(firstMeasurePhotoOptions().orgId, mediaId, items),
       onOpen: () => announceCamera(true),
+      // The camera is on screen (or could not start): now the gallery behind it and the scanner's review (GP-444).
+      onStarted: () => afterCameraStarted(scanDocuments),
       onClose: () => {
+        state.cameraStarted = false;
         announceCamera(false);
         // The gallery is not drawn behind the open camera (each photo would redraw it while the shutter is busy);
         // it is drawn once, now, with every photo just taken.
-        if (state.galleryDirty) { state.galleryDirty = false; renderPhotoGallery(); }
+        if (state.galleryDirty || (state.active && !galleryShown())) { state.galleryDirty = false; renderPhotoGallery(); }
       }
     });
+    state.cameraMounted?.();
   }
 
   function addCameraPlaceholder(entry){
@@ -1357,13 +1361,44 @@
     renderPhotoGallery();
   }
 
-  // Straight into the camera (the camera button in the project's phone bottom bar, GP-259). The tab may still be
-  // drawing its gallery, so this waits a moment for the camera to be there.
+  function afterCameraStarted(scanDocuments){
+    if (scanDocuments) void ensureDocumentScanner();
+    state.cameraStarted = true;
+    galleryAfterPreview();
+  }
+  // The gallery behind the camera is drawn once the preview is on screen, a frame later so the preview paints first.
+  function galleryAfterPreview(){
+    if (state.camera?.isOpen?.() ? !state.cameraStarted : cameraExpected()) {
+      // Until then; a camera that never opens leaves the gallery to be drawn a moment later.
+      clearTimeout(state.galleryTimer);
+      state.galleryTimer = setTimeout(() => { if (state.active && !galleryShown() && !state.camera?.isOpen?.()) renderPhotoGallery(); }, 3000);
+      return;
+    }
+    requestAnimationFrame(() => setTimeout(() => { if (state.active && !galleryShown()) renderPhotoGallery(); }, 0));
+  }
+
+  // GP-444: the project window is about to open the camera (its camera button): the tab, activated for it, leaves its
+  // gallery until the camera is on screen.
+  function expectCamera(){ state.cameraExpectedAt = Date.now(); }
+  function cameraExpected(){ return !!state.cameraExpectedAt && Date.now() - state.cameraExpectedAt < 3000; }
+
+  // Straight into the camera (the camera button in the project's phone bottom bar, GP-259). The camera is mounted
+  // beside the gallery's place without drawing the gallery (GP-444); only when that place is not there yet does it
+  // wait for the gallery, for at most two seconds, without polling.
   async function openCamera(){
-    if (!state.camera?.bar?.isConnected) { ensureMounted(); if (!galleryShown()) renderPhotoGallery(); }
-    for (let i = 0; i < 40 && !state.camera?.bar?.isConnected; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      if (i === 4 && state.active && !galleryShown()) renderPhotoGallery();
+    state.cameraExpectedAt = 0;
+    if (!state.camera?.bar?.isConnected) {
+      ensureMounted();
+      const root = resolveGalleryRoot();
+      if (root && Portal.PhotoFeed?.mountProjectGallery && !Portal.ExteriorOrder?.active()) mountProjectCamera(root);
+      else if (!galleryShown()) renderPhotoGallery();
+    }
+    if (!state.camera?.bar?.isConnected) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => { state.cameraMounted = null; resolve(); }, 2000);
+        state.cameraMounted = () => { clearTimeout(timer); state.cameraMounted = null; resolve(); };
+        setTimeout(() => { if (state.active && !state.camera?.bar?.isConnected && !galleryShown()) renderPhotoGallery(); }, 250);
+      });
     }
     if (!state.camera?.bar?.isConnected) return false;
     if (!state.camera.isOpen()) state.camera.open();
@@ -2078,6 +2113,7 @@
     deactivate: (context = {}) => setActive(false, context),
     render: renderPhotoGallery,
     openCamera,
+    expectCamera,
     closeCamera,
     cameraOpen: () => !!state.camera?.isOpen?.(),
     reset,
@@ -2132,6 +2168,8 @@
   Portal.modules = Portal.modules || {};
   Portal.modules.projectPhotosTab = api;
   Portal.ProjectPhotosTab = api;
+  // The project window waits on this, not a poll, when its camera button is tapped before the tab has loaded (GP-444).
+  window.dispatchEvent(new CustomEvent('fm:project-photos-tab:ready'));
 
   runtime?.registerApp?.({
     id: 'project.photos',

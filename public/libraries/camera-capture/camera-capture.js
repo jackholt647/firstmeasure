@@ -98,6 +98,12 @@
  * `onStarted(live)`, optional, is called each time the camera has started (live true) or could not (false), so a
  * caller can hold heavier work back until the camera is on screen (the quick project camera, FM-559).
  *
+ * Opening fast (GP-444): `FirstMateCamera.prestart()` asks for the camera's stream on the tap itself, before anything
+ * else runs (a tab switch, a window opening, the camera's own markup), and the camera that opens next takes that
+ * stream instead of asking again. Call it first thing in the tap handler, synchronously: iOS ties the camera to the
+ * person's gesture. It is shared with the page's same-origin frames (the board's quick camera opens in the project's
+ * window); a stream nobody takes within PRESTART_TTL is stopped, and `cancelPrestart()` stops it at once.
+ *
  * `overlay({ stage, video })`, optional, draws over the live viewport (the document scanner's page outline) and
  * returns a function that removes it.
  *
@@ -122,6 +128,51 @@
     'Foundation', 'Driveway', 'Fence', 'Landscaping', 'HVAC', 'Electrical', 'Plumbing', 'Materials', 'Measurements', 'Permit',
     'Inspection', 'Safety', 'Dumpster', 'Completed', 'Document'];
   let sequence = 0;
+
+  // The stream asked for at the tap (GP-444), kept on the topmost same-origin window so a project window's camera can
+  // take one its portal asked for. The constraints are the ones start() asks with: the back camera, HD or not.
+  const PRESTART_TTL = 10000;
+  function sharedWindow(){
+    let win = root;
+    try { while (win.parent && win.parent !== win && win.parent.document) win = win.parent; } catch (_) {}
+    return win;
+  }
+  function videoConstraints(facing, hd){
+    const size = hd ? { width: { ideal: 3840 }, height: { ideal: 2160 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    return { audio: false, video: { facingMode: { ideal: facing }, ...size } };
+  }
+  const streamKey = (facing, hd) => `${facing}|${hd ? 'hd' : 'sd'}`;
+  function dropPrestart(entry){
+    if (!entry || entry.taken) return;
+    entry.taken = true;
+    entry.host.clearTimeout(entry.timer);
+    if (entry.host.__fmCameraPrestart === entry) entry.host.__fmCameraPrestart = null;
+    entry.promise.then((stream) => stream?.getTracks().forEach((track) => track.stop()), () => {});
+  }
+  function prestart(){
+    if (!navigator.mediaDevices?.getUserMedia) return false;
+    const host = sharedWindow();
+    const hd = !!readSettings().hd, key = streamKey('environment', hd);
+    const current = host.__fmCameraPrestart;
+    if (current && !current.taken && current.key === key && Date.now() - current.at < PRESTART_TTL) return true;
+    dropPrestart(current);
+    let promise;
+    try { promise = navigator.mediaDevices.getUserMedia(videoConstraints('environment', hd)); } catch (error) { promise = Promise.reject(error); }
+    promise.catch(() => {});
+    const entry = { key, at: Date.now(), promise, taken: false, host };
+    entry.timer = host.setTimeout(() => dropPrestart(entry), PRESTART_TTL);
+    host.__fmCameraPrestart = entry;
+    return true;
+  }
+  function takePrestart(key){
+    const host = sharedWindow(), entry = host.__fmCameraPrestart;
+    if (!entry || entry.taken || entry.key !== key || Date.now() - entry.at >= PRESTART_TTL) return null;
+    entry.taken = true;
+    host.clearTimeout(entry.timer);
+    host.__fmCameraPrestart = null;
+    return entry.promise;
+  }
+  function cancelPrestart(){ dropPrestart(sharedWindow().__fmCameraPrestart); }
 
   function styles(){
     if (document.getElementById('fm-camera-capture-style')) return;
@@ -678,12 +729,16 @@
       $('[data-fmc-message]').textContent = T('starting', 'Starting the camera…');
       $('[data-fmc-pick]').hidden = true;
       try {
-        const size = settings.hd ? { width: { ideal: 3840 }, height: { ideal: 2160 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
-        const next = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, ...size } });
+        // The stream asked for at the tap (GP-444), when there is one for these constraints and it is still live.
+        const ask = () => navigator.mediaDevices.getUserMedia(videoConstraints(facing, !!settings.hd));
+        const early = takePrestart(streamKey(facing, !!settings.hd));
+        let next = early ? await early : await ask();
+        if (early && !next?.getVideoTracks().some((track) => track.readyState === 'live')) { next?.getTracks().forEach((track) => track.stop()); next = await ask(); }
         if (!active) { next.getTracks().forEach((track) => track.stop()); return; }
         stop();
         stream = next;
         video.srcObject = stream;
+        const listed = navigator.mediaDevices.enumerateDevices?.().catch(() => []);
         await video.play?.().catch(() => null);
         stage.classList.add('live');
         shutter.disabled = false;
@@ -697,7 +752,7 @@
           ? { min: caps.zoom.min, max: caps.zoom.max, step: caps.zoom.step || 0.1, value: current.zoom || caps.zoom.min, digital: false }
           : { min: 1, max: 5, step: 0.1, value: 1, digital: true };
         torchSupported = !!caps.torch;
-        devices = (await navigator.mediaDevices.enumerateDevices?.().catch(() => []) || []).filter((device) => device.kind === 'videoinput').length;
+        devices = (await listed || []).filter((device) => device.kind === 'videoinput').length;
       } catch (error) {
         const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
         const missing = error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError';
@@ -1493,15 +1548,16 @@
     function show(){
       if (active) return;
       active = true;
-      holdBars();
       sessionId = 'fmcs' + (++sequence);
+      // The stream first (GP-444): the host's onOpen runs while it starts, and the shell is measured for the system
+      // bars in the same frame the modes are centred in (one layout, not two).
+      void start();
       shell.inert = false;
-      requestAnimationFrame(() => { shell.classList.add('open'); centerMode(false); });
+      requestAnimationFrame(() => { shell.classList.add('open'); centerMode(false); if (active && !releaseBars) holdBars(); });
       root.addEventListener('keydown', onKey, true);
       root.addEventListener('resize', onResize);
       document.addEventListener('visibilitychange', onVisibility);
       options.onOpen?.();
-      void start();
     }
     function hide(){
       if (!active) return;
@@ -1587,5 +1643,9 @@
     };
   }
 
-  root.FirstMateCamera = { mount, open, saveWalkthroughNote, transcribeWalkthrough, commonTags: COMMON_TAGS.slice(), version: '20261126-gp287-one-camera' };
+  // The camera's styles are added once the page is idle (GP-444), so the tap that opens it does not parse them.
+  if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(() => styles());
+  else root.setTimeout(() => styles(), 2000);
+
+  root.FirstMateCamera = { mount, open, prestart, cancelPrestart, saveWalkthroughNote, transcribeWalkthrough, commonTags: COMMON_TAGS.slice(), version: '20261201-gp444-fast-open' };
 })(window);
