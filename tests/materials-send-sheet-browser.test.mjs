@@ -2,7 +2,8 @@
 // the drafted email (To prefilled from the first suggestion, the host's subject and message, the PDF attached), Pick
 // items composes the email again from what is left, Send hands the host the email and the selection, Share gives the
 // phone's share sheet the PDF as a file, and Escape or the page above it closes it. Runs the module and the window
-// manager it loads in headless Chrome at 390x844 with a stub host. SEND_SHEET_SCREENSHOT=<file.png> saves the sheet.
+// manager it loads in headless Chrome at 390x844 with a stub host, and the desktop Send dialog (openSendDialog) at
+// 1440x900. SEND_SHEET_SCREENSHOT=<file.png> saves the sheet, its Pick items view and the dialog beside it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -21,7 +22,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 <body><main style="padding:16px;font-size:14px">Ops tab</main></body></html>`;
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
-async function open(t, hostOptions = {}) {
+async function open(t, hostOptions = {}, { desktop = false } = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); return; }
@@ -33,7 +34,9 @@ async function open(t, hostOptions = {}) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ executablePath: CHROME });
   t.after(async () => { await browser.close(); await new Promise((resolve) => server.close(resolve)); });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const context = await browser.newContext(desktop
+    ? { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }
+    : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.addInitScript(() => {
     // The phone's share sheet: records what it is given.
@@ -43,7 +46,7 @@ async function open(t, hostOptions = {}) {
   });
   await page.goto(`http://localhost:${server.address().port}/`);
   await page.evaluate(async (options) => {
-    const { openSendSheet } = await import('/libraries/apps/materials/send-sheet.js');
+    const { openSendSheet, openSendDialog } = await import('/libraries/apps/materials/send-sheet.js');
     window.calls = { compose: [], send: [], pdf: [], openPdf: [], checklist: [], setup: 0, toasts: [], closed: 0 };
     const lists = [
       { id: 'ml_roof', title: 'Roofing materials', items: [
@@ -74,9 +77,10 @@ async function open(t, hostOptions = {}) {
       onClose: () => { window.calls.closed += 1; },
       container: document.body
     };
-    window.sheet = openSendSheet(window.host);
-  }, hostOptions);
-  await page.locator('.fmss.fm-window').waitFor();
+    if (options.labor) Object.assign(window.host, { kind: 'labor', title: 'Send work order', recipients: [{ name: 'Rivera Roofing crew', email: 'crew@rivera.test' }] });
+    window.sheet = (options.desktop ? openSendDialog : openSendSheet)(window.host);
+  }, { ...hostOptions, desktop });
+  await page.locator(desktop ? 'dialog.ms-modal[open]' : '.fmss.fm-window').waitFor();
   return page;
 }
 
@@ -209,4 +213,60 @@ test('Escape goes back from Pick items, then closes; tapping the page above clos
   await again.mouse.click(195, 30);
   await again.locator('.fmss').waitFor({ state: 'detached' });
   assert.equal((await calls(again)).closed, 1);
+});
+
+test('desktop: the Send dialog lays the lists out on the left and the email, PDF and checklist in tabs', async (t) => {
+  const page = await open(t, { labor: true }, { desktop: true });
+  const dialog = page.locator('dialog.ms-modal');
+  assert.equal(await dialog.getAttribute('data-fmsd'), 'labor');
+  assert.equal(await page.locator('.ms-head h2').textContent(), 'Send work order');
+  assert.deepEqual((await page.locator('[data-ms-tab]').allTextContents()).map((label) => label.trim()), ['Email', 'Work order', 'Checklist']);
+  assert.equal(await page.locator('[data-fmss-to]').inputValue(), 'crew@rivera.test');
+  assert.equal(await page.locator('.ms-tile').count(), 2);
+  assert.equal(await page.locator('[data-fmss-list-count="0"]').textContent(), '3/3');
+  assert.equal(await page.locator('[data-fmss-setup]').isHidden(), true);
+  if (SCREENSHOT) await page.screenshot({ path: SCREENSHOT.replace(/(-390x844)?\.png$/, '-dialog-1440x900.png') });
+  // Leaving a list out composes again and the Checklist tab shows only what is picked.
+  await page.locator('[data-fmss-list="1"]').click();
+  assert.deepEqual((await calls(page)).compose.at(-1), { listIds: ['ml_roof'], itemIds: ['it_shingles', 'it_underlay', 'it_drip'] });
+  assert.equal(await page.locator('[data-fmss-tile="1"]').evaluate((tile) => tile.classList.contains('is-picked')), false);
+  await page.locator('[data-ms-tab="checklist"]').click();
+  assert.deepEqual(await page.locator('[data-ms-checklist] p span').allTextContents(), ['Architectural shingles', 'Synthetic underlayment', 'Drip edge']);
+  await page.locator('[data-ms-open-checklist]').click();
+  assert.deepEqual((await calls(page)).checklist, [{ listIds: ['ml_roof'], itemIds: ['it_shingles', 'it_underlay', 'it_drip'] }]);
+  // The PDF tab previews the host's PDF; the attachment chip goes there too.
+  await page.locator('[data-ms-tab="email"]').click();
+  await page.locator('[data-fmss-file]').click();
+  await page.locator('[data-ms-preview] iframe').waitFor();
+  assert.match(await page.locator('[data-ms-preview] iframe').getAttribute('src'), /^blob:/);
+  assert.equal(await page.locator('[data-ms-foot="pdf"]').isVisible(), true);
+  // Send from the Email tab.
+  await page.locator('[data-ms-tab="email"]').click();
+  await page.locator('[data-fmss-send]').click();
+  await dialog.waitFor({ state: 'detached' });
+  const result = await calls(page);
+  assert.equal(result.send.length, 1);
+  assert.equal(result.send[0].to, 'crew@rivera.test');
+  assert.deepEqual(result.send[0].selection.listIds, ['ml_roof']);
+  assert.equal(result.closed, 1);
+});
+
+test('desktop: without email set up Send carries the Setup pill and opens the setup; Escape closes', async (t) => {
+  const page = await open(t, { labor: true, canEmail: false }, { desktop: true });
+  assert.equal(await page.locator('.ms-setup-pill').isVisible(), true);
+  await page.locator('[data-fmss-send]').click();
+  await page.waitForFunction(() => window.calls.setup === 1);
+  await page.locator('.ms-setup-pill').waitFor({ state: 'hidden' });
+  assert.equal((await calls(page)).send.length, 0);
+  // Dragging the divider widens the lists.
+  const before = (await page.locator('.ms-left').boundingBox()).width;
+  const grip = await page.locator('[data-ms-divider]').boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 120, grip.y + 200, { steps: 4 });
+  await page.mouse.up();
+  assert.ok((await page.locator('.ms-left').boundingBox()).width > before + 80);
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.ms-modal').waitFor({ state: 'detached' });
+  assert.equal((await calls(page)).closed, 1);
 });
