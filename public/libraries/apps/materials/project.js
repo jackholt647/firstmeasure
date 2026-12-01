@@ -415,6 +415,13 @@
     if (flags.has?.('platform', 'scheduling')) return true;
     return flags.value?.('platform', 'scheduling', false) === true;
   }
+  // Whether the organization has Checklists (apps.checklists) to make a checklist in. A pending app offer resolves it
+  // off until the offer is started, so "not set up" is off here too (GP-416). Unknown capabilities change nothing.
+  function checklistsOn(){
+    const capabilities = rootWindow.Portal?.capabilities || window.Portal?.capabilities;
+    if (!capabilities?.current?.()) return true;
+    return capabilities.value?.('apps.checklists', false) === true;
+  }
   // Whether the organization has the Equipment app (apps.equipment). The server leaves the equipment column out of the
   // resource types while it is off and refuses to make an equipment list, so the columns it sent are the answer here.
   function equipmentOn(){ return resourceCategories().some((row) => row.id === 'equipment'); }
@@ -8544,7 +8551,7 @@
       // Inside the project window's own layer (a phone's is a modal), or the sheet would draw under it.
       kind, lists: sendSheetLists(lists), container: colorPortalHost(state.panelRoot),
       fileName: `${kind === 'material' ? 'Materials list' : 'Work order'} - ${cleanText(state.project?.address || state.project?.title) || 'project'}.pdf`,
-      canEmail: orderEmailReady(),
+      canEmail: orderEmailReady(), canChecklist: checklistsOn(),
       toast: (title, message, ok) => showToast(title, message, ok)
     };
   }
