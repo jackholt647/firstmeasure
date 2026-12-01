@@ -21,6 +21,7 @@
  *     stack(entities, total)             overlapping photos and a count
  *     info(text)                         an "i" whose tooltip carries an explanation
  *     presence.watch(orgId)              keeps every [data-people-online] dot current; returns stop()
+ *     patch(host, html, { key })         redraws a region from a store update: nothing when unchanged, else a keyed patch
  *
  * Design rules these pieces enforce: the only exposed strings are titles, every
  * explanation is a tooltip, color and icons mean the same thing everywhere
@@ -398,6 +399,26 @@
   }
 
   /*
+   * GP-409 (docs/architecture/incremental-refresh.md): a region a store update or presence change draws again is
+   * patched, never replaced. Nothing is touched when the markup is what this drew last (and the host still holds it);
+   * otherwise PlatformUI.patchChildren brings the children to it in place (options.key matches rows wherever they
+   * moved), so focus, a caret, scroll and an open menu survive. The first draw, or a page without the helper, sets
+   * innerHTML. Returns whether anything changed.
+   */
+  const drawnRegions = new WeakMap();
+  function patch(host, html, options = {}){
+    if (!host) return false;
+    const drawn = drawnRegions.get(host);
+    const held = drawn && drawn.first === host.firstChild && drawn.count === host.childNodes.length;
+    if (held && drawn.html === html) return false;
+    const helper = window.PlatformUI?.patchChildren;
+    if (held && helper) helper(host, html, options);
+    else host.innerHTML = html;
+    drawnRegions.set(host, { html, first:host.firstChild, count:host.childNodes.length });
+    return true;
+  }
+
+  /*
    * Presence. One watch per organization, shared by every People surface, on the
    * platform's own realtime channel (PlatformRealtime.watchPresence). No stream
    * is opened here. Dots are plain markup: <span data-people-online="<user id>">.
@@ -627,5 +648,5 @@
     onChange(listener){ viewListeners.add(listener); return () => viewListeners.delete(listener); }
   };
 
-  People.kit = { mark, uiFont, esc, t, term, tip, toast, countPhrase, initials, avatar, chip, chips, pill, summary, menu, confirm, form, layer, select, stack, info, presence, place, ICONS, TONES, ensureStyles };
+  People.kit = { mark, uiFont, esc, t, term, tip, toast, countPhrase, initials, avatar, chip, chips, pill, summary, menu, confirm, form, layer, select, stack, info, presence, patch, place, ICONS, TONES, ensureStyles };
 })();
