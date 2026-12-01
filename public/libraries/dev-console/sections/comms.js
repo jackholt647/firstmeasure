@@ -2,9 +2,10 @@
  * Phone and messages: the development test mode of calls and texts (FM-538). The phone, the call center and a
  * project's Comms tab look as they do in production; what test mode does, onboarding the test line, and simulating
  * the customer replying are here instead. Reads voice/status through the portal's CustomerPhone; redraws when the
- * phone's status changes (fm:customer-calls:changed). No stream of its own.
+ * phone's status changes (fm:customer-calls:changed), patching only what changed: the customer reply being typed
+ * and the chosen channel are never redrawn (GP-398, docs/architecture/incremental-refresh.md). No stream of its own.
  */
-export function mount(root, { T, esc, toast }) {
+export function mount(root, { T, esc, toast, patch }) {
   const ui = () => window.Portal?.CommunicationsUI;
   const phone = () => window.Portal?.CustomerPhone;
   const format = (number) => window.Portal?.PhoneTray?.formatPhone?.(number) || String(number || '');
@@ -35,7 +36,9 @@ export function mount(root, { T, esc, toast }) {
     const tab = commsTab();
     const channels = tab?.context?.().channels || {};
     const registrations = Object.entries(dev?.registrations || {});
-    root.innerHTML = `<p class="fm-dc-intro">${esc(T('dc_comms_intro', 'Calls and texts look as they do in production. What development test mode does to them is shown here.'))}</p>
+    const channel = root.querySelector('[data-comms-channel]')?.value || '';
+    const option = (value, label) => `<option value="${value}"${channel === value ? ' selected' : ''}>${esc(label)}</option>`;
+    patch(root, `<p class="fm-dc-intro">${esc(T('dc_comms_intro', 'Calls and texts look as they do in production. What development test mode does to them is shown here.'))}</p>
       ${!phone() ? `<p class="fm-dc-empty">${esc(T('dc_comms_no_phone', 'Calling is not loaded on this page.'))}</p>`
       : !dev?.enabled ? `<p class="fm-dc-note">${esc(T('dc_comms_off', 'Test mode is off for this organization: calls and texts are delivered.'))}</p>`
       : `<h3 class="fm-dc-h">${esc(T('dc_comms_test_mode', 'Test mode'))} <span class="fm-dc-badge fm-dc-ok">${esc(T('dc_comms_on', 'on'))}</span></h3>
@@ -50,32 +53,37 @@ export function mount(root, { T, esc, toast }) {
         <p class="fm-dc-sub">${esc(T('dc_comms_onboard_how', 'Mock brand and 10DLC campaign approved, test line connected.'))}</p>` : ''}`}
       <h3 class="fm-dc-h">${esc(T('dc_comms_reply', 'Customer reply'))}</h3>
       ${tab && (channels.email || channels.sms) ? `<p class="fm-dc-sub">${esc(T('dc_comms_reply_how', 'Arrives on the open project as if the customer wrote it, for notifications, automations and AI.'))}</p>
-        <div class="fm-dc-fields"><label class="fm-dc-field">${esc(T('dc_comms_channel', 'Channel'))}<select data-comms-channel>${channels.sms ? `<option value="sms">${esc(T('dc_comms_text', 'Text'))}</option>` : ''}${channels.email ? `<option value="email">${esc(T('dc_comms_email', 'Email'))}</option>` : ''}</select></label></div>
-        <label class="fm-dc-field">${esc(T('dc_comms_reply_text', 'Message'))}<textarea class="fm-dc-input" rows="3" data-comms-text></textarea></label>
+        <div class="fm-dc-fields"><label class="fm-dc-field">${esc(T('dc_comms_channel', 'Channel'))}<select data-comms-channel>${channels.sms ? option('sms', T('dc_comms_text', 'Text')) : ''}${channels.email ? option('email', T('dc_comms_email', 'Email')) : ''}</select></label></div>
+        <label class="fm-dc-field">${esc(T('dc_comms_reply_text', 'Message'))}<textarea class="fm-dc-input" rows="3" data-comms-text data-patch-opaque></textarea></label>
         <div class="fm-dc-actions"><button type="button" class="fm-dc-btn fm-dc-primary" data-comms-simulate><i class="fas fa-reply" aria-hidden="true"></i> ${esc(T('dc_comms_simulate', 'Simulate reply'))}</button></div>`
       : `<p class="fm-dc-empty">${esc(T('dc_comms_open_project', 'Open a project\'s Comms tab to simulate the customer replying.'))}</p>`}
-      <p class="fm-dc-error" role="alert" data-comms-error></p>`;
-    root.querySelector('[data-comms-onboard]')?.addEventListener('click', async (event) => {
-      if (busy) return; busy = true; event.currentTarget.disabled = true;
+      <p class="fm-dc-error" role="alert" data-comms-error></p>`);
+  }
+  // Bound once on the root: a redraw patches the section, so its buttons are never bound again.
+  root.addEventListener('click', async (event) => {
+    const onboard = event.target.closest('[data-comms-onboard]');
+    if (onboard) {
+      if (busy) return; busy = true; onboard.disabled = true;
       try {
         const result = await ui().request('voice/development/onboard', {});
         window.dispatchEvent(new CustomEvent('fm:comms:development-changed', { detail: result.development || { onboarded: true } }));
         await window.AppChrome?.load?.();
         toast(T('dc_comms_onboarded_done', 'Onboarded for development'));
       } catch (error) { root.querySelector('[data-comms-error]').textContent = error.message; }
-      busy = false; render();
-    });
-    root.querySelector('[data-comms-simulate]')?.addEventListener('click', async (event) => {
-      const button = event.currentTarget, text = root.querySelector('[data-comms-text]').value.trim();
-      if (busy || !text) return; busy = true; button.disabled = true;
-      try {
-        await commsTab()?.simulateInbound({ channel: root.querySelector('[data-comms-channel]').value, text });
-        root.querySelector('[data-comms-text]').value = '';
-        toast(T('dc_comms_simulated', 'Customer reply added'));
-      } catch (error) { root.querySelector('[data-comms-error]').textContent = error.message; }
-      busy = false; button.disabled = false;
-    });
-  }
+      busy = false; onboard.disabled = false; render();
+      return;
+    }
+    const button = event.target.closest('[data-comms-simulate]');
+    if (!button) return;
+    const text = root.querySelector('[data-comms-text]').value.trim();
+    if (busy || !text) return; busy = true; button.disabled = true;
+    try {
+      await commsTab()?.simulateInbound({ channel: root.querySelector('[data-comms-channel]').value, text });
+      root.querySelector('[data-comms-text]').value = '';
+      toast(T('dc_comms_simulated', 'Customer reply added'));
+    } catch (error) { root.querySelector('[data-comms-error]').textContent = error.message; }
+    busy = false; button.disabled = false;
+  });
   window.addEventListener('fm:customer-calls:changed', () => { if (root.isConnected && !root.closest('[hidden]') && !busy) render(false); });
   render();
   return { shown: render };

@@ -2194,10 +2194,22 @@
     return `<div class="fma-section" data-collapsed="${collapsed}"><button type="button" class="fma-section-head" data-section-toggle="${key}" aria-expanded="${!collapsed}"><i class="fas fa-chevron-down" aria-hidden="true"></i>${esc(label)}<span class="count">${count || ''}</span></button><div class="fma-section-body">${body}</div></div>`;
   }
 
+  // GP-398: the history is refreshed in the background (every REFRESH_MS, on visibilitychange), so it is patched by
+  // conversation and agent id, never redrawn: an unchanged list touches nothing, a new chat inserts one row, and the
+  // "x ago" labels change in place. Clicks are delegated on historyList, so added rows need no binding.
+  const historyKey = (node) => node.dataset?.nav ? `${node.dataset.nav}:${node.dataset.id}` : node.classList?.contains('fma-section') ? `section:${node.firstElementChild?.dataset.sectionToggle}` : null;
+  function paintHistory(html){
+    if (els.historyList.fmaDrawn === html) return;
+    const patch = window.PlatformUI?.patchChildren;
+    if (patch) patch(els.historyList, html, { key:historyKey });
+    else els.historyList.innerHTML = html;
+    els.historyList.fmaDrawn = html;
+  }
+
   function renderHistory(){
     if (!els || disposed) return;
     const query = state.historyQuery;
-    if (projectSurface()) { els.historyList.innerHTML = state.mainThread ? navItemHtml({nav:'thread',id:state.mainThread.id,name:'Project conversation',meta:'Private to you',icon:'<span class="fma-logo"></span>',current:true}) : ''; return; }
+    if (projectSurface()) { paintHistory(state.mainThread ? navItemHtml({nav:'thread',id:state.mainThread.id,name:'Project conversation',meta:'Private to you',icon:'<span class="fma-logo"></span>',current:true}) : ''); return; }
     const matchingIds = new Set(state.historyMatches.map((match) => clean(match.thread_id)));
     const main = state.mainThread;
     const mainId = clean(main?.id);
@@ -2221,8 +2233,8 @@
       parts.push(sectionHtml('chats', 'Side chats', chats.length, chatItems.join('')));
     }
     if (query && !agents.length && !chats.length && !parts.length) parts.push('<div class="fma-empty">No matches.</div>');
-    els.historyList.innerHTML = parts.join('');
-    if (els.navName) els.navName.textContent = state.assistantName;
+    paintHistory(parts.join(''));
+    if (els.navName && els.navName.textContent !== state.assistantName) els.navName.textContent = state.assistantName;
   }
 
   function setView(view){

@@ -1299,23 +1299,47 @@
     await loadPins();
     drawProject();
   }
+  // GP-405: the panel stays open while the 5 s poll and the other background reads redraw it. Its buttons act on what
+  // the project is when clicked (one listener on the panel, by data-fk), so a refresh that finds nothing new touches
+  // nothing, and one that does patches the panel in place (PlatformUI.patchChildren): focus and the buttons survive.
+  const PROJECT_ACTIONS = {
+    keep: (now) => projectAct('keep', () => PO.pinProject(orgId(), now.id)),
+    always: (now) => projectAct('always', () => PO.pinProject(orgId(), now.id)),
+    remove: (now) => projectAct('remove', () => PO.unpinProject(orgId(), now.id)),
+  };
   function openProjectPanel() {
     const host = topUi() || api;
     const build = (panel) => {
       const now = projectPin();
       const doc = panel.ownerDocument;
       const words = projectWords(now);
+      const fks = [];
+      if (now.state === 'none') fks.push(['keep', T('project_keep'), 'primary']);
+      if (now.state === 'saved' && now.pin.auto) fks.push(['always', T('project_keep_always'), 'primary']);
+      if (now.pin) fks.push(['remove', T('project_remove'), '']);
+      const drawn = JSON.stringify([projectTitle(now), now.state, words, projectError, !!projectBusy, fks]);
+      if (panel.__fmoDrawn === drawn) return;
+      const first = panel.__fmoDrawn == null;
+      panel.__fmoDrawn = drawn;
+      if (!panel.__fmoBound) {
+        panel.__fmoBound = true;
+        panel.addEventListener('click', (event) => {
+          const target = event.target.closest && event.target.closest('button[data-fk]');
+          const act = target && !target.disabled && panel.contains(target) && PROJECT_ACTIONS[target.dataset.fk];
+          if (act) act(projectPin());
+        });
+      }
       const actions = el(doc, 'div', { class: 'fmo-actions' });
-      const button = (key, text, cls, run) => el(doc, 'button', { type: 'button', class: 'fmo-btn ' + cls, disabled: !!projectBusy, 'data-fk': key, text, on: { click: run } });
-      if (now.state === 'none') actions.append(button('keep', T('project_keep'), 'primary', () => projectAct('keep', () => PO.pinProject(orgId(), now.id))));
-      if (now.state === 'saved' && now.pin.auto) actions.append(button('always', T('project_keep_always'), 'primary', () => projectAct('always', () => PO.pinProject(orgId(), now.id))));
-      if (now.pin) actions.append(button('remove', T('project_remove'), '', () => projectAct('remove', () => PO.unpinProject(orgId(), now.id))));
-      panel.replaceChildren(
+      fks.forEach(([key, text, cls]) => actions.append(el(doc, 'button', { type: 'button', class: 'fmo-btn ' + cls, disabled: !!projectBusy, 'data-fk': key, text })));
+      const next = [
         el(doc, 'h2', { text: projectTitle(now) }),
         el(doc, 'p', { 'data-project-status': now.state, text: words[0] }),
         words[1] ? el(doc, 'p', { text: words[1] }) : '',
         projectError ? el(doc, 'p', { class: 'fmo-note', 'data-tone': 'error', role: 'alert', text: projectError }) : '',
-        actions);
+        actions].filter(Boolean);
+      const patch = !first && ((doc.defaultView && doc.defaultView.PlatformUI) || window.PlatformUI || {}).patchChildren;
+      if (patch) patch(panel, next.map((node) => node.outerHTML).join(''));
+      else panel.replaceChildren(...next);
       panel.setAttribute('aria-label', projectTitle(now));
     };
     loadPins();

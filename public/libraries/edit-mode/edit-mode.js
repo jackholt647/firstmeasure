@@ -1517,6 +1517,17 @@ async function setDestination(destination) {
   await ensurePublished(editableTargets());
   afterChange([...targets, ...editables().map((e) => e.target)]);
 }
+// GP-405: render() runs for the person's own clicks and for background news alike (another editor's publish over
+// realtime, a notice timing out). The bar's controls are delegated (onBarClick and the bar's change and input
+// listeners), so the bar is patched, not replaced: markup that did not change is not touched, and an open select,
+// the note being typed and focus survive. docs/architecture/incremental-refresh.md
+function drawBar(html) {
+  if (S.barHtml === html && S.bar.childNodes.length) return;
+  S.barHtml = html;
+  const patch = window.PlatformUI?.patchChildren;
+  if (patch) patch(S.bar, html);
+  else S.bar.innerHTML = html;
+}
 function render() {
   if (!S) return;
   const count = S.draft.ops.length;
@@ -1543,7 +1554,7 @@ function render() {
   S.bar.classList.toggle('fm-em-phonebar', phone && !collapsed);
   if (collapsed) {
     const label = F('em_handle', 'Edit mode, {n} changes: open', { n: count });
-    S.bar.innerHTML = `<button type="button" class="fm-em-handle-btn" data-em-expand aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-pen-ruler" aria-hidden="true"></i>${count ? `<span class="fm-em-badge">${count}</span>` : ''}</button>`;
+    drawBar(`<button type="button" class="fm-em-handle-btn" data-em-expand aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-pen-ruler" aria-hidden="true"></i>${count ? `<span class="fm-em-badge">${count}</span>` : ''}</button>`);
     S.bar.setAttribute('aria-label', T('em_bar', 'Edit mode'));
     scheduleLayout();
     S.sectionRender?.();
@@ -1551,7 +1562,7 @@ function render() {
   }
   const flowOnPage = phone && editables().some((entry) => entry.kind === 'flow' && flowInfo(entry).ready);
   const phoneHead = phone ? `<div class="fm-em-sheet-head"><strong><i class="fas fa-pen-ruler" aria-hidden="true"></i> ${esc(T('em_editing', 'Editing'))} · ${esc(where)}</strong><button type="button" class="fm-em-ibtn" data-em-collapse aria-label="${esc(T('em_collapse', 'Close'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>${flowOnPage ? `<button type="button" class="fm-em-pbtn fm-em-presentation" data-em-presentation><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(T('em_presentation', 'Presentation'))}</span></button>` : ''}` : '';
-  S.bar.innerHTML = `${phoneHead}${noticeHtml}${panelHtml}<div class="fm-em-barrow">
+  drawBar(`${phoneHead}${noticeHtml}${panelHtml}<div class="fm-em-barrow">
     ${phone ? '' : `<span class="fm-em-title"><i class="fas fa-pen-ruler" aria-hidden="true"></i> ${esc(T('em_editing', 'Editing'))} · ${esc(where)}</span>`}
     <span class="fm-em-count" aria-live="off">${esc(count === 1 ? T('em_one_change', '1 change') : F('em_n_changes', '{n} changes', { n: count }))}${S.saveError ? ' · ' + esc(T('em_not_saved', 'not saved')) : ''}</span>
     <button type="button" class="fm-em-bbtn" data-em-undo${count ? '' : ' disabled'} title="Ctrl+Z">${esc(T('em_undo', 'Undo'))}</button>
@@ -1559,8 +1570,8 @@ function render() {
     <button type="button" class="fm-em-bbtn fm-em-primary" data-em-publish${count && !S.publishing ? '' : ' disabled'}>${esc(S.publishing ? T('em_publishing', 'Publishing…') : T('em_publish', 'Publish'))}</button>
     <button type="button" class="fm-em-bbtn" data-em-menu aria-expanded="${panel === 'menu'}" aria-label="${esc(T('em_more', 'More'))}">⋯</button>
     <button type="button" class="fm-em-bbtn" data-em-exit aria-label="${esc(T('em_exit', 'Leave edit mode'))}" title="${esc(T('em_exit', 'Leave edit mode'))}">✕</button>
-  </div>`;
-  if (focusedNote) { const note = S.bar.querySelector('[data-em-note]'); if (note) { note.focus(); try { note.setSelectionRange(note.value.length, note.value.length); } catch (_) {} } }
+  </div>`);
+  if (focusedNote) { const note = S.bar.querySelector('[data-em-note]'); if (note && document.activeElement !== note) { note.focus(); try { note.setSelectionRange(note.value.length, note.value.length); } catch (_) {} } }
   S.bar.setAttribute('aria-label', T('em_bar', 'Edit mode'));
   scheduleLayout();
   S.sectionRender?.();
@@ -1586,7 +1597,7 @@ function onBarClick(event) {
   if (t.closest('[data-em-discard]')) { if (window.confirm(T('em_discard_confirm', 'Drop every change in your draft?'))) discard(); return; }
   if (t.closest('[data-em-history-open]')) { S.panel = 'history'; S.history = null; render(); loadHistory().then((list) => { if (S) { S.history = list; render(); } }); return; }
   const keep = t.closest('[data-em-keep]'); if (keep) return resolveConflict(Number(keep.getAttribute('data-em-i')), keep.getAttribute('data-em-keep'));
-  const rev = t.closest('[data-em-revert]'); if (rev) { rev.disabled = true; revert(rev.getAttribute('data-em-revert')).then(() => loadHistory()).then((list) => { if (S) { S.history = list; render(); } }); return; }
+  const rev = t.closest('[data-em-revert]'); if (rev) { rev.disabled = true; S.barHtml = null; revert(rev.getAttribute('data-em-revert')).then(() => loadHistory()).then((list) => { if (S) { S.history = list; render(); } }); return; }
   const pf = t.closest('[data-em-publish-flow]'); if (pf) { pf.disabled = true; publishFlow(pf.getAttribute('data-em-publish-flow')).then(() => publish(S.pendingNote || ''), (error) => notice(error.message, 'error')); }
 }
 

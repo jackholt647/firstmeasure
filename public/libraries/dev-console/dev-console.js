@@ -14,7 +14,7 @@
  */
 import { dock, windowWidth } from './dock.js?v=20261112-tray3';
 
-const VERSION = '20261130-gp363';
+const VERSION = '20261201-gp405';
 const NS = 'dev-console';
 const STORE = 'fm-dev-console';
 // The page keeps at least APP_MIN px beside the console.
@@ -47,6 +47,18 @@ export async function api(path, options = {}) {
     throw error;
   }
   return data || {};
+}
+
+/**
+ * GP-398: a section's background refresh (a timer, a realtime event, an fm:* event) patches its markup in place
+ * (docs/architecture/incremental-refresh.md): PlatformUI.patchChildren compares it with the page and keeps every
+ * unchanged node, so markup that did not change touches nothing, and an open select, a typed draft, focus and scroll
+ * survive. Rows are keyed by data-dc-key. Sections bind with delegated listeners on their root, never per redraw.
+ */
+export function patch(target, html, options = {}) {
+  const patchChildren = window.PlatformUI?.patchChildren;
+  if (typeof patchChildren !== 'function') { target.innerHTML = html; return; }
+  patchChildren(target, html, { key: (node) => node.dataset?.dcKey ?? null, ...options });
 }
 
 function readStore() { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (_) { return {}; } }
@@ -205,7 +217,7 @@ async function select(id) {
 }
 
 function context() {
-  return { api, T, esc, access: state.access, orgId: () => String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ''), open: (id) => setOpen(true, id), close: () => setOpen(false), toast, phone, VERSION };
+  return { api, T, esc, access: state.access, orgId: () => String(window.__APP?.userOrgId || window.Portal?.currentUser?.orgId || ''), open: (id) => setOpen(true, id), close: () => setOpen(false), toast, phone, patch, VERSION };
 }
 
 /** A short line at the bottom of the tray (or the page when folded). */

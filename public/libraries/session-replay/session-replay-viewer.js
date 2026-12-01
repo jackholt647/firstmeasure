@@ -1,7 +1,9 @@
 /* libraries/session-replay/session-replay-viewer.js
  * The replay viewer page (viewer.html): sessions, the player, and what each session
  * costs (who is recorded is session-replay-recording.js). Platform administrators only; the server
- * enforces it. See docs/architecture/session-replay.md.
+ * enforces it. See docs/architecture/session-replay.md. The 10-second session list and the live session poll patch
+ * what changed (GP-398, docs/architecture/incremental-refresh.md): rows by session id with "x ago" updated in place,
+ * new events appended, and the storage calculator and charts kept.
  */
 (function () {
   'use strict';
@@ -44,6 +46,18 @@
   }
   function shortUrl(url) {
     try { const u = new URL(url); return u.pathname + u.search + u.hash; } catch (error) { return url || ''; }
+  }
+  // A region whose markup is what it last drew is left alone (GP-398).
+  function setHtml(el, html) {
+    if (el.fmHtml === html && el.firstChild) return false;
+    el.innerHTML = html;
+    el.fmHtml = html;
+    return true;
+  }
+  function fromHtml(html) {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return template.content.firstElementChild;
   }
   function toast(message) {
     const el = $('toast');
@@ -97,27 +111,49 @@
       state.serverNow = data.now || Date.now();
       renderSessions();
     } catch (error) {
-      $('session-list').innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+      // A failed background read keeps the list it has.
+      const list = $('session-list');
+      if (!list.querySelector('.session')) setHtml(list, '<div class="empty">' + esc(error.message) + '</div>');
     }
+  }
+
+  // Each row is drawn without its "x ago", which changes on every read and is set in place; a row whose markup is
+  // unchanged keeps its node, a changed one is swapped, and rows move only when the order changed.
+  function sessionRow(s) {
+    const live = !s.archived_at && state.serverNow - s.last_at < LIVE_MS;
+    return '<div class="session' + (s.id === state.sessionId ? ' active' : '') + '" data-id="' + esc(s.id) + '">'
+      + '<div class="line1"><span class="who">' + (live ? '<span class="dot-live"></span>' : '') + esc(s.user_name || s.user_email || 'Unknown') + '</span>'
+      + '<span class="when"></span></div>'
+      + '<div class="line2">' + esc(fmtDuration(s.last_at - s.started_at)) + ' · ' + s.pages + (s.pages === 1 ? ' page' : ' pages') + ' · ' + esc(fmtBytes(s.bytes_stored))
+      + (s.archived_at ? ' · archived ' + esc(fmtBytes(s.archive_bytes)) : '') + (state.scope === 'all' ? ' · ' + esc(s.organization_name) : '') + '</div>'
+      + '<div class="line3">' + (s.page_matched_at ? 'Reached ' + esc(state.page) + ' after ' + esc(fmtDuration(Math.max(0, s.page_matched_at - s.started_at)))
+        : esc(shortUrl(s.last_url))) + '</div></div>';
   }
 
   function renderSessions() {
     const list = $('session-list');
     if (!state.sessions.length) {
-      list.innerHTML = state.page ? '<div class="empty">No sessions reached ' + esc(state.page) + '.</div>'
-        : '<div class="empty">No sessions yet. Choose who is recorded under Recording, then load a page as one of them.</div>';
+      setHtml(list, state.page ? '<div class="empty">No sessions reached ' + esc(state.page) + '.</div>'
+        : '<div class="empty">No sessions yet. Choose who is recorded under Recording, then load a page as one of them.</div>');
       return;
     }
-    list.innerHTML = state.sessions.map((s) => {
-      const live = !s.archived_at && state.serverNow - s.last_at < LIVE_MS;
-      return '<div class="session' + (s.id === state.sessionId ? ' active' : '') + '" data-id="' + esc(s.id) + '">'
-        + '<div class="line1"><span class="who">' + (live ? '<span class="dot-live"></span>' : '') + esc(s.user_name || s.user_email || 'Unknown') + '</span>'
-        + '<span class="when">' + esc(fmtAgo(s.last_at, state.serverNow)) + '</span></div>'
-        + '<div class="line2">' + esc(fmtDuration(s.last_at - s.started_at)) + ' · ' + s.pages + (s.pages === 1 ? ' page' : ' pages') + ' · ' + esc(fmtBytes(s.bytes_stored))
-        + (s.archived_at ? ' · archived ' + esc(fmtBytes(s.archive_bytes)) : '') + (state.scope === 'all' ? ' · ' + esc(s.organization_name) : '') + '</div>'
-        + '<div class="line3">' + (s.page_matched_at ? 'Reached ' + esc(state.page) + ' after ' + esc(fmtDuration(Math.max(0, s.page_matched_at - s.started_at)))
-          : esc(shortUrl(s.last_url))) + '</div></div>';
-    }).join('');
+    list.fmHtml = null;
+    [...list.children].forEach((node) => { if (!node.classList.contains('session')) node.remove(); });
+    const rows = new Map([...list.children].map((node) => [node.dataset.id, node]));
+    let cursor = list.firstElementChild;
+    for (const s of state.sessions) {
+      const html = sessionRow(s);
+      let node = rows.get(s.id);
+      rows.delete(s.id);
+      if (node && node.fmRow !== html) { const fresh = fromHtml(html); node.replaceWith(fresh); if (cursor === node) cursor = fresh; node = fresh; }
+      if (!node) node = fromHtml(html);
+      node.fmRow = html;
+      if (node === cursor) cursor = cursor.nextElementSibling;
+      else list.insertBefore(node, cursor);
+      const when = node.querySelector('.when'), ago = fmtAgo(s.last_at, state.serverNow);
+      if (when.textContent !== ago) when.textContent = ago;
+    }
+    rows.forEach((node) => node.remove());
   }
 
   // ---------------------------------------------------------------------------
@@ -195,6 +231,7 @@
     catch (error) { $('session-title').textContent = error.message; return; }
     if (token !== state.openToken) return;
     state.detail = detail;
+    state.drawnEvents = null;
     state.model = new Player.SessionModel();
     state.blobs.clear();
     const player = ensurePlayer();
@@ -218,12 +255,13 @@
     if (live) startPolling();
   }
 
-  function renderAll() {
+  // live: the poll of an open live session, which appends to what is drawn and keeps the panels (GP-398).
+  function renderAll(live) {
     buildEvents();
     renderEvents();
     renderTimeline();
-    renderStorage();
-    renderPerformance();
+    renderStorage(live);
+    renderPerformance(live);
     renderDevice();
   }
 
@@ -269,7 +307,7 @@
       const added = await syncChunks(detail);
       const newBlobs = await syncBlobs();
       if (added || newBlobs) {
-        renderAll();
+        renderAll(true);
         if (newBlobs) state.player.rebuild(); else state.player.refresh();
         $('play').disabled = $('next-event').disabled = $('prev-event').disabled = false;
       }
@@ -342,12 +380,26 @@
     state.eventTimes = out.map((entry) => entry.t);
   }
 
+  // Rows are compared by position with what was drawn: new events are appended, a row whose text changed (a key
+  // pressed again, more typing) is swapped, and the rest keep their nodes and the list its scroll.
   function renderEvents() {
     const list = $('event-list');
     const start = state.model.start;
-    if (!state.events.length) { list.innerHTML = '<div class="empty">Nothing happened yet.</div>'; return; }
-    list.innerHTML = state.events.map((entry, index) => '<div class="event" data-index="' + index + '"><span class="t">' + fmtDuration(entry.t - start) + '</span>'
-      + '<span class="k ' + entry.kind + '"></span><span class="d">' + esc(entry.title) + (entry.sub ? '<small>' + esc(entry.sub) + '</small>' : '') + '</span></div>').join('');
+    if (!state.events.length) { setHtml(list, '<div class="empty">Nothing happened yet.</div>'); state.drawnEvents = null; return; }
+    const rows = state.events.map((entry, index) => '<div class="event" data-index="' + index + '"><span class="t">' + fmtDuration(entry.t - start) + '</span>'
+      + '<span class="k ' + entry.kind + '"></span><span class="d">' + esc(entry.title) + (entry.sub ? '<small>' + esc(entry.sub) + '</small>' : '') + '</span></div>');
+    const drawn = state.drawnEvents;
+    if (!drawn || list.children.length !== drawn.length) setHtml(list, rows.join(''));
+    else {
+      list.fmHtml = null;
+      rows.forEach((html, index) => {
+        if (drawn[index] === html) return;
+        const node = fromHtml(html);
+        if (list.children[index]) list.children[index].replaceWith(node); else list.append(node);
+      });
+      while (list.children.length > rows.length) list.lastElementChild.remove();
+    }
+    state.drawnEvents = rows;
     state.currentEvent = -1;
     highlightEvent(true);
   }
@@ -373,7 +425,7 @@
     const track = $('track');
     const model = state.model;
     const start = model.start, end = model.end, span = Math.max(1, end - start);
-    if (!isFinite(start)) { track.innerHTML = ''; return; }
+    if (!isFinite(start)) { setHtml(track, ''); return; }
     const pct = (t) => ((t - start) / span) * 100;
     let html = '';
     for (const page of model.pages) {
@@ -388,7 +440,7 @@
       if (!kind) continue;
       html += '<div class="mark ' + kind + '" style="left:' + pct(entry.t) + '%" title="' + esc(entry.title) + '"></div>';
     }
-    track.innerHTML = html;
+    setHtml(track, html);
     $('time-total').textContent = fmtDuration(span);
     updateTime();
   }
@@ -544,9 +596,9 @@
       + 'shared with the organization\'s other sessions and compressed with a dictionary of its recent page loads. Playback is unchanged; the chunks are restored exactly.</p>' : '';
   }
 
-  function renderStorage() {
+  function renderStorage(live) {
     const root = $('storage');
-    if (!state.detail) { root.innerHTML = '<div class="empty">No session open.</div>'; return; }
+    if (!state.detail) { setHtml(root, '<div class="empty">No session open.</div>'); return; }
     const n = storageNumbers();
     const org = (state.stats || []).find((o) => o.organization_id === n.s.organization_id);
     const measured = measuredArchive(org);
@@ -555,12 +607,28 @@
     const provisional = !org || org.active_ms < 30 * 60000;
     const defaultLoadKb = Math.round(n.loadPerPage / 1024);
     const defaultSteadyKb = n.steadyPerMin === null ? 5 : Math.round((n.steadyPerMin / 1024) * 10) / 10;
-    root.innerHTML = '<div class="cards">'
+    const cards = ''
       + (n.s.archived_at ? card('Archived', fmtBytes(n.s.archive_bytes), (n.s.bytes_stored / Math.max(1, n.s.archive_bytes)).toFixed(1) + '× smaller than the ' + fmtBytes(n.s.bytes_stored) + ' recorded · ' + new Date(n.s.archived_at).toLocaleDateString()) : '')
       + card(n.s.archived_at ? 'Recorded (gzip)' : 'Stored (gzip)', fmtBytes(n.s.bytes_stored), 'raw JSON ' + fmtBytes(n.s.bytes_raw) + (n.s.bytes_stored ? ' · ' + (n.s.bytes_raw / n.s.bytes_stored).toFixed(1) + '× smaller' : ''))
       + card('Per open hour', fmtBytes(sessionRate), 'this session: ' + fmtBytes(n.s.bytes_stored) + ' over ' + fmtDuration(n.durationMs))
       + card('Per page load', fmtBytes(n.loadPerPage), 'snapshot plus the first 15 s while the app renders; ' + n.pageCount + (n.pageCount === 1 ? ' load' : ' loads'))
-      + card('After loading', n.steadyPerMin === null ? 'too short' : fmtBytes(n.steadyPerMin) + '/min', n.steadyPerMin === null ? 'needs a minute past the load' : 'open page, idle time included')
+      + card('After loading', n.steadyPerMin === null ? 'too short' : fmtBytes(n.steadyPerMin) + '/min', n.steadyPerMin === null ? 'needs a minute past the load' : 'open page, idle time included');
+    const growth = [];
+    const chunks = [];
+    let total = 0;
+    for (const c of n.sizes) { total += c.bytes_stored; growth.push([c.t_end - n.s.started_at, total]); chunks.push([c.t_end - n.s.started_at, c.bytes_stored]); }
+    const drawGrowth = () => drawChart($('growth-chart'), [{ points: chunks, color: 'rgba(245,158,11,.75)', bars: true }, { points: [[0, 0]].concat(growth), color: '#60a5fa' }],
+      { format: fmtBytes, xMin: 0, xMax: n.durationMs, xLabel: fmtDuration(n.durationMs) });
+    // The live poll updates the figures and the chart; the calculator keeps what was typed into it.
+    const drawnCards = root.querySelector('.cards');
+    if (live && root.dataset.session === n.s.id && drawnCards && $('growth-chart')) {
+      if (drawnCards.fmHtml !== cards) { drawnCards.innerHTML = cards; drawnCards.fmHtml = cards; }
+      drawGrowth();
+      return;
+    }
+    root.dataset.session = n.s.id;
+    root.fmHtml = null;
+    root.innerHTML = '<div class="cards">' + cards
       + '</div><div class="section"><h3>Size as the session grows</h3><canvas class="chart" id="growth-chart"></canvas>'
       + '<div class="legend"><span><i style="background:#60a5fa"></i>stored total</span><span><i style="background:#f59e0b"></i>per chunk</span></div>'
       + '<p>Most of a short session is its page loads: the snapshot and the app filling the page in. After that only changes are sent, '
@@ -582,12 +650,8 @@
       + HOURS_PER_MONTH + ' hours of it. Page loads are full loads or reloads; moving between apps inside the portal is not a page load. '
       + 'The defaults come from this session. $0.02 is object storage (DigitalOcean Spaces); managed database storage costs about five times more.</p>'
       + '<h3>Session</h3><button class="danger" id="delete-session" type="button">Delete this recording</button></div>';
-    const growth = [];
-    const chunks = [];
-    let total = 0;
-    for (const c of n.sizes) { total += c.bytes_stored; growth.push([c.t_end - n.s.started_at, total]); chunks.push([c.t_end - n.s.started_at, c.bytes_stored]); }
-    drawChart($('growth-chart'), [{ points: chunks, color: 'rgba(245,158,11,.75)', bars: true }, { points: [[0, 0]].concat(growth), color: '#60a5fa' }],
-      { format: fmtBytes, xMin: 0, xMax: n.durationMs, xLabel: fmtDuration(n.durationMs) });
+    root.querySelector('.cards').fmHtml = cards;
+    drawGrowth();
     root.querySelectorAll('.calc input').forEach((input) => input.addEventListener('input', project));
     project();
     $('delete-session').addEventListener('click', deleteSession);
@@ -630,9 +694,9 @@
   // ---------------------------------------------------------------------------
   // Performance
   // ---------------------------------------------------------------------------
-  function renderPerformance() {
+  function renderPerformance(live) {
     const root = $('performance');
-    if (!state.model) { root.innerHTML = '<div class="empty">No session open.</div>'; return; }
+    if (!state.model) { setHtml(root, '<div class="empty">No session open.</div>'); return; }
     const diag = state.model.allEvents().filter((event) => event.type === E.DIAG);
     const start = state.model.start;
     const cpu = [], heap = [], recorder = [], dom = [], lag = [];
@@ -654,17 +718,27 @@
     // Snapshot cost is known only after the snapshot, so it comes from the server's page record.
     const snapMs = ((state.detail && state.detail.pages) || []).map((page) => Number(page.meta && page.meta.snapshot_ms) || 0).filter(Boolean);
     const heapNow = heap.length ? heap[heap.length - 1][1] : 0;
-    root.innerHTML = '<div class="cards">'
-      + card('Recorder CPU', windowSum ? ((cpuSum / windowSum) * 100).toFixed(2) + ' %' : '–', 'average; peak ' + cpuPeak.toFixed(2) + ' %')
+    const cards = card('Recorder CPU', windowSum ? ((cpuSum / windowSum) * 100).toFixed(2) + ' %' : '–', 'average; peak ' + cpuPeak.toFixed(2) + ' %')
       + card('Snapshot', snapMs.length ? (snapMs.reduce((a, b) => a + b, 0) / snapMs.length).toFixed(1) + ' ms' : '–', 'average per page load')
       + card('Page JS heap', heap.length ? heapNow.toFixed(1) + ' MB' : 'n/a', heap.length ? 'whole page, last sample' : 'only Chrome reports it')
-      + card('Long tasks', String(longTasks), Math.round(longMs) + ' ms blocked (whole page)')
+      + card('Long tasks', String(longTasks), Math.round(longMs) + ' ms blocked (whole page)');
+    // The live poll updates the figures and redraws the charts on the canvases it has.
+    const drawnCards = root.querySelector('.cards');
+    const sessionId = state.detail ? state.detail.session.id : '';
+    if (live && root.dataset.session === sessionId && drawnCards && $('cpu-chart')) {
+      if (drawnCards.fmHtml !== cards) { drawnCards.innerHTML = cards; drawnCards.fmHtml = cards; }
+    } else {
+      root.dataset.session = sessionId;
+      root.fmHtml = null;
+      root.innerHTML = '<div class="cards">' + cards
       + '</div><div class="section"><h3>Recorder CPU (% of wall time)</h3><canvas class="chart" id="cpu-chart"></canvas>'
       + '<h3>Memory (MB)</h3><canvas class="chart" id="mem-chart"></canvas><div class="legend"><span><i style="background:#60a5fa"></i>page heap</span><span><i style="background:#a78bfa"></i>recorder estimate</span></div>'
       + '<h3>DOM elements</h3><canvas class="chart" id="dom-chart"></canvas>'
       + '<h3>Main-thread lag (ms)</h3><canvas class="chart" id="lag-chart"></canvas>'
       + '<p>Recorder CPU is time spent in the recorder\'s own code (listeners, batching, encoding, compression) as a share of elapsed time. '
       + 'Heap, long tasks and lag describe the whole page, so they show whether the page was struggling while the recorder ran. Samples arrive every 5 seconds while the person is active.</p></div>';
+      root.querySelector('.cards').fmHtml = cards;
+    }
     const xMax = Math.max(1, state.model.end - start);
     drawChart($('cpu-chart'), [{ points: cpu, color: '#f97316' }], { format: (v) => v.toFixed(2) + '%', xMin: 0, xMax, xLabel: fmtDuration(xMax) });
     drawChart($('mem-chart'), [{ points: heap, color: '#60a5fa' }, { points: recorder, color: '#a78bfa' }], { format: (v) => v.toFixed(1) + ' MB', xMin: 0, xMax });
@@ -677,14 +751,14 @@
   // ---------------------------------------------------------------------------
   function renderDevice() {
     const root = $('device');
-    if (!state.detail) { root.innerHTML = '<div class="empty">No session open.</div>'; return; }
+    if (!state.detail) { setHtml(root, '<div class="empty">No session open.</div>'); return; }
     const s = state.detail.session;
     const first = state.model.pages.find((page) => page.meta) || null;
     const meta = (first && first.meta) || s.device || {};
     const row = (k, v) => (v === undefined || v === null || v === '' ? '' : '<div>' + esc(k) + '</div><div>' + esc(v) + '</div>');
     const screen = meta.screen || {};
     const connection = meta.connection || null;
-    root.innerHTML = '<div class="section"><h3>Person</h3><div class="kv">'
+    setHtml(root, '<div class="section"><h3>Person</h3><div class="kv">'
       + row('Name', s.user_name) + row('Email', s.user_email) + row('Organization', state.detail.organization_name) + row('Session', s.id)
       + row('Started', new Date(s.started_at).toLocaleString()) + row('Recorder', s.recorder_version)
       + '</div><h3>Device</h3><div class="kv">'
@@ -704,7 +778,7 @@
           + row('Load timing', nav.load_ms ? 'first byte ' + nav.ttfb_ms + ' ms · DOM ready ' + nav.dom_content_loaded_ms + ' ms · loaded ' + nav.load_ms + ' ms' : '')
           + row('Snapshot', m.snapshot_ms ? m.snapshot_ms + ' ms · ' + m.snapshot_nodes + ' nodes' : '')
           + (page.error ? row('Problem', page.error) : '') + '</div>';
-      }).join('') + '</div>';
+      }).join('') + '</div>');
   }
 
   // ---------------------------------------------------------------------------
