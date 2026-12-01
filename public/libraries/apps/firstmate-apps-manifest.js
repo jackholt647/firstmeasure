@@ -35,7 +35,7 @@
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
     versionedBundle('../platform-realtime/platform-realtime.js', '20261026-live-layer'),
     versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
-    versionedBundle('../audio-notes/audio-notes.js', '20261201-gp401-patch'),
+    versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
     versionedBundle('../audio-structure/audio-structure.js', '20260725-checklist-voice-v1'),
     versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
@@ -592,7 +592,7 @@
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261026-live-layer'),
         versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
-        versionedBundle('../audio-notes/audio-notes.js', '20261201-gp401-patch'),
+        versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
