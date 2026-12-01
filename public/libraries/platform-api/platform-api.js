@@ -39,6 +39,77 @@
     editables.async = true;
     document.head.appendChild(editables);
   }
+  // Whether anyone is looking at this document (GP-441). It is not when its tab is hidden, when the window that holds
+  // it says so (the spare project frame, a minimized window, one behind another: the frame's data-fm-unseen, set by
+  // window-manager/project-windows.js, or an unseen parent document), or when a project window covers all of it
+  // (cover()). Every document shares the one main thread, so pollers run on every(): paused while unseen, and run once
+  // when seen again if a tick was missed. `fm:attention` { seen } says when it changes.
+  if (typeof document !== 'undefined' && !root.PlatformAttention) {
+    const listeners = new Set(), covers = new Set();
+    let embeddedUnseen = false;
+    const readEmbedded = () => {
+      try {
+        if (root.parent === root) return false;
+        if (root.frameElement?.dataset?.fmUnseen === 'true') return true;
+        return root.parent.PlatformAttention?.embeddedUnseen === true;
+      } catch (_) { return false; }
+    };
+    const isSeen = () => !document.hidden && !embeddedUnseen && !covers.size;
+    let seen = false;
+    const update = () => {
+      const wasEmbedded = embeddedUnseen;
+      embeddedUnseen = readEmbedded();
+      const now = isSeen();
+      // Frames inside this one (project panes) follow it; a cover over this page leaves them alone.
+      if (wasEmbedded !== embeddedUnseen) {
+        for (const frame of document.querySelectorAll('iframe')) { try { frame.contentWindow?.PlatformAttention?.update(); } catch (_) {} }
+      }
+      if (now === seen) return;
+      seen = now;
+      for (const listener of [...listeners]) { try { listener(now); } catch (error) { console.warn('[attention]', error); } }
+      try { root.dispatchEvent(new CustomEvent('fm:attention', { detail: { seen: now } })); } catch (_) {}
+    };
+    const on = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
+    const idle = (callback, timeout) => typeof root.requestIdleCallback === 'function' ? root.requestIdleCallback(callback, { timeout }) : setTimeout(callback, 50);
+    // every(ms, fn, { unseen, onShow }): fn every ms while seen. While unseen it waits (or runs every `unseen` ms when
+    // given); when seen again it runs once, soon after (idle, not in the same burst as every other poller), if a
+    // tick was missed, or always with onShow. stop() ends it.
+    const every = (ms, fn, options = {}) => {
+      const period = Math.max(1000, Number(ms) || 0), slow = Math.max(0, Number(options.unseen) || 0);
+      let timer = 0, catchUp = false, stopped = false, last = Date.now();
+      const run = () => {
+        last = Date.now();
+        try { const result = fn(); if (result && typeof result.catch === 'function') result.catch(() => {}); } catch (error) { console.warn('[attention] poll failed', error); }
+      };
+      const plan = () => {
+        clearTimeout(timer); timer = 0;
+        if (stopped) return;
+        const wait = seen ? period : slow;
+        if (!wait) return;
+        timer = setTimeout(() => { timer = 0; run(); plan(); }, Math.max(0, last + wait - Date.now()));
+      };
+      const off = on((now) => {
+        if (stopped) return;
+        if (now && !catchUp && (options.onShow || Date.now() - last >= period)) {
+          catchUp = true;
+          idle(() => { catchUp = false; if (!stopped && seen) { run(); plan(); } }, 1500);
+        }
+        plan();
+      });
+      plan();
+      return { stop(){ stopped = true; clearTimeout(timer); off(); }, now(){ if (!stopped) { run(); plan(); } } };
+    };
+    root.PlatformAttention = {
+      get seen(){ return seen; },
+      get embeddedUnseen(){ return embeddedUnseen; },
+      on, every, update,
+      // cover(key, true) while something that is not this document (a project window) covers all of it.
+      cover(key, value){ const had = covers.has(key); if (value) covers.add(key); else covers.delete(key); if (had !== !!value) update(); }
+    };
+    embeddedUnseen = readEmbedded();
+    seen = isSeen();
+    document.addEventListener('visibilitychange', update);
+  }
   const APP = root.__APP || {};
 
   const state = {

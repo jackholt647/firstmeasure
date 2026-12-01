@@ -511,6 +511,8 @@
 
   function startPolling(){
     if (pollTimer) return;
+    // Paused while nobody sees this document (GP-441); seen again, it catches up once.
+    if (window.PlatformAttention) { pollTimer = window.PlatformAttention.every(POLL_MS, poll); return; }
     pollTimer = setInterval(poll, POLL_MS);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && Date.now() - lastPollAt >= POLL_MS) poll();

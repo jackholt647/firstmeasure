@@ -9660,8 +9660,9 @@
   }
 
   function mount(context = {}){
-    clearInterval(refreshTimer);
-    refreshTimer = setInterval(refreshWorkspace, 20000);
+    stopRefreshTimer();
+    // Paused while nobody sees this window (minimized, behind another, GP-441); seen again, it catches up once.
+    refreshTimer = window.PlatformAttention ? window.PlatformAttention.every(20000, refreshWorkspace) : setInterval(refreshWorkspace, 20000);
     installTimingProbe();
     const timingStart = performance.now();
     timingMark('mount:start', { active: context.active !== false });
@@ -9823,8 +9824,10 @@
     state.creatingList = false;
   }
 
+  function stopRefreshTimer(){ if (refreshTimer?.stop) refreshTimer.stop(); else clearInterval(refreshTimer); refreshTimer = null; }
+
   function destroy(){
-    clearInterval(refreshTimer);
+    stopRefreshTimer();
     if (arrangeFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(arrangeFrame);
     arrangeFrame = 0;
     if (noteVisibilityOutsideBound) document.removeEventListener('click', closeScopeNoteVisibilityOnOutsideClick);

@@ -5994,7 +5994,8 @@
     document.body.classList.remove('platform-booting');
     finishBootCover();
     setTimeout(()=>checkSession().catch(()=>null), 1000);
-    setInterval(()=>checkSession().catch(()=>null), 240000);
+    // Paused while nobody sees this document (GP-441); seen again, it checks once.
+    if(window.PlatformAttention)window.PlatformAttention.every(240000,()=>checkSession().catch(()=>null));else setInterval(()=>checkSession().catch(()=>null), 240000);
   });
 
   document.addEventListener('visibilitychange', ()=>{

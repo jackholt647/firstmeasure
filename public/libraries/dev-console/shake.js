@@ -86,10 +86,22 @@ export function watchShake(onShake, win = window) {
   win.PhoneFeatures?.ready?.then?.(check, () => {});
   win.addEventListener('fm:phone:ready', check);
   win.addEventListener('fm:native:shake', fromApp);
-  win.addEventListener('devicemotion', fromBrowser);
+  // Every devicemotion listener gets each sensor reading (about 60 a second) on the thread all of a page's documents
+  // share, so only a document someone sees listens (PlatformAttention, GP-441): not the spare project frame, a
+  // minimized window or the portal under a full-screen one.
+  const attention = win.PlatformAttention;
+  let motion = false;
+  const listen = (seen) => {
+    if (seen === motion) return;
+    motion = seen;
+    if (seen) win.addEventListener('devicemotion', fromBrowser); else win.removeEventListener('devicemotion', fromBrowser);
+  };
+  const offAttention = attention?.on ? attention.on(listen) : null;
+  listen(attention ? !!attention.seen : true);
   return () => {
     win.removeEventListener('fm:phone:ready', check);
     win.removeEventListener('fm:native:shake', fromApp);
-    win.removeEventListener('devicemotion', fromBrowser);
+    offAttention?.();
+    listen(false);
   };
 }

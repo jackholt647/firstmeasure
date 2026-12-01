@@ -140,6 +140,33 @@
     if(own && childRoute.projectTab) patch.projectTab=childRoute.projectTab;
     root.Portal?.routeState?.set?.(patch, {history:'replace',source:'project-window-focus'});
   }
+  // Who can see what (GP-441, PlatformAttention in platform-api.js). A window's document is seen while it is shown, not
+  // minimized and not behind a modal or full-screen window; the portal is not seen while a modal or full-screen window
+  // covers it. Checked once per task, after the window manager has placed and stacked everything.
+  const coveringModes = ['modal','fullscreen'];
+  function windowSeen(record){
+    const state = record.controller?.state;
+    if (!record.shellVisible || !state?.visible || state.mode === 'minimized') return false;
+    const z = Number(record.layer.style.zIndex) || 0;
+    return ![...records.values()].some(other => other !== record && other.controller?.state?.visible && coveringModes.includes(other.controller.state.mode) && (Number(other.layer.style.zIndex) || 0) > z);
+  }
+  let attentionQueued = false;
+  function scheduleAttention(){
+    if (attentionQueued) return;
+    attentionQueued = true;
+    queueMicrotask(() => {
+      attentionQueued = false;
+      let covered = false;
+      for (const record of records.values()) {
+        const unseen = String(!windowSeen(record));
+        if (record.frame.dataset.fmUnseen !== unseen) { record.frame.dataset.fmUnseen = unseen; try { record.frame.contentWindow?.PlatformAttention?.update(); } catch (_) {} }
+        const state = record.controller?.state;
+        if (state?.visible && coveringModes.includes(state.mode)) covered = true;
+      }
+      root.PlatformAttention?.cover('project-windows', covered);
+    });
+  }
+  if (ownsProjectWindows) root.addEventListener('fm:windows:covering', scheduleAttention);
   function sync(record){
     if (!record.controller) return;
     const mode = record.controller.state.mode;
@@ -155,7 +182,7 @@
   function closed(token){
     const record = records.get(token); if (!record) return;
     records.delete(token); record.priorityHeaderAbort?.abort(); record.resolveReady?.(null); clearTimeout(record.timer); record.modal?.unregister?.();
-    record.controller?.destroy(); record.layer.remove(); clearRoutePrecover();
+    record.controller?.destroy(); record.layer.remove(); clearRoutePrecover(); scheduleAttention();
     if (active === record) {
       active = null;
       if ((root.Portal?.routeState?.get?.() || {}).project === record.projectId) root.Portal?.routeState?.set?.({project:null,projectTab:null,projectFullscreen:null,projectScheduleView:null,projectScheduleTarget:null,projectScheduleDate:null,moneyView:null},{history:'replace',source:'project-window-close'});
@@ -201,19 +228,34 @@
     if (document.readyState === 'complete') callback();
     else root.addEventListener('load', () => callback(), {once:true});
   }
+  // The thread has settled after a second in which idle callbacks kept coming with no long task between them (a gap
+  // of 70 ms or more, or one that had to be forced). A phone at 4x is busy for ~45 s after a load and a fixed delay
+  // started the spare inside that (GP-441).
+  let settleRun = 0;
+  function whenSettled(callback){
+    const run = ++settleRun;
+    if (typeof root.requestIdleCallback !== 'function') { setTimeout(() => { if (run === settleRun) callback(); }, 3000); return; }
+    let since = 0, last = 0;
+    const step = deadline => {
+      if (run !== settleRun) return;
+      const now = root.performance.now();
+      if (!since || deadline.didTimeout || now - last >= 70) since = now;
+      last = now;
+      if (now - since >= 1000) callback(); else root.requestIdleCallback(step, {timeout:1000});
+    };
+    root.requestIdleCallback(step, {timeout:1000});
+  }
   function scheduleSpare(delay = 2000){
-    clearTimeout(spareTimer);
+    clearTimeout(spareTimer); settleRun++;
     if (!ownsProjectWindows) return;
     if (document.readyState !== 'complete') { afterPageLoad(() => scheduleSpare(delay)); return; }
     spareTimer = setTimeout(() => {
       if (document.hidden) { root.addEventListener('visibilitychange', () => scheduleSpare(delay), {once:true}); return; }
       // Never beside the portal's own boot or a window that is still loading (it schedules the next spare once it has).
-      const warm = () => {
-        if (document.body?.classList.contains('platform-booting')) { scheduleSpare(delay); return; }
-        if (!spare && !document.hidden && ![...records.values()].some(record => !record.loaded) && spareAllowed()) warmSpare();
-      };
-      if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(warm, {timeout:3000});
-      else warm();
+      whenSettled(() => {
+        if (document.body?.classList.contains('platform-booting') || document.hidden) { scheduleSpare(delay); return; }
+        if (!spare && ![...records.values()].some(record => !record.loaded) && spareAllowed()) warmSpare();
+      });
     }, delay);
   }
   function warmSpare(){
@@ -222,6 +264,8 @@
     const layer = document.createElement('div');layer.className='fm-project-window-layer fm-project-spare';layer.setAttribute('aria-hidden','true');
     const element = document.createElement('section');element.className='fm-project-frame';
     const frame = document.createElement('iframe');frame.name='fm-project-window:'+token;frame.style.visibility='hidden';frame.tabIndex=-1;frame.setAttribute('allow','clipboard-write; microphone; camera; fullscreen');
+    // Nobody sees a spare: its pollers wait (PlatformAttention, GP-441) until it is a window that is shown.
+    frame.dataset.fmUnseen='true';
     element.append(frame);layer.append(element);host().append(layer);
     const url=new URL(root.location.href);url.search='';url.hash='';url.searchParams.set('projectWindow',token);
     spare={token,layer,element,frame,orgId:sessionOrgId(),started:Date.now(),api:null,child:null,document:null};
@@ -293,7 +337,7 @@
       keepOnDevice(projectId);
       clearRoutePrecover();
       const shouldFocus = !options.fromRoute || active !== existing;
-      if (shouldFocus) { existing.controller?.restore(); existing.controller?.focus(); active=existing; publishRoute(existing); }
+      if (shouldFocus) { existing.controller?.restore(); existing.controller?.focus(); active=existing; publishRoute(existing); scheduleAttention(); }
       const routeParams=projectRouteParams(projectId,options);
       if (options.tab || options.photo || options.layout) {
         if(existing.api) {
@@ -310,7 +354,7 @@
     const token = warm?.token || root.crypto.randomUUID();
     const layer = warm?.layer || document.createElement('div'); layer.className='fm-project-window-layer';layer.removeAttribute('aria-hidden');layer.dataset.mode='modal';layer.dataset.projectWindow=token;
     const element = warm?.element || document.createElement('section');element.className='fm-project-frame';element.hidden=false;
-    const frame = warm?.frame || document.createElement('iframe');frame.name='fm-project-window:'+token;frame.style.visibility='hidden';frame.removeAttribute('tabindex');frame.setAttribute('aria-label',String(project?.title || project?.address || (globalThis.PlatformLanguage?.text("window-manager","project_workspace","Project workspace") ?? "Project workspace")));frame.setAttribute('allow','clipboard-write; microphone; camera; fullscreen');
+    const frame = warm?.frame || document.createElement('iframe');frame.name='fm-project-window:'+token;frame.style.visibility='hidden';frame.removeAttribute('tabindex');frame.setAttribute('aria-label',String(project?.title || project?.address || (globalThis.PlatformLanguage?.text("window-manager","project_workspace","Project workspace") ?? "Project workspace")));frame.setAttribute('allow','clipboard-write; microphone; camera; fullscreen');frame.dataset.fmUnseen='true';
     const loading = document.createElement('div');loading.className='fm-project-window-loading fm-entity-window';
     const header=document.createElement('header');header.className='fm-project-loading-header fm-shell-header';header.dataset.headerRows='2';header.dataset.windowMobile=String(root.matchMedia('(max-width:760px)').matches);
     const identityNode=document.createElement('div');identityNode.className='r-window-identity fm-shell-identity';identityNode.innerHTML='<i class="fas fa-folder-open" aria-hidden="true"></i>';
@@ -472,7 +516,7 @@
   }
   // The opening shell covers the window again while its document boots once more.
   function showOpening(record){
-    record.shellVisible=false;record.frame.style.visibility='hidden';
+    record.shellVisible=false;record.frame.style.visibility='hidden';scheduleAttention();
     if(record.childAttached)record.controller?.rebindChrome({header:record.loading.querySelector('header'),title:record.loading.querySelector('.fm-project-loading-title'),controlsHost:record.loading.querySelector('.r-window-bar-actions')});
     if(!record.loading.isConnected)record.element.append(record.loading);
     record.loading.hidden=record.controller?.state?.mode==='minimized';record.loading.classList.remove('failed');
@@ -507,7 +551,7 @@
     child.addEventListener('fm:projects:refresh',relayUp('fm:projects:refresh'));
     child.addEventListener('fm:calendar:refresh',relayUp('fm:calendar:refresh'));
     child.addEventListener('fm:project-schedule:changed',relayUp('fm:calendar:refresh'));
-    child.document.addEventListener('pointerdown',()=>{active=record;record.background=false;record.controller?.focus();publishRoute(record);},true);
+    child.document.addEventListener('pointerdown',()=>{active=record;record.background=false;record.controller?.focus();publishRoute(record);scheduleAttention();},true);
     child.addEventListener('fm:route-state:updated',event=>mirrorRouteFromWindow(record,event.detail));
     const openedTab=record.options.tab || '';
     Promise.resolve(record.project ? api.openProject(record.project,{...record.options,fromRoute:false}) : api.open(null,record.options)).then(result=>{
@@ -551,7 +595,7 @@
     const title=document.createElement('button');title.type='button';title.className='fm-project-minimized-title';title.innerHTML='<i class="fas fa-folder-open" aria-hidden="true"></i><span></span>';
     const restore=document.createElement('button');restore.type='button';restore.setAttribute('aria-label',(globalThis.PlatformLanguage?.text("window-manager","restore_project","Restore project") ?? "Restore project"));restore.innerHTML='<i class="fas fa-window-restore" aria-hidden="true"></i>';
     const dismiss=document.createElement('button');dismiss.type='button';dismiss.setAttribute('aria-label',(globalThis.PlatformLanguage?.text("window-manager","close_project","Close project") ?? "Close project"));dismiss.innerHTML='<i class="fas fa-xmark" aria-hidden="true"></i>';
-    title.onclick=restore.onclick=()=>{active=record;record.background=false;record.controller.restore();publishRoute(record);};dismiss.onclick=()=>close(token);bar.append(title,restore,dismiss);record.element.append(bar);record.minimizedBar=bar;
+    title.onclick=restore.onclick=()=>{active=record;record.background=false;record.controller.restore();publishRoute(record);scheduleAttention();};dismiss.onclick=()=>close(token);bar.append(title,restore,dismiss);record.element.append(bar);record.minimizedBar=bar;
     // The bar shows the project's name; its contact and address are in the tooltip, under a divider (GP-153).
     record.paintMinimizedLabel=()=>{
       const source=options.title,name=(source?.querySelector('strong')?.textContent || source?.textContent || record.frame.getAttribute('aria-label') || '').trim();
@@ -566,7 +610,7 @@
       if(!minimized){record.frame.style.width='100%';record.frame.style.height='100%';}
       clearRoutePrecover();
       record.frame.style.visibility=minimized || !record.shellVisible?'hidden':'visible';
-      sync(record);if(notify)options.onChange?.(state);
+      sync(record);scheduleAttention();if(notify)options.onChange?.(state);
       child.dispatchEvent(new child.CustomEvent('fm:project-window:placement',{detail:{mode:state.mode}}));
     }
     const controllerOptions={...options,element:record.element,host:host(),stackElement:record.layer,contentTarget:document.getElementById('mainPanels'),nativeModalLayout:false,titleMenu:false,animateGeometry:true,
@@ -600,9 +644,9 @@
           child.FirstMateWindowShell?.revealTabs?.(child.document.getElementById('rProjectViewerTabs'),record.openingTabIds);
         }
         record.controller.setVisible(value);placement(record.controller.state);
-        if(value && record.background && active && active!==record && records.has(active.token))active.controller?.focus();
+        if(value && record.background && active && active!==record && records.has(active.token)){active.controller?.focus();scheduleAttention();}
       },
-      refresh(){record.controller.refresh();},focus(){active=record;record.controller.focus();},restore(){record.controller.restore();}
+      refresh(){record.controller.refresh();},focus(){active=record;record.controller.focus();scheduleAttention();},restore(){record.controller.restore();}
     };
   }
   function update(token, data){const record=records.get(token);if(!record)return;if(data.projectId)record.projectId=data.projectId;if(data.title){record.frame.setAttribute('aria-label',data.title);record.element.setAttribute('aria-label',data.title);record.paintMinimizedLabel?.();const loadingTitle=record.loading.querySelector('.fm-project-loading-title');if(loadingTitle && !loadingTitle.querySelector('strong'))loadingTitle.textContent=data.title;}}
@@ -624,7 +668,7 @@
       get mode(){return record.controller?.state?.mode || 'modal';},
       element:record.element,frame:record.frame,ready:record.ready,
       minimize(){record.controller?.setMode('minimized');},
-      restore(){active=record;record.background=false;record.controller?.restore();record.controller?.focus();publishRoute(record);}
+      restore(){active=record;record.background=false;record.controller?.restore();record.controller?.focus();publishRoute(record);scheduleAttention();}
     }));
   }
   root.FirstMateProjectWindows={openContact,headerState,open,close,closed,ready,attach,accepts,update,takeProjectRead,list,get active(){return active;},get size(){return records.size;}};

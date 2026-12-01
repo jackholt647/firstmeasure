@@ -1934,7 +1934,7 @@
     revert: (key, revision) => request('/dev/copy/revert', { method:'POST', body:{ key, revision } }),
     reset: (experience_id, scope) => request(orgPath('/dev/reset'), { method:'POST', body:{ experience_id, scope } })
   };
-  const devDocs = new Set();
+  const devDocs = new Set(), devObservers = new WeakMap();
   let lastKey = '', devStatus = '';
   function setEditable(el){
     if (!el?.matches?.('[data-gx-copy]')) return;
@@ -1943,6 +1943,8 @@
   }
   function syncEditing(doc){
     doc.documentElement.classList.toggle('gx-editing', editing());
+    const observer = devObservers.get(doc);
+    if (observer) { observer.disconnect(); if (editing()) observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true }); }
     doc.querySelectorAll('[data-gx-copy]').forEach(setEditable);
     doc.querySelectorAll('.gx-dev-tools [data-gxd-edit]').forEach((input) => { input.checked = editing(); });
   }
@@ -1992,14 +1994,15 @@
     doc.addEventListener('focusin', (event) => { const el = inEditable(event); if (el) { el.dataset.gxOriginal = el.textContent; lastKey = el.dataset.gxCopy; try { root.top.__gxLastCopyKey = lastKey; } catch (_) {} } });
     doc.addEventListener('input', (event) => { const el = inEditable(event); if (el) save(el); }, true);
     doc.addEventListener('focusout', (event) => { const el = inEditable(event); if (el && el.textContent !== el.dataset.gxOriginal) save(el, true); });
-    new (doc.defaultView?.MutationObserver || MutationObserver)((records) => {
+    // Only while copy editing is on (syncEditing): the rest of the time it would run on every DOM change (GP-441).
+    devObservers.set(doc, new (doc.defaultView?.MutationObserver || MutationObserver)((records) => {
       if (!editing()) return;
       for (const record of records) for (const node of record.addedNodes) {
         if (node.nodeType !== 1) continue;
         setEditable(node);
         node.querySelectorAll?.('[data-gx-copy]').forEach(setEditable);
       }
-    }).observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+    }));
     syncEditing(doc);
   }
   /** Turns copy editing on or off in this browser, here and in the open project frame. */

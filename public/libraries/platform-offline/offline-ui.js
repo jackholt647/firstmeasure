@@ -618,7 +618,8 @@
     fetch('/v1/platform/ping', { cache: 'no-store', credentials: 'same-origin' }).catch(() => {});
   }
   window.addEventListener('online', () => setTimeout(probe, 800));
-  setInterval(probe, 15000);
+  // Only the top page probes (GP-441: a frame's timer woke every 15 s to return at once).
+  if (isTop) setInterval(probe, 15000);
 
   // ---------------------------------------------------------------------------------------------------------
   // The indicator
@@ -1353,7 +1354,9 @@
     setTimeout(loadPins, 4000);
     setTimeout(loadPins, 15000);
   });
-  if (inProjectWindow) setInterval(() => { if (!document.hidden && projectPin().state === 'downloading') loadPins(); }, 5000);
+  // Paused while nobody sees this window (minimized, the spare, GP-441).
+  const pinTick = () => { if (!document.hidden && projectPin().state === 'downloading') loadPins(); };
+  if (inProjectWindow) { if (window.PlatformAttention) window.PlatformAttention.every(5000, pinTick); else setInterval(pinTick, 5000); }
 
   // --- lists: which projects are on this device, shown only while offline ---
 

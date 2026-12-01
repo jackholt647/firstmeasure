@@ -44,7 +44,7 @@
     versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp397'),
     versionedBundle('photos/feed.js', '20261201-gp404'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp411-patch'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp441'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp429-filters'),
     versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
     versionedBundle('../project-trays/project-trays.js', '20261201-gp403-patch')
@@ -98,7 +98,7 @@
         { id: 'tiles', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_tiles","Tiles") ?? "Tiles"), icon: 'fa-grip', route: { projectView: 'tiles' } },
         { id: 'map', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_map","Map") ?? "Map"), icon: 'fa-map-location-dot', route: { projectView: 'map' }, requires: { appFlags: [['apps', 'project_map']] } }
       ],
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261201-gp403-patch'), versionedBundle('projects/viewer.js', '20261201-gp403-patch')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261201-gp403-patch'), versionedBundle('projects/viewer.js', '20261201-gp441')]
     },
     {
       id: 'portal.crm',
@@ -135,7 +135,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp411-patch'), versionedBundle('photos/feed.js', '20261201-gp404')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp441'), versionedBundle('photos/feed.js', '20261201-gp404')]
     },
     {
       id: 'portal.receipts',
@@ -291,7 +291,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261126-gp296e'), versionedBundle('materials/project.js', '20261201-gp433')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261126-gp296e'), versionedBundle('materials/project.js', '20261201-gp441')]
     },
     {
       id: 'project.money',
@@ -303,7 +303,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261201-gp404'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261120-gp129-record-payment')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261201-gp404'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261201-gp441')]
     },
     {
       id: 'project.request',
@@ -312,7 +312,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261125-gp278-camera'), versionedBundle('project-request/app.js', '20261201-gp403-patch')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp441'), versionedBundle('project-request/app.js', '20261201-gp441')]
     },
     {
       id: 'firstmeasure.order',
@@ -398,7 +398,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
-      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261201-gp411-patch')]
+      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261201-gp441')]
     },
     {
       id: 'portal.training',
@@ -599,7 +599,7 @@
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp397'),
         versionedBundle('photos/feed.js', '20261201-gp404'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp411-patch'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp441'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp429-filters'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')

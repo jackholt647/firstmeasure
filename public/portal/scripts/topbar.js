@@ -1966,10 +1966,16 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     window.PlatformNotifications?.load(orgId(), notificationLoadOptions()).catch(() => null);
     syncMoreMenu();
     if (!notificationTimer) {
-      notificationTimer = setInterval(() => { pollTopbar(); syncMoreMenu(); }, POLL_MS);
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && Date.now() - lastPollAt >= POLL_MS) pollTopbar();
-      });
+      // While nobody sees this page (GP-441) the portal asks once a minute, as a hidden tab does, and a project
+      // window's document not at all; seen again, it catches up at once.
+      const tick = () => { pollTopbar(); syncMoreMenu(); };
+      if (window.PlatformAttention) notificationTimer = window.PlatformAttention.every(POLL_MS, tick, { unseen: window.Portal?.projectContentOnly ? 0 : HIDDEN_POLL_MS });
+      else {
+        notificationTimer = setInterval(tick, POLL_MS);
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && Date.now() - lastPollAt >= POLL_MS) pollTopbar();
+        });
+      }
     }
   }
 

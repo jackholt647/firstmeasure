@@ -12,7 +12,7 @@ const NS = 'dev-console';
 const T = (key, fallback) => window.PlatformLanguage?.text?.(NS, key, fallback) ?? fallback;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 import { trackerClient, composeIssue, groupIssues, DEFAULT_WORKSPACE, TRACKER } from './tracker-client.js?v=20261127-edit';
-import { watchShake, requestMotionPermission } from './shake.js?v=20261112-tray3';
+import { watchShake, requestMotionPermission } from './shake.js?v=20261201-gp441';
 
 const VERSION = '20261123-places';
 const DRAFT = 'fm-dev-tray-draft';
