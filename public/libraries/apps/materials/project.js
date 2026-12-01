@@ -1064,7 +1064,11 @@
       .mt-resource-column .mt-table tr.mt-list-row.drop-after{box-shadow:inset 0 -2px 0 var(--primary,#d93025)}
       .mt-resource-column .mt-table tr.mt-list-row td{display:block;flex:none;min-width:0;padding:0;border:0;text-align:left;font-size:11px;white-space:nowrap}
       .mt-resource-column .mt-table tr.mt-list-row td.mt-c-name{flex:1 1 0}
-      .mt-drag{display:flex;align-items:center;justify-content:center;width:9px;height:22px;color:#c0c5cf;font-size:9px;cursor:grab;touch-action:none}
+      .mt-drag{display:flex;align-items:center;justify-content:center;width:9px;height:22px;color:#c0c5cf;font-size:9px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+      .mt-drag-ghost{position:fixed;inset:0 auto auto 0;margin:0;overflow:hidden;z-index:2147483000;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px 0 6px;border:1px solid #d0d5dd;border-radius:6px;background:#fff;box-shadow:0 10px 24px rgba(16,24,40,.18),0 2px 6px rgba(16,24,40,.1);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;font-weight:600;color:#101828;pointer-events:none;will-change:transform;animation:mt-drag-lift .12s ease-out}
+      .mt-drag-ghost>i{flex:none;color:#475467;font-size:10px}.mt-drag-ghost-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mt-drag-ghost-qty{flex:none;color:#475467;font-weight:500}
+      @keyframes mt-drag-lift{from{opacity:.6;scale:.98}to{opacity:1;scale:1.02}}.mt-drag-ghost{scale:1.02}
+      html.mt-line-dragging,html.mt-line-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
       .mt-drag:hover,.mt-drag:focus-visible,.mt-drag[aria-expanded=true]{color:#475467}
       .mt-drag:active{cursor:grabbing}
       .mt-resource-column .mt-cell-input{box-sizing:border-box;height:20px;min-height:20px;min-width:0!important;padding:0 3px;border:1px solid transparent;border-radius:3px;background:transparent;font-size:11px;font-weight:500;text-overflow:ellipsis}
@@ -3950,6 +3954,168 @@
     return !!state.dragItem && !!target && !state.saving && resourceType(target) === state.dragItem.type;
   }
 
+  // GP-421: the grip on each line is a pointer-driven drag handle. A mouse or pen lifts the line after a few pixels of
+  // movement; a finger lifts it after a short hold (or a deliberate move, the grip never scrolls: touch-action:none),
+  // so a tap still opens the list menu. The lifted line follows the pointer, the line it would land beside is marked,
+  // the list scrolls near its edges, and letting go places it through dropItem. Escape or a cancelled pointer puts it back.
+  let lineDrag = null;
+  let lineDragClickSuppressUntil = 0;
+  const LINE_DRAG_HOLD_MS = 280;
+  function scrollParentOf(node){
+    for (let el = node?.parentElement; el && el !== document.body; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) return el;
+    }
+    return null;
+  }
+  function startLineDrag(event, handle){
+    if (lineDrag || !event.isPrimary || event.button > 0 || state.saving) return;
+    const row = handle.closest('[data-mt-item-row]');
+    if (!row) return;
+    const touch = event.pointerType === 'touch';
+    lineDrag = { id: event.pointerId, handle, row, itemId: row.dataset.mtItemRow, listId: row.dataset.mtListId, touch, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, lifted: false, target: null, ghost: null, frame: 0, scroller: scrollParentOf(row) };
+    try { handle.setPointerCapture(event.pointerId); } catch (_) {}
+    if (touch) lineDrag.hold = setTimeout(() => { if (lineDrag && !lineDrag.lifted) liftLine(); }, LINE_DRAG_HOLD_MS);
+    document.addEventListener('pointermove', moveLineDrag, true);
+    document.addEventListener('pointerup', endLineDrag, true);
+    document.addEventListener('pointercancel', endLineDrag, true);
+    document.addEventListener('keydown', keyLineDrag, true);
+  }
+  function liftLine(){
+    const drag = lineDrag;
+    if (!drag || drag.lifted) return;
+    if (state.saving || !drag.row.isConnected) { stopLineDrag(); return; }
+    drag.lifted = true;
+    clearTimeout(drag.hold);
+    closeListMenu();
+    try { document.getSelection()?.removeAllRanges(); } catch (_) {}
+    state.dragItem = { itemId: drag.itemId, listId: drag.listId, type: resourceType(materialListById(drag.listId)) };
+    const rect = drag.row.getBoundingClientRect();
+    drag.left = rect.left;
+    drag.dy = drag.y - rect.top;
+    const name = drag.row.querySelector('[data-mt-item-name]')?.value || '';
+    const qty = drag.row.querySelector('[data-mt-item-qty]')?.value || drag.row.querySelector('.mt-c-qty strong')?.textContent || '';
+    const unit = drag.row.querySelector('[data-mt-item-unit]')?.value || drag.row.querySelector('.mt-c-unit strong')?.textContent || '';
+    const ghost = document.createElement('div');
+    ghost.className = 'mt-drag-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.width = `${Math.round(rect.width)}px`;
+    ghost.style.height = `${Math.round(rect.height)}px`;
+    ghost.innerHTML = `<i class="fas fa-grip-vertical"></i><span class="mt-drag-ghost-name">${escapeHtml(name)}</span>${qty ? `<span class="mt-drag-ghost-qty">${escapeHtml(`${qty} ${unit}`.trim())}</span>` : ''}`;
+    // A manual popover sits in the top layer, above the project window's own stacking (z-index alone is not enough there).
+    if (typeof ghost.showPopover === 'function') ghost.popover = 'manual';
+    document.body.appendChild(ghost);
+    try { ghost.showPopover?.(); } catch (_) {}
+    drag.ghost = ghost;
+    drag.row.classList.add('is-dragging');
+    document.documentElement.classList.add('mt-line-dragging');
+    if (drag.touch) try { navigator.vibrate?.(12); } catch (_) {}
+    placeLineGhost();
+    autoScrollLine();
+  }
+  function placeLineGhost(){
+    const drag = lineDrag;
+    if (!drag?.ghost) return;
+    // Lines only move up and down a column (lists of one kind stack in it), so the lifted line keeps the row's left edge.
+    drag.ghost.style.transform = `translate(${Math.round(drag.left)}px, ${Math.round(drag.y - drag.dy)}px)`;
+  }
+  function moveLineDrag(event){
+    const drag = lineDrag;
+    if (!drag || event.pointerId !== drag.id) return;
+    drag.x = event.clientX; drag.y = event.clientY;
+    if (!drag.lifted) {
+      const moved = Math.hypot(drag.x - drag.startX, drag.y - drag.startY);
+      if (moved < (drag.touch ? 8 : 4)) return;
+      liftLine();
+      if (!lineDrag) return;
+    }
+    event.preventDefault();
+    placeLineGhost();
+    markLineDrop();
+  }
+  // Which line the dragged one would land beside: the row under the pointer, or in a list's empty space the nearest
+  // row of that list; a list with no rows (or collapsed) takes it at the end.
+  function markLineDrop(){
+    const drag = lineDrag;
+    if (!drag) return;
+    const hit = document.elementFromPoint(drag.x, drag.y);
+    const pane = hit?.closest?.('[data-mt-pane-list]');
+    let target = null;
+    if (pane && materialRoot()?.contains(pane) && dragAccepts(pane.dataset.mtPaneList)) {
+      let row = hit.closest('[data-mt-item-row]');
+      if (!row || !pane.contains(row)) {
+        let best = Infinity;
+        pane.querySelectorAll('[data-mt-item-row]').forEach((candidate) => {
+          const rect = candidate.getBoundingClientRect();
+          const distance = drag.y < rect.top ? rect.top - drag.y : drag.y > rect.bottom ? drag.y - rect.bottom : 0;
+          if (distance < best) { best = distance; row = candidate; }
+        });
+      }
+      if (row) {
+        const rect = row.getBoundingClientRect();
+        target = { listId: row.dataset.mtListId, anchor: row.dataset.mtItemRow, after: drag.y > rect.top + rect.height / 2, row };
+      } else target = { listId: pane.dataset.mtPaneList, anchor: '', after: false, pane };
+    }
+    const same = (a, b) => a && b && a.listId === b.listId && a.anchor === b.anchor && a.after === b.after;
+    if (same(target, drag.target) && (target.row || target.pane)?.isConnected) return;
+    clearDropMarkers();
+    drag.target = target;
+    if (!target || target.anchor === drag.itemId) return;
+    if (target.row) target.row.classList.add(target.after ? 'drop-after' : 'drop-before');
+    else target.pane.classList.add('is-drop-target');
+  }
+  // Holding the line near the top or bottom of its scrolling list scrolls it, faster the closer to the edge.
+  function autoScrollLine(){
+    const drag = lineDrag;
+    if (!drag?.lifted) return;
+    const scroller = drag.scroller?.isConnected ? drag.scroller : (drag.scroller = scrollParentOf(drag.row) || scrollParentOf(document.querySelector(`[data-mt-item-row="${CSS.escape(drag.itemId)}"]`)));
+    if (scroller) {
+      const rect = scroller.getBoundingClientRect(), edge = Math.min(56, rect.height / 4);
+      const speed = drag.y < rect.top + edge ? -(rect.top + edge - drag.y) / edge : drag.y > rect.bottom - edge ? (drag.y - (rect.bottom - edge)) / edge : 0;
+      if (speed) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += Math.max(-1, Math.min(1, speed)) * 14;
+        if (scroller.scrollTop !== before) markLineDrop();
+      }
+    }
+    drag.frame = requestAnimationFrame(autoScrollLine);
+  }
+  function keyLineDrag(event){
+    if (event.key !== 'Escape' || !lineDrag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopLineDrag();
+  }
+  function endLineDrag(event){
+    const drag = lineDrag;
+    if (!drag || event.pointerId !== drag.id) return;
+    const lifted = drag.lifted;
+    if (lifted && event.type === 'pointerup') markLineDrop();
+    const target = event.type === 'pointerup' ? drag.target : null;
+    stopLineDrag();
+    if (!lifted) return;
+    lineDragClickSuppressUntil = performance.now() + 400;
+    if (target && target.anchor !== drag.itemId) dropItem(drag.itemId, drag.listId, target.listId, target.anchor, target.after);
+  }
+  function stopLineDrag(){
+    const drag = lineDrag;
+    if (!drag) return;
+    lineDrag = null;
+    if (drag.lifted) lineDragClickSuppressUntil = performance.now() + 400;
+    clearTimeout(drag.hold);
+    cancelAnimationFrame(drag.frame);
+    try { drag.handle.releasePointerCapture?.(drag.id); } catch (_) {}
+    document.removeEventListener('pointermove', moveLineDrag, true);
+    document.removeEventListener('pointerup', endLineDrag, true);
+    document.removeEventListener('pointercancel', endLineDrag, true);
+    document.removeEventListener('keydown', keyLineDrag, true);
+    drag.ghost?.remove();
+    document.documentElement.classList.remove('mt-line-dragging');
+    materialRoot()?.querySelectorAll?.('.is-dragging[data-mt-item-row]')?.forEach((node) => node.classList.remove('is-dragging'));
+    state.dragItem = null;
+    clearDropMarkers();
+  }
+
   // Places an item beside an anchor item (or at the end) of a list of the same resource type.
   async function dropItem(itemId, sourceListId, targetListId, anchorItemId = '', after = false){
     const source = materialListById(sourceListId);
@@ -5332,7 +5498,7 @@
     const orderTooltip = orderInfo ? `Measured: ${quantity} ${cleanText(item.unit || 'ea')}${covered !== quantity ? ` · ${orderInfo.order_quantity} ${orderInfo.order_unit} covers ${covered} ${cleanText(item.unit || 'ea')}` : ''}${orderInfo.packaging?.description ? ` · ${orderInfo.packaging.description}` : ''}` : '';
     return `
       <tr class="mt-list-row${state.expandedItemIds?.has(cleanText(item.id)) ? ' is-expanded' : ''}${item.metadata?.unresolved === true ? ' is-unresolved' : ''}${item.metadata?.quantity_needed === true && !(number(item.quantity, 0) > 0) ? ' needs-quantity' : ''}${item.metadata?.equipment === true ? ' is-brought' : ''}${estimated ? ' is-estimated' : ''}" data-resource-kind="${escapeHtml(type)}" data-mt-item-row="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="${escapeHtml(item.metadata?.unresolved === true ? `${item.name}: not priced yet. ${cleanText(item.metadata.unresolved_reason)}` : item.metadata?.quantity_needed === true && !(number(item.quantity, 0) > 0) ? `${item.name}: enter ${cleanText(item.metadata.quantity_label || 'the quantity').toLowerCase()} to price this line.` : item.metadata?.projection_only === true ? `${summary}\nCost rate: this projects what their time costs. They are paid by salary, not from this line.` : estimated ? `${summary}\nEstimated from the work this job requires and the hours on their pay sheet. Type the hours you expect to replace the estimate.` : item.metadata?.equipment === true ? `${summary}\nThey bring this${item.metadata?.equipment_included ? ' at no charge' : ''}. There is nothing to reserve.` : summary)}">
-        <td class="mt-c-drag"><span class="mt-drag" role="button" tabindex="0" draggable="true" data-mt-list-trigger="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="Drag to reorder or move to another list. Click to choose a list." aria-label="${((v8) => globalThis.PlatformLanguage?.htmlText("materials","m_790adaaf81ef83",`Change list for ${v8}`,{v8}) ?? `Change list for ${v8}`)(escapeHtml(name))}" aria-expanded="${String(state.listMenu?.itemId === item.id ? 'true' : 'false')}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></span></td>
+        <td class="mt-c-drag"><span class="mt-drag" role="button" tabindex="0" data-mt-list-trigger="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="Drag to reorder or move to another list. Click to choose a list." aria-label="${((v8) => globalThis.PlatformLanguage?.htmlText("materials","m_790adaaf81ef83",`Change list for ${v8}`,{v8}) ?? `Change list for ${v8}`)(escapeHtml(name))}" aria-expanded="${String(state.listMenu?.itemId === item.id ? 'true' : 'false')}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></span></td>
         <td class="mt-c-name"><input class="mt-input mt-cell-input mt-line-name" data-mt-item-name="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" value="${String(escapeHtml(name))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("materials","m_7bd2b28790fb35","Item name") ?? "Item name")}" ${String(state.saving ? 'disabled' : '')}></td>
         ${String(material ? `<td class="mt-c-color">${renderColorControl(item)}</td>` : '')}
         ${warnings.length ? `<td class="mt-c-warn" title="${escapeHtml(warnings.map((warning) => cleanText(warning.message)).join('\n'))}" aria-label="${escapeHtml(warnings.map((warning) => cleanText(warning.message)).join(' '))}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></td>` : ''}
@@ -6871,6 +7037,7 @@
     root.querySelectorAll('[data-mt-list-trigger]').forEach((button) => {
       const openMenu = (event) => {
         event.stopPropagation();
+        if (event.type === 'click' && performance.now() < lineDragClickSuppressUntil) return;
         if (!state.saving) toggleListMenu(button.dataset.mtListTrigger, button.dataset.mtListId, button);
       };
       button.addEventListener('click', openMenu);
@@ -6879,42 +7046,8 @@
         event.preventDefault();
         openMenu(event);
       });
-      button.addEventListener('dragstart', (event) => {
-        const row = button.closest('[data-mt-item-row]');
-        if (!row || state.saving) { event.preventDefault(); return; }
-        closeListMenu();
-        state.dragItem = { itemId: row.dataset.mtItemRow, listId: row.dataset.mtListId, type: resourceType(materialListById(row.dataset.mtListId)) };
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', row.dataset.mtItemRow);
-        event.dataTransfer.setDragImage(row, 8, 12);
-        row.classList.add('is-dragging');
-      });
-      button.addEventListener('dragend', () => {
-        state.dragItem = null;
-        clearDropMarkers();
-        button.closest('[data-mt-item-row]')?.classList.remove('is-dragging');
-      });
-    });
-    [...(root.matches?.('[data-mt-item-row]') ? [root] : []), ...root.querySelectorAll('[data-mt-item-row]')].forEach((row) => {
-      row.addEventListener('dragover', (event) => {
-        if (!dragAccepts(row.dataset.mtListId)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const rect = row.getBoundingClientRect();
-        const after = event.clientY > rect.top + rect.height / 2;
-        clearDropMarkers();
-        row.classList.add(after ? 'drop-after' : 'drop-before');
-      });
-      row.addEventListener('drop', (event) => {
-        if (!dragAccepts(row.dataset.mtListId)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const drag = state.dragItem;
-        const after = row.classList.contains('drop-after');
-        state.dragItem = null;
-        clearDropMarkers();
-        dropItem(drag.itemId, drag.listId, row.dataset.mtListId, row.dataset.mtItemRow, after);
-      });
+      button.addEventListener('pointerdown', (event) => startLineDrag(event, button));
+      button.addEventListener('contextmenu', (event) => event.preventDefault());
     });
     root.querySelectorAll('[data-mt-item-name]').forEach((input) => {
       const material = categorySources(resourceType(materialListById(input.dataset.mtListId))).length > 0;
@@ -7020,22 +7153,6 @@
       if (list && resourceType(list) === 'material') { state.activeListId = listId; state.activeList = list; }
       syncPricebookPanel();
     }));
-    root.querySelectorAll('[data-mt-pane-list]').forEach((pane) => {
-      pane.addEventListener('dragover', (event) => {
-        if (!dragAccepts(pane.dataset.mtPaneList)) return;
-        event.preventDefault();
-        clearDropMarkers();
-        pane.classList.add('is-drop-target');
-      });
-      pane.addEventListener('drop', (event) => {
-        if (!dragAccepts(pane.dataset.mtPaneList)) return;
-        event.preventDefault();
-        const drag = state.dragItem;
-        state.dragItem = null;
-        clearDropMarkers();
-        dropItem(drag.itemId, drag.listId, pane.dataset.mtPaneList);
-      });
-    });
     bindLineControls(root);
   }
 
