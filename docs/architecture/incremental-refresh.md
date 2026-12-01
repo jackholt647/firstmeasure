@@ -84,7 +84,19 @@ Test: `tests/platform-ui-patch-browser.test.mjs` (with `CHROME_PATH`).
   is drawn (a data key without URL signatures or read times, the shell markup, the view) and nothing is touched when
   nothing changed. Otherwise the shell is patched (rows keyed by their `data-*-id`, the calendar mounts
   `data-patch-opaque`), `bind(nodes)` binds only inserted nodes, and the calendars draw again only when their data or
-  view changed. The patch waits while a menu, editor or placement is in use. The calendars themselves
-  (`platform-schedule-view`) still redraw their own mount on a real change, keeping their scroll.
+  view changed. The patch waits while a menu, editor or placement is in use. The calendars then patch their own mount
+  (below).
+- The shared calendar (`platform-schedule-view`, GP-411): Month, Week, 4 Day, Day (`renderProjectRangeScheduler`) and the
+  Timeline's scroll surface (`renderGanttScheduler`) drawn again in the same view (renderer, mode, dates, Timeline
+  scale) go through `patchScheduleMount`: marks the renderer sets after drawing are cleared, `patchChildren` keys chips
+  by event id (bars, slots and Timeline rows by date or item), and everything after drawing runs again. Each render
+  binds through its own `AbortSignal` (`listenerSignal`, `ganttSignal`) and aborts the previous render's listeners, so a
+  kept chip is bound once and answers with the new data; `bindOncePerRender` replaces the old `data-*-bound` marks, which
+  were part of a node's identity. A host that marks library nodes uses a class and a `WeakSet`, never a `data-*` mark
+  (Scheduling's keyboard placement). Routing's resource grids (`renderResourceDayScheduler`, `renderResourceTimeScheduler`,
+  `renderDailyTeam`) still draw their mount again. The project Schedule panel (`apps/project-schedule/panel.js`) keeps the
+  calendar's mount for the same view, patches the panel around it (`replaceSchedulePanelHtml`) and binds only the
+  inserted nodes (`scheduleBindingScope`). The Channels Files tab updates its gallery with `setItems`; the People entity
+  window draws its summary into a detached node and patches it in (`kit.patch`).
 
 The GP-398 audit of every other background refresher, and the sub-issues that fix them, are on GP-398 in Tracker.

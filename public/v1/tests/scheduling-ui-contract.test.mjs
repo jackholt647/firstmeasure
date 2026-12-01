@@ -661,7 +661,7 @@ test('regular Day Week and Month appointments drag and resize in place unless vi
   assert.match(eventCalendarRenderer, /onEventClick\(event, meta = \{\}\)\{[\s\S]*?openPlacedCalendarEvent\(event, meta\);/);
   assert.match(scheduleViewSource, /const allowEventDrag = allowEdit && options\.allowEventDrag !== false;/);
   assert.match(scheduleViewSource, /events-click-only/);
-  assert.match(scheduleViewSource, /bindEdgeResizeCursor\(chip, \(\) => allowEventDrag\)/);
+  assert.match(scheduleViewSource, /bindEdgeResizeCursor\(chip, \(\) => allowEventDrag, listenerSignal\)/);
   assert.match(scheduleViewSource, /if \(allowEventDrag\) chip\.addEventListener\('pointerdown'/);
   assert.match(schedulingSource, /renderResourceTimeScheduler\(mount, \{[\s\S]*?allowEdit:scheduleEditable,/);
 });
@@ -1032,7 +1032,7 @@ test('week view caps and expands only its all-day event band', () => {
   assert.match(scheduleViewSource, /\.prs-week-all-day-overflow\{[^}]*height:18px;[^}]*background:#fff;[^}]*font-size:10px/);
   assert.match(scheduleViewSource, /\.prs-week-all-day-overflow \.prs-week-all-day-overflow-less\{display:none\}/);
   assert.match(scheduleViewSource, /\.prs-all-day-grid\.week-overflow:not\(\.expanded\):not\(\.peeking\) \.prs-all-day-bar-top\.lane-overflow\{visibility:hidden\}/);
-  assert.match(scheduleViewSource, /btn\.addEventListener\('pointerenter', previewOverflow\)/);
+  assert.match(scheduleViewSource, /btn\.addEventListener\('pointerenter', previewOverflow, \{ signal:listenerSignal \}\)/);
   assert.match(scheduleViewSource, /const expanded = !band\.classList\.contains\('expanded'\) \|\| !btn\.classList\.contains\('is-controller'\)/);
   assert.match(scheduleViewSource, /transition:height 300ms cubic-bezier/);
   assert.doesNotMatch(scheduleViewSource, /\.prs-slot[^\n]*week-overflow/);
