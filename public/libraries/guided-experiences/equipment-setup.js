@@ -74,8 +74,9 @@ const css = `
 .gxe-editor .gxe-actions{margin-top:0}
 .gxe-editor .gxe-btn{height:36px;padding:0 14px;font-size:13px}
 .gxe-btn.danger{color:#b42318}
-/* The equipment page wants room: the modal widens to fit more columns, so a kind of one's own never needs a scroll. */
-.gxs[data-kind=modal] .gxs-sheet:has([data-gxe-page=equipment]){width:min(1200px,calc(100vw - 32px))}
+/* The equipment page wants room: the modal widens to fit more columns, so a kind of one's own never needs a scroll.
+   GP-446: draw() marks the step's pane (.gxe-wide-step), found at .gxs-sheet > .gxs-widget > .gxs-stage > .gxs-step. */
+.gxs[data-kind=modal] .gxs-sheet:has(>*>*>.gxe-wide-step){width:min(1200px,calc(100vw - 32px))}
 .gxe-own{display:flex;gap:8px}
 .gxe-table{display:flex;flex-direction:column;border:1px solid #eaecf0;border-radius:13px;background:#fff;overflow:hidden}
 .gxe-trow{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--cols,1),minmax(92px,120px));align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #f2f4f7}
@@ -388,6 +389,7 @@ export function mount(el, ctx, lifted = ''){
     else if (name === 'equipment') drawEquipment();
     else if (name === 'units') drawUnits();
     else drawDone();
+    el.closest('.gxs-step')?.classList.toggle('gxe-wide-step', name === 'equipment');
   }
 
   el.innerHTML = '<div class="gxe"><div class="gxe-busy"><span class="gxs-spin" aria-hidden="true"></span></div></div>';

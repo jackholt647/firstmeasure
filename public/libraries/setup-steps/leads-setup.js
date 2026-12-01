@@ -49,7 +49,7 @@ const css = `
 .gxl-page h4 span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#f2f4f7;color:#475467;font-size:11px}
 .gxl-q{display:flex;flex-direction:column;gap:1px;font-weight:700;color:#344054;line-height:1.35}
 .gxl-q small{color:#98a2b3;font-weight:650;font-size:11.5px}
-.gxs:has(.gxl-form-preview) [data-gxs=skip]{display:none!important}
+.gxs:has(>*>*>*>.gxl-preview-step) [data-gxs=skip]{display:none!important}
 .gxl-try{border:1px dashed #d0d5dd;border-radius:14px;padding:14px}
 .gxl-menu{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px;align-items:start}
 .gxl-mock{border-radius:14px;background:#f8fafc;border:1px solid #e4e7ec;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -122,6 +122,10 @@ export function mount(el, ctx){
   const given = object(ctx.answer);
   let alive = true, status = null, player = null;
   const state = {};
+  // GP-446: the form preview has no Skip. Its step's pane says it shows (.gxl-preview-step) for the sheet's rule, found at
+  // .gxs > .gxs-sheet > .gxs-widget > .gxs-stage > .gxs-step; every page here is drawn by replacing el's children.
+  const stepPane = el.closest('.gxs-step');
+  if (stepPane) new MutationObserver(() => stepPane.classList.toggle('gxl-preview-step', !!el.querySelector('.gxl-form-preview'))).observe(el, { childList: true });
   el.innerHTML = '<div class="gxl"><span class="gxs-spin" aria-hidden="true"></span></div>';
 
   const report = () => ctx.change(answer(), summary());

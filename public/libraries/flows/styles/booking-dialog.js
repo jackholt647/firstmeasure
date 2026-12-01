@@ -30,7 +30,7 @@
   const reduceMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const PAGE_CSS = `#fm-booking-dialog .fm-booking-footer [hidden]{display:none!important}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer{padding:12px 0 0;border-top:0;justify-content:flex-end;background:none}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer:not(:has(:is([data-create],[data-finish]):not([hidden]))){display:none}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer:not(:has(>:is([data-create],[data-finish]):not([hidden]))){display:none}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-nav{height:40px;min-width:140px;font-size:13px}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-nav[data-create]{flex:none}
 #fm-booking-dialog:not(.fm-booking-steps) [data-stage],#fm-booking-dialog .fm-booking-page-step{display:contents}

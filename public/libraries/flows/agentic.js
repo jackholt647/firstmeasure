@@ -367,6 +367,8 @@
       overlay.className = 'fmaf-overlay';
       overlay.append(frame);
       document.body.appendChild(overlay);
+      // GP-446: the page says an agentic flow is open over it (agentic-order-widgets.js lifts the top-up dialog above it).
+      document.body.classList.add('fmaf-overlay-open');
       requestAnimationFrame(() => overlay.classList.add('is-open'));
     } else container.append(frame);
     const outer = overlay || frame;
@@ -1189,7 +1191,11 @@
       state.panes.clear();
       composeWatch?.disconnect(); headWatch?.disconnect(); grew?.disconnect();
       if (phone) phoneOpened(false);
-      const remove = () => { try { state.assistant?.destroy?.(); } catch (_) {} outer.remove(); };
+      const remove = () => {
+        try { state.assistant?.destroy?.(); } catch (_) {}
+        outer.remove();
+        if (overlay) document.body.classList.toggle('fmaf-overlay-open', !!document.querySelector('body>.fmaf-overlay'));
+      };
       if (overlay && !quiet && !reduced()) { overlay.classList.add('is-closing'); overlay.classList.remove('is-open'); setTimeout(remove, 220); } else remove();
       if (container?.__fmAgenticFlow === api) delete container.__fmAgenticFlow;
       try { options.onClose?.(); } catch (_) {}

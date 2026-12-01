@@ -132,8 +132,8 @@
       /* A phone shows one side at a time: the pins part offers the map. */
       .fmao-phone{display:none}
       @media(max-width:900px){.fmao-phone{display:inline-flex}}
-      /* The order's own top-up dialog opens over the workspace. */
-      body:has(.fmaf-overlay) .b-overlay{z-index:2147483600!important}
+      /* The order's own top-up dialog opens over the workspace (body.fmaf-overlay-open: agentic.js, while one is open). */
+      body.fmaf-overlay-open .b-overlay{z-index:2147483600!important}
     `;
     document.head.appendChild(style);
   }

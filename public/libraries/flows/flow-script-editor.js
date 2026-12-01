@@ -142,11 +142,13 @@
 .fse[data-embedded]{min-height:0;height:100%}
 .fse[data-toolbar="out"]{grid-template-rows:minmax(0,1fr)}
 .fse[data-toolbar="out"] .fse-top{display:none}
-.gxs-step:has(.fse[data-embedded]){padding:4px 0 0}
-.gxs-step:has(.fse[data-embedded]) .gxs-titlebar{padding:0 24px 10px;margin:0;border-bottom:1px solid #eaecf0;align-items:center}
-.gxs-step:has(.fse[data-embedded]) .gxs-body{margin:0}
-.gxs.gxs-float-foot:has(.fse[data-embedded][data-chat="on"]) .gxs-foot{padding-right:calc(var(--fse-chat,340px) + 20px)}
-.gxs.gxs-float-foot:has(.fse[data-embedded][data-chat="on"]) .fse-ws>.fma-ws-chat{padding-bottom:0}
+/* The step is marked by the editor (markStep: .fse-step with data-fse-chat, always both, so these weigh what the
+   rules they replace did, GP-446); the sheet finds it at .gxs > .gxs-sheet > .gxs-widget > .gxs-stage > .gxs-step. */
+.gxs-step.fse-step[data-fse-chat]{padding:4px 0 0}
+.gxs-step.fse-step[data-fse-chat] .gxs-titlebar{padding:0 24px 10px;margin:0;border-bottom:1px solid #eaecf0;align-items:center}
+.gxs-step.fse-step[data-fse-chat] .gxs-body{margin:0}
+.gxs.gxs-float-foot:has(>*>*>*>.gxs-step.fse-step[data-fse-chat="on"]) .gxs-foot{padding-right:calc(var(--fse-chat,340px) + 20px)}
+.gxs.gxs-float-foot:has(>*>*>*>.gxs-step.fse-step[data-fse-chat="on"]) .fse-ws>.fma-ws-chat{padding-bottom:0}
 .fse[data-embedded] .fse-hint{bottom:auto;top:12px}
 .fse-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .fse-note{font-size:13px;color:#667085;font-weight:650;display:flex;gap:6px}
@@ -332,6 +334,15 @@
     };
 
     // ── Drawing ──────────────────────────────────────────────────────────
+    // GP-446: embedded in a setup, the editor marks its step's pane (.fse-step, data-fse-chat as its own data-chat) for
+    // the rules on that step and sheet; checked again when it is drawn, its chat is shown or hidden, and once it is gone.
+    const stepPane = options.embedded ? el.closest('.gxs-step') : null;
+    function markStep(){
+      if (!stepPane) return;
+      const host = el.querySelector('.fse[data-embedded]'), on = !!host && stepPane.contains(host);
+      stepPane.classList.toggle('fse-step', on);
+      if (on) stepPane.dataset.fseChat = host.dataset.chat; else delete stepPane.dataset.fseChat;
+    }
     function frame(){
       const chat = !!flowId && !!root.PlatformAssistant?.workspace && options.chat !== false;
       el.innerHTML = `<div class="fse-wrap"><div class="fse" data-mode="${mode}" data-kind="${esc(def.kind || 'workflow')}" data-chat="${chat ? 'on' : 'off'}" ${options.embedded ? 'data-embedded' : ''} ${options.toolbarHost ? 'data-toolbar="out"' : ''}>
@@ -341,6 +352,7 @@
           <div class="fse-main" data-main tabindex="0"><div class="fse-viewport"><div class="fse-track" data-track></div></div><div class="fse-hint" data-hint hidden></div></div>
         </div></div>
       </div></div>`;
+      markStep();
       // The assistant beside the script: the standard workspace, conversation on the right (GP-311).
       workspace = root.PlatformAssistant?.workspace && flowId ? root.PlatformAssistant.workspace($('[data-body]'), { side:'right', content:$('.fse-work'), chatWidth:26, widthKey:'flow-script', className:'fse-ws', chatOnSend:false, label:L('chat_tip', 'Edit by asking the assistant') }) : null;
       workspace?.setChatHidden(!chat);
@@ -851,7 +863,7 @@
       if (button.dataset.mode) { mode = button.dataset.mode; selected = null; draw(); return; }
       if (button.matches('[data-map]')) return options.onSwitchToMap?.(clone(def), { flowId, dirty });
       if (button.matches('[data-style-open]')) { styleOpen = !styleOpen; selected = null; drawBox(); drawTop(true); drawStyle(); return; }
-      if (button.matches('[data-chat-toggle]')) { const host = el.querySelector('.fse'); host.dataset.chat = host.dataset.chat === 'on' ? 'off' : 'on'; workspace?.setChatHidden(host.dataset.chat !== 'on'); if (host.dataset.chat === 'on' && !assistant) mountChat(); return; }
+      if (button.matches('[data-chat-toggle]')) { const host = el.querySelector('.fse'); host.dataset.chat = host.dataset.chat === 'on' ? 'off' : 'on'; markStep(); workspace?.setChatHidden(host.dataset.chat !== 'on'); if (host.dataset.chat === 'on' && !assistant) mountChat(); return; }
       if (button.matches('[data-save]')) return save();
       if (button.matches('[data-close]')) return options.onClose?.({ dirty });
     }
@@ -942,14 +954,14 @@
         frame();
         // The first choice on the way is open: show the path as far as it goes.
         $('[data-main]')?.focus({ preventScroll: true });
-      } catch (failure) { if (alive) el.innerHTML = `<p class="fse-chat-off" role="alert">${esc(failure?.message || L('load_failed', 'This flow could not be loaded.'))}</p>`; }
+      } catch (failure) { if (alive) { el.innerHTML = `<p class="fse-chat-off" role="alert">${esc(failure?.message || L('load_failed', 'This flow could not be loaded.'))}</p>`; markStep(); } }
     })();
 
     return {
       get definition(){ return def ? clone(def) : null; },
       get dirty(){ return dirty; },
       save,
-      destroy(){ alive = false; tour.abort(); clearTimeout(draftTimer); clearTimeout(previewTimer); stylePreview?.destroy?.(); if (options.toolbarHost) { options.toolbarHost.innerHTML = ''; options.toolbarHost.onclick = null; options.toolbarHost.oninput = null; } document.removeEventListener('keydown', onDocKey); assistant?.destroy?.(); el.innerHTML = ''; }
+      destroy(){ alive = false; queueMicrotask(markStep); tour.abort(); clearTimeout(draftTimer); clearTimeout(previewTimer); stylePreview?.destroy?.(); if (options.toolbarHost) { options.toolbarHost.innerHTML = ''; options.toolbarHost.onclick = null; options.toolbarHost.oninput = null; } document.removeEventListener('keydown', onDocKey); assistant?.destroy?.(); el.innerHTML = ''; }
     };
   }
 

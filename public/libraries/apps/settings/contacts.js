@@ -142,8 +142,8 @@
         .cti-history-row[data-catalog-id]>label:first-child{grid-column:1/-1;display:grid;gap:6px;font-size:12px;color:#667085}
         .cti-history-row[data-catalog-id]>label:nth-child(2){display:flex;align-items:center;gap:8px;font-size:13px}
         .cti-page input[type=checkbox]{width:20px;height:20px;accent-color:var(--primary,#d93025);vertical-align:middle;flex:none}
-        .cti-block>label:has(input[type=checkbox]){display:inline-flex;gap:8px;align-items:center;font-size:13px;line-height:1.5;max-width:calc(100% - 36px)}
-        .cti-field>span:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;line-height:1.5;font-weight:500}
+        .cti-block>label:has(>input[type=checkbox]){display:inline-flex;gap:8px;align-items:center;font-size:13px;line-height:1.5;max-width:calc(100% - 36px)}
+        .cti-field>span:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;line-height:1.5;font-weight:500}
         .cti-empty{border:0;background:#f8fafc;padding:24px 16px;font-size:13px;line-height:1.5}.cti-done{padding:28px 0}.cti-done .cti-actions{width:100%;flex-direction:column}
         .cti-warning,.cti-error{overflow-wrap:anywhere;line-height:1.5;font-weight:500}
       }
