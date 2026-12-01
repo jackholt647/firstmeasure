@@ -45,7 +45,7 @@
     versionedBundle('photos/feed.js', '20261201-gp404'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp411-patch'),
-    versionedBundle('../project-notes/project-notes.js', '20261201-gp402-patch'),
+    versionedBundle('../project-notes/project-notes.js', '20261201-gp429-filters'),
     versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
     versionedBundle('../project-trays/project-trays.js', '20261201-gp403-patch')
   ];
@@ -600,7 +600,7 @@
         versionedBundle('photos/feed.js', '20261201-gp404'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp411-patch'),
-    versionedBundle('../project-notes/project-notes.js', '20261201-gp402-patch'),
+    versionedBundle('../project-notes/project-notes.js', '20261201-gp429-filters'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')
       ]
