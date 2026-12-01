@@ -3548,7 +3548,7 @@
       btn.addEventListener('click', () => {
         const delta = Number(btn.dataset.scheduleAnchorNav || 0);
         const timeline = scheduleViewMode === 'gantt'
-          ? window.PlatformScheduleView?.ganttControls?.(rootEl.querySelector('.psv-gantt-wrap')?.parentElement)
+          ? window.PlatformScheduleView?.ganttControls?.(($('#rSchedulePanel') || rootEl).querySelector('.psv-gantt-wrap')?.parentElement)
           : null;
         if (timeline) {
           if (delta === 0) timeline.today();
@@ -6059,6 +6059,12 @@
   function revealMonthAnchor(target){
     const surface = target?.querySelector?.('.prs-surface');
     if (!surface) return;
+    // The calendar keeps its surface when it is patched (GP-411): this draw's
+    // listeners and observer replace the previous draw's.
+    surface.__revealMonthRelease?.();
+    const listening = typeof AbortController === 'function' ? new AbortController() : null;
+    let observer = null;
+    surface.__revealMonthRelease = () => { listening?.abort(); observer?.disconnect(); };
     const anchor = new Date(scheduleAnchorDate);
     const key = `${activeBaseProject?.id || ''}|${anchor.getFullYear()}-${anchor.getMonth()}`;
     const today = new Date();
@@ -6085,14 +6091,14 @@
     // browser keeping the content in place while the pane resizes, is not.
     let userScrollAt = 0;
     const markUserScroll = () => { userScrollAt = Date.now(); };
-    ['wheel', 'touchmove', 'prs-touch-glide', 'keydown', 'pointerdown'].forEach((type) => surface.addEventListener(type, markUserScroll, { passive:true }));
+    ['wheel', 'touchmove', 'prs-touch-glide', 'keydown', 'pointerdown'].forEach((type) => surface.addEventListener(type, markUserScroll, { passive:true, signal:listening?.signal }));
     surface.addEventListener('scroll', () => {
       if (!surface.isConnected) return;
       if (revealedTop !== null && Math.abs(surface.scrollTop - revealedTop) <= 1) return;
       if (Date.now() - userScrollAt > 1500) return;
       revealedTop = null;
       scheduleMonthScroll.set(key, surface.scrollTop);
-    }, { passive:true });
+    }, { passive:true, signal:listening?.signal });
     if (scheduleMonthScroll.has(key)) {
       const top = scheduleMonthScroll.get(key);
       if (Math.abs(surface.scrollTop - top) > 1) surface.scrollTop = top;
@@ -6100,7 +6106,7 @@
     }
     reveal();
     if (typeof ResizeObserver === 'function') {
-      const observer = new ResizeObserver(() => {
+      observer = new ResizeObserver(() => {
         if (!surface.isConnected) { observer.disconnect(); return; }
         reveal();
       });
@@ -6169,7 +6175,10 @@
   }
 
   // Redraws the panel; with keepCalendar the calendar's mount stays in place
-  // (never detached) and everything around it is replaced.
+  // (never detached) and everything around it is patched (GP-411,
+  // docs/architecture/incremental-refresh.md): unchanged controls keep their
+  // nodes, and the nodes put in are returned so only they are bound. Without
+  // a kept mount the panel is drawn again and null is returned (bind it all).
   function replaceSchedulePanelHtml(panel, html, keepCalendar){
     const kept = keepCalendar ? panel.querySelector(':scope > .work-calendar') : null;
     const template = document.createElement('template');
@@ -6177,16 +6186,33 @@
     const fresh = kept ? Array.from(template.content.children).find((node) => node.classList.contains('work-calendar')) : null;
     if (!kept || !fresh) {
       panel.innerHTML = html;
-      return;
+      return null;
+    }
+    // The mount is opaque to the patch: the calendar library draws (and patches) inside it.
+    kept.className = fresh.className;
+    kept.setAttribute('data-patch-opaque', '');
+    fresh.setAttribute('data-patch-opaque', '');
+    if (typeof window.PlatformUI?.patchChildren === 'function') {
+      const body = document.createElement('div');
+      body.append(template.content.cloneNode(true));
+      return window.PlatformUI.patchChildren(panel, body.innerHTML).added;
     }
     Array.from(panel.childNodes).forEach((node) => { if (node !== kept) node.remove(); });
-    kept.className = fresh.className;
     let before = true;
     Array.from(template.content.childNodes).forEach((node) => {
       if (node === fresh) before = false;
       else if (before) panel.insertBefore(node, kept);
       else panel.appendChild(node);
     });
+    return null;
+  }
+  // Binders look controls up with querySelector(All); for a node the patch put
+  // in, the scope includes the node itself.
+  function scheduleBindingScope(node){
+    return {
+      querySelector:(selector) => (node.matches?.(selector) ? node : node.querySelector?.(selector) || null),
+      querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...(node.querySelectorAll?.(selector) || [])]
+    };
   }
 
   function renderProjectScheduleHome(){
@@ -6203,7 +6229,13 @@
     panel.classList.toggle('r-schedule-view-only', !canEditSchedule());
     const widget = scheduleIsWidget();
     panel.classList.toggle('widget', widget);
-    replaceSchedulePanelHtml(panel, `
+    // The same view drawn again (new data, a background re-read) keeps the
+    // calendar's mount, so the calendar patches its chips instead of drawing
+    // the whole calendar again (GP-411); another view gets a fresh mount.
+    const homeView = [scheduleViewMode, isScheduling, scheduleSchedulingTarget, scheduleSchedulingMode(), scheduleLocalDate(scheduleAnchorDate), widget, scheduleTouchLayout()].join('|');
+    const homeMount = panel.querySelector(':scope > .work-calendar');
+    const keepMount = scheduleKeepCalendarMount || (!!homeMount && panel.__scheduleHomeMount === homeMount && panel.__scheduleHomeView === homeView);
+    const added = replaceSchedulePanelHtml(panel, `
       <div class="r-schedule-head">
         <div>
           ${widget ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : `<h2 class="r-schedule-title">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_fc05a804bd034c","Schedule") ?? "Schedule")}${String(scheduleRangeLabel() ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : '')}</h2>`}
@@ -6214,16 +6246,22 @@
       ${String(scheduleWaitingStripHtml())}
       ${String(schedulePlacementBannerHtml())}
       <div class="r-schedule-calendar work-calendar"></div>
-    `, scheduleKeepCalendarMount);
-    bindScheduleViewSwitch(panel);
-    bindSchedulePlacementBanner(panel);
-    bindScheduleWaitingStrip(panel);
-    // Closing without adding hands focus back to the (possibly redrawn) button.
-    panel.querySelector('[data-gantt-add-group]')?.addEventListener('click', () => openCreateGanttGroupDialog(null, { onClose:() => {
-      try { panel.querySelector('[data-gantt-add-group]')?.focus?.({ preventScroll:true }); } catch (_) {}
-    } }));
+    `, keepMount);
+    panel.__scheduleHomeMount = panel.querySelector(':scope > .work-calendar');
+    panel.__scheduleHomeView = homeView;
+    // Drawn again: bind the whole panel; patched: only what was put in.
+    const scopes = added ? added.filter((node) => !node.classList?.contains('work-calendar')).map(scheduleBindingScope) : [panel];
+    scopes.forEach((scope) => {
+      bindScheduleViewSwitch(scope);
+      bindSchedulePlacementBanner(scope);
+      bindScheduleWaitingStrip(scope);
+      // Closing without adding hands focus back to the (possibly redrawn) button.
+      scope.querySelector('[data-gantt-add-group]')?.addEventListener('click', () => openCreateGanttGroupDialog(null, { onClose:() => {
+        try { panel.querySelector('[data-gantt-add-group]')?.focus?.({ preventScroll:true }); } catch (_) {}
+      } }));
+      if (!isScheduling) bindProjectMobileToolbar(scope);
+    });
     if (isScheduling) clearProjectMobileControls();
-    else bindProjectMobileToolbar(panel);
     renderWorkScheduler(panel.querySelector('.work-calendar'));
     if (scheduleWorkResourceDataLoaded) return;
     scheduleWorkResourceDataLoaded = true;
