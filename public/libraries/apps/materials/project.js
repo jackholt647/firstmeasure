@@ -6832,9 +6832,9 @@
   function shoppingGroupName(group){ return group.choice.target ? group.choice.name : cleanText(group.choice.email) || 'Materials'; }
   function shoppingListInput(assignees){
     const lists = selectedOrderLists(), groups = orderSupplierGroups(lists);
-    const place = cleanText(state.project?.address || state.project?.title) || 'project';
+    // GP-433: a pickup list is called "Material pickup"; the project is where it lives and list_date is its date.
     return {
-      title: `Pickup for ${place} · ${orderDateLabel()}`.slice(0, 200),
+      title: 'Material pickup',
       list_date: orderDateIso(),
       list_ids: lists.map((list) => cleanText(list.id)),
       groups: groups.map((group) => ({
@@ -7001,7 +7001,6 @@
     if (!total) return '<div class="mt-shop-panel"><p class="mt-order-empty">Choose the lists to pick up on the left.</p></div>';
     const done = sections.reduce((sum, section) => sum + section.items.filter(({ item }) => checkedIds.has(cleanText(item.id))).length, 0);
     const canTick = !!crewChecklistAPI() && apiReady();
-    const place = cleanText(state.project?.address || state.project?.title) || 'project';
     const named = sections.length > 1 || sections.some(({ group }) => group.choice.target || cleanText(group.choice.email));
     const items = sections.map(({ group, items: entries }) => {
       const address = supplierAddress(group.choice.target);
@@ -7025,7 +7024,7 @@
     // GP-244: where the list is saved is a tooltip on the date line, not a sentence always on show.
     const saved = shopping.checklist ? 'Saved in Checklists' : 'Saved to Checklists when you tick, assign, share or download it';
     const savedMark = `<i class="fas ${shopping.checklist ? 'fa-circle-check mt-shop-saved' : 'fa-circle-info'} mt-shop-note" title="${escapeHtml(saved)}" aria-label="${escapeHtml(saved)}"></i>`;
-    return `<div class="mt-shop-panel"><section class="mt-shop-card"><div class="mt-shop-head"><span class="mt-shop-icon" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span><div class="mt-shop-title"><strong>${escapeHtml(cleanText(shopping.checklist?.title) || `Pickup for ${place}`)}</strong><span>${escapeHtml(orderDateLabel())}${savedMark}</span></div></div>${actions}<div class="mt-shop-items">${items}</div></section></div>`;
+    return `<div class="mt-shop-panel"><section class="mt-shop-card"><div class="mt-shop-head"><span class="mt-shop-icon" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span><div class="mt-shop-title"><strong>${escapeHtml(cleanText(shopping.checklist?.title) || 'Material pickup')}</strong><span>${escapeHtml(orderDateLabel())}${savedMark}</span></div></div>${actions}<div class="mt-shop-items">${items}</div></section></div>`;
   }
 
   function renderOrderDialog(){
