@@ -668,13 +668,16 @@
 
   function playerHtml(options = {}){
     const peaks = Array.isArray(options.peaks) ? options.peaks.map((value) => clamp(value, .04, 1)).join(',') : '';
-    return `<div data-fm-audio-player data-url="${esc(options.url)}" data-duration="${esc(options.duration || 0)}" data-peaks="${esc(peaks)}"></div>`;
+    // GP-401: the player is drawn into the mount by hydrate, so a list patched in place (PlatformUI.patchChildren) keeps
+    // the mount and its player as they are (data-patch-opaque); hydrate marks it with a property, not an attribute,
+    // so the mount still matches the markup it came from.
+    return `<div data-fm-audio-player data-patch-opaque data-url="${esc(options.url)}" data-duration="${esc(options.duration || 0)}" data-peaks="${esc(peaks)}"></div>`;
   }
 
   function hydrate(container = document){
     container.querySelectorAll?.('[data-fm-audio-player]').forEach((mount) => {
-      if (mount.dataset.hydrated === '1') return;
-      mount.dataset.hydrated = '1';
+      if (mount.fmAudioHydrated) return;
+      mount.fmAudioHydrated = true;
       const peaks = clean(mount.dataset.peaks).split(',').map(Number).filter(Number.isFinite);
       mount.appendChild(createPlayer({ url:mount.dataset.url, duration:Number(mount.dataset.duration), peaks }));
     });
