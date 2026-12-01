@@ -3972,12 +3972,14 @@
   function closeColumnMenu(){
     document.querySelectorAll?.('[data-mt-column-menu-pop]')?.forEach((node) => node.remove());
     document.removeEventListener?.('pointerdown', columnMenuDismiss, true);
-    document.removeEventListener?.('keydown', columnMenuDismiss, true);
+    window.removeEventListener?.('keydown', columnMenuDismiss, true);
     document.querySelectorAll?.('[data-mt-column-menu][aria-expanded="true"]')?.forEach((button) => button.setAttribute('aria-expanded', 'false'));
     state.columnMenu = null;
   }
+  // Escape closes the menu alone: it is caught in the window's capture, before the project window's modal stack.
   function columnMenuDismiss(event){
-    if (event.type === 'keydown' ? event.key === 'Escape' : !event.target?.closest?.('[data-mt-column-menu-pop],[data-mt-column-menu]')) closeColumnMenu();
+    if (event.type === 'keydown' && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); closeColumnMenu(); return; }
+    if (event.type !== 'keydown' && !event.target?.closest?.('[data-mt-column-menu-pop],[data-mt-column-menu]')) closeColumnMenu();
   }
   // GP-399: a column's ⋯ (after its name) holds what is about the whole column: its price book, regenerating it, and
   // (only for an organization that orders by SKU, materials.skus) whether suggestions are limited to items with one.
@@ -4037,7 +4039,7 @@
       if (item && !item.disabled) item.run();
     }));
     document.addEventListener('pointerdown', columnMenuDismiss, true);
-    document.addEventListener('keydown', columnMenuDismiss, true);
+    window.addEventListener('keydown', columnMenuDismiss, true);
   }
 
   function closeAutofill(){
@@ -7673,11 +7675,12 @@
   function closeListMore(){
     document.querySelectorAll('[data-mt-list-more-menu]').forEach((node) => node.remove());
     document.removeEventListener('pointerdown', listMoreDismiss, true);
-    document.removeEventListener('keydown', listMoreDismiss, true);
+    window.removeEventListener('keydown', listMoreDismiss, true);
     materialRoot()?.querySelectorAll?.('[data-mt-list-more][aria-expanded="true"]')?.forEach((button) => button.setAttribute('aria-expanded', 'false'));
   }
   function listMoreDismiss(event){
-    if (event.type === 'keydown' ? event.key === 'Escape' : !event.target?.closest?.('[data-mt-list-more-menu],[data-mt-list-more]')) closeListMore();
+    if (event.type === 'keydown' && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); closeListMore(); return; }
+    if (event.type !== 'keydown' && !event.target?.closest?.('[data-mt-list-more-menu],[data-mt-list-more]')) closeListMore();
   }
   // The ⋮ menu lists the actions that did not fit; choosing one does exactly what its button does.
   function openListMore(button){
@@ -7703,7 +7706,7 @@
       else action.click();
     }));
     document.addEventListener('pointerdown', listMoreDismiss, true);
-    document.addEventListener('keydown', listMoreDismiss, true);
+    window.addEventListener('keydown', listMoreDismiss, true);
   }
 
   function renderListActionControls(list, type, ordered){
@@ -8676,7 +8679,7 @@
     menu.style.top = `${Math.min(window.innerHeight - menu.offsetHeight - 8, rect.bottom + 4)}px`;
     menu.querySelectorAll('[data-mt-kind]').forEach((item) => item.addEventListener('click', () => { closeListMore(); run(item.dataset.mtKind); }));
     document.addEventListener('pointerdown', listMoreDismiss, true);
-    document.addEventListener('keydown', listMoreDismiss, true);
+    window.addEventListener('keydown', listMoreDismiss, true);
   }
   function kindsOf(button, attribute){ return String(button?.getAttribute?.(attribute) || '').split(',').filter(Boolean); }
   function sendFromHeader(button){
