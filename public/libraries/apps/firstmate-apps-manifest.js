@@ -386,7 +386,7 @@
       bundles: [
         versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
         latestWriteBundle,
-        versionedBundle('checklists/app.js', '20261201-gp458')
+        versionedBundle('checklists/app.js', '20261201-gp457')
       ]
     },
     {
