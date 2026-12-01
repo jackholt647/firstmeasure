@@ -30,8 +30,8 @@ test("checklist row grids size their column minmax(0,1fr) so nothing pushes a ca
 });
 
 test("on phones shopping and rating items take a second line instead of widening the row", () => {
-  assert.match(source, /\.fmcl-shop-item \.fmcl-item-main\{display:grid;grid-template-columns:auto auto minmax\(0,1fr\) auto auto;/);
-  assert.match(source, /\.fmcl-item:not\(\.is-todo\)>\.fmcl-item-main\{display:grid;grid-template-columns:minmax\(0,1fr\) auto auto;/);
+  assert.match(source, /\.fmcl-shop-item \.fmcl-item-main\{display:grid;grid-template-columns:auto auto minmax\(0,1fr\) auto;/);
+  assert.match(source, /\.fmcl-item:not\(\.is-todo\)>\.fmcl-item-main\{display:grid;grid-template-columns:minmax\(0,1fr\) auto;/);
   assert.match(source, /\.fmcl-md-toolbar\{flex-wrap:wrap;/);
   assert.match(source, /\.fmcl-content\{overflow-x:hidden;/);
 });

@@ -54,6 +54,21 @@ test('phone shopping rows: dividers, one-line amount, no empty thumbnails', () =
   assert.match(css, /small\.fmcl-shop-details\{display:none\}/, 'material details stay off the phone');
   assert.match(css, /\.fmcl-shop-item \.fmcl-shop-qty\{[^}]*padding:0[^}]*\}/, 'amount is plain text, not a pill');
   assert.doesNotMatch(css, /\.fmcl-shop-qty\{[^}]*(background|border-radius)/, 'amount is plain text, not a pill');
-  assert.match(css, /grid-template-columns:auto auto minmax\(0,1fr\) auto auto;[^}]*column-gap:0/, 'buttons sit side by side');
+  assert.match(css, /grid-template-columns:auto auto minmax\(0,1fr\) auto;[^}]*column-gap:0/, 'the item actions button sits at the end (GP-435)');
   assert.match(source, /if \(!arr\(checklist\?\.items\)\.some\(shoppingImage\)\) return '';/, 'no thumbnail when the list has no pictures');
+});
+
+// GP-435: an item's comment, evidence and delete buttons are one three-dots button whose menu offers Camera (phones
+// only, photos go straight onto the item), Attachment, Comment and Remove.
+test('item actions are one three-dots menu: Camera on phones, Attachment, Comment, Remove', () => {
+  const menu = source.match(/const itemMenuHtml = [\s\S]*?\n    };/);
+  assert.ok(menu, 'item menu markup found');
+  assert.match(menu[0], /fa-ellipsis-vertical/);
+  for (const run of ['camera', 'attachment', 'comment', 'remove']) assert.match(menu[0], new RegExp(`data-fmcl-item-run="${run}"`), `menu runs ${run}`);
+  assert.match(menu[0], /cameraAvailable\(\) \? `<button[^`]*data-fmcl-item-run="camera"/, 'Camera only where the phone camera is offered');
+  assert.match(menu[0], /class="fmcl-item-tools fmcl-menu-wrap"/, 'an outside tap closes it like the other menus');
+  assert.doesNotMatch(source, /data-fmcl-item-delete|data-fmcl-evidence-open/, 'no separate evidence or delete button');
+  const itemHtml = source.match(/const itemHtml = [\s\S]*?\n    };/)[0];
+  assert.doesNotMatch(itemHtml, /fmcl-icon-btn fmcl-item-action" type="button" data-fmcl-note-open/, 'no separate comment button');
+  assert.ok(source.includes('checklistId, itemId, file, clean(media?.id))'), 'camera photos are item evidence');
 });
