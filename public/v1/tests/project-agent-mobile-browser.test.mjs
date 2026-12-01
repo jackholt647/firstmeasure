@@ -46,7 +46,7 @@ test('on a phone the project agent is a compact input bar with folded history, a
     assert.match(await frame.locator('[data-tray=agent] > i').evaluate(e=>getComputedStyle(e).backgroundImage),/gradient/);
     const bar=await box(frame,'.fm-project-tray'),content=await box(frame,'.fm-project-content'),footer=await box(frame,'.fm-project-tray-tabs');
     assert.ok(Math.abs(bar.bottom-content.bottom)<1 && bar.width===content.width,'the bar spans the bottom of the project content');
-    assert.ok(Math.abs(bar.bottom-footer.top)<1,'and sits on the trays footer bar');
+    assert.equal(footer.height,0,'and takes the trays footer bar\'s place (GP-366)');
     assert.ok(bar.height<150,'only the input bar shows: '+bar.height);
     for(const name of ['Message']) assert.equal(await frame.getByRole('textbox',{name,exact:true}).isVisible(),true);
     for(const name of ['Add files or camera photo','Dictate','Start voice conversation','Close assistant']) assert.equal(await frame.getByRole('button',{name,exact:true}).isVisible(),true,name);
@@ -68,13 +68,20 @@ test('on a phone the project agent is a compact input bar with folded history, a
     await frame.waitForFunction(()=>document.querySelector('.fm-project-tray').dataset.agentHistory==='open');
     await frame.getByText('Measured the roof',{exact:true}).waitFor();
     // Close control hides the bar; it slides away and the button stops glowing.
-    await frame.getByRole('button',{name:'Close assistant',exact:true}).click();await settled(frame);
+    await frame.getByRole('button',{name:'Close assistant',exact:true}).click();
+    // GP-425: it leaves as the window's bottom bar it was (not the floating bar above the footer), and the footer
+    // comes back only once it has gone.
+    const leaving=await frame.evaluate(()=>{const s=getComputedStyle(document.querySelector('.fm-project-tray'));return{exit:document.querySelector('.fm-project-content').dataset.agentExit,position:s.position,radius:s.borderTopLeftRadius,animation:s.animationName,edge:getComputedStyle(document.querySelector('.fm-project-tray'),'::before').display,footer:getComputedStyle(document.querySelector('.fm-project-tray-tabs')).display};});
+    assert.deepEqual(leaving,{exit:'true',position:'relative',radius:'0px',animation:'fmAgentBarOut',edge:'none',footer:'none'});
+    await settled(frame);
     assert.equal(await frame.locator('.fm-project-tray').isVisible(),false);
     assert.equal(await frame.locator('.fm-project-tray-tabs').getAttribute('data-agent-compact'),'false');
-    // Opening again starts folded; tapping the agent button again hides it.
+    assert.equal(await frame.locator('.fm-project-content').getAttribute('data-agent-exit'),null);
+    assert.equal(await frame.locator('.fm-project-tray-tabs').evaluate(e=>getComputedStyle(e).display),'flex','the footer is back');
+    // Opening again starts folded (the bar covers the footer and its Agent button, GP-366, so it closes with its own Close).
     await frame.getByRole('tab',{name:'Agent',exact:true}).click();await settled(frame);
     assert.equal(await frame.getByRole('button',{name:'Show conversation',exact:true}).getAttribute('aria-expanded'),'false');
-    await frame.getByRole('tab',{name:'Agent',exact:true}).click();await settled(frame);
+    await frame.getByRole('button',{name:'Close assistant',exact:true}).click();await settled(frame);
     assert.equal(await frame.locator('.fm-project-tray').isVisible(),false);
     assert.equal(await frame.locator('.fm-project-tray-toggle').count(),0,'no header tray control on a phone');
     // Other trays open as bottom sheets.
