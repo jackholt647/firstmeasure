@@ -9391,7 +9391,9 @@
     "m_cd5cbbc6f5ac2b": "Ligar para o contato",
     "m_27136d1254783a": "Abrir projeto",
     "m_ab162bd2087399": "Enviar proposta",
-    "m_4f9d237d6a773d": "Tarefa manual"
+    "m_4f9d237d6a773d": "Tarefa manual",
+    "m_44990e8a060ecc": "Não agendado neste projeto",
+    "m_8cb6b086a0e69c": "Concluído"
   },
   "platform-schedule-view": {
     "m_e36c5a08a12e11": "Confirmar e salvar compromisso",
