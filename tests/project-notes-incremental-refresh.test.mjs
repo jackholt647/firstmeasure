@@ -48,3 +48,17 @@ test('the project window note history patches by note id', () => {
   assert.match(render, /else history\.innerHTML = rows\.map/, 'innerHTML only when the shared library is missing');
   assert.equal((render.match(/history\.innerHTML/g) || []).length, 1);
 });
+
+// GP-429: the Filters popover fits the authors there are: a labelled author list with Select all only when there is a
+// choice, the author search only once the list is long, and a sentence (not "No matching note authors.") otherwise.
+test('the note filter menu adapts to how many authors there are', () => {
+  const sync = body(notes, 'syncAuthorFilters');
+  assert.match(notes, /<span>Filter by author<\/span>/, 'the author list has a heading');
+  assert.match(notes, /placeholder="Search authors…"/, 'the search says what it searches');
+  assert.doesNotMatch(notes, /No matching note authors|Deselect All/);
+  assert.match(sync, /choosing=rows\.length>1 \|\| \(rows\.length>0 && !allAuthorsSelected\)/, 'one or no author is not a choice');
+  assert.match(sync, /searching=rows\.length>=AUTHOR_SEARCH_MIN/, 'search only for a long list');
+  assert.match(sync, /authorSearch\.closest\('\.pn-search'\)\.hidden=!searching/);
+  assert.match(sync, /\[data-all-authors\]'\)\.hidden=!choosing/, 'no Select all with nothing to select');
+  assert.match(sync, /if\(!searching && authorSearch\.value\)authorSearch\.value=''/, 'a hidden search never filters');
+});
