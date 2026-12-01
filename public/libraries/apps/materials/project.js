@@ -933,6 +933,12 @@
       .mt-cell-input:focus{border:0!important;box-shadow:inset 0 -2px 0 rgba(var(--primary-rgb,217,48,37),.32)!important;background:rgba(var(--primary-rgb,217,48,37),.035)}
       .mt-number{max-width:100%}.mt-qty-input{width:100%!important;min-width:0;text-align:right;font-variant-numeric:tabular-nums}.mt-small{font-size:11px;color:#667085;font-weight:800}.mt-empty{padding:18px 12px;text-align:center;color:#667085;font-size:12px;font-weight:850}
       .mt-variant-select{width:min(100%,190px);border:0;background:transparent;color:#344054;font-size:11px;font-weight:900;outline:none;padding:0}
+      .mt-variant{display:flex;min-width:0;max-width:100%}.mt-variant .fm-select-list{max-width:100%;min-width:0}
+      .mt-variant .fm-select-list-trigger{height:auto!important;min-height:20px;padding:0 2px;gap:4px;border:0;border-radius:3px;background:transparent;color:#667085;font-size:10px;font-weight:500;max-width:100%}
+      .mt-variant .fm-select-list-trigger:disabled{cursor:default}.mt-variant .fm-select-list-trigger:hover{color:#344054}
+      .mt-variant .fm-select-list-value{display:block;font-size:inherit;color:inherit}.mt-variant .fm-select-list-chevron{width:9px;height:9px}
+      .mt-variant .fm-select-list-menu span{display:block;font-size:inherit;font-weight:inherit;color:inherit;overflow:hidden;text-overflow:ellipsis}
+      .mt-variant .fm-select-list-menu{font-weight:500;color:#202124;white-space:normal}
       .mt-color-trigger{border:0;background:transparent;padding:0;display:inline-flex;align-items:center;max-width:100%;cursor:pointer}
       .mt-color-current{display:inline-flex;align-items:center;gap:5px;max-width:100%}.mt-color-current em{display:none}
       .mt-color-swatch{width:22px;height:22px;border-radius:7px;border:1px solid rgba(15,23,42,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.45);display:inline-flex;background-size:cover;background-position:center}
@@ -5522,15 +5528,54 @@
       const variantName = cleanText(item.product_selection?.variant_name || item.pricebook_snapshot?.variant?.name);
       return variantName && variantName !== materialPrimaryName(item) ? `<span>${escapeHtml(variantName)}</span>` : '';
     }
-    return `
-      <select class="mt-variant-select" title="${escapeHtml(cleanText(item.product_selection?.variant_name || item.pricebook_snapshot?.variant?.name))}" aria-label="Variant" data-mt-item-variant="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(item.__material_list_id || state.activeListId)}" ${state.saving ? 'disabled' : ''}>
-        ${groupedVariantsForLine(item).map((group) => `
+    // GP-422: the select is shown as the shared select list (bindVariantPickers). Its holder is opaque to the patcher and
+    // keyed by what it lists, so a background redraw keeps the open list and only a real change rebuilds it.
+    const groups = groupedVariantsForLine(item);
+    const key = [materialPrimaryName(item), currentId, ...groups.flatMap((group) => [group.name, ...group.variants.map((variant) => `${variant.id}=${variant.variantName || variant.name}`)])].join('\u0001');
+    let hash = 5381;
+    for (let index = 0; index < key.length; index += 1) hash = ((hash * 33) ^ key.charCodeAt(index)) >>> 0;
+    return `<span class="mt-variant" data-patch-opaque data-mt-variant-key="${hash.toString(36)}">
+      <select class="mt-variant-select" title=""${escapeHtml(cleanText(item.product_selection?.variant_name || item.pricebook_snapshot?.variant?.name))}" aria-label="Variant" data-mt-item-variant="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(item.__material_list_id || state.activeListId)}" ${state.saving ? 'disabled' : ''}>
+        ${groups.map((group) => `
           <optgroup label="${escapeHtml(group.name)}">
             ${group.variants.map((variant) => `<option value="${escapeHtml(variant.id)}" ${variant.id === currentId ? 'selected' : ''}>${escapeHtml(variant.variantName || variant.name)}</option>`).join('')}
           </optgroup>
         `).join('')}
-      </select>
+      </select></span>
     `;
+  }
+
+  // GP-422: the variant picker is the shared select list with a search box: a dropdown under the line on a desktop,
+  // a bottom sheet on a phone. The hidden select keeps the value and its change event (bindLineControls).
+  let selectListLibrary = null;
+  function loadSelectList(){
+    if (window.FirstMateSelectList) return Promise.resolve(window.FirstMateSelectList);
+    selectListLibrary ??= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = '/libraries/select-list/select-list.js?v=20261201-gp422';
+      script.onload = () => window.FirstMateSelectList ? resolve(window.FirstMateSelectList) : reject(new Error('select-list did not initialize.'));
+      script.onerror = () => reject(new Error('select-list could not be loaded.'));
+      document.head.append(script);
+    }).catch((error) => { selectListLibrary = null; throw error; });
+    return selectListLibrary;
+  }
+  function bindVariantPickers(root){
+    const selects = [...root.querySelectorAll('select[data-mt-item-variant]')].filter((select) => !select.dataset.mtVariantList);
+    if (!selects.length) return;
+    loadSelectList().then((library) => selects.forEach((select) => {
+      if (!select.isConnected || select.dataset.mtVariantList) return;
+      select.dataset.mtVariantList = '1';
+      const row = select.closest('[data-mt-item-row]');
+      const name = cleanText(row?.querySelector('[data-mt-item-name]')?.value) || (globalThis.PlatformLanguage?.text("materials","m_73b2abc5e5ef3c","Variant") ?? "Variant");
+      library.attach(select, {
+        items:[...select.options].map((option) => ({ value:option.value, label:option.textContent.trim(), group:option.parentElement?.label || '' })),
+        label:name, compact:true, floating:true, sheet:true,
+        search:{
+          placeholder:(globalThis.PlatformLanguage?.text("materials","m_55524759bb89e3","Search") ?? "Search"),
+          empty:(globalThis.PlatformLanguage?.text("materials","m_e6261fd56b82c2","No matches") ?? "No matches")
+        }
+      });
+    })).catch(() => {});
   }
 
   function renderColorControl(item){
@@ -5744,7 +5789,7 @@
 
   function setWorkspaceSaving(saving){
     const root = materialRoot();
-    const selector = '[data-mt-add-section],[data-mt-item-variant],[data-mt-list-trigger],[data-mt-item-name],[data-mt-item-qty],[data-mt-item-order-qty],[data-mt-item-unit],[data-mt-item-price],[data-mt-remove]';
+    const selector = '[data-mt-add-section],[data-mt-item-variant],.mt-variant .fm-select-list-trigger,[data-mt-list-trigger],[data-mt-item-name],[data-mt-item-qty],[data-mt-item-order-qty],[data-mt-item-unit],[data-mt-item-price],[data-mt-remove]';
     root?.querySelectorAll?.(selector)?.forEach((control) => { control.disabled = !!saving; });
     root?.classList?.toggle('is-saving', !!saving);
     syncTopBar();
@@ -7033,6 +7078,7 @@
     root.querySelectorAll('[data-mt-item-variant]').forEach((select) => {
       select.addEventListener('change', () => updateItemVariant(select.dataset.mtItemVariant, select.value, select.dataset.mtListId));
     });
+    bindVariantPickers(root);
     installColorMenuEvents();
     root.querySelectorAll('[data-mt-list-trigger]').forEach((button) => {
       const openMenu = (event) => {
