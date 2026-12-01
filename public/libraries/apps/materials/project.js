@@ -4987,7 +4987,7 @@
     const units=`<span class="mt-icon-toggles"><span class="mt-units-seg" role="group" aria-label="Units"><button type="button" data-mt-units="measured" aria-pressed="${!order}" data-fm-tooltip="Measured units (squares, feet)" aria-label="Measured units"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button><button type="button" data-mt-units="order" aria-pressed="${order}" data-fm-tooltip="Order units (bundles, boxes)" aria-label="Order units"><i class="fas fa-boxes-stacked" aria-hidden="true"></i></button></span><button type="button" data-mt-generate-materials data-fm-tooltip="Regenerate: build the lists and their work order again from the measurements" aria-label="Regenerate lists from the measurements" ${state.generatingMaterials||state.saving?'disabled':''}><i class="fas ${state.generatingMaterials?'fa-rotate mt-spin':GENERATE_ICON}"></i></button></span>`;
     const formulas=canManageSuppliers()?'<button type="button" class="mt-edit-formulas" data-mt-edit-formulas data-fm-tooltip="Edit formulas: what every new work order gets from its measurements" aria-label="Edit formulas"><i class="fas fa-calculator" aria-hidden="true"></i><span>Edit formulas</span></button>':'';
     const active=phoneLayout()?phoneActiveType():'',newList=active&&active!=='requirements'?`<button type="button" class="mt-phone-new-list" data-mt-new-category-list="${escapeHtml(active)}" data-fm-tooltip="New sublist" aria-label="New sublist"><i class="fas fa-list" aria-hidden="true"></i><i class="fas fa-plus" aria-hidden="true"></i></button>`:'';
-    return `<header class="mt-workspace-header">${renderPhoneTitle(active)}${pricesOn()?`<div class="mt-projected-total" data-fm-tooltip="Projected total: the projected cost of every list on this project, including projected delivery"><span>Projected total</span><strong data-mt-projected-total>${money(projectProjected())}</strong></div>`:''}<div class="mt-collapsed-pills">${resourceCategories().filter(category=>state.minimizedTypes?.has(category.id)&&!(category.id==='equipment'&&(workOrderMerged()||!equipmentListed()))).map(category=>`<button type="button" data-mt-restore-type="${escapeHtml(category.id)}" style="--tab-color:${escapeHtml(category.color)}" data-fm-tooltip="Show ${escapeHtml(category.name||'Untitled')}" aria-label="Show ${escapeHtml(category.name||'Untitled')}"><i class="fas ${escapeHtml(category.icon)}"></i><span class="mt-pill-name"> ${escapeHtml(category.name||'Untitled')}</span></button>`).join('')}${renderSetupTabs()}${state.lists.filter(list=>!state.visibleListIds.has(cleanText(list.id))&&(resourceType(list)!=='equipment'||equipmentListed())).map(list=>`<button type="button" data-mt-restore-list="${escapeHtml(list.id)}" data-fm-tooltip="Expand ${escapeHtml(list.title)}" aria-label="Expand ${escapeHtml(list.title)}"><i class="fas ${escapeHtml(resourceTerms(resourceType(list),list).icon)}"></i><span class="mt-pill-name"> ${escapeHtml(list.title)}</span></button>`).join('')}</div><div class="mt-workspace-actions"><button type="button" data-mt-new-category data-fm-tooltip="New category column" aria-label="New category"><i class="fas fa-plus" aria-hidden="true"></i><span>Category</span></button>${send}${units}${download}${workOrderActions('project',headerButton).join('')}${!schedulingOn()||!equipmentOn()||!equipmentAssignmentOn()?'':(has=>has?`<button type="button" class="mt-header-action${done.equipment?' is-done':''}" data-mt-reserve-equipment data-fm-tooltip="Reserve Equipment: reserve the equipment on this project" aria-label="Reserve Equipment"><i class="fas ${done.equipment?'fa-check':'fa-truck-pickup'}"></i></button>`:'')(state.lists.some(list=>resourceType(list)==='equipment'&&listItems(list).length))}${formulas}${newList}${scheduleJobButton()}${closeoutButton()}${materialsSettingsButton()}</div></header>`;
+    return `<header class="mt-workspace-header">${renderPhoneTitle(active)}${pricesOn()?`<div class="mt-projected-total" data-fm-tooltip="Projected total: the projected cost of every list on this project, including projected delivery"><span>Projected total</span><strong data-mt-projected-total>${money(projectProjected())}</strong></div>`:''}<div class="mt-collapsed-pills">${resourceCategories().filter(category=>state.minimizedTypes?.has(category.id)&&!(category.id==='equipment'&&(workOrderMerged()||!equipmentListed()))).map(category=>`<button type="button" data-mt-restore-type="${escapeHtml(category.id)}" style="--tab-color:${escapeHtml(category.color)}" data-fm-tooltip="Show ${escapeHtml(category.name||'Untitled')}" aria-label="Show ${escapeHtml(category.name||'Untitled')}"><i class="fas ${escapeHtml(category.icon)}"></i><span class="mt-pill-name"> ${escapeHtml(category.name||'Untitled')}</span></button>`).join('')}${renderSetupTabs()}${state.lists.filter(list=>!state.visibleListIds.has(cleanText(list.id))&&(resourceType(list)!=='equipment'||equipmentListed())).map(list=>`<button type="button" data-mt-restore-list="${escapeHtml(list.id)}" data-fm-tooltip="Expand ${escapeHtml(list.title)}" aria-label="Expand ${escapeHtml(list.title)}"><i class="fas ${escapeHtml(resourceTerms(resourceType(list),list).icon)}"></i><span class="mt-pill-name"> ${escapeHtml(list.title)}</span></button>`).join('')}</div><div class="mt-workspace-actions"><button type="button" data-mt-new-category data-fm-tooltip="New category column" aria-label="New category"><i class="fas fa-plus" aria-hidden="true"></i><span>Category</span></button>${send}${units}${download}${workOrderActions('project',headerButton).join('')}${!schedulingOn()||!equipmentOn()||!equipmentAssignmentOn()?'':(has=>has?`<button type="button" class="mt-header-action${done.equipment?' is-done':''}" data-mt-reserve-equipment data-fm-tooltip="Reserve Equipment: reserve the equipment on this project" aria-label="Reserve Equipment"><i class="fas ${done.equipment?'fa-check':'fa-truck-pickup'}"></i></button>`:'')(state.lists.some(list=>resourceType(list)==='equipment'&&listItems(list).length))}${newList}${scheduleJobButton()}${formulas}${closeoutButton()}${materialsSettingsButton()}</div></header>`;
   }
   // GP-399: on a phone the list on screen is named at the top left, with its ⋯ (the column's menu), so the lists get the
   // height a second heading row took.
@@ -6077,7 +6077,8 @@
     windows.forEach((win) => { win.__fmCommsSetupStart = 'email'; });
     try { await guides.play('comms.setup', { replay: true }); } catch (_) { /* the setup reports its own errors */ }
     finally { windows.forEach((win) => { win.__fmCommsSetupStart = ''; }); }
-    rerenderOrderDialog(button);
+    // From the Send sheet (no button) the order window is not opened by it.
+    if (button || materialRoot()?.querySelector?.('[data-mt-order-dialog]')?.open) rerenderOrderDialog(button);
   }
   // Operations settings › Suppliers (the gear on this tab), not Settings: allowed with manage_company_settings and the price book.
   function canOpenSupplierSettings(){
@@ -8505,7 +8506,7 @@
   function laborSendAvailable(){ return !!projectId() && !draftProject(); }
   function sendListsOf(kind, listIds = []){
     const ids = new Set(listIds.map(cleanText).filter(Boolean)), types = kind === 'material' ? ['material'] : ['labor', 'equipment'];
-    return state.lists.filter((list) => types.includes(resourceType(list)) && listItems(list).length && (!ids.size || ids.has(cleanText(list.id))));
+    return state.lists.filter((list) => types.includes(resourceType(list)) && listItems(list).length && (!ids.size || ids.has(cleanText(list.id)))).sort((a, b) => types.indexOf(resourceType(a)) - types.indexOf(resourceType(b)));
   }
   // The lists as the selection leaves them: an item left out is not sent, a list with nothing left is not either.
   function pickedLists(lists, selection){
@@ -8524,8 +8525,10 @@
   }
   function sendHostBase(kind, lists){
     return {
+      // Inside the project window's own layer (a phone's is a modal), or the sheet would draw under it.
       kind, lists: sendSheetLists(lists), container: colorPortalHost(state.panelRoot),
-      canEmail: orderEmailReady(), setupEmail: () => openOrderEmailSetup(null),
+      fileName: `${kind === 'material' ? 'Materials list' : 'Work order'} - ${cleanText(state.project?.address || state.project?.title) || 'project'}.pdf`,
+      canEmail: orderEmailReady(),
       toast: (title, message, ok) => showToast(title, message, ok)
     };
   }
@@ -8549,9 +8552,12 @@
         await loadActiveListDetails().catch(() => null);
         syncMaterialsGrid();
       },
-      pdf: (selection) => materialListPdf(pickedLists(lists, selection)),
-      openPdf: async (selection) => openBlob(await materialListPdf(pickedLists(lists, selection))),
-      openChecklist: () => { state.orderTab = 'shopping'; syncOrderDialog(true); }
+      // What the email carries is the supplier's purchase order, so that is the PDF here too (it is saved by being made).
+      fileName: `Purchase order - ${cleanText(state.project?.address || state.project?.title) || 'project'}.pdf`,
+      pdf: (selection) => purchaseOrderFile(group(selection)),
+      openPdf: async (selection) => openBlob(await purchaseOrderFile(group(selection))),
+      // The pickup checklist, the order window's shopping list, saved to the project's Checklists.
+      openChecklist: async () => { await ensureShoppingList(); showToast('Shopping list saved', 'It is in this project\'s Checklists.', true); callHost('setActivePreviewTab', 'checklists'); }
     };
   }
   function laborRecipients(lists){
@@ -8580,6 +8586,13 @@
       openPdf: async () => openBlob(await workOrderPdfFile()),
       openChecklist: (selection) => openLaborChecklist(pickedLists(lists, selection))
     };
+  }
+  async function purchaseOrderFile(target){
+    const api = orderingAPI();
+    if (!api?.purchaseOrderPdf || !apiReady()) throw new Error('Purchase orders need a saved project.');
+    const file = await api.purchaseOrderPdf(orgId(), projectId(), purchaseOrderInput(target));
+    purchaseOrderSaved(target, cleanText(file.headers?.get?.('X-Purchase-Order-Number')), cleanText(file.headers?.get?.('X-Document-Id')));
+    return file;
   }
   async function materialListPdf(lists){
     const api = orderingAPI();
@@ -8624,8 +8637,12 @@
     try {
       const module = await sendModule();
       const host = kind === 'material' ? materialSendHost(lists) : laborSendHost(lists);
+      // Once email is set up the sheet reads canEmail again from the same object.
+      host.setupEmail = async () => { await openOrderEmailSetup(null); host.canEmail = orderEmailReady(); };
+      host.onClose = () => { if (state.sendSurface?.host === host) state.sendSurface = null; };
       state.sendSurface?.close?.();
-      state.sendSurface = phoneLayout() ? module.openSendSheet(host) : module.openSendDialog(host);
+      const surface = phoneLayout() ? module.openSendSheet(host) : module.openSendDialog(host);
+      state.sendSurface = { host, close: () => surface?.close?.() };
     } catch (error) { showToast('Could not open Send', error?.message || 'Please try again.', false); }
   }
   async function downloadKind(kind){
