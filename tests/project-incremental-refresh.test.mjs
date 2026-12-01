@@ -22,6 +22,8 @@ test('the project header pills are patched and the 10 s tick never closes the pr
   const patch = body(app, 'patchProjectStageBar');
   assert.match(patch, /PlatformUI\?\.patchChildren/);
   assert.match(patch, /if \(!trigger\.isConnected\) closeHeaderPropertyTypeMenu\(\);/, 'the menu closes only when its pill is gone');
+  assert.match(patch, /key:\(node\) => node\.classList\?\.contains\('r-project-tag'\)/, 'pills are keyed, so one changing never shifts the others');
+  assert.doesNotMatch(app, /window\.addEventListener\('resize', \(\) => closeHeaderPropertyTypeMenu\(\)\);/, 'a synthetic resize does not close the menu');
   assert.match(app, /JSON\.stringify\(previousItems\)===JSON\.stringify\(items\)\)return;/, 'an unchanged priority read draws nothing');
   assert.match(app, /priorityFieldStates\.forEach\(state=>\{state\.stale=true;\}\)/, 'events keep the pills on screen while they re-read');
   assert.doesNotMatch(app, /priorityFieldStates\.clear\(\);renderProjectStageBar\(\)/);
