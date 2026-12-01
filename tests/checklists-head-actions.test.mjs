@@ -81,3 +81,11 @@ test('Deleted tab only when something is deleted', () => {
   assert.match(nav[0], /\$\{deletedLists\.length \? `<button class="fmcl-tab [^`]*data-fmcl-view="deleted"/, 'Deleted tab is drawn only with deleted lists');
   assert.match(source, /const deletedView = activeView === 'deleted' && deletedLists\.length > 0;/, 'empty Deleted view falls back');
 });
+
+// GP-456: a shopping list adds only tasks, so its add row has no Task/Rating toggle; other lists keep it.
+test('shopping list add row has no Task/Rating toggle', () => {
+  const row = source.match(/<div class="fmcl-add"><input data-fmcl-new-item [^>]*>([\s\S]*?)<button class="fmcl-btn primary" type="button" data-fmcl-add-item>/);
+  assert.ok(row, 'project add row found');
+  assert.match(row[1], /^\$\{String\(isShoppingList\(checklist\) \? '' : `<div class="fmcl-item-type-toggle"/, 'toggle drawn only for other lists');
+  assert.match(source, /\[data-fmcl-new-item-type\]\.on'\)\?\.dataset\.fmclNewItemType \|\| 'todo'/, 'no toggle adds a task');
+});
