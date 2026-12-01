@@ -129,3 +129,75 @@ test('a list without the options keeps its old shape, and a disabled select cann
     assert.equal(await plain.isDisabled(), true);
   });
 });
+
+/* GP-422: the material variant picker lists variants under their groups (the select's optgroups) and, on a phone,
+   opens as a bottom sheet over a scrim that fits the visible screen and scrolls inside. */
+const GROUPED = `<!doctype html><style>body{margin:0;font:14px sans-serif}.row{position:absolute;top:620px;left:20px;transform:translateZ(0)}</style>
+  <div class="row"><select id="variant">${['GAF', 'Owens Corning', 'CertainTeed'].map((brand) => `<optgroup label="${brand}">${Array.from({ length: 8 }, (_, i) => `<option value="${brand}-${i}">${brand} line ${i}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+
+async function withGrouped(viewport, run) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const page = await browser.newPage({ viewport, hasTouch: viewport.width < 600 });
+    const errors = []; page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('http://select.test/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'application/javascript', body: await readFile(new URL(url.pathname.slice('/libraries/'.length), libraries)) });
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: GROUPED });
+    });
+    await page.goto('http://select.test/');
+    await page.addScriptTag({ url: 'http://select.test/libraries/select-list/select-list.js' });
+    await page.evaluate(() => {
+      const select = document.getElementById('variant');
+      window.changes = []; select.addEventListener('change', () => window.changes.push(select.value));
+      window.variant = FirstMateSelectList.attach(select, {
+        items: [...select.options].map((o) => ({ value: o.value, label: o.textContent, group: o.parentElement.label })),
+        label: 'Architectural shingles', compact: true, floating: true, sheet: true, search: true
+      });
+    });
+    await run(page);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+}
+const groupHeaders = (page) => page.evaluate(() => [...window.variant.menu.querySelectorAll('.fm-select-list-group')].filter((n) => !n.hidden).map((n) => n.textContent));
+
+test('grouped options show a header per group, and search hides the groups with no match', async () => {
+  await withGrouped({ width: 1000, height: 700 }, async (page) => {
+    await page.locator('.fm-select-list-trigger').click();
+    assert.deepEqual(await groupHeaders(page), ['GAF', 'Owens Corning', 'CertainTeed']);
+    const geometry = await page.evaluate(() => ({ popup: window.variant.popup.getBoundingClientRect().toJSON(), sheet: window.variant.popup.classList.contains('sheet'), scrim: window.variant.scrim.hidden }));
+    assert.equal(geometry.sheet, false, 'a desktop gets the dropdown, not the sheet');
+    assert.equal(geometry.scrim, true);
+    assert.ok(geometry.popup.top >= 0 && geometry.popup.bottom <= 700, 'the dropdown fits the viewport');
+    await page.locator('.fm-select-list-search').fill('owens 3');
+    assert.deepEqual(await groupHeaders(page), ['Owens Corning']);
+    await page.locator('.fm-select-list-search').fill('certainteed');
+    assert.deepEqual(await groupHeaders(page), ['CertainTeed'], 'the group name is searchable too');
+    await page.locator('.fm-select-list-search').press('Enter');
+    assert.deepEqual(await page.evaluate(() => window.changes), ['CertainTeed-0']);
+  });
+});
+
+test('on a phone the list is a bottom sheet that fits the screen, scrolls, and closes from the scrim', async () => {
+  await withGrouped({ width: 433, height: 870 }, async (page) => {
+    await page.locator('.fm-select-list-trigger').tap();
+    await page.waitForTimeout(300); // the sheet's opening animation
+    const geometry = await page.evaluate(() => {
+      const popup = window.variant.popup.getBoundingClientRect(), options = window.variant.menu;
+      return { popup: popup.toJSON(), sheet: window.variant.popup.classList.contains('sheet'), scrolls: options.scrollHeight > options.clientHeight, focusSearch: document.activeElement === window.variant.filter, scrim: window.variant.scrim.getBoundingClientRect().toJSON(), title: window.variant.popup.querySelector('.fm-select-list-sheet-title')?.textContent };
+    });
+    assert.equal(geometry.sheet, true);
+    assert.equal(geometry.title, 'Architectural shingles');
+    assert.ok(Math.abs(geometry.popup.left) < 1 && Math.abs(geometry.popup.width - 433) < 1, 'full width');
+    assert.ok(Math.abs(geometry.popup.bottom - 870) < 1, 'at the bottom of the screen');
+    assert.ok(geometry.popup.height <= 870 * 0.8 + 1 && geometry.popup.height > 300, 'most of the screen, not all of it');
+    assert.ok(geometry.scrolls, 'the options scroll inside the sheet');
+    assert.equal(geometry.focusSearch, false, 'the keyboard does not open by itself');
+    assert.deepEqual([geometry.scrim.left, geometry.scrim.top, geometry.scrim.width, geometry.scrim.height].map(Math.round), [0, 0, 433, 870], 'the scrim covers the screen despite the transformed row');
+    await page.locator('[role="option"][data-value="GAF-2"]').tap();
+    assert.deepEqual(await page.evaluate(() => [window.changes, window.variant.popup.hidden, window.variant.scrim.hidden]), [['GAF-2'], true, true]);
+    await page.locator('.fm-select-list-trigger').tap();
+    await page.mouse.click(200, 40);
+    assert.deepEqual(await page.evaluate(() => [window.variant.popup.hidden, window.changes.length]), [true, 1], 'a tap on the scrim closes it without choosing');
+  });
+});

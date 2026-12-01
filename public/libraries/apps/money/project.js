@@ -2136,7 +2136,7 @@
     if (rootWindow.FirstMateSelectList) return Promise.resolve(rootWindow.FirstMateSelectList);
     selectListLibrary ??= new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '/libraries/select-list/select-list.js?v=20261119-gp107';
+      script.src = '/libraries/select-list/select-list.js?v=20261201-gp422';
       script.onload = () => rootWindow.FirstMateSelectList ? resolve(rootWindow.FirstMateSelectList) : reject(new Error('select-list did not initialize.'));
       script.onerror = () => reject(new Error('select-list could not be loaded.'));
       document.head.append(script);
