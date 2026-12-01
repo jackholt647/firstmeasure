@@ -79,4 +79,12 @@ Test: `tests/platform-ui-patch-browser.test.mjs` (with `CHROME_PATH`).
   layout (`patchFeedPostCard`, `paintComments`; a card whose composer has focus or whose react menu is open waits).
   (GP-410)
 
+- Scheduling (`apps/scheduling/app.js`, `applyBackgroundSchedule`, GP-400): focus, visibility, the 30 s timer, other
+  apps' `fm:*` events and showing the tab again load with `background`: no loading render; the read is compared with what
+  is drawn (a data key without URL signatures or read times, the shell markup, the view) and nothing is touched when
+  nothing changed. Otherwise the shell is patched (rows keyed by their `data-*-id`, the calendar mounts
+  `data-patch-opaque`), `bind(nodes)` binds only inserted nodes, and the calendars draw again only when their data or
+  view changed. The patch waits while a menu, editor or placement is in use. The calendars themselves
+  (`platform-schedule-view`) still redraw their own mount on a real change, keeping their scroll.
+
 The GP-398 audit of every other background refresher, and the sub-issues that fix them, are on GP-398 in Tracker.

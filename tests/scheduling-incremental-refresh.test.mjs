@@ -37,6 +37,11 @@ test('every background trigger takes the background path', () => {
   assert.match(body('refreshScheduleIfStale'), /backgroundScheduleLoad\(\{ whenIdle:true \}\)/);
   assert.match(body('backgroundScheduleLoad'), /scheduleLoad\(\{ background:true \}\)/);
   assert.doesNotMatch(body('backgroundScheduleLoad'), /\brender\(/);
+  // Showing the tab again, and the setup and sales-team reads, patch once the schedule is on screen.
+  assert.match(app, /onShow: \(\) => \{ restoreScheduleRouteIfBare\(\); loadData\(\{ background:true \}\); \}/);
+  assert.match(body('showBackgroundRead'), /if \(dataLoaded && appliedSchedule\.html\) applyBackgroundSchedule\(\);/);
+  assert.match(app, /appointmentSetupPending\(\) !== before\) showBackgroundRead\(\);/);
+  assert.match(app, /salesTeamState\.none !== before\) showBackgroundRead\(\);/);
 });
 
 test('the data key leaves out URL signatures and read times', () => {
