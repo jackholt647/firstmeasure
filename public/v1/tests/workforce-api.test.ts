@@ -267,6 +267,12 @@ test("workforce architecture keeps users canonical and unifies internal and exte
       policy: { rules: [{ subject_types: ["organization_user"], assignment_tag_ids: ["drywall"] }] }
     });
     assert.deepEqual(peopleOnly.subjects.map((subject: any) => subject.id), [userId]);
+    // GP-448: the answer names people; it does not carry their access profiles (megabytes per organization).
+    for (const subject of [...peopleOnly.subjects, ...peopleOnly.users]) {
+      assert.equal(subject.user?.id, userId);
+      assert.equal("access_profile" in subject.user, false);
+      assert.equal("app_entitlements" in subject.user, false);
+    }
 
     await owner.request("PUT", `/v1/platform/organizations/${orgId}/branch/default/modules/scheduling`, {
       data: {
