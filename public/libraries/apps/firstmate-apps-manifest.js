@@ -35,7 +35,7 @@
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
     versionedBundle('../platform-realtime/platform-realtime.js', '20261026-live-layer'),
     versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
-    versionedBundle('../audio-notes/audio-notes.js', '20260929-presence-controls-v3'),
+    versionedBundle('../audio-notes/audio-notes.js', '20261201-gp401-patch'),
     versionedBundle('../audio-structure/audio-structure.js', '20260725-checklist-voice-v1'),
     versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
@@ -362,7 +362,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261119-gp81-center-cache'), versionedBundle('comms/phone-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/calling-runtime.js', '20261123-gp155-call-tray'), versionedBundle('comms/phone-modal.js', '20261119-gp64-loading'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('comms/workspace.js', '20261125-gp233-contact-types'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261125-gp233-contact-types')]
+      bundles: [versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261119-gp81-center-cache'), versionedBundle('comms/phone-tray.js', '20261201-gp401-patch'), versionedBundle('comms/calling-runtime.js', '20261201-gp401-patch'), versionedBundle('comms/phone-modal.js', '20261201-gp401-patch'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('comms/workspace.js', '20261201-gp401-patch'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261201-gp401-patch')]
     },
     {
       id: 'project.measurements',
@@ -573,9 +573,9 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('comms/communications-ui.js', '20261119-gp81-center-cache'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
-        versionedBundle('comms/phone-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/calling-runtime.js', '20261123-gp155-call-tray'), versionedBundle('comms/phone-modal.js', '20261119-gp64-loading'),
-        versionedBundle('comms/workspace.js', '20261125-gp233-contact-types'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
-        versionedBundle('chat/app.js', '20261120-gp113')
+        versionedBundle('comms/phone-tray.js', '20261201-gp401-patch'), versionedBundle('comms/calling-runtime.js', '20261201-gp401-patch'), versionedBundle('comms/phone-modal.js', '20261201-gp401-patch'),
+        versionedBundle('comms/workspace.js', '20261201-gp401-patch'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
+        versionedBundle('chat/app.js', '20261201-gp401-patch')
       ]
     },
     {
@@ -592,7 +592,7 @@
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261026-live-layer'),
         versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
-        versionedBundle('../audio-notes/audio-notes.js', '20260929-presence-controls-v3'),
+        versionedBundle('../audio-notes/audio-notes.js', '20261201-gp401-patch'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),

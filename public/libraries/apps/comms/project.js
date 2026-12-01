@@ -786,17 +786,33 @@
     try { return JSON.stringify(value ?? null); } catch (_) { return String(Date.now()); }
   }
 
+  // GP-401: a container is patched, not replaced (PlatformUI.patchChildren, docs/architecture/incremental-refresh.md):
+  // threads, messages, drafts and feed rows are matched by their ids, unchanged nodes stay as they are (focus, scroll,
+  // a playing audio note), and only nodes that are new or were swapped are bound. On a page without the helper the
+  // container is replaced and bound as before.
+  const patchKey = (node) => node.dataset?.coThread || node.dataset?.coSmsThread || node.dataset?.coChat || node.dataset?.coMailMsg
+    || node.dataset?.coPending || node.dataset?.coFeed || node.dataset?.draftId || null;
+  const patchHelper = () => window.PlatformUI?.patchChildren || rootWindow.PlatformUI?.patchChildren || null;
+  // The binders look for controls inside the root they are given; a node just added is its own control too.
+  const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
+  function patchInto(target, html, bind){
+    const patch = patchHelper();
+    if (!patch) { target.innerHTML = html; bind?.(target); return; }
+    patch(target, html, { key:patchKey, added:(node) => { if (bind && node.nodeType === 1) bind(bindingRoot(node)); } });
+    // A new message's audio note gets its player; players already drawn are kept (audio-notes.js, data-patch-opaque).
+    rootWindow.FirstMateAudioNotes?.hydrate?.(target);
+  }
+
   function patchContainer(selector, html, options = {}){
     const root = contentRoot();
     const container = root?.querySelector(selector);
     if (!container) return false;
-    // Never rebuild a container the user is interacting with.
-    if (container.contains(document.activeElement)) return false;
+    // Without the helper the container is rebuilt: never while the person is using it.
+    if (!patchHelper() && container.contains(document.activeElement)) return false;
     const nearBottom = options.keepScroll
       ? (container.scrollHeight - container.scrollTop - container.clientHeight) < 80
       : false;
-    container.innerHTML = html;
-    if (options.bind) options.bind(container);
+    patchInto(container, html, options.bind);
     if (options.keepScroll && nearBottom) container.scrollTop = container.scrollHeight;
     return true;
   }
@@ -808,16 +824,15 @@
       if (state.view === 'overview') {
         const result = await api2().overview(orgId(), projectId());
         if(state.view!=='overview')return;
-        const overview = object(result.overview);
-        const signature = signatureOf(overview);
-        if (signature !== state.sync.overview) {
-          state.sync.overview = signature;
-          state.overview = overview;
-          state.inboxAddress = clean(overview.org_inbox_address);
-          // Overview has no composers; a focused element (e.g. a draft action
-          // button) still blocks the rebuild to avoid yanking the click away.
-          const root = contentRoot();
-          if (root && !root.contains(document.activeElement)) renderOverview(root);
+        state.overview = object(result.overview);
+        state.inboxAddress = clean(state.overview.org_inbox_address);
+        // GP-401: what the overview draws is its signature (read times and ordering noise in the raw answer are not a
+        // change); a change patches the cards, drafts and feed rows that differ.
+        const root = contentRoot();
+        const html = root ? overviewHtml() : '';
+        if (root && html !== state.sync.overview && (patchHelper() || !root.contains(document.activeElement))) {
+          state.sync.overview = html;
+          patchInto(root, html, bindOverview);
         }
       } else if (state.view === 'email') {
         const result = await api2().email.threads(orgId(), projectId());
@@ -1370,6 +1385,11 @@
 
   function renderOverview(root){
     if (state.loading && !state.overview) { root.innerHTML = loadingHtml(); return; }
+    root.innerHTML = state.sync.overview = overviewHtml();
+    bindOverview(root);
+  }
+
+  function overviewHtml(){
     const overview = object(state.overview);
     const channels = object(overview.channels);
     const cards = [
@@ -1380,7 +1400,7 @@
     ].filter((card) => visibleTabs().some((tab) => tab.id === (card.tab || card.id)));
     const drafts = Array.isArray(overview.pending_ai_drafts) ? overview.pending_ai_drafts : [];
     const recent = Array.isArray(overview.recent) ? overview.recent : [];
-    root.innerHTML = `
+    return `
       ${String(errorHtml())}
       <div class="fmco-cards" data-co-channels="${cards.length}" style="--fmco-channels:${Math.max(1, cards.length)}">
         ${String(cards.map((card) => {
@@ -1419,7 +1439,7 @@
       ` : '')}
       <p class="fmco-section-title">${(globalThis.PlatformLanguage?.htmlText("comms","m_de75c1482eb43a","Recent activity") ?? "Recent activity")}</p>
       ${String(recent.length ? `<div class="fmco-feed">${recent.map((message) => `
-        <div class="fmco-feed-row" data-co-jump="${esc(clean(message.channel))}">
+        <div class="fmco-feed-row" data-co-jump="${esc(clean(message.channel))}" data-co-feed="${esc(clean(message.id))}">
           <div class="fmco-feed-ico ${message.direction === 'inbound' ? 'inbound' : ''}">
             <i class="fa-solid ${CHANNEL_ICONS[message.channel] || 'fa-envelope'}"></i>
           </div>
@@ -1437,6 +1457,9 @@
         <div class="fmco-empty"><i class="fa-solid fa-comments"></i><p>${(globalThis.PlatformLanguage?.htmlText("comms","m_5efa8e436e84a7","No communications on this project yet.") ?? "No communications on this project yet.")}</p></div>
       `)}
     `;
+  }
+
+  function bindOverview(root){
     root.querySelectorAll('[data-co-open]').forEach((button) => {
       button.addEventListener('click', () => setView(button.dataset.coOpen, { pushRoute:true }));
     });
@@ -1661,7 +1684,7 @@
       button.addEventListener('mouseenter', () => scheduleEmailPeek(button));
       button.addEventListener('mouseleave', hideEmailPeek);
     });
-    if (!scope.dataset.coPeekBound) { scope.dataset.coPeekBound = '1'; scope.addEventListener('scroll', hideEmailPeek, { passive:true }); }
+    if (scope.dataset && !scope.dataset.coPeekBound) { scope.dataset.coPeekBound = '1'; scope.addEventListener('scroll', hideEmailPeek, { passive:true }); }
   }
 
   // FM-591: resting the pointer on a thread shows its newest email in full beside the list (desktop only).
@@ -2692,7 +2715,8 @@
       const overviewNow = object(state.overview);
       const channelsNow = object(overviewNow.channels);
       existing.querySelectorAll('[data-co-stat]').forEach((node) => {
-        node.textContent = String(Number(object(channelsNow[node.dataset.coStat]).total || 0));
+        const total = String(Number(object(channelsNow[node.dataset.coStat]).total || 0));
+        if (node.textContent !== total) node.textContent = total;
       });
       return;
     }
