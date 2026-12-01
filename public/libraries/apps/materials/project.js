@@ -836,7 +836,7 @@
       .mt-app:empty{display:none}
       .r-preview-panel[data-panel="materials"] .r-tab-sidebar:empty{flex:0 0 var(--scope-sidebar-width,33.333%)!important;width:var(--scope-sidebar-width,33.333%);min-width:0;max-width:none;padding:0}
       @media(max-width:850px){
-        .r-preview-panel[data-panel="materials"] .r-tab-content:has(> .r-tab-sidebar:empty){flex-direction:column}
+        .r-preview-panel[data-panel="materials"] .r-tab-content:not(.mt-rail-host){flex-direction:column}
         .r-preview-panel[data-panel="materials"] .r-tab-sidebar:empty{width:100%;flex:0 0 34vh!important;max-height:34vh;border-right:0}
       }
       @media(max-width:760px){.r-preview-panel[data-panel="materials"] .r-tab-sidebar:empty{display:none!important}}
@@ -846,9 +846,9 @@
       .r-overlay.materials-workspace #mtSidebarList{height:100%;flex:1;min-height:0;gap:0;overflow:hidden;display:flex;flex-direction:column}
       .mt-widget-sidebar .mt-left{height:auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:0}
       @media(max-width:850px){
-        .r-overlay.materials-workspace :has(> .r-tab-sidebar.mt-widget-sidebar){flex-direction:column!important;min-width:0;min-height:0}
+        .r-overlay.materials-workspace .mt-rail-host{flex-direction:column!important;min-width:0;min-height:0}
         .r-overlay.materials-workspace .r-tab-sidebar.mt-widget-sidebar{width:100%;min-width:0;flex:0 0 34vh!important;max-height:34vh}
-        .r-overlay.materials-workspace :has(> .r-tab-sidebar.mt-widget-sidebar) > .r-tab-main{width:100%;min-width:0;min-height:0;flex:1}
+        .r-overlay.materials-workspace .mt-rail-host > .r-tab-main{width:100%;min-width:0;min-height:0;flex:1}
       }
       .mt-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid rgba(15,23,42,.08);background:#fff}
       .mt-title{display:flex;align-items:center;gap:10px;min-width:0}
@@ -877,7 +877,7 @@
       .mt-material-grid{overflow-x:auto;display:flex;gap:0;height:100%;min-height:0;align-items:stretch}
       .mt-resource-column{flex:var(--column-weight,1) 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #e4e7ec;border-radius:8px;background:#fff}
       
-      .mt-resource-heading{display:flex;align-items:center;gap:4px}.mt-resource-heading>input{flex:0 1 auto;min-width:4ch;width:auto;field-sizing:content;font:inherit;color:inherit;border:0;background:transparent;padding:2px}.mt-resource-heading input::placeholder,.mt-list-head input::placeholder{color:#98a2b3;font-style:italic}.mt-resource-heading>button{color:var(--resource-color);flex:none}.mt-category-tools{display:flex;gap:2px;margin-left:auto}.mt-resource-heading>.mt-column-menu{flex:none;padding:3px 5px;border:0;border-radius:6px;background:transparent;color:#667085;cursor:pointer;font-size:12px;line-height:1}.mt-resource-heading>.mt-column-menu:hover,.mt-resource-heading>.mt-column-menu[aria-expanded="true"]{color:var(--resource-color);background:#f2f4f7}.mt-category-tools button{padding:3px;border:0;background:transparent;color:#667085;cursor:pointer;font-size:10px}.mt-category-tools button:hover{color:var(--resource-color)}.mt-category-tools button i+i{font-size:7px;margin-left:2px}.mt-list-head>input{flex:1;min-width:0;width:0;border:0;background:transparent;font:inherit;color:inherit;padding:2px}.mt-material-grid:has(.mt-resource-column~.mt-resource-column~.mt-resource-column~.mt-resource-column)>.mt-resource-column{flex:var(--column-weight,1) 0 210px}.mt-resource-tool{float:right;border:0;background:transparent;color:#536c8e;cursor:pointer;padding:0 2px}.mt-resource-heading{margin:0;padding:9px;font-size:12px;border-bottom:1px solid #e4e7ec;white-space:nowrap}
+      .mt-resource-heading{display:flex;align-items:center;gap:4px}.mt-resource-heading>input{flex:0 1 auto;min-width:4ch;width:auto;field-sizing:content;font:inherit;color:inherit;border:0;background:transparent;padding:2px}.mt-resource-heading input::placeholder,.mt-list-head input::placeholder{color:#98a2b3;font-style:italic}.mt-resource-heading>button{color:var(--resource-color);flex:none}.mt-category-tools{display:flex;gap:2px;margin-left:auto}.mt-resource-heading>.mt-column-menu{flex:none;padding:3px 5px;border:0;border-radius:6px;background:transparent;color:#667085;cursor:pointer;font-size:12px;line-height:1}.mt-resource-heading>.mt-column-menu:hover,.mt-resource-heading>.mt-column-menu[aria-expanded="true"]{color:var(--resource-color);background:#f2f4f7}.mt-category-tools button{padding:3px;border:0;background:transparent;color:#667085;cursor:pointer;font-size:10px}.mt-category-tools button:hover{color:var(--resource-color)}.mt-category-tools button i+i{font-size:7px;margin-left:2px}.mt-list-head>input{flex:1;min-width:0;width:0;border:0;background:transparent;font:inherit;color:inherit;padding:2px}.mt-material-grid.mt-many-columns>.mt-resource-column{flex:var(--column-weight,1) 0 210px}.mt-resource-tool{float:right;border:0;background:transparent;color:#536c8e;cursor:pointer;padding:0 2px}.mt-resource-heading{margin:0;padding:9px;font-size:12px;border-bottom:1px solid #e4e7ec;white-space:nowrap}
       .mt-resource-scroll{flex:1;min-height:0;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:8px}
       .mt-resource-scroll .mt-section{flex-shrink:0;min-width:350px}
       .mt-resource-add{margin:6px;padding:7px;border:1px dashed #d0d5dd;border-radius:6px;background:#fff;color:#475467;cursor:pointer;font-size:11px;text-align:left}
@@ -1092,7 +1092,7 @@
       .mt-resource-column .mt-c-meta>span{overflow:hidden;text-overflow:ellipsis;font-size:10px;color:#98a2b3}
       .mt-resource-column .mt-c-meta select{display:block;width:auto;min-width:0;max-width:100%;height:20px;min-height:20px;padding:0;border:0;border-radius:3px;background:transparent;color:#667085;font-size:10px;font-weight:500;text-overflow:ellipsis;cursor:pointer}
       .mt-resource-column .mt-table tr.mt-list-row td.mt-c-color{display:flex}
-      .mt-resource-column .mt-table tr.mt-list-row td.mt-c-color:has(>.mt-small){display:none}
+      .mt-resource-column .mt-table tr.mt-list-row td.mt-c-color.is-blank{display:none}
       .mt-resource-column .mt-color-swatch{width:12px;height:12px;border-radius:3px}
       .mt-resource-column .mt-order-qty-cell{flex-direction:row;align-items:center;height:20px;padding:0 2px}
       .mt-resource-column .mt-order-qty-cell strong{font-size:11px;font-weight:500}
@@ -1313,11 +1313,13 @@
         .mt-phone-lists .mt-projected-total{padding-right:8px}.mt-phone-lists .mt-projected-total span{display:none}
         .mt-phone-lists .mt-workspace-actions :is([data-mt-new-category],.mt-schedule-job,.mt-closeout){height:36px;width:36px;padding:0;justify-content:center;flex:none}.mt-phone-lists .mt-workspace-actions :is([data-mt-new-category],.mt-schedule-job,.mt-closeout)>span{display:none}
         .mt-phone-lists .mt-material-scroll{touch-action:pan-y;padding:0 10px;overflow:hidden}
-        .mt-phone-lists .mt-material-grid{overflow:visible;gap:12px;height:100%;transform:translate3d(calc(var(--mt-phone-index,0) * (-100% - 12px) + var(--mt-phone-drag,0px)),0,0);transition:transform .34s cubic-bezier(.22,1,.36,1);will-change:transform}
+        .mt-phone-lists .mt-material-grid{overflow:visible;gap:12px;height:100%;transform:translate3d(calc(var(--mt-phone-index,0) * (-100% - 12px)),0,0);transition:transform .34s cubic-bezier(.22,1,.36,1),translate .34s cubic-bezier(.22,1,.36,1);will-change:transform,translate}
+        /* GP-437: every scroller in a list keeps the sideways drag for the carousel (a scroll container turns panning back on, and the browser then cancels the swipe). */
+        .mt-phone-lists .mt-material-grid :is(.mt-resource-scroll,.mt-req-scroll){touch-action:pan-y}
         .mt-phone-lists.is-phone-dragging .mt-material-grid{transition:none}
         .mt-phone-lists.is-phone-dragging{user-select:none;-webkit-user-select:none}
         .mt-phone-lists .mt-material-grid>.mt-column-divider{display:none}
-        .mt-phone-lists .mt-material-grid>.mt-resource-column,.mt-phone-lists .mt-material-grid:has(.mt-resource-column~.mt-resource-column~.mt-resource-column~.mt-resource-column)>.mt-resource-column{flex:0 0 100%!important;width:100%}
+        .mt-phone-lists .mt-material-grid>.mt-resource-column,.mt-phone-lists .mt-material-grid.mt-many-columns>.mt-resource-column{flex:0 0 100%!important;width:100%}
         .mt-phone-lists .mt-resource-scroll .mt-section{min-width:0}
         .mt-phone-lists .mt-resource-heading{padding:4px 6px 4px 9px;font-size:13px}
         .mt-phone-lists .mt-resource-heading [data-mt-minimize-type],.mt-phone-lists .mt-resource-heading [data-mt-minimize]{display:none}
@@ -4975,6 +4977,7 @@
     bindLeft(root);
     bindResourceActions(root);
     bindRequirements(root);
+    markGridColumns(root.querySelector('[data-mt-material-grid]'));
     syncPhoneLists(root);
     showPricebookDialog(root.querySelector('[data-mt-pricebook-panel]'));
     restoreResourceScroll(root, previousResourceScroll);
@@ -5506,7 +5509,7 @@
       <tr class="mt-list-row${state.expandedItemIds?.has(cleanText(item.id)) ? ' is-expanded' : ''}${item.metadata?.unresolved === true ? ' is-unresolved' : ''}${item.metadata?.quantity_needed === true && !(number(item.quantity, 0) > 0) ? ' needs-quantity' : ''}${item.metadata?.equipment === true ? ' is-brought' : ''}${estimated ? ' is-estimated' : ''}" data-resource-kind="${escapeHtml(type)}" data-mt-item-row="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="${escapeHtml(item.metadata?.unresolved === true ? `${item.name}: not priced yet. ${cleanText(item.metadata.unresolved_reason)}` : item.metadata?.quantity_needed === true && !(number(item.quantity, 0) > 0) ? `${item.name}: enter ${cleanText(item.metadata.quantity_label || 'the quantity').toLowerCase()} to price this line.` : item.metadata?.projection_only === true ? `${summary}\nCost rate: this projects what their time costs. They are paid by salary, not from this line.` : estimated ? `${summary}\nEstimated from the work this job requires and the hours on their pay sheet. Type the hours you expect to replace the estimate.` : item.metadata?.equipment === true ? `${summary}\nThey bring this${item.metadata?.equipment_included ? ' at no charge' : ''}. There is nothing to reserve.` : summary)}">
         <td class="mt-c-drag"><span class="mt-drag" role="button" tabindex="0" data-mt-list-trigger="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="Drag to reorder or move to another list. Click to choose a list." aria-label="${((v8) => globalThis.PlatformLanguage?.htmlText("materials","m_790adaaf81ef83",`Change list for ${v8}`,{v8}) ?? `Change list for ${v8}`)(escapeHtml(name))}" aria-expanded="${String(state.listMenu?.itemId === item.id ? 'true' : 'false')}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></span></td>
         <td class="mt-c-name"><input class="mt-input mt-cell-input mt-line-name" data-mt-item-name="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" value="${String(escapeHtml(name))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("materials","m_7bd2b28790fb35","Item name") ?? "Item name")}" ${String(state.saving ? 'disabled' : '')}></td>
-        ${String(material ? `<td class="mt-c-color">${renderColorControl(item)}</td>` : '')}
+        ${String(material ? `<td class="mt-c-color${optionValues(optionDefinition(item, 'color')).length ? '' : ' is-blank'}">${renderColorControl(item)}</td>` : '')}
         ${warnings.length ? `<td class="mt-c-warn" title="${escapeHtml(warnings.map((warning) => cleanText(warning.message)).join('\n'))}" aria-label="${escapeHtml(warnings.map((warning) => cleanText(warning.message)).join(' '))}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></td>` : ''}
         ${String(orderInfo ? `
         <td class="mt-c-qty"><div class="mt-order-qty-cell" data-fm-tooltip="${escapeHtml(orderTooltip)}"><input class="mt-input mt-cell-input mt-number" aria-label="${escapeHtml(`Quantity in ${cleanText(orderInfo.packaging?.order_unit_plural || orderInfo.order_unit) || 'packages'}`)}" placeholder="0" ${fit(orderInfo.order_quantity || '', 3)} data-mt-item-order-qty="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" type="number" inputmode="numeric" min="0" step="1" value="${escapeHtml(orderInfo.order_quantity || '')}" ${state.saving ? 'disabled' : ''}><span>${escapeHtml(`${quantity} ${cleanText(item.unit || 'ea')}`)}</span></div></td>
@@ -5837,6 +5840,12 @@
     [...next.attributes].forEach(({ name, value }) => { if (target.getAttribute(name) !== value) target.setAttribute(name, value); });
   }
 
+  // Four lists or more keep a minimum width and scroll sideways. A class set here, not a :has() rule: a :has() over
+  // the grid's columns makes every change in the lists re-check it (GP-437).
+  function markGridColumns(grid){
+    grid?.classList?.toggle('mt-many-columns', (grid.querySelectorAll?.(':scope > .mt-resource-column')?.length || 0) >= 4);
+  }
+
   function syncMaterialsGrid(){
     const root = materialRoot();
     const grid = root?.querySelector?.('[data-mt-material-grid]');
@@ -5844,6 +5853,7 @@
     const scrollPositions = resourceScrollPositions(grid);
     patchRegion(grid, renderMaterialSections(), (node) => { bindSectionContent(node); bindLeft(node); bindResourceActions(node); bindRequirements(node); });
     restoreResourceScroll(grid, scrollPositions);
+    markGridColumns(grid);
     fitListActions(grid);
     syncPhoneLists(root);
     syncResourceHeader();
@@ -7635,6 +7645,8 @@
       state.sidebarRoot.innerHTML = '<div id="mtSidebarList"></div>';
       list = state.sidebarRoot.querySelector('#mtSidebarList');
     }
+    // The rail's parent stacks it over the lists on a narrow window: a class, not a :has() rule (GP-437).
+    state.sidebarRoot.parentElement?.classList.add('mt-rail-host');
     return list;
   }
 
@@ -8458,6 +8470,7 @@
     if (!phoneLayout() || !scroll) {
       strip?.remove();
       root.classList?.remove('mt-phone-lists', 'is-phone-dragging');
+      root.querySelector('[data-mt-material-grid]')?.style.removeProperty('translate');
       root.querySelectorAll('[data-mt-phone-item]').forEach((el) => { el.removeAttribute('data-mt-phone-item'); el.inert = false; el.removeAttribute('aria-hidden'); });
       return;
     }
@@ -8475,7 +8488,7 @@
       strip.dataset.mtPhoneStrip = '';
       strip.setAttribute('role', 'tablist');
       strip.setAttribute('aria-label', draftText('mt_phone_lists_label', 'Lists'));
-      strip.addEventListener('scroll', () => markPhoneStripEdges(strip), { passive: true });
+      strip.addEventListener('scroll', () => { if (!strip.__mtDriven) markPhoneStripEdges(strip); }, { passive: true });
       if (rootWindow.ResizeObserver) new rootWindow.ResizeObserver(() => markPhoneStripEdges(strip)).observe(strip);
     }
     if (scroll.nextElementSibling !== strip) scroll.after(strip);
@@ -8485,10 +8498,10 @@
   }
   // The strip starts at its first pill. When the pills fit they sit centred, with no fade and nothing to scroll;
   // when they don't, an edge fades only on the side that has more to scroll to.
-  function markPhoneStripEdges(strip){
-    const max = strip.scrollWidth - strip.clientWidth;
-    strip.classList.toggle('is-more-before', max > 1 && strip.scrollLeft > 1);
-    strip.classList.toggle('is-more-after', max > 1 && strip.scrollLeft < max - 1);
+  // A drag passes what it measured at its start (max) and the scroll it wrote (left), so nothing is read mid-drag.
+  function markPhoneStripEdges(strip, max = strip.scrollWidth - strip.clientWidth, left = strip.scrollLeft){
+    strip.classList.toggle('is-more-before', max > 1 && left > 1);
+    strip.classList.toggle('is-more-after', max > 1 && left < max - 1);
   }
   // Where the strip scrolls to bring a pill to the middle, kept within what it can scroll.
   function phoneStripLeft(strip, index){
@@ -8512,7 +8525,10 @@
     const before = phoneActiveType();
     phoneListKeys.set(phoneProjectKey(), items[next].key);
     root.classList.remove('is-phone-dragging');
-    root.style.setProperty('--mt-phone-drag', '0px');
+    // The finger's offset rolls back to nothing as the resting index moves: both transition together, so the list
+    // glides on from where the finger left it.
+    const grid = root.querySelector('[data-mt-material-grid]');
+    if (grid) grid.style.translate = '';
     syncPhoneLists(root);
     centerPhoneStrip(root, true);
     if (phoneActiveType() !== before) { closeColumnMenu(); syncResourceHeader(); }
@@ -8537,6 +8553,22 @@
       goPhoneList(root, Number(pill.dataset.mtCarouselTo) + (event.key === 'ArrowRight' ? 1 : -1));
       root.querySelector('[data-mt-carousel-to][aria-current="true"]')?.focus();
     });
+    // A drag only writes: the grid's own translate (an inherited custom property on the root would restyle every
+    // element in the lists on each move), and the strip's scroll from pill positions measured once when the drag
+    // starts. Writes wait for the next frame, so moves that arrive faster than frames cost one write (GP-437).
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      if (!drag?.grid || !root.classList.contains('mt-phone-lists')) return;
+      drag.grid.style.translate = `${drag.offset}px 0`;
+      const strip = drag.strip;
+      if (!strip) return;
+      const progress = Math.max(-1, Math.min(1, -drag.offset / drag.width)), neighbour = progress < 0 ? drag.before : progress > 0 ? drag.after : drag.from;
+      const left = drag.from + Math.abs(progress) * (neighbour - drag.from);
+      strip.__mtDriven = true;
+      strip.scrollLeft = left;
+      markPhoneStripEdges(strip, drag.max, left);
+    };
     root.addEventListener('pointerdown', (event) => {
       drag = null;
       if (!phoneLayout() || !event.isPrimary || event.button > 0) return;
@@ -8552,6 +8584,15 @@
         if (Math.abs(dx) <= Math.abs(dy) * 1.2) { drag = null; return; }
         drag.axis = 'x';
         drag.count = phoneListItems(root).length;
+        drag.grid = root.querySelector('[data-mt-material-grid]');
+        const strip = root.querySelector('[data-mt-phone-strip]'), index = state.phoneListIndex || 0;
+        if (strip) {
+          drag.strip = strip;
+          drag.max = strip.scrollWidth - strip.clientWidth;
+          drag.from = phoneStripLeft(strip, index);
+          drag.before = phoneStripLeft(strip, Math.max(0, index - 1));
+          drag.after = phoneStripLeft(strip, Math.min(drag.count - 1, index + 1));
+        }
         root.classList.add('is-phone-dragging');
         try { root.setPointerCapture(event.pointerId); } catch (_) {}
       }
@@ -8559,19 +8600,14 @@
       drag.offset = atEdge ? dx * 0.3 : dx;
       drag.samples.push([event.timeStamp, event.clientX]);
       if (drag.samples.length > 8) drag.samples.shift();
-      root.style.setProperty('--mt-phone-drag', `${drag.offset}px`);
-      // The strip rolls along with the lists.
-      const strip = root.querySelector('[data-mt-phone-strip]');
-      if (strip) {
-        const progress = Math.max(-1, Math.min(1, -drag.offset / drag.width)), neighbour = Math.max(0, Math.min(drag.count - 1, index + Math.sign(progress)));
-        const from = phoneStripLeft(strip, index);
-        strip.scrollLeft = from + Math.abs(progress) * (phoneStripLeft(strip, neighbour) - from);
-      }
+      if (!frame) frame = requestAnimationFrame(paint);
     });
     const end = (event) => {
       if (!drag || event.pointerId !== drag.id) return;
       const finished = drag;
       drag = null;
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      if (finished.strip) finished.strip.__mtDriven = false;
       if (finished.axis !== 'x') return;
       root.__mtPhoneSuppressUntil = performance.now() + 400;
       let step = 0;
