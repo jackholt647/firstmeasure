@@ -723,8 +723,14 @@
       shown.push(...rows);
       html += `<div class="pm-group" role="group" aria-label="${escapeHtml(group.title)}"><button type="button" class="pm-group-head" data-group="${escapeHtml(group.id)}" aria-expanded="${open}" style="--pin-color:${group.color}"><span class="pm-group-dot" aria-hidden="true"></span><span class="pm-group-title">${escapeHtml(group.title)}</span><span class="pm-group-count">${group.items.length}</span><i class="fas fa-chevron-down pm-group-caret" aria-hidden="true"></i></button>${rows.map((item) => rowHtml(item, !firstRender && !seen.has(item.id))).join('')}</div>`;
     }
-    list.innerHTML = html;
-    list.scrollTop = scroll;
+    // GP-398 GP-403: the viewer's poll redraws the map; the list is patched by row id, so its scroll, the focused row
+    // and hover survive and only new or changed rows are touched. docs/architecture/incremental-refresh.md
+    if (window.PlatformUI?.patchChildren) {
+      window.PlatformUI.patchChildren(list, html, { key:(node) => node.dataset?.id ? `row:${node.dataset.id}` : node.classList?.contains('pm-group') ? `group:${node.querySelector(':scope > .pm-group-head')?.dataset.group || ''}` : null });
+    } else {
+      list.innerHTML = html;
+      list.scrollTop = scroll;
+    }
     state.seenRowIds = new Set(shown.map((item) => item.id));
   }
 

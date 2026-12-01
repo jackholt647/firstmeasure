@@ -2994,6 +2994,26 @@ window.PlatformCommerce.onReady(function(){
       </div>`;
   }
 
+  // GP-398 GP-403: the weather poll redraws only the weather pane, and only when what it draws changed; the report
+  // panes (and their PDF iframes) are left alone. docs/architecture/incremental-refresh.md
+  function weatherPaneKey(){
+    const info = weatherReportInfo();
+    return JSON.stringify([weatherReportsEnabled(), info.ordered, info.url, info.status, info.error, reportOrderIsCompleteLike(), info.ordered ? '' : weatherReportOrderButtonHtml()]);
+  }
+  function refreshWeatherPane(){
+    const root = currentPanelRoot();
+    const weather = root ? $('#rMeasurementWeather', root) : null;
+    if (!weather) return;
+    const key = weatherPaneKey();
+    if (weather.__weatherKey === key) return;
+    weather.innerHTML = weatherReportPanelHtml();
+    weather.__weatherKey = key;
+    weather.querySelectorAll('[data-order-weather-report]').forEach((button) => button.addEventListener('click', () => orderWeatherReport(button)));
+    weather.querySelectorAll('[data-check-weather-report]').forEach((button) => button.addEventListener('click', () => checkWeatherReportStatus(button)));
+    // The Weather tab shows whether it is still pending.
+    renderReportNavigation();
+  }
+
   function clearWeatherReportPoll(){
     if (weatherReportPollTimer) clearTimeout(weatherReportPollTimer);
     weatherReportPollTimer = null;
@@ -3027,7 +3047,7 @@ window.PlatformCommerce.onReady(function(){
       try {
         await refreshWeatherReportState(projectId);
         weatherReportPollAttempt += 1;
-        if (activePreviewTab === 'measurements') renderMeasurementsPanel();
+        if (activePreviewTab === 'measurements') refreshWeatherPane();
       } catch (_) {
         weatherReportPollAttempt += 1;
       }
@@ -4522,7 +4542,7 @@ window.PlatformCommerce.onReady(function(){
     if (xml) {
       xml.innerHTML = xmlDownloadPanelHtml(terminalWithoutReport ? '' : (cachedAssets?.xmlUrl || ''));
     }
-    if (weather) weather.innerHTML = weatherReportPanelHtml();
+    if (weather) { weather.innerHTML = weatherReportPanelHtml(); weather.__weatherKey = weatherPaneKey(); }
     const weatherInfo = weatherReportInfo();
     if (weatherInfo.ordered && !weatherInfo.url && weatherInfo.status !== 'failed') {
       scheduleWeatherReportPoll(projectId);

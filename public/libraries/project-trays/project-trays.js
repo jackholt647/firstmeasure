@@ -222,9 +222,17 @@
         const noteText=isNote?presentation.detail:'',characters=Array.from(noteText),long=characters.length>140,expanded=expandedNotes.has(key),noteId=notePrefix+encodeURIComponent(key);
         const noteHtml=noteText?`<p class="fm-activity-note" id="${esc(noteId)}">${esc(long&&!expanded?characters.slice(0,140).join('').trimEnd()+'…':noteText)}</p>${long?`<a class="fm-activity-note-more" href="#${esc(noteId)}" data-activity-note="${esc(key)}" aria-expanded="${expanded}" aria-controls="${esc(noteId)}">${expanded?'See less':'See more'}</a>`:''}`:'';
         const actorHtml=user?.id?`<button type="button" class="fm-activity-actor"${preview} aria-label="Preview ${esc(name||'team member')}">${esc(name||'Team member')}</button>`:name?`<span>${esc(name)}</span>`:'';
-        return `${heading}<article><span class="fm-activity-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><div><p>${description}</p>${noteHtml}<div class="fm-activity-meta">${actorHtml?`${actorHtml}<span aria-hidden="true">·</span>`:''}<span>${label}</span>${valid?`<span aria-hidden="true">·</span><time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${esc(date.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</time>`:''}</div></div></article>`;
+        return `${heading}<article data-activity-key="${esc(key)}"><span class="fm-activity-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><div><p>${description}</p>${noteHtml}<div class="fm-activity-meta">${actorHtml?`${actorHtml}<span aria-hidden="true">·</span>`:''}<span>${label}</span>${valid?`<span aria-hidden="true">·</span><time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${esc(date.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</time>`:''}</div></div></article>`;
       }).join('') || `<div class="fm-activity-empty"><i class="fas ${loaded?'fa-clock-rotate-left':'fa-spinner'}" aria-hidden="true"></i><strong>${loaded?(query||selectedTypes.size?'No matching activity':'No activity yet'):'Loading activity…'}</strong>${loaded?(query||selectedTypes.size?'Try another search or activity type.':'Project updates will appear here as work progresses.'):''}</div>`;
-      if(markup!==lastMarkup){log.innerHTML=markup;lastMarkup=markup;}
+      // GP-398 GP-403: the 30 s poll and realtime refreshes patch the entries by key: an unchanged entry stays the same
+      // node (scroll, focus, an expanded note, the actor preview). docs/architecture/incremental-refresh.md
+      if(markup!==lastMarkup){
+        const patch=(node.ownerDocument.defaultView||root).PlatformUI?.patchChildren||root.PlatformUI?.patchChildren;
+        const keptMore=log.querySelector(':scope > .fm-activity-more');keptMore?.remove();
+        if(patch)patch(log,markup,{key:entry=>entry.dataset?.activityKey||null});else log.innerHTML=markup;
+        if(keptMore)log.append(keptMore);
+        lastMarkup=markup;
+      }
       if(before){let more=log.querySelector('.fm-activity-more');if(!more){more=document.createElement('button');more.type='button';more.className='fm-activity-more';more.textContent='Load older activity';more.onclick=()=>refresh(true);log.append(more);}more.disabled=loading;}else log.querySelector('.fm-activity-more')?.remove();
       log.scrollTop=top;
     }
