@@ -49,7 +49,7 @@ test('a phone shows no second or third title', () => {
   const phone = phoneBlock();
   for (const piece of [
     '.fmcm>[data-app-header] .app-heading{display:none}',
-    '.fmcm>[data-app-header]:not(:has(.app-header-tools>*,app-tab-strip)){display:none!important}',
+    '.fmcm>[data-app-header]:not(:has(>.app-header-tools>*,>:where(.app-header-strip)>app-tab-strip,>:where(.app-header-strip>.fmcm-subtabs)>app-tab-strip)){display:none!important}',
   ]) assert.ok(phone.includes(piece), `phone block lacks ${piece}`);
 });
 
@@ -79,8 +79,8 @@ test('desk controls, filters and cards are compact on a phone', () => {
 
 test('on a phone a header holding only the strip is just the strip', () => {
   // GP-63: the strip moved into the header; with no title or tools to show, the header adds nothing around it.
-  assert.ok(css.includes('@media(max-width:800px){.fmcm>[data-app-header]:not(:has(.app-header-tools>*)){padding:0!important;min-height:0;gap:0!important}.fmcm>[data-app-header]:not(:has(.app-header-tools>*))>.app-header-strip{flex-basis:100%;margin:0}}'));
-  assert.ok(css.includes('.fmcm>[data-app-header]:has(app-tab-strip)+.fmcm-subtabs>app-tab-strip{border-top:0}'));
+  assert.ok(css.includes('@media(max-width:800px){.fmcm>[data-app-header]:not(:has(>.app-header-tools>*)){padding:0!important;min-height:0;gap:0!important}.fmcm>[data-app-header]:not(:has(>.app-header-tools>*))>.app-header-strip{flex-basis:100%;margin:0}}'));
+  assert.ok(css.includes('.fmcm>[data-app-header]:has(>:where(.app-header-strip)>app-tab-strip)+.fmcm-subtabs>app-tab-strip{border-top:0}'));
 });
 
 test('the stylesheet version moved with the layout', () => {
