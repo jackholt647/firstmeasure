@@ -157,7 +157,16 @@
         if (state === 'saved') statusTimer = window.setTimeout(() => { if (!dirty.size) modal.setStatus(); }, 2200);
       },
       setTabBadge(id, text){ const badge = back.querySelector(`[data-modal-tab="${CSS.escape(id)}"] [data-tab-badge]`); if (badge) badge.textContent = text ? String(text) : ''; },
-      refreshSummary(){ options.summary?.(summaryHost, modal); kit.presence.paint(summaryHost); },
+      /* GP-411 (docs/architecture/incremental-refresh.md): the summary is drawn again on every store update, so it is
+         drawn into a detached node (presence dots painted there too) and patched into the column: only what changed
+         changes, and focus, a caret and scroll survive. Its controls are delegated on the column, so nothing is bound. */
+      refreshSummary(){
+        if (!options.summary) return;
+        const draft = document.createElement('div');
+        options.summary(draft, modal);
+        kit.presence.paint(draft);
+        kit.patch(summaryHost, draft.innerHTML);
+      },
       refreshActions(){
         actionList = gate(typeof options.actions === 'function' ? options.actions(modal) : options.actions, 'modal');
         actionsHost.innerHTML = `${actionList.map((action, index) => `<button type="button" class="pp-icon-btn ${action.tone === 'danger' ? 'danger' : ''}" data-modal-action="${index}" aria-label="${esc(action.label)}"${tip(action.label)} ${action.disabled ? 'disabled' : ''}><i class="fas ${esc(action.icon)}" aria-hidden="true"></i></button>`).join('')}${actionList.length ? '<span class="pp-modal-sep" aria-hidden="true"></span>' : ''}<button type="button" class="pp-icon-btn" data-modal-close aria-label="${esc(t('close', 'Close'))}"${tip(t('close', 'Close'))}><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
