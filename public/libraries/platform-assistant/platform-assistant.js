@@ -2649,7 +2649,8 @@
     };
     try {
       // Ask for microphone permission directly from the click, before asynchronous boot.
-      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      const micConstraints = {audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
+      const stream = await (window.FirstMateMicAccess?.getStream(micConstraints, {purpose:'talk with the assistant'}) ?? navigator.mediaDevices.getUserMedia(micConstraints));
       if (call.stopped) { stream.getTracks().forEach(t => t.stop()); return; }
       call.stream = stream;
       await boot();
@@ -2801,7 +2802,7 @@
       return;
     }
     try {
-      recordingStream = await navigator.mediaDevices.getUserMedia({audio:true});
+      recordingStream = await (window.FirstMateMicAccess?.getStream({audio:true}, {purpose:'dictate to the assistant'}) ?? navigator.mediaDevices.getUserMedia({audio:true}));
       if (disposed || (embedded && (!surface.container.getClientRects().length || surface.container.closest('[inert], [hidden], [aria-hidden="true"]')))) {
         recordingStream.getTracks().forEach(track => track.stop()); recordingStream = null; return;
       }
