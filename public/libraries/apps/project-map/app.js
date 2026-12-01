@@ -381,7 +381,7 @@
       .r-overview.is-map-expanded .r-overview-map-copy{display:none}
       .r-overview.is-map-expanded .r-overview-map-toggle{height:38px;border-radius:10px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px)}
       .r-overview.is-map-expanded .r-overview-map-frame{height:100%;min-height:0;flex:1}
-      @media(max-width:760px){.r-overlay.mobile-order .r-overview.is-map-expanded .r-overview-map-head{top:18px}.r-overlay.mobile-order:not(.mobile-scope-pending) .r-overview.is-map-expanded:has(#rMapHint[style*="display: block"]) .r-overview-map-head{top:33px}}
+      @media(max-width:760px){.r-overlay.mobile-order .r-overview.is-map-expanded .r-overview-map-head{top:18px}.r-overlay.mobile-order:not(.mobile-scope-pending) .r-overview.is-map-expanded .r-overview-map-head:has(~ * > #rMapHint[style*="display: block"]){top:33px}}
       .r-overview.is-map-expanded .r-overview-panel{display:none}
       .r-overview-fields{padding:12px 15px 15px;border-top:1px solid rgba(15,23,42,.08)}
       .r-overview-fields:not(:has(> :not(:empty):not([hidden]))){display:none}
