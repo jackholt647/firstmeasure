@@ -47,7 +47,7 @@
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp402-patch'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp402-patch'),
     versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
-    versionedBundle('../project-trays/project-trays.js', '20261130-gp366b')
+    versionedBundle('../project-trays/project-trays.js', '20261201-gp403-patch')
   ];
   const fieldApprovalBundles = [
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
@@ -98,7 +98,7 @@
         { id: 'tiles', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_tiles","Tiles") ?? "Tiles"), icon: 'fa-grip', route: { projectView: 'tiles' } },
         { id: 'map', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_map","Map") ?? "Map"), icon: 'fa-map-location-dot', route: { projectView: 'map' }, requires: { appFlags: [['apps', 'project_map']] } }
       ],
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261119-gp114-stage-headers'), versionedBundle('projects/viewer.js', '20261127-slots-header')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261201-gp403-patch'), versionedBundle('projects/viewer.js', '20261201-gp403-patch')]
     },
     {
       id: 'portal.crm',
@@ -312,7 +312,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261125-gp278-camera'), versionedBundle('project-request/app.js', '20261201-gp402-patch')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261125-gp278-camera'), versionedBundle('project-request/app.js', '20261201-gp403-patch')]
     },
     {
       id: 'firstmeasure.order',
@@ -372,7 +372,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261124-gp212-grow'), versionedBundle('measurements/holiday-lights.js', '20261112-lights-toggle'), versionedBundle('measurements/project.js', '20261120-fm625-report-after-qa')]
+      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261124-gp212-grow'), versionedBundle('measurements/holiday-lights.js', '20261112-lights-toggle'), versionedBundle('measurements/project.js', '20261201-gp403-patch')]
     },
     {
       id: 'project.checklists',
