@@ -8560,7 +8560,7 @@
       pdf: (selection) => purchaseOrderFile(group(selection)),
       openPdf: async (selection) => openBlob(await purchaseOrderFile(group(selection))),
       // The pickup checklist, the order window's shopping list, saved to the project's Checklists.
-      openChecklist: async () => { await ensureShoppingList(); showToast('Shopping list saved', 'It is in this project\'s Checklists.', true); callHost('setActivePreviewTab', 'checklists'); }
+      openChecklist: async () => { await ensureShoppingList(); showToast('Shopping list saved', 'It is in this project\'s Checklists.', true); state.sendSurface?.close?.(); callHost('setActivePreviewTab', 'checklists'); }
     };
   }
   function laborRecipients(lists){
@@ -8622,7 +8622,8 @@
   }
   function openBlob(file){
     const url = URL.createObjectURL(file.blob);
-    const opened = rootWindow.open(url, '_blank', 'noopener');
+    // A blob of our own origin; a phone that blocks the tab (the PDF took a while after the tap) gets the download.
+    const opened = rootWindow.open(url, '_blank');
     if (!opened) saveBlob(file.blob, file.fileName);
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
@@ -8637,6 +8638,8 @@
     if (!laborIds.length) throw new Error('Pick at least one labor line for the checklist.');
     const result = await api.createShoppingList(orgId(), projectId(), { kind: 'labor', list_ids: laborIds, ...(assignees.length ? { assignees } : {}) });
     showToast('Checklist saved', assignees.length ? 'It is in the crew\'s checklists on this project.' : 'It is in this project\'s Checklists.', true);
+    // Checklists takes over: the Send sheet or window closes as it opens.
+    state.sendSurface?.close?.();
     callHost('setActivePreviewTab', 'checklists');
     return result;
   }
