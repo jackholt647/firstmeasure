@@ -1363,6 +1363,10 @@
   let manageToggle = null;
   let workBoardsLoaded = false;
   let workBoardsPromise = null;
+  // GP-403: the boards read last applied, so a poll that finds the same boards draws nothing.
+  let workBoardsSignature = '';
+  // GP-403: set while a poll, burst or fm:* event redraws: the list and tiles are reconciled in place, not rebuilt.
+  let backgroundRender = false;
   let manualStageDragPayload = null;
   const collapsedListStages = new Set();
   const collapsedListBoards = new Set();
@@ -5499,7 +5503,11 @@
     if (workBoardsLoaded && !options.refresh) return workBoards;
     if (workBoardsPromise && !options.refresh) return workBoardsPromise;
     workBoardsPromise = window.PlatformAPI.work.boards(orgId, { includeCompleted:true, department_id:workDepartmentId }).then((result) => {
-      if (!projectBoardsEnabled()) { workBoards = []; workBoardsLoaded = false; return []; }
+      if (!projectBoardsEnabled()) { workBoards = []; workBoardsLoaded = false; workBoardsSignature = ''; return []; }
+      // GP-398 GP-403: the 120 s poll and the fm:* events re-read the boards; the same boards draw nothing.
+      const signature = JSON.stringify([workDepartmentId, result?.department_context || {}, Array.isArray(result?.boards) ? result.boards : []]);
+      if (options.refresh && workBoardsSignature === signature && workBoards.length) { workBoardsLoaded = true; return workBoards; }
+      workBoardsSignature = signature;
       workDepartmentContext = result?.department_context || {};
       workBoards = Array.isArray(result?.boards) ? result.boards : [];
       listColumnsBoardKey = '';
@@ -5513,8 +5521,10 @@
       // Only a board someone picks is remembered (selectWorkBoard); the default stays the board with the most projects.
       if (activeWorkBoardId && routeBoardId !== activeWorkBoardId) syncWorkBoardToUrl('replace');
       syncProjectColumnChoices();
-      if (viewMode === 'tiles' && tileStageFilter !== 'all') applyQueryFilterSort();
-      else if (viewMode === 'stages' || viewMode === 'list' || viewMode === 'map') renderResults();
+      withBackgroundRender(!!options.refresh, () => {
+        if (viewMode === 'tiles' && tileStageFilter !== 'all') applyQueryFilterSort();
+        else if (viewMode === 'stages' || viewMode === 'list' || viewMode === 'map') renderResults();
+      });
       renderManageViewPanel();
       updateCount();
       return workBoards;
@@ -5522,6 +5532,7 @@
       console.warn('Work boards could not be loaded', error);
       workBoardsLoaded = true;
       workBoards = [];
+      workBoardsSignature = '';
       return [];
     }).finally(() => { workBoardsPromise = null; });
     return workBoardsPromise;
@@ -6226,10 +6237,19 @@
   function enforceDraftsHidden(){
     hideDrafts = true;
   }
+  // GP-398 GP-403: the poll and fm:* events call this; the same content is not drawn again, so an open phone dropdown
+  // (.v-dd-list) and the focused control survive. docs/architecture/incremental-refresh.md
   function renderManageViewPanel(){
-    renderManageViewPanelContent();
     const panel=$('#vManageViewPanel',panelEl);
-    if (panel && panel.innerHTML && isPhoneViewport()) enhanceManageViewSheet(panel);
+    if (!panel) return;
+    const html = manageViewPanelHtml();
+    const phone = isPhoneViewport();
+    const signature = `${phone}|${html}`;
+    if (panel.__manageSignature === signature) return;
+    if (!html) panel.hidden = true;
+    panel.innerHTML = html;
+    if (html && phone) enhanceManageViewSheet(panel);
+    panel.__manageSignature = signature;
   }
   // On a phone Manage view is a bottom sheet: a close button, and each choice is our own
   // dropdown (a button that opens its options in the sheet) in place of a native select.
@@ -6290,27 +6310,23 @@
       });
     });
   }
-  function renderManageViewPanelContent(){
-    const panel=$('#vManageViewPanel',panelEl);
-    if (!panel) return;
-    if (!projectBoardsEnabled()) { panel.hidden = true; panel.innerHTML = ''; return; }
+  function manageViewPanelHtml(){
+    if (!projectBoardsEnabled()) return '';
     syncProjectColumnChoices();
     const sharingFields = projectSharingView()?.fields() || '';
     if (viewMode === 'list') {
-      panel.innerHTML=`<div class="v-manage-title">${(globalThis.PlatformLanguage?.htmlText("projects","m_f7db06bcf62c85","List columns") ?? "List columns")}</div><div class="v-manage-columns">${availableProjectColumns().map((column) => `<label><input type="checkbox" data-list-column="${escapeHtml(column.key)}" ${listVisibleColumns.has(column.key) ? 'checked' : ''}><span>${escapeHtml(column.label)}</span></label>`).join('')}</div><div class="v-manage-note">${(globalThis.PlatformLanguage?.htmlText("projects","m_0989a5be2bc0a3","Click a column heading to sort the list.") ?? "Click a column heading to sort the list.")}</div>${sharingFields}`;
-      return;
+      return `<div class="v-manage-title">${(globalThis.PlatformLanguage?.htmlText("projects","m_f7db06bcf62c85","List columns") ?? "List columns")}</div><div class="v-manage-columns">${availableProjectColumns().map((column) => `<label><input type="checkbox" data-list-column="${escapeHtml(column.key)}" ${listVisibleColumns.has(column.key) ? 'checked' : ''}><span>${escapeHtml(column.label)}</span></label>`).join('')}</div><div class="v-manage-note">${(globalThis.PlatformLanguage?.htmlText("projects","m_0989a5be2bc0a3","Click a column heading to sort the list.") ?? "Click a column heading to sort the list.")}</div>${sharingFields}`;
     }
     if (viewMode === 'map') {
       const mapSort=getActiveSort();
-      panel.innerHTML=`<div class="v-manage-title">${(globalThis.PlatformLanguage?.htmlText("projects","m_c5b289c72361c1","Map view") ?? "Map view")}<i class="fas fa-circle-info v-manage-info" tabindex="0" role="img" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_05a97c3490fbb9","Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.") ?? "Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.")}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("projects","m_05a97c3490fbb9","Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.") ?? "Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.")}"></i></div><label class="v-manage-field">${(globalThis.PlatformLanguage?.htmlText("projects","m_63261a6895811f","List order") ?? "List order")}<select id="vManageSortKey">${[{key:'created_at',label:(globalThis.PlatformLanguage?.htmlText("projects","m_db1fe336bd1deb","Project created date") ?? "Project created date")}, ...LIST_COLUMNS].map(column => `<option value="${escapeHtml(column.key)}" ${mapSort.key===column.key?'selected':''}>${escapeHtml(column.label)}</option>`).join('')}</select></label><button type="button" class="v-btn" id="vManageSortDirection" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_82049078ca088b","Switch sort direction") ?? "Switch sort direction")}"><i class="fas fa-arrow-${mapSort.dir==='asc'?'up':'down'}"></i><span>${mapSort.dir==='asc'?(globalThis.PlatformLanguage?.htmlText('projects','m_2a925f101cbd18',"Ascending") ?? "Ascending"):(globalThis.PlatformLanguage?.htmlText('projects','m_760cf1fac61b3d',"Descending") ?? "Descending")}</span></button>${sharingFields}`;
-      return;
+      return `<div class="v-manage-title">${(globalThis.PlatformLanguage?.htmlText("projects","m_c5b289c72361c1","Map view") ?? "Map view")}<i class="fas fa-circle-info v-manage-info" tabindex="0" role="img" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_05a97c3490fbb9","Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.") ?? "Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.")}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("projects","m_05a97c3490fbb9","Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.") ?? "Pins are coloured by stage, or by board when all boards are shown. Use the chips above the map's list to show only some stages.")}"></i></div><label class="v-manage-field">${(globalThis.PlatformLanguage?.htmlText("projects","m_63261a6895811f","List order") ?? "List order")}<select id="vManageSortKey">${[{key:'created_at',label:(globalThis.PlatformLanguage?.htmlText("projects","m_db1fe336bd1deb","Project created date") ?? "Project created date")}, ...LIST_COLUMNS].map(column => `<option value="${escapeHtml(column.key)}" ${mapSort.key===column.key?'selected':''}>${escapeHtml(column.label)}</option>`).join('')}</select></label><button type="button" class="v-btn" id="vManageSortDirection" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_82049078ca088b","Switch sort direction") ?? "Switch sort direction")}"><i class="fas fa-arrow-${mapSort.dir==='asc'?'up':'down'}"></i><span>${mapSort.dir==='asc'?(globalThis.PlatformLanguage?.htmlText('projects','m_2a925f101cbd18',"Ascending") ?? "Ascending"):(globalThis.PlatformLanguage?.htmlText('projects','m_760cf1fac61b3d',"Descending") ?? "Descending")}</span></button>${sharingFields}`;
     }
     const sort=getActiveSort();
     const sortColumns = viewMode === 'stages' ? availableProjectColumns() : [{key:'created_at',get label(){ return (globalThis.PlatformLanguage?.text("projects","m_db1fe336bd1deb","Project created date") ?? "Project created date"); }}, ...LIST_COLUMNS];
     const sorting=`<label class="v-manage-field">${(globalThis.PlatformLanguage?.htmlText("projects","m_a4101be3c706f6","Order by") ?? "Order by")}<select id="vManageSortKey">${sortColumns.map(column => `<option value="${escapeHtml(column.key)}" ${sort.key===column.key?'selected':''}>${escapeHtml(column.label)}</option>`).join('')}</select></label><button type="button" class="v-btn" id="vManageSortDirection" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_82049078ca088b","Switch sort direction") ?? "Switch sort direction")}"><i class="fas fa-arrow-${sort.dir==='asc'?'up':'down'}"></i><span>${sort.dir==='asc'?(globalThis.PlatformLanguage?.htmlText('projects','m_2a925f101cbd18',"Ascending") ?? "Ascending"):(globalThis.PlatformLanguage?.htmlText('projects','m_760cf1fac61b3d',"Descending") ?? "Descending")}</span></button>`;
     const stages=tileStageOptions();
     const filtering=viewMode==='tiles' ? `<label class="v-manage-field">${(globalThis.PlatformLanguage?.htmlText("projects","m_43f2c4d59757a1","Stage") ?? "Stage")}<select id="vManageStageFilter"><option value="all">${(globalThis.PlatformLanguage?.htmlText("projects","m_529b6356416c11","All stages") ?? "All stages")}</option>${Array.from(stages,([id,title])=>`<option value="${escapeHtml(id)}" ${tileStageFilter===id?'selected':''}>${escapeHtml(title)}</option>`).join('')}</select></label>` : '';
-    panel.innerHTML=`<div class="v-manage-title">${((v0) => globalThis.PlatformLanguage?.htmlText("projects","m_da6a380b934274",`${v0} view`,{v0}) ?? `${v0} view`)(viewMode==='stages'?(globalThis.PlatformLanguage?.htmlText('projects','m_aac16f05678935',"Stages") ?? "Stages"):(globalThis.PlatformLanguage?.htmlText('projects','m_3221d12ca792a6',"Tiles") ?? "Tiles"))}</div>${filtering}${sorting}${sharingFields}${viewMode==='stages' && projectSharingView()?.incoming.length?`<div class="v-manage-note">${(globalThis.PlatformLanguage?.htmlText("projects","m_ea9c70855946ea","Stages show our workflow. To browse received projects, select only Projects shared with us.") ?? "Stages show our workflow. To browse received projects, select only Projects shared with us.")}</div>`:''}`;
+    return `<div class="v-manage-title">${((v0) => globalThis.PlatformLanguage?.htmlText("projects","m_da6a380b934274",`${v0} view`,{v0}) ?? `${v0} view`)(viewMode==='stages'?(globalThis.PlatformLanguage?.htmlText('projects','m_aac16f05678935',"Stages") ?? "Stages"):(globalThis.PlatformLanguage?.htmlText('projects','m_3221d12ca792a6',"Tiles") ?? "Tiles"))}</div>${filtering}${sorting}${sharingFields}${viewMode==='stages' && projectSharingView()?.incoming.length?`<div class="v-manage-note">${(globalThis.PlatformLanguage?.htmlText("projects","m_ea9c70855946ea","Stages show our workflow. To browse received projects, select only Projects shared with us.") ?? "Stages show our workflow. To browse received projects, select only Projects shared with us.")}</div>`:''}`;
   }
   // The header slot's context: its items' conditions read these (Stages and Map follow their features, Manage view
   // follows project boards), and the view switch's handler state is the view shown.
@@ -6737,8 +6753,7 @@
     });
     scroll.appendChild(fold);
   }
-  function renderGroupedList(){
-    const scroll = $('#vListScroll', panelEl);
+  function renderGroupedList(scroll = $('#vListScroll', panelEl)){
     if (!scroll) return;
     if (!projectBoardsEnabled() || filteredProjects.some(p => p._shared) || projectSharingView()?.mode === 'received') {
       for (const project of filteredProjects) scroll.appendChild(createListRow(project));
@@ -6908,12 +6923,92 @@
     }
     if (!filteredProjects.length){ results.innerHTML = `<div style="text-align:center; color:#bbb; padding:44px 0;"><div style="font-weight:1000; font-size:14px;">${(globalThis.PlatformLanguage?.htmlText("projects","m_6f8bc477c58867","No matches.") ?? "No matches.")}</div><div style="margin-top:8px; color:#999; font-weight:850;">${(globalThis.PlatformLanguage?.htmlText("projects","m_d87926e9f2e245","Try clearing filters or searching a different term.") ?? "Try clearing filters or searching a different term.")}</div></div>`; return; }
     if (viewMode === 'stages'){ renderStagesView(); return; }
-    if (viewMode === 'list'){ results.innerHTML = renderListShell(); renderGroupedList(); wireListHeaderSort(); return; }
+    if (viewMode === 'list'){
+      if (backgroundRender && patchListInPlace(results)) return;
+      results.innerHTML = renderListShell(); renderGroupedList(); wireListHeaderSort(); stampRefreshSignatures(results); return;
+    }
     if (viewMode === 'map'){ renderMapView(results); return; }
+    const page = sharingClientPagination ? filteredProjects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE) : filteredProjects;
+    const liveGrid = results.childElementCount === 1 ? results.querySelector(':scope > #vGrid') : null;
+    if (backgroundRender && liveGrid) {
+      const fresh = document.createElement('div');
+      for (const p of page) fresh.appendChild(createTile(p));
+      stampRefreshSignatures(fresh);
+      reconcileBuiltChildren(liveGrid, fresh);
+      return;
+    }
     results.innerHTML = `<div class="v-grid" id="vGrid"></div>`;
     const grid = $('#vGrid', panelEl);
-    const page = sharingClientPagination ? filteredProjects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE) : filteredProjects;
     for (const p of page) grid.appendChild(createTile(p));
+    stampRefreshSignatures(grid);
+  }
+  // GP-398 GP-403: a background redraw of the list or the tiles builds the new rows off the page and keeps every row
+  // whose markup is unchanged (same node: scroll, focus, hover and a drag survive); only new or changed rows are put
+  // in, and groups keep their own node and listeners. Like the Stages' __stageSignature (mountStageItems).
+  // docs/architecture/incremental-refresh.md
+  function withBackgroundRender(background, fn){
+    const was = backgroundRender;
+    backgroundRender = was || !!background;
+    try { return fn(); } finally { backgroundRender = was; }
+  }
+  // Signed thumbnail URLs change on every read without meaning anything, so they are compared without their query.
+  function refreshSignature(node){ return node.outerHTML.replace(/\b(src|href)="([^"?]*)\?[^"]*"/g, '$1="$2"'); }
+  function stampRefreshSignatures(root){ root?.querySelectorAll?.('[data-id]').forEach((node) => { node.__refreshSignature = refreshSignature(node); }); }
+  function refreshNodeKey(node){
+    if (node.nodeType !== 1) return null;
+    const data = node.dataset;
+    if (data.id != null) return `id:${data.id}`;
+    if (data.stage != null) return `stage:${data.stage}`;
+    if (data.board != null) return `board:${data.board}`;
+    return null;
+  }
+  function reconcileBuiltNode(live, fresh){
+    if (!live || live.nodeType !== fresh.nodeType || live.nodeName !== fresh.nodeName) return fresh;
+    if (live.nodeType !== 1) { if (live.nodeValue !== fresh.nodeValue) live.nodeValue = fresh.nodeValue; return live; }
+    // A row or tile is drawn whole by its renderer, with its own listeners: kept when unchanged, else swapped.
+    if (fresh.dataset.id != null) return live.__refreshSignature && live.__refreshSignature === fresh.__refreshSignature ? live : fresh;
+    if (live.isEqualNode(fresh)) return live;
+    for (const { name, value } of [...fresh.attributes]) if (live.getAttribute(name) !== value) live.setAttribute(name, value);
+    for (const { name } of [...live.attributes]) if (!fresh.hasAttribute(name)) live.removeAttribute(name);
+    reconcileBuiltChildren(live, fresh);
+    return live;
+  }
+  function reconcileBuiltChildren(live, fresh){
+    const keyed = new Map(), unkeyed = [];
+    for (const node of [...live.childNodes]) {
+      const key = refreshNodeKey(node);
+      if (key == null) unkeyed.push(node);
+      else if (!keyed.has(key)) keyed.set(key, node);
+    }
+    const next = [...fresh.childNodes].map((node) => {
+      const key = refreshNodeKey(node);
+      let match = null;
+      if (key != null) { match = keyed.get(key) || null; keyed.delete(key); }
+      else {
+        const index = unkeyed.findIndex((candidate) => candidate.nodeName === node.nodeName);
+        if (index >= 0) match = unkeyed.splice(index, 1)[0];
+      }
+      return reconcileBuiltNode(match, node);
+    });
+    const kept = new Set(next);
+    for (const node of [...live.childNodes]) if (!kept.has(node)) node.remove();
+    next.forEach((node, index) => { if (live.childNodes[index] !== node) live.insertBefore(node, live.childNodes[index] || null); });
+  }
+  function patchListInPlace(results){
+    const liveList = results.childElementCount === 1 ? results.querySelector(':scope > .v-list') : null;
+    const liveScroll = liveList?.querySelector(':scope > #vListScroll');
+    if (!liveScroll || manualStageDragPayload) return false;
+    const holder = document.createElement('div');
+    holder.innerHTML = renderListShell();
+    const freshList = holder.firstElementChild;
+    // Other columns or another sort are not a background change: those redraw.
+    if (!freshList?.querySelector(':scope > #vListHead')?.isEqualNode(liveList.querySelector(':scope > #vListHead'))) return false;
+    if (freshList.className !== liveList.className || freshList.getAttribute('style') !== liveList.getAttribute('style')) return false;
+    const freshScroll = freshList.querySelector(':scope > #vListScroll');
+    renderGroupedList(freshScroll);
+    stampRefreshSignatures(freshScroll);
+    reconcileBuiltChildren(liveScroll, freshScroll);
+    return true;
   }
   function upsertProjectForViewer(project, { redraw = true } = {}){
     if (!project) return null;
@@ -8341,7 +8436,8 @@
         hydrateProjectsForDisplay(mergedProjects);
         return;
       }
-      applyQueryFilterSort(); renderPagination();
+      // GP-403: a poll or burst (not redraw) reconciles the rows in place.
+      withBackgroundRender(!redraw && !optimisticConsumed, () => { applyQueryFilterSort(); renderPagination(); });
       hydrateProjectsForDisplay(allProjects);
     }catch(e){ if (redraw && !allProjects.length){ results.innerHTML = `<div style="text-align:center; color:var(--primary-readable, var(--primary,#d93025)); font-weight:1000; padding:40px 0;">${(globalThis.PlatformLanguage?.htmlText("projects","m_63d938b49a4ff4","Error loading projects.") ?? "Error loading projects.")}</div>`; } }
   }
