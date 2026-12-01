@@ -2744,6 +2744,13 @@
         const resources = data.resources || [];
         if (unsignedKey(resources) === unsignedKey(state.resources || [])) return;
         state.resources = resources;
+        // GP-411: files still showing are updated in the gallery in place (setItems swaps only the changed tiles), so
+        // its search, filters, scroll and density stay; the gallery is mounted again only from or to the empty state.
+        const files = state.filesGallery;
+        if (resources.length && files?.gallery?.setItems && files.panel.parentNode === list && list.childElementCount === 1) {
+          files.gallery.setItems(channelFilePhotos(resources));
+          return;
+        }
         const scrollTop = list.scrollTop;
         renderResources(resources, activeTab);
         list.scrollTop = scrollTop;
@@ -2758,7 +2765,20 @@
       return 'fa-paperclip';
     }
 
+    function channelFilePhotos(resources){
+      return resources.map(entry=>{
+        const item=entry.resource || {}, media=entry.resource_type==='media';
+        return {...item,id:entry.resource_id,resource_type:entry.resource_type,media_id:media?entry.resource_id:undefined,
+          src:media?api.mediaFileUrl(orgId,entry.resource_id):(item.url || item.file_url || ''),
+          label:item.label || item.title || item.file_name || item.name || 'File',
+          content_type:item.content_type || (media?'application/octet-stream':'application/pdf'),
+          uploaded_at:item.uploaded_at || item.created_at || entry.created_at || item.updated_at,
+          metadata:{...item.metadata,channel_resource_type:entry.resource_type,channel_resource_id:entry.resource_id}};
+      });
+    }
+
     function renderResources(resources, tabKind){
+      state.filesGallery = null;
       list.innerHTML = '';
       if (!resources.length) {
         list.innerHTML = `<div class="fm-ch-empty">${((v0) => globalThis.PlatformLanguage?.htmlText("channels-ui","m_1d86dd5d32c030",`No ${v0} have been shared here yet.`,{v0}) ?? `No ${v0} have been shared here yet.`)(esc(tabKind))}</div>`;
@@ -2766,17 +2786,9 @@
       }
       if (tabKind === 'files') {
         if (!root.Portal?.PhotoFeed?.mountProjectGallery) {list.append(el('div','fm-ch-empty','The shared Files viewer could not load. Reload FirstMate to try again.'));return;}
-        const photos=resources.map(entry=>{
-          const item=entry.resource || {}, media=entry.resource_type==='media';
-          return {...item,id:entry.resource_id,resource_type:entry.resource_type,media_id:media?entry.resource_id:undefined,
-            src:media?api.mediaFileUrl(orgId,entry.resource_id):(item.url || item.file_url || ''),
-            label:item.label || item.title || item.file_name || item.name || 'File',
-            content_type:item.content_type || (media?'application/octet-stream':'application/pdf'),
-            uploaded_at:item.uploaded_at || item.created_at || entry.created_at || item.updated_at,
-            metadata:{...item.metadata,channel_resource_type:entry.resource_type,channel_resource_id:entry.resource_id}};
-        });
+        const photos=channelFilePhotos(resources);
         const panel=el('div','fm-ch-files-gallery');list.append(panel);
-        root.Portal.PhotoFeed.mountProjectGallery(panel,{
+        const gallery=root.Portal.PhotoFeed.mountProjectGallery(panel,{
           title:'Files',itemNoun:'file',project:{id:state.activeChannelId,title:state.activeChannel.display_name || state.activeChannel.name,photos},photos,
           typeFilters:true,includeReceipts:true,selectionEnabled:false,enableProjectLinks:false,projectLinkEnabled:false,
           searchPlaceholder:'Search files, dates and uploaders',
@@ -2792,6 +2804,7 @@
             return root.FirstMateMarkup?.openMediaViewer?.({photos:items.map(entry=>entry.photo),index,project:{},itemNoun:'file',projectLinkEnabled:false});
           }
         });
+        state.filesGallery=gallery ? {gallery,panel} : null;
         return;
       }
       const grid = el('div', 'fm-ch-resource-grid');
