@@ -52,6 +52,17 @@ export function measurementPayloadFromSavedReport(saved: unknown) {
  add('ventilationSquares',materials.ventilationSquares,'roofing_square');
  return measurements;
 }
+/** The waste percent the completed report prints (its "Squares with waste", GP-423): the editor's saved waste, or else
+ * its suggestion from the saved facet count (pdf.js calculateGafSuggestedWaste). null when the report saved neither. */
+export function reportWastePercent(saved: unknown) {
+ const state=obj(saved),manual=state.manualWastePct;
+ if(typeof manual==='number'&&Number.isFinite(manual))return Math.max(0,Math.min(60,Math.round(manual)));
+ const facets=state.manualTotalFacets;
+ if(typeof facets!=='number'||!Number.isFinite(facets))return null;
+ const report=obj(state.report),hip=Number(obj(obj(report.materials).linear).hip);
+ const hips=hip>0||(Array.isArray(report.lines)?report.lines:[]).some(line=>String(obj(line).type||'').toLowerCase().includes('hip')&&Number(obj(line).length)>0);
+ return Math.min(25,Math.floor((Math.max(0,Math.round(facets))+1)/3)+5+(hips?3:0));
+}
 /** Saved report quantities are authoritative. Do not rebuild editor geometry here. */
 export function measurementPayloadFromExterior(report: Obj, reportId: string) {
  const measurements: Record<string,{value:number;unit:string;source:string}> = {};

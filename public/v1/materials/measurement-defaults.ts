@@ -449,8 +449,11 @@ const squares = amount('roof.squares');
 if (!(squares > 0)) throw new Error('This project has no roof squares measured yet. Finish its measurement report, then generate again.');
 const cut = (amount('roof.hip_length') || 0) + (amount('roof.valley_length') || 0);
 const steep = (amount('roof.squares_9_to_12') || 0) + (amount('roof.squares_13_plus') || 0);
+// The measurement report's own waste when it has one (GP-423), so the shingles match its "Squares with waste"; else
+// the organization's roof waste. No measurement a rule reads already includes waste, so it is added once.
+const reported = typeof v.report_waste === 'number' && Number.isFinite(v.report_waste) && v.report_waste >= 0;
 let roofWaste = Number(w.base_percent || 0) + Number(w.per_cut_foot_percent || 0) * cut / squares + Number(w.steep_percent || 0) * steep / squares;
-roofWaste = Math.min(Number(w.max_percent ?? 100), Math.max(Number(w.min_percent ?? 0), Math.round(roofWaste * 2) / 2));
+roofWaste = reported ? v.report_waste : Math.min(Number(w.max_percent ?? 100), Math.max(Number(w.min_percent ?? 0), Math.round(roofWaste * 2) / 2));
 for (const rule of v.rules || []) {
   if (rule.enabled === false) continue;
   if (rule.only_with === 'gutters' && v.gutters !== true) continue;
@@ -462,7 +465,7 @@ for (const rule of v.rules || []) {
   const pct = line.waste === 'roof' ? roofWaste : Number(line.waste || 0);
   const quantity = Math.round(sum.total * (1 + pct / 100) * 100) / 100;
   lines.push({ key: rule.key, product_id: (line.product && line.product.id) || ('default:' + rule.key), name: (line.product && line.product.name) || line.label, quantity, unit: line.unit, group: rule.group || 'Materials',
-    explanation: sum.parts.join(' ') + ' ' + line.unit + (pct ? ' + ' + fmt(pct) + '% waste' + (line.waste === 'roof' ? ' (roof waste from hips, valleys and pitch)' : '') : '') + (line !== rule && line.because ? ' (' + line.because + ')' : ''),
+    explanation: sum.parts.join(' ') + ' ' + line.unit + (pct ? ' + ' + fmt(pct) + '% waste' + (line.waste === 'roof' ? (reported ? ' (roof waste from the measurement report)' : ' (roof waste from hips, valleys and pitch)') : '') : '') + (line !== rule && line.because ? ' (' + line.because + ')' : ''),
     ...(line.package ? { packaging: line.package } : {}), ...(line.product && typeof line.product.unit_cost === 'number' ? { unit_cost: line.product.unit_cost } : {}) });
 }
 const labor = v.labor || {}, work = [];
@@ -562,7 +565,7 @@ export function measurementDefaultsCalculus(settings: MeasurementDefaults, items
   ];
   return {
     type: "materials_calculus" as const, key: MEASUREMENT_DEFAULTS_KEY, title: "Materials from measurements", source: SOURCE, bindings: {},
-    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" }, pitches: { type: "object" }, bands: { type: "array" }, answers: { type: "object" }, labor: { type: "object" } }, required: ["rules", "waste"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { rules: { type: "array" }, waste: { type: "object" }, notes: { type: "array" }, measures: { type: "object" }, work: { type: "array" }, measurement_source: { type: "string" }, gutters: { type: "boolean" }, pitches: { type: "object" }, bands: { type: "array" }, answers: { type: "object" }, labor: { type: "object" }, report_waste: { type: "number" } }, required: ["rules", "waste"], additionalProperties: false },
     // The workflow's defaults, so a job nobody answered for gets the default formula.
     defaults: { rules, waste: settings.materials.waste, notes, measures: {}, work: [], pitches: {}, bands: PITCH_BANDS, answers: resolveScopeAnswers(settings), labor }
   };
@@ -644,7 +647,18 @@ async function projectMeasures(orgId: string, projectId: string, rules: Measurin
   const measured = await effectiveProjectMeasurements(systemPublicationContext({ kind: "work", organizationId: orgId, projectId, operations: ["datasets.value"] }), projectId);
   const value: unknown = measured.status === "ready" ? measured.value : { measurements: legacyMeasurements(legacy) };
   const source = measured.status === "ready" ? "dataset" : Object.keys(legacyMeasurements(legacy)).length ? "project" : "none";
-  return { value, source, ...measuresFromValue(value, rules) };
+  return { value, source, ...measuresFromValue(value, rules), report_waste: measured.status === "ready" ? await datasetReportWaste(value) : null };
+}
+/**
+ * The waste percent the FirstMeasure report a dataset was read from prints (GP-423), from its saved PDF state; null for
+ * a dataset from anything else (an instant estimate, measurements typed in) or a report that saved none.
+ */
+async function datasetReportWaste(value: unknown) {
+  const artifacts = Array.isArray(record(value).artifacts) ? record(value).artifacts as unknown[] : [];
+  const reportId = String(record(artifacts.find((entry) => record(entry).kind === "firstmeasure.report")).id || "");
+  if (!reportId) return null;
+  const [{ readPdfState }, { reportWastePercent }] = await Promise.all([import("../firstmeasure/storage.js"), import("../platform/publication/firstmeasure-datasets.js")]);
+  return reportWastePercent(await readPdfState(reportId).catch(() => null));
 }
 
 /**
@@ -677,7 +691,7 @@ export async function generateFromMeasurementDefaults(ctx: PublicationContext, p
   const published = await publishDefaultsMaterialArtifact(orgId, projectId, definition, { title: "Measurement defaults", branch_id: ctx.branchId || "default", ...(parsed.driver_document_id ? { driver_document_id: parsed.driver_document_id } : {}) });
   const command = async (revision: number, operation: string, payload: Record<string, unknown>) => materialsCommand(ctx, projectId, { key: `defaults_${operation}_${randomUUID()}`, expected_revision: revision, operation, input: payload });
   const current = await readMaterialsLedger(ctx, projectId);
-  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, pitches: measured.pitches, work, measurement_source: measured.source, gutters: parsed.gutters === true, answers } });
+  const evaluated = await command(current.revision, "evaluate", { set_id: published.set_id, values: { measures: measured.measures, pitches: measured.pitches, work, measurement_source: measured.source, gutters: parsed.gutters === true, answers, ...(measured.report_waste != null ? { report_waste: measured.report_waste } : {}) } });
   const evaluationId = String((evaluated.result as { evaluation_id?: string }).evaluation_id);
   const applied = await command(evaluated.ledger.revision, "apply", { set_id: published.set_id, evaluation_id: evaluationId, reason: "Generate from measurement defaults" });
   const set = (applied.ledger.sets as unknown as { id: string; lines: unknown[]; work?: unknown[]; evaluations: { id: string; warnings: string[] }[] }[]).find((entry) => entry.id === published.set_id);
