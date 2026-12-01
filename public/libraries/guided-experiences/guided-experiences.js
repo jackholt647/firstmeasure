@@ -163,6 +163,9 @@
   async function refresh(force = false){
     if (!orgId() || !root.fetch) return null;
     const here = where();
+    // A project window frame with no project yet (the warm spare, a window before its project arrives) shows nothing
+    // to guide, and its list (~500 KB, every experience) would be read again for the project (GP-448).
+    if (!force && !here.projectId && root.FirstMateProjectDocument?.frame) return null;
     const key = `${here.tab}|${here.projectId}`;
     if (!force && state.loaded === key) return state;
     if (state.loading && !force) return state.loading;

@@ -433,10 +433,30 @@
     patch(data = {}){ return request('/me/preferences', { method: 'PATCH', body: data }); }
   };
 
+  // GP-448: the session answer is ~180 KB and several boot steps of one document ask for it (the session sync, the
+  // credits read and its refresh). One read is shared while it is pending and for a few seconds after; signing in or
+  // out, or `session({ fresh: true })`, reads again.
+  const SESSION_REUSE_MS = 10000;
+  let sessionRead = null;
   const auth = {
-    login(payload = {}){ return request('/auth/login', { method: 'POST', body: payload }); },
-    logout(){ return request('/auth/logout', { method: 'POST' }); },
-    session(){
+    login(payload = {}){ sessionRead = null; return request('/auth/login', { method: 'POST', body: payload }).finally(() => { sessionRead = null; }); },
+    logout(){ sessionRead = null; return request('/auth/logout', { method: 'POST' }).finally(() => { sessionRead = null; }); },
+    session(options = {}){
+      const reuse = sessionRead && !options.fresh && (sessionRead.pending || Date.now() - sessionRead.at < SESSION_REUSE_MS);
+      if (reuse) return sessionRead.promise;
+      const entry = { at: Date.now(), pending: true };
+      entry.promise = auth.readSession().then((result) => {
+        entry.pending = false;
+        entry.at = Date.now();
+        return result;
+      }, (error) => {
+        if (sessionRead === entry) sessionRead = null;
+        throw error;
+      });
+      sessionRead = entry;
+      return entry.promise;
+    },
+    readSession(){
       return request('/auth/session').catch((error) => {
         if (isMissingRecord(error)) return { ok: false, authenticated: false, missing: true };
         // No answer at all (no connection): the session read is never kept on the device, but the person's
@@ -448,8 +468,8 @@
         throw error;
       });
     },
-    async me(){
-      const result = await auth.session();
+    async me(options = {}){
+      const result = await auth.session(options);
       const membership = result?.membership || result?.session?.membership || null;
       const user = result?.user || result?.session?.user || membership?.user || null;
       return {
@@ -460,8 +480,8 @@
       };
     },
     resolve(payload = {}){ return request('/auth/resolve', { method: 'POST', body: payload }); },
-    register(payload = {}){ return request('/auth/register', { method: 'POST', body: payload }); },
-    touchLogin(payload = {}){ return request('/auth/touch-login', { method: 'POST', body: payload }); }
+    register(payload = {}){ sessionRead = null; return request('/auth/register', { method: 'POST', body: payload }).finally(() => { sessionRead = null; }); },
+    touchLogin(payload = {}){ sessionRead = null; return request('/auth/touch-login', { method: 'POST', body: payload }).finally(() => { sessionRead = null; }); }
   };
 
   const credits = {
