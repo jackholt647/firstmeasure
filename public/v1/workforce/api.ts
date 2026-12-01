@@ -6,7 +6,7 @@ import { ZodError, z } from "zod";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { effectiveCapabilities, permissionCatalog } from "../platform/capabilities.js";
 import { forbidden, badRequest, PlatformError } from "../platform/errors.js";
-import { readDocument } from "../platform/storage.js";
+import { readDocument, type JsonObject } from "../platform/storage.js";
 import {
   resourceGroupCreateSchema,
   resourceGroupMemberMutationSchema,
@@ -455,6 +455,19 @@ export const registerWorkforceApi: FastifyPluginAsync = async (app) => {
     await requireWorkforceRead(request, orgId);
     const body = objectSchema.parse(request.body ?? {});
     const result = await resolveAssignableSubjects(orgId, branchId, body.policy || body.assignment_policy, asObject(body.options));
-    return { ok: true, ...(await settingsPayload(orgId, branchId)), ...result, count: result.subjects.length };
+    // GP-448: pickers list who can be assigned. Each user's whole access profile and app entitlements made this
+    // answer ~11 MB for 41 people (each user sent twice), parsed on every phone boot; they are not part of it.
+    const view = (subject: JsonObject) => subject.subject_type === "organization_user" && subject.user && typeof subject.user === "object"
+      ? { ...subject, user: (({ access_profile: _profile, app_entitlements: _entitlements, ...user }) => user)(subject.user as JsonObject) }
+      : subject;
+    const slim = (list: JsonObject[]) => list.map(view);
+    return {
+      ok: true,
+      ...(await settingsPayload(orgId, branchId)),
+      ...result,
+      subjects: slim(result.subjects),
+      users: slim(result.users),
+      count: result.subjects.length
+    };
   });
 };

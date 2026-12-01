@@ -58,7 +58,18 @@
   const caches = new Map();
   const loading = new Map();
   const assignableCaches = new Map();
+  const assignableLoading = new Map();
   const departmentCaches = new Map();
+  // GP-448: the cached definitions are shared by every reader, never cloned per call. Each cache entry is frozen
+  // (so no reader can change what another sees), and definitionsFor normalizes once per entry and hands out
+  // shallow copies, which callers such as hydrateAssignableDefinitions may set top-level properties on.
+  const definitionMemo = new WeakMap();
+  const NO_SCHEMA = Object.freeze({});
+  const EMPTY_FIELDS = Object.freeze([]);
+  // Definitions definitionsFor handed out are already normalized: the read-only helpers below take them as they are.
+  const normalizedDefinitions = new WeakSet();
+  const readDefinition = (definition) => normalizedDefinitions.has(definition) ? definition : normalizeDefinition(definition);
+  const handOut = (list) => list.map((definition) => { const copy = { ...definition }; normalizedDefinitions.add(copy); return copy; });
 
   const cleanText = (value) => String(value ?? '').trim();
   const projectAssignmentsEnabled = () => {
@@ -67,8 +78,15 @@
   };
   const objectValue = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const clone = (value) => {
+    // Primitives and empty containers need no structured clone (normalizing a definition asks for several).
+    if (value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value) ? !value.length : Object.getPrototypeOf(value) === Object.prototype && !Object.keys(value).length) return Array.isArray(value) ? [] : {};
     try { return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)); }
     catch (_) { return Array.isArray(value) ? value.slice() : { ...objectValue(value) }; }
+  };
+  const deepFreeze = (value) => {
+    if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); Object.values(value).forEach(deepFreeze); }
+    return value;
   };
   const escapeHtml = (value) => cleanText(value).replace(/[&<>"']/g, (match) => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -459,7 +477,7 @@
       } catch (error) {
         if (Number(error?.status || 0) !== 404) throw error;
       }
-      caches.set(key, settings);
+      caches.set(key, deepFreeze(clone(settings)));
       root.dispatchEvent(new CustomEvent('fm:custom-fields:definitions-loaded', { detail:{ orgId, branchId, fields:clone(settings.fields) } }));
       return settings;
     })();
@@ -483,13 +501,18 @@
     await root.PlatformAPI.branchModules.save(orgId, branchId, MODULE_ID, { ...settings, fields:settings.fields.filter(f => branchId === 'default' || !['organization','user','branch','department','division','team'].includes(f.entity)) }, {
       kind:'branch_custom_fields', source:options.source || 'custom_fields_settings'
     });
-    caches.set(cacheKey(orgId, branchId), settings);
+    caches.set(cacheKey(orgId, branchId), deepFreeze(clone(settings)));
     root.dispatchEvent(new CustomEvent('fm:custom-fields:definitions-updated', { detail:{ orgId, branchId, fields:clone(settings.fields) } }));
     return clone(settings);
   }
 
+  // The cached definitions themselves: frozen and shared. Read-only callers inside this file use them directly.
+  function sharedFields(options = {}){
+    return caches.get(cacheKey(options.orgId, options.branchId))?.fields || EMPTY_FIELDS;
+  }
+
   function cachedFields(options = {}){
-    return clone(caches.get(cacheKey(options.orgId, options.branchId))?.fields || []);
+    return sharedFields(options).map((field) => ({ ...field }));
   }
 
   function projectSchema(entity = {}){
@@ -508,7 +531,23 @@
   }
 
   function definitionsFor(entityType, entity = {}, options = {}){
-    const fields = [...(options.definitions || cachedFields(options))].filter(f => f.entity === entityType);
+    if (options.definitions) return handOut(buildDefinitions(entityType, entity, options.definitions));
+    // Once per cached entry, entity type and project schema (project header pills ask on every render).
+    const settings = caches.get(cacheKey(options.orgId, options.branchId));
+    const memoKey = settings || NO_SCHEMA;
+    const rawSchema = objectValue(entity).custom_field_schema;
+    const schemaKey = entityType === 'project' && rawSchema && typeof rawSchema === 'object' ? rawSchema : NO_SCHEMA;
+    let byEntity = definitionMemo.get(memoKey);
+    if (!byEntity) definitionMemo.set(memoKey, byEntity = new Map());
+    let bySchema = byEntity.get(entityType);
+    if (!bySchema) byEntity.set(entityType, bySchema = new WeakMap());
+    let list = bySchema.get(schemaKey);
+    if (!list) bySchema.set(schemaKey, list = buildDefinitions(entityType, entity, settings?.fields || EMPTY_FIELDS));
+    return handOut(list);
+  }
+
+  function buildDefinitions(entityType, entity, definitions){
+    const fields = [...definitions].filter(f => f.entity === entityType);
     if (entityType === 'project') fields.push(...PROJECT_DEFAULT_FIELDS.filter(builtin=>!fields.some(f=>(f.path || f.key)===builtin.path)),...projectSchema(entity).fields);
     const byPath = new Map();
     fields.forEach((field, index) => {
@@ -546,7 +585,7 @@
   }
 
   function appliesTo(definition, entity = {}){
-    const def = normalizeDefinition(definition);
+    const def = readDefinition(definition);
     if (!def.enabled) return false;
     if (def.entity !== 'project' || def.scope_mode !== 'selected') return true;
     if (!def.scopes.length) return false;
@@ -569,7 +608,7 @@
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
-  function evaluateCalculated(definition, entity = {}, definitions = cachedFields(), seen = new Set()){
+  function evaluateCalculated(definition, entity = {}, definitions = sharedFields(), seen = new Set()){
     const expression = cleanText(definition?.formula);
     if (!expression) return 0;
     const definitionKey = normalizePath(definition?.key);
@@ -590,10 +629,10 @@
   }
 
   const calculatedFieldValues = new WeakMap();
-  function valueFor(definition, entity = {}, definitions = cachedFields()){
-    const def = normalizeDefinition(definition);
+  function valueFor(definition, entity = {}, definitions){
+    const def = readDefinition(definition);
     if(def.calculation)return calculatedFieldValues.get(entity)?.get(def.path);
-    if (def.type === 'formula') return evaluateCalculated(def, entity, definitions);
+    if (def.type === 'formula') return evaluateCalculated(def, entity, definitions || sharedFields());
     const values = rawValues(entity, def.entity);
     return valueAtPath(values, def.path) ?? clone(def.default_value);
   }
@@ -618,14 +657,14 @@
   }
 
   function formulaFields(options = {}){
-    return cachedFields(options)
+    return sharedFields(options)
       .filter((definition) => definition.entity === 'project' && definition.formula_available && definition.enabled)
       .map((definition) => ({ key:definition.formula_key, label:definition.label, customFieldId:definition.id, customFieldKey:definition.key }));
   }
 
   function formatValue(definition, value){
     if (value == null || value === '') return 'Not set';
-    const def = normalizeDefinition(definition);
+    const def = readDefinition(definition);
     if(CONTACT_TYPES.includes(def.type) || MEDIA_TYPES.includes(def.type))return (Array.isArray(value)?value:[value]).filter(Boolean).map(ref=>(def.reference_choices || []).find(item=>JSON.stringify(item.reference)===JSON.stringify(ref))?.label || ref.contact_id || ref.media_id).join(', ') || 'Not set';
     if (def.type === 'department') return (Array.isArray(value) ? value : [value]).map(objectValue).map((reference) => { const id = cleanText(reference.department_id); const found = (def.department_choices || []).find((item) => cleanText(item.id) === id); return cleanText(found?.name || found?.label || id); }).filter(Boolean).join(', ') || 'Not set';
     if (def.type === 'platform_phone') return (Array.isArray(value) ? value : [value]).map((reference) => cleanText(objectValue(reference).phone_number)).filter(Boolean).join(', ') || 'Not set';
@@ -1035,13 +1074,19 @@
       const key = `${orgId}:${branchId}:${JSON.stringify(policy)}`;
       let subjects = assignableCaches.get(key);
       if (!subjects && root.PlatformAPI?.workforce?.resolveAssignableSubjects && orgId) {
-        const result = await root.PlatformAPI.workforce.resolveAssignableSubjects(orgId, branchId, policy, {
+        // Editors that render at the same time share one request per policy.
+        if (!assignableLoading.has(key)) assignableLoading.set(key, root.PlatformAPI.workforce.resolveAssignableSubjects(orgId, branchId, policy, {
           scope_template_id:cleanText(definition.sources?.[0]?.scope_template_id)
-        }).catch(() => ({ subjects:[] }));
-        subjects = Array.isArray(result?.subjects) ? result.subjects : [];
-        assignableCaches.set(key, subjects);
+        }).catch(() => ({ subjects:[] })).then((result) => {
+          // Shared by every definition with this policy, not copied: readers only list and look up subjects.
+          const list = Array.isArray(result?.subjects) ? result.subjects : [];
+          assignableCaches.set(key, list);
+          assignableLoading.delete(key);
+          return list;
+        }));
+        subjects = await assignableLoading.get(key);
       }
-      definition.assignable_subjects = clone(subjects || []);
+      definition.assignable_subjects = subjects || EMPTY_FIELDS;
     }));
     return definitions;
   }

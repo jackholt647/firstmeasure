@@ -9,9 +9,10 @@ async function source(path){
   return readFile(new URL(path, root), 'utf8');
 }
 
-async function loadRuntime(definitions = []){
+async function loadRuntime(definitions = [], extra = {}){
   const saves = [];
   const window = {
+    ...extra,
     __APP:{ userOrgId:'org_test', userBranchId:'branch_test' },
     Portal:{
       cfg:{ userOrgId:'org_test' },
@@ -21,7 +22,8 @@ async function loadRuntime(definitions = []){
       branchModules:{
         get:async () => ({ data:{ fields:definitions } }),
         save:async (...args) => { saves.push(args); return { ok:true }; }
-      }
+      },
+      ...extra.PlatformAPI
     },
     CustomEvent:class CustomEvent { constructor(type, init = {}){ this.type = type; this.detail = init.detail; } },
     dispatchEvent(){},
@@ -63,6 +65,51 @@ test('custom fields normalize visibility, scope gates, and formula values', asyn
     custom_labor_total:300,
     custom_automation_score:9
   });
+});
+
+// GP-448: boot spent ~5.5 s (phone, 4x CPU) cloning the definitions cache and every assignable-subject list on each
+// call. Reading definitions again with the same cached revision must do no clone work, and editors rendering at once
+// must share one subjects request.
+test('reading definitions twice with the same revision does no clone work', async () => {
+  let clones = 0, resolves = 0;
+  const subjects = Array.from({ length:50 }, (_, index) => ({ subject_type:'organization_user', id:`user_${index}`, name:`User ${index}` }));
+  const { api } = await loadRuntime([
+    { id:'owner', key:'owner', label:'Owner', entity:'project', type:'organization_user' },
+    { id:'crew', key:'crew', label:'Crew', entity:'project', type:'assignable_subject' },
+    { id:'code', key:'job_code', label:'Job code', entity:'project', type:'text', ui:{ project_tag_label:'Code' } }
+  ], {
+    structuredClone:(value) => { clones += 1; return structuredClone(value); },
+    PlatformAPI:{ workforce:{ resolveAssignableSubjects:async () => { resolves += 1; return { subjects }; } } }
+  });
+  const project = { id:'p1', custom_field_values:{ job_code:'A-1', owner:{ subject_type:'organization_user', subject_id:'user_3' } } };
+  const first = api.definitionsFor('project', project, { location:'all' });
+  clones = 0;
+  for (let i = 0; i < 20; i += 1) {
+    const definitions = api.definitionsFor('project', project, { location:'all' });
+    api.fieldsFor('project', project, { location:'all' });
+    api.cachedFields();
+    api.valuesForFormula(project);
+    const code = definitions.find((definition) => definition.path === 'job_code');
+    api.formatValue(code, api.valueFor(code, project));
+  }
+  assert.equal(clones, 0, 'definitionsFor, fieldsFor, cachedFields and valueFor must not clone the cache');
+  // Callers still get their own top-level objects, and the cache cannot be changed through them.
+  const copy = api.definitionsFor('project', project, { location:'all' });
+  assert.notEqual(copy[0], first[0]);
+  copy.find((definition) => definition.path === 'job_code').label = 'Changed';
+  assert.equal(api.definitionsFor('project', project).find((definition) => definition.path === 'job_code').label, 'Job code');
+  assert.throws(() => { 'use strict'; api.cachedFields().find((field) => field.key === 'job_code').ui.project_tag_label = 'x'; });
+
+  // Two editors at once: one request per policy, and the subjects list is shared, not copied.
+  const mount = () => ({ innerHTML:'', querySelector:() => null, querySelectorAll:() => [], addEventListener(){}, dataset:{} });
+  clones = 0;
+  const before = resolves;
+  await Promise.all([api.renderEditor(mount(), project, 'project', { location:'all' }).catch(() => null), api.renderEditor(mount(), project, 'project', { location:'all' }).catch(() => null)]);
+  const policies = resolves - before;
+  assert.ok(policies <= 2, `one request per distinct policy, got ${policies}`);
+  await api.renderEditor(mount(), project, 'project', { location:'all' }).catch(() => null);
+  assert.equal(resolves - before, policies, 'a later render reads the cached subjects');
+  assert.equal(clones, 0, 'hydrating assignable fields must not clone the subjects');
 });
 
 test('contact values use a dedicated contact payload and definitions persist in the branch module', async () => {
