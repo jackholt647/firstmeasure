@@ -44,8 +44,8 @@
     versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp397'),
     versionedBundle('photos/feed.js', '20261126-gp287-camera'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'),
-    versionedBundle('../project-notes/project-notes.js', '20261125-gp268-simple'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp402-patch'),
+    versionedBundle('../project-notes/project-notes.js', '20261201-gp402-patch'),
     versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
     versionedBundle('../project-trays/project-trays.js', '20261130-gp366b')
   ];
@@ -135,7 +135,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'), versionedBundle('photos/feed.js', '20261126-gp287-camera')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp402-patch'), versionedBundle('photos/feed.js', '20261126-gp287-camera')]
     },
     {
       id: 'portal.receipts',
@@ -312,7 +312,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261125-gp278-camera'), versionedBundle('project-request/app.js', '20261127-gp293-order')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261125-gp278-camera'), versionedBundle('project-request/app.js', '20261201-gp402-patch')]
     },
     {
       id: 'firstmeasure.order',
@@ -599,8 +599,8 @@
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp397'),
         versionedBundle('photos/feed.js', '20261126-gp287-camera'),
     versionedBundle('../markup/firstmate-markup.js', '20261125-gp271-viewer-controls'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261126-gp282-more-grid'),
-    versionedBundle('../project-notes/project-notes.js', '20261125-gp268-simple'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp402-patch'),
+    versionedBundle('../project-notes/project-notes.js', '20261201-gp402-patch'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')
       ]
