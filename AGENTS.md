@@ -704,6 +704,26 @@ device computed: it shows the server's last figures, marked. Run
 `tests/offline-routes.test.ts`, `tests/offline-photos.test.ts` and
 `tests/offline-contracts.test.ts` for changes here.
 
+## Frontend performance: one thread on a phone
+
+Read [frontend performance](docs/architecture/frontend-performance.md) before writing browser code that runs
+on every page, in a project window, during a gesture or animation, or on a timer. The portal, every project
+window frame and the spare frame share **one main thread**, and a phone is about four times slower than this
+machine, so work anywhere delays a finger everywhere. A sideways drag sets `touch-action: pan-y` on every
+scroller inside it and moves the element with `translate`, never a custom property on a container. Read layout
+once, then write; write an attribute only when it changes; a measure pass that finds nothing changed writes
+nothing. No broad `:has()` (descendant argument, or anchored on body, `.r-overlay`, `.r-tab-content`, `*`): set
+a class from the JS. Poll only with `PlatformAttention.every()`, never `setInterval`, so unseen documents
+(the spare, minimized or covered windows, a hidden tab) do nothing. A MutationObserver watches the smallest
+root and filters its records. A project window loads only what its tabs use (`portal/project-document.php`).
+Load portal files with `?v=<?= portalAssetVersion(...) ?>`. Start slow things (the camera) on the tap and never
+poll for readiness. No `backdrop-filter` behind full-screen windows or at phone widths. Measure with
+`tools/frontend-perf/` (phone, CPU 4x) before and after any change to these paths, and put the numbers in the
+issue. Run `tests/css-has-guard.test.mjs`, `tests/hidden-documents-polls.test.mjs`,
+`tests/hidden-documents-idle-browser.test.mjs`, `tests/window-manager-backdrop-perf-browser.test.mjs`,
+`tests/project-window-load-budget-browser.test.mjs` and `tests/camera-fast-open-browser.test.mjs` for changes
+here.
+
 ## Background refreshes patch, never redraw
 
 Read [incremental refresh](docs/architecture/incremental-refresh.md) before

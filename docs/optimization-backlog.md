@@ -900,3 +900,17 @@ on production in November 2026) for each lookup.
 `namespace='public_firstmeasure' AND collection='reports'`, or a small table of those reports with real columns.
 
 **Why it can wait.** A few thousand rows scan in milliseconds; it matters at tens of thousands.
+
+## A project window loads every project tab's app at boot
+
+**Today.** A project window document loads the script of every project tab app, and the CSS that comes with it,
+when it boots, whichever tab is shown (GP-442 left out the portal-only apps: 158 scripts are left). Each tab app
+registers its tab (`visible`, `enabled()`, `panelHtml`, routes) when it loads, so it cannot simply be deferred.
+At 4x CPU each evaluates in about 20-45 ms, and their CSS adds style time to every change in the window.
+
+**Where the change goes.** Tab registration moves into the apps manifest, so a tab is declared without its
+bundle and the bundle (with its CSS) loads when the tab first mounts or when the window is idle. GP-450 measures
+the CSS part first. See [frontend performance](architecture/frontend-performance.md), rule 9.
+
+**Why it can wait.** Boot evaluation of these apps is a few hundred milliseconds at 4x, while data handling at
+boot costs seconds (GP-448), and it touches every tab app.
