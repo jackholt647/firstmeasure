@@ -334,7 +334,18 @@ function draft(host, m, root, view) {
     return pdfCache.promise;
   }
   const win = root.ownerDocument.defaultView;
+  // Inside the FirstMate app (PhoneFeatures lives in the top page) there is no Web Share and a blob link is ignored
+  // in a frame: the app hands the file to the phone's own share sheet (GP-415).
+  function phone() {
+    let features = null;
+    try { features = win.top?.PhoneFeatures || null; } catch (_) {}
+    features = features || win.PhoneFeatures || null;
+    try { return features?.isNative?.() ? features : null; } catch (_) { return null; }
+  }
+  const pdfBlob = (blob) => (blob.type === 'application/pdf' ? blob : new win.Blob([blob], { type: 'application/pdf' }));
   function download(blob, name) {
+    const native = phone();
+    if (native) return native.saveFile(pdfBlob(blob), name);
     const url = win.URL.createObjectURL(blob);
     const link = root.ownerDocument.createElement('a');
     link.href = url; link.download = name; link.rel = 'noopener';
@@ -344,6 +355,12 @@ function draft(host, m, root, view) {
   async function share() {
     const result = await pdf();
     const name = clean(result?.fileName) || fileName();
+    const native = phone();
+    if (native) {
+      if (!result?.blob) throw Error('The PDF could not be made.');
+      await native.saveFile(pdfBlob(result.blob), name);
+      return;
+    }
     const nav = win.navigator;
     const file = result?.blob ? new win.File([result.blob], name, { type: 'application/pdf' }) : null;
     const title = clean(subject.value) || m.title;
@@ -583,7 +600,7 @@ export function openSendDialog(host = {}) {
   $('[data-ms-download]').addEventListener('click', (event) => dialogDraft.guarded(event.currentTarget, 'Could not download', async () => {
     const result = await dialogDraft.pdf();
     if (!result?.blob) throw Error('The PDF could not be made.');
-    dialogDraft.download(result.blob, clean(result.fileName) || dialogDraft.fileName());
+    await dialogDraft.download(result.blob, clean(result.fileName) || dialogDraft.fileName());
   }));
   $('[data-ms-open-checklist]').addEventListener('click', (event) => dialogDraft.guarded(event.currentTarget, 'Could not open the checklist', () => host.openChecklist?.(dialogDraft.selection())));
   $('[data-ms-close]').addEventListener('click', close);

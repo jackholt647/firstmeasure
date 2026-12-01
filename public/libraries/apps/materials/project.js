@@ -13,7 +13,7 @@
   const closeoutUrl = new URL('./closeout.js?v=20261019-closeout-partial', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   // Which list a phone shows, per project (declared first: the header reads it, GP-399).
   const phoneListKeys = new Map();
-  const sendSheetUrl = new URL('./send-sheet.js?v=20261201-gp399', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
+  const sendSheetUrl = new URL('./send-sheet.js?v=20261201-gp415', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const calculationsEditorUrl = new URL('./calculations-editor.js?v=20261130-gp392', document.currentScript?.src || `${location.origin}/libraries/apps/materials/project.js`).href;
   const runtime = window.FirstMateEmbeddableApps;
   const Portal = window.Portal;
