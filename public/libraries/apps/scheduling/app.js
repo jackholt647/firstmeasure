@@ -910,6 +910,11 @@
   function appointmentSetupPending(){
     return appointmentSetupState.org === orgId() && appointmentSetupState.pending === true && canRunAppointmentSetup();
   }
+  // A read nobody waited for (GP-400): once the schedule is on screen it is patched in, not drawn again.
+  function showBackgroundRead(){
+    if (dataLoaded && appliedSchedule.html) applyBackgroundSchedule();
+    else render();
+  }
   function loadAppointmentSetupStatus(force = false){
     const org = orgId();
     if (!org || !canRunAppointmentSetup() || !window.PlatformAPI?.publication?.read) return Promise.resolve(null);
@@ -923,7 +928,7 @@
         if (appointmentSetupState.loading !== loading) return appointmentSetupState.pending;
         appointmentSetupState.loading = null;
         if (appointmentSetupState.org === org) appointmentSetupState.pending = pending;
-        if (rootEl && appointmentSetupPending() !== before) render();
+        if (rootEl && appointmentSetupPending() !== before) showBackgroundRead();
         return pending;
       });
     appointmentSetupState.loading = loading;
@@ -954,7 +959,7 @@
         salesTeamState.loading = null;
         const before = salesTeamState.none;
         if (value && salesTeamState.org === org) Object.assign(salesTeamState, { none:!(Array.isArray(value.salespeople) && value.salespeople.length), departmentIds:value.department?.id ? [String(value.department.id)] : [] });
-        if (rootEl && salesTeamState.none !== before) render();
+        if (rootEl && salesTeamState.none !== before) showBackgroundRead();
         return salesTeamState.none;
       });
     salesTeamState.loading = loading;
@@ -12499,7 +12504,7 @@
     }
     if (!tabRegistered) {
       tabRegistered = true;
-      window.Portal.apps.registerPortalApp({ id: 'portal.scheduling', tabId: 'scheduling', title: (globalThis.PlatformLanguage?.text("scheduling","m_4249990706c50e","Scheduling") ?? "Scheduling"), icon: 'fa-calendar-days', order: 18, fullBleed: true, mount, onShow: () => { restoreScheduleRouteIfBare(); loadData(); } });
+      window.Portal.apps.registerPortalApp({ id: 'portal.scheduling', tabId: 'scheduling', title: (globalThis.PlatformLanguage?.text("scheduling","m_4249990706c50e","Scheduling") ?? "Scheduling"), icon: 'fa-calendar-days', order: 18, fullBleed: true, mount, onShow: () => { restoreScheduleRouteIfBare(); loadData({ background:true }); } });
       window.Portal.tabs.renderTabs?.();
     }
   }
