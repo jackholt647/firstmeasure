@@ -328,7 +328,7 @@
     }
     const status=document.createElement('span');status.textContent=(globalThis.PlatformLanguage?.text("window-manager","opening_project","Opening project…") ?? "Opening project…");status.setAttribute('role','status');
     header.append(identityNode,tabs,controls,trays);loading.append(header,status);
-    const record={token,projectId,project,options,layer,element,frame,loading,controller:null,api:null,modal:null,background};
+    const record={token,projectId,project,options,layer,element,frame,loading,controller:null,api:null,modal:null,background,started:Date.now()};
     const selectOpeningTab=id=>{
       record.options={...record.options,tab:id,...(id!=='photos' ? {photo:''} : {}),...(record.options.layout?.panes ? {layout:{...record.options.layout,panes:[{tab:id}]}} : {})};
       tabs.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.tab===id)));
@@ -410,7 +410,7 @@
       if(warm?.api)root.requestAnimationFrame(()=>setTimeout(()=>{if(records.get(token)===record)ready(token,warm.child,warm.api);},0));
     };
     boot();
-    record.timer=setTimeout(()=>{if(!record.api)status.textContent='Project is still loading. You can close this window and try again.';},30000);
+    scheduleRetry(record,BOOT_RETRY_DELAYS[0]);
     if(background)active?.controller?.focus();
     else publishRoute(record);
     if(options.fromRoute)record.ready.catch(()=>{}).then(reopenAfterReload);
@@ -442,6 +442,49 @@
     // A routed window starts them once it has loaded (open() above); this covers no route, or one that never opens.
     const later = () => afterPageLoad(() => setTimeout(reopenAfterReload, root.Portal?.routeState?.get?.().project ? 20000 : 1500));
     if (typeof root.PlatformCommerce?.onReady === 'function') root.PlatformCommerce.onReady(later); else later();
+  }
+  // A window whose document never reports ready (a request stalled while the phone slept, a script that failed to
+  // load, a rolling release's 5xx) or whose project read failed reloads its own document until the project opens, as
+  // a page refresh would, waiting longer each time (GP-430). Nothing tells the person to close it and try again.
+  // A hidden page waits until it is seen again; a device that was offline tries at once when it is back.
+  const BOOT_RETRY_DELAYS=[25000,40000,60000],FAILURE_RETRY_DELAYS=[2000,5000,15000,30000,60000];
+  function scheduleRetry(record,delay){
+    clearTimeout(record.timer);
+    record.retryAt=Date.now()+delay;
+    record.timer=setTimeout(()=>retryNow(record),delay);
+  }
+  function retryNow(record){
+    if(records.get(record.token)!==record || record.api)return;
+    if(document.hidden || root.navigator?.onLine===false)return;
+    record.retries=(record.retries || 0)+1;
+    reloadWindow(record);
+    scheduleRetry(record,BOOT_RETRY_DELAYS[Math.min(record.retries,BOOT_RETRY_DELAYS.length-1)]);
+  }
+  for(const type of ['online','visibilitychange']){
+    root.addEventListener(type,()=>{
+      if(document.hidden)return;
+      for(const record of records.values()){
+        if(record.api || !record.retryAt)continue;
+        // Back online: a document that has been waiting a few seconds most likely lost a request with the network.
+        if(Date.now()>=record.retryAt || (type==='online' && Date.now()-(record.started || 0)>5000))retryNow(record);
+      }
+    });
+  }
+  // The opening shell covers the window again while its document boots once more.
+  function showOpening(record){
+    record.shellVisible=false;record.frame.style.visibility='hidden';
+    if(record.childAttached)record.controller?.rebindChrome({header:record.loading.querySelector('header'),title:record.loading.querySelector('.fm-project-loading-title'),controlsHost:record.loading.querySelector('.r-window-bar-actions')});
+    if(!record.loading.isConnected)record.element.append(record.loading);
+    record.loading.hidden=record.controller?.state?.mode==='minimized';record.loading.classList.remove('failed');
+    const status=record.loading.querySelector('[role=status]');
+    if(status)status.textContent=(globalThis.PlatformLanguage?.text("window-manager","opening_project","Opening project…") ?? "Opening project…");
+  }
+  function reloadWindow(record){
+    showOpening(record);
+    record.api=null;record.childAttached=false;record.projectRead=null;record.routeMirrorReady=false;record.started=Date.now();
+    const url=new URL(root.location.href);url.search='';url.hash='';url.searchParams.set('projectWindow',record.token);
+    // replace() keeps the reload out of the page's history (Back would otherwise step through the frame).
+    try{record.frame.contentWindow.location.replace(url.href);}catch(_){record.frame.src=url.href;}
   }
   function accepts(token, child){
     if(spare && spare.token===token && spare.frame.contentWindow===child)return true;
@@ -477,9 +520,18 @@
       // keyboard navigation reach it without a click inside first.
       if(active===record && records.has(token) && record.controller?.state?.mode!=='minimized'){try{record.frame.focus({preventScroll:true});child.focus();}catch(_){}}
     }).catch(error=>{
+      if(!records.has(token))return;
+      // Anything but a project that is gone or refused opens again by itself (GP-430).
+      const status=Number(error?.cause?.status ?? error?.status);
+      const refused=status>=400 && status<500 && ![408,425,429].includes(status);
+      if(error?.code!=='project_not_found' && !refused){
+        console.warn('Project workspace could not finish loading; retrying',error);
+        record.api=null;showOpening(record);
+        scheduleRetry(record,FAILURE_RETRY_DELAYS[Math.min(record.retries || 0,FAILURE_RETRY_DELAYS.length-1)]);
+        return;
+      }
       record.rejectReady(error);
       console.warn('Project workspace could not finish loading',error);
-      if(!records.has(token))return;
       record.controller?.rebindChrome({header:record.loading.querySelector('header'),title:record.loading.querySelector('.fm-project-loading-title'),controlsHost:record.loading.querySelector('.r-window-bar-actions')});
       record.element.append(record.loading);
       record.loading.hidden=false;record.loading.classList.add('failed');
