@@ -716,13 +716,14 @@ nothing. No broad `:has()` (descendant argument, or anchored on body, `.r-overla
 a class from the JS. Poll only with `PlatformAttention.every()`, never `setInterval`, so unseen documents
 (the spare, minimized or covered windows, a hidden tab) do nothing. A MutationObserver watches the smallest
 root and filters its records. A project window loads only what its tabs use (`portal/project-document.php`).
-Load portal files with `?v=<?= portalAssetVersion(...) ?>`. Start slow things (the camera) on the tap and never
-poll for readiness. No `backdrop-filter` behind full-screen windows or at phone widths. Measure with
+Load portal files with `?v=<?= portalAssetVersion(...) ?>`; a script runs once per document (compare paths
+without `?v=`). Caches hand out shared data, never a `structuredClone` per call, and list endpoints return only
+what their picker shows. Start slow things (the camera) on the tap and never poll for readiness. No `backdrop-filter` behind full-screen windows or at phone widths. Measure with
 `tools/frontend-perf/` (phone, CPU 4x) before and after any change to these paths, and put the numbers in the
 issue. Run `tests/css-has-guard.test.mjs`, `tests/hidden-documents-polls.test.mjs`,
 `tests/hidden-documents-idle-browser.test.mjs`, `tests/window-manager-backdrop-perf-browser.test.mjs`,
-`tests/project-window-load-budget-browser.test.mjs` and `tests/camera-fast-open-browser.test.mjs` for changes
-here.
+`tests/project-window-load-budget-browser.test.mjs`, `tests/camera-fast-open-browser.test.mjs` and
+`tests/script-runs-once-browser.test.mjs` for changes here.
 
 ## Background refreshes patch, never redraw
 

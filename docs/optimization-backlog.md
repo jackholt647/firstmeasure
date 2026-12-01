@@ -906,11 +906,27 @@ on production in November 2026) for each lookup.
 **Today.** A project window document loads the script of every project tab app, and the CSS that comes with it,
 when it boots, whichever tab is shown (GP-442 left out the portal-only apps: 158 scripts are left). Each tab app
 registers its tab (`visible`, `enabled()`, `panelHtml`, routes) when it loads, so it cannot simply be deferred.
-At 4x CPU each evaluates in about 20-45 ms, and their CSS adds style time to every change in the window.
+At 4x CPU each evaluates in about 20-45 ms.
 
 **Where the change goes.** Tab registration moves into the apps manifest, so a tab is declared without its
-bundle and the bundle (with its CSS) loads when the tab first mounts or when the window is idle. GP-450 measures
-the CSS part first. See [frontend performance](architecture/frontend-performance.md), rule 9.
+bundle and the bundle loads when the tab first mounts or when the window is idle. Its CSS does not need to
+move for speed: GP-450 measured that removing a quarter of the window's rules saves under 15 %. See [frontend performance](architecture/frontend-performance.md), rule 9.
 
 **Why it can wait.** Boot evaluation of these apps is a few hundred milliseconds at 4x, while data handling at
 boot costs seconds (GP-448), and it touches every tab app.
+
+## Every project window re-reads organization data the portal has
+
+**Today.** Each project window document (and the spare) reads its own copy of organization-wide data the portal
+page already holds: `capabilities` (about 285 KB, 216 KB of it the 341 definitions), the guided experiences list
+(about 530 KB with every step and its copy), and the session and `/me`, which carry the same 42 KB entitlement list
+four times (`access_profile.app_entitlements`, `..._by_id`, `membership.app_entitlements`, `app_entitlements`).
+The `assignable-subjects/resolve` route still builds each user's access profile only to drop it (GP-448).
+
+**Where the change goes.** Share these from the parent portal into its frames (a structured copy, because objects
+from another realm break `instanceof`), or cache them per session by revision; drop the duplicate entitlement lists
+after auditing what `core.js` reads; build only the fields the resolve route returns.
+
+**Why it can wait.** GP-448 cut boot responses from 75 MB to 5.5 MB; these are the larger part of what remains but
+each needs a payload or cross-document decision. See [frontend performance](architecture/frontend-performance.md),
+rule 14.

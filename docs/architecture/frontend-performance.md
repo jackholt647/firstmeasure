@@ -63,8 +63,11 @@ Phone viewport, CPU throttled 4x, measured with `tools/frontend-perf/` (below):
    (`portal/project-document.php`) after checking what they register, and code that needs one loads it with
    `FirstMateProjectDocument.load()`. Keep `tests/project-window-load-budget-browser.test.mjs` green; raise its
    budget only for a script every project window needs (GP-442, `window-shell.md` "What a project document
-   loads"). Load a screen's CSS when the screen first shows: every rule in a document costs style time on every
-   change, on screen or not.
+   loads"). The number of CSS rules is not what makes style slow: Chromium files each rule under its rightmost
+   id, class or tag and checks only rules whose key an element has, so a quarter of the rules removed saved under
+   15 % (GP-450). What is slow is rules that are expensive to match or invalidate: `:has()`, a universal or
+   tag-only rightmost selector (`*`, `div`), long descendant chains on common classes, and custom properties set
+   on big subtrees. Do not split stylesheets for speed; key selectors on a specific class or id.
 10. **Versioned files come from the device.** Load portal browser files with `?v=<?= portalAssetVersion('…') ?>`
     (the content hash), never a hand-written `?v=`, and add no other parameter: the service worker serves only a
     content-hash `?v=` cache-first, after checking it against the stored copy's `X-FM-Sha`. Bypass it with
@@ -74,9 +77,22 @@ Phone viewport, CPU throttled 4x, measured with `tools/frontend-perf/` (below):
     element with its mount promise or a ready event and one timeout, never a `setTimeout` poll. On the way to
     something, draw nothing it will cover and load nothing it does not need yet (GP-444,
     `camera-fast-open-browser.test.mjs`).
-12. **Background refreshes patch, never redraw** ([incremental refresh](incremental-refresh.md)). A loader or
-    spinner animates only while its work is pending and it is shown; a mounted but hidden panel pauses its own.
-13. **No blur behind what covers the screen.** `backdrop-filter` is a GPU pass over everything behind it, every
+12. **Background refreshes patch, never redraw** ([incremental refresh](incremental-refresh.md)). A loader,
+    spinner or skeleton animates only while its work is actually running (a flag the worker sets, never "no result
+    yet") and the element is seen; hidden or collapsed containers (`.r-preview-panel:not(.active)`, `[inert]`, a
+    collapsed tray) pause theirs (GP-449).
+13. **A script runs once per document.** Decide "already loaded" by the path without `?v=` (`bundleKey` in the
+    embeddable-apps runtime), and wait for a deferred tag the page already has instead of adding another
+    (GP-449, `tests/script-runs-once-browser.test.mjs`). A slot whose items change with what is on screen is
+    mounted once and updated with `update()`.
+14. **Boot data is small, shared and not copied.** A library cache hands out frozen shared data or shallow
+    copies, never a `structuredClone` per call (clone only for a caller that mutates deeply). A list endpoint
+    returns what its picker shows (id, name, type), never each row's access profile or other documents: check
+    `JSON.stringify(row).length` per row when adding fields. A read several boot steps need (the session) is
+    shared while pending and briefly after, and a document that shows nothing yet (the spare) reads nothing it
+    will read again (GP-448: 75 MB of API responses per boot became 5.5 MB;
+    `public/v1/tests/custom-fields-ui-contract.test.mjs`, `public/v1/tests/platform-api-session-reuse.test.mjs`).
+15. **No blur behind what covers the screen.** `backdrop-filter` is a GPU pass over everything behind it, every
     frame: none behind something that covers the viewport, none at phone widths, none on large animated areas
     (GP-438: full-screen windows and phones dim).
 
@@ -103,3 +119,5 @@ trace's `FireAnimationFrame` entries to find loops that never stop.
 
 - A project window still loads every project tab's app at boot
   ([optimization backlog](../optimization-backlog.md#a-project-window-loads-every-project-tabs-app-at-boot)).
+- Every project window re-reads organization data its portal already has
+  ([optimization backlog](../optimization-backlog.md#every-project-window-re-reads-organization-data-the-portal-has)).
