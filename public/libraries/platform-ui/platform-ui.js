@@ -614,6 +614,109 @@
     return dialog({ ...options, message, defaultValue, prompt: true }).then((value) => value === false ? null : value);
   }
 
+  // GP-398: a background refresh changes only what changed, never redraws a whole list. patchChildren(target, html)
+  // brings target's children to html in place: an unchanged node is left alone (its listeners, focus, scroll and any
+  // open menu inside it survive), a keyed node (options.key) is matched by key wherever it moved, a changed node gets
+  // its attributes and children updated, and only new nodes are inserted and missing ones removed. A node whose
+  // identity changed (another tag, or other data-* values, which controls read when they are clicked) is swapped
+  // whole. Every node inserted or swapped in is passed to options.added(node) after it is in the page, so the app
+  // binds its controls; nothing already bound is bound again. Custom elements (app-slot, widgets) draw their own
+  // content: they are kept or swapped, never filled. options.keep(node) leaves a node the html does not have (a menu
+  // the app opened inside target) where it is. docs/architecture/incremental-refresh.md
+  const PATCH_IGNORED_DATA = /^data-fm-(tooltip|native-title)/;
+  function patchIdentity(node){
+    if (node.nodeType !== 1) return `#${node.nodeType}`;
+    const data = [...node.attributes].filter((attribute) => attribute.name.startsWith('data-') && !PATCH_IGNORED_DATA.test(attribute.name))
+      .map((attribute) => `${attribute.name}=${attribute.value}`).sort();
+    return `${node.nodeName}|${data.join('|')}`;
+  }
+  function patchAttributes(from, to){
+    const adoptedTitle = from.getAttribute('data-fm-native-title');
+    for (const { name, value } of [...to.attributes]) {
+      if (name === 'title' && !from.hasAttribute('title') && adoptedTitle === value) continue;
+      if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+    }
+    for (const { name } of [...from.attributes]) {
+      if (to.hasAttribute(name)) continue;
+      if (PATCH_IGNORED_DATA.test(name) && adoptedTitle != null && adoptedTitle === to.getAttribute('title')) continue;
+      from.removeAttribute(name);
+    }
+    const focused = from.ownerDocument.activeElement === from;
+    if (from.nodeName === 'INPUT' && !/^(checkbox|radio|file)$/i.test(from.type)) {
+      if (!focused && from.value !== (to.getAttribute('value') ?? '')) from.value = to.getAttribute('value') ?? '';
+    }
+    if (from.nodeName === 'INPUT' && /^(checkbox|radio)$/i.test(from.type) && from.checked !== to.hasAttribute('checked')) from.checked = to.hasAttribute('checked');
+  }
+  function patchNode(from, to, options, added){
+    if (from.isEqualNode(to)) return from;
+    if (from.nodeType !== 1) {
+      if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
+      return from;
+    }
+    const opaque = from.nodeName.includes('-') || from.hasAttribute('data-patch-opaque');
+    const attributesEqual = from.attributes.length === to.attributes.length && [...to.attributes].every(({ name, value }) => from.getAttribute(name) === value);
+    if (opaque && attributesEqual) return from;
+    if (opaque || patchIdentity(from) !== patchIdentity(to) || options.replace?.(from, to)) {
+      from.replaceWith(to);
+      added.push(to);
+      return to;
+    }
+    patchAttributes(from, to);
+    patchChildList(from, to, options, added);
+    if (from.nodeName === 'TEXTAREA' && from.ownerDocument.activeElement !== from) from.value = to.textContent;
+    if (from.nodeName === 'SELECT') {
+      const chosen = [...to.options].findIndex((option) => option.hasAttribute('selected'));
+      if (from.selectedIndex !== Math.max(0, chosen) && from.ownerDocument.activeElement !== from) from.selectedIndex = Math.max(0, chosen);
+    }
+    return from;
+  }
+  function patchChildList(from, to, options, added){
+    const keyOf = (node) => node.nodeType === 1 ? options.key?.(node) ?? null : null;
+    const old = [...from.childNodes];
+    const keyed = new Map();
+    old.forEach((node) => { const key = keyOf(node); if (key != null && !keyed.has(key)) keyed.set(key, node); });
+    const unkeyed = old.filter((node) => keyOf(node) == null);
+    const used = new Set();
+    let scan = 0;
+    const pairs = [...to.childNodes].map((next) => {
+      const key = keyOf(next);
+      let match = null;
+      if (key != null) {
+        const candidate = keyed.get(key);
+        if (candidate && !used.has(candidate) && candidate.nodeName === next.nodeName) match = candidate;
+      } else {
+        // Unkeyed nodes keep their order: take the next one of the same kind, dropping the ones skipped over.
+        for (let index = scan; index < unkeyed.length; index += 1) {
+          const candidate = unkeyed[index];
+          if (candidate.nodeName !== next.nodeName || (candidate.nodeType === 1 && options.keep?.(candidate))) continue;
+          match = candidate; scan = index + 1; break;
+        }
+      }
+      if (match) used.add(match);
+      return [match, next];
+    });
+    old.forEach((node) => { if (!used.has(node) && !(node.nodeType === 1 && options.keep?.(node))) node.remove(); });
+    let cursor = from.firstChild;
+    const skipKept = () => { while (cursor && !used.has(cursor)) cursor = cursor.nextSibling; };
+    for (const [match, next] of pairs) {
+      skipKept();
+      const node = match || next;
+      if (node === cursor) cursor = cursor.nextSibling;
+      else from.insertBefore(node, cursor);
+      if (!match && next.nodeType === 1) added.push(next);
+    }
+    for (const [match, next] of pairs) if (match) patchNode(match, next, options, added);
+  }
+  function patchChildren(target, html, options = {}){
+    const template = target.ownerDocument.createElement('template');
+    template.innerHTML = String(html ?? '');
+    const added = [];
+    patchChildList(target, template.content, options, added);
+    const fresh = added.filter((node) => node.isConnected && !added.some((other) => other !== node && other.contains(node)));
+    fresh.forEach((node) => options.added?.(node));
+    return { added: fresh };
+  }
+
   function installBrowserDialogOverrides(){
     root.alert = (message = '', options = {}) => alertUi(message, options);
     root.confirm = (message = '', options = {}) => confirmUi(message, options);
@@ -632,6 +735,7 @@
     confirm: confirmUi,
     choose: chooseUi,
     prompt: promptUi,
+    patchChildren,
     installBrowserDialogOverrides,
     native: nativeDialogs,
   };
