@@ -2887,7 +2887,8 @@
       try {
         // Acquire permission before creating server state so a denied or
         // unavailable microphone cannot leave an empty active huddle behind.
-        stream = await navigator.mediaDevices.getUserMedia({ audio:{echoCancellation:true, noiseSuppression:state.huddleNoiseSuppression, autoGainControl:true}, video:false });
+        const micConstraints = { audio:{echoCancellation:true, noiseSuppression:state.huddleNoiseSuppression, autoGainControl:true}, video:false };
+        stream = await (root.FirstMateMicAccess?.getStream(micConstraints, { purpose:'join the huddle' }) ?? navigator.mediaDevices.getUserMedia(micConstraints));
         const data = recordingOptions.huddleId ? await api.huddles.get(orgId, recordingOptions.huddleId) : await api.huddles.create(orgId, state.activeChannelId, {
           audio:true,
           video:true,
