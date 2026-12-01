@@ -323,11 +323,12 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       // The person asked from the bar alone: show the answer (and any confirmation it asks for).
       if(open && !history)setHistory(true);else if(!open){unread=true;sync();}
     }
-    function update(element,{open:next,voice}){
+    function update(element,{open:next,voice,closing=false}){
       // Every opening starts folded.
       if(next && !open)history=false;
       open=!!next;
-      element.dataset.agentHistory=open && history?'open':'closed';
+      // A bar sliding away (GP-425) leaves its conversation as it was until it has gone.
+      if(!closing)element.dataset.agentHistory=open && history?'open':'closed';
       element.dataset.voice=String(!!voice);
       const head=drawer()?.querySelector('.fma-head');
       if(!head)return;
@@ -389,6 +390,7 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       handles.forEach((handle,name)=>{if(!(docked && name==='agent'))handle.setVisible?.(false);});
       clearTimeout(agentHideTimer);
       if (docked) agentHideTimer = setTimeout(() => {if (!disposed && selected !== 'agent') handles.get('agent')?.setVisible?.(false);}, 300);
+      if (was === 'agent' && !pins && content.dataset.agentCompact === 'true' && !reducedMotion()) agentExit();
       if (was && panels.has(was) && trayPhone() && !pins && !reducedMotion()) {
         lingering = was;
         lingerTimer = setTimeout(() => {if (disposed || selected) return; lingering = ''; panels.forEach(node=>node.hidden=true); setSheetSize(''); syncAgentPin();}, 460);
@@ -435,7 +437,7 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       update(); if (!available().includes(key)) throw Error('Unavailable project tray: '+key);
       if (selected === key) {close(); return;}
       clearTimeout(lingerTimer); if (lingering && lingering !== key) setSheetSize(''); lingering = '';
-      clearTimeout(agentHideTimer);
+      clearTimeout(agentHideTimer); endAgentExit(false);
       selected = key; content.dataset.trayOpen = String(!(key === 'agent' && agentInline())); tray.inert = false; tray.setAttribute('aria-hidden','false');
       tray.querySelector('header').hidden = key === 'agent';
       tray.querySelector('strong').textContent = registry.get(key).label;
@@ -506,6 +508,20 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
     // above it. Desktop never sets data-agent-compact, so none of this applies there.
     let agentResize=0;
     const agentBar=createAgentBar({drawer:agentDrawer,sync:syncAgentCompact});
+    // Closing the phone's agent bar (GP-425): it keeps its place as the window's bottom bar while it slides down and
+    // fades (fmAgentBarOut), and only then gives the footer bar back, which rises in where the agent bar was.
+    let agentExiting=false, agentExitTimer=0, agentReturnTimer=0;
+    function agentExit(){
+      clearTimeout(agentExitTimer);agentExiting=true;
+      agentExitTimer=setTimeout(()=>endAgentExit(true),260);
+    }
+    function endAgentExit(returning){
+      clearTimeout(agentExitTimer);clearTimeout(agentReturnTimer);
+      const was=agentExiting;agentExiting=false;delete tabs.dataset.agentReturn;
+      if(!was || disposed)return;
+      if(returning && !selected){tabs.dataset.agentReturn='true';agentReturnTimer=setTimeout(()=>{delete tabs.dataset.agentReturn;},360);}
+      syncAgentCompact();
+    }
     // Phone footer bar and bottom sheets. Colours are the organization's (--primary/--secondary).
     const phoneStyle=document.createElement('style');
     phoneStyle.textContent=`.fm-project-tray-grip,.fm-project-tray-scrim{display:none}
@@ -624,14 +640,18 @@ html[data-fmaf-phone] .fm-project-tray-tabs[data-placement=footer]{display:none!
     agentStyle.textContent=`.fm-project-content[data-agent-compact=true]{grid-template-columns:minmax(0,1fr) 0px!important}
 ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-project-tray-panel'})}
 /* Open, the phone's agent is the window's bottom bar (GP-366, Jack): it takes the footer's place, the tab's content moves
-   up above it instead of under it, and there is no line between them, so the tab reads as part of the conversation. */
-.fm-project-content[data-agent-compact=true][data-tray-open=true]{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto}
-.fm-project-content[data-agent-compact=true][data-tray-open=true]>:not(.fm-project-tray):not(.fm-project-tray-scrim){grid-row:1;grid-column:1}
-.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray:not([data-pin-only=true]){position:relative;inset:auto;grid-row:2;grid-column:1;max-height:none;border-radius:0;box-shadow:none;border:0;transform:none;animation:fmAgentBarIn .34s cubic-bezier(.16,1,.3,1)}
-.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray:not([data-pin-only=true])::before{display:none}
-.fm-project-tray-tabs[data-placement=footer][data-agent-compact=true]{display:none!important}
+   up above it instead of under it, and there is no line between them, so the tab reads as part of the conversation.
+   Closing (data-agent-exit, GP-425) keeps that place while it slides down and fades; the footer then rises back in. */
+.fm-project-content[data-agent-compact=true]:is([data-tray-open=true],[data-agent-exit=true]){grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto}
+.fm-project-content[data-agent-compact=true]:is([data-tray-open=true],[data-agent-exit=true])>:not(.fm-project-tray):not(.fm-project-tray-scrim){grid-row:1;grid-column:1}
+.fm-project-content[data-agent-compact=true]:is([data-tray-open=true],[data-agent-exit=true])>.fm-project-tray:not([data-pin-only=true]){position:relative;inset:auto;grid-row:2;grid-column:1;max-height:none;border-radius:0;box-shadow:none;border:0;transform:none;animation:fmAgentBarIn .34s cubic-bezier(.16,1,.3,1)}
+.fm-project-content[data-agent-compact=true]:is([data-tray-open=true],[data-agent-exit=true])>.fm-project-tray:not([data-pin-only=true])::before{display:none}
+.fm-project-content[data-agent-compact=true][data-agent-exit=true]>.fm-project-tray:not([data-pin-only=true]){visibility:visible;transition:none;animation:fmAgentBarOut .26s cubic-bezier(.4,0,1,1) forwards}
+.fm-project-tray-tabs[data-placement=footer]:is([data-agent-compact=true],[data-agent-exit=true]){display:none!important}
+.fm-project-tray-tabs[data-placement=footer][data-agent-return=true]{animation:fmAgentBarIn .34s cubic-bezier(.16,1,.3,1)}
 @keyframes fmAgentBarIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.fm-project-content[data-agent-compact=true][data-tray-open=true]>.fm-project-tray{animation:none!important}}
+@keyframes fmAgentBarOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(24px)}}
+@media(prefers-reduced-motion:reduce){.fm-project-content[data-agent-compact=true]>.fm-project-tray,.fm-project-tray-tabs[data-placement=footer]{animation:none!important}}
 @keyframes fmAgentGlow{0%,100%{box-shadow:0 0 0 3px rgba(var(--primary-rgb,23,92,211),.16),0 3px 12px rgba(var(--primary-rgb,23,92,211),.38)}50%{box-shadow:0 0 0 5px rgba(var(--primary-rgb,23,92,211),.1),0 3px 18px rgba(var(--primary-rgb,23,92,211),.55)}}`;
     document.head.append(agentStyle);
     function agentDrawer(){return handles.has('agent') ? panels.get('agent')?.querySelector('.fma-drawer') : null;}
@@ -643,14 +663,16 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
       const compact=phone && (open || (!selected && content.dataset.agentCompact==='true'));
       content.dataset.agentCompact=tray.dataset.agentCompact=String(compact);
       tabs.dataset.agentCompact=String(open);
+      const exiting=agentExiting && compact && !open;
+      if(exiting)content.dataset.agentExit=tabs.dataset.agentExit='true';else{delete content.dataset.agentExit;delete tabs.dataset.agentExit;}
       // A phone's other trays are bottom sheets over the app; one shows at a time.
       const shown=selected || lingering;
       if(phone && !compact && shown!=='agent')content.dataset.trayMode='sheet';else delete content.dataset.trayMode;
-      agentBar.update(tray,{open,voice:agentState.voice});
+      agentBar.update(tray,{open,voice:agentState.voice,closing:exiting});
     }
     const agentViewport=()=>{cancelAnimationFrame(agentResize);agentResize=requestAnimationFrame(()=>{if(!disposed){syncPlacement();syncAgentCompact();}});};
     root.addEventListener('resize',agentViewport);
-    const agentCleanup=()=>{setKeyboardOverlay(false);root.removeEventListener('pagehide',keyboardPageHide);cancelAnimationFrame(agentResize);clearTimeout(lingerTimer);drag=null;document.removeEventListener('pointermove',moveDrag);document.removeEventListener('pointerup',endDrag);document.removeEventListener('pointercancel',endDrag);placementObserver.disconnect();root.removeEventListener('resize',agentViewport);agentStyle.remove();phoneStyle.remove();scrim.remove();};
+    const agentCleanup=()=>{setKeyboardOverlay(false);clearTimeout(agentExitTimer);clearTimeout(agentReturnTimer);root.removeEventListener('pagehide',keyboardPageHide);cancelAnimationFrame(agentResize);clearTimeout(lingerTimer);drag=null;document.removeEventListener('pointermove',moveDrag);document.removeEventListener('pointerup',endDrag);document.removeEventListener('pointercancel',endDrag);placementObserver.disconnect();root.removeEventListener('resize',agentViewport);agentStyle.remove();phoneStyle.remove();scrim.remove();};
     function requestClose(done){
       const agent=handles.get('agent');
       if(!agentState.voice && !agentState.pending && !manualPin)return true;
