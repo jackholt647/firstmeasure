@@ -72,6 +72,10 @@ window.PlatformCommerce.onReady(function(){
   // The route's report view as last applied or as it read after a chosen tab was pushed.
   let appliedRouteView = '';
   let activeInstantMountKey = '';
+  // A project window leaves the portal's project board out (GP-442, portal/project-document.php); the instant
+  // report viewer is part of it, so a window loads it, with the 3D libraries it needs, when an instant report shows.
+  const INSTANT_VIEWER_SCRIPTS = ['https://cdn.jsdelivr.net/npm/geotiff', 'three.min.js', 'OrbitControls.js', 'libraries/apps/projects/map-view.js', 'libraries/apps/projects/viewer.js'];
+  let instantViewerLoad = null;
   let reportRequestModalState = null;
   const measurementAssetCache = new Map();
   const measurementAssetLoads = new Set();
@@ -3935,6 +3939,12 @@ window.PlatformCommerce.onReady(function(){
     }
     if (!window.Portal?.instantReports?.mount) {
       instantRoot.innerHTML = pendingReportHtml('instant');
+      const projectDocument = window.FirstMateProjectDocument;
+      if (projectDocument?.frame && !instantViewerLoad) {
+        instantViewerLoad = projectDocument.load(INSTANT_VIEWER_SCRIPTS)
+          .then(() => { if (instantRoot.isConnected && window.Portal?.instantReports?.mount) renderInstantMeasurement(projectId); })
+          .catch((error) => { instantViewerLoad = null; console.warn('The instant report viewer could not load', error); });
+      }
       return;
     }
     if (activeInstantMountKey === projectId && instantRoot.querySelector('#vmInstantPane')) return;

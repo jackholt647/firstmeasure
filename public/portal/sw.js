@@ -20,7 +20,8 @@ const EXTERNAL_CACHE = 'fm-ext-v1';
 const SHELL_PREFIX = '/.fm-shell/';
 const DEFAULT_SHELLS = ['/portal/'];
 // Query parameters index.php renders differently for; such an answer is one visit's page, not the shell.
-const RENDER_PARAMS = ['project', 'projectTab', 'photoScope', 'onboarding', 'paid', 'tutorial'];
+// A project window or pane (projectWindow, projectPane) leaves the portal's own apps out (portal/project-document.php).
+const RENDER_PARAMS = ['project', 'projectTab', 'photoScope', 'onboarding', 'paid', 'tutorial', 'projectWindow', 'projectPane'];
 const NAVIGATION_WAIT_MS = 8000;
 const NAVIGATION_WAIT_AFTER_FAILURE_MS = 3500;
 const DOWNLOADS_AT_ONCE = 6;
