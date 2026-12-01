@@ -1023,7 +1023,7 @@
       .mt-list-head button.mt-list-waste[aria-expanded=true]{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025))}
       .mt-phone-lists .mt-list-head button.mt-list-waste{width:auto;height:28px;padding:0 10px;font-size:12px}
       .mt-waste-pop{position:fixed;z-index:2147482600;width:240px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:10px 12px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;box-shadow:0 12px 28px rgba(16,24,40,.16);color:#344054;font-size:12px}
-      .mt-waste-pop>strong{display:block;font-size:13px;color:#101828}.mt-waste-pop p{margin:4px 0 8px;line-height:1.4;color:#475467}.mt-waste-pop .mt-waste-note{margin:8px 0 0;font-size:11px;color:#667085}
+      .mt-waste-pop>strong{display:block;font-size:13px;color:#101828}.mt-waste-pop p{margin:4px 0 8px;line-height:1.4;color:#475467}
       .mt-waste-pop form{display:flex;align-items:center;gap:8px;margin:0}.mt-waste-pop label{display:inline-flex;align-items:center;gap:4px;font-weight:700}
       .mt-waste-pop input{width:64px;height:32px;box-sizing:border-box;padding:0 8px;border:1px solid #d0d5dd;border-radius:6px;font:inherit;font-size:16px;text-align:right}
       .mt-waste-pop button{margin-left:auto;height:32px;padding:0 14px;border:0;border-radius:6px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
@@ -7829,7 +7829,7 @@
     if (event.type === 'keydown' && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); closeListWaste(); return; }
     if (event.type !== 'keydown' && !event.target?.closest?.('[data-mt-waste-pop],[data-mt-list-waste]')) closeListWaste();
   }
-  // GP-420: what the pill is (waste, what it is added to and which lines take it), and a whole percentage to change it.
+  // GP-420: what the pill is (waste, and what it is added to), and a whole percentage to change it.
   function openListWaste(button){
     const open = button.getAttribute('aria-expanded') === 'true';
     closeListWaste();
@@ -7837,13 +7837,11 @@
     if (open) return;
     const list = materialListById(button.dataset.mtListWaste);
     if (!list) return;
-    const items = listItems(list), taking = items.filter((item) => lineWaste(item).list).length;
     const waste = Math.round(listWastePercent(list));
     const pop = document.createElement('div');
     pop.className = 'mt-waste-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Waste'); pop.dataset.mtWastePop = '';
     pop.innerHTML = `<strong>Waste</strong><p>Extra added to the measured amounts for cuts, overlaps and breakage.</p>
-      <form><label><input type="number" inputmode="numeric" min="0" max="100" step="1" value="${waste}" aria-label="Waste percentage"><span>%</span></label><button type="submit">Save</button></form>
-      ${taking < items.length ? `<p class="mt-waste-note">${taking ? `Changes ${taking} of ${items.length} materials; the others keep the waste their rule sets.` : 'None of these materials take the list\'s waste; each keeps the waste its rule sets.'}</p>` : ''}`;
+      <form><label><input type="number" inputmode="numeric" min="0" max="100" step="1" value="${waste}" aria-label="Waste percentage"><span>%</span></label><button type="submit">Save</button></form>`;
     colorPortalHost(materialRoot()).appendChild(pop);
     const rect = button.getBoundingClientRect(), width = pop.offsetWidth || 240;
     pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))}px`;
