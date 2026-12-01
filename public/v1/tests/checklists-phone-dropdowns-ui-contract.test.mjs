@@ -35,3 +35,12 @@ test("on phones shopping and rating items take a second line instead of widening
   assert.match(source, /\.fmcl-md-toolbar\{flex-wrap:wrap;/);
   assert.match(source, /\.fmcl-content\{overflow-x:hidden;/);
 });
+
+// GP-434: "All checklists" is a desktop view. On a phone the view strip has no All tab and the tab opens the first
+// checklist where it would have shown them all; crossing the phone width draws the strip again.
+test("on phones there is no All checklists view: the first checklist opens instead", () => {
+  assert.match(source, /const phone = narrow\(\);/);
+  assert.match(source, /lists\.find\(\(checklist\) => checklist\.id === activeView\) \|\| \(phone \? lists\[0\] : null\)/);
+  assert.match(source, /\$\{phone \? '' : `<button class="fmcl-tab [^`]*data-fmcl-view="all"/);
+  assert.match(source, /if \(narrow\(\) !== wasNarrow\) \{/);
+});
