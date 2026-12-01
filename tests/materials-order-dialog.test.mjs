@@ -37,6 +37,12 @@ test('the shopping list says where it is saved in a tooltip, not on the page', (
   assert.match(panel, /mt-shop-note" title="\$\{escapeHtml\(saved\)\}"/);
 });
 
+test('a pickup list is titled "Material pickup", not the project address (GP-433)', () => {
+  assert.match(body('shoppingListInput'), /title: 'Material pickup',/);
+  assert.match(body('renderShoppingPanel'), /cleanText\(shopping\.checklist\?\.title\) \|\| 'Material pickup'/);
+  assert.doesNotMatch(source, /Pickup for \$\{place\}/);
+});
+
 test('the supplier menu offers Manage suppliers only to whoever may open Operations settings › Suppliers', () => {
   assert.match(body('toggleOrderSupplierMenu'), /const manage = canOpenSupplierSettings\(\) \? [^:]*data-supplier-manage[^:]*: '';/);
   assert.match(body('canOpenSupplierSettings'), /FirstMateMaterialsSettings\?\.sections\?\.\(materialsSettingsOptions\(\)\)\?\.includes\?\.\('suppliers'\)/);
