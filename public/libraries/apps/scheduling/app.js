@@ -148,7 +148,15 @@
   let workforceTerminology = {};
   let workforceGroupKinds = [];
   let loadQueued = false;
+  // A queued load is a background one only when every request for it was.
+  let loadQueuedBackground = true;
   let loadTimer = null;
+  // GP-400: what the screen shows (markup, data read, view), so a background
+  // refresh changes only what changed (docs/architecture/incremental-refresh.md).
+  let appliedSchedule = { html:'', data:'', view:'' };
+  let loadedScheduleKey = '';
+  // A background refresh that came while Scheduling was not on screen.
+  let scheduleRefreshOwed = false;
   let lastLoadFailedAt = 0;
   // Projects / company calendar items that could not be fetched. Before the
   // first good load this is an error state with Retry; after it, the last
@@ -9164,7 +9172,7 @@
       : '';
     return `<div class="dash-schedule-pane" data-routing-pane="${scopeId}">
       <div class="dash-schedule-pane-title"><span class="dash-schedule-pane-heading"><span>${escapeHtml(scope)}</span>${dateLabel}</span><span class="dash-routing-pane-controls">${flagHtml}${autoRouteBtn}${travelBtn}${vehicleButton}${routingScaleButtons(scope, scale)}</span></div>
-      <div id="${id}" class="dash-schedule-view"></div>
+      <div id="${id}" class="dash-schedule-view" data-patch-opaque></div>
     </div>`;
   }
   function renderMobileRoutingPlacementDock(scope){
@@ -9193,7 +9201,7 @@
     return `<div class="dash-routing-placement-dock"><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2e5bd1a487b333","Projects to place") ?? "Projects to place")}</strong><div class="dash-routing-placement-track">${String(tiles.length ? tiles.join('') : `<div class="dash-routing-placement-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8b9aa12deed5b3","No projects waiting to be placed.") ?? "No projects waiting to be placed.")}</div>`)}</div></div>`;
   }
   function renderDepartmentRouting(){
-    return `<div class="dash-card dash-schedule-card">${[...schedulingDepartments().filter(d=>!['sales','production'].includes(d.id)),{id:'other',label:departmentFiltersOffered()?'No department':(globalThis.PlatformLanguage?.text("scheduling","m_4a04382820d2e1","Other") ?? "Other")}].filter(d=>departmentVisible(d.id)).map(d=>`<section class="dash-routing-pane"><h3>${escapeHtml(d.label)}</h3><div data-department-routing="${escapeHtml(d.id)}"></div></section>`).join('')}</div>`;
+    return `<div class="dash-card dash-schedule-card">${[...schedulingDepartments().filter(d=>!['sales','production'].includes(d.id)),{id:'other',label:departmentFiltersOffered()?'No department':(globalThis.PlatformLanguage?.text("scheduling","m_4a04382820d2e1","Other") ?? "Other")}].filter(d=>departmentVisible(d.id)).map(d=>`<section class="dash-routing-pane"><h3>${escapeHtml(d.label)}</h3><div data-department-routing="${escapeHtml(d.id)}" data-patch-opaque></div></section>`).join('')}</div>`;
   }
   function mountDepartmentRouting(){
     rootEl.querySelectorAll('[data-department-routing]').forEach(mount=>{
@@ -9229,7 +9237,7 @@
     return `<div class="dash-card dash-schedule-card">${tabs}${placementBannerHtml('routing')}<div class="dash-schedule-split mobile-routing">${routingPane(activePane.label, activePane.mount, activePane.scale)}</div>${renderMobileRoutingPlacementDock(activePane.id)}</div>${additionalDepartments}`;
   }
   function renderEventCalendarShell(){
-    return `<div class="dash-card dash-schedule-card">${placementBannerHtml('calendar')}<div id="dashEventCalendarView" class="dash-schedule-view"></div></div>`;
+    return `<div class="dash-card dash-schedule-card">${placementBannerHtml('calendar')}<div id="dashEventCalendarView" class="dash-schedule-view" data-patch-opaque></div></div>`;
   }
   // Sales appointments on the Routing day that overlap another appointment
   // of the same salesperson.
@@ -10127,7 +10135,7 @@
     ];
   }
   function renderGanttShell(){
-    return `<div class="dash-card dash-schedule-card"><div id="dashGanttView" class="dash-schedule-view dash-gantt-view"></div></div>`;
+    return `<div class="dash-card dash-schedule-card"><div id="dashGanttView" class="dash-schedule-view dash-gantt-view" data-patch-opaque></div></div>`;
   }
   function renderGanttScheduleView(){
     const mount = rootEl?.querySelector('#dashGanttView');
@@ -11285,28 +11293,36 @@
   function hideStatTooltip(){
     window.PlatformUI?.hideTooltip?.();
   }
-  function bind(){
-    rootEl.querySelector('[data-rail-reopen]')?.addEventListener('click', () => { railShownWhenEmpty = true; render(); rootEl?.querySelector('.dash-right [data-rail-hide]')?.focus(); });
-    rootEl.querySelectorAll('.dash-right [data-rail-hide]').forEach((button) => button.addEventListener('click', () => { railShownWhenEmpty = false; render(); rootEl?.querySelector('[data-rail-reopen]')?.focus(); }));
+  /* GP-400: a background patch binds only the nodes it inserted; bind(null)
+   * after a render binds the whole app. A scope node is matched itself too. */
+  function bindingScope(nodes){
+    if (!nodes) return { scopes:[rootEl], one:(selector) => rootEl.querySelector(selector), all:(selector) => rootEl.querySelectorAll(selector) };
+    const all = (selector) => nodes.flatMap((node) => [...(node.matches?.(selector) ? [node] : []), ...(node.querySelectorAll?.(selector) || [])]);
+    return { scopes:nodes, one:(selector) => all(selector)[0] || null, all };
+  }
+  function bind(scopes = null){
+    const bound = bindingScope(scopes);
+    bound.one('[data-rail-reopen]')?.addEventListener('click', () => { railShownWhenEmpty = true; render(); rootEl?.querySelector('.dash-right [data-rail-hide]')?.focus(); });
+    bound.all('.dash-right [data-rail-hide]').forEach((button) => button.addEventListener('click', () => { railShownWhenEmpty = false; render(); rootEl?.querySelector('[data-rail-reopen]')?.focus(); }));
     const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
     if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml();
-    rootEl.querySelectorAll('[data-appointment-department]').forEach(button=>button.onclick=()=>{
+    bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
       const id=button.dataset.appointmentDepartment;
       if(id==='sales')showSalesSchedule=!showSalesSchedule;else if(id==='production')showProductionSchedule=!showProductionSchedule;else if(id==='other')showOtherSchedule=!showOtherSchedule;else if(hiddenAppointmentDepartments.has(id))hiddenAppointmentDepartments.delete(id);else hiddenAppointmentDepartments.add(id);
       render();
     });
-    rootEl.querySelectorAll('[data-department-group]').forEach(button=>button.onclick=()=>{
+    bound.all('[data-department-group]').forEach(button=>button.onclick=()=>{
       const members=schedulingDepartments().filter(d=>d.group_id===button.dataset.departmentGroup);const hide=members.every(d=>departmentVisible(d.id));
       members.forEach(d=>{if(d.id==='sales')showSalesSchedule=!hide;else if(d.id==='production')showProductionSchedule=!hide;else if(hide)hiddenAppointmentDepartments.add(d.id);else hiddenAppointmentDepartments.delete(d.id);});render();
     });
-    rootEl.querySelector('[data-mobile-view-menu]')?.addEventListener('click', (event) => {
+    bound.one('[data-mobile-view-menu]')?.addEventListener('click', (event) => {
       event.stopPropagation();
       mobileViewMenuOpen = !mobileViewMenuOpen;
       mobileMonthMenuOpen = false;
       mobileScheduleMenuOpen = false;
       render();
     });
-    rootEl.querySelector('[data-mobile-month-menu]')?.addEventListener('click', (event) => {
+    bound.one('[data-mobile-month-menu]')?.addEventListener('click', (event) => {
       event.stopPropagation();
       mobileMonthMenuOpen = !mobileMonthMenuOpen;
       if (mobileMonthMenuOpen) {
@@ -11317,14 +11333,14 @@
       mobileScheduleMenuOpen = false;
       render();
     });
-    rootEl.querySelector('[data-mobile-schedule-menu]')?.addEventListener('click', (event) => {
+    bound.one('[data-mobile-schedule-menu]')?.addEventListener('click', (event) => {
       event.stopPropagation();
       mobileScheduleMenuOpen = !mobileScheduleMenuOpen;
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
       render();
     });
-    rootEl.querySelectorAll('[data-mobile-picker-month]').forEach((btn) => btn.addEventListener('click', (event) => {
+    bound.all('[data-mobile-picker-month]').forEach((btn) => btn.addEventListener('click', (event) => {
       event.stopPropagation();
       mobilePickerMonth = Number(btn.dataset.mobilePickerMonth || 0);
       anchorDate = new Date(mobilePickerYear, mobilePickerMonth, 1);
@@ -11334,7 +11350,7 @@
       syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'scheduling-month', ownedKeys:['date'] });
       render();
     }));
-    rootEl.querySelectorAll('[data-mobile-picker-year]').forEach((btn) => btn.addEventListener('click', (event) => {
+    bound.all('[data-mobile-picker-year]').forEach((btn) => btn.addEventListener('click', (event) => {
       event.stopPropagation();
       mobilePickerYear = Number(btn.dataset.mobilePickerYear || anchorDate.getFullYear());
       anchorDate = new Date(mobilePickerYear, mobilePickerMonth, 1);
@@ -11345,7 +11361,7 @@
     // Keyboard: one date number per week is a Tab stop (arrow keys move
     // between dates), so Tab reaches each week's items right after its date
     // instead of passing all seven date numbers first.
-    const monthDayNums = [...rootEl.querySelectorAll('#dashEventCalendarView .prs-month .prs-day-num')];
+    const monthDayNums = [...bound.all('#dashEventCalendarView .prs-month .prs-day-num')];
     const todayKey = routeDate(new Date());
     monthDayNums.forEach((node) => {
       const date = parseRouteDate(node.closest('[data-prs-date]')?.dataset?.prsDate);
@@ -11355,7 +11371,7 @@
       node.setAttribute('aria-label', `Show everything on ${date.toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })}`);
       node.title = 'Show everything on this day';
     });
-    rootEl.querySelectorAll('#dashEventCalendarView .prs-month-week').forEach((week) => {
+    bound.all('#dashEventCalendarView .prs-month-week').forEach((week) => {
       const nums = [...week.querySelectorAll('.prs-day-num')];
       const keyOf = (node) => node.closest('[data-prs-date]')?.dataset?.prsDate || '';
       const stop = nums.find((node) => keyOf(node) === bind._monthFocusDate) || nums.find((node) => keyOf(node) === todayKey) || nums[0];
@@ -11377,34 +11393,34 @@
       target.focus();
     }));
     // Open month/year lists start at the current choice, not January/-12y.
-    rootEl.querySelectorAll('.prs-mobile-month-picker section').forEach((section) => {
+    bound.all('.prs-mobile-month-picker section').forEach((section) => {
       const active = section.querySelector('button.active');
       if (active) section.scrollTop = Math.max(0, active.getBoundingClientRect().top - section.getBoundingClientRect().top + section.scrollTop - section.clientHeight / 2 + active.offsetHeight / 2);
     });
-    rootEl.querySelector('[data-clear-schedule-filter]')?.addEventListener('click', () => {
+    bound.one('[data-clear-schedule-filter]')?.addEventListener('click', () => {
       breakdownValue = 'all';
       syncScheduleRoute({ scheduleGroup:null, scheduleResource:null }, { history:'replace', source:'schedule-filter', ownedKeys:['scheduleGroup','scheduleResource'] });
       render();
       // The cleared chip is gone: keep keyboard focus in the toolbar.
       rootEl.querySelector('.dash-toolbar [data-dash-today]')?.focus({ preventScroll:true });
     });
-    rootEl.querySelector('[data-mobile-tray-open]')?.addEventListener('click', () => {
+    bound.one('[data-mobile-tray-open]')?.addEventListener('click', () => {
       openMobileTray();
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
       mobileScheduleMenuOpen = false;
       render();
     });
-    rootEl.querySelector('[data-mobile-tray-close]')?.addEventListener('click', () => {
+    bound.one('[data-mobile-tray-close]')?.addEventListener('click', () => {
       closeMobileTray();
       render();
     });
-    rootEl.querySelector('[data-mobile-tray-backdrop]')?.addEventListener('click', (event) => {
+    bound.one('[data-mobile-tray-backdrop]')?.addEventListener('click', (event) => {
       if (event.target !== event.currentTarget) return;
       closeMobileTray();
       render();
     });
-    rootEl.querySelectorAll('.dash-mobile-tray [data-schedule-project-id],.dash-mobile-tray [data-production-project-id],.dash-mobile-tray [data-production-bundle-primary],.dash-mobile-tray [data-production-event-id],.dash-mobile-tray [data-material-event-id]').forEach((node) => node.addEventListener('click', () => {
+    bound.all('.dash-mobile-tray [data-schedule-project-id],.dash-mobile-tray [data-production-project-id],.dash-mobile-tray [data-production-bundle-primary],.dash-mobile-tray [data-production-event-id],.dash-mobile-tray [data-material-event-id]').forEach((node) => node.addEventListener('click', () => {
       closeMobileTray();
     }));
     if (bind._mobileControlsDocHandler) document.removeEventListener('pointerdown', bind._mobileControlsDocHandler, true);
@@ -11421,14 +11437,14 @@
       }
     };
     document.addEventListener('pointerdown', bind._mobileControlsDocHandler, true);
-    rootEl.querySelectorAll('[data-mobile-routing-pane]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-mobile-routing-pane]').forEach((btn) => btn.addEventListener('click', () => {
       const nextPane = btn.dataset.mobileRoutingPane === 'production' ? 'production' : 'sales';
       if (nextPane === mobileRoutingPane) return;
       mobileRoutingPane = nextPane;
       resetScheduleScrollPersistence();
       render();
     }));
-    rootEl.querySelectorAll('[data-routing-travel]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-routing-travel]').forEach((btn) => btn.addEventListener('click', () => {
       const scope = btn.dataset.routingTravel === 'production' ? 'production' : 'sales';
       if (scope === 'production') {
         productionLiveTravel = !productionLiveTravel;
@@ -11439,7 +11455,7 @@
       }
       render();
     }));
-    rootEl.querySelectorAll('[data-routing-optimize]').forEach((btn) => btn.addEventListener('click', async () => {
+    bound.all('[data-routing-optimize]').forEach((btn) => btn.addEventListener('click', async () => {
       const scope = btn.dataset.routingOptimize === 'production' ? 'production' : 'sales';
       const eventTypeId = scope === 'production' ? 'project_work' : 'sales_appointment';
       const id = orgId();
@@ -11520,14 +11536,14 @@
         btn.innerHTML = originalHtml;
       }
     }));
-    rootEl.querySelectorAll('[data-routing-scale]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-routing-scale]').forEach((btn) => btn.addEventListener('click', () => {
       const scale = btn.dataset.routingScale === 'daily' ? 'daily' : 'hourly';
       if (btn.dataset.routingScaleScope === 'production') productionRoutingScale = scale;
       else salesRoutingScale = scale;
       resetScheduleScrollPersistence();
       render();
     }));
-    rootEl.querySelector('[data-routing-vehicles]')?.addEventListener('click', () => {
+    bound.one('[data-routing-vehicles]')?.addEventListener('click', () => {
       productionVehiclesVisible = !productionVehiclesVisible;
       persistSchedulePreference({ production_vehicles: productionVehiclesVisible });
       if (!productionVehiclesVisible) {
@@ -11537,7 +11553,7 @@
       resetScheduleScrollPersistence();
       render();
     });
-    rootEl.querySelectorAll('[data-vehicle-bank-unit]').forEach((btn) => btn.addEventListener('click', async () => {
+    bound.all('[data-vehicle-bank-unit]').forEach((btn) => btn.addEventListener('click', async () => {
       const unitId = clean(btn.dataset.vehicleBankUnit);
       const deselecting = vehiclePlacementUnitId === unitId;
       if (!canEditSchedule()) { showToast('View only', scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
@@ -11554,7 +11570,7 @@
       // screens the Production pane may be scrolled to the people rows).
       if (!deselecting) requestAnimationFrame(() => revealVehicleLanes());
     }));
-    rootEl.querySelectorAll('[data-breakdown-mode]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-breakdown-mode]').forEach((btn) => btn.addEventListener('click', () => {
       breakdownMode = btn.dataset.breakdownMode || 'user';
       breakdownValue = 'all';
       filterMenuOpen = false;
@@ -11562,19 +11578,19 @@
       syncScheduleRoute({ scheduleGroup:breakdownMode, scheduleResource:null }, { history:'replace', source:'schedule-filter' });
       render();
     }));
-    rootEl.querySelector('[data-mode-menu-toggle]')?.addEventListener('click', (event) => {
+    bound.one('[data-mode-menu-toggle]')?.addEventListener('click', (event) => {
       event.stopPropagation();
       modeMenuOpen = !modeMenuOpen;
       filterMenuOpen = false;
       render();
     });
-    rootEl.querySelector('[data-filter-menu-toggle]')?.addEventListener('click', (event) => {
+    bound.one('[data-filter-menu-toggle]')?.addEventListener('click', (event) => {
       event.stopPropagation();
       filterMenuOpen = !filterMenuOpen;
       modeMenuOpen = false;
       render();
     });
-    rootEl.querySelectorAll('[data-breakdown-value]').forEach((btn) => btn.addEventListener('click', (event) => {
+    bound.all('[data-breakdown-value]').forEach((btn) => btn.addEventListener('click', (event) => {
       event.stopPropagation();
       breakdownValue = btn.dataset.breakdownValue || 'all';
       filterMenuOpen = false;
@@ -11582,8 +11598,8 @@
       syncScheduleRoute({ scheduleResource:breakdownValue === 'all' ? null : breakdownValue }, { history:'replace', source:'schedule-filter' });
       render();
     }));
-    rootEl.querySelectorAll('[data-schedule-settings]').forEach((btn) => btn.addEventListener('click', () => openSchedulingSettings()));
-    rootEl.querySelectorAll('[data-dash-view]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-schedule-settings]').forEach((btn) => btn.addEventListener('click', () => openSchedulingSettings()));
+    bound.all('[data-dash-view]').forEach((btn) => btn.addEventListener('click', () => {
       const nextView = btn.dataset.dashView || 'week';
       const enteringSchedule = viewMode !== 'appointment_schedule' && nextView === 'appointment_schedule';
       viewMode = nextView;
@@ -11599,7 +11615,7 @@
       syncScheduleRoute({ scheduleView:viewMode, date:routeDate() }, { history:'push', source:'schedule-view', ownedKeys:['scheduleView'] });
       render();
     }));
-    rootEl.querySelectorAll('[data-schedule-type-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
+    bound.all('[data-schedule-type-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
       const next = btn.dataset.scheduleTypeToggle || 'sales';
       // Hiding the type being placed ends the placement: a placed draft is
       // only discarded after confirmation (Keep it leaves the chip on).
@@ -11629,31 +11645,31 @@
       syncScheduleRoute({ scheduleType:typesValue }, { history:'replace', source:'schedule-type', ownedKeys:['scheduleType'] });
       render();
     }));
-    rootEl.querySelectorAll('[data-new-appointment]').forEach(button => button.addEventListener('click', async (event) => {
+    bound.all('[data-new-appointment]').forEach(button => button.addEventListener('click', async (event) => {
       if (!canEditSchedule()) return;
       try { await startNewAppointment(event); }
       catch (error) { showToast('Appointment booking', error.message, false); }
     }));
-    rootEl.querySelectorAll('[data-calendar-display]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-calendar-display]').forEach((btn) => btn.addEventListener('click', () => {
       calendarDisplayMode = ENABLE_CALENDAR_DISPLAY_SWITCH ? (btn.dataset.calendarDisplay || 'events') : 'events';
       render();
     }));
-    rootEl.querySelectorAll('[data-dash-nav]').forEach((btn) => btn.addEventListener('click', () => nav(Number(btn.dataset.dashNav) || 0)));
-    rootEl.querySelectorAll('[data-dash-today]').forEach((btn) => btn.addEventListener('click', goToToday));
-    rootEl.querySelectorAll('[data-view-only-info]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-dash-nav]').forEach((btn) => btn.addEventListener('click', () => nav(Number(btn.dataset.dashNav) || 0)));
+    bound.all('[data-dash-today]').forEach((btn) => btn.addEventListener('click', goToToday));
+    bound.all('[data-view-only-info]').forEach((btn) => btn.addEventListener('click', () => {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST);
     }));
-    rootEl.querySelectorAll('[data-schedule-retry]').forEach((btn) => btn.addEventListener('click', () => {
+    bound.all('[data-schedule-retry]').forEach((btn) => btn.addEventListener('click', () => {
       if (loading) return;
       loadData({ force:true }).catch(() => null);
     }));
-    rootEl.querySelectorAll('[data-event-id]').forEach((node) => node.addEventListener('click', () => {
+    bound.all('[data-event-id]').forEach((node) => node.addEventListener('click', () => {
       const event = events.find((item) => item.id === node.dataset.eventId);
       if (event) openProjectFromEvent(event);
     }));
-    bindPlacementBanner(rootEl);
+    bound.scopes.forEach((scope) => bindPlacementBanner(scope));
     // Rail group heads collapse/expand their group.
-    rootEl.querySelectorAll('[data-toggle-group]').forEach((node) => node.addEventListener('click', () => {
+    bound.all('[data-toggle-group]').forEach((node) => node.addEventListener('click', () => {
       const id = node.dataset.toggleGroup || '';
       if (!id) return;
       collapsedGroups[id] = node.getAttribute('aria-expanded') !== 'false';
@@ -11686,7 +11702,7 @@
       eventAdvancedOpen = false;
       return true;
     };
-    rootEl.querySelectorAll('[data-schedule-project-id]').forEach((node) => node.addEventListener('click', async () => {
+    bound.all('[data-schedule-project-id]').forEach((node) => node.addEventListener('click', async () => {
       const event = events.find((item) => String(item.id || '') === String(node.dataset.scheduleEventId || ''));
       if (!event) return;
       const focusSelector = railAttrSelector('data-schedule-event-id', event.id);
@@ -11717,7 +11733,7 @@
         }, 0);
       }
     }));
-    rootEl.querySelectorAll('[data-production-project-id]:not([data-production-event-id])').forEach((node) => node.addEventListener('click', async () => {
+    bound.all('[data-production-project-id]:not([data-production-event-id])').forEach((node) => node.addEventListener('click', async () => {
       const projectId = String(node.dataset.productionProjectId || '');
       const focusSelector = `[data-production-project-id="${window.CSS?.escape ? window.CSS.escape(projectId) : projectId}"]:not([data-production-event-id])`;
       const deselecting = productionScheduleProjectId === projectId && !productionScheduleEventId && selectedPlacementKind() === 'production';
@@ -11746,9 +11762,9 @@
       if (placementSaveBusy()) return;
       cancelPlacement();
     };
-    rootEl.querySelectorAll('[data-production-bundle-cancel]').forEach((node) => node.addEventListener('click', cancelRailPlacement));
-    rootEl.querySelectorAll('[data-bundle-child-cancel]').forEach((node) => node.addEventListener('click', cancelRailPlacement));
-    rootEl.querySelectorAll('[data-production-bundle-toggle]').forEach((node) => node.addEventListener('click', (event) => {
+    bound.all('[data-production-bundle-cancel]').forEach((node) => node.addEventListener('click', cancelRailPlacement));
+    bound.all('[data-bundle-child-cancel]').forEach((node) => node.addEventListener('click', cancelRailPlacement));
+    bound.all('[data-production-bundle-toggle]').forEach((node) => node.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
       const key = String(node.dataset.productionBundleToggle || '');
@@ -11765,7 +11781,7 @@
       productionScheduleDraft = null;
       focusedScheduleEventId = String(event.id || '');
     };
-    rootEl.querySelectorAll('[data-production-bundle-primary]').forEach((node) => node.addEventListener('click', async () => {
+    bound.all('[data-production-bundle-primary]').forEach((node) => node.addEventListener('click', async () => {
       const bundleKey = String(node.dataset.productionBundlePrimary || '');
       const bundle = scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).find((item) => item.key === bundleKey);
       if (!bundle?.primary) return;
@@ -11801,7 +11817,7 @@
     }));
     // Bundle children place by their real kind: work as production work,
     // deliveries as deliveries.
-    rootEl.querySelectorAll('[data-production-bundle-child]').forEach((node) => node.addEventListener('click', async () => {
+    bound.all('[data-production-bundle-child]').forEach((node) => node.addEventListener('click', async () => {
       const eventId = String(node.dataset.productionBundleChild || '');
       const event = allEvents.find((item) => String(item.id || '') === eventId);
       if (!event) return;
@@ -11830,8 +11846,8 @@
       render();
       focusRailControl(focusSelector);
     }));
-    rootEl.querySelectorAll('[data-day]').forEach((node) => node.addEventListener('click', () => openDayModal(node.dataset.day)));
-    rootEl.querySelectorAll('[data-stat-tip]').forEach((node) => {
+    bound.all('[data-day]').forEach((node) => node.addEventListener('click', () => openDayModal(node.dataset.day)));
+    bound.all('[data-stat-tip]').forEach((node) => {
       node.addEventListener('mouseenter', () => showStatTooltip(node));
       node.addEventListener('mousemove', () => showStatTooltip(node));
       node.addEventListener('mouseleave', hideStatTooltip);
@@ -11839,16 +11855,9 @@
       node.addEventListener('blur', hideStatTooltip);
     });
   }
-  function render(){
-    if (!rootEl) return;
-    syncAppWidth();
-    if (!ENABLE_CALENDAR_DISPLAY_SWITCH) calendarDisplayMode = 'events';
-    const skipScheduleScrollCapture = scheduleScrollResetPending;
-    if (viewMode === 'appointment_schedule' && !skipScheduleScrollCapture) captureScheduleScroll();
-    events = visibleEvents();
-    // Keyboard users keep their place: the control that had focus is found
-    // again (by its data attribute) after the markup is rebuilt.
-    const focusSelector = scheduleFocusSelector(document.activeElement);
+  /* The app's markup without the calendars, which draw themselves into their
+   * mounts (data-patch-opaque) afterwards. */
+  function scheduleShellHtml(){
     // Until the first load settles, show loading states instead of an empty
     // calendar and a false "nothing waiting" rail.
     const showLoading = !dataLoaded;
@@ -11881,7 +11890,22 @@
     const railAside = railFolded
       ? `<aside class="dash-right folded"><button type="button" class="dash-rail-reopen" data-rail-reopen aria-label="${railShowLabel}" title="${railShowLabel}"><i class="fas fa-angles-left" aria-hidden="true"></i><span class="dash-rail-reopen-label" aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_waiting_title","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span></button></aside>`
       : `<aside class="dash-right">${railHtml}</aside>`;
-    rootEl.innerHTML = `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${['appointment_schedule','gantt'].includes(viewMode) ? 'schedule-mode' : ''} ${viewMode === 'gantt' ? 'gantt-mode' : ''} ${!['appointment_schedule','gantt'].includes(viewMode) && calendarDisplayMode === 'events' ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
+    return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${['appointment_schedule','gantt'].includes(viewMode) ? 'schedule-mode' : ''} ${viewMode === 'gantt' ? 'gantt-mode' : ''} ${!['appointment_schedule','gantt'].includes(viewMode) && calendarDisplayMode === 'events' ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
+  }
+  function render(){
+    if (!rootEl) return;
+    syncAppWidth();
+    if (!ENABLE_CALENDAR_DISPLAY_SWITCH) calendarDisplayMode = 'events';
+    const skipScheduleScrollCapture = scheduleScrollResetPending;
+    if (viewMode === 'appointment_schedule' && !skipScheduleScrollCapture) captureScheduleScroll();
+    events = visibleEvents();
+    // Keyboard users keep their place: the control that had focus is found
+    // again (by its data attribute) after the markup is rebuilt.
+    const focusSelector = scheduleFocusSelector(document.activeElement);
+    const showLoading = !dataLoaded;
+    const shellHtml = scheduleShellHtml();
+    rootEl.innerHTML = shellHtml;
+    appliedSchedule = { html:shellHtml, data:loadedScheduleKey, view:scheduleViewKey() };
     watchAppWidth();
     if (!showLoading) {
       if (viewMode === 'appointment_schedule') renderScheduleLibraryView();
@@ -12005,6 +12029,7 @@
   let schedulePointerPressedAt = 0;
   let loadAfterRelease = false;
   let renderAfterRelease = false;
+  let patchAfterRelease = false;
   function schedulePointerHeld(){
     return !!schedulePointerPressedAt && Date.now() - schedulePointerPressedAt < 30000;
   }
@@ -12020,38 +12045,120 @@
       if (loadAfterRelease) {
         loadAfterRelease = false;
         renderAfterRelease = false;
-        loadData().catch(() => null);
+        patchAfterRelease = false;
+        runQueuedScheduleLoad();
       } else if (renderAfterRelease) {
         renderAfterRelease = false;
+        patchAfterRelease = false;
         render();
+      } else if (patchAfterRelease) {
+        patchAfterRelease = false;
+        applyBackgroundSchedule();
       }
     }, 0);
   };
   window.addEventListener('pointerup', releaseSchedulePointer, true);
   window.addEventListener('pointercancel', releaseSchedulePointer, true);
-  async function loadData({ force = false } = {}){
+  /* GP-400: background refreshes patch, never redraw
+   * (docs/architecture/incremental-refresh.md). The data key is everything a
+   * load read, without what changes on every read and means nothing: URL
+   * signatures and read times. */
+  const SCHEDULE_VOLATILE_KEYS = new Set(['fetched_at', 'loaded_at', 'read_at', 'served_at', 'server_time']);
+  function scheduleDataKey(){
+    try {
+      return JSON.stringify([projects, floatingEvents, users, workforceResources, workforceTerminology, equipmentUnits, equipmentTypes, schedulingConfig, dashboardConfig, branchProjectConfig], (key, value) => {
+        if (SCHEDULE_VOLATILE_KEYS.has(key)) return undefined;
+        return typeof value === 'string' && /^(https?:)?\/[^\s?]*\?/.test(value) ? value.split('?')[0] : value;
+      });
+    } catch (error) {
+      return `unkeyed:${Date.now()}`;
+    }
+  }
+  // What the calendars show besides the data; a load can move it (a focus request).
+  function scheduleViewKey(){
+    return [viewMode, calendarDisplayMode, routeDate(anchorDate), scheduleTypeRouteValue(), breakdownMode, breakdownValue, scheduleMode,
+      focusedScheduleEventId, isMobileScheduleLayout(), ganttGroupBy, ganttZoomPxPerDay, productionVehiclesVisible,
+      appointmentScheduleLiveTravel, productionLiveTravel].join('|');
+  }
+  // Rows are matched by their id wherever they moved; the calendar mounts by element id.
+  function schedulePatchKey(node){
+    if (node.id) return `#${node.id}`;
+    const ids = [...node.attributes].filter((attribute) => /^data-.+-(id|primary)$/.test(attribute.name)).map((attribute) => `${attribute.name}=${attribute.value}`);
+    return ids.length ? ids.join('|') : null;
+  }
+  // A menu, a placement in progress or a save: the patch waits for it.
+  function schedulingInUse(){
+    return filterMenuOpen || modeMenuOpen || ganttShownMenuOpen || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
+      || mobileTrayClosing || placementSaveInFlight || !!placementWaitingItem();
+  }
+  /* A background load changes only what changed. Nothing differs: no DOM
+   * work at all. Otherwise the app's markup is patched in place (open menus,
+   * scroll, hover and focus stay), only inserted nodes are bound, and the
+   * calendars draw again (keeping their scroll) only when their data or view
+   * changed. */
+  function applyBackgroundSchedule(){
+    if (!rootEl?.isConnected) return;
+    events = visibleEvents();
+    const html = scheduleShellHtml();
+    const view = scheduleViewKey();
+    const surfaceChanged = appliedSchedule.data !== loadedScheduleKey || appliedSchedule.view !== view;
+    if (html === appliedSchedule.html && !surfaceChanged) return;
+    if (schedulingInUse() || !schedulingSurfaceIdle()) {
+      // Patched once the menu, editor or placement is done; off screen, the next read does it.
+      if (!schedulingShown()) scheduleRefreshOwed = true;
+      else if (!applyBackgroundSchedule.retry) applyBackgroundSchedule.retry = setTimeout(() => {
+        applyBackgroundSchedule.retry = null;
+        if (!loading) applyBackgroundSchedule();
+      }, 1500);
+      return;
+    }
+    const mounts = () => [...rootEl.querySelectorAll('[data-patch-opaque]')];
+    const mountsBefore = new Set(mounts());
+    const { added } = window.PlatformUI.patchChildren(rootEl, html, { key:schedulePatchKey });
+    appliedSchedule = { html, data:loadedScheduleKey, view };
+    const redraw = surfaceChanged || mounts().some((mount) => !mountsBefore.has(mount));
+    if (redraw) refreshActiveScheduleSurface();
+    else if (viewMode === 'appointment_schedule') fitRoutingScheduleHeights();
+    const scopes = [...new Set([...added, ...(redraw ? mounts() : [])])];
+    const outermost = scopes.filter((node) => !scopes.some((other) => other !== node && other.contains(node)));
+    if (outermost.length) bind(outermost);
+  }
+  function queueScheduleLoad(background){
+    loadQueuedBackground = (loadQueued ? loadQueuedBackground : true) && background;
+    loadQueued = true;
+  }
+  function runQueuedScheduleLoad(){
+    const background = loadQueuedBackground;
+    loadQueued = false;
+    loadQueuedBackground = true;
+    loadData({ background }).catch(() => null);
+  }
+  /* `background`: a refresh nobody asked for (focus, the timer, another
+   * app's fm:* event). It shows no loading state and patches what changed
+   * (applyBackgroundSchedule) instead of drawing the app again. */
+  async function loadData({ force = false, background = false } = {}){
     if (!rootEl) return;
     if (loading) {
-      loadQueued = true;
+      queueScheduleLoad(background);
       return;
     }
     if (!force && schedulePointerHeld()) {
+      queueScheduleLoad(background);
       loadAfterRelease = true;
       return;
     }
     if (!force && lastLoadFailedAt && Date.now() - lastLoadFailedAt < 1500) {
-      loadQueued = true;
+      queueScheduleLoad(background);
       if (!loadTimer) {
         loadTimer = setTimeout(() => {
           loadTimer = null;
-          if (loadQueued) {
-            loadQueued = false;
-            loadData().catch(() => null);
-          }
+          if (loadQueued) runQueuedScheduleLoad();
         }, 1500);
       }
       return;
     }
+    // Until something is on screen there is nothing to patch.
+    const patchOnly = background && dataLoaded && !!appliedSchedule.html;
     const Scheduling = window.PlatformScheduling;
     const Dashboard = window.PlatformAPI?.dashboard;
     const id = orgId();
@@ -12060,8 +12167,9 @@
     window.PlatformScheduleView?.roster?.configure?.({ orgId:id });
     window.PlatformScheduleView?.roster?.invalidate?.();
     loadQueued = false;
+    loadQueuedBackground = true;
     loading = true;
-    render();
+    if (!patchOnly) render();
     try {
       // Every source is requested at once (the ones that need the scheduling
       // config right after it) under one deadline, so a slow server reports
@@ -12218,6 +12326,7 @@
         }
       }
       applyScheduleFocus();
+      loadedScheduleKey = scheduleDataKey();
       lastLoadFailedAt = scheduleRefreshFailedAt ? Date.now() : 0;
       if (!scheduleRefreshFailedAt) lastDataRefreshAt = Date.now();
     } catch (error) {
@@ -12229,17 +12338,17 @@
     } finally {
       loading = false;
       if (!scheduleLoadError) dataLoaded = true;
-      if (schedulePointerHeld()) renderAfterRelease = true;
+      if (schedulePointerHeld()) {
+        if (patchOnly) patchAfterRelease = true;
+        else renderAfterRelease = true;
+      } else if (patchOnly) applyBackgroundSchedule();
       else render();
       if (pendingRouteDay && dataLoaded) {
         const day = pendingRouteDay;
         pendingRouteDay = '';
         openDayModal(`${day}T12:00:00`, { fromRoute:true });
       }
-      if (loadQueued) {
-        loadQueued = false;
-        loadData().catch(() => null);
-      }
+      if (loadQueued) runQueuedScheduleLoad();
     }
   }
   function mount(el){
@@ -12354,11 +12463,15 @@
     loadData();
   }
 
-  function scheduleLoad(){
+  let scheduleLoadBackground = true;
+  function scheduleLoad({ background = false } = {}){
+    scheduleLoadBackground = (loadTimer ? scheduleLoadBackground : true) && background;
     if (loadTimer) return;
     loadTimer = setTimeout(() => {
       loadTimer = null;
-      loadData().catch(() => null);
+      const backgroundLoad = scheduleLoadBackground;
+      scheduleLoadBackground = true;
+      loadData({ background:backgroundLoad }).catch(() => null);
     }, 120);
   }
   /* Coming back through the left nav lands on bare ?tab=scheduling: put the
@@ -12443,32 +12556,49 @@
    * comes back into view or the window regains focus, and every couple of
    * minutes while it stays open and idle. Never while an editor is open or
    * a drag is running, so in-progress work is not disturbed. */
-  function schedulingSurfaceIdle(){
+  function schedulingShown(){
     if (!rootEl?.isConnected || document.hidden) return false;
     const panel = rootEl.closest?.('.fm-tabpanel');
-    if (panel && !panel.classList.contains('active')) return false;
+    return !panel || panel.classList.contains('active');
+  }
+  function schedulingSurfaceIdle(){
+    if (!schedulingShown()) return false;
     if (document.querySelector('.dash-event-popover,.dash-assignee-popover,.fm-dialog-backdrop,fm-date-time-picker')) return false;
     if (rootEl.querySelector('.prs-work-chip.dragging,.prs-work-chip.moving,.live-preview')) return false;
     // A first load that failed retries with the same triggers.
     return !loading && (dataLoaded || !!scheduleLoadError);
   }
+  /* GP-400: every refresh nobody asked for (focus, the timer, another app's
+   * fm:* event) is a background load: it patches what changed and never
+   * draws the app again. While Scheduling is not on screen it is owed: the
+   * next focus or tick reads it (showing the tab reads anyway). Focus and the
+   * timer also wait while an editor is open or a drag runs, as before. */
+  function backgroundScheduleLoad({ whenIdle = false } = {}){
+    if (!schedulingShown() || (whenIdle && !schedulingSurfaceIdle())) {
+      scheduleRefreshOwed = true;
+      return;
+    }
+    scheduleRefreshOwed = false;
+    scheduleLoad({ background:true });
+  }
   function refreshScheduleIfStale(maxAgeMs = 20000){
-    if (!schedulingSurfaceIdle()) return;
-    if (Date.now() - lastDataRefreshAt < maxAgeMs) return;
-    scheduleLoad();
+    if (!scheduleRefreshOwed && Date.now() - lastDataRefreshAt < maxAgeMs) return;
+    backgroundScheduleLoad({ whenIdle:true });
   }
   window.addEventListener('focus', () => refreshScheduleIfStale());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshScheduleIfStale(); });
   setInterval(() => refreshScheduleIfStale(110000), 30000);
-  window.addEventListener('fm:calendar:refresh', () => scheduleLoad());
-  window.addEventListener('fm:dashboard:refresh', () => scheduleLoad());
-  window.addEventListener('fm:projects:refresh', () => scheduleLoad());
+  window.addEventListener('fm:calendar:refresh', () => backgroundScheduleLoad());
+  window.addEventListener('fm:dashboard:refresh', () => backgroundScheduleLoad());
+  window.addEventListener('fm:projects:refresh', () => backgroundScheduleLoad());
   window.addEventListener('fm:project-created', (event) => { linkCreatedProject(event?.detail || {}).catch((error) => console.warn('The new project could not be linked to its event', error)); });
   window.addEventListener('fm:project-config:updated', (event) => {
     branchProjectConfig = normalizeProjectConfig(event?.detail || {});
-    render();
+    if (!dataLoaded || !appliedSchedule.html) return;
+    loadedScheduleKey = scheduleDataKey();
+    applyBackgroundSchedule();
   });
-  window.addEventListener('fm:workforce:updated', () => scheduleLoad());
+  window.addEventListener('fm:workforce:updated', () => backgroundScheduleLoad());
   window.FirstMateTeamsSetup = () => playTeamsSetup(null);
   document.addEventListener('click', (event) => {
     const button = event.target?.closest?.('[data-event-teams-setup]');
@@ -12483,7 +12613,7 @@
     playSalesTeamSetup(button);
   });
   window.addEventListener('fm:guides:ended', (event) => { if (event.detail?.id === SALES_TEAM_SETUP_GUIDE) void loadSalesTeam(true); });
-  window.addEventListener('fm:organization-connections:updated', () => scheduleLoad());
+  window.addEventListener('fm:organization-connections:updated', () => backgroundScheduleLoad());
   window.addEventListener('resize', () => onLayoutResize());
   function onLayoutResize(){
     const nextMobileLayout = isMobileScheduleLayout();
