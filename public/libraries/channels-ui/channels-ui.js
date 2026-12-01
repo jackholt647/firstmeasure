@@ -80,6 +80,37 @@
     return node;
   }
 
+  // GP-402: background refreshes reconcile, never clear (docs/architecture/incremental-refresh.md). A drawn node keeps
+  // the key of what it drew in _rowKey; a key compares data without URL signatures.
+  const unsignedKey = (value) => JSON.stringify(value, (key, item) => key === '_auto_translation_requested' ? undefined
+    : typeof item === 'string' && /^https?:\/\/[^?]*\?.*(signature|expires|token|x-amz-)/i.test(item) ? item.split('?')[0] : item);
+  function keptNode(existing, key, build){
+    const node = existing.get(key);
+    if (node) return node;
+    const fresh = build(); fresh._rowKey = key; return fresh;
+  }
+  // Bring target's children to nodes in place: nodes already there stay where they are (media keeps playing, menus
+  // stay open), the rest is inserted or removed.
+  function reconcileChildren(target, nodes){
+    const wanted = new Set(nodes);
+    let cursor = target.firstChild;
+    for (const node of nodes) {
+      while (cursor && cursor !== node && !wanted.has(cursor)) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
+      if (cursor === node) { cursor = cursor.nextSibling; continue; }
+      target.insertBefore(node, cursor);
+    }
+    while (cursor) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
+  }
+  // The keyed children already drawn: message rows by message id, everything else by its key.
+  function existingRows(target){
+    const rows = new Map();
+    for (const node of target.children) {
+      if (node.dataset.messageId && node._rowKey) rows.set(node.dataset.messageId, node);
+      else if (node._rowKey) rows.set(node._rowKey, node);
+    }
+    return rows;
+  }
+
   function fmtTime(iso){
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return '';
@@ -1537,6 +1568,7 @@
       }
     };
 
+    let messageRowEpoch = 0; // GP-402: bumped when something every message row reads changes (preferences).
     const state = {
       destroyed: false,
       channels: [],
@@ -1682,7 +1714,10 @@
             if(!active())return;
             form.hidden=!detail.operations.includes('messages.post');
             const atBottom=list.scrollHeight-list.scrollTop-list.clientHeight<40;
-            list.innerHTML=(result.items||[]).map(m=>`<article class="fm-ch-message" style="padding:12px 0"><div><strong>${esc(m.author?.name||'Participant')}</strong> <small>${esc(new Date(m.created_at).toLocaleString())}</small></div><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.text)}</div></article>`).join('')||'<p>No messages yet.</p>';
+            // GP-402: the 5 s poll keeps every message already drawn and adds or changes only what differs.
+            const items=result.items||[],drawn=existingRows(list);
+            const build=html=>{const t=document.createElement('template');t.innerHTML=html;return t.content.firstElementChild;};
+            reconcileChildren(list,items.length?items.map((m,i)=>keptNode(drawn,`m|${m.id??i}|${unsignedKey([m.author?.name,m.created_at,m.text])}`,()=>build(`<article class="fm-ch-message" style="padding:12px 0"><div><strong>${esc(m.author?.name||'Participant')}</strong> <small>${esc(new Date(m.created_at).toLocaleString())}</small></div><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.text)}</div></article>`))):[keptNode(drawn,'empty',()=>build('<p>No messages yet.</p>'))]);
             if(atBottom)list.scrollTop=list.scrollHeight;
             status.textContent=form.hidden?'Read-only conversation':'';
           }catch(error){if(active()){list.replaceChildren();form.hidden=true;status.textContent=error.status===403?'This conversation is no longer shared with you.':error.message||'Could not load conversation.';}}
@@ -1804,7 +1839,7 @@
         return true;
       } catch (error) {
         list.innerHTML = `<div class="fm-ch-empty">${esc(error?.message || 'This conversation could not be loaded.')}</div>`;
-        header.innerHTML = '';
+        header.innerHTML = ''; header._headerKey = '';
         if (externalHeaderActions) externalHeaderActions.replaceChildren();
         return false;
       }
@@ -1838,12 +1873,12 @@
         state.messages = data.messages || [];
         renderTabs();
         if (state.activeTab === "notes" && !state.activeChannel.separate_notes) {await openChannelTab("messages");}
-        renderMessages();
+        renderMessages({ keepScroll: true });
         scheduleMarkRead(Number(data.channel?.message_seq) || 0);
         void refreshScheduledMessages();
       } catch (error) {}
     }
-    const handlePreferencesUpdated = () => refreshActiveMessages();
+    const handlePreferencesUpdated = () => { messageRowEpoch += 1; refreshActiveMessages(); };
     root.addEventListener('fm:user-preferences:updated', handlePreferencesUpdated);
 
     async function refreshScheduledMessages(){
@@ -1934,9 +1969,11 @@
             // Leaving can finish while this request is in flight. Never allow
             // a stale realtime refresh to resurrect the locally closed card.
             if (state.huddle?.id !== expectedHuddleId) return;
-            state.huddle = data.huddle;
+            // GP-402: like the 2 s poll, the call card (and its video tiles) is rebuilt only when who is in it or its settings changed.
+            const changed = JSON.stringify([state.huddle.participants,state.huddle.settings]) !== JSON.stringify([data.huddle?.participants,data.huddle?.settings]);
+            state.huddle = {...data.huddle, signaling:data.huddle?.signaling || state.huddle.signaling};
             if (state.huddle?.state === 'ended' || state.huddle?.participants?.some(item => item.user_id === currentUser.id && item.role === 'removed')) stopHuddleSession();
-            else renderHuddle();
+            else if (changed) renderHuddle();
           }).catch(() => {});
           return;
         }
@@ -1946,7 +1983,7 @@
           return;
         }
         if (state.activeTab === 'files' && (topic.startsWith('channels.message.') || topic.startsWith('channels.resource.'))) {
-          void openChannelTab('files');
+          void refreshFilesTab();
         }
         if (topic.startsWith('channels.message.')) void refreshVisiblePins();
         if (payload.stub) {
@@ -1975,13 +2012,13 @@
         const existing = state.messages.findIndex((item) => item.id === message.id);
         if (existing >= 0) state.messages[existing] = message;
         else state.messages.push(message);
-        renderMessages();
+        renderMessages({ keepScroll: true });
         scheduleMarkRead();
       } else if (inChannel) {
         const index = state.messages.findIndex((item) => item.id === message.id);
         if (index >= 0) {
           state.messages[index] = message;
-          renderMessages();
+          renderMessages({ keepScroll: true });
         }
       }
       if (state.threadRootId && (message.parent_id === state.threadRootId || message.id === state.threadRootId)) {
@@ -2193,9 +2230,29 @@
       actions.append(more, hide); row.append(item, actions); return row;
     }
 
+    // GP-402: the sidebar is reconciled, not cleared. A row is kept while what it draws is unchanged (presence dots and
+    // typing are updated in place elsewhere), so a channel event that changes one unread badge rebuilds that row only
+    // and an open "More options" menu on any other row stays open.
+    function sideItemKey(channel){
+      if (channel._shared) return unsignedKey(['shared', channel.id, channel.name, sharedConversation?.channelId === channel.id, channelSharing?.badge(channel) || '']);
+      const member = (channel.members || []).find(person => person.id === currentUser.id);
+      const label = channel.display_name || channel.name || 'untitled';
+      const peer = channel.assistant_dm ? {id:'agent_assistant',name:label} : (channel.members || []).find(person => person.id !== currentUser.id) || {name:label};
+      const avatar = channel.type === 'dm' || channel.type === 'group_dm' ? avatarHtml(peer, 'sm').replace(/\?[^"]*"/g, '"') : '';
+      return unsignedKey([channel.id, channel.type, label, avatar, peer.id, channel.assistant_dm, channel.can_manage, channel.project_id, channel.message_seq, channel.unread?.unread_count, member?.notify_level,
+        state.collaborationPreferences?.default_notify_level, !sharedConversation && channel.id === state.activeChannelId && state.view === 'channel', channelIcon(channel), channelSharing?.badge(channel) || '']);
+    }
+    function keptSideItem(existing, channel){
+      const key = sideItemKey(channel);
+      const row = existing.get(channel.id);
+      if (row && row._rowKey === key) return row;
+      const fresh = sideItem(channel); fresh._rowKey = key; return fresh;
+    }
+
     function renderSidebar(){
       if (mode === 'embedded') return;
-      sidebar.innerHTML = '';
+      const existingTop = existingRows(sidebar);
+      const nextTop = [];
       const assigned = new Set(state.sidebarSections.flatMap((section) => section.channel_ids || []));
       const starredSection = state.sidebarSections.find((section) => section.id === 'starred');
       const customSections = state.sidebarSections.filter((section) => section.id !== 'starred');
@@ -2218,6 +2275,8 @@
         { key: 'projects', title: (globalThis.PlatformLanguage?.text("channels-ui","m_c53bfe8bfab030","Project messages") ?? "Project messages"), filter: (channel) => !assigned.has(channel.id) && channel.type === 'project', add: null }
       ];
 
+      const hiddenForKey = state.channels.filter(channel => hiddenChannelIds().has(channel.id));
+      nextTop.push(keptNode(existingTop, `quick|${mode}|${state.view}|${hiddenForKey.map(channel => `${channel.id}:${channel.display_name || channel.name}`).join(',')}`, () => {
       const quick = el('div', 'fm-ch-quick');
       const quickItems = [
         ['discover','Browse channels','fa-hashtag',() => openChannelDirectory().catch(showError)],
@@ -2249,7 +2308,8 @@
         });
         quick.append(manage);
       }
-      sidebar.appendChild(quick);
+      return quick;
+      }));
 
       for (const group of groups) {
         const channels = state.channels.filter(channel => !hiddenChannelIds().has(channel.id) && group.filter(channel) && (!channelSharing || channelSharing.matches(channel)));
@@ -2261,8 +2321,13 @@
           ? state.channels.filter(channel => !hiddenChannelIds().has(channel.id) && (channel.type === 'public' || channel.type === 'private') && (!channelSharing || channelSharing.matches(channel)))
           : channels;
         const unreadCount = unreadChannels.reduce((sum, channel) => sum + Math.max(0, Math.floor(Number(channel.unread?.unread_count) || 0)), 0);
-        const section = el('div', `fm-ch-side-section${collapsed ? ' collapsed' : ''}`);
-        section.dataset.chSection = group.key;
+        const section = keptNode(existingTop, `section|${group.key}`, () => { const node = el('div', 'fm-ch-side-section'); node.dataset.chSection = group.key; node._items = el('div', 'fm-ch-side-items'); return node; });
+        section.classList.toggle('collapsed', collapsed);
+        nextTop.push(section);
+        const items = section._items;
+        items.hidden = collapsed;
+        const sectionExisting = existingRows(section);
+        const head = keptNode(sectionExisting, `head|${collapsed}|${unreadCount}|${group.title}|${group.icon || ''}|${group.add ? 1 : 0}`, () => {
         const head = el('div', 'fm-ch-side-head');
         const title = el('span', 'fm-ch-side-title', `${group.icon ? `<i class="fas ${group.icon}" aria-hidden="true"></i> ` : ''}${esc(group.title)}`);
         const toggle = el('button', 'fm-ch-side-toggle', '<i class="fas fa-chevron-down" aria-hidden="true"></i>');
@@ -2296,18 +2361,24 @@
           head.appendChild(addBtn);
         }
         head.appendChild(toggle);
-        section.appendChild(head);
-        const items = el('div', 'fm-ch-side-items');
-        items.hidden = collapsed;
-        for (const channel of channels) items.appendChild(sideItem(channel));
-        section.appendChild(items);
-        sidebar.appendChild(section);
+        return head;
+        });
+        reconcileChildren(section, [head, items]);
+        const itemsExisting = new Map([...items.children].filter(row => row.dataset.channelId && row._rowKey).map(row => [row.dataset.channelId, row]));
+        reconcileChildren(items, channels.map(channel => keptSideItem(itemsExisting, channel)));
       }
+      reconcileChildren(sidebar, nextTop);
     }
 
     // --- header ------------------------------------------------------------------------
 
     function renderHeader(){
+      // GP-402: a channel refresh that changes nothing the header draws leaves it (and an open menu in it) alone.
+      const channelNow = state.activeChannel;
+      const starredNow = state.sidebarSections.find((section) => section.id === 'starred')?.channel_ids?.includes(channelNow?.id);
+      const headerKey = JSON.stringify([mode, state.view, state.searchQuery, isMobileFull(), channelNow && [channelNow.id, channelNow.type, channelNow.display_name, channelNow.name, channelNow.topic, channelNow.project_id, channelNow.can_manage, channelNow.is_member, channelNow.member_count, translatedChannels.get(channelNow.id), starredNow]]);
+      if (header._headerKey === headerKey && header.isConnected) return;
+      header._headerKey = headerKey;
       header.innerHTML = '';
       if (externalHeaderActions) externalHeaderActions.replaceChildren();
       // Embedded surfaces (project notes and the like) supply their own
@@ -2570,8 +2641,8 @@
 
     let projectNotesWorkspace = null;
     function renderTabs(){
-      tabsBar.innerHTML = '';
       if ((!features.resources && !state.activeChannel?.separate_notes) || mode === 'embedded' || state.view !== 'channel' || !state.activeChannel) {
+        tabsBar.innerHTML = ''; tabsBar._tabsKey = '';
         tabsBar.hidden = true;
         return;
       }
@@ -2585,12 +2656,21 @@
       ];
       if (state.activeChannel.separate_notes && !tabs.some(tab => tab.kind === 'notes')) tabs.splice(1, 0, {id:'notes',kind:'notes',label:'Notes'});
       const seen = new Set();
+      const drawn = [];
       for (const tab of tabs) {
         const originalKind = cleanText(tab.kind || tab.id);
         const kind = originalKind === 'documents' ? 'files' : originalKind;
         if (kind === 'files' && seen.has(kind)) continue;
         seen.add(kind);
-        const button = el('button', `fm-ch-tab${state.activeTab === kind ? ' active' : ''}`, esc(kind === 'files' ? 'Files' : tab.label || kind));
+        drawn.push({ kind, label: kind === 'files' ? 'Files' : tab.label || kind });
+      }
+      // GP-402: a refresh that finds the same tabs leaves the bar alone.
+      const key = JSON.stringify([state.activeTab, drawn]);
+      if (tabsBar._tabsKey === key && tabsBar.childElementCount) return;
+      tabsBar._tabsKey = key;
+      tabsBar.innerHTML = '';
+      for (const { kind, label } of drawn) {
+        const button = el('button', `fm-ch-tab${state.activeTab === kind ? ' active' : ''}`, esc(label));
         button.type = 'button';
         button.addEventListener('click', () => openChannelTab(kind));
         tabsBar.appendChild(button);
@@ -2642,15 +2722,32 @@
       return el('div','fm-ch-pins-empty','<div class="fm-ch-pins-empty-icon" aria-hidden="true"><i class="fas fa-thumbtack"></i></div><h3>No pinned messages yet</h3><p>Easy access to all of your most important messages. Right-click on a message to pin it to the channel.</p>');
     }
 
+    // GP-402: pins are reconciled like the message list; an unchanged pin keeps its node.
     function renderResourceLikeMessages(messages){
-      list.innerHTML = '';
       if (!messages.length) {
-        list.append(pinsEmptyState());
+        reconcileChildren(list, [keptNode(existingRows(list), 'pins-empty', pinsEmptyState)]);
         return;
       }
-      const cards=el('div','fm-ch-pins-list');
-      for (const message of messages) cards.appendChild(messageRow(message));
-      list.append(cards);
+      let cards = list.querySelector(':scope > .fm-ch-pins-list');
+      if (!cards || list.childElementCount !== 1) { cards = el('div','fm-ch-pins-list'); list.replaceChildren(cards); }
+      const existing = existingRows(cards), context = `pins|${membersKey()}`;
+      reconcileChildren(cards, messages.map(message => keptMessageRow(existing, message, { context })));
+    }
+
+    // GP-402: a realtime event reads the Files tab again without a spinner, and redraws it only when its files changed.
+    async function refreshFilesTab(){
+      const channelId = state.activeChannelId, activeTab = state.activeTab;
+      if (activeTab !== 'files') return;
+      try {
+        const data = await api.resources.list(orgId, channelId, { type:'files' });
+        if (state.destroyed || state.activeChannelId !== channelId || state.activeTab !== activeTab) return;
+        const resources = data.resources || [];
+        if (unsignedKey(resources) === unsignedKey(state.resources || [])) return;
+        state.resources = resources;
+        const scrollTop = list.scrollTop;
+        renderResources(resources, activeTab);
+        list.scrollTop = scrollTop;
+      } catch (_) {}
     }
 
     function resourceIcon(type){
@@ -4449,6 +4546,7 @@
           const scrollTop = scroller.scrollTop;
           const focused = row.contains(document.activeElement) ? document.activeElement?.dataset.act : null;
           const replacement = messageRow(message, {inThread:scroller !== list});
+          replacement._rowKey = messageRowKey(message, scroller !== list, scroller === list ? membersKey() : `thread|${membersKey()}`);
           row.replaceWith(replacement);
           const nextAnchor = anchorId === message.id ? replacement : anchor;
           if (nextAnchor?.isConnected && offset !== undefined) scroller.scrollTop += nextAnchor.getBoundingClientRect().top-offset;
@@ -4458,50 +4556,81 @@
       }
     }
 
+    // GP-402: the message list is reconciled, never cleared. Each row remembers the key of what it drew (the message
+    // without URL signatures, plus the state its markup reads); a row whose key is unchanged stays the same node, so
+    // an open menu, a playing audio or video note, loaded images and the reader's scroll survive a background refresh.
+    function messageRowKey(message, inThread, context){
+      const threadRootId = message.parent_id || message.id;
+      if (state.threadMutes.has(threadRootId)) message.thread_muted = state.threadMutes.get(threadRootId);
+      let waiting = false; try { waiting = !!root.PlatformOffline?.isPending?.(message.id); } catch (_) {}
+      const channelId = message.channel_id || state.activeChannelId;
+      const huddleId = message.metadata?.huddle_id;
+      const huddle = huddleId ? `${state.huddleStates.get(huddleId) || ''}:${state.huddle?.id === huddleId ? 1 : 0}` : '';
+      return `${messageRowEpoch}|${context}|${inThread ? 1 : 0}|${waiting ? 1 : 0}|${huddle}|${translatedChannels.has(channelId) ? translatedChannels.get(channelId) : ''}|${unsignedKey(message)}`;
+    }
+    // A row drawn for this message, reused when what it would draw is unchanged.
+    function keptMessageRow(existing, message, { inThread, context = '' } = {}){
+      const key = messageRowKey(message, inThread, context);
+      const row = existing.get(message.id);
+      if (row && row._rowKey === key) return row;
+      const fresh = messageRow(message, { inThread });
+      fresh._rowKey = key;
+      return fresh;
+    }
+    function membersKey(){ return (state.activeChannel?.members || []).map(user => `${user.id}:${user.name}`).join(','); }
+
     function renderMessages(scrollOptions = {}){
       if (state.view !== 'channel' || state.activeTab !== 'messages') return;
       const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-      list.innerHTML = '';
+      const existing = existingRows(list);
+      const nodes = [];
       if (!state.messages.length && !state.scheduledMessages.some(item => item.channel_id === state.activeChannelId)) {
-        list.innerHTML = `<div class="fm-ch-empty">${esc(options.emptyStateText || 'No messages yet. Say something!')}</div>`;
+        const text = options.emptyStateText || 'No messages yet. Say something!';
+        reconcileChildren(list, [keptNode(existing, `empty|${text}`, () => el('div', 'fm-ch-empty', esc(text)))]);
         return;
       }
       let lastDay = '';
       let dividerPlaced = false;
       if (state.olderMissingFor && state.olderMissingFor === state.activeChannelId) {
-        const missing = el('div', 'fm-ch-empty fm-ch-older-missing', esc((globalThis.PlatformLanguage?.text?.("shared","offline_older_messages_not_on_device","Older messages are not saved on this device.") ?? "Older messages are not saved on this device.")));
-        missing.style.cssText = 'padding:10px 16px;font-size:12.5px';
-        list.appendChild(missing);
+        nodes.push(keptNode(existing, 'older-missing', () => {
+          const missing = el('div', 'fm-ch-empty fm-ch-older-missing', esc((globalThis.PlatformLanguage?.text?.("shared","offline_older_messages_not_on_device","Older messages are not saved on this device.") ?? "Older messages are not saved on this device.")));
+          missing.style.cssText = 'padding:10px 16px;font-size:12.5px';
+          return missing;
+        }));
       }
+      const context = membersKey();
       for (const message of state.messages) {
         const day = dayKey(message.created_at);
         if (day !== lastDay) {
-          list.appendChild(dayDivider(message.created_at));
+          nodes.push(keptNode(existing, `day|${day}|${fmtDay(message.created_at)}`, () => dayDivider(message.created_at)));
           lastDay = day;
         }
         if (!dividerPlaced && state.unreadDividerSeq > 0 && message.seq > state.unreadDividerSeq && message.author?.id !== currentUser.id) {
-          list.appendChild(el('div', 'fm-ch-new-divider', 'New'));
+          nodes.push(keptNode(existing, 'new-divider', () => el('div', 'fm-ch-new-divider', 'New')));
           dividerPlaced = true;
         }
-        list.appendChild(messageRow(message));
+        nodes.push(keptMessageRow(existing, message, { context }));
       }
       for (const scheduled of state.scheduledMessages.filter(item => item.channel_id === state.activeChannelId && ['scheduled','sending','failed'].includes(item.state))) {
-        const card = el('div', 'fm-ch-scheduled-message'); card.dataset.scheduledId = scheduled.id;
-        const label = scheduled.state === 'failed' ? 'Not sent — ' + (scheduled.failure_reason || 'Delivery failed') : scheduled.state === 'sending' ? 'Sending…' : `Scheduled for ${fmtDateTime(scheduled.scheduled_at)}`;
-        card.append(el('div', 'fm-ch-scheduled-label', `<i class="fas fa-clock" aria-hidden="true"></i> ${esc(label)} <span>Only visible to you</span>`));
-        const body = el('div', 'fm-ch-msg-body', renderBody({text:scheduled.text})); decorateTables(body); card.append(body);
-        if (scheduled.attachment_ids?.length) card.append(el('small', '', `${scheduled.attachment_ids.length} attachment(s)`));
-        if (scheduled.state !== 'sending') {
-          const cancel = el('button', 'fm-ch-btn', 'Cancel scheduled message');
-          cancel.onclick = async () => {
-            cancel.disabled = true;
-            try { await api.scheduled.remove(orgId, scheduled.id); await refreshScheduledMessages(); }
-            catch (error) { cancel.disabled = false; showError(error); }
-          };
-          card.append(cancel);
-        }
-        list.append(card);
+        nodes.push(keptNode(existing, `scheduled|${unsignedKey(scheduled)}`, () => {
+          const card = el('div', 'fm-ch-scheduled-message'); card.dataset.scheduledId = scheduled.id;
+          const label = scheduled.state === 'failed' ? 'Not sent — ' + (scheduled.failure_reason || 'Delivery failed') : scheduled.state === 'sending' ? 'Sending…' : `Scheduled for ${fmtDateTime(scheduled.scheduled_at)}`;
+          card.append(el('div', 'fm-ch-scheduled-label', `<i class="fas fa-clock" aria-hidden="true"></i> ${esc(label)} <span>Only visible to you</span>`));
+          const body = el('div', 'fm-ch-msg-body', renderBody({text:scheduled.text})); decorateTables(body); card.append(body);
+          if (scheduled.attachment_ids?.length) card.append(el('small', '', `${scheduled.attachment_ids.length} attachment(s)`));
+          if (scheduled.state !== 'sending') {
+            const cancel = el('button', 'fm-ch-btn', 'Cancel scheduled message');
+            cancel.onclick = async () => {
+              cancel.disabled = true;
+              try { await api.scheduled.remove(orgId, scheduled.id); await refreshScheduledMessages(); }
+              catch (error) { cancel.disabled = false; showError(error); }
+            };
+            card.append(cancel);
+          }
+          return card;
+        }));
       }
+      reconcileChildren(list, nodes);
       if (scrollOptions.keepScroll && scrollOptions.prevHeight) {
         list.scrollTop = list.scrollHeight - scrollOptions.prevHeight;
       } else if (nearBottom || !scrollOptions.keepScroll) {
@@ -5079,7 +5208,7 @@
         const rootIndex = state.messages.findIndex(message => message.id === rootId);
         if (rootIndex >= 0) {
           state.messages[rootIndex] = data.root;
-          renderMessages();
+          renderMessages({ keepScroll: true });
         }
         renderPanel({ scrollToEnd: !silent, preserveComposer });
         const lastReplySeq = Math.max(0, ...(state.thread.replies || []).map((reply) => Number(reply.seq) || 0));
@@ -5127,25 +5256,41 @@
 
     function renderPanel(panelOptions = {}){
       if (state.thread) {
+        // GP-402: a refresh of the open thread reconciles its replies in place and keeps the composer, the reader's
+        // scroll and any menu or playing note; the panel is built whole only when a thread opens.
+        const rootId = state.thread.root?.id;
+        const currentBody = panel.querySelector(':scope > .fm-ch-panel-body');
         const existingComposer = panelOptions.preserveComposer ? panel.querySelector('.fm-ch-composer') : null;
-        const scrollTop = panel.querySelector('.fm-ch-panel-body')?.scrollTop || 0;
+        const sameThread = Boolean(existingComposer && currentBody && panel._threadRootId === rootId);
+        const scrollTop = currentBody?.scrollTop || 0;
+        const nearBottom = sameThread && currentBody.scrollHeight - currentBody.scrollTop - currentBody.clientHeight < 80;
+        const existing = sameThread ? existingRows(currentBody) : new Map();
+        const context = `thread|${membersKey()}`;
+        const nodes = [keptMessageRow(existing, state.thread.root, { inThread: true, context })];
+        if (state.thread.replies.length) {
+          const count = `${state.thread.replies.length} ${state.thread.replies.length === 1 ? 'reply' : 'replies'}`;
+          nodes.push(keptNode(existing, `count|${count}`, () => el('div', 'fm-ch-day', count)));
+        }
+        let replyDay = dayKey(state.thread.root.created_at);
+        for (const reply of state.thread.replies) {
+          const nextDay = dayKey(reply.created_at);
+          if(nextDay !== replyDay) { nodes.push(keptNode(existing, `day|${nextDay}|${fmtDay(reply.created_at)}`, () => dayDivider(reply.created_at))); replyDay = nextDay; }
+          nodes.push(keptMessageRow(existing, reply, { inThread: true, context }));
+        }
+        if (sameThread) {
+          reconcileChildren(currentBody, nodes);
+          if (panelOptions.scrollToEnd !== false || nearBottom) currentBody.scrollTop = currentBody.scrollHeight;
+          return;
+        }
         panel.style.display = 'flex';
         panel.innerHTML = '';
+        panel._threadRootId = rootId; panel._pinsPanel = false;
         const head = el('div', 'fm-ch-panel-head', `<span>${(globalThis.PlatformLanguage?.htmlText("channels-ui","m_13f4d69b6c2991","Thread") ?? "Thread")}</span>`);
         const close = el('button', 'fm-ch-icon-btn', '<i class="fas fa-xmark"></i>');
         close.addEventListener('click', closePanel);
         head.appendChild(close);
         const body = el('div', 'fm-ch-panel-body');
-        body.appendChild(messageRow(state.thread.root, { inThread: true }));
-        if (state.thread.replies.length) {
-          body.appendChild(el('div', 'fm-ch-day', `${state.thread.replies.length} ${state.thread.replies.length === 1 ? 'reply' : 'replies'}`));
-        }
-        let replyDay = dayKey(state.thread.root.created_at);
-        for (const reply of state.thread.replies) {
-          const nextDay = dayKey(reply.created_at);
-          if(nextDay !== replyDay) { body.append(dayDivider(reply.created_at)); replyDay = nextDay; }
-          body.appendChild(messageRow(reply, {inThread:true}));
-        }
+        body.append(...nodes);
         const threadComposer = existingComposer || el('div', 'fm-ch-composer');
         if (!existingComposer) buildThreadComposer(threadComposer);
         panel.append(head, body, threadComposer);
@@ -5153,26 +5298,40 @@
         else body.scrollTop = scrollTop;
         return;
       }
+      panel._threadRootId = '';
       if (state.panelMode === 'pins') {
+        const pinRows = (existing) => (state.pinned || []).map(message => {
+          const result = keptMessageRow(existing, message, { context: `pin-panel|${membersKey()}` });
+          if (!result._pinPanelLink) {
+            const open = el('button', 'fm-ch-thread-link', 'View in conversation');
+            open.type = 'button';
+            open.addEventListener('click', () => { closePanel(); revealMessage(message.id); });
+            result.querySelector('.fm-ch-msg-content')?.append(open);
+            result._pinPanelLink = true;
+          }
+          return result;
+        });
+        // GP-402: the open pins panel is reconciled by message id when the pins are read again.
+        const currentBody = panel._pinsPanel ? panel.querySelector(':scope > .fm-ch-panel-body') : null;
+        if (currentBody) {
+          const existing = existingRows(currentBody);
+          reconcileChildren(currentBody, state.pinned?.length ? pinRows(existing) : [keptNode(existing, 'pins-empty', pinsEmptyState)]);
+          return;
+        }
         panel.style.display = 'flex';
         panel.innerHTML = '';
+        panel._pinsPanel = true;
         const head = el('div', 'fm-ch-panel-head', `<span><i class="fas fa-thumbtack"></i>${(globalThis.PlatformLanguage?.htmlText("channels-ui","m_55feed3cbfa4d3"," Pinned") ?? " Pinned")}</span>`);
         const close = el('button', 'fm-ch-icon-btn', '<i class="fas fa-xmark"></i>');
         close.addEventListener('click', closePanel);
         head.appendChild(close);
         const body = el('div', 'fm-ch-panel-body');
-        if (!state.pinned?.length) body.append(pinsEmptyState());
-        for (const message of state.pinned || []) {
-          const result = messageRow(message);
-          const open = el('button', 'fm-ch-thread-link', 'View in conversation');
-          open.type = 'button';
-          open.addEventListener('click', () => { closePanel(); revealMessage(message.id); });
-          result.querySelector('.fm-ch-msg-content').append(open);
-          body.appendChild(result);
-        }
+        if (!state.pinned?.length) body.append(keptNode(new Map(), 'pins-empty', pinsEmptyState));
+        else body.append(...pinRows(new Map()));
         panel.append(head, body);
         return;
       }
+      panel._pinsPanel = false;
       panel.style.display = 'none';
       panel.innerHTML = '';
     }

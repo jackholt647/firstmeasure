@@ -553,6 +553,39 @@
     return groups.map((group) => group[0].toUpperCase() + group.slice(1)).join(', ');
   };
 
+  /* GP-398: brings parent's element children to `rows` in place, never by redrawing the list
+   * (docs/architecture/incremental-refresh.md). A row is { id, html, key } or { id, node } for a node the caller
+   * owns (a card being edited). A child with the same id and key is kept as it is, so an open menu, playing audio,
+   * a loaded image and an open reply thread survive a refresh; a changed row is built again from its html; nodes
+   * move only when out of order; children not in `rows` are removed. Returns the nodes built, for the caller to
+   * hydrate. Nothing changed: no DOM work. */
+  function reconcileRows(parent, rows){
+    const old = new Map();
+    [...parent.children].forEach((node) => { if (node._pnRow != null && !old.has(node._pnRow)) old.set(node._pnRow, node); });
+    const built = [];
+    const nodes = rows.map((row) => {
+      if (row.node) { row.node._pnRow = row.id; return row.node; }
+      const key = row.key ?? row.html, current = old.get(row.id);
+      if (current && current._pnKey === key) return current;
+      const template = document.createElement('template');
+      template.innerHTML = String(row.html).trim();
+      const node = template.content.firstElementChild;
+      node._pnRow = row.id; node._pnKey = key; built.push(node);
+      return node;
+    });
+    // Children that go are removed before anything is placed, so a kept node is never moved past them (moving a
+    // node pauses its audio).
+    const wanted = new Set(nodes);
+    let cursor = parent.firstElementChild;
+    for (const node of nodes) {
+      while (cursor && cursor !== node && !wanted.has(cursor)) { const next = cursor.nextElementSibling; cursor.remove(); cursor = next; }
+      if (cursor === node) { cursor = cursor.nextElementSibling; continue; }
+      parent.insertBefore(node, cursor);
+    }
+    while (cursor) { const next = cursor.nextElementSibling; cursor.remove(); cursor = next; }
+    return built;
+  }
+
   // --- small meta helpers for the note-card extras ----------------------------
 
   const fmtWhen = (iso) => {
@@ -1014,31 +1047,39 @@
       return `<button type="button" class="pn-avatar" aria-label="Preview ${esc(user.name || 'team member')}"${summary}>${photo && /^(https?:|\/)/.test(photo) ? `<img src="${esc(photo)}" alt="" loading="lazy">` : esc(initials)}</button>`;
     }
     function replyToggleLabel(note,open){const count=Number(note?.reply_count) || 0;return count>0 ? `${open ? 'Hide' : 'Show'} ${count} ${count===1 ? 'reply' : 'replies'}` : 'Reply';}
+    const noteContentHtml=note=>(clean(note.translation?.text || note.text) ? (widgets?.renderBody?.({...note,text:note.translation?.text || note.text}) || `<p>${esc(note.text)}</p>`) : '')+audioPlayerHtml(note)+mediaAttachmentsHtml(note)+(window.FirstMateGifWidgets?.renderCard?.(note.metadata?.giphy) || '');
+    // GP-398: a card is built again only when what it draws changed (its markup, its audience, whether it still waits on this device).
+    const cardRow=note=>{const html=card(note);return {id:note.id,html,key:html+JSON.stringify([note.visibility,note.can_edit,note.deleted_at,note.metadata?.note_audience_refs,note.metadata?.department_access,note.metadata?.department_ids,note.metadata?.note_audience_crew,!!window.PlatformOffline?.isPending?.(note.id)])};};
     function card(note){
       const archived=!!note.deleted_at,shared=note.metadata?.note_shared;
       const historyAction=note.edited_at ? '<button type="button" data-act="history">View Edit History</button>' : '';
       const actions=archived ? `${note.can_restore ? '<button type="button" data-act="restore">Unarchive Note</button>' : ''}${historyAction}<button type="button" data-act="copy">Copy text</button>` : `<button type="button" data-act="pin">${note.pinned_at ? 'Unpin Note' : 'Pin Note'}</button>${note.can_edit ? '<button type="button" data-act="edit">Edit Note</button>' : ''}${historyAction}<button type="button" data-act="copy">Copy text</button>${note.can_delete ? '<button type="button" data-act="delete">Archive Note</button>' : ''}`;
-      return `<article class="pn-card${archived ? ' pn-archived' : ''}" data-project-note-id="${esc(note.id)}"><header>${avatarHtml(note)}<div class="pn-author"><span class="pn-author-name" tabindex="0"${userSummaryAttributes(note)}>${esc(note.created_by?.name || 'Teammate')}</span><time datetime="${esc(note.created_at)}">${esc(fmtWhen(note.created_at))}${archived ? ' · Archived' : ''}</time></div>${note.pinned_at && !archived ? '<button type="button" class="pn-pin-toggle" data-act="pin" title="Unpin Note" aria-label="Unpin Note"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>' : ''}<details class="pn-menu"><summary aria-label="Note options"><i class="fas fa-ellipsis"></i></summary><div>${actions}</div></details></header><div class="pn-card-content${expanded.has(note.id) ? ' expanded' : ''}" data-pn-content="${esc(note.id)}"></div><button type="button" class="pn-more" data-act="expand" aria-expanded="${expanded.has(note.id)}" hidden><span>${expanded.has(note.id) ? 'Show less' : 'Show more'}</span></button><footer><div class="pn-audience" data-note-audience="${esc(note.id)}"></div>${note.edited_at ? '<span class="pn-edited-label">Edited</span>' : ''}${shared ? '<span>Shared</span>' : ''}${!archived ? `<button type="button" data-act="replies" aria-expanded="${!!replyThreads.get(note.id)?.open}">${replyToggleLabel(note,!!replyThreads.get(note.id)?.open)}</button>` : ''}</footer></article>`;
+      return `<article class="pn-card${archived ? ' pn-archived' : ''}" data-project-note-id="${esc(note.id)}"><header>${avatarHtml(note)}<div class="pn-author"><span class="pn-author-name" tabindex="0"${userSummaryAttributes(note)}>${esc(note.created_by?.name || 'Teammate')}</span><time datetime="${esc(note.created_at)}">${esc(fmtWhen(note.created_at))}${archived ? ' · Archived' : ''}</time></div>${note.pinned_at && !archived ? '<button type="button" class="pn-pin-toggle" data-act="pin" title="Unpin Note" aria-label="Unpin Note"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>' : ''}<details class="pn-menu"><summary aria-label="Note options"><i class="fas fa-ellipsis"></i></summary><div>${actions}</div></details></header><div class="pn-card-content${expanded.has(note.id) ? ' expanded' : ''}" data-pn-content="${esc(note.id)}">${noteContentHtml(note)}</div><button type="button" class="pn-more" data-act="expand" aria-expanded="${expanded.has(note.id)}" hidden><span>${expanded.has(note.id) ? 'Show less' : 'Show more'}</span></button><footer><div class="pn-audience" data-note-audience="${esc(note.id)}"></div>${note.edited_at ? '<span class="pn-edited-label">Edited</span>' : ''}${shared ? '<span>Shared</span>' : ''}${!archived ? `<button type="button" data-act="replies" aria-expanded="${!!replyThreads.get(note.id)?.open}">${replyToggleLabel(note,!!replyThreads.get(note.id)?.open)}</button>` : ''}</footer></article>`;
     }
     function render(){
       if(disposed)return;syncAuthorFilters();const scroll=history.scrollTop,editingNode=editSession?.node,restoreReplyFocus=captureReplyFocus();
-      for(const handle of [...audienceHandles])if(handle.host.hasAttribute('data-note-audience') && !editingNode?.contains(handle.host))handle.destroy();
       const rows=entry.notes.filter(note=>(note.metadata?.project_note===true) && (showArchived || !note.deleted_at) && (allAuthorsSelected || selectedAuthors.has(note.created_by?.id || 'unknown')) && (!query || `${note.text} ${note.created_by?.name}`.toLowerCase().includes(query)));
       const pins=rows.filter(note=>note.pinned_at && !note.deleted_at),rest=rows.filter(note=>!note.pinned_at || note.deleted_at).sort((a,b)=>Number(b.seq)-Number(a.seq));
-      pinned.hidden=!pins.length;pinned.innerHTML=pins.length ? `<h4>${copy('Pinned notes')}</h4>${pins.map(card).join('')}` : '';history.innerHTML=rest.map(card).join('') || (commentMode && !query && allAuthorsSelected ? `<div class="pn-empty pn-empty-comments"><span class="pn-empty-icon" aria-hidden="true"><i class="far fa-comments"></i></span><strong>${esc(globalThis.PlatformLanguage?.text('project-notes','pn_comments_empty_title','No comments yet') ?? 'No comments yet')}</strong><span>${esc(globalThis.PlatformLanguage?.text('project-notes','pn_comments_empty_body','Start the conversation. Mention a teammate with @ to let them know.') ?? 'Start the conversation. Mention a teammate with @ to let them know.')}</span></div>` : '') || `<p class="pn-empty">${copy(query ? 'No notes match your search.' : !allAuthorsSelected ? 'No notes match your author selections.' : 'No notes yet. Add the first update below.')}</p>`;
-      if(allAuthorsSelected ? entry.historyBefore : selectedAuthors.size && filteredBefore)history.insertAdjacentHTML('beforeend','<button type="button" data-load-more>Load older notes</button>');
-      for(const note of rows){const target=container.querySelector(`[data-pn-content="${CSS.escape(note.id)}"]`);if(!target)continue;target.innerHTML=(clean(note.translation?.text || note.text) ? (widgets?.renderBody?.({...note,text:note.translation?.text || note.text}) || `<p>${esc(note.text)}</p>`) : '')+audioPlayerHtml(note)+mediaAttachmentsHtml(note)+(window.FirstMateGifWidgets?.renderCard?.(note.metadata?.giphy) || '');}
-      if(editingNode?.classList.contains('pn-card')){const replacement=container.querySelector(`[data-project-note-id="${CSS.escape(editSession.id)}"]`);if(replacement)replacement.replaceWith(editingNode);else history.prepend(editingNode);}
-      for(const thread of replyThreads.values()){const root=container.querySelector(`.pn-card[data-project-note-id="${CSS.escape(thread.id)}"]`);if(root && thread.open){root.append(thread.node);syncReplyThread(thread);void loadReplyThread(thread);}}
-      container.querySelectorAll('.pn-card').forEach(node=>{const content=node.querySelector('.pn-card-content'),more=node.querySelector('.pn-more');if(content && more)more.hidden=content.hidden || (!content.classList.contains('expanded') && content.scrollHeight<=content.clientHeight);});
-      for(const note of rows){const host=container.querySelector(`[data-note-audience="${CSS.escape(note.id)}"]`);if(!host || editSession?.id===note.id)continue;audienceChooser(host,note,{readOnly:!note.can_edit || !!note.deleted_at,onApply:async selected=>{await channels().messages.updateVisibility(orgId(),note.id,selected);if(disposed)return;await refresh();announce(entry.projectId);}});}
+      // GP-398: patched by note id, never redrawn (reconcileRows), so a refresh keeps open menus, playing audio, images and reply threads.
+      const empty=rest.length ? '' : ((commentMode && !query && allAuthorsSelected ? `<div class="pn-empty pn-empty-comments"><span class="pn-empty-icon" aria-hidden="true"><i class="far fa-comments"></i></span><strong>${esc(globalThis.PlatformLanguage?.text('project-notes','pn_comments_empty_title','No comments yet') ?? 'No comments yet')}</strong><span>${esc(globalThis.PlatformLanguage?.text('project-notes','pn_comments_empty_body','Start the conversation. Mention a teammate with @ to let them know.') ?? 'Start the conversation. Mention a teammate with @ to let them know.')}</span></div>` : '') || `<p class="pn-empty">${copy(query ? 'No notes match your search.' : !allAuthorsSelected ? 'No notes match your author selections.' : 'No notes yet. Add the first update below.')}</p>`),more=(allAuthorsSelected ? entry.historyBefore : selectedAuthors.size && filteredBefore) ? '<button type="button" data-load-more>Load older notes</button>' : '';
+      const rowFor=note=>editingNode?.classList.contains('pn-card') && editSession.id===note.id ? {id:note.id,node:editingNode} : cardRow(note);
+      pinned.hidden=!pins.length;const built=[...reconcileRows(pinned,pins.length ? [{id:'head',html:`<h4>${copy('Pinned notes')}</h4>`},...pins.map(rowFor)] : []),...reconcileRows(history,[...rest.map(rowFor),...(empty ? [{id:'empty',html:empty}] : []),...(more ? [{id:'more',html:more}] : [])])];
+      if(editingNode?.classList.contains('pn-card') && !editingNode.isConnected)history.prepend(editingNode);
+      for(const handle of [...audienceHandles])if(handle.host.hasAttribute('data-note-audience') && !handle.host.isConnected)handle.destroy();
+      for(const thread of replyThreads.values()){const root=container.querySelector(`.pn-card[data-project-note-id="${CSS.escape(thread.id)}"]`);if(root && thread.open){if(thread.node.parentElement!==root)root.append(thread.node);syncReplyThread(thread);void loadReplyThread(thread);}}
+      container.querySelectorAll('.pn-card').forEach(node=>{const content=node.querySelector('.pn-card-content'),more=node.querySelector('.pn-more');if(!content || !more)return;const hidden=content.hidden || (!content.classList.contains('expanded') && content.scrollHeight<=content.clientHeight);if(more.hidden!==hidden)more.hidden=hidden;});
+      const fresh=new Set(built.map(node=>node.dataset.projectNoteId).filter(Boolean));
+      for(const note of rows){if(!fresh.has(note.id))continue;const host=container.querySelector(`[data-note-audience="${CSS.escape(note.id)}"]`);if(!host || editSession?.id===note.id)continue;audienceChooser(host,note,{readOnly:!note.can_edit || !!note.deleted_at,onApply:async selected=>{await channels().messages.updateVisibility(orgId(),note.id,selected);if(disposed)return;await refresh();announce(entry.projectId);}});}
       // A note that still waits on this device says so beside its author.
-      for(const note of rows){if(!window.PlatformOffline?.isPending?.(note.id))continue;const card=container.querySelector(`.pn-card[data-project-note-id="${CSS.escape(note.id)}"]`),slot=card?.querySelector('.pn-author') || card,badge=slot && !slot.querySelector('[data-pn-waiting]') ? waitingBadge(note.id) : null;if(badge){badge.setAttribute('data-pn-waiting','');slot.append(badge);}}
+      for(const note of rows){if(!fresh.has(note.id) || !window.PlatformOffline?.isPending?.(note.id))continue;const card=container.querySelector(`.pn-card[data-project-note-id="${CSS.escape(note.id)}"]`),slot=card?.querySelector('.pn-author') || card,badge=slot && !slot.querySelector('[data-pn-waiting]') ? waitingBadge(note.id) : null;if(badge){badge.setAttribute('data-pn-waiting','');slot.append(badge);}}
       window.FirstMateAudioNotes?.hydrate?.(container);history.scrollTop=scroll;restoreReplyFocus();
     }
     async function refresh(){adoptProject();if(entry.projectId){await refreshEntry(entry);await refreshAuthors();if(!allAuthorsSelected && selectedAuthors.size)await loadAuthorNotes();}render();}
     window.addEventListener('fm:terminology:updated',()=>{for(const handle of audienceHandles)handle.refresh();},{signal:lifetime.signal});
-    const notified=event=>{if(event.detail?.projectId===entry.projectId && !disposed)render();};window.addEventListener('fm:project-notes:refreshed',notified);
+    // GP-398: a refresh nobody asked for waits while a note's menu is open, and runs when it closes.
+    let deferredRender=false;const menuOpen=()=>!!container.querySelector('.pn-menu[open]');
+    const notified=event=>{if(event.detail?.projectId!==entry.projectId || disposed)return;if(menuOpen()){deferredRender=true;return;}render();};window.addEventListener('fm:project-notes:refreshed',notified);
+    container.addEventListener('toggle',event=>{if(deferredRender && event.target.matches?.('.pn-menu') && !menuOpen()){deferredRender=false;render();}},{capture:true,signal:lifetime.signal});
     const searchInput=container.querySelector('.pn-search input');
     searchInput.oninput=event=>{query=event.target.value.toLowerCase();render();};searchInput.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();query='';searchInput.value='';render();}};
     const filterButton=container.querySelector('[data-note-filters]'),filterMenu=document.createElement('div');filterMenu.className='pn-filter-menu';filterMenu.hidden=true;filterMenu.setAttribute('role','dialog');filterMenu.setAttribute('aria-label','Note filters');
@@ -1051,7 +1092,7 @@
       const authors=new Map();for(const note of entry.notes){if(note.metadata?.project_note!==true)continue;const user=note.created_by || {},key=user.id || 'unknown';const row=authors.get(key) || {id:key,name:user.name || 'Teammate',count:0};if(showArchived || !note.deleted_at)row.count++;authors.set(key,row);}
       if(projectAuthors)for(const user of projectAuthors)authors.set(user.id,{...user,count:user.count+(showArchived ? user.archived_count : 0)});
       if(allAuthorsSelected){selectedAuthors.clear();for(const key of authors.keys())selectedAuthors.add(key);}else{for(const key of selectedAuthors)if(!authors.has(key))selectedAuthors.delete(key);if(authors.size && [...authors.keys()].every(key=>selectedAuthors.has(key)))allAuthorsSelected=true;}
-      const options=filterMenu.querySelector('.pn-filter-options'),focusedAuthor=options.contains(document.activeElement) ? document.activeElement.value : null;options.innerHTML=[...authors.values()].sort((a,b)=>a.name.localeCompare(b.name)).filter(row=>row.name.toLowerCase().includes(authorSearch.value.toLowerCase())).map(row=>`<div class="pn-filter-option" data-selected="${selectedAuthors.has(row.id)}"><label><input type="checkbox" value="${esc(row.id)}" ${selectedAuthors.has(row.id) ? 'checked' : ''}><i class="fas fa-user" aria-hidden="true"></i><span>${esc(row.name)}</span><span class="pn-filter-total">${row.count}</span></label></div>`).join('') || '<div class="pn-filter-none">No matching note authors.</div>';
+      let optionsHtml='';const options=filterMenu.querySelector('.pn-filter-options'),focusedAuthor=options.contains(document.activeElement) ? document.activeElement.value : null;optionsHtml=[...authors.values()].sort((a,b)=>a.name.localeCompare(b.name)).filter(row=>row.name.toLowerCase().includes(authorSearch.value.toLowerCase())).map(row=>`<div class="pn-filter-option" data-selected="${selectedAuthors.has(row.id)}"><label><input type="checkbox" value="${esc(row.id)}" ${selectedAuthors.has(row.id) ? 'checked' : ''}><i class="fas fa-user" aria-hidden="true"></i><span>${esc(row.name)}</span><span class="pn-filter-total">${row.count}</span></label></div>`).join('') || '<div class="pn-filter-none">No matching note authors.</div>';const patch=window.PlatformUI?.patchChildren;if(patch)patch(options,optionsHtml,{key:node=>node.querySelector?.('input')?.value ?? null});else options.innerHTML=optionsHtml;
       if(focusedAuthor!==null)options.querySelector(`input[value="${CSS.escape(focusedAuthor)}"]`)?.focus({preventScroll:true});
       filterButton.dataset.active=String(!allAuthorsSelected || showArchived);
       filterMenu.querySelector('[data-all-authors]').textContent=allAuthorsSelected ? 'Deselect All' : 'Select All';
@@ -1114,8 +1155,8 @@
     }
     function paintReplyThread(thread){
       const restoreFocus=captureReplyFocus(),editing=editSession?.node,keep=editing && thread.items.some(item=>item.id===editSession.id);
-      thread.list.innerHTML=thread.items.filter(item=>showArchived || !item.deleted_at).map(replyHtml).join('');
-      if(keep){const replacement=thread.list.querySelector(`[data-project-note-id="${CSS.escape(editSession.id)}"]`);if(replacement)replacement.replaceWith(editing);}
+      // GP-398: replies are patched by id (reconcileRows): a refresh keeps their menus and audio.
+      reconcileRows(thread.list,thread.items.filter(item=>showArchived || !item.deleted_at).map(item=>keep && item.id===editSession.id ? {id:item.id,node:editing} : {id:item.id,html:replyHtml(item)}));
       window.FirstMateAudioNotes?.hydrate?.(thread.list);syncReplyThread(thread);restoreFocus();
     }
     async function loadReplyThread(thread){
@@ -1173,6 +1214,7 @@
     function endEdit(){if(!editSession)return;editSession.mentions?.destroy?.();editSession=null;render();}
     function startEdit(note,node){
       if(editSession?.id===note.id){editSession.text.focus();return;}if(editSession){editSession.text.focus();return;}
+      delete node._pnKey;// drawn again from the note when the edit ends
       node.querySelector('.pn-card-content').hidden=true;node.querySelector('footer').hidden=true;if(node.querySelector('.pn-more'))node.querySelector('.pn-more').hidden=true;
       const editForm=document.createElement('form');editForm.className='pn-inline-edit';editForm.innerHTML='<div class="pn-inline-edit-head">EDIT NOTE</div><div class="pn-composer-box"><div class="pn-editor-mount"></div></div><div class="pn-inline-error" role="alert" hidden></div><div class="pn-inline-edit-actions"><div class="pn-audience"></div><button type="button" data-cancel-edit>Cancel</button><button type="submit">Save changes</button></div>';node.append(editForm);
       const editor=createEditor(editForm.querySelector('.pn-editor-mount'),copy('Edit note'));editor.value=note.text;simplifyComposer(editForm,editor);
@@ -1223,6 +1265,6 @@
     recordAudio, prepareAudioInline, prepareUpload, mountAudioAttachment, mountPreparedUpload, audioPlayerHtml, mediaAttachmentsHtml,
     // channels-backed additions:
     load, flush, timeline, restore, revisions, replies, reply,
-    editedMetaHtml, repliesToggleHtml, removedNoteHtml, bindHistoryExtras
+    editedMetaHtml, repliesToggleHtml, removedNoteHtml, bindHistoryExtras, reconcileRows
   };
 })();
