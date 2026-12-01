@@ -353,7 +353,11 @@
       .fmcl-shop-item .fmcl-check{grid-area:check;margin-right:11px}.fmcl-shop-item .fmcl-shop-thumb{grid-area:thumb;width:28px;height:28px;margin:0 10px 0 0;border-radius:7px;font-size:11px}.fmcl-shop-item .fmcl-item-copy{grid-area:copy;align-self:end;margin-right:4px}.fmcl-shop-item .fmcl-item-tools{grid-area:tools}
       .fmcl-shop-item .fmcl-item-copy small.fmcl-shop-details{display:none}.fmcl-shop-item .fmcl-item-action{width:32px}
       .fmcl-shop-item .fmcl-shop-qty{grid-area:qty;justify-self:start;align-self:start;max-width:100%;margin-right:4px;padding:0;color:#475467;font-size:13px;font-weight:750;line-height:1.3}
+<<<<<<< HEAD
       .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"copy rate tools";align-items:center;column-gap:6px;padding:9px 6px 10px 12px}.fmcl-item:not(.is-todo,.fmcl-def-item)>.fmcl-item-main{padding:9px 0 10px}
+=======
+      .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"copy tools" "rate rate";column-gap:6px;row-gap:8px;padding:9px 6px 10px 12px}.fmcl-item:not(.is-todo,.fmcl-def-item)>.fmcl-item-main{padding:9px 0 10px}
+>>>>>>> b5ebcea12 (GP-452: phone divider rows for every checklist, not only shopping lists)
       .fmcl-item:not(.is-todo) .fmcl-item-copy{grid-area:copy}.fmcl-item:not(.is-todo) .fmcl-item-tools{grid-area:tools}
       .fmcl-item:not(.is-todo) .fmcl-rate{grid-area:rate}
       .fmcl-drawer-inner{padding:2px 10px 12px}
