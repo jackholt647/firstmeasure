@@ -75,6 +75,7 @@ async function open(t, hostOptions = {}, { desktop = false, nativeApp = false } 
       recipients: [{ name: 'ABC Supply', email: 'orders@abcsupply.test' }, { name: 'Sam Rivera', email: 'sam@crew.test' }],
       subject: first.subject, text: first.text, compose,
       canEmail: options.canEmail !== false,
+      ...(options.canChecklist === false ? { canChecklist: false } : {}),
       setupEmail: async () => { window.calls.setup += 1; window.host.canEmail = true; },
       sendEmail: async (email) => { window.calls.send.push(email); },
       pdf: async (selection) => { window.calls.pdf.push(selection); return { blob: new Blob(['%PDF-1.4 stub'], { type: 'application/pdf' }), fileName: 'Roofing materials.pdf' }; },
@@ -292,4 +293,19 @@ test('desktop: without email set up Send carries the Setup pill and opens the se
   await page.keyboard.press('Escape');
   await page.locator('dialog.ms-modal').waitFor({ state: 'detached' });
   assert.equal((await calls(page)).closed, 1);
+});
+
+test('with Checklists off or not started, the Checklist button is there but disabled (GP-416)', async (t) => {
+  const phone = await open(t, { canChecklist: false });
+  const button = phone.locator('[data-fmss-action="checklist"]');
+  assert.equal(await button.isVisible(), true);
+  assert.equal(await button.isDisabled(), true);
+  assert.match(await button.getAttribute('title'), /Turn on Checklists/);
+  await button.tap({ force: true });
+  assert.equal((await calls(phone)).checklist.length, 0);
+  assert.equal(await phone.locator('[data-fmss-action="pdf"]').isDisabled(), false);
+  const desktop = await open(t, { canChecklist: false }, { desktop: true });
+  await desktop.locator('[data-ms-tab="checklist"]').click();
+  assert.equal(await desktop.locator('[data-ms-open-checklist]').isDisabled(), true);
+  assert.equal((await calls(desktop)).checklist.length, 0);
 });
