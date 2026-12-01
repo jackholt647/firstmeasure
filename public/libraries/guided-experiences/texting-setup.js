@@ -10,7 +10,7 @@
 // domain workflow is drawn in the Communications setup's step the same way (workflowHere loads it there).
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261128-footer';
+const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261201-gp440';
 const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261128-footer';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 

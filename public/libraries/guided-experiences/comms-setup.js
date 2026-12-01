@@ -386,7 +386,7 @@ export function mount(el, ctx, hosted = false){
     if (billing) return billing.plans.length > 0;
     billing = { plans: [], data: null };
     try {
-      if (!window.FirstMatePlatformBilling) await loadScript('/libraries/apps/settings/platform-billing.js?v=20261125-gp253');
+      if (!window.FirstMatePlatformBilling) await loadScript('/libraries/apps/settings/platform-billing.js?v=20261201-gp440');
       if (!window.FirstMatePlatformBilling?.isEnabled?.()) return false;
       const base = window.PlatformAPI.baseUrl().replace(/\/platform\/?$/, '/platform-billing');
       const data = await window.PlatformAPI.request(`${base}/organizations/${encodeURIComponent(orgId)}`);
