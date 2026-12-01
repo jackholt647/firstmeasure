@@ -22,7 +22,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 <body><main style="padding:16px;font-size:14px">Ops tab</main></body></html>`;
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
-async function open(t, hostOptions = {}, { desktop = false } = {}) {
+async function open(t, hostOptions = {}, { desktop = false, nativeApp = false } = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); return; }
@@ -43,6 +43,13 @@ async function open(t, hostOptions = {}, { desktop = false } = {}) {
     window.shared = [];
     navigator.canShare = (data) => Array.isArray(data?.files) && data.files.every((file) => file instanceof File);
     navigator.share = async (data) => { window.shared.push({ title: data.title, text: data.text, files: (data.files || []).map((file) => ({ name: file.name, type: file.type, size: file.size })) }); };
+  });
+  // The FirstMate Android app's web view: no Web Share, blob links ignored; the app's saveFile opens the share sheet.
+  if (nativeApp) await page.addInitScript(() => {
+    delete Navigator.prototype.share; delete Navigator.prototype.canShare;
+    delete navigator.share; delete navigator.canShare;
+    window.saved = [];
+    window.PhoneFeatures = { isNative: () => true, saveFile: async (blob, name) => { window.saved.push({ name, type: blob.type, size: blob.size }); return true; } };
   });
   await page.goto(`http://localhost:${server.address().port}/`);
   await page.evaluate(async (options) => {
@@ -196,6 +203,22 @@ test('Share gives the phone\'s share sheet the PDF as a file', async (t) => {
   assert.equal(result.openPdf.length, 1);
   assert.equal(result.checklist.length, 1);
   assert.equal(await page.locator('.fmss').isVisible(), true);
+});
+
+test('in the FirstMate app (no Web Share) Share hands the PDF to the app\'s share sheet, every tap (GP-415)', async (t) => {
+  const page = await open(t, {}, { nativeApp: true });
+  assert.equal(await page.evaluate(() => typeof navigator.share), 'undefined');
+  await page.locator('[data-fmss-action="share"]').tap();
+  await page.waitForFunction(() => window.saved.length === 1);
+  await page.waitForFunction(() => !document.querySelector('[data-fmss-action="share"]').disabled);
+  await page.locator('[data-fmss-action="share"]').tap();
+  await page.waitForFunction(() => window.saved.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.saved), [
+    { name: 'Roofing materials.pdf', type: 'application/pdf', size: 13 },
+    { name: 'Roofing materials.pdf', type: 'application/pdf', size: 13 }
+  ]);
+  assert.equal((await calls(page)).pdf.length, 1);
+  assert.deepEqual((await calls(page)).toasts, []);
 });
 
 test('Escape goes back from Pick items, then closes; tapping the page above closes too', async (t) => {
